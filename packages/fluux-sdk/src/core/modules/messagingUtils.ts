@@ -35,6 +35,7 @@ import type { Message, ForwardedCopy, MessageReference, DataReference, FileAttac
 import { processFallback, rebaseFallbackOffset } from '../../utils/fallbackUtils'
 import { CHAT_FALLBACK_TARGETS, ROOM_FALLBACK_TARGETS } from '../../utils/fallbackRegistry'
 import { isAesgcmUri, parse as parseAesgcmUri } from './AesgcmUri'
+import { parseFileSharingElement } from './StatelessFileSharing'
 import { fromCodePointOffset } from '../../utils/xep0426'
 import { parseRoomMessageLink } from '../../utils/roomMessageLink'
 import { logWarn } from '../logger'
@@ -95,11 +96,45 @@ export function parseOgpFastening(applyToEl: Element): LinkPreview | null {
 }
 
 /**
- * Parse XEP-0066 Out of Band Data with optional XEP-0264 thumbnail and XEP-0446 file metadata.
- * Returns FileAttachment if OOB data is present.
+ * Parse XEP-0447/0448 Stateless File Sharing (preferred) or XEP-0066 Out of Band Data
+ * with optional XEP-0264 thumbnail and XEP-0446 file metadata.
+ * Returns FileAttachment if attachment data is present.
  */
 export function parseOobData(stanza: Element): FileAttachment | undefined {
+  const sfsAttachment = parseFileSharingElement(stanza)
   const oobEl = stanza.getChild('x', NS_OOB)
+  if (sfsAttachment) {
+    // When both XEP-0447/0448 and OOB are present (e.g. encrypted thumbnail in OOB),
+    // carry over the thumbnail if <file-sharing> didn't include one.
+    if (!sfsAttachment.thumbnail && oobEl) {
+      const thumbEl = oobEl.getChild('thumbnail', NS_THUMBS)
+      if (thumbEl) {
+        const { uri: rawThumbUri, width, height } = thumbEl.attrs
+        const mediaType = thumbEl.attrs['media-type']
+        if (rawThumbUri && mediaType && width && height) {
+          let thumbUri = rawThumbUri
+          let thumbEncryption: FileEncryption | undefined
+          if (isAesgcmUri(rawThumbUri)) {
+            try {
+              const parts = parseAesgcmUri(rawThumbUri)
+              thumbUri = parts.httpsUrl
+              thumbEncryption = { cipher: 'aes-256-gcm', key: parts.key, iv: parts.iv }
+            } catch (err) {
+              logWarn(`parseOobData: malformed aesgcm:// thumbnail URI — keeping raw: ${err instanceof Error ? err.message : String(err)}`)
+            }
+          }
+          sfsAttachment.thumbnail = {
+            uri: thumbUri,
+            mediaType,
+            width: parseInt(width, 10),
+            height: parseInt(height, 10),
+            ...(thumbEncryption && { encryption: thumbEncryption }),
+          }
+        }
+      }
+    }
+    return sfsAttachment
+  }
   if (!oobEl) return undefined
 
   const urlEl = oobEl.getChild('url')

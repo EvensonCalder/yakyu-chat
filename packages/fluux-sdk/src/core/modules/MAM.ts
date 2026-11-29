@@ -82,6 +82,7 @@ import {
   NS_DELAY,
   NS_FASTEN,
   NS_OOB,
+  NS_SFS,
   NS_MUC_USER,
   NS_OCCUPANT_ID,
   NS_POLL,
@@ -3296,7 +3297,7 @@ export class MAM extends BaseModule {
 
     // Accept messages with body OR OOB attachment OR encrypted content
     // (file-only messages have no body; encrypted-but-bodiless render a placeholder)
-    if (!body && !messageEl.getChild('x', NS_OOB) && !hasEncryptedContent && !parseForwardedCopy(messageEl)) return null
+    if (!body && !messageEl.getChild('x', NS_OOB) && !messageEl.getChild('file-sharing', NS_SFS) && !hasEncryptedContent && !parseForwardedCopy(messageEl)) return null
 
     const bareFrom = getBareJid(from)
     const ownBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
@@ -3486,7 +3487,7 @@ export class MAM extends BaseModule {
     // Accept messages with body, OOB attachment, poll elements, or encrypted content
     const hasPoll = !!messageEl.getChild('poll', NS_POLL)
     const hasPollClosed = !!messageEl.getChild('poll-closed', NS_POLL)
-    if (!body && !messageEl.getChild('x', NS_OOB) && !hasPoll && !hasPollClosed && !hasEncryptedContent) return null
+    if (!body && !messageEl.getChild('x', NS_OOB) && !messageEl.getChild('file-sharing', NS_SFS) && !hasPoll && !hasPollClosed && !hasEncryptedContent) return null
 
     const nick = getResource(from) || ''
     const isOutgoing = isOwnRoomMessage(nick, messageEl.getChild('occupant-id', NS_OCCUPANT_ID)?.attrs.id, me)

@@ -2,8 +2,9 @@ import { xml, type Element } from '@xmpp/client'
 import type { FileAttachment, FileEncryption } from '../types'
 import { NS_OOB, NS_THUMBS, NS_FALLBACK, NS_FILE_METADATA } from '../namespaces'
 import { toCodePointOffset } from '../../utils/xep0426'
+import { buildFileSharingElement } from './StatelessFileSharing'
 
-/** Shared XEP-0066, XEP-0428 and XEP-0446 attachment payload for public and private sends. */
+/** Shared XEP-0066, XEP-0428, XEP-0446, and XEP-0447/0448 attachment payload for public and private sends. */
 export function attachmentElements(
   attachment: FileAttachment,
   fullBody: string,
@@ -55,6 +56,12 @@ export function attachmentElements(
   }
   if (fileChildren.length > 0) {
     elements.push(xml('file', { xmlns: NS_FILE_METADATA }, ...fileChildren))
+  }
+
+  // XEP-0447 (Stateless File Sharing) + XEP-0448 (Encryption for SFS)
+  const sfsElement = buildFileSharingElement(attachment)
+  if (sfsElement) {
+    elements.push(sfsElement)
   }
   return elements
 }

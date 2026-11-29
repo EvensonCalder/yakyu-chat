@@ -285,8 +285,12 @@ describe('Chat E2EE wiring', () => {
       )
       expect(oobFallback).toBeUndefined()
 
-      // The OOB element must also be absent from the outer stanza (encrypted inside payload)
+      // The OOB and XEP-0447/0448 file-sharing elements must also be absent from the outer stanza (encrypted inside payload)
       expect(sent.getChild('x', 'jabber:x:oob')).toBeUndefined()
+      expect(sent.getChild('file-sharing', 'urn:xmpp:sfs:0')).toBeUndefined()
+      const encText = Buffer.from(sent.getChild('plain', 'urn:fluux:e2ee-dummy:0')?.text() ?? '', 'base64').toString('utf8')
+      expect(encText).toContain('urn:xmpp:sfs:0')
+      expect(encText).toContain('urn:xmpp:esfs:0')
     })
 
     it('preserves <fallback for="urn:xmpp:reply:0"> when OOB fallback is removed', async () => {

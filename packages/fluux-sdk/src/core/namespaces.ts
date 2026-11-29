@@ -26,6 +26,16 @@ export const NS_THUMBS = 'urn:xmpp:thumbs:1'
 // XEP-0446: File Metadata Element
 export const NS_FILE_METADATA = 'urn:xmpp:file:metadata:0'
 
+// XEP-0447: Stateless File Sharing
+export const NS_SFS = 'urn:xmpp:sfs:0'
+
+// XEP-0448: Encryption for Stateless File Sharing
+export const NS_ESFS = 'urn:xmpp:esfs:0'
+export const ESFS_CIPHER_AES_256_GCM = 'urn:xmpp:ciphers:aes-256-gcm-nopadding:0'
+
+// XEP-0103: URL Address Information (used in XEP-0447/0448 <sources>)
+export const NS_URL_DATA = 'http://jabber.org/protocol/url-data'
+
 // XEP-0085: Chat State Notifications
 export const NS_CHATSTATES = 'http://jabber.org/protocol/chatstates'
 

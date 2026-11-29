@@ -1,5 +1,6 @@
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
 import { attachmentElements } from './attachmentElements'
+import { buildFileSharingElement } from './StatelessFileSharing'
 import { isOwnRoomMessage, roomSelf } from '../../utils/roomSelf'
 import { parseModerationSignal } from '../moderation'
 import { xml } from '@xmpp/client'
@@ -22,6 +23,7 @@ import {
   NS_OOB,
   NS_THUMBS,
   NS_FILE_METADATA,
+  NS_SFS,
   NS_FASTEN,
   NS_MUC_USER,
   NS_CONFERENCE,
@@ -395,7 +397,7 @@ export class Chat extends BaseModule {
 
       // Genuine new whisper (body or media), or a correction that matched no stored
       // message (e.g. evicted) — show the (corrected) text as a whisper.
-      if (body || stanza.getChild('x', NS_OOB)) {
+      if (body || stanza.getChild('x', NS_OOB) || stanza.getChild('file-sharing', NS_SFS)) {
         return { handled: true, message: receiveWhisper(this.parseRoomWhisper(stanza, from!, bareFrom, body || '', isSentCarbon)) }
       }
       // Bodyless whisper (e.g. a stray chat-state): claim and drop.
@@ -508,7 +510,7 @@ export class Chat extends BaseModule {
     // Process actual message
     // Poll messages have their body stripped by fallback processing, so also check for poll elements
     // A forwarded copy can stand without an outer body.
-    if (body || stanza.getChild('x', NS_OOB) || stanza.getChild('poll', NS_POLL) || stanza.getChild('poll-closed', NS_POLL) || (type !== 'groupchat' && parseForwardedCopy(stanza))) {
+    if (body || stanza.getChild('x', NS_OOB) || stanza.getChild('file-sharing', NS_SFS) || stanza.getChild('poll', NS_POLL) || stanza.getChild('poll-closed', NS_POLL) || (type !== 'groupchat' && parseForwardedCopy(stanza))) {
       let message: Message | RoomMessage | null
       if (type === 'groupchat') {
         message = this.processRoomMessage(stanza, from, bareFrom, body || '', isCarbonCopy, isSentCarbon)
@@ -910,7 +912,7 @@ export class Chat extends BaseModule {
    */
   private static readonly E2EE_PROTECTED_CHILD_KEYS: ReadonlySet<string> =
     new Set([
-      `x|${NS_OOB}`, `file|${NS_FILE_METADATA}`, `reference|${NS_REFERENCE}`,
+      `x|${NS_OOB}`, `file|${NS_FILE_METADATA}`, `file-sharing|${NS_SFS}`, `reference|${NS_REFERENCE}`,
       // A forward's quote and link ride in the payload, so the marker that tells a
       // reader to hide them must travel with them. Keyed by `for` so reply and OOB
       // fallbacks keep their current handling.
@@ -1250,6 +1252,8 @@ export class Chat extends BaseModule {
           end: String(toCodePointOffset(fullBody, oobFallbackEnd)),
         })
       ))
+      const resendSfs = buildFileSharingElement(attachment)
+      if (resendSfs) children.push(resendSfs)
     }
 
     children.push(createOriginIdElement(messageId))
@@ -1571,6 +1575,8 @@ export class Chat extends BaseModule {
       if (fileChildren.length > 0) {
         children.push(xml('file', { xmlns: NS_FILE_METADATA }, ...fileChildren))
       }
+      const correctionSfs = buildFileSharingElement(attachment)
+      if (correctionSfs) children.push(correctionSfs)
     }
 
     for (const ref of roomMessageLinkReferences(newBody)) {

@@ -22,6 +22,8 @@ import {
   NS_OPENPGP_PUBLIC_KEYS_NOTIFY,
   NS_PING,
   NS_REACTIONS,
+  NS_SFS,
+  NS_ESFS,
   NS_TIME,
   NS_REPLY,
   NS_STYLING,
@@ -82,6 +84,8 @@ export const CLIENT_FEATURES = [
   NS_PING,                  // XEP-0199 XMPP Ping
   NS_TIME,                  // XEP-0202 Entity Time
   NS_REACTIONS,             // XEP-0444 Message Reactions
+  NS_SFS,                   // XEP-0447 Stateless File Sharing
+  NS_ESFS,                  // XEP-0448 Encryption for Stateless File Sharing
   NS_REPLY,                 // XEP-0461 Message Replies
   NS_STYLING,               // XEP-0393 Message Styling
   NS_VCARD_UPDATE,          // XEP-0153 vCard avatar updates
