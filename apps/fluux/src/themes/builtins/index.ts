@@ -12,6 +12,7 @@ import { kanagawaTheme } from './kanagawa'
 import { githubTheme } from './github'
 import { indigoTheme } from './indigo'
 import { pureTheme } from './pure'
+import { cinnyTheme } from './cinny'
 
 /**
  * Aurora — the default Fluux theme. Its variables live in index.css (:root /
@@ -59,6 +60,7 @@ export const fluuxTheme: ThemeDefinition = {
 export const builtinThemes: ThemeDefinition[] = [
   fluuxTheme,
   indigoTheme,
+  cinnyTheme,
   draculaTheme,
   nordTheme,
   gruvboxTheme,

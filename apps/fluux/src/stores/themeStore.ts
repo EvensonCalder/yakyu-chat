@@ -4,6 +4,7 @@ import { builtinThemes, getBuiltinTheme } from '@/themes/builtins'
 import { DEFAULT_ACCENT_PRESETS } from '@/themes/defaultAccents'
 
 const THEME_STORE_KEY = 'fluux-theme-store'
+export const DEFAULT_THEME_ID = 'cinny'
 
 interface PersistedThemeState {
   activeThemeId: string
@@ -44,7 +45,7 @@ function loadPersistedState(): PersistedThemeState {
     if (stored) {
       const parsed = JSON.parse(stored)
       return {
-        activeThemeId: parsed.activeThemeId || 'fluux',
+        activeThemeId: parsed.activeThemeId || DEFAULT_THEME_ID,
         customThemes: Array.isArray(parsed.customThemes) ? parsed.customThemes : [],
         snippets: Array.isArray(parsed.snippets) ? parsed.snippets : [],
         accentPreset: parsed.accentPreset ?? null,
@@ -53,7 +54,7 @@ function loadPersistedState(): PersistedThemeState {
   } catch {
     // localStorage not available or corrupted
   }
-  return { activeThemeId: 'fluux', customThemes: [], snippets: [], accentPreset: null }
+  return { activeThemeId: DEFAULT_THEME_ID, customThemes: [], snippets: [], accentPreset: null }
 }
 
 function persistState(state: PersistedThemeState) {
@@ -108,7 +109,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       if (getBuiltinTheme(id)) return
 
       const customThemes = get().customThemes.filter((t) => t.id !== id)
-      const activeThemeId = get().activeThemeId === id ? 'fluux' : get().activeThemeId
+      const activeThemeId = get().activeThemeId === id ? DEFAULT_THEME_ID : get().activeThemeId
       set({ customThemes, activeThemeId })
       persistState({ ...get(), customThemes, activeThemeId })
     },

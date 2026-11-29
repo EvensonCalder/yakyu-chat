@@ -35,4 +35,15 @@ describe('builtin themes', () => {
     expect(pure?.variables.light?.['--fluux-chat-bg']).toBe('#ffffff')
     expect(pure?.variables.light?.['--fluux-sidebar-bg']).toBe('#ffffff')
   })
+
+  it('registers the Cinny minimalist theme with reduced transparency and full dark/light palettes', () => {
+    const cinny = getBuiltinTheme('cinny')
+    expect(cinny).toBeDefined()
+    expect(cinny?.name).toBe('Cinny')
+    expect(cinny?.transparency).toBe('reduced')
+    expect(cinny?.variables.dark?.['--fluux-chat-bg']).toBe('#1f1f1f')
+    expect(cinny?.variables.dark?.['--fluux-sidebar-bg']).toBe('#181818')
+    expect(cinny?.variables.light?.['--fluux-chat-bg']).toBe('#ffffff')
+    expect(cinny?.variables.light?.['--fluux-sidebar-bg']).toBe('#f7f7f7')
+  })
 })

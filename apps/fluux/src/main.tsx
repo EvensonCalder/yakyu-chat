@@ -11,6 +11,7 @@ import { ROUTER_USE_TRANSITIONS } from './config/routerTransitions'
 import App from './App'
 import './i18n'
 import './index.css'
+import './styles/cinny.css'
 
 // Initialize global Tauri file drop listener immediately (before React renders)
 import './utils/tauriFileDrop'

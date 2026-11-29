@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { resolveAccentPreset, useThemeStore } from './themeStore'
+import { DEFAULT_THEME_ID, resolveAccentPreset, useThemeStore } from './themeStore'
 import type { ThemeDefinition, AccentPreset } from '@/themes/types'
 import { DEFAULT_ACCENT_PRESETS } from '@/themes/defaultAccents'
 
@@ -101,11 +101,11 @@ describe('themeStore', () => {
       expect(useThemeStore.getState().customThemes).toHaveLength(0)
     })
 
-    it('should reset to fluux if removing the active theme', () => {
+    it('should reset to default theme (cinny) if removing the active theme', () => {
       useThemeStore.getState().installTheme(customTheme)
       useThemeStore.getState().setActiveTheme('test-custom')
       useThemeStore.getState().removeTheme('test-custom')
-      expect(useThemeStore.getState().activeThemeId).toBe('fluux')
+      expect(useThemeStore.getState().activeThemeId).toBe(DEFAULT_THEME_ID)
     })
 
     it('should not reset active theme when removing a non-active theme', () => {
