@@ -28,7 +28,7 @@ jobs:
           ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
 
       - name: Create or update release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: 'Fluux Messenger ${{ env.RELEASE_TAG }}'
@@ -134,10 +134,9 @@ jobs:
           npm run build -w @fluux/omemo
           npm run build:sdk
       - name: Build Windows installers (NSIS + MSI)
+        shell: bash
         working-directory: apps/fluux
-        run: |
-          npm run tauri build -- \
-            --config src-tauri/tauri.yakyu-unsigned.conf.json
+        run: npm run tauri build -- --config src-tauri/tauri.yakyu-unsigned.conf.json
       - name: Stage Windows artifacts
         shell: bash
         run: |
