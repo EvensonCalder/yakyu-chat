@@ -15,6 +15,7 @@ import { useSavedList } from '@/hooks/useSavedList'
 import { useIsSmallScreen } from '@/hooks/useIsMobileWeb'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { formatConversationTime } from '@/utils/dateFormat'
+import { isUndecryptedMessage } from '@/utils/messagePreviewText'
 import type { SavedOpenProblem } from '@/hooks/useSavedOpener'
 
 /**
@@ -37,7 +38,7 @@ export function useRowText(entry: SavedMessage): string {
     return () => { current = false }
   }, [entry, chatWindow, roomWindow, copyVersion])
   if (entry.deleted || copy?.isRetracted) return t('saved.deleted')
-  if (copy?.body && !copy.encryptedPayload) return copy.body
+  if (copy?.body && !isUndecryptedMessage(copy)) return copy.body
   if (entry.text) return entry.text
   if (entry.encrypted) return t('saved.encrypted')
   return t('chat.attachment')

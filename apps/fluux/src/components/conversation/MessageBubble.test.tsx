@@ -924,6 +924,47 @@ describe('MessageBubble', () => {
       // …and the raw body text is NOT rendered.
       expect(screen.queryByText(/this fallback hint text must NOT be shown/)).not.toBeInTheDocument()
     })
+
+    it('shows decrypted body and yellow untrusted shield instead of EncryptedPlaceholder when only signature verification is pending', () => {
+      const props = createDefaultProps({
+        message: createTestMessage({
+          body: 'Decrypted plaintext awaiting sender signature check',
+          encryptedPayload: '<openpgp xmlns="urn:xmpp:openpgp:0">cipher</openpgp>',
+          contentAvailability: { state: 'verification' },
+          securityContext: {
+            protocolId: 'openpgp',
+            trust: 'untrusted',
+            notes: ['Sender key not cached — signature not checked'],
+          },
+        }),
+      })
+      const { container } = render(<MessageBubble {...props} />)
+
+      expect(screen.queryByTestId('encrypted-placeholder')).not.toBeInTheDocument()
+      expect(screen.getByText('Decrypted plaintext awaiting sender signature check')).toBeInTheDocument()
+      expect(
+        container.querySelector('[aria-label="Encrypted with openpgp, trust untrusted"]'),
+      ).toBeInTheDocument()
+    })
+
+    it('still renders EncryptedPlaceholder when decryption failed even if body text is present', () => {
+      const props = createDefaultProps({
+        message: createTestMessage({
+          body: 'Sender fallback hint',
+          encryptedPayload: '<openpgp xmlns="urn:xmpp:openpgp:0">cipher</openpgp>',
+          contentAvailability: { state: 'failed', reason: 'key-unavailable' },
+          securityContext: {
+            protocolId: 'openpgp',
+            trust: 'untrusted',
+            failureReason: 'key-unavailable',
+          },
+        }),
+      })
+      render(<MessageBubble {...props} />)
+
+      expect(screen.getByTestId('encrypted-placeholder')).toBeInTheDocument()
+      expect(screen.queryByText('Sender fallback hint')).not.toBeInTheDocument()
+    })
   })
 
   describe('Unsupported encryption', () => {

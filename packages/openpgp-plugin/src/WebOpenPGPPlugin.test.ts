@@ -1507,6 +1507,74 @@ describe('WebOpenPGPPlugin', () => {
       expect(decrypted.signaturePresent).toBe(true)
       expect(decrypted.signerFingerprint).toBeNull()
     })
+
+    it('reports missing-key (not none) when senderPublics is empty on a signed message', async () => {
+      const alice = new TestableWebOpenPGPPlugin()
+      const { ctx } = makeCtx('alice@example.com')
+      setSessionPassphrase('alice-strong-pp')
+      await alice.init(ctx)
+      const ownBundle = await alice.callEnsureKeyMaterial('alice@example.com')
+
+      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
+      const { privateKey: signer } = await generateKey({
+        type: 'ecc',
+        curve: 'curve25519Legacy',
+        userIDs: [{ name: 'xmpp:bob@example.com' }],
+        format: 'object',
+      })
+
+      const ciphertext = await encrypt({
+        message: await createMessage({ text: 'signed before sender key cached' }),
+        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
+        signingKeys: signer,
+        format: 'armored',
+      })
+
+      const decrypted = await alice.callDecryptWithSenders('alice@example.com', ciphertext, [])
+
+      expect(decrypted.plaintext).toBe('signed before sender key cached')
+      expect(decrypted.signatureStatus).toBe('missing-key')
+      expect(decrypted.signatureVerified).toBe(false)
+      expect(decrypted.signaturePresent).toBe(true)
+      expect(decrypted.signerFingerprint).toBeNull()
+    })
+
+    it('verifies a signature issued by a dedicated [S] signing subkey (Gajim/Sequoia-PGP layout) and returns PRIMARY fingerprint', async () => {
+      const alice = new TestableWebOpenPGPPlugin()
+      const { ctx } = makeCtx('alice@example.com')
+      setSessionPassphrase('alice-strong-pp')
+      await alice.init(ctx)
+      const ownBundle = await alice.callEnsureKeyMaterial('alice@example.com')
+
+      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
+      const { privateKey: signer } = await generateKey({
+        type: 'ecc',
+        curve: 'curve25519Legacy',
+        userIDs: [{ name: 'xmpp:gajim@example.com' }],
+        subkeys: [
+          { type: 'ecc', curve: 'curve25519Legacy', sign: true },
+          { type: 'ecc', curve: 'curve25519Legacy', sign: false },
+        ],
+        format: 'object',
+      })
+
+      const ciphertext = await encrypt({
+        message: await createMessage({ text: 'hello from Gajim Sequoia-PGP subkey' }),
+        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
+        signingKeys: signer,
+        format: 'armored',
+      })
+
+      const decrypted = await alice.callDecryptWithSenders('alice@example.com', ciphertext, [
+        signer.toPublic().armor(),
+      ])
+
+      expect(decrypted.plaintext).toBe('hello from Gajim Sequoia-PGP subkey')
+      expect(decrypted.signatureStatus).toBe('verified')
+      expect(decrypted.signatureVerified).toBe(true)
+      expect(decrypted.signaturePresent).toBe(true)
+      expect(decrypted.signerFingerprint).toBe(signer.getFingerprint().toUpperCase())
+    })
   })
 
   describe('backup passphrase is used verbatim (#1021)', () => {

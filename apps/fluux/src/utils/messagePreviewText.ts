@@ -13,17 +13,36 @@ export interface PreviewEncryptionState {
   enabled: boolean
 }
 
+/**
+ * Whether a message's content is genuinely unreadable ciphertext (waiting for
+ * decryption or failed) rather than already-decrypted plaintext awaiting only
+ * deferred sender-signature verification (`contentAvailability.state === 'verification'`).
+ */
+export function isUndecryptedMessage(
+  message: Pick<BaseMessage, 'encryptedPayload' | 'contentAvailability' | 'securityContext'>,
+): boolean {
+  if (!message.encryptedPayload) return false
+  if (
+    message.contentAvailability?.state === 'verification' &&
+    !message.securityContext?.failureReason &&
+    message.securityContext?.trust !== 'rejected'
+  ) {
+    return false
+  }
+  return true
+}
+
 /** Conversation-list policy only; other preview surfaces keep their existing policy. */
 export function conversationDecryptionKey(message: PreviewMessage, state: PreviewEncryptionState): string | undefined {
   if (message.isRetracted || isSpamModerated(message) || message.unsupportedEncryption) return undefined
-  if (message.encryptedPayload) {
-    if (message.contentAvailability?.state === 'verification') return 'chat.encryption.previewVerification'
+  const undecrypted = isUndecryptedMessage(message)
+  if (undecrypted) {
     if (!state.enabled) return 'chat.encryption.previewDisabled'
     if (state.locked) return 'chat.encryption.previewLocked'
     if (state.decrypting) return 'chat.encryption.previewDecrypting'
   }
   if (message.contentAvailability?.state === 'failed') return decryptFailureKey(message.contentAvailability.reason)
-  return message.encryptedPayload ? 'chat.encryption.previewWaiting' : undefined
+  return undecrypted ? 'chat.encryption.previewWaiting' : undefined
 }
 
 /**
@@ -65,7 +84,7 @@ export function formatLocalizedPreview(message: PreviewMessage, t: TranslateFn, 
   if (encryption) {
     const status = conversationDecryptionKey(message, encryption)
     if (status) return t(status)
-  } else if (message.encryptedPayload) return t(decryptFailureKey(message.securityContext?.failureReason))
+  } else if (isUndecryptedMessage(message)) return t(decryptFailureKey(message.securityContext?.failureReason))
 
   const unsupported = message.unsupportedEncryption
   if (unsupported) {

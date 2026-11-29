@@ -22,6 +22,7 @@ import { forwardFallbackRange, forwardSourceIds, forwardableText, forwardedCopyF
 import { MessageBody } from './MessageBody'
 import { renderQuotePreview } from '@/utils/messageStyles'
 import { deriveCopyBody } from '@/utils/copyMessageBody'
+import { isUndecryptedMessage } from '@/utils/messagePreviewText'
 import { isSpamModerated } from '@/utils/spamModeration'
 import { EncryptedPlaceholder } from './EncryptedPlaceholder'
 import { UnsupportedEncryptionNotice } from './UnsupportedEncryptionNotice'
@@ -249,6 +250,8 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   const prevSec = JSON.stringify(prev.message.securityContext ?? null)
   const nextSec = JSON.stringify(next.message.securityContext ?? null)
   if (prevSec !== nextSec) return false
+  if (prev.message.encryptedPayload !== next.message.encryptedPayload) return false
+  if (prev.message.contentAvailability?.state !== next.message.contentAvailability?.state) return false
   if (JSON.stringify(prev.groupSecurityContext ?? null) !== JSON.stringify(next.groupSecurityContext ?? null)) return false
 
   // Unsupported-encryption tag — drives the muted lock hint. retryPendingDecrypts()
@@ -443,9 +446,10 @@ export const MessageBubble = memo(function MessageBubble({
   const [sourceShown, setSourceShown] = useState(false)
   const hasForwardFallback = !!forwardFallbackRange(message.references)
   const hideForwardFallback = hasForwardFallback && sourceShown
+  const isUndecrypted = isUndecryptedMessage(message)
   // A copy that is shown replaces the quote it came with; a copy that is missing, retracted or
   // still encrypted leaves the quote visible.
-  const copyShown = !!message.forwarded && !message.isRetracted && !message.encryptedPayload && !message.unsupportedEncryption
+  const copyShown = !!message.forwarded && !message.isRetracted && !isUndecrypted && !message.unsupportedEncryption
   const hideCopyQuote = copyShown && !!forwardedCopyFallbackRange(message)
   const shown = hideForwardFallback || hideCopyQuote ? withoutForwardFallback(message, mentions, hideCopyQuote) : { body: message.body, mentions }
   const [reactorEmoji, setReactorEmoji] = useState<string | null>(null)
@@ -591,7 +595,7 @@ export const MessageBubble = memo(function MessageBubble({
   }, [])
   const onCopyMessageLink = messageLink ? () => { void copyToClipboard(messageLink) } : undefined
   // A source that cannot be read, such as an undecryptable one, is forwarded as a link only.
-  const readable = !message.isRetracted && !message.encryptedPayload && !message.unsupportedEncryption
+  const readable = !message.isRetracted && !isUndecrypted && !message.unsupportedEncryption
   // A message holding a copy forwards its displayed comment and the copied text as one readable quote.
   const forwardAttachment = readable && !message.deliveryError ? message.attachment : undefined
   // A file without a caption is quoted by its name, so the forward still names its sender.
@@ -622,8 +626,8 @@ export const MessageBubble = memo(function MessageBubble({
       ...(directForward && message.securityContext && { fromEncrypted: true }),
     } }),
   }) : undefined
-  const canCopyBody = !!message.body && !message.isRetracted && !message.encryptedPayload && !message.unsupportedEncryption
-  const saveableAttachment = !message.isRetracted && !message.encryptedPayload ? message.attachment : undefined
+  const canCopyBody = !!message.body && !message.isRetracted && !isUndecrypted && !message.unsupportedEncryption
+  const saveableAttachment = !message.isRetracted && !isUndecrypted ? message.attachment : undefined
   const hasViewableReactions = !message.isRetracted && Object.keys(filteredReactions).length > 0
   useEffect(() => {
     if (!hasViewableReactions) setReactorEmoji(null)
@@ -891,10 +895,12 @@ export const MessageBubble = memo(function MessageBubble({
         {/* Collapsible wrapper for long messages */}
         <CollapsibleContent messageId={messageRowId(message) ?? message.id} wrapIdentity={wrapIdentity} hasMedia={!!(message.attachment || message.linkPreview)}>
           {/* Encryption placeholders take precedence over body text so the
-              sender's plaintext fallback never reaches the UI. encryptedPayload:
-              an E2EE stanza we couldn't decrypt. unsupportedEncryption: a
-              protocol no registered plugin handles (e.g. OMEMO). */}
-          {message.encryptedPayload ? (
+              sender's plaintext fallback never reaches the UI. isUndecrypted:
+              an E2EE stanza we couldn't decrypt (messages decrypted with only
+              deferred signature verification render normally with the yellow
+              untrusted shield badge). unsupportedEncryption: a protocol no
+              registered plugin handles (e.g. OMEMO). */}
+          {isUndecrypted ? (
             <EncryptedPlaceholder reason={message.securityContext?.failureReason} />
           ) : message.unsupportedEncryption ? (
             <UnsupportedEncryptionNotice method={message.unsupportedEncryption.name} />

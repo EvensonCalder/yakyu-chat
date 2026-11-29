@@ -125,9 +125,17 @@ describe('conversation-list content availability', () => {
   ])('uses established account availability %j', (state, key) => {
     expect(formatLocalizedPreview(encrypted, t, state)).toBe(`chat.encryption.${key}`)
   })
-  it('keeps verification waiting separate and hides unapproved plaintext', () => {
-    expect(formatLocalizedPreview({ ...encrypted, contentAvailability: { state: 'verification' } }, t, { ...available, decrypting: true }))
-      .toBe('chat.encryption.previewVerification')
+  it('shows decrypted preview when only signature verification is pending (no failure)', () => {
+    const unverifiedDecrypted = {
+      body: 'Decrypted message awaiting sender key',
+      encryptedPayload: '<openpgp/>',
+      contentAvailability: { state: 'verification' as const },
+      securityContext: { protocolId: 'openpgp', trust: 'untrusted' as const },
+    }
+    expect(formatLocalizedPreview(unverifiedDecrypted, t, { ...available, decrypting: true }))
+      .toBe('Decrypted message awaiting sender key')
+    expect(formatLocalizedPreview(unverifiedDecrypted, t))
+      .toBe('Decrypted message awaiting sender key')
   })
   it.each(['key-unavailable', 'signature-invalid', 'unreadable'] as const)('preserves completed %s failures with or without retained ciphertext', reason => {
     const failed = { ...encrypted, contentAvailability: { state: 'failed' as const, reason },

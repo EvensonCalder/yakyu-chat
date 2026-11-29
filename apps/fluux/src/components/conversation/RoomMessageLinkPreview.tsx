@@ -7,6 +7,7 @@ import { getConsistentTextColor } from '../Avatar'
 import { NickText } from '../NickText'
 import { MessageLink } from './MessageLink'
 import { renderQuotePreview } from '@/utils/messageStyles'
+import { isUndecryptedMessage } from '@/utils/messagePreviewText'
 
 type PreviewResult = { kind: 'found'; message: RoomMessage } | { kind: 'absent' | 'unknown' }
 type QuoteUpdate = Parameters<typeof applyRoomMessagePreviewUpdate>[1] & { canonicalTarget?: RoomMessage }
@@ -19,7 +20,7 @@ export function RoomMessageLinkPreview({ message, formatTime, isDarkMode, onSour
   /** Whether the source's own content is on screen, so a forward's quoted copy can be hidden. */
   onSourceShown?: (shown: boolean) => void
 }) {
-  if (message.isRetracted || message.encryptedPayload || message.unsupportedEncryption) return null
+  if (message.isRetracted || isUndecryptedMessage(message) || message.unsupportedEncryption) return null
   const target = findRoomMessageLink(message.body, message.references)
   return target ? <ReaderQuote key={JSON.stringify(target)} target={target} formatTime={formatTime} isDarkMode={isDarkMode} onSourceShown={onSourceShown} /> : null
 }
@@ -155,7 +156,7 @@ export function useRoomMessagePreview(target: RoomMessageLink) {
     : resolved?.account === account ? resolved.result : undefined
   const message = joined && account && result?.kind === 'found' ? result.message : undefined
   // An undecryptable entry's body can be a cleartext fallback, not room content.
-  const readable = message && !message.encryptedPayload && !message.unsupportedEncryption
+  const readable = message && !isUndecryptedMessage(message) && !message.unsupportedEncryption
   return { room, joined, account, result, message, readable: readable ? message : undefined }
 }
 
