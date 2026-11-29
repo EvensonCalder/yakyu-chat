@@ -771,14 +771,19 @@ export class Chat extends BaseModule {
             children.unshift(xml('body', {}, fallbackBody))
           }
         }
+        const emeNamespace =
+          result.payload.stanzaElement.attrs.xmlns ?? result.payload.protocolId
         children.push(dataToElement(result.payload.stanzaElement))
         children.push(
           xml('encryption', {
             xmlns: NS_EME,
-            namespace:
-              result.payload.stanzaElement.attrs.xmlns ?? result.payload.protocolId,
+            namespace: emeNamespace,
           }),
         )
+        // XEP-0428 Fallback Indication for the outer encrypted-message placeholder body
+        if ((options?.outerBody ?? 'fallback') !== 'remove') {
+          children.push(xml('fallback', { xmlns: NS_FALLBACK, for: emeNamespace }))
+        }
         const storeHint = options?.storeHint ?? 'store'
         if (storeHint !== 'none') {
           children.push(xml(storeHint, { xmlns: NS_HINTS }))

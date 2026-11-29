@@ -219,6 +219,12 @@ describe('Chat E2EE wiring', () => {
       const eme = sent.getChild('encryption', 'urn:xmpp:eme:0')
       expect(eme?.attrs.namespace).toBe('urn:fluux:e2ee-dummy:0')
 
+      // XEP-0428 Fallback Indication for the encrypted outer <body>.
+      const e2eeFallback = sent.getChildren('fallback', 'urn:xmpp:fallback:0').find(
+        (el) => el.attrs?.for === 'urn:fluux:e2ee-dummy:0',
+      )
+      expect(e2eeFallback).toBeDefined()
+
       // XEP-0334 store hint.
       const store = sent.getChild('store', 'urn:xmpp:hints')
       expect(store).toBeDefined()
@@ -1422,14 +1428,13 @@ describe('Chat E2EE wiring', () => {
       expect(sent.getChild('encryption', 'urn:xmpp:eme:0')).toBeDefined()
       expect(sent.getChild('replace', 'urn:xmpp:message-correct:0')).toBeDefined()
 
-      // No XEP-0428 fallback is attached to a correction (neither the old
-      // "[Corrected] " prefix nor a <fallback for="NS_CORRECTION">), so the
-      // encrypted stanza carries no fallback elements.
+      // No correction fallback is attached, only the XEP-0428 fallback marking
+      // the outer encrypted placeholder body.
       const fallbacks = sent.children.filter(
         (c): c is Element =>
           typeof c !== 'string' && c.name === 'fallback' && c.attrs?.xmlns === 'urn:xmpp:fallback:0',
       )
-      expect(fallbacks).toHaveLength(0)
+      expect(fallbacks.map((el) => el.attrs?.for)).toEqual(['urn:fluux:e2ee-dummy:0'])
     })
 
     it('strict mode throws when correcting to an E2EE-unreachable peer', async () => {
@@ -1517,7 +1522,8 @@ describe('Chat E2EE wiring', () => {
         (c): c is Element =>
           typeof c !== 'string' && c.name === 'fallback' && c.attrs?.xmlns === 'urn:xmpp:fallback:0',
       )
-      expect(fallbacks).toHaveLength(0)
+      // Neither OOB nor SFS fallback leaks on the outer stanza; only the E2EE fallback remains.
+      expect(fallbacks.map((el) => el.attrs?.for)).toEqual(['urn:fluux:e2ee-dummy:0'])
     })
 
     it('groupchat correction sends plaintext (MUC E2EE not supported in this phase)', async () => {

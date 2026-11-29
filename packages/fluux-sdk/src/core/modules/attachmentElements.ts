@@ -1,6 +1,6 @@
 import { xml, type Element } from '@xmpp/client'
 import type { FileAttachment, FileEncryption } from '../types'
-import { NS_OOB, NS_THUMBS, NS_FALLBACK, NS_FILE_METADATA } from '../namespaces'
+import { NS_OOB, NS_THUMBS, NS_FALLBACK, NS_FILE_METADATA, NS_SFS } from '../namespaces'
 import { toCodePointOffset } from '../../utils/xep0426'
 import { buildFileSharingElement } from './StatelessFileSharing'
 
@@ -62,6 +62,13 @@ export function attachmentElements(
   const sfsElement = buildFileSharingElement(attachment)
   if (sfsElement) {
     elements.push(sfsElement)
+    // XEP-0428 fallback indication for SFS-capable clients (stripped outside E2EE by Chat.ts)
+    elements.push(xml('fallback', { xmlns: NS_FALLBACK, for: NS_SFS },
+      xml('body', {
+        start: String(toCodePointOffset(fullBody, fallbackStart)),
+        end: String(toCodePointOffset(fullBody, fallbackEnd)),
+      })
+    ))
   }
   return elements
 }

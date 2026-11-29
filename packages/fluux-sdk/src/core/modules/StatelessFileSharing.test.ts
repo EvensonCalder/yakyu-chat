@@ -378,5 +378,93 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       expect(CLIENT_FEATURES).toContain(NS_SFS)
       expect(CLIENT_FEATURES).toContain(NS_ESFS)
     })
+
+    it('emits XEP-0428 fallback indication for urn:xmpp:sfs:0 alongside OOB fallback', () => {
+      const url = 'https://upload.yakyu.me/files/clip.mp4'
+      const body = `${url}\nWatch this`
+      const els = attachmentElements(
+        { url, name: 'clip.mp4', mediaType: 'video/mp4', size: 1024 },
+        body,
+        0,
+        url.length,
+      )
+      const sfsFallback = els.find(
+        (e) => e.name === 'fallback' && e.attrs.xmlns === 'urn:xmpp:fallback:0' && e.attrs.for === NS_SFS,
+      )
+      expect(sfsFallback).toBeDefined()
+      const range = sfsFallback?.getChild('body')
+      expect(range?.attrs.start).toBe('0')
+      expect(range?.attrs.end).toBe(String(url.length))
+    })
+
+    it('golden backward-compatibility freeze: parses frozen v1 XEP-0447, XEP-0448, and XEP-0454 wire fixtures identically', () => {
+      // Frozen wire fixtures — NEVER remove support for previously emitted formats.
+      const key = makeBytes(32, 0x21)
+      const iv = makeBytes(12, 0x43)
+      const keyB64 = Buffer.from(key).toString('base64')
+      const ivB64 = Buffer.from(iv).toString('base64')
+      const aesgcmUri = `aesgcm://upload.yakyu.me/legacy.bin#${Buffer.from(iv).toString('hex')}${Buffer.from(key).toString('hex')}`
+
+      // 1. Legacy XEP-0066 + XEP-0454 aesgcm:// (no <file-sharing>)
+      const legacyOob = xml(
+        'message',
+        { from: 'alice@yakyu.me', type: 'chat' },
+        xml('x', { xmlns: NS_OOB }, xml('url', {}, aesgcmUri)),
+        xml('file', { xmlns: NS_FILE_METADATA }, xml('name', {}, 'legacy.jpg'), xml('media-type', {}, 'image/jpeg')),
+      )
+      expect(parseOobData(legacyOob)).toEqual({
+        url: 'https://upload.yakyu.me/legacy.bin',
+        name: 'legacy.jpg',
+        mediaType: 'image/jpeg',
+        encryption: { cipher: 'aes-256-gcm', key, iv },
+      })
+
+      // 2. XEP-0447 plaintext SFS with explicit urn:xmpp:sfs:0 <sources>
+      const sfsPlain = xml(
+        'message',
+        { from: 'alice@yakyu.me', type: 'chat' },
+        xml(
+          'file-sharing',
+          { xmlns: NS_SFS, disposition: 'inline' },
+          xml('file', { xmlns: NS_FILE_METADATA }, xml('name', {}, 'pic.png'), xml('media-type', {}, 'image/png'), xml('size', {}, '512')),
+          xml('sources', { xmlns: NS_SFS }, xml('url-data', { xmlns: NS_URL_DATA, target: 'https://upload.yakyu.me/pic.png' })),
+        ),
+      )
+      expect(parseOobData(sfsPlain)).toEqual({
+        url: 'https://upload.yakyu.me/pic.png',
+        name: 'pic.png',
+        mediaType: 'image/png',
+        size: 512,
+      })
+
+      // 3. XEP-0448 encrypted SFS v0
+      const sfsEncrypted = xml(
+        'message',
+        { from: 'alice@yakyu.me', type: 'chat' },
+        xml(
+          'file-sharing',
+          { xmlns: NS_SFS, disposition: 'inline' },
+          xml('file', { xmlns: NS_FILE_METADATA }, xml('name', {}, 'clip.mp4'), xml('media-type', {}, 'video/mp4'), xml('size', {}, '2048')),
+          xml(
+            'sources',
+            {},
+            xml(
+              'encrypted',
+              { xmlns: NS_ESFS, cipher: ESFS_CIPHER_AES_256_GCM },
+              xml('key', {}, keyB64),
+              xml('iv', {}, ivB64),
+              xml('sources', { xmlns: NS_SFS }, xml('url-data', { xmlns: NS_URL_DATA, target: 'https://upload.yakyu.me/clip.bin' })),
+            ),
+          ),
+        ),
+      )
+      expect(parseOobData(sfsEncrypted)).toEqual({
+        url: 'https://upload.yakyu.me/clip.bin',
+        name: 'clip.mp4',
+        mediaType: 'video/mp4',
+        size: 2048,
+        encryption: { cipher: 'aes-256-gcm', key, iv },
+      })
+    })
   })
 })

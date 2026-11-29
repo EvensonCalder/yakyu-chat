@@ -16,12 +16,12 @@
  * @internal
  */
 
-import { NS_REPLY, NS_OOB, NS_CORRECTION, NS_POLL } from '../core/namespaces'
+import { NS_REPLY, NS_OOB, NS_SFS, NS_CORRECTION, NS_POLL } from '../core/namespaces'
 
 /**
  * Base features supported in all message contexts (1:1 chat and MUC room).
  */
-const BASE_FALLBACK_TARGETS = [NS_REPLY, NS_OOB, NS_CORRECTION] as const
+const BASE_FALLBACK_TARGETS = [NS_REPLY, NS_OOB, NS_SFS, NS_CORRECTION] as const
 
 /**
  * Additional features supported only in MUC room context.
