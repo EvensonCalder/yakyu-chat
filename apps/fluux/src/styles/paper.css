@@ -5,6 +5,31 @@
 
 :root[data-theme="paper"],
 :root:not([data-theme]) {
+  --fluux-base-00: #121212;
+  --fluux-base-05: #141414;
+  --fluux-base-10: #141414;
+  --fluux-base-20: #181818;
+  --fluux-base-30: #1f1f1f;
+  --fluux-base-40: #272727;
+  --fluux-base-50: #303030;
+  --fluux-base-60: #525252;
+  --fluux-base-70: #858585;
+  --fluux-base-80: #a6a6a6;
+  --fluux-base-90: #efefef;
+  --fluux-base-100: #ffffff;
+  --fluux-accent-h: 0;
+  --fluux-accent-s: 0%;
+  --fluux-accent-l: 92%;
+  --fluux-text-on-accent: #141414;
+  --fluux-bg-primary: #141414;
+  --fluux-bg-secondary: #181818;
+  --fluux-sidebar-bg: #181818;
+  --fluux-chat-bg: #1f1f1f;
+  --fluux-bg-float: #242424;
+  --fluux-input-bg: #262626;
+  --fluux-border-color: rgba(255, 255, 255, 0.16);
+  --fluux-glass-border: rgba(255, 255, 255, 0.16);
+
   --fluux-font-ui: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --fluux-font-display: var(--fluux-font-ui);
   --fluux-font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
@@ -27,6 +52,31 @@
 
 :root.light[data-theme="paper"],
 :root.light:not([data-theme]) {
+  --fluux-base-00: #ededed;
+  --fluux-base-05: #f2f2f2;
+  --fluux-base-10: #f2f2f2;
+  --fluux-base-20: #f7f7f7;
+  --fluux-base-30: #ffffff;
+  --fluux-base-40: #efefef;
+  --fluux-base-50: #e5e5e5;
+  --fluux-base-60: #c2c2c2;
+  --fluux-base-70: #757575;
+  --fluux-base-80: #555555;
+  --fluux-base-90: #161616;
+  --fluux-base-100: #000000;
+  --fluux-accent-h: 0;
+  --fluux-accent-s: 0%;
+  --fluux-accent-l: 13%;
+  --fluux-text-on-accent: #ffffff;
+  --fluux-bg-primary: #f2f2f2;
+  --fluux-bg-secondary: #f7f7f7;
+  --fluux-sidebar-bg: #f7f7f7;
+  --fluux-chat-bg: #ffffff;
+  --fluux-bg-float: #ffffff;
+  --fluux-input-bg: #f7f7f7;
+  --fluux-border-color: rgba(0, 0, 0, 0.22);
+  --fluux-glass-border: rgba(0, 0, 0, 0.18);
+
   --fluux-sidebar-border: #e6e6e6;
   --fluux-chat-header-bg: #ffffff;
   --fluux-chat-header-border: #e6e6e6;
@@ -147,195 +197,7 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.09) !important;
 }
 
-/* Crisp 48px header with pixel-exact icon centering */
 :root[data-theme="paper"] header.aurora-horizon {
-  height: 48px !important;
-  min-height: 48px !important;
-  border-bottom: 1px solid var(--fluux-chat-header-border) !important;
-  box-shadow: none !important;
-}
-
-:root[data-theme="paper"] header.aurora-horizon > div:last-child {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 4px !important;
-}
-
-:root[data-theme="paper"] header.aurora-horizon > div:last-child > div,
-:root[data-theme="paper"] header.aurora-horizon > div:last-child > span {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  line-height: 0 !important;
-}
-
-:root[data-theme="paper"] header.aurora-horizon .tap-target {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  vertical-align: middle !important;
-  line-height: 0 !important;
-  border-radius: 6px !important;
-}
-
-:root[data-theme="paper"] header.aurora-horizon .tap-target svg {
-  display: block !important;
-  width: 17px !important;
-  height: 17px !important;
-}
-
-@media (pointer: fine) {
-  :root[data-theme="paper"] header.aurora-horizon .tap-target {
-    min-width: 32px !important;
-    min-height: 32px !important;
-    width: 32px !important;
-    height: 32px !important;
-    padding: 0 !important;
-  }
-}
-
-/* Compact minimalist composer bar */
-:root[data-theme="paper"] .composer-form {
-  padding-inline: 12px !important;
-  padding-top: 2px !important;
-  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
-}
-
-:root[data-theme="paper"] .composer-actions {
-  padding: 3px 6px !important;
-  column-gap: 2px !important;
-  align-items: center !important;
-}
-
-:root[data-theme="paper"] .composer-actions > div:not(.composer-input-frame),
-:root[data-theme="paper"] .composer-actions > span[data-encryption-lock],
-:root[data-theme="paper"] .composer-actions > button[data-encryption-lock] {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  line-height: 0 !important;
-}
-
-:root[data-theme="paper"] .composer-actions > div > button,
-:root[data-theme="paper"] .composer-actions > button[data-encryption-lock],
-:root[data-theme="paper"] .composer-actions > span[data-encryption-lock] {
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  border-radius: 6px !important;
-  line-height: 0 !important;
-}
-
-:root[data-theme="paper"] .composer-actions > div > button svg,
-:root[data-theme="paper"] .composer-actions > button[data-encryption-lock] svg,
-:root[data-theme="paper"] .composer-actions > span[data-encryption-lock] svg {
-  display: block !important;
-}
-
-:root[data-theme="paper"] .composer-send {
-  margin: 0 !important;
-  margin-inline-start: 2px !important;
-}
-
-:root[data-theme="paper"] .icon-optical-send {
-  translate: 0 0 !important;
-}
-
-@media (pointer: fine) {
-  :root[data-theme="paper"] .composer-actions {
-    padding: 2px 5px !important;
-  }
-
-  :root[data-theme="paper"] .composer-actions > div > button {
-    padding: 0 !important;
-    width: 30px !important;
-    height: 30px !important;
-  }
-
-  :root[data-theme="paper"] .composer-actions > button[data-encryption-lock],
-  :root[data-theme="paper"] .composer-actions > span[data-encryption-lock] {
-    padding: 0 !important;
-    width: 26px !important;
-    height: 30px !important;
-  }
-
-  :root[data-theme="paper"] .composer-actions > div > button svg {
-    width: 17px !important;
-    height: 17px !important;
-  }
-
-  :root[data-theme="paper"] .composer-actions > button[data-encryption-lock] svg,
-  :root[data-theme="paper"] .composer-actions > span[data-encryption-lock] svg {
-    width: 15px !important;
-    height: 15px !important;
-  }
-
-  :root[data-theme="paper"] .composer-send button,
-  :root[data-theme="paper"] .send-aurora {
-    width: 30px !important;
-    height: 30px !important;
-    padding: 0 !important;
-    border-radius: 6px !important;
-  }
-
-  :root[data-theme="paper"] .composer-input-frame {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    padding-block: 3px !important;
-    min-height: 30px !important;
-    line-height: 24px !important;
-  }
-
-  :root[data-theme="paper"] .message-input {
-    display: block !important;
-    padding-inline: 6px !important;
-    padding-block: 0 !important;
-    margin: 0 !important;
-    font-size: 14px !important;
-    line-height: 24px !important;
-  }
-}
-
-@media (pointer: coarse) {
-  :root[data-theme="paper"] .composer-actions {
-    padding: 4px 6px !important;
-  }
-
-  :root[data-theme="paper"] .composer-actions > div > button {
-    padding: 0 !important;
-    width: 36px !important;
-    height: 36px !important;
-  }
-
-  :root[data-theme="paper"] .composer-actions > button[data-encryption-lock],
-  :root[data-theme="paper"] .composer-actions > span[data-encryption-lock] {
-    padding: 0 !important;
-    width: 30px !important;
-    height: 36px !important;
-  }
-
-  :root[data-theme="paper"] .composer-send button,
-  :root[data-theme="paper"] .send-aurora {
-    width: 36px !important;
-    height: 36px !important;
-    padding: 0 !important;
-    border-radius: 8px !important;
-  }
-
-  :root[data-theme="paper"] .composer-input-frame {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    padding-block: 6px !important;
-    min-height: 36px !important;
-    line-height: 24px !important;
-  }
-
-  :root[data-theme="paper"] .message-input {
-    display: block !important;
-    padding-block: 0 !important;
-    margin: 0 !important;
-    line-height: 24px !important;
-  }
+  border-bottom: 1px solid var(--fluux-chat-header-border);
+  box-shadow: none;
 }

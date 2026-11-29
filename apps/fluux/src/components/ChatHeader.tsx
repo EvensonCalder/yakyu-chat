@@ -274,7 +274,7 @@ export function ChatHeader({
             <button
               type="button"
               onClick={onSearchInConversation}
-              className="p-1.5 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors tap-target"
+              className="inline-flex items-center justify-center p-1.5 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors tap-target"
               aria-label={t('chat.searchInConversation', 'Search in conversation')}
               title={t('chat.searchInConversation', 'Search in conversation')}
             >
@@ -314,7 +314,7 @@ function formatFingerprint(fp: string): string {
 function KeyLockedIcon({ fingerprint }: { fingerprint?: string }) {
   const { t } = useTranslation()
   const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
-  const btnClass = 'p-1.5 rounded transition-colors tap-target'
+  const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
   const tooltip = (
     <div>
       <div>{t('chat.encryption.keyLockedTooltip')}</div>
@@ -356,7 +356,7 @@ function EncryptionIcon({
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const menu = useAnchoredMenu(open)
-  const btnClass = 'p-1.5 rounded transition-colors tap-target'
+  const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
 
   useEffect(() => {
     if (!open) return
@@ -453,7 +453,7 @@ function EncryptionIcon({
     // Every key refused by the person, rather than certificates that failed validation.
     const distrusted = state.distrusted === true
     return (
-      <div ref={containerRef} className="relative">
+      <div ref={containerRef} className="relative inline-flex items-center">
         <Tooltip content={t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTooltip')} position="bottom" disabled={open}>
           <button
             ref={menu.triggerRef}
@@ -501,7 +501,7 @@ function EncryptionIcon({
   // plaintextForced — open lock icon + popover to re-enable.
   if (state.kind === 'plaintextForced') {
     return (
-      <div ref={containerRef} className="relative">
+      <div ref={containerRef} className="relative inline-flex items-center">
         <Tooltip content={t('chat.encryption.plaintextForcedTooltip')} position="bottom" disabled={open}>
           <button
             ref={menu.triggerRef}
@@ -572,7 +572,7 @@ function EncryptionIcon({
     : t('chat.verifyPeer.chipAriaLabel', { name: peerName })
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative inline-flex items-center">
       <Tooltip
         content={state.kind === 'encrypted' ? (
           <div>

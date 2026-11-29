@@ -34,6 +34,7 @@ class FaviconBadge {
   private faviconLink: HTMLLinkElement | null = null
   private faviconImage: HTMLImageElement | null = null
   private isReady = false
+  private lastCount = 0
 
   constructor() {
     if (typeof document === 'undefined') return
@@ -43,8 +44,10 @@ class FaviconBadge {
     this.canvas.height = 32
     this.ctx = this.canvas.getContext('2d')
 
-    // Find or create favicon link
-    this.faviconLink = document.querySelector('link[rel="icon"]')
+    // Prefer the PNG favicon link so <img> decoding works reliably across all browsers
+    this.faviconLink =
+      document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/png"]') ??
+      document.querySelector<HTMLLinkElement>('link[rel="icon"]')
     if (!this.faviconLink) {
       this.faviconLink = document.createElement('link')
       this.faviconLink.rel = 'icon'
@@ -54,46 +57,47 @@ class FaviconBadge {
     // Store original favicon
     this.originalFavicon = this.faviconLink.href || '/favicon.png'
 
-    // Load the original favicon image
+    // Load the original favicon image and re-render badge if an unread count arrived first
     this.faviconImage = new Image()
     this.faviconImage.crossOrigin = 'anonymous'
     this.faviconImage.onload = () => {
       this.isReady = true
+      if (this.lastCount > 0) {
+        this.setBadge(this.lastCount)
+      }
     }
     this.faviconImage.src = this.originalFavicon
   }
 
   setBadge(count: number): void {
-    if (!this.ctx || !this.canvas || !this.faviconLink) return
+    this.lastCount = count
+    if (!this.faviconLink) return
 
-    // Clear canvas
-    this.ctx.clearRect(0, 0, 32, 32)
-
-    // Draw original favicon if loaded
-    if (this.isReady && this.faviconImage) {
-      this.ctx.drawImage(this.faviconImage, 0, 0, 32, 32)
-    } else {
-      // Fallback: draw a simple icon
-      this.ctx.fillStyle = '#5865F2'
-      this.ctx.fillRect(0, 0, 32, 32)
+    // When there are no unread items, restore the crisp original favicon directly
+    if (count <= 0) {
+      this.reset()
+      return
     }
 
-    // Draw badge if count > 0
-    if (count > 0) {
-      // Red circle
-      this.ctx.beginPath()
-      this.ctx.arc(24, 8, 8, 0, 2 * Math.PI)
-      this.ctx.fillStyle = '#ED4245'
-      this.ctx.fill()
+    // Wait for the real favicon image instead of painting a solid fallback square
+    if (!this.isReady || !this.faviconImage || !this.ctx || !this.canvas) return
 
-      // Badge text
-      if (count < 100) {
-        this.ctx.fillStyle = '#FFFFFF'
-        this.ctx.font = 'bold 10px sans-serif'
-        this.ctx.textAlign = 'center'
-        this.ctx.textBaseline = 'middle'
-        this.ctx.fillText(count.toString(), 24, 9)
-      }
+    this.ctx.clearRect(0, 0, 32, 32)
+    this.ctx.drawImage(this.faviconImage, 0, 0, 32, 32)
+
+    // Red circle
+    this.ctx.beginPath()
+    this.ctx.arc(24, 8, 8, 0, 2 * Math.PI)
+    this.ctx.fillStyle = '#ED4245'
+    this.ctx.fill()
+
+    // Badge text
+    if (count < 100) {
+      this.ctx.fillStyle = '#FFFFFF'
+      this.ctx.font = 'bold 10px sans-serif'
+      this.ctx.textAlign = 'center'
+      this.ctx.textBaseline = 'middle'
+      this.ctx.fillText(count.toString(), 24, 9)
     }
 
     // Update favicon

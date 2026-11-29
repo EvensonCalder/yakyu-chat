@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useSettingsStore, type ThemeMode } from '@/stores/settingsStore'
 import { DEFAULT_THEME_ID, resolveAccentPreset, useThemeStore } from '@/stores/themeStore'
 import type { AccentPreset } from '@/themes/types'
@@ -115,20 +115,21 @@ function applyThemeVariables(variables: Record<string, string> | undefined, prev
   }
 }
 
+function clearAccentOverrides(previousAccentVarsRef: React.MutableRefObject<string[]>) {
+  const root = document.documentElement
+  for (const name of previousAccentVarsRef.current) {
+    root.style.removeProperty(name)
+  }
+  previousAccentVarsRef.current = []
+}
+
 /**
  * Apply accent color override to document.documentElement.
  * Uses the dark or light HSL values depending on the resolved mode.
  */
 function applyAccentOverride(accent: AccentPreset | null, resolved: 'light' | 'dark', previousAccentVarsRef: React.MutableRefObject<string[]>) {
-  const root = document.documentElement
-
-  // Clear previously applied accent overrides
-  for (const name of previousAccentVarsRef.current) {
-    root.style.removeProperty(name)
-  }
-  previousAccentVarsRef.current = []
-
   if (!accent) return
+  const root = document.documentElement
 
   const hsl = resolved === 'light' ? accent.light : accent.dark
   const onAccent = contrastColorForHsl(hsl.h, hsl.s, hsl.l)
@@ -268,8 +269,8 @@ export function useTheme() {
   const previousVarsRef = useRef<string[]>([])
   const previousAccentVarsRef = useRef<string[]>([])
 
-  // Apply mode class + theme variables
-  useEffect(() => {
+  // Apply mode class + theme variables synchronously before first paint
+  useLayoutEffect(() => {
     const root = document.documentElement
     const resolved = resolveMode(mode)
 
@@ -285,6 +286,9 @@ export function useTheme() {
     // aurora-quartet derivation, which harmonizes non-Aurora themes with their
     // own accent while Aurora keeps its explicit teal→violet signature.
     root.dataset.theme = theme?.id || DEFAULT_THEME_ID
+    // Clear prior accent overrides BEFORE applying theme variables so resetting
+    // to theme default never removes the active theme's own --fluux-accent-* vars.
+    clearAccentOverrides(previousAccentVarsRef)
     const modeVars = theme?.variables?.[resolved]
     applyThemeVariables(modeVars, previousVarsRef)
 
@@ -335,6 +339,7 @@ export function useTheme() {
 
       // Re-apply theme variables for the new mode
       const theme = getActiveTheme()
+      clearAccentOverrides(previousAccentVarsRef)
       const modeVars = theme?.variables?.[resolved]
       applyThemeVariables(modeVars, previousVarsRef)
 

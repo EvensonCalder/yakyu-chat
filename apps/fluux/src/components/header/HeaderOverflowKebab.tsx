@@ -38,7 +38,7 @@ interface HeaderOverflowKebabProps {
 }
 
 const DEFAULT_TRIGGER =
-  'p-1.5 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors tap-target'
+  'inline-flex items-center justify-center p-1.5 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors tap-target'
 
 const ROW =
   'w-full flex items-center gap-3 px-3 min-h-11 py-2.5 text-start text-sm transition-colors hover:bg-fluux-hover disabled:opacity-50 disabled:cursor-not-allowed'
@@ -124,7 +124,7 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
   // --- Hover / fine pointer: anchored dropdown ---------------------------------
   if (hasHover) {
     return (
-      <div className="relative" ref={containerRef} onKeyDown={preserveActivation}>
+      <div className="relative inline-flex items-center" ref={containerRef} onKeyDown={preserveActivation}>
         {trigger}
         {isOpen && (
           <div

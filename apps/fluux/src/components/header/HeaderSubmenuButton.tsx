@@ -29,7 +29,7 @@ export function HeaderSubmenuButton({ ariaLabel, tooltip, icon: Icon, active, gr
   const on = 'bg-fluux-brand/20 text-fluux-brand-on-tint'
 
   return (
-    <div className="relative" ref={containerRef}>
+    <div className="relative inline-flex items-center" ref={containerRef}>
       <Tooltip content={tooltip} position="bottom" disabled={open}>
         <button
           type="button"

@@ -2,8 +2,8 @@
 <html lang="en" dir="ltr">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Yakyu Chat</title>
 
@@ -25,6 +25,30 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Yakyu Chat" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <style>
+      html, body { background-color: #141414; }
+      html.light, html.light body { background-color: #f2f2f2; }
+    </style>
+    <script>
+      (function () {
+        try {
+          var m = localStorage.getItem('fluux-theme') || 'system';
+          var light = m === 'light' || (m === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+          var root = document.documentElement;
+          if (light) root.classList.add('light');
+          var raw = localStorage.getItem('fluux-theme-store');
+          var id = 'paper';
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed.activeThemeId === 'string' && parsed.activeThemeId) {
+              var migrated = localStorage.getItem('yakyu-paper-default-v1') === '1';
+              id = (!migrated && (parsed.activeThemeId === 'fluux' || parsed.activeThemeId === 'aurora')) ? 'paper' : parsed.activeThemeId;
+            }
+          }
+          root.dataset.theme = id;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <!-- process.nextTick shim for browserify-era SCRAM-SHA-1 crypto deps -->

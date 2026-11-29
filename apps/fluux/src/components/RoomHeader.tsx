@@ -195,7 +195,7 @@ export function RoomHeader({
               <button
                 type="button"
                 onClick={onSearchInConversation}
-                className="p-1.5 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors tap-target"
+                className="inline-flex items-center justify-center p-1.5 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors tap-target"
                 aria-label={t('chat.searchInConversation', 'Search in conversation')}
               >
                 <Search className="size-4" />

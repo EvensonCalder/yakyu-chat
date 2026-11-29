@@ -1512,15 +1512,135 @@ html, body {
  * `.composer-card`; --composer-drawer-collapsible exposes the active layout to
  * MessageComposer's handleEmojiMouseDown focus guard. RTL mirrors automatically
  * (areas follow the inline axis). */
+.composer-form {
+  padding-inline: 12px;
+  padding-top: 2px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+}
+
 .composer-actions {
   --composer-drawer-collapsible: 1;
   display: grid;
   align-items: center;
-  padding: 0.25rem;
+  padding: 3px 6px;
+  column-gap: 2px;
   grid-template-columns: auto 1fr auto;
   grid-template-areas:
     "input input send"
     "add   lock  emoji";
+}
+
+.composer-actions > div:not(.composer-input-frame),
+.composer-actions > span[data-encryption-lock],
+.composer-actions > button[data-encryption-lock] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.composer-actions > div > button,
+.composer-actions > button[data-encryption-lock],
+.composer-actions > span[data-encryption-lock] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  line-height: 0;
+}
+
+.composer-actions > div > button svg,
+.composer-actions > button[data-encryption-lock] svg,
+.composer-actions > span[data-encryption-lock] svg {
+  display: block;
+}
+
+.composer-send {
+  margin: 0;
+  margin-inline-start: 2px;
+}
+
+@media (pointer: fine) {
+  .composer-actions {
+    padding: 2px 5px;
+  }
+
+  .composer-actions > div > button {
+    padding: 0;
+    width: 30px;
+    height: 30px;
+  }
+
+  .composer-actions > button[data-encryption-lock],
+  .composer-actions > span[data-encryption-lock] {
+    padding: 0;
+    width: 26px;
+    height: 30px;
+  }
+
+  .composer-actions > div > button svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .composer-actions > button[data-encryption-lock] svg,
+  .composer-actions > span[data-encryption-lock] svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .composer-send button,
+  .send-aurora {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 6px;
+  }
+
+  .composer-input-frame {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding-block: 3px;
+    min-height: 30px;
+    line-height: 24px;
+  }
+}
+
+@media (pointer: coarse) {
+  .composer-actions {
+    padding: 4px 6px;
+  }
+
+  .composer-actions > div > button {
+    padding: 0;
+    width: 36px;
+    height: 36px;
+  }
+
+  .composer-actions > button[data-encryption-lock],
+  .composer-actions > span[data-encryption-lock] {
+    padding: 0;
+    width: 30px;
+    height: 36px;
+  }
+
+  .composer-send button,
+  .send-aurora {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 8px;
+  }
+
+  .composer-input-frame {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding-block: 6px;
+    min-height: 36px;
+    line-height: 24px;
+  }
 }
 
 /* The drawer controls. Expanded height by default; collapsed to zero while the
@@ -1681,11 +1801,16 @@ input[type="range"]::-moz-range-thumb {
   /* One line. The block padding lives on the input frame, not here, so these
      bounds are pure line boxes — a taller min-height would bind against the
      autosize's one-line height and stretch the box past its content. */
+  display: block;
   min-height: 24px;
   /* Ceiling for the height MessageComposer's autosize writes: COMPOSER_MAX_LINES
      (8) line boxes. Leaving this below the JS cap would clamp the composer and
      clip the last line. */
   max-height: calc(24px * 8);
+  padding-inline: 6px;
+  padding-block: 0;
+  margin: 0;
+  font-size: 14px;
   line-height: 24px; /* Must match COMPOSER_LINE_HEIGHT in MessageComposer.tsx */
   word-break: break-word;
   overflow-wrap: break-word;
@@ -1994,6 +2119,31 @@ input[type="range"]::-moz-range-thumb {
   --fluux-aurora-2: hsl(calc(var(--fluux-accent-h) - 18), var(--fluux-accent-s), clamp(66%, calc(var(--fluux-accent-l) + 14%), 80%));
   --fluux-aurora-3: hsl(calc(var(--fluux-accent-h) + 16), var(--fluux-accent-s), clamp(66%, calc(var(--fluux-accent-l) + 14%), 80%));
   --fluux-aurora-4: hsl(calc(var(--fluux-accent-h) + 50), var(--fluux-accent-s), clamp(66%, calc(var(--fluux-accent-l) + 14%), 80%));
+}
+
+/* Compact 48px conversation header with consistent fine-pointer button alignment */
+header.aurora-horizon {
+  height: 48px;
+  min-height: 48px;
+}
+
+header.aurora-horizon .tap-target {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+
+header.aurora-horizon .tap-target svg {
+  display: block;
+}
+
+@media (pointer: fine) {
+  header.aurora-horizon .tap-target {
+    min-width: 32px;
+    min-height: 32px;
+    height: 32px;
+  }
 }
 
 /* Aurora horizon: a 1px identity hairline riding ON TOP of the header's

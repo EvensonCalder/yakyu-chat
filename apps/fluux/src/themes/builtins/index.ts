@@ -56,11 +56,11 @@ export const fluuxTheme: ThemeDefinition = {
   ],
 }
 
-/** All built-in themes, ordered for the theme picker */
+/** All built-in themes, ordered for the theme picker (Paper first as default) */
 export const builtinThemes: ThemeDefinition[] = [
+  paperTheme,
   fluuxTheme,
   indigoTheme,
-  paperTheme,
   draculaTheme,
   nordTheme,
   gruvboxTheme,

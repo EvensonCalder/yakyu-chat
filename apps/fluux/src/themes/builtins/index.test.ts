@@ -17,9 +17,10 @@ describe('builtin themes', () => {
     expect(indigo?.variables.light?.['--fluux-base-10']).toBe('#e3e5e8')
   })
 
-  it('lists Aurora first, then Indigo', () => {
-    expect(builtinThemes[0].id).toBe('fluux')
-    expect(builtinThemes[1].id).toBe('indigo')
+  it('lists Paper first as default, followed by Aurora and Indigo', () => {
+    expect(builtinThemes[0].id).toBe('paper')
+    expect(builtinThemes[1].id).toBe('fluux')
+    expect(builtinThemes[2].id).toBe('indigo')
   })
 
   it('registers the Pure theme optimized for OLED/e-ink', () => {
