@@ -436,6 +436,12 @@ export { EventHook } from './core/EventHook'
 // FileAttachment; Chat.sendMessage moves the resulting OOB URL inside the
 // OpenPGP `<payload/>`. See docs/ENCRYPTION.md §Media sharing.
 export { encryptFile, decryptFile } from './core/modules/MediaEncryption'
+export {
+  encryptStream,
+  decryptStream,
+  StreamingAesGcmEncryptor,
+  StreamingAesGcmDecryptor,
+} from './core/modules/StreamingAesGcm'
 export type { EncryptedFile } from './core/modules/MediaEncryption'
 export {
   buildAesgcmUri,

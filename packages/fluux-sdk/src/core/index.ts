@@ -81,6 +81,12 @@ export type { DiscoveryResult, DiscoveryAttempt, DiscoveryDiagnostics } from '..
 // Apps use these to encrypt file bytes locally before HTTP Upload and to
 // decrypt inbound ciphertext. See docs/ENCRYPTION.md §Media sharing.
 export { encryptFile, decryptFile } from './modules/MediaEncryption'
+export {
+  encryptStream,
+  decryptStream,
+  StreamingAesGcmEncryptor,
+  StreamingAesGcmDecryptor,
+} from './modules/StreamingAesGcm'
 export type { EncryptedFile } from './modules/MediaEncryption'
 export {
   build as buildAesgcmUri,
