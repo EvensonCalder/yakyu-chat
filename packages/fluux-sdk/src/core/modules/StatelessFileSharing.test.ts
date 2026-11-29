@@ -340,13 +340,12 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
 
       const xmpp: XMPPPrimitives = {
         sendStanza: async () => {},
-        queryPEP: async () => [],
+        queryDisco: async () => ({ features: [], identities: [] }),
         publishPEP: async () => {},
         retractPEP: async () => {},
-        deletePEPNode: async () => {},
-        configurePEPNode: async () => {},
-        discoInfo: async () => ({ features: [], identities: [] }),
-        onStanza: () => () => {},
+        deletePEP: async () => {},
+        queryPEP: async () => [],
+        subscribePEP: () => ({ unsubscribe: () => {} }),
       }
       const manager = new E2EEManager({
         account: { jid: 'bob@yakyu.me' },
