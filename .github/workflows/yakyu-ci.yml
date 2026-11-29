@@ -50,10 +50,12 @@ jobs:
             src/core/modules/PepNode.test.ts \
             src/utils/unansweredLookups.test.ts \
             src/core/modules/StatelessFileSharing.test.ts \
+            src/core/modules/StreamingAesGcm.test.ts \
             src/core/modules/AesgcmUri.test.ts \
             src/core/modules/Chat.e2ee.test.ts \
             src/core/modules/MAM.e2ee.test.ts \
             src/core/e2ee/stanzaDecrypt.test.ts \
+            src/utils/fallbackRegistry.test.ts \
             src/core/caps.test.ts
 
       - name: Run OpenPGP plugin tests
@@ -67,6 +69,11 @@ jobs:
             src/components/conversation/MessageBubble.test.tsx \
             src/utils/messagePreviewText.test.ts \
             src/utils/encryptionPluginCompatibility.test.ts \
+            src/utils/opfsMediaStream.test.ts \
+            src/utils/mediaCache.test.ts \
+            src/hooks/useFileUpload.test.ts \
+            src/utils/tauriDownload.test.ts \
+            src/utils/tauriUpload.test.ts \
             src/stores/themeStore.test.ts \
             src/themes/builtins/index.test.ts \
             src/themes/themeContrast.test.ts \

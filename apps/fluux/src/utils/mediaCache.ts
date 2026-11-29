@@ -294,20 +294,18 @@ async function doResolveEncrypted(
   if (peeked) return peeked
 
   const { convertFileSrc } = await import('@tauri-apps/api/core')
-  const { writeFile } = await import('@tauri-apps/plugin-fs')
+  const filePath = await getDecryptedCacheFilePath(httpsUrl)
 
-  // Native `download_file` command with the AES params passed through:
-  // Rust downloads AND decrypts (XEP-0454), so neither the ciphertext nor
-  // the plaintext takes plugin-http's number-array path through the WebView
-  // main thread (see tauriDownload.ts).
-  const { downloadFileTauri } = await import('./tauriDownload')
-  const { bytes: plaintext } = await downloadFileTauri({
+  // Native streaming `download_file_to_path` command: Rust streams HTTP GET in
+  // 64 KiB chunks through streaming AES-256-GCM directly into a temp file and
+  // atomically renames to `filePath` ONLY after the 16-byte GCM tag verifies.
+  // Zero file bytes ever enter WebView memory (prevents OOM on 200 MiB+ videos).
+  const { downloadFileToPathTauri } = await import('./tauriDownload')
+  await downloadFileToPathTauri({
     url: httpsUrl,
+    destPath: filePath,
     decrypt: { key: encryption.key, iv: encryption.iv },
   })
-
-  const filePath = await getDecryptedCacheFilePath(httpsUrl)
-  await writeFile(filePath, plaintext)
 
   return indexCachedFile(cacheKey, filePath, convertFileSrc)
 }

@@ -6,6 +6,8 @@ mod credentials;
 #[cfg(target_os = "ios")]
 mod download;
 #[cfg(target_os = "ios")]
+mod streaming_gcm;
+#[cfg(target_os = "ios")]
 mod invoke_headers;
 #[cfg(target_os = "ios")]
 mod ios_keychain;
@@ -158,7 +160,9 @@ pub fn run() {
             openpgp::openpgp_backup_import_selected,
             openpgp::openpgp_rotate_encryption_subkey,
             upload::upload_file,
+            upload::upload_file_from_path,
             download::download_file,
+            download::download_file_to_path,
             link_preview::fetch_url_metadata
         ]);
     #[cfg(target_os = "android")]

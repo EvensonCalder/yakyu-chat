@@ -76,6 +76,57 @@ export function parseDownloadEnvelope(data: ArrayBuffer): TauriDownloadResult {
  * GET a file via the native `download_file` command, optionally decrypting
  * it in Rust. Returns the (plaintext) bytes plus the response Content-Type.
  */
+export interface TauriDownloadToPathParams extends TauriDownloadParams {
+  /** Absolute destination path where Rust writes verified plaintext atomically. */
+  destPath: string
+}
+
+export interface TauriDownloadToPathResult {
+  contentType: string | null
+  bytes: number
+}
+
+/**
+ * Stream-download and optionally AES-256-GCM-decrypt a file directly to
+ * `destPath` in Rust (64 KiB chunks + atomic rename after tag check). Zero file
+ * bytes ever enter WebView memory.
+ */
+export async function downloadFileToPathTauri(
+  params: TauriDownloadToPathParams,
+): Promise<TauriDownloadToPathResult> {
+  const [{ invoke }, { listen }] = await Promise.all([
+    import('@tauri-apps/api/core'),
+    import('@tauri-apps/api/event'),
+  ])
+
+  const downloadId = crypto.randomUUID()
+  const { onProgress } = params
+  const unlisten = onProgress
+    ? await listen<ProgressPayload>(PROGRESS_EVENT, (event) => {
+        if (event.payload.id !== downloadId) return
+        const { received, total } = event.payload
+        onProgress(total > 0 ? Math.round((received / total) * 100) : 100)
+      })
+    : null
+
+  try {
+    const headers: Record<string, string> = {
+      'x-get-url': params.url,
+      'x-dest-path': params.destPath,
+      'x-download-id': downloadId,
+    }
+    if (params.decrypt) {
+      headers['x-decrypt-key'] = bytesToBase64(params.decrypt.key)
+      headers['x-decrypt-iv'] = bytesToBase64(params.decrypt.iv)
+    }
+    return await invoke<TauriDownloadToPathResult>('download_file_to_path', undefined, {
+      headers: encodeInvokeHeaders(headers),
+    })
+  } finally {
+    unlisten?.()
+  }
+}
+
 export async function downloadFileTauri(params: TauriDownloadParams): Promise<TauriDownloadResult> {
   // Dynamic imports keep Tauri APIs out of the web bundle (same pattern as
   // the rest of the app's Tauri integrations).

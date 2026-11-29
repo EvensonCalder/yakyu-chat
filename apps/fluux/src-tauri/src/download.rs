@@ -28,6 +28,7 @@
 //! it back apart.
 
 use crate::invoke_headers;
+use crate::streaming_gcm::stream_to_file_atomic;
 use aes_gcm::aead::Aead;
 use aes_gcm::{Aes256Gcm, Key, KeyInit};
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -215,6 +216,86 @@ pub async fn download_file(
     })
     .await
     .map_err(|e| format!("download_file: task join error: {e}"))?
+}
+
+#[derive(Serialize)]
+pub struct DownloadToPathResponse {
+    #[serde(rename = "contentType")]
+    pub content_type: Option<String>,
+    pub bytes: u64,
+}
+
+/// Download a file and stream-decrypt it directly to `x-dest-path` using 64 KiB
+/// chunks + atomic temp-file rename after GCM tag verification. Zero file bytes
+/// cross IPC into the WebView (constant < 1 MiB RAM even for 200 MiB+ videos).
+#[tauri::command]
+pub async fn download_file_to_path(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<DownloadToPathResponse, String> {
+    let args = parse_download_args(request.headers())?;
+    let dest_path = invoke_headers::required(request.headers(), "download_file_to_path", "x-dest-path")?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let client = reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
+            .build()
+            .map_err(|e| format!("download_file_to_path: failed to build HTTP client: {e}"))?;
+
+        let mut response = client
+            .get(&args.get_url)
+            .send()
+            .map_err(|e| format!("download_file_to_path: GET request failed: {e}"))?;
+        if !response.status().is_success() {
+            return Err(format!("Download failed: {}", response.status().as_u16()));
+        }
+
+        let content_type = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .map(|v| v.split(';').next().unwrap_or(v).trim().to_string());
+        let total = response.content_length().unwrap_or(0);
+        let mut last_percent: u64 = 0;
+
+        let decrypt_ref = args.decrypt.as_ref().map(|(k, iv)| (k, iv));
+        let received = stream_to_file_atomic(
+            &mut response,
+            std::path::Path::new(&dest_path),
+            decrypt_ref,
+            |bytes_so_far| {
+                if let Some(percent) = (bytes_so_far * 100).checked_div(total) {
+                    if percent > last_percent {
+                        last_percent = percent;
+                        let _ = app.emit(
+                            PROGRESS_EVENT,
+                            ProgressPayload {
+                                id: args.download_id.clone(),
+                                received: bytes_so_far,
+                                total,
+                            },
+                        );
+                    }
+                }
+            },
+        )?;
+
+        let _ = app.emit(
+            PROGRESS_EVENT,
+            ProgressPayload {
+                id: args.download_id.clone(),
+                received,
+                total: if total > 0 { total } else { received },
+            },
+        );
+
+        Ok(DownloadToPathResponse {
+            content_type,
+            bytes: received,
+        })
+    })
+    .await
+    .map_err(|e| format!("download_file_to_path: task join error: {e}"))?
 }
 
 #[cfg(test)]

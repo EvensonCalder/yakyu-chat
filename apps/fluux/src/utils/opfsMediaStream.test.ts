@@ -147,7 +147,7 @@ describe('opfsMediaStream (streaming AES-256-GCM + OPFS staging)', () => {
   it('streams a multi-chunk Blob into an OPFS ciphertext file that WebCrypto decrypts identically, and cleans up temp file', async () => {
     const root = new InMemoryOpfsDir('root')
     const plaintext = makePattern(150_003, 0x11)
-    const sourceBlob = new Blob([plaintext], { type: 'video/mp4' })
+    const sourceBlob = new Blob([plaintext as BlobPart], { type: 'video/mp4' })
 
     const { file, encryption, cleanup } = await encryptBlobToOpfsFile(sourceBlob, {
       root,

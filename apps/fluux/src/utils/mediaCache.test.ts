@@ -44,6 +44,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 const mockDownloadFileTauri = vi.fn()
 vi.mock('./tauriDownload', () => ({
   downloadFileTauri: (params: unknown) => mockDownloadFileTauri(params),
+  downloadFileToPathTauri: (params: unknown) => mockDownloadFileTauri(params),
 }))
 
 import {
@@ -262,16 +263,15 @@ describe('resolveEncryptedMediaUrl (Tauri filesystem, encrypted full path)', () 
     mockConvertFileSrc.mockImplementation((p: string) => `https://asset.localhost/${p}`)
   })
 
-  it('downloads+decrypts natively, writes plaintext, and returns a .dec asset URL', async () => {
+  it('streams download+decrypt directly to disk via downloadFileToPathTauri and returns a .dec asset URL', async () => {
     const plaintext = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 8, 7])
     const enc = await encryptFile(plaintext)
-    // Faithful native-transport mock: decrypt with the key/iv the caller
-    // actually passed, exactly like the Rust command — wrong params throw.
+    // Faithful native-transport mock: verify the key/iv decrypt the ciphertext cleanly
     mockDownloadFileTauri.mockImplementation(
-      async ({ decrypt }: { decrypt: { key: Uint8Array; iv: Uint8Array } }) => ({
-        bytes: new Uint8Array(await decryptFile(enc.ciphertext, decrypt.key, decrypt.iv)),
-        contentType: 'application/octet-stream',
-      }),
+      async ({ decrypt }: { decrypt: { key: Uint8Array; iv: Uint8Array }; destPath: string }) => {
+        const plain = await decryptFile(enc.ciphertext, decrypt.key, decrypt.iv)
+        return { bytes: plain.length, contentType: 'application/octet-stream' }
+      },
     )
 
     const url = await resolveEncryptedMediaUrl('https://upload.example.com/enc.bin', {
@@ -282,21 +282,19 @@ describe('resolveEncryptedMediaUrl (Tauri filesystem, encrypted full path)', () 
 
     expect(mockDownloadFileTauri).toHaveBeenCalledWith({
       url: 'https://upload.example.com/enc.bin',
+      destPath: expect.stringMatching(/\.dec$/),
       decrypt: { key: enc.key, iv: enc.iv },
     })
-    // The DECRYPTED plaintext (not the ciphertext) is what gets written to the
-    // `.dec` cache file, so no AES key needs to persist across sessions.
-    expect(mockWriteFile).toHaveBeenCalledTimes(1)
-    const [writtenPath, writtenBytes] = mockWriteFile.mock.calls[0]
-    expect(writtenPath).toMatch(/\.dec$/)
-    expect(Array.from(writtenBytes as Uint8Array)).toEqual(Array.from(plaintext))
+    // Zero-copy: WebView never calls plugin-fs writeFile for encrypted downloads
+    expect(mockWriteFile).not.toHaveBeenCalled()
+    const destPath = (mockDownloadFileTauri.mock.calls[0][0] as { destPath: string }).destPath
     expect(url).toMatch(/^https:\/\/asset\.localhost\/.*\.dec$/)
-    expect(cachedMediaFilePath(url)).toBe(writtenPath)
+    expect(cachedMediaFilePath(url)).toBe(destPath)
   })
 
   it('serves the cached .dec file on a second call without re-fetching or re-decrypting', async () => {
     mockDownloadFileTauri.mockResolvedValue({
-      bytes: new Uint8Array([1, 1, 2, 3, 5, 8]),
+      bytes: 6,
       contentType: null,
     })
     const httpsUrl = 'https://upload.example.com/enc-again.bin'
@@ -311,7 +309,7 @@ describe('resolveEncryptedMediaUrl (Tauri filesystem, encrypted full path)', () 
     expect(second).toMatch(/\.dec$/)
     // Second resolve is a pure cache hit: no download, no second decrypt+write.
     expect(mockDownloadFileTauri).toHaveBeenCalledTimes(1)
-    expect(mockWriteFile).toHaveBeenCalledTimes(1)
+    expect(mockWriteFile).not.toHaveBeenCalled()
   })
 
   it('throws on a failed download without writing anything', async () => {

@@ -223,6 +223,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 
 mod download;
+mod streaming_gcm;
 mod identity_migration;
 mod invoke_headers;
 mod link_preview;
@@ -1608,7 +1609,9 @@ fn main() {
             exit_app,
             link_preview::fetch_url_metadata,
             upload::upload_file,
+            upload::upload_file_from_path,
             download::download_file,
+            download::download_file_to_path,
             xmpp_proxy::commands::start_xmpp_proxy,
             xmpp_proxy::commands::stop_xmpp_proxy,
             mcp_start_server,

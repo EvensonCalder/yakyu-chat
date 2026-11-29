@@ -76,11 +76,15 @@ sequoia-openpgp = { version = "2.0", default-features = false, features = [
 ] }
 anyhow = "1"
 base64 = "0.23"
-# XEP-0454 media encryption for the native upload path (upload.rs). The
-# WebView cannot ship large bodies over IPC without a main-thread stall, so
-# file encryption + HTTP PUT both run in Rust; aes-gcm matches the
-# WebCrypto AES-256-GCM shape used by the web build (tag appended).
+# XEP-0448 / XEP-0454 media encryption for the native upload/download paths.
+# Streaming AES-256-GCM uses the exact aes/ctr/ghash/cipher/subtle crates already
+# pulled in by aes-gcm so 200MB+ media streams at constant ~64KB RAM.
 aes-gcm = "0.11"
+aes = "0.9"
+cipher = "0.5"
+ctr = "0.10"
+ghash = "0.6"
+subtle = "2"
 # Preserve reqwest's non-TLS defaults, but use the provider installed at startup.
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "charset", "http2", "system-proxy", "rustls-no-provider"] }
 # Open Graph extraction for link previews (link_preview.rs).

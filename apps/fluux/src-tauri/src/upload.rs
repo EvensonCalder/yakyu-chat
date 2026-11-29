@@ -22,6 +22,7 @@
 //! 12-byte IV per call, 128-bit auth tag appended to the ciphertext.
 
 use crate::invoke_headers;
+use crate::streaming_gcm::{StreamingGcmEncryptReader, TAG_BYTES};
 use aes_gcm::aead::{Aead, Generate};
 use aes_gcm::{Aes256Gcm, Key, KeyInit, Nonce};
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -145,17 +146,21 @@ impl<R: Read> Read for ProgressReader<R> {
     }
 }
 
-/// Blocking PUT of `bytes` to the slot URL. Runs inside `spawn_blocking` —
-/// never on the main thread (see project rule on sync Tauri commands).
-fn put_blocking(app: tauri::AppHandle, args: &UploadArgs, bytes: Vec<u8>) -> Result<(), String> {
+/// Blocking streaming PUT of `inner` (exact length `total`) to the slot URL.
+/// Runs inside `spawn_blocking` — never on the main thread.
+fn put_reader_blocking<R: Read + Send + 'static>(
+    app: tauri::AppHandle,
+    args: &UploadArgs,
+    inner: R,
+    total: u64,
+) -> Result<(), String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(UPLOAD_TIMEOUT_SECS))
         .build()
         .map_err(|e| format!("upload_file: failed to build HTTP client: {e}"))?;
 
-    let total = bytes.len() as u64;
     let reader = ProgressReader {
-        inner: std::io::Cursor::new(bytes),
+        inner,
         sent: 0,
         total,
         last_percent: 0,
@@ -180,10 +185,8 @@ fn put_blocking(app: tauri::AppHandle, args: &UploadArgs, bytes: Vec<u8>) -> Res
     Ok(())
 }
 
-/// Upload a file to an XEP-0363 slot, optionally AES-256-GCM-encrypting it
-/// first. File bytes arrive as the raw IPC body — do NOT route uploads
-/// through `@tauri-apps/plugin-http`, whose number-array marshaling blocks
-/// the WebView main thread for ~1s on large files.
+/// Upload a file to an XEP-0363 slot, optionally AES-256-GCM-encrypting it on
+/// the fly via `StreamingGcmEncryptReader` (no second full-file ciphertext copy).
 #[tauri::command]
 pub async fn upload_file(
     app: tauri::AppHandle,
@@ -198,23 +201,59 @@ pub async fn upload_file(
     };
 
     tauri::async_runtime::spawn_blocking(move || {
-        let (payload, response) = if args.encrypt {
-            let encrypted = encrypt_for_upload(&bytes)?;
-            (
-                encrypted.ciphertext,
-                UploadResponse {
-                    key: Some(BASE64.encode(encrypted.key)),
-                    iv: Some(BASE64.encode(encrypted.iv)),
-                },
-            )
+        let plain_len = bytes.len() as u64;
+        if args.encrypt {
+            let key: [u8; 32] = Key::<Aes256Gcm>::generate().into();
+            let iv: [u8; 12] = aes_gcm::aead::Nonce::<Aes256Gcm>::generate().into();
+            let enc_reader = StreamingGcmEncryptReader::new(std::io::Cursor::new(bytes), &key, &iv);
+            put_reader_blocking(app, &args, enc_reader, plain_len + TAG_BYTES as u64)?;
+            Ok(UploadResponse {
+                key: Some(BASE64.encode(key)),
+                iv: Some(BASE64.encode(iv)),
+            })
         } else {
-            (bytes, UploadResponse { key: None, iv: None })
-        };
-        put_blocking(app, &args, payload)?;
-        Ok(response)
+            put_reader_blocking(app, &args, std::io::Cursor::new(bytes), plain_len)?;
+            Ok(UploadResponse { key: None, iv: None })
+        }
     })
     .await
     .map_err(|e| format!("upload_file: task join error: {e}"))?
+}
+
+/// Upload a local file directly from disk with 64 KiB streaming AES-256-GCM.
+/// Constant O(64 KiB) RAM regardless of file size (200 MiB+ videos).
+#[tauri::command]
+pub async fn upload_file_from_path(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<UploadResponse, String> {
+    let args = parse_upload_args(request.headers())?;
+    let file_path = invoke_headers::required(request.headers(), "upload_file_from_path", "x-file-path")?;
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let file = std::fs::File::open(&file_path)
+            .map_err(|e| format!("upload_file_from_path: failed to open `{file_path}`: {e}"))?;
+        let plain_len = file
+            .metadata()
+            .map_err(|e| format!("upload_file_from_path: failed to stat `{file_path}`: {e}"))?
+            .len();
+        let buffered = std::io::BufReader::with_capacity(64 * 1024, file);
+        if args.encrypt {
+            let key: [u8; 32] = Key::<Aes256Gcm>::generate().into();
+            let iv: [u8; 12] = aes_gcm::aead::Nonce::<Aes256Gcm>::generate().into();
+            let enc_reader = StreamingGcmEncryptReader::new(buffered, &key, &iv);
+            put_reader_blocking(app, &args, enc_reader, plain_len + TAG_BYTES as u64)?;
+            Ok(UploadResponse {
+                key: Some(BASE64.encode(key)),
+                iv: Some(BASE64.encode(iv)),
+            })
+        } else {
+            put_reader_blocking(app, &args, buffered, plain_len)?;
+            Ok(UploadResponse { key: None, iv: None })
+        }
+    })
+    .await
+    .map_err(|e| format!("upload_file_from_path: task join error: {e}"))?
 }
 
 #[cfg(test)]

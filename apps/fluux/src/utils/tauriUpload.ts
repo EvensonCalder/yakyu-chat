@@ -100,3 +100,57 @@ export async function uploadFileTauri(params: TauriUploadParams): Promise<FileEn
     unlisten?.()
   }
 }
+
+export interface TauriUploadFromPathParams extends Omit<TauriUploadParams, 'bytes'> {
+  /** Absolute filesystem path to stream directly from disk in Rust. */
+  filePath: string
+}
+
+/**
+ * PUT a local file directly from disk via Rust `upload_file_from_path`,
+ * streaming 64 KiB AES-256-GCM chunks at constant RAM.
+ */
+export async function uploadFileFromPathTauri(
+  params: TauriUploadFromPathParams,
+): Promise<FileEncryption | undefined> {
+  const [{ invoke }, { listen }] = await Promise.all([
+    import('@tauri-apps/api/core'),
+    import('@tauri-apps/api/event'),
+  ])
+
+  const uploadId = crypto.randomUUID()
+  const { onProgress } = params
+  const unlisten = onProgress
+    ? await listen<ProgressPayload>(PROGRESS_EVENT, (event) => {
+        if (event.payload.id !== uploadId) return
+        const { sent, total } = event.payload
+        onProgress(total > 0 ? Math.round((sent / total) * 100) : 100)
+      })
+    : null
+
+  try {
+    const result = await invoke<UploadFileResponse>('upload_file_from_path', undefined, {
+      headers: encodeInvokeHeaders({
+        'x-file-path': params.filePath,
+        'x-put-url': params.putUrl,
+        'x-content-type': params.contentType,
+        'x-encrypt': params.encrypt ? '1' : '0',
+        'x-upload-id': uploadId,
+        'x-extra-headers': JSON.stringify(params.headers ?? {}),
+      }),
+    })
+    if (params.encrypt) {
+      if (!result.key || !result.iv) {
+        throw new Error('upload_file_from_path returned no encryption params for an encrypted upload')
+      }
+      return {
+        cipher: 'aes-256-gcm',
+        key: base64ToBytes(result.key),
+        iv: base64ToBytes(result.iv),
+      }
+    }
+    return undefined
+  } finally {
+    unlisten?.()
+  }
+}
