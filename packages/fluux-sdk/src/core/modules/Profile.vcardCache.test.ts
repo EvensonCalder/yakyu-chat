@@ -430,7 +430,7 @@ describe('vCard cache outcomes', () => {
       it('remembers consecutive timeouts across reloads and retries after the growing backoff', async () => {
         sendIQ.mockImplementation(async () => {
           const { RequestTimeoutError } = await import('../errors')
-          throw new RequestTimeoutError(10_000)
+          throw new RequestTimeoutError(4_000)
         })
         await fetchAvatar()
         ;({ profile, cache } = await loadProfile(deps))
@@ -439,21 +439,21 @@ describe('vCard cache outcomes', () => {
         ;({ profile, cache } = await loadProfile(deps))
         await fetchAvatar()
         expect(sendIQ).toHaveBeenCalledTimes(attempts)
-        vi.setSystemTime(Date.now() + 60 * MINUTE + 1)
+        vi.setSystemTime(Date.now() + 5 * MINUTE + 1)
         await fetchAvatar()
         expect(sendIQ.mock.calls.length).toBeGreaterThan(attempts)
         ;({ profile, cache } = await loadProfile(deps))
-        vi.setSystemTime(Date.now() + 60 * MINUTE + 1)
+        vi.setSystemTime(Date.now() + 5 * MINUTE + 1)
         const duringDoubledBackoff = sendIQ.mock.calls.length
         await fetchAvatar()
         expect(sendIQ).toHaveBeenCalledTimes(duringDoubledBackoff)
-        vi.setSystemTime(Date.now() + 60 * MINUTE)
+        vi.setSystemTime(Date.now() + 5 * MINUTE)
         sendIQ.mockResolvedValue(photoCard())
         await fetchAvatar()
         ;({ profile, cache } = await loadProfile(deps))
         sendIQ.mockImplementation(async () => {
           const { RequestTimeoutError } = await import('../errors')
-          throw new RequestTimeoutError(10_000)
+          throw new RequestTimeoutError(4_000)
         })
         await fetchAvatar()
         const firstAfterRecovery = sendIQ.mock.calls.length
@@ -462,7 +462,7 @@ describe('vCard cache outcomes', () => {
         expect(sendIQ.mock.calls.length).toBeGreaterThan(firstAfterRecovery)
       })
 
-      it('limits a never-answering server to ten seconds per lookup and logs its target at debug level', async () => {
+      it('limits a never-answering server to four seconds per lookup and logs its target at debug level', async () => {
         vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
         const { RequestTimeoutError } = await import('../errors')
         const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
@@ -472,24 +472,24 @@ describe('vCard cache outcomes', () => {
         }))
         const pending = fetchAvatar()
         await vi.waitFor(() => expect(sendIQ).toHaveBeenCalled())
-        expect(sendIQ.mock.calls[0][1]).toBe(10_000)
-        await vi.advanceTimersByTimeAsync(10_000)
+        expect(sendIQ.mock.calls[0][1]).toBe(4_000)
+        await vi.advanceTimersByTimeAsync(4_000)
         if (source === 'PEP fallback') {
           await vi.waitFor(() => expect(sendIQ).toHaveBeenCalledTimes(2))
-          await vi.advanceTimersByTimeAsync(10_000)
+          await vi.advanceTimersByTimeAsync(4_000)
         }
         await pending
-        expect(sendIQ.mock.calls.every(([, timeout]) => timeout === 10_000)).toBe(true)
+        expect(sendIQ.mock.calls.every(([, timeout]) => timeout === 4_000)).toBe(true)
         expect(debug).toHaveBeenCalledWith(expect.stringContaining(target))
         expect(error).not.toHaveBeenCalled()
-        vi.setSystemTime(Date.now() + 5 * MINUTE + 1)
+        vi.setSystemTime(Date.now() + 30_000 + 1)
         const beforeRetry = sendIQ.mock.calls.length
         const retry = fetchAvatar()
         await vi.waitFor(() => expect(sendIQ.mock.calls.length).toBe(beforeRetry + 1))
-        await vi.advanceTimersByTimeAsync(10_000)
+        await vi.advanceTimersByTimeAsync(4_000)
         if (source === 'PEP fallback') {
           await vi.waitFor(() => expect(sendIQ.mock.calls.length).toBe(beforeRetry + 2))
-          await vi.advanceTimersByTimeAsync(10_000)
+          await vi.advanceTimersByTimeAsync(4_000)
         }
         await retry
         const afterRetry = sendIQ.mock.calls.length
@@ -509,7 +509,7 @@ describe('vCard cache outcomes', () => {
       sendIQ.mockImplementation(async iq => {
         if (iq.getChild('vCard', 'vcard-temp')) {
           const { RequestTimeoutError } = await import('../errors')
-          throw new RequestTimeoutError(10_000)
+          throw new RequestTimeoutError(4_000)
         }
         const items = iq.getChild('pubsub', 'http://jabber.org/protocol/pubsub')!.getChild('items')!
         return xml('iq', { type: 'result' }, xml('pubsub', { xmlns: 'http://jabber.org/protocol/pubsub' },
@@ -525,11 +525,11 @@ describe('vCard cache outcomes', () => {
       ;({ profile, cache } = await loadProfile(deps))
       await fetchAvatar()
       expect(requests()).toBe(2)
-      vi.setSystemTime(Date.now() + 60 * MINUTE + 1)
+      vi.setSystemTime(Date.now() + 5 * MINUTE + 1)
       await fetchAvatar()
       expect(requests()).toBe(3)
       ;({ profile, cache } = await loadProfile(deps))
-      vi.setSystemTime(Date.now() + 60 * MINUTE)
+      vi.setSystemTime(Date.now() + 5 * MINUTE)
       await fetchAvatar()
       expect(requests()).toBe(3)
     },
@@ -562,13 +562,13 @@ describe('vCard cache outcomes', () => {
     const room = 'silent@conference.example.com'
     const fail = async () => {
       const { RequestTimeoutError } = await import('../errors')
-      throw new RequestTimeoutError(10_000)
+      throw new RequestTimeoutError(4_000)
     }
     sendIQ.mockImplementation(fail)
     await profile.fetchRoomAvatar(room, 'same')
     ;({ profile, cache } = await loadProfile(deps))
     await profile.fetchRoomAvatar(room)
-    vi.setSystemTime(Date.now() + 60 * MINUTE)
+    vi.setSystemTime(Date.now() + 5 * MINUTE)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     sendIQ.mockRejectedValue(new Error('Disconnected'))
     await profile.fetchRoomAvatar(room)
@@ -578,7 +578,7 @@ describe('vCard cache outcomes', () => {
     expect(sendIQ).toHaveBeenCalledTimes(attempts + 1)
     const escalated = sendIQ.mock.calls.length
     ;({ profile, cache } = await loadProfile(deps))
-    vi.setSystemTime(Date.now() + 60 * MINUTE)
+    vi.setSystemTime(Date.now() + 5 * MINUTE)
     await profile.fetchRoomAvatar(room, 'same')
     expect(sendIQ).toHaveBeenCalledTimes(escalated)
   })

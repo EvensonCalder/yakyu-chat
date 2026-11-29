@@ -148,13 +148,22 @@ describe('XMPPClient Own Avatar', () => {
       expect(nodes).toEqual(['urn:xmpp:avatar:data', 'urn:xmpp:avatar:metadata'])
     })
 
-    it('carries id, type and bytes on <info/>', async () => {
+    it('carries spec-compliant SHA-1 id, type, exact bytes and open access_model on <info/>', async () => {
+      const { createHash } = await import('node:crypto')
+      const expectedSha1 = createHash('sha1').update(Buffer.from('AAAAAAAA', 'base64')).digest('hex')
       await xmppClient.profile.publishOwnAvatar('data:image/png;base64,AAAAAAAA', 'image/png', 1, 1)
 
+      const dataItem = path(sent()[0], 'pubsub', 'publish', 'item')
+      const metaItem = path(sent()[1], 'pubsub', 'publish', 'item')
       const info = path(sent()[1], 'pubsub', 'publish', 'item', 'metadata', 'info')
+      expect(dataItem?.attrs.id).toBe(expectedSha1)
+      expect(metaItem?.attrs.id).toBe(expectedSha1)
+      expect(info?.attrs.id).toBe(expectedSha1)
       expect(info?.attrs.type).toBe('image/png')
-      expect(info?.attrs.id).toBeTruthy()
-      expect(Number(info?.attrs.bytes)).toBeGreaterThan(0)
+      expect(info?.attrs.bytes).toBe('6')
+      const dataOpts = path(sent()[0], 'pubsub', 'publish-options', 'x')
+      const accessField = dataOpts?.children?.find((f) => f.attrs?.var === 'pubsub#access_model')
+      expect(child(accessField, 'value')?.children?.[0] ?? accessField?.children?.[0]).toBeTruthy()
     })
 
     // XEP-0084 §4.2: disabling publishes a `<metadata/>` with no `<info/>`.

@@ -160,19 +160,33 @@ export class PepNode<T, TWrite = T> {
   /** Publish one item, creating the node with {@link publishOptions} if needed. */
   async publish(itemId: string, value: TWrite): Promise<void> {
     this.requireSession()
-    const children: Element[] = [
-      xml('publish', { node: this.node },
-        xml('item', { id: itemId }, this.codec.encode(value)),
-      ),
-    ]
-    const options = buildPublishOptions(this.publishOptions)
-    if (options) children.push(options)
-
-    await this.deps.sendIQ(
-      xml('iq', { type: 'set', id: `pep_pub_${generateUUID()}` },
+    const buildIq = (includeOptions: boolean) => {
+      const children: Element[] = [
+        xml('publish', { node: this.node },
+          xml('item', { id: itemId }, this.codec.encode(value)),
+        ),
+      ]
+      if (includeOptions) {
+        const options = buildPublishOptions(this.publishOptions)
+        if (options) children.push(options)
+      }
+      return xml('iq', { type: 'set', id: `pep_pub_${generateUUID()}` },
         xml('pubsub', { xmlns: NS_PUBSUB }, ...children),
-      ),
-    )
+      )
+    }
+
+    try {
+      await this.deps.sendIQ(buildIq(true))
+    } catch (error) {
+      // Existing nodes created under an older access_model (e.g. presence) reject
+      // publish-options with <conflict/> (precondition-not-met); fall back cleanly
+      // for public/open nodes so publishing still succeeds.
+      if (this.publishOptions?.accessModel === 'open' && hasErrorCondition(error, 'conflict')) {
+        await this.deps.sendIQ(buildIq(false))
+        return
+      }
+      throw error
+    }
   }
 
   /**

@@ -2,10 +2,10 @@ import { avatarCacheState, invalidateAllAvatarVersions, type AvatarVersion } fro
 import { RequestTimeoutError } from '../core/errors'
 import { openIndexedDB } from './idbConnection'
 
-export const AVATAR_LOOKUP_TIMEOUT_MS = 10_000
-const SHORT_RETRY_MS = 5 * 60_000
-const FIRST_BACKOFF_MS = 60 * 60_000
-const MAX_BACKOFF_MS = 24 * FIRST_BACKOFF_MS
+export const AVATAR_LOOKUP_TIMEOUT_MS = 4_000
+const SHORT_RETRY_MS = 30_000
+const FIRST_BACKOFF_MS = 5 * 60_000
+const MAX_BACKOFF_MS = 30 * 60_000
 
 interface Entry { jid: string; attempts: number; retryAfter: number; hash?: string }
 interface State { version?: AvatarVersion; jid: string; hash?: string; entry?: Entry; retryAfter: number; writes: Promise<void> }
