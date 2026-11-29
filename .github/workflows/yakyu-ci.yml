@@ -1,0 +1,81 @@
+name: Yakyu CI
+
+on:
+  push:
+    branches: [yakyu]
+  pull_request:
+    branches: [yakyu]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yakyu-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build, Typecheck & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build internal packages and Web app
+        run: |
+          npm run build -w @fluux/omemo
+          npm run build
+
+      - name: Typecheck all workspaces
+        run: npm run typecheck
+
+      - name: Run SDK protocol & regression tests
+        working-directory: packages/fluux-sdk
+        run: |
+          npx vitest run \
+            src/core/modules/Profile.avatar.test.ts \
+            src/core/modules/Profile.vcardCache.test.ts \
+            src/core/modules/PepNode.test.ts \
+            src/utils/unansweredLookups.test.ts \
+            src/core/modules/StatelessFileSharing.test.ts \
+            src/core/modules/AesgcmUri.test.ts \
+            src/core/modules/Chat.e2ee.test.ts \
+            src/core/modules/MAM.e2ee.test.ts \
+            src/core/e2ee/stanzaDecrypt.test.ts \
+            src/core/caps.test.ts
+
+      - name: Run OpenPGP plugin tests
+        working-directory: packages/openpgp-plugin
+        run: npx vitest run src/WebOpenPGPPlugin.test.ts
+
+      - name: Run App UI, OpenPGP & Theme tests
+        working-directory: apps/fluux
+        run: |
+          npx vitest run \
+            src/components/conversation/MessageBubble.test.tsx \
+            src/utils/messagePreviewText.test.ts \
+            src/utils/encryptionPluginCompatibility.test.ts \
+            src/stores/themeStore.test.ts \
+            src/themes/builtins/index.test.ts \
+            src/themes/themeContrast.test.ts \
+            src/themes/surfaceHierarchy.test.ts \
+            src/themes/glass.test.ts
+
+      - name: Upload Web dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fluux-web-dist-${{ github.sha }}
+          path: apps/fluux/dist
+          retention-days: 7

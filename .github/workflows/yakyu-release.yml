@@ -1,0 +1,257 @@
+name: Yakyu Multi-Platform Release
+
+on:
+  push:
+    tags:
+      - 'v*-yakyu*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create/publish (e.g. v0.19.0-yakyu.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  create-release:
+    name: Create GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+
+      - name: Create or update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: 'Fluux Messenger ${{ env.RELEASE_TAG }}'
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(env.RELEASE_TAG, '-alpha') || contains(env.RELEASE_TAG, '-beta') || contains(env.RELEASE_TAG, '-rc') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-web:
+    name: Build Web/PWA (.zip)
+    needs: create-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: |
+          npm run build -w @fluux/omemo
+          npm run build
+      - name: Package Web/PWA archive
+        run: |
+          mkdir -p release-artifacts
+          (cd apps/fluux/dist && zip -r "../../../release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Web-PWA.zip" .)
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: release-artifacts/*.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-macos:
+    name: Build macOS (arm64)
+    needs: create-release
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/fluux/src-tauri
+          key: yakyu-macos-arm64
+      - run: npm ci
+      - run: |
+          npm run build -w @fluux/omemo
+          npm run build:sdk
+      - name: Build macOS bundle (ad-hoc signed)
+        working-directory: apps/fluux
+        run: |
+          npm run tauri build -- \
+            --target aarch64-apple-darwin \
+            --config src-tauri/tauri.yakyu-unsigned.conf.json
+      - name: Stage macOS artifacts
+        run: |
+          mkdir -p release-artifacts
+          cp apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg \
+            "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_macOS_arm64.dmg"
+          tar -czf "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_macOS_arm64.app.tar.gz" \
+            -C apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos \
+            "Fluux Messenger.app"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: release-artifacts/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-windows:
+    name: Build Windows (x64)
+    needs: create-release
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/fluux/src-tauri
+          key: yakyu-windows-x64
+      - run: npm ci
+      - run: |
+          npm run build -w @fluux/omemo
+          npm run build:sdk
+      - name: Build Windows installers (NSIS + MSI)
+        working-directory: apps/fluux
+        run: |
+          npm run tauri build -- \
+            --config src-tauri/tauri.yakyu-unsigned.conf.json
+      - name: Stage Windows artifacts
+        shell: bash
+        run: |
+          mkdir -p release-artifacts
+          cp apps/fluux/src-tauri/target/release/bundle/nsis/*.exe \
+            "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Windows_x64-setup.exe"
+          cp apps/fluux/src-tauri/target/release/bundle/msi/*.msi \
+            "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Windows_x64.msi"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: release-artifacts/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-linux:
+    name: Build Linux (x86_64)
+    needs: create-release
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+      - name: Install Linux Tauri dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libxss-dev \
+            desktop-file-utils
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/fluux/src-tauri
+          key: yakyu-linux-x64
+      - run: npm ci
+      - run: |
+          npm run build -w @fluux/omemo
+          npm run build:sdk
+      - name: Build Linux .deb and binary
+        working-directory: apps/fluux
+        run: |
+          npm run tauri build -- \
+            --bundles deb \
+            --config src-tauri/tauri.yakyu-unsigned.conf.json
+      - name: Stage Linux artifacts
+        run: |
+          mkdir -p release-artifacts tarball-staging/fluux-messenger
+          cp apps/fluux/src-tauri/target/release/bundle/deb/*.deb \
+            "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Linux_amd64.deb"
+          cp apps/fluux/src-tauri/target/release/fluux tarball-staging/fluux-messenger/fluux-messenger
+          cp packaging/debian/fluux-messenger.desktop tarball-staging/fluux-messenger/
+          cp apps/fluux/src-tauri/icons/256x256.png tarball-staging/fluux-messenger/fluux-messenger.png
+          tar -czf "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Linux_x86_64.tar.gz" \
+            -C tarball-staging fluux-messenger
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: release-artifacts/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-android:
+    name: Build Android APK (arm64)
+    needs: create-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/fluux/src-tauri
+          key: yakyu-android-arm64
+      - name: Install Android NDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" 'ndk;27.2.12479018' || true
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: |
+          npm run build -w @fluux/omemo
+          npm run build:sdk
+      - run: npm run tauri:android:init
+      - run: npm run tauri:android:build -- --debug --target aarch64
+      - name: Stage Android APK
+        run: |
+          mkdir -p release-artifacts
+          APK=$(find apps/fluux/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
+          test -n "$APK"
+          cp "$APK" "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Android_arm64.apk"
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: release-artifacts/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
