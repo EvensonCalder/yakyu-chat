@@ -125,7 +125,7 @@ self.addEventListener('push', (event) => {
         // subscription for that. Best-effort a generic fallback so a push always
         // surfaces something; swallow a second failure so waitUntil still resolves.
         await self.registration
-          .showNotification('Fluux Messenger', {
+          .showNotification('Yakyu Chat', {
             body: 'New message',
             icon: './icon-192.png',
             badge: './icon-192.png',

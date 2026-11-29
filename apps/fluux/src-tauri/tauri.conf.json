@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Fluux Messenger",
+  "productName": "Yakyu Chat",
   "version": "0.19.0",
-  "identifier": "net.processone.fluux",
+  "identifier": "me.yakyu.chat",
   "plugins": {
     "deep-link": {
       "desktop": {
@@ -14,7 +14,7 @@
         {
           "scheme": [
             "xmpp",
-            "net.processone.fluux"
+            "me.yakyu.chat"
           ],
           "appLink": false
         }
@@ -42,14 +42,14 @@
   "app": {
     "windows": [
       {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "width": 1000,
         "height": 700,
         "minWidth": 360,
         "minHeight": 600,
         "resizable": true,
         "fullscreen": false,
-        "backgroundColor": "#313338",
+        "backgroundColor": "#141414",
         "backgroundThrottling": "disabled",
         "dragDropEnabled": true,
         "acceptFirstMouse": true
@@ -88,7 +88,7 @@
         "type": "embedBootstrapper"
       },
       "wix": {
-        "upgradeCode": "ac0dbc5c-7b6c-557f-a2aa-5ba7152ac415",
+        "upgradeCode": "c8d4f2a1-9b3e-4e7c-8a52-1f6d9e0b3a47",
         "bannerPath": "installer/windows/wix-banner.bmp",
         "dialogImagePath": "installer/windows/wix-dialog.bmp"
       },

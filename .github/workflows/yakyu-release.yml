@@ -44,7 +44,7 @@ jobs:
             git log --no-merges --pretty=format:"- %s (%h)" "$RANGE" 2>/dev/null || git log -n 20 --no-merges --pretty=format:"- %s (%h)"
             echo ""
             echo ""
-            echo "> **macOS (Apple Silicon, ad-hoc signed)**: Open once via **System Settings → Privacy & Security → Open Anyway**, or run \`xattr -cr \"/Applications/Fluux Messenger.app\"\` if macOS Gatekeeper flags quarantine."
+            echo "> **macOS (Apple Silicon, ad-hoc signed)**: Open once via **System Settings → Privacy & Security → Open Anyway**, or run \`xattr -cr \"/Applications/Yakyu Chat.app\"\` if macOS Gatekeeper flags quarantine."
             echo ""
             echo "**Full Changelog**: ${COMPARE_LINK}"
           } > release-notes.md
@@ -53,7 +53,7 @@ jobs:
         uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: 'Fluux Messenger ${{ env.RELEASE_TAG }}'
+          name: 'Yakyu Chat ${{ env.RELEASE_TAG }}'
           body_path: release-notes.md
           append_body: false
           draft: false
@@ -81,7 +81,7 @@ jobs:
       - name: Package Web/PWA archive
         run: |
           mkdir -p release-artifacts
-          (cd apps/fluux/dist && zip -r "../../../release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Web-PWA.zip" .)
+          (cd apps/fluux/dist && zip -r "../../../release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Web-PWA.zip" .)
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
@@ -121,22 +121,22 @@ jobs:
             --config src-tauri/tauri.yakyu-unsigned.conf.json
       - name: Verify macOS ad-hoc bundle signature
         run: |
-          APP="apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Fluux Messenger.app"
+          APP="apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Yakyu Chat.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -dvv "$APP"
           DMG=$(ls apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg | head -n 1)
           MOUNT_DIR=$(mktemp -d)
           hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT_DIR" "$DMG"
           trap 'hdiutil detach "$MOUNT_DIR" -quiet || true; rmdir "$MOUNT_DIR" || true' EXIT
-          codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Fluux Messenger.app"
+          codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Yakyu Chat.app"
       - name: Stage macOS artifacts
         run: |
           mkdir -p release-artifacts
           cp apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg \
-            "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_macOS_arm64.dmg"
-          tar -czf "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_macOS_arm64.app.tar.gz" \
+            "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_macOS_arm64.dmg"
+          tar -czf "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_macOS_arm64.app.tar.gz" \
             -C apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos \
-            "Fluux Messenger.app"
+            "Yakyu Chat.app"
       - uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ env.RELEASE_TAG }}
@@ -175,9 +175,9 @@ jobs:
         run: |
           mkdir -p release-artifacts
           cp apps/fluux/src-tauri/target/release/bundle/nsis/*.exe \
-            "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Windows_x64-setup.exe"
+            "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Windows_x64-setup.exe"
           cp apps/fluux/src-tauri/target/release/bundle/msi/*.msi \
-            "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Windows_x64.msi"
+            "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Windows_x64.msi"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
@@ -225,14 +225,14 @@ jobs:
             --config src-tauri/tauri.yakyu-unsigned.conf.json
       - name: Stage Linux artifacts
         run: |
-          mkdir -p release-artifacts tarball-staging/fluux-messenger
+          mkdir -p release-artifacts tarball-staging/yakyu-chat
           cp apps/fluux/src-tauri/target/release/bundle/deb/*.deb \
-            "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Linux_amd64.deb"
-          cp apps/fluux/src-tauri/target/release/fluux tarball-staging/fluux-messenger/fluux-messenger
-          cp packaging/debian/fluux-messenger.desktop tarball-staging/fluux-messenger/
-          cp apps/fluux/src-tauri/icons/256x256.png tarball-staging/fluux-messenger/fluux-messenger.png
-          tar -czf "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Linux_x86_64.tar.gz" \
-            -C tarball-staging fluux-messenger
+            "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Linux_amd64.deb"
+          cp apps/fluux/src-tauri/target/release/fluux tarball-staging/yakyu-chat/yakyu-chat
+          cp packaging/debian/fluux-messenger.desktop tarball-staging/yakyu-chat/yakyu-chat.desktop
+          cp apps/fluux/src-tauri/icons/256x256.png tarball-staging/yakyu-chat/yakyu-chat.png
+          tar -czf "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Linux_x86_64.tar.gz" \
+            -C tarball-staging yakyu-chat
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
@@ -280,7 +280,7 @@ jobs:
           mkdir -p release-artifacts
           APK=$(find apps/fluux/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
           test -n "$APK"
-          cp "$APK" "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_Android_arm64.apk"
+          cp "$APK" "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Android_arm64.apk"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}

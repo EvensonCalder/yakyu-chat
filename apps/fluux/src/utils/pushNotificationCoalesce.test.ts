@@ -60,7 +60,7 @@ describe('buildPushNotification', () => {
 
   it('uses generic defaults for an empty payload', () => {
     const built = buildPushNotification({}, ctx)
-    expect(built.title).toBe('Fluux Messenger')
+    expect(built.title).toBe('Yakyu Chat')
     expect(built.options.body).toBe('New message')
     expect(built.options.tag).toBe('default')
   })

@@ -23,7 +23,7 @@
         "dismiss": "关闭"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "连接到您的 XMPP 服务器",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "user@example.com",
@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "垃圾消息：在对话中隐藏",
-        "moderationSpamHint": "原因设为 Spam 时，Fluux 会完全隐藏消息。填写其他原因或留空时，会保留消息已删除的提示。",
+        "moderationSpamHint": "原因设为 Spam 时，Yakyu Chat 会完全隐藏消息。填写其他原因或留空时，会保留消息已删除的提示。",
         "bulkModerationSender": "删除 {{nick}} 的多条消息…",
         "bulkModeration": "批量管理消息",
         "bulkModerationScope": "仅显示打开此窗口时已加载的消息。要包含更早的消息，请先在聊天室中向上滚动。",
@@ -887,12 +887,12 @@
             "appearance": "主题、模式、显示密度和强调色。",
             "accessibility": "文字大小、阅读宽度、动效和透明度。",
             "language": "界面语言和区域格式。",
-            "notifications": "选择 Fluux 何时以及如何提醒您。",
+            "notifications": "选择 Yakyu Chat 何时以及如何提醒您。",
             "encryption": "用于您的对话的端到端加密密钥。",
             "privacy": "服务器消息存档和媒体自动下载。",
             "blocked": "无法给您发消息或查看您状态的人。",
             "storage": "此设备上缓存的媒体及其占用的空间。",
-            "updates": "让 Fluux 保持最新。",
+            "updates": "让 Yakyu Chat 保持最新。",
             "mcp": "本地 Claude 桥接的设置。",
             "advanced": "开发者工具和诊断。"
         },
@@ -1017,11 +1017,11 @@
         "webPushReEnable": "重新启用",
         "iosPermission": {
             "granted": "iOS 已允许",
-            "grantedDescription": "Fluux 可以显示提醒",
+            "grantedDescription": "Yakyu Chat 可以显示提醒",
             "denied": "iOS 已阻止",
-            "deniedDescription": "请在 iOS 设置中允许 Fluux",
+            "deniedDescription": "请在 iOS 设置中允许 Yakyu Chat",
             "notDetermined": "尚未允许",
-            "notDeterminedDescription": "允许 Fluux 显示提醒",
+            "notDeterminedDescription": "允许 Yakyu Chat 显示提醒",
             "openSettings": "iOS 设置"
         },
         "notificationDiagnostic": {
@@ -1041,11 +1041,11 @@
             "offline": "连接后可用"
         },
         "soundsSection": "声音",
-        "inAppSection": "Fluux 打开时",
+        "inAppSection": "Yakyu Chat 打开时",
         "inAppBanner": "显示横幅",
         "inAppBannerDescription": "用于其他对话中的新消息",
         "soundInApp": "在应用内播放声音",
-        "soundInAppDescription": "Fluux 打开时，收到新消息和联系人请求时播放",
+        "soundInAppDescription": "Yakyu Chat 打开时，收到新消息和联系人请求时播放",
         "updates": "更新",
         "storage": {
             "title": "存储",
@@ -1062,7 +1062,7 @@
             "rebuildingIndex": "正在重建…",
             "indexRebuilt": "已索引 {{count}} 条消息",
             "logs": "日志",
-            "logsDescription": "打开包含 Fluux 诊断日志的文件夹。",
+            "logsDescription": "打开包含 Yakyu Chat 诊断日志的文件夹。",
             "openLogs": "打开日志文件夹"
         },
         "encryption": {
@@ -1086,7 +1086,7 @@
             },
             "omemoDevices": {
                 "title": "你的 OMEMO 设备",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1160,7 +1160,7 @@
             "backupCopied": "已复制",
             "backupCopyFailed": "无法复制到剪贴板",
             "savePassphraseManager": "保存到密码管理器",
-            "savePassphraseManagerLabel": "Fluux：OpenPGP 备份密码短语",
+            "savePassphraseManagerLabel": "Yakyu Chat：OpenPGP 备份密码短语",
             "savePassphraseManagerSaved": "已保存",
             "savePassphraseManagerFallback": "密码短语已复制。请粘贴到您的密码管理器",
             "backupRegenerate": "生成新的密码短语",
@@ -1287,7 +1287,7 @@
             "exportFileSuccess": "密钥已导出到文件",
             "importFileAction": "从文件导入",
             "importFileDialogTitle": "从文件导入 OpenPGP 密钥",
-            "importFileDialogBody": "输入保护此密钥文件的密码短语。文件可以是 Fluux 备份（使用\"导出到文件\"创建）或使用 `gpg --export-secret-keys --armor` 导出的 GnuPG 私钥。导入的密钥将替换当前存储在此设备上的密钥。",
+            "importFileDialogBody": "输入保护此密钥文件的密码短语。文件可以是 Yakyu Chat 备份（使用\"导出到文件\"创建）或使用 `gpg --export-secret-keys --armor` 导出的 GnuPG 私钥。导入的密钥将替换当前存储在此设备上的密钥。",
             "importFileSuccess": "密钥已从文件导入",
             "importFileFailed": "无法读取所选文件",
             "unsupportedKeyAlgorithm": "导入的密钥使用了不再支持的算法（例如 DSA 或 ElGamal）。请使用现代 OpenPGP 密钥（Curve25519、Ed25519 或至少 2048 位的 RSA）。",
@@ -1335,7 +1335,7 @@
         "archiveRefresh": "重新读取服务器设置",
         "mcp": {
             "title": "Claude 集成（MCP）",
-            "description": "通过 Model Context Protocol，让 Claude 读取你的对话历史并通过 Fluux 发送消息。每个请求仍需在你的 MCP 客户端（例如 Claude Desktop）中单独批准后才会执行。",
+            "description": "通过 Model Context Protocol，让 Claude 读取你的对话历史并通过 Yakyu Chat 发送消息。每个请求仍需在你的 MCP 客户端（例如 Claude Desktop）中单独批准后才会执行。",
             "enable": "启用 Claude 访问",
             "disable": "禁用 Claude 访问",
             "statusStarting": "正在启动本地服务器…",
@@ -1367,10 +1367,10 @@
         },
         "systemTray": {
             "title": "系统托盘",
-            "keepInTray": "在系统托盘中保留 Fluux",
-            "descriptionWindows": "启用后，最小化或关闭 Fluux 会将其隐藏到系统托盘。",
-            "descriptionLinux": "启用后，如果桌面支持，关闭 Fluux 会将其隐藏到系统托盘。最小化仍遵循桌面的正常行为。",
-            "unavailableLinux": "没有可用的兼容系统托盘。关闭 Fluux 将退出应用。"
+            "keepInTray": "在系统托盘中保留 Yakyu Chat",
+            "descriptionWindows": "启用后，最小化或关闭 Yakyu Chat 会将其隐藏到系统托盘。",
+            "descriptionLinux": "启用后，如果桌面支持，关闭 Yakyu Chat 会将其隐藏到系统托盘。最小化仍遵循桌面的正常行为。",
+            "unavailableLinux": "没有可用的兼容系统托盘。关闭 Yakyu Chat 将退出应用。"
         }
     },
     "update": {
@@ -1414,14 +1414,14 @@
     "about": {
         "title": "关于",
         "version": "版本 {{version}}",
-        "edition": "Yakyu 分支版",
+        "edition": "独立开源分支",
         "description": "高效实用且使用体验良好的即时通讯客户端。",
         "madeBy": "开发者",
         "commercialLicense": "商业许可可用。",
         "contactUs": "联系我们",
         "viewOnGithub": "在 GitHub 上查看",
         "copyVersionInfo": "复制版本信息",
-        "basedOn": "基于 Fluux Messenger，原作者："
+        "basedOn": "基于 Fluux Messenger 二次开发，上游作者："
     },
     "profile": {
         "authentication": "身份验证",
@@ -1500,7 +1500,7 @@
             "action": "开始对话"
         },
         "welcome": {
-            "title": "欢迎使用 Fluux",
+            "title": "欢迎使用 Yakyu Chat",
             "description": "与您的联系人开始对话，或查找要加入的群聊。"
         },
         "rooms": {
@@ -1573,8 +1573,8 @@
     },
     "upload": {
         "attachFile": "附加文件",
-        "cameraUsage": "Fluux 使用相机拍摄你发送的照片和视频。",
-        "microphoneUsage": "Fluux 使用麦克风录制你发送的视频中的声音。",
+        "cameraUsage": "Yakyu Chat 使用相机拍摄你发送的照片和视频。",
+        "microphoneUsage": "Yakyu Chat 使用麦克风录制你发送的视频中的声音。",
         "notSupported": "此服务器不支持文件上传",
         "fileTooLarge": "文件太大（最大 {{max}} MB）",
         "failed": "上传失败",
@@ -1755,11 +1755,11 @@
         "mam": "启用消息归档（MAM），以便客户端在加入或重新连接时获取过往消息。这是参与者在聊天应用中看到的历史记录。"
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux 已在另一个标签页中打开",
+        "alreadyOpen": "Yakyu Chat 已在另一个标签页中打开",
         "alreadyOpenDescription": "为防止消息冲突，一次只能连接一个标签页。",
         "useHere": "改为在此处使用",
         "takenOver": "会话已移至另一个标签页",
-        "takenOverDescription": "由于 Fluux 已在另一个标签页中打开，此标签页已断开连接。",
+        "takenOverDescription": "由于 Yakyu Chat 已在另一个标签页中打开，此标签页已断开连接。",
         "reconnectHere": "在此处重新连接"
     },
     "poll": {
@@ -1877,7 +1877,7 @@
     "sharing": {
         "title": "导入的分享",
         "choose": "选择一个会话。只有点击发送后才会开始传输。",
-        "saved": "已保存。打开 Fluux，选择会话并发送。",
+        "saved": "已保存。打开 Yakyu Chat，选择会话并发送。",
         "importError": "无法导入。请分享一个链接或不超过 20 MB 的文件；最多可保存 20 项。",
         "importErrorPhotos": "无法导入。请分享一个链接、不超过 64 MB 的照片或不超过 20 MB 的其他文件；最多可保存 20 项、400 MB。",
         "sent": "消息已发送。可以删除此导入项。"
@@ -1908,9 +1908,9 @@
             "invalidRange": "开始日期不能晚于结束日期。",
             "invalidFilters": "请在搜索前补全或更正筛选条件。",
             "incomplete": "由于此设备上没有某些较早消息的内容详情，搜索结果可能不完整。",
-            "unavailable": "Fluux 无法在此设备上准备搜索筛选。"
+            "unavailable": "Yakyu Chat 无法在此设备上准备搜索筛选。"
         },
-        "filtersBuilding": "Fluux 正在为此设备的历史记录准备发件人和内容筛选。准备完成后将显示结果。",
+        "filtersBuilding": "Yakyu Chat 正在为此设备的历史记录准备发件人和内容筛选。准备完成后将显示结果。",
         "needsWords": "请添加关键词，或在筛选中选择发件人或内容，以搜索此日期范围",
         "values": {
             "mine": "你自己的消息",
@@ -1930,7 +1930,7 @@
             "after": "{{date}} 之后",
             "before": "{{date}} 之前",
             "on": "日期：{{date}}",
-            "invalid": "Fluux 无法理解 {{filter}}",
+            "invalid": "Yakyu Chat 无法理解 {{filter}}",
             "remove": "移除 {{label}}"
         },
         "dates": {
@@ -2005,22 +2005,22 @@
     },
     "errorBoundary": {
         "title": "出了点问题",
-        "description": "无法显示 Fluux 的这一部分。应用的其余部分仍可正常使用。",
+        "description": "无法显示 Yakyu Chat 的这一部分。应用的其余部分仍可正常使用。",
         "panel": "无法显示此面板。",
         "message": "无法显示此消息。",
         "retry": "重试",
-        "appDescription": "Fluux 遇到意外错误。重新加载通常可以解决。",
-        "renderLoopTitle": "Fluux 已停止一个渲染循环",
-        "renderLoopDescription": "Fluux 检测到渲染循环，并在应用卡死前将其停止。这是一个错误。复制诊断信息可以帮助我们修复它。",
+        "appDescription": "Yakyu Chat 遇到意外错误。重新加载通常可以解决。",
+        "renderLoopTitle": "Yakyu Chat 已停止一个渲染循环",
+        "renderLoopDescription": "Yakyu Chat 检测到渲染循环，并在应用卡死前将其停止。这是一个错误。复制诊断信息可以帮助我们修复它。",
         "recentStateChanges": "最近的状态变化（{{count}}）",
         "technicalDetails": "技术详情",
         "copyDiagnostic": "复制诊断信息",
         "copyFailed": "复制失败",
-        "reloadApp": "重新加载 Fluux",
+        "reloadApp": "重新加载 Yakyu Chat",
         "forceReloadHint": "如果问题持续出现，请按 Cmd+Shift+R（Windows 和 Linux 上为 Ctrl+Shift+R）强制重新加载。"
     },
     "storageOutdated": {
-        "title": "Fluux 已在另一个标签页中更新",
+        "title": "Yakyu Chat 已在另一个标签页中更新",
         "description": "请重新加载此标签页以使用新版本。在此之前，历史记录和搜索可能会变慢。",
         "reload": "重新加载"
     },

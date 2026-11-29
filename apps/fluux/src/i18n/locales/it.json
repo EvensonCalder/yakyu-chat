@@ -23,7 +23,7 @@
         "dismiss": "Scarta"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Connettiti al tuo server XMPP",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "utente@esempio.it",
@@ -245,7 +245,7 @@
     },
     "rooms": {
         "moderationSpam": "Spam: nascondi dalla conversazione",
-        "moderationSpamHint": "Il motivo Spam nasconde completamente i messaggi in Fluux. Con un altro motivo o senza motivo, resta un avviso di messaggio eliminato.",
+        "moderationSpamHint": "Il motivo Spam nasconde completamente i messaggi in Yakyu Chat. Con un altro motivo o senza motivo, resta un avviso di messaggio eliminato.",
         "bulkModerationSender": "Elimina più messaggi di {{nick}}…",
         "bulkModeration": "Moderazione multipla",
         "bulkModerationScope": "Sono mostrati solo i messaggi caricati all’apertura di questa finestra. Per includere messaggi precedenti, scorri prima indietro nella stanza.",
@@ -891,12 +891,12 @@
             "appearance": "Tema, modalità, densità di visualizzazione e colore di risalto.",
             "accessibility": "Dimensione del testo, larghezza di lettura, animazioni e trasparenza.",
             "language": "Lingua dell'interfaccia e formati regionali.",
-            "notifications": "Scegli come e quando Fluux ti avvisa.",
+            "notifications": "Scegli come e quando Yakyu Chat ti avvisa.",
             "encryption": "Chiavi di crittografia end-to-end per le tue conversazioni.",
             "privacy": "Archiviazione dei messaggi sul server e download automatico dei contenuti multimediali.",
             "blocked": "Persone che non possono scriverti né vedere il tuo stato.",
             "storage": "Contenuti multimediali in cache su questo dispositivo e spazio occupato.",
-            "updates": "Mantieni Fluux aggiornato.",
+            "updates": "Mantieni Yakyu Chat aggiornato.",
             "mcp": "Impostazioni del bridge Claude locale.",
             "advanced": "Strumenti per sviluppatori e diagnostica."
         },
@@ -1021,11 +1021,11 @@
         "webPushReEnable": "Riattiva",
         "iosPermission": {
             "granted": "Consentite da iOS",
-            "grantedDescription": "Fluux può mostrare avvisi",
+            "grantedDescription": "Yakyu Chat può mostrare avvisi",
             "denied": "Bloccate da iOS",
-            "deniedDescription": "Consenti Fluux nelle Impostazioni di iOS",
+            "deniedDescription": "Consenti Yakyu Chat nelle Impostazioni di iOS",
             "notDetermined": "Non ancora consentite",
-            "notDeterminedDescription": "Consenti a Fluux di mostrare avvisi",
+            "notDeterminedDescription": "Consenti a Yakyu Chat di mostrare avvisi",
             "openSettings": "Impostazioni iOS"
         },
         "notificationDiagnostic": {
@@ -1045,11 +1045,11 @@
             "offline": "Disponibile una volta connesso"
         },
         "soundsSection": "Suoni",
-        "inAppSection": "Mentre Fluux è aperto",
+        "inAppSection": "Mentre Yakyu Chat è aperto",
         "inAppBanner": "Mostra banner",
         "inAppBannerDescription": "Per i nuovi messaggi in altre conversazioni",
         "soundInApp": "Riproduci suoni nell'app",
-        "soundInAppDescription": "Con Fluux aperto, per nuovi messaggi e richieste di contatto",
+        "soundInAppDescription": "Con Yakyu Chat aperto, per nuovi messaggi e richieste di contatto",
         "updates": "Aggiornamenti",
         "storage": {
             "title": "Archiviazione",
@@ -1066,7 +1066,7 @@
             "rebuildingIndex": "Ricostruzione...",
             "indexRebuilt": "{{count}} messaggi indicizzati",
             "logs": "Registri",
-            "logsDescription": "Apre la cartella contenente i registri diagnostici di Fluux.",
+            "logsDescription": "Apre la cartella contenente i registri diagnostici di Yakyu Chat.",
             "openLogs": "Apri cartella dei registri"
         },
         "encryption": {
@@ -1090,7 +1090,7 @@
             },
             "omemoDevices": {
                 "title": "I tuoi dispositivi OMEMO",
-                "description": "Dispositivi che altre app hanno registrato sul tuo account per OMEMO. Fluux non usa ancora OMEMO; questo elenco serve solo a controllarli e rimuoverli.",
+                "description": "Dispositivi che altre app hanno registrato sul tuo account per OMEMO. Yakyu Chat non usa ancora OMEMO; questo elenco serve solo a controllarli e rimuoverli.",
                 "offline": "Connettiti per vedere i tuoi dispositivi OMEMO.",
                 "loading": "Caricamento dei dispositivi…",
                 "loadFailed": "Impossibile leggere i tuoi dispositivi OMEMO.",
@@ -1164,7 +1164,7 @@
             "backupCopied": "Copiata",
             "backupCopyFailed": "Impossibile copiare negli appunti",
             "savePassphraseManager": "Salva nel gestore di password",
-            "savePassphraseManagerLabel": "Fluux: passphrase di backup OpenPGP",
+            "savePassphraseManagerLabel": "Yakyu Chat: passphrase di backup OpenPGP",
             "savePassphraseManagerSaved": "Salvato",
             "savePassphraseManagerFallback": "Passphrase copiata. Incollala nel tuo gestore di password",
             "backupRegenerate": "Genera una nuova passphrase",
@@ -1291,7 +1291,7 @@
             "exportFileSuccess": "Chiave esportata nel file",
             "importFileAction": "Importa da file",
             "importFileDialogTitle": "Importa la chiave OpenPGP da un file",
-            "importFileDialogBody": "Inserisci la passphrase che protegge questo file di chiave. Il file può essere un backup Fluux (creato con «Esporta su file») o una chiave privata GnuPG esportata con `gpg --export-secret-keys --armor`. La chiave importata sostituirà quella attualmente archiviata su questo dispositivo.",
+            "importFileDialogBody": "Inserisci la passphrase che protegge questo file di chiave. Il file può essere un backup Yakyu Chat (creato con «Esporta su file») o una chiave privata GnuPG esportata con `gpg --export-secret-keys --armor`. La chiave importata sostituirà quella attualmente archiviata su questo dispositivo.",
             "importFileSuccess": "Chiave importata dal file",
             "importFileFailed": "Impossibile leggere il file selezionato",
             "unsupportedKeyAlgorithm": "La chiave importata utilizza un algoritmo non più supportato (ad esempio DSA o ElGamal). Usa una chiave OpenPGP moderna (Curve25519, Ed25519 o RSA di almeno 2048 bit).",
@@ -1339,7 +1339,7 @@
         "archiveRefresh": "Rileggi l’impostazione del server",
         "mcp": {
             "title": "Integrazione Claude (MCP)",
-            "description": "Consenti a Claude di leggere la cronologia delle tue conversazioni e di inviare messaggi tramite Fluux usando il Model Context Protocol. Ogni richiesta viene comunque approvata singolarmente nel tuo client MCP (ad es. Claude Desktop) prima di essere eseguita.",
+            "description": "Consenti a Claude di leggere la cronologia delle tue conversazioni e di inviare messaggi tramite Yakyu Chat usando il Model Context Protocol. Ogni richiesta viene comunque approvata singolarmente nel tuo client MCP (ad es. Claude Desktop) prima di essere eseguita.",
             "enable": "Abilita accesso Claude",
             "disable": "Disabilita accesso Claude",
             "statusStarting": "Avvio del server locale in corso...",
@@ -1371,10 +1371,10 @@
         },
         "systemTray": {
             "title": "Area di notifica",
-            "keepInTray": "Mantieni Fluux nell'area di notifica",
-            "descriptionWindows": "Se attiva, la riduzione a icona o la chiusura nasconde Fluux nell'area di notifica.",
-            "descriptionLinux": "Se attiva, la chiusura nasconde Fluux nell'area di notifica quando supportata. La riduzione a icona mantiene il comportamento normale del desktop.",
-            "unavailableLinux": "Non è disponibile un'area di notifica compatibile. La chiusura terminerà Fluux."
+            "keepInTray": "Mantieni Yakyu Chat nell'area di notifica",
+            "descriptionWindows": "Se attiva, la riduzione a icona o la chiusura nasconde Yakyu Chat nell'area di notifica.",
+            "descriptionLinux": "Se attiva, la chiusura nasconde Yakyu Chat nell'area di notifica quando supportata. La riduzione a icona mantiene il comportamento normale del desktop.",
+            "unavailableLinux": "Non è disponibile un'area di notifica compatibile. La chiusura terminerà Yakyu Chat."
         }
     },
     "update": {
@@ -1504,7 +1504,7 @@
             "action": "Inizia una conversazione"
         },
         "welcome": {
-            "title": "Ti diamo il benvenuto in Fluux",
+            "title": "Ti diamo il benvenuto in Yakyu Chat",
             "description": "Inizia una conversazione con uno dei tuoi contatti o trova una chat di gruppo a cui unirti."
         },
         "rooms": {
@@ -1577,8 +1577,8 @@
     },
     "upload": {
         "attachFile": "Allega file",
-        "cameraUsage": "Fluux usa la fotocamera per scattare le foto e i video che invii.",
-        "microphoneUsage": "Fluux usa il microfono per registrare l'audio dei video che invii.",
+        "cameraUsage": "Yakyu Chat usa la fotocamera per scattare le foto e i video che invii.",
+        "microphoneUsage": "Yakyu Chat usa il microfono per registrare l'audio dei video che invii.",
         "notSupported": "Il caricamento file non e supportato da questo server",
         "fileTooLarge": "File troppo grande (max {{max}}MB)",
         "failed": "Caricamento fallito",
@@ -1759,11 +1759,11 @@
         "mam": "Abilita l'archivio messaggi (MAM) in modo che i client possano recuperare i messaggi precedenti quando si uniscono o si riconnettono. Questa è la cronologia che i partecipanti vedono nella loro app di chat."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux è già aperto in un'altra scheda",
+        "alreadyOpen": "Yakyu Chat è già aperto in un'altra scheda",
         "alreadyOpenDescription": "Solo una scheda alla volta può essere connessa per evitare conflitti di messaggi.",
         "useHere": "Usa qui invece",
         "takenOver": "Sessione spostata in un'altra scheda",
-        "takenOverDescription": "Questa scheda è stata disconnessa perché Fluux è stato aperto in un'altra scheda.",
+        "takenOverDescription": "Questa scheda è stata disconnessa perché Yakyu Chat è stato aperto in un'altra scheda.",
         "reconnectHere": "Riconnettiti qui"
     },
     "poll": {
@@ -1881,7 +1881,7 @@
     "sharing": {
         "title": "Contenuti importati",
         "choose": "Scegli una conversazione. L’invio inizia solo premendo Invia.",
-        "saved": "Salvato. Apri Fluux per scegliere una conversazione e inviare.",
+        "saved": "Salvato. Apri Yakyu Chat per scegliere una conversazione e inviare.",
         "importError": "Importazione non riuscita. Condividi un link o un file fino a 20 MB; sono consentiti 20 elementi.",
         "importErrorPhotos": "Importazione non riuscita. Condividi un link, una foto fino a 64 MB o un altro file fino a 20 MB; sono consentiti 20 elementi e 400 MB.",
         "sent": "Messaggio inviato. Puoi eliminare questo elemento importato."
@@ -1912,9 +1912,9 @@
             "invalidRange": "Il primo giorno non deve essere successivo all'ultimo.",
             "invalidFilters": "Completa o correggi i filtri prima di cercare.",
             "incomplete": "Alcune corrispondenze meno recenti potrebbero mancare perché i dettagli del loro contenuto non sono disponibili su questo dispositivo.",
-            "unavailable": "Fluux non ha potuto preparare i filtri di ricerca su questo dispositivo."
+            "unavailable": "Yakyu Chat non ha potuto preparare i filtri di ricerca su questo dispositivo."
         },
-        "filtersBuilding": "Fluux sta preparando i filtri per mittente e contenuto della cronologia su questo dispositivo. I risultati appariranno quando sarà pronto.",
+        "filtersBuilding": "Yakyu Chat sta preparando i filtri per mittente e contenuto della cronologia su questo dispositivo. I risultati appariranno quando sarà pronto.",
         "needsWords": "Aggiungi una parola o scegli un mittente o un contenuto in Filtri per cercare in queste date",
         "values": {
             "mine": "I tuoi messaggi",
@@ -1934,7 +1934,7 @@
             "after": "Dopo {{date}}",
             "before": "Prima di {{date}}",
             "on": "Data: {{date}}",
-            "invalid": "Fluux non capisce {{filter}}",
+            "invalid": "Yakyu Chat non capisce {{filter}}",
             "remove": "Rimuovi {{label}}"
         },
         "dates": {
@@ -2009,22 +2009,22 @@
     },
     "errorBoundary": {
         "title": "Si è verificato un problema",
-        "description": "Impossibile visualizzare questa parte di Fluux. Il resto dell'app continua a funzionare.",
+        "description": "Impossibile visualizzare questa parte di Yakyu Chat. Il resto dell'app continua a funzionare.",
         "panel": "Impossibile visualizzare questo pannello.",
         "message": "Impossibile visualizzare questo messaggio.",
         "retry": "Riprova",
-        "appDescription": "Fluux ha riscontrato un errore imprevisto. Di solito ricaricare risolve il problema.",
-        "renderLoopTitle": "Fluux ha interrotto un ciclo di rendering",
-        "renderLoopDescription": "Fluux ha rilevato un ciclo di rendering e lo ha interrotto prima che l'app si bloccasse. È un bug. Copiare le informazioni diagnostiche ci aiuta a correggerlo.",
+        "appDescription": "Yakyu Chat ha riscontrato un errore imprevisto. Di solito ricaricare risolve il problema.",
+        "renderLoopTitle": "Yakyu Chat ha interrotto un ciclo di rendering",
+        "renderLoopDescription": "Yakyu Chat ha rilevato un ciclo di rendering e lo ha interrotto prima che l'app si bloccasse. È un bug. Copiare le informazioni diagnostiche ci aiuta a correggerlo.",
         "recentStateChanges": "Modifiche di stato recenti ({{count}})",
         "technicalDetails": "Dettagli tecnici",
         "copyDiagnostic": "Copia informazioni diagnostiche",
         "copyFailed": "Copia non riuscita",
-        "reloadApp": "Ricarica Fluux",
+        "reloadApp": "Ricarica Yakyu Chat",
         "forceReloadHint": "Se continua a succedere, premi Cmd+Maiusc+R (Ctrl+Maiusc+R su Windows e Linux) per forzare il ricaricamento."
     },
     "storageOutdated": {
-        "title": "Fluux è stato aggiornato in un'altra scheda",
+        "title": "Yakyu Chat è stato aggiornato in un'altra scheda",
         "description": "Ricarica questa scheda per usare la nuova versione. Fino ad allora cronologia e ricerca potrebbero essere più lente.",
         "reload": "Ricarica"
     },

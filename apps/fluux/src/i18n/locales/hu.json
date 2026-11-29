@@ -23,7 +23,7 @@
         "dismiss": "Elutasítás"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Csatlakozás az XMPP szerverhez",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "felhasználó@példa.hu",
@@ -887,7 +887,7 @@
             "appearance": "Téma, mód, megjelenítési sűrűség és kiemelőszín.",
             "accessibility": "Szövegméret, olvasási szélesség, mozgás és átlátszóság.",
             "language": "A felület nyelve és a területi formátumok.",
-            "notifications": "Válaszd ki, hogyan és mikor értesítsen a Fluux.",
+            "notifications": "Válaszd ki, hogyan és mikor értesítsen a Yakyu Chat.",
             "encryption": "Végpontok közötti titkosítási kulcsok a beszélgetéseidhez.",
             "privacy": "Üzenetek archiválása a szerveren és a médiafájlok automatikus letöltése.",
             "blocked": "Akik nem írhatnak neked és nem láthatják az állapotodat.",
@@ -1017,11 +1017,11 @@
         "webPushReEnable": "Újra bekapcsolás",
         "iosPermission": {
             "granted": "Az iOS engedélyezi",
-            "grantedDescription": "A Fluux megjeleníthet értesítéseket",
+            "grantedDescription": "A Yakyu Chat megjeleníthet értesítéseket",
             "denied": "Az iOS letiltja",
             "deniedDescription": "Engedélyezze a Fluuxot az iOS beállításaiban",
             "notDetermined": "Még nincs engedélyezve",
-            "notDeterminedDescription": "Engedélyezze, hogy a Fluux értesítéseket jelenítsen meg",
+            "notDeterminedDescription": "Engedélyezze, hogy a Yakyu Chat értesítéseket jelenítsen meg",
             "openSettings": "iOS beállítások"
         },
         "notificationDiagnostic": {
@@ -1041,11 +1041,11 @@
             "offline": "Csatlakozás után érhető el"
         },
         "soundsSection": "Hangok",
-        "inAppSection": "Amíg a Fluux nyitva van",
+        "inAppSection": "Amíg a Yakyu Chat nyitva van",
         "inAppBanner": "Értesítősáv megjelenítése",
         "inAppBannerDescription": "Új üzenetekhez más beszélgetésekben",
         "soundInApp": "Hangok lejátszása az alkalmazásban",
-        "soundInAppDescription": "Amikor a Fluux nyitva van, új üzeneteknél és kapcsolatkéréseknél",
+        "soundInAppDescription": "Amikor a Yakyu Chat nyitva van, új üzeneteknél és kapcsolatkéréseknél",
         "updates": "Frissítések",
         "storage": {
             "title": "Tárhely",
@@ -1062,7 +1062,7 @@
             "rebuildingIndex": "Újraépítés...",
             "indexRebuilt": "{{count}} üzenet indexelve",
             "logs": "Naplók",
-            "logsDescription": "A Fluux diagnosztikai naplóit tartalmazó mappa megnyitása.",
+            "logsDescription": "A Yakyu Chat diagnosztikai naplóit tartalmazó mappa megnyitása.",
             "openLogs": "Naplómappa megnyitása"
         },
         "encryption": {
@@ -1086,7 +1086,7 @@
             },
             "omemoDevices": {
                 "title": "Az Ön OMEMO-eszközei",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1160,7 +1160,7 @@
             "backupCopied": "Másolva",
             "backupCopyFailed": "A vágólapra másolás sikertelen",
             "savePassphraseManager": "Mentés a jelszókezelőbe",
-            "savePassphraseManagerLabel": "Fluux: OpenPGP biztonsági mentés jelmondat",
+            "savePassphraseManagerLabel": "Yakyu Chat: OpenPGP biztonsági mentés jelmondat",
             "savePassphraseManagerSaved": "Elmentve",
             "savePassphraseManagerFallback": "A jelmondat vágólapra másolva. Illeszd be a jelszókezelőbe",
             "backupRegenerate": "Új jelmondat előállítása",
@@ -1287,7 +1287,7 @@
             "exportFileSuccess": "A kulcs fájlba lett exportálva",
             "importFileAction": "Importálás fájlból",
             "importFileDialogTitle": "OpenPGP-kulcs importálása fájlból",
-            "importFileDialogBody": "Adja meg a kulcsfájlt védő jelszót. A fájl lehet Fluux biztonsági mentés (a „Fájlba exportálás\" funkcióval létrehozva) vagy `gpg --export-secret-keys --armor` paranccsal exportált GnuPG privát kulcs. Az importált kulcs felülírja az ezen az eszközön jelenleg tárolt kulcsot.",
+            "importFileDialogBody": "Adja meg a kulcsfájlt védő jelszót. A fájl lehet Yakyu Chat biztonsági mentés (a „Fájlba exportálás\" funkcióval létrehozva) vagy `gpg --export-secret-keys --armor` paranccsal exportált GnuPG privát kulcs. Az importált kulcs felülírja az ezen az eszközön jelenleg tárolt kulcsot.",
             "importFileSuccess": "A kulcs fájlból lett importálva",
             "importFileFailed": "A kiválasztott fájl nem olvasható",
             "unsupportedKeyAlgorithm": "Az importált kulcs olyan algoritmust használ, amely már nem támogatott (pl. DSA vagy ElGamal). Használjon modern OpenPGP kulcsot (Curve25519, Ed25519 vagy legalább 2048 bites RSA).",
@@ -1367,10 +1367,10 @@
         },
         "systemTray": {
             "title": "Rendszertálca",
-            "keepInTray": "A Fluux maradjon a rendszertálcán",
-            "descriptionWindows": "Ha engedélyezve van, a Fluux kis méretre állításkor vagy bezáráskor a rendszertálcára kerül.",
-            "descriptionLinux": "Ha engedélyezve van, a Fluux bezáráskor a rendszertálcára kerül, ha ez támogatott. A kis méretre állítás az asztal szokásos működését követi.",
-            "unavailableLinux": "Nem érhető el kompatibilis rendszertálca. A Fluux bezárása kilép az alkalmazásból."
+            "keepInTray": "A Yakyu Chat maradjon a rendszertálcán",
+            "descriptionWindows": "Ha engedélyezve van, a Yakyu Chat kis méretre állításkor vagy bezáráskor a rendszertálcára kerül.",
+            "descriptionLinux": "Ha engedélyezve van, a Yakyu Chat bezáráskor a rendszertálcára kerül, ha ez támogatott. A kis méretre állítás az asztal szokásos működését követi.",
+            "unavailableLinux": "Nem érhető el kompatibilis rendszertálca. A Yakyu Chat bezárása kilép az alkalmazásból."
         }
     },
     "update": {
@@ -1573,8 +1573,8 @@
     },
     "upload": {
         "attachFile": "Fájl csatolása",
-        "cameraUsage": "A Fluux a kamerát használja az általad küldött fotók és videók készítéséhez.",
-        "microphoneUsage": "A Fluux a mikrofont használja az általad küldött videók hangjának felvételéhez.",
+        "cameraUsage": "A Yakyu Chat a kamerát használja az általad küldött fotók és videók készítéséhez.",
+        "microphoneUsage": "A Yakyu Chat a mikrofont használja az általad küldött videók hangjának felvételéhez.",
         "notSupported": "A fájlfeltöltést nem támogatja ez a szerver",
         "fileTooLarge": "A fájl túl nagy (maximum {{max}} MB)",
         "failed": "A feltöltés sikertelen",
@@ -1755,11 +1755,11 @@
         "mam": "Üzenetarchívum (MAM) engedélyezése, hogy a kliensek korábbi üzeneteket kérhessenek le csatlakozáskor vagy újracsatlakozáskor. Ez az előzmény, amelyet a résztvevők a csevegőalkalmazásukban látnak."
     },
     "tabCoordination": {
-        "alreadyOpen": "A Fluux már nyitva van egy másik lapon",
+        "alreadyOpen": "A Yakyu Chat már nyitva van egy másik lapon",
         "alreadyOpenDescription": "Egyszerre csak egy lap lehet csatlakoztatva az üzenetütközések elkerülése érdekében.",
         "useHere": "Használat itt",
         "takenOver": "A munkamenet átkerült egy másik lapra",
-        "takenOverDescription": "Ez a lap lecsatlakozott, mert a Fluux egy másik lapon lett megnyitva.",
+        "takenOverDescription": "Ez a lap lecsatlakozott, mert a Yakyu Chat egy másik lapon lett megnyitva.",
         "reconnectHere": "Újracsatlakozás itt"
     },
     "poll": {
@@ -1908,9 +1908,9 @@
             "invalidRange": "Az első nap nem lehet az utolsó után.",
             "invalidFilters": "Keresés előtt egészítse ki vagy javítsa a szűrőket.",
             "incomplete": "Néhány régebbi találat hiányozhat, mert a tartalmuk részletei nem érhetők el ezen az eszközön.",
-            "unavailable": "A Fluux nem tudta előkészíteni a keresési szűrőket ezen az eszközön."
+            "unavailable": "A Yakyu Chat nem tudta előkészíteni a keresési szűrőket ezen az eszközön."
         },
-        "filtersBuilding": "A Fluux előkészíti a feladó- és tartalomszűrőket az eszköz előzményeihez. A találatok az előkészítés után jelennek meg.",
+        "filtersBuilding": "A Yakyu Chat előkészíti a feladó- és tartalomszűrőket az eszköz előzményeihez. A találatok az előkészítés után jelennek meg.",
         "needsWords": "Az időszakon belüli kereséshez adjon meg egy szót, vagy válasszon feladót vagy tartalmat a Szűrők között",
         "values": {
             "mine": "Saját üzenetei",
@@ -1930,7 +1930,7 @@
             "after": "{{date}} után",
             "before": "{{date}} előtt",
             "on": "Dátum: {{date}}",
-            "invalid": "A Fluux nem érti ezt: {{filter}}",
+            "invalid": "A Yakyu Chat nem érti ezt: {{filter}}",
             "remove": "{{label}} eltávolítása"
         },
         "dates": {
@@ -2005,22 +2005,22 @@
     },
     "errorBoundary": {
         "title": "Hiba történt",
-        "description": "A Fluux ezen része nem jeleníthető meg. Az alkalmazás többi része tovább működik.",
+        "description": "A Yakyu Chat ezen része nem jeleníthető meg. Az alkalmazás többi része tovább működik.",
         "panel": "Ez a panel nem jeleníthető meg.",
         "message": "Ez az üzenet nem jeleníthető meg.",
         "retry": "Újrapróbálás",
-        "appDescription": "A Fluux váratlan hibába ütközött. Az újratöltés általában megoldja.",
-        "renderLoopTitle": "A Fluux leállított egy megjelenítési ciklust",
-        "renderLoopDescription": "A Fluux megjelenítési ciklust észlelt, és leállította, mielőtt az alkalmazás lefagyott volna. Ez hiba. A diagnosztikai adatok másolása segít kijavítani.",
+        "appDescription": "A Yakyu Chat váratlan hibába ütközött. Az újratöltés általában megoldja.",
+        "renderLoopTitle": "A Yakyu Chat leállított egy megjelenítési ciklust",
+        "renderLoopDescription": "A Yakyu Chat megjelenítési ciklust észlelt, és leállította, mielőtt az alkalmazás lefagyott volna. Ez hiba. A diagnosztikai adatok másolása segít kijavítani.",
         "recentStateChanges": "Legutóbbi állapotváltozások ({{count}})",
         "technicalDetails": "Technikai részletek",
         "copyDiagnostic": "Diagnosztikai adatok másolása",
         "copyFailed": "A másolás nem sikerült",
-        "reloadApp": "A Fluux újratöltése",
+        "reloadApp": "A Yakyu Chat újratöltése",
         "forceReloadHint": "Ha ez ismétlődik, nyomd meg a Cmd+Shift+R (Windowson és Linuxon Ctrl+Shift+R) billentyűket a kényszerített újratöltéshez."
     },
     "storageOutdated": {
-        "title": "A Fluux frissült egy másik lapon",
+        "title": "A Yakyu Chat frissült egy másik lapon",
         "description": "Töltsd újra ezt a lapot az új verzió használatához. Addig az előzmények és a keresés lassabb lehet.",
         "reload": "Újratöltés"
     },

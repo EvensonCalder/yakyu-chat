@@ -1,8 +1,11 @@
-# Fluux Messenger (Yakyu Fork)
+# Yakyu Chat
 
-A standards-compliant, cross-platform XMPP client fork of [ProcessOne's Fluux Messenger](https://github.com/processone/fluux-messenger) (licensed under **AGPL-3.0-or-later**), focused on clean OpenPGP (XEP-0373 / XEP-0374) usability, modern encrypted media sharing (XEP-0447 + XEP-0448 + constant-memory streaming AES-256-GCM), and a native Cinny-inspired minimalist UI.
+A minimalist, standards-compliant, cross-platform XMPP client — an independent fork of [Fluux Messenger](https://github.com/processone/fluux-messenger) by ProcessOne (licensed under **GNU AGPLv3**), focused on clean OpenPGP (XEP-0373 / XEP-0374) usability, modern encrypted media sharing (XEP-0447 + XEP-0448 + constant-memory streaming AES-256-GCM), and a native Cinny-inspired minimalist UI.
 
-> This repository provides client source code and builds only — it does **not** operate a public XMPP server. It works with any standard XMPP provider (Prosody, ejabberd, XMPP.is, conversations.im, etc.).
+> **Source & Attribution (GNU AGPLv3)**:
+> - **This fork**: https://github.com/EvensonCalder/fluux-messenger
+> - **Upstream project**: [Fluux Messenger](https://github.com/processone/fluux-messenger) by ProcessOne
+> - This repository provides client source code and builds only — it does **not** operate a public XMPP server. It works with any standard XMPP provider (Prosody, ejabberd, XMPP.is, conversations.im, etc.).
 
 ## Core Principles
 

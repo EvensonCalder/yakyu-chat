@@ -424,11 +424,10 @@ fn get_idle_time() -> Result<u64, String> {
 // `net.processone` identifier and stays as is: existing items are looked up
 // by service name.
 #[cfg(not(target_os = "macos"))]
-const KEYRING_SERVICE: &str = "com.processone.fluux";
+const KEYRING_SERVICE: &str = "me.yakyu.chat";
 
-// Ordinary builds share diagnostics for continuity across release and Dev;
-// disposable GUI builds must use their isolated identity.
-const LOG_DIR_NAME: &str = "net.processone.fluux";
+// Independent diagnostics directory so Yakyu Chat coexists cleanly alongside official Fluux.
+const LOG_DIR_NAME: &str = "me.yakyu.chat";
 
 fn log_identity_migration(report: &identity_migration::DirsReport) {
     if report.already_done {
@@ -1283,7 +1282,7 @@ fn begin_graceful_shutdown(
 /// Print startup diagnostics to stderr for debugging.
 fn print_startup_diagnostics() {
     eprintln!(
-        "Fluux Messenger v{} (build {})",
+        "Yakyu Chat v{} (build {})",
         env!("CARGO_PKG_VERSION"),
         env!("GIT_HASH")
     );
@@ -1408,7 +1407,7 @@ fn main() {
         .find_map(|arg| arg.strip_prefix("--log-file=").map(|s| s.to_string()));
 
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
-        eprintln!("Fluux Messenger v{}", env!("CARGO_PKG_VERSION"));
+        eprintln!("Yakyu Chat v{}", env!("CARGO_PKG_VERSION"));
         eprintln!();
         eprintln!("Usage: fluux-messenger [OPTIONS]");
         eprintln!();
@@ -1881,16 +1880,16 @@ fn main() {
                 use tauri::menu::MenuItem;
 
                 // App menu (standard macOS app menu)
-                let app_menu = SubmenuBuilder::new(app, "Fluux Messenger")
-                    .item(&PredefinedMenuItem::about(app, Some("About Fluux Messenger"), None)?)
+                let app_menu = SubmenuBuilder::new(app, "Yakyu Chat")
+                    .item(&PredefinedMenuItem::about(app, Some("About Yakyu Chat"), None)?)
                     .separator()
                     .item(&PredefinedMenuItem::services(app, None)?)
                     .separator()
-                    .item(&PredefinedMenuItem::hide(app, Some("Hide Fluux Messenger"))?)
+                    .item(&PredefinedMenuItem::hide(app, Some("Hide Yakyu Chat"))?)
                     .item(&PredefinedMenuItem::hide_others(app, None)?)
                     .item(&PredefinedMenuItem::show_all(app, None)?)
                     .separator()
-                    .item(&PredefinedMenuItem::quit(app, Some("Quit Fluux Messenger"))?)
+                    .item(&PredefinedMenuItem::quit(app, Some("Quit Yakyu Chat"))?)
                     .build()?;
 
                 // Edit menu (standard text editing)
@@ -1919,7 +1918,7 @@ fn main() {
                     .build()?;
 
                 // Help menu with GitHub link and log access
-                let github_item = MenuItem::with_id(app, "github", "Fluux Messenger on GitHub", true, None::<&str>)?;
+                let github_item = MenuItem::with_id(app, "github", "Yakyu Chat on GitHub", true, None::<&str>)?;
                 let report_issue_item = MenuItem::with_id(app, "report_issue", "Report an Issue...", true, None::<&str>)?;
                 let show_logs_item = MenuItem::with_id(app, "show_logs", "Reveal Logs in Finder", true, None::<&str>)?;
 
@@ -1983,7 +1982,7 @@ fn main() {
                 // `hiddenTitle: true` (tauri.macos.conf.json) keeps this out of our
                 // custom AppBar titlebar, so it is invisible in-app while correcting
                 // the name shown in the system media controls.
-                let _ = main_window.set_title("Fluux Messenger");
+                let _ = main_window.set_title("Yakyu Chat");
 
                 // NOTE: the macOS traffic lights are positioned by the decorum
                 // plugin's own `on_window_ready` hook at its FIXED inset (dot
@@ -2042,7 +2041,7 @@ fn main() {
                     .is_some_and(|screen| screen.type_().name() == "GdkX11Screen");
                 app.manage(linux_tray::TrayHostProbe::new(x11));
 
-                let show_item = MenuItem::with_id(app, "show", "Show Fluux", true, None::<&str>)?;
+                let show_item = MenuItem::with_id(app, "show", "Show Yakyu Chat", true, None::<&str>)?;
                 let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
                 let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
                 // GNOME can restore hidden windows at (0,0). Keep the last placement
@@ -2056,7 +2055,7 @@ fn main() {
                 let tray = TrayIconBuilder::with_id(MAIN_TRAY_ID)
                     .icon(app.default_window_icon().unwrap().clone())
                     .menu(&menu)
-                    .tooltip("Fluux Messenger")
+                    .tooltip("Yakyu Chat")
                     .on_menu_event({
                         let keepalive_flag = keepalive_flag_for_setup.clone();
                         let graceful_shutdown_flag = _graceful_shutdown_flag_for_setup.clone();
@@ -2263,7 +2262,7 @@ fn main() {
             #[cfg(target_os = "windows")]
             {
                 // Create system tray menu
-                let show_item = MenuItem::with_id(app, "show", "Show Fluux", true, None::<&str>)?;
+                let show_item = MenuItem::with_id(app, "show", "Show Yakyu Chat", true, None::<&str>)?;
                 let show_logs_item = MenuItem::with_id(app, "show_logs", "Open Logs Folder", true, None::<&str>)?;
                 let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
                 let menu = Menu::with_items(app, &[&show_item, &show_logs_item, &quit_item])?;
@@ -2273,7 +2272,7 @@ fn main() {
                 let _tray = TrayIconBuilder::with_id(MAIN_TRAY_ID)
                     .icon(app.default_window_icon().unwrap().clone())
                     .menu(&menu)
-                    .tooltip("Fluux Messenger")
+                    .tooltip("Yakyu Chat")
                     .on_menu_event({
                         let keepalive_flag = keepalive_flag_for_setup.clone();
                         let graceful_shutdown_flag = _graceful_shutdown_flag_for_setup.clone();

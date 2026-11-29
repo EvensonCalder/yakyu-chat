@@ -44,7 +44,7 @@ export interface BuiltPushNotification {
   options: BuiltPushNotificationOptions
 }
 
-const DEFAULT_TITLE = 'Fluux Messenger'
+const DEFAULT_TITLE = 'Yakyu Chat'
 const DEFAULT_BODY = 'New message'
 const ENCRYPTED_FALLBACKS = new Set([
   'This message is encrypted',

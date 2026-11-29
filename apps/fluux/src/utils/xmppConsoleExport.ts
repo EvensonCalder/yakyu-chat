@@ -198,7 +198,7 @@ export function buildXmppConsoleExport(options: XmppConsoleExportOptions): strin
   } = options
   const header = [
     '================================================================================',
-    'Fluux XMPP Console Log',
+    'Yakyu Chat XMPP Console Log',
     `Version: ${appVersion} (${gitCommit})`,
     `Connection: ${connectionMethod?.toUpperCase() ?? 'Unknown'}`,
     `Exported: ${format(exportedAt, 'yyyy-MM-dd HH:mm:ss')}`,

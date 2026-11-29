@@ -23,7 +23,7 @@
         "dismiss": "Avvis"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Koble til XMPP-serveren din",
         "jidLabel": "JID (Jabber-ID)",
         "jidPlaceholder": "bruker@eksempel.no",
@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "Søppelpost: skjul i samtalen",
-        "moderationSpamHint": "Grunnen Spam skjuler meldinger helt i Fluux. Med en annen grunn eller uten grunn blir en merknad om at meldingen er slettet stående.",
+        "moderationSpamHint": "Grunnen Spam skjuler meldinger helt i Yakyu Chat. Med en annen grunn eller uten grunn blir en merknad om at meldingen er slettet stående.",
         "bulkModerationSender": "Slett flere meldinger fra {{nick}}…",
         "bulkModeration": "Moderer flere meldinger",
         "bulkModerationScope": "Bare meldinger lastet inn da dette vinduet ble åpnet, vises. Rull først tilbake i rommet for å inkludere eldre meldinger.",
@@ -887,12 +887,12 @@
             "appearance": "Tema, modus, visningstetthet og aksentfarge.",
             "accessibility": "Tekststørrelse, lesebredde, bevegelse og gjennomsiktighet.",
             "language": "Grensesnittets språk og regionale formater.",
-            "notifications": "Velg hvordan og når Fluux varsler deg.",
+            "notifications": "Velg hvordan og når Yakyu Chat varsler deg.",
             "encryption": "Nøkler for ende-til-ende-kryptering av samtalene dine.",
             "privacy": "Arkivering av meldinger på serveren og automatisk nedlasting av medier.",
             "blocked": "Personer som ikke kan sende deg meldinger eller se statusen din.",
             "storage": "Medier bufret på denne enheten og plassen de bruker.",
-            "updates": "Hold Fluux oppdatert.",
+            "updates": "Hold Yakyu Chat oppdatert.",
             "mcp": "Innstillinger for den lokale Claude-broen.",
             "advanced": "Utviklerverktøy og diagnostikk."
         },
@@ -1017,11 +1017,11 @@
         "webPushReEnable": "Aktiver på nytt",
         "iosPermission": {
             "granted": "Tillatt av iOS",
-            "grantedDescription": "Fluux kan vise varsler",
+            "grantedDescription": "Yakyu Chat kan vise varsler",
             "denied": "Blokkert av iOS",
-            "deniedDescription": "Tillat Fluux i iOS-innstillinger",
+            "deniedDescription": "Tillat Yakyu Chat i iOS-innstillinger",
             "notDetermined": "Ikke tillatt ennå",
-            "notDeterminedDescription": "Tillat Fluux å vise varsler",
+            "notDeterminedDescription": "Tillat Yakyu Chat å vise varsler",
             "openSettings": "iOS-innstillinger"
         },
         "notificationDiagnostic": {
@@ -1041,11 +1041,11 @@
             "offline": "Tilgjengelig når du er tilkoblet"
         },
         "soundsSection": "Lyder",
-        "inAppSection": "Mens Fluux er åpen",
+        "inAppSection": "Mens Yakyu Chat er åpen",
         "inAppBanner": "Vis banner",
         "inAppBannerDescription": "For nye meldinger i andre samtaler",
         "soundInApp": "Spill av lyder i appen",
-        "soundInAppDescription": "Når Fluux er åpen, for nye meldinger og kontaktforespørsler",
+        "soundInAppDescription": "Når Yakyu Chat er åpen, for nye meldinger og kontaktforespørsler",
         "updates": "Oppdateringer",
         "storage": {
             "title": "Lagring",
@@ -1062,7 +1062,7 @@
             "rebuildingIndex": "Gjenoppbygger...",
             "indexRebuilt": "{{count}} meldinger indeksert",
             "logs": "Logger",
-            "logsDescription": "Åpne mappen med diagnoselogger for Fluux.",
+            "logsDescription": "Åpne mappen med diagnoselogger for Yakyu Chat.",
             "openLogs": "Åpne loggmappen"
         },
         "encryption": {
@@ -1086,7 +1086,7 @@
             },
             "omemoDevices": {
                 "title": "Dine OMEMO-enheter",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1160,7 +1160,7 @@
             "backupCopied": "Kopiert",
             "backupCopyFailed": "Kunne ikke kopiere til utklippstavlen",
             "savePassphraseManager": "Lagre i passordbehandler",
-            "savePassphraseManagerLabel": "Fluux: passordsetning for OpenPGP-sikkerhetskopi",
+            "savePassphraseManagerLabel": "Yakyu Chat: passordsetning for OpenPGP-sikkerhetskopi",
             "savePassphraseManagerSaved": "Lagret",
             "savePassphraseManagerFallback": "Passordsetningen er kopiert. Lim den inn i passordbehandleren",
             "backupRegenerate": "Generer en ny passordsetning",
@@ -1287,7 +1287,7 @@
             "exportFileSuccess": "Nøkkel eksportert til fil",
             "importFileAction": "Importer fra fil",
             "importFileDialogTitle": "Importer OpenPGP-nøkkel fra fil",
-            "importFileDialogBody": "Skriv inn passordsetningen som beskytter denne nøkkelfilen. Filen kan være en Fluux-sikkerhetskopi (laget med «Eksporter til fil») eller en GnuPG-privatnøkkel eksportert med `gpg --export-secret-keys --armor`. Den importerte nøkkelen erstatter den som er lagret på denne enheten.",
+            "importFileDialogBody": "Skriv inn passordsetningen som beskytter denne nøkkelfilen. Filen kan være en Yakyu Chat-sikkerhetskopi (laget med «Eksporter til fil») eller en GnuPG-privatnøkkel eksportert med `gpg --export-secret-keys --armor`. Den importerte nøkkelen erstatter den som er lagret på denne enheten.",
             "importFileSuccess": "Nøkkel importert fra fil",
             "importFileFailed": "Kunne ikke lese den valgte filen",
             "unsupportedKeyAlgorithm": "Den importerte nøkkelen bruker en algoritme som ikke lenger støttes (f.eks. DSA eller ElGamal). Bruk en moderne OpenPGP-nøkkel (Curve25519, Ed25519 eller RSA på minst 2048 biter).",
@@ -1335,7 +1335,7 @@
         "archiveRefresh": "Les serverinnstillingen på nytt",
         "mcp": {
             "title": "Claude-integrasjon (MCP)",
-            "description": "La Claude lese samtaleloggen din og sende meldinger gjennom Fluux via Model Context Protocol. Hver forespørsel godkjennes fortsatt enkeltvis i MCP-klienten din (f.eks. Claude Desktop) før den kjøres.",
+            "description": "La Claude lese samtaleloggen din og sende meldinger gjennom Yakyu Chat via Model Context Protocol. Hver forespørsel godkjennes fortsatt enkeltvis i MCP-klienten din (f.eks. Claude Desktop) før den kjøres.",
             "enable": "Aktiver Claude-tilgang",
             "disable": "Deaktiver Claude-tilgang",
             "statusStarting": "Starter lokal server...",
@@ -1367,10 +1367,10 @@
         },
         "systemTray": {
             "title": "Systemstatusfelt",
-            "keepInTray": "Behold Fluux i systemstatusfeltet",
-            "descriptionWindows": "Når dette er aktivert, skjules Fluux i systemstatusfeltet ved minimering eller lukking.",
-            "descriptionLinux": "Når dette er aktivert, skjules Fluux i systemstatusfeltet ved lukking hvis det støttes. Minimering følger skrivebordets normale oppførsel.",
-            "unavailableLinux": "Et kompatibelt systemstatusfelt er ikke tilgjengelig. Fluux avsluttes når vinduet lukkes."
+            "keepInTray": "Behold Yakyu Chat i systemstatusfeltet",
+            "descriptionWindows": "Når dette er aktivert, skjules Yakyu Chat i systemstatusfeltet ved minimering eller lukking.",
+            "descriptionLinux": "Når dette er aktivert, skjules Yakyu Chat i systemstatusfeltet ved lukking hvis det støttes. Minimering følger skrivebordets normale oppførsel.",
+            "unavailableLinux": "Et kompatibelt systemstatusfelt er ikke tilgjengelig. Yakyu Chat avsluttes når vinduet lukkes."
         }
     },
     "update": {
@@ -1500,7 +1500,7 @@
             "action": "Start en samtale"
         },
         "welcome": {
-            "title": "Velkommen til Fluux",
+            "title": "Velkommen til Yakyu Chat",
             "description": "Start en samtale med en av kontaktene dine, eller finn en gruppechat å bli med i."
         },
         "rooms": {
@@ -1573,8 +1573,8 @@
     },
     "upload": {
         "attachFile": "Legg ved fil",
-        "cameraUsage": "Fluux bruker kameraet til å ta bildene og videoene du sender.",
-        "microphoneUsage": "Fluux bruker mikrofonen til å ta opp lyden i videoene du sender.",
+        "cameraUsage": "Yakyu Chat bruker kameraet til å ta bildene og videoene du sender.",
+        "microphoneUsage": "Yakyu Chat bruker mikrofonen til å ta opp lyden i videoene du sender.",
         "notSupported": "Filopplasting støttes ikke av denne serveren",
         "fileTooLarge": "Filen er for stor (maks {{max}}MB)",
         "failed": "Opplasting mislyktes",
@@ -1755,11 +1755,11 @@
         "mam": "Aktiver meldingsarkiv (MAM) slik at klienter kan hente tidligere meldinger ved tilkobling eller gjenoppkobling. Dette er historikken deltakere ser i chat-appen sin."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux er allerede åpen i en annen fane",
+        "alreadyOpen": "Yakyu Chat er allerede åpen i en annen fane",
         "alreadyOpenDescription": "Bare én fane kan være tilkoblet om gangen for å unngå meldingskonflikter.",
         "useHere": "Bruk her i stedet",
         "takenOver": "Økten ble flyttet til en annen fane",
-        "takenOverDescription": "Denne fanen ble frakoblet fordi Fluux ble åpnet i en annen fane.",
+        "takenOverDescription": "Denne fanen ble frakoblet fordi Yakyu Chat ble åpnet i en annen fane.",
         "reconnectHere": "Koble til på nytt her"
     },
     "poll": {
@@ -1877,7 +1877,7 @@
     "sharing": {
         "title": "Importert innhold",
         "choose": "Velg en samtale. Sendingen starter først når du trykker Send.",
-        "saved": "Lagret. Åpne Fluux for å velge en samtale og sende.",
+        "saved": "Lagret. Åpne Yakyu Chat for å velge en samtale og sende.",
         "importError": "Kunne ikke importere. Del én lenke eller fil på opptil 20 MB; innboksen rommer 20 elementer.",
         "importErrorPhotos": "Kunne ikke importere. Del én lenke, ett bilde på opptil 64 MB eller en annen fil på opptil 20 MB; innboksen rommer 20 elementer og 400 MB.",
         "sent": "Meldingen er sendt. Du kan fjerne dette importerte elementet."
@@ -1908,9 +1908,9 @@
             "invalidRange": "Den første dagen kan ikke være etter den siste.",
             "invalidFilters": "Fullfør eller rett filtrene før du søker.",
             "incomplete": "Noen eldre treff kan mangle fordi innholdsopplysningene ikke er tilgjengelige på denne enheten.",
-            "unavailable": "Fluux kunne ikke klargjøre søkefiltrene på denne enheten."
+            "unavailable": "Yakyu Chat kunne ikke klargjøre søkefiltrene på denne enheten."
         },
-        "filtersBuilding": "Fluux klargjør avsender- og innholdsfiltre for historikken på denne enheten. Resultatene vises når alt er klart.",
+        "filtersBuilding": "Yakyu Chat klargjør avsender- og innholdsfiltre for historikken på denne enheten. Resultatene vises når alt er klart.",
         "needsWords": "Legg til et ord eller velg en avsender eller innhold under Filtre for å søke innenfor disse datoene",
         "values": {
             "mine": "Dine egne meldinger",
@@ -1930,7 +1930,7 @@
             "after": "Etter {{date}}",
             "before": "Før {{date}}",
             "on": "Dato: {{date}}",
-            "invalid": "Fluux forstår ikke {{filter}}",
+            "invalid": "Yakyu Chat forstår ikke {{filter}}",
             "remove": "Fjern {{label}}"
         },
         "dates": {
@@ -2005,22 +2005,22 @@
     },
     "errorBoundary": {
         "title": "Noe gikk galt",
-        "description": "Denne delen av Fluux kunne ikke vises. Resten av appen fungerer fortsatt.",
+        "description": "Denne delen av Yakyu Chat kunne ikke vises. Resten av appen fungerer fortsatt.",
         "panel": "Dette panelet kunne ikke vises.",
         "message": "Denne meldingen kunne ikke vises.",
         "retry": "Prøv igjen",
-        "appDescription": "Fluux støtte på en uventet feil. Å laste inn på nytt løser det som regel.",
-        "renderLoopTitle": "Fluux stoppet en gjengivelsesløkke",
-        "renderLoopDescription": "Fluux oppdaget en gjengivelsesløkke og stoppet den før appen frøs. Dette er en feil. Diagnoseinformasjonen hjelper oss å rette den.",
+        "appDescription": "Yakyu Chat støtte på en uventet feil. Å laste inn på nytt løser det som regel.",
+        "renderLoopTitle": "Yakyu Chat stoppet en gjengivelsesløkke",
+        "renderLoopDescription": "Yakyu Chat oppdaget en gjengivelsesløkke og stoppet den før appen frøs. Dette er en feil. Diagnoseinformasjonen hjelper oss å rette den.",
         "recentStateChanges": "Nylige tilstandsendringer ({{count}})",
         "technicalDetails": "Tekniske detaljer",
         "copyDiagnostic": "Kopier diagnoseinformasjon",
         "copyFailed": "Kopiering mislyktes",
-        "reloadApp": "Last inn Fluux på nytt",
+        "reloadApp": "Last inn Yakyu Chat på nytt",
         "forceReloadHint": "Hvis det fortsetter, trykk Cmd+Shift+R (Ctrl+Shift+R på Windows og Linux) for å tvinge frem en ny innlasting."
     },
     "storageOutdated": {
-        "title": "Fluux er oppdatert i en annen fane",
+        "title": "Yakyu Chat er oppdatert i en annen fane",
         "description": "Last inn denne fanen på nytt for å bruke den nye versjonen. Inntil da kan historikk og søk være tregere.",
         "reload": "Last inn på nytt"
     },

@@ -627,16 +627,6 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
         {/* Footer */}
         <div className="text-center text-fluux-muted text-sm mt-6">
           <p>
-            {t('login.madeBy')}{' '}
-            <a
-              href="https://www.process-one.net"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-fluux-brand hover:underline"
-            >
-              ProcessOne
-            </a>
-            {' · '}
             {t('login.poweredBy')}{' '}
             <a
               href="https://xmpp.org"

@@ -23,7 +23,7 @@
         "dismiss": "Hylkää"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Yhdistä XMPP-palvelimeen",
         "jidLabel": "JID (Jabber-tunnus)",
         "jidPlaceholder": "käyttäjä@esimerkki.fi",
@@ -887,12 +887,12 @@
             "appearance": "Teema, tila, näkymän tiheys ja korostusväri.",
             "accessibility": "Tekstin koko, lukuleveys, liike ja läpinäkyvyys.",
             "language": "Käyttöliittymän kieli ja alueelliset muodot.",
-            "notifications": "Valitse, miten ja milloin Fluux ilmoittaa sinulle.",
+            "notifications": "Valitse, miten ja milloin Yakyu Chat ilmoittaa sinulle.",
             "encryption": "Keskustelujesi päästä päähän -salauksen avaimet.",
             "privacy": "Viestien arkistointi palvelimelle ja median automaattinen lataus.",
             "blocked": "Henkilöt, jotka eivät voi lähettää sinulle viestejä tai nähdä tilaasi.",
             "storage": "Tähän laitteeseen välimuistiin tallennettu media ja sen viemä tila.",
-            "updates": "Pidä Fluux ajan tasalla.",
+            "updates": "Pidä Yakyu Chat ajan tasalla.",
             "mcp": "Paikallisen Claude-sillan asetukset.",
             "advanced": "Kehittäjätyökalut ja vianmääritys."
         },
@@ -1017,9 +1017,9 @@
         "webPushReEnable": "Ota uudelleen käyttöön",
         "iosPermission": {
             "granted": "iOS sallii",
-            "grantedDescription": "Fluux voi näyttää ilmoituksia",
+            "grantedDescription": "Yakyu Chat voi näyttää ilmoituksia",
             "denied": "iOS estää",
-            "deniedDescription": "Salli Fluux iOS-asetuksissa",
+            "deniedDescription": "Salli Yakyu Chat iOS-asetuksissa",
             "notDetermined": "Ei vielä sallittu",
             "notDeterminedDescription": "Salli Fluuxin näyttää ilmoituksia",
             "openSettings": "iOS-asetukset"
@@ -1041,11 +1041,11 @@
             "offline": "Käytettävissä yhteyden muodostuttua"
         },
         "soundsSection": "Äänet",
-        "inAppSection": "Kun Fluux on auki",
+        "inAppSection": "Kun Yakyu Chat on auki",
         "inAppBanner": "Näytä banneri",
         "inAppBannerDescription": "Uusille viesteille muissa keskusteluissa",
         "soundInApp": "Toista äänet sovelluksessa",
-        "soundInAppDescription": "Kun Fluux on auki, uusista viesteistä ja yhteyspyynnöistä",
+        "soundInAppDescription": "Kun Yakyu Chat on auki, uusista viesteistä ja yhteyspyynnöistä",
         "updates": "Päivitykset",
         "storage": {
             "title": "Tallennustila",
@@ -1086,7 +1086,7 @@
             },
             "omemoDevices": {
                 "title": "OMEMO-laitteesi",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1160,7 +1160,7 @@
             "backupCopied": "Kopioitu",
             "backupCopyFailed": "Leikepöydälle kopiointi epäonnistui",
             "savePassphraseManager": "Tallenna salasanahallintaan",
-            "savePassphraseManagerLabel": "Fluux: OpenPGP-varmuuskopion tunnuslause",
+            "savePassphraseManagerLabel": "Yakyu Chat: OpenPGP-varmuuskopion tunnuslause",
             "savePassphraseManagerSaved": "Tallennettu",
             "savePassphraseManagerFallback": "Tunnuslause kopioitu. Liitä se salasanahallintaan",
             "backupRegenerate": "Luo uusi tunnuslause",
@@ -1287,7 +1287,7 @@
             "exportFileSuccess": "Avain viety tiedostoon",
             "importFileAction": "Tuo tiedostosta",
             "importFileDialogTitle": "Tuo OpenPGP-avain tiedostosta",
-            "importFileDialogBody": "Anna salalause, joka suojaa tämän avaintiedoston. Tiedosto voi olla Fluux-varmuuskopio (luotu komennolla \"Vie tiedostoon\") tai GnuPG:n yksityinen avain, joka on viety komennolla `gpg --export-secret-keys --armor`. Tuotu avain korvaa tällä laitteella tällä hetkellä tallennetun avaimen.",
+            "importFileDialogBody": "Anna salalause, joka suojaa tämän avaintiedoston. Tiedosto voi olla Yakyu Chat-varmuuskopio (luotu komennolla \"Vie tiedostoon\") tai GnuPG:n yksityinen avain, joka on viety komennolla `gpg --export-secret-keys --armor`. Tuotu avain korvaa tällä laitteella tällä hetkellä tallennetun avaimen.",
             "importFileSuccess": "Avain tuotu tiedostosta",
             "importFileFailed": "Valittua tiedostoa ei voitu lukea",
             "unsupportedKeyAlgorithm": "Tuotu avain käyttää algoritmia, jota ei enää tueta (esim. DSA tai ElGamal). Käytä modernia OpenPGP-avainta (Curve25519, Ed25519 tai RSA vähintään 2048 bittiä).",
@@ -1367,10 +1367,10 @@
         },
         "systemTray": {
             "title": "Ilmaisinalue",
-            "keepInTray": "Pidä Fluux ilmaisinalueella",
-            "descriptionWindows": "Kun käytössä, Fluux piilotetaan ilmaisinalueelle pienennettäessä tai suljettaessa.",
-            "descriptionLinux": "Kun käytössä, Fluux piilotetaan suljettaessa ilmaisinalueelle, jos sitä tuetaan. Pienentäminen noudattaa työpöydän normaalia toimintaa.",
-            "unavailableLinux": "Yhteensopivaa ilmaisinalueen tukea ei ole saatavilla. Fluux lopetetaan suljettaessa."
+            "keepInTray": "Pidä Yakyu Chat ilmaisinalueella",
+            "descriptionWindows": "Kun käytössä, Yakyu Chat piilotetaan ilmaisinalueelle pienennettäessä tai suljettaessa.",
+            "descriptionLinux": "Kun käytössä, Yakyu Chat piilotetaan suljettaessa ilmaisinalueelle, jos sitä tuetaan. Pienentäminen noudattaa työpöydän normaalia toimintaa.",
+            "unavailableLinux": "Yhteensopivaa ilmaisinalueen tukea ei ole saatavilla. Yakyu Chat lopetetaan suljettaessa."
         }
     },
     "update": {
@@ -1573,8 +1573,8 @@
     },
     "upload": {
         "attachFile": "Liitä tiedosto",
-        "cameraUsage": "Fluux käyttää kameraa lähettämiesi kuvien ja videoiden ottamiseen.",
-        "microphoneUsage": "Fluux käyttää mikrofonia lähettämiesi videoiden äänen tallentamiseen.",
+        "cameraUsage": "Yakyu Chat käyttää kameraa lähettämiesi kuvien ja videoiden ottamiseen.",
+        "microphoneUsage": "Yakyu Chat käyttää mikrofonia lähettämiesi videoiden äänen tallentamiseen.",
         "notSupported": "Tämä palvelin ei tue tiedostojen latausta",
         "fileTooLarge": "Tiedosto on liian suuri (enintään {{max}}MB)",
         "failed": "Lataus epäonnistui",
@@ -1755,11 +1755,11 @@
         "mam": "Ota käyttöön viestiarkisto (MAM), jotta sovellukset voivat hakea aiempia viestejä liittyessään tai yhdistäessään uudelleen. Tämä on historia, jonka osallistujat näkevät chat-sovelluksessaan."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux on jo auki toisessa välilehdessä",
+        "alreadyOpen": "Yakyu Chat on jo auki toisessa välilehdessä",
         "alreadyOpenDescription": "Vain yksi välilehti voi olla yhdistettynä kerrallaan viestiristiriitojen välttämiseksi.",
         "useHere": "Käytä täällä sen sijaan",
         "takenOver": "Istunto siirretty toiseen välilehteen",
-        "takenOverDescription": "Tämä välilehti katkaistiin, koska Fluux avattiin toisessa välilehdessä.",
+        "takenOverDescription": "Tämä välilehti katkaistiin, koska Yakyu Chat avattiin toisessa välilehdessä.",
         "reconnectHere": "Yhdistä uudelleen täällä"
     },
     "poll": {
@@ -1877,7 +1877,7 @@
     "sharing": {
         "title": "Tuodut jaot",
         "choose": "Valitse keskustelu. Lähetys alkaa vasta, kun painat Lähetä.",
-        "saved": "Tallennettu. Avaa Fluux, valitse keskustelu ja lähetä.",
+        "saved": "Tallennettu. Avaa Yakyu Chat, valitse keskustelu ja lähetä.",
         "importError": "Tuonti epäonnistui. Jaa yksi linkki tai enintään 20 Mt:n tiedosto; saapuneisiin mahtuu 20 kohdetta.",
         "importErrorPhotos": "Tuonti epäonnistui. Jaa yksi linkki, enintään 64 Mt:n kuva tai muu enintään 20 Mt:n tiedosto; saapuneisiin mahtuu 20 kohdetta ja 400 Mt.",
         "sent": "Viesti lähetetty. Voit poistaa tämän tuodun kohteen."
@@ -1908,9 +1908,9 @@
             "invalidRange": "Ensimmäinen päivä ei saa olla viimeisen päivän jälkeen.",
             "invalidFilters": "Täydennä tai korjaa suodattimet ennen hakua.",
             "incomplete": "Joitakin vanhempia osumia saattaa puuttua, koska niiden sisältötiedot eivät ole saatavilla tällä laitteella.",
-            "unavailable": "Fluux ei voinut valmistella hakusuodattimia tällä laitteella."
+            "unavailable": "Yakyu Chat ei voinut valmistella hakusuodattimia tällä laitteella."
         },
-        "filtersBuilding": "Fluux valmistelee lähettäjä- ja sisältösuodattimia tämän laitteen historiaa varten. Tulokset tulevat näkyviin, kun valmistelu on valmis.",
+        "filtersBuilding": "Yakyu Chat valmistelee lähettäjä- ja sisältösuodattimia tämän laitteen historiaa varten. Tulokset tulevat näkyviin, kun valmistelu on valmis.",
         "needsWords": "Lisää sana tai valitse lähettäjä tai sisältö Suodattimet-kohdasta hakeaksesi näiltä päiviltä",
         "values": {
             "mine": "Omat viestisi",
@@ -1930,7 +1930,7 @@
             "after": "{{date}} jälkeen",
             "before": "Ennen {{date}}",
             "on": "Päivä: {{date}}",
-            "invalid": "Fluux ei ymmärrä suodatinta {{filter}}",
+            "invalid": "Yakyu Chat ei ymmärrä suodatinta {{filter}}",
             "remove": "Poista {{label}}"
         },
         "dates": {
@@ -2009,18 +2009,18 @@
         "panel": "Tätä paneelia ei voitu näyttää.",
         "message": "Tätä viestiä ei voitu näyttää.",
         "retry": "Yritä uudelleen",
-        "appDescription": "Fluux kohtasi odottamattoman virheen. Uudelleenlataus yleensä korjaa sen.",
-        "renderLoopTitle": "Fluux pysäytti piirtosilmukan",
-        "renderLoopDescription": "Fluux havaitsi piirtosilmukan ja pysäytti sen ennen kuin sovellus jumittui. Tämä on virhe. Diagnostiikkatiedot auttavat meitä korjaamaan sen.",
+        "appDescription": "Yakyu Chat kohtasi odottamattoman virheen. Uudelleenlataus yleensä korjaa sen.",
+        "renderLoopTitle": "Yakyu Chat pysäytti piirtosilmukan",
+        "renderLoopDescription": "Yakyu Chat havaitsi piirtosilmukan ja pysäytti sen ennen kuin sovellus jumittui. Tämä on virhe. Diagnostiikkatiedot auttavat meitä korjaamaan sen.",
         "recentStateChanges": "Viimeaikaiset tilamuutokset ({{count}})",
         "technicalDetails": "Tekniset tiedot",
         "copyDiagnostic": "Kopioi diagnostiikkatiedot",
         "copyFailed": "Kopiointi epäonnistui",
-        "reloadApp": "Lataa Fluux uudelleen",
+        "reloadApp": "Lataa Yakyu Chat uudelleen",
         "forceReloadHint": "Jos tämä toistuu, paina Cmd+Shift+R (Windowsissa ja Linuxissa Ctrl+Shift+R) pakottaaksesi uudelleenlatauksen."
     },
     "storageOutdated": {
-        "title": "Fluux päivitettiin toisessa välilehdessä",
+        "title": "Yakyu Chat päivitettiin toisessa välilehdessä",
         "description": "Lataa tämä välilehti uudelleen käyttääksesi uutta versiota. Siihen asti historia ja haku voivat olla hitaampia.",
         "reload": "Lataa uudelleen"
     },

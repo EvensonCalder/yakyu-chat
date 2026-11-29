@@ -23,7 +23,7 @@
         "dismiss": "Descarta"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Connecta't al teu servidor XMPP",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "usuari@exemple.com",
@@ -245,7 +245,7 @@
     },
     "rooms": {
         "moderationSpam": "Correu brossa: amaga de la conversa",
-        "moderationSpamHint": "El motiu Spam amaga completament els missatges a Fluux. Amb un altre motiu o sense motiu, es conserva un avís de missatge suprimit.",
+        "moderationSpamHint": "El motiu Spam amaga completament els missatges a Yakyu Chat. Amb un altre motiu o sense motiu, es conserva un avís de missatge suprimit.",
         "bulkModerationSender": "Suprimeix diversos missatges de {{nick}}…",
         "bulkModeration": "Moderació en bloc",
         "bulkModerationScope": "Només es mostren els missatges carregats en obrir aquest diàleg. Per incloure missatges anteriors, desplaça’t primer enrere a la sala.",
@@ -891,12 +891,12 @@
             "appearance": "Tema, mode, densitat de visualització i color d'èmfasi.",
             "accessibility": "Mida del text, amplada de lectura, moviment i transparència.",
             "language": "Idioma de la interfície i formats regionals.",
-            "notifications": "Tria com i quan t'avisa Fluux.",
+            "notifications": "Tria com i quan t'avisa Yakyu Chat.",
             "encryption": "Claus de xifratge d'extrem a extrem per a les teves converses.",
             "privacy": "Arxiu de missatges al servidor i baixada automàtica de multimèdia.",
             "blocked": "Persones que no et poden escriure ni veure el teu estat.",
             "storage": "Multimèdia en memòria cau en aquest dispositiu i l'espai que ocupa.",
-            "updates": "Mantén Fluux actualitzat.",
+            "updates": "Mantén Yakyu Chat actualitzat.",
             "mcp": "Configuració del pont local de Claude.",
             "advanced": "Eines de desenvolupament i diagnòstic."
         },
@@ -1021,11 +1021,11 @@
         "webPushReEnable": "Reactiva",
         "iosPermission": {
             "granted": "Permeses per iOS",
-            "grantedDescription": "Fluux pot mostrar avisos",
+            "grantedDescription": "Yakyu Chat pot mostrar avisos",
             "denied": "Bloquejades per iOS",
-            "deniedDescription": "Permet Fluux a la Configuració d'iOS",
+            "deniedDescription": "Permet Yakyu Chat a la Configuració d'iOS",
             "notDetermined": "Encara no permeses",
-            "notDeterminedDescription": "Permet que Fluux mostri avisos",
+            "notDeterminedDescription": "Permet que Yakyu Chat mostri avisos",
             "openSettings": "Configuració d'iOS"
         },
         "notificationDiagnostic": {
@@ -1045,11 +1045,11 @@
             "offline": "Disponible un cop connectat"
         },
         "soundsSection": "Sons",
-        "inAppSection": "Mentre Fluux és obert",
+        "inAppSection": "Mentre Yakyu Chat és obert",
         "inAppBanner": "Mostra el bàner",
         "inAppBannerDescription": "Per als missatges nous d'altres converses",
         "soundInApp": "Reprodueix sons a l'app",
-        "soundInAppDescription": "Amb Fluux obert, per a missatges nous i sol·licituds de contacte",
+        "soundInAppDescription": "Amb Yakyu Chat obert, per a missatges nous i sol·licituds de contacte",
         "updates": "Actualitzacions",
         "storage": {
             "title": "Emmagatzematge",
@@ -1066,7 +1066,7 @@
             "rebuildingIndex": "Reconstruint...",
             "indexRebuilt": "{{count}} missatges indexats",
             "logs": "Registres",
-            "logsDescription": "Obre la carpeta que conté els registres de diagnòstic de Fluux.",
+            "logsDescription": "Obre la carpeta que conté els registres de diagnòstic de Yakyu Chat.",
             "openLogs": "Obre la carpeta de registres"
         },
         "encryption": {
@@ -1090,7 +1090,7 @@
             },
             "omemoDevices": {
                 "title": "Els teus dispositius OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1164,7 +1164,7 @@
             "backupCopied": "Copiada",
             "backupCopyFailed": "No s'ha pogut copiar al porta-retalls",
             "savePassphraseManager": "Desa al gestor de contrasenyes",
-            "savePassphraseManagerLabel": "Fluux: frase de pas de còpia de seguretat OpenPGP",
+            "savePassphraseManagerLabel": "Yakyu Chat: frase de pas de còpia de seguretat OpenPGP",
             "savePassphraseManagerSaved": "Desat",
             "savePassphraseManagerFallback": "Frase de pas copiada. Enganxa-la al gestor de contrasenyes",
             "backupRegenerate": "Genera una frase de pas nova",
@@ -1291,7 +1291,7 @@
             "exportFileSuccess": "Clau exportada al fitxer",
             "importFileAction": "Importa des de fitxer",
             "importFileDialogTitle": "Importa la clau OpenPGP des d'un fitxer",
-            "importFileDialogBody": "Introduïu la frase de contrasenya que protegeix aquest fitxer de clau. El fitxer pot ser una còpia de seguretat Fluux (creada amb «Exporta a fitxer») o una clau privada GnuPG exportada amb `gpg --export-secret-keys --armor`. La clau importada substituirà la que es troba actualment emmagatzemada en aquest dispositiu.",
+            "importFileDialogBody": "Introduïu la frase de contrasenya que protegeix aquest fitxer de clau. El fitxer pot ser una còpia de seguretat Yakyu Chat (creada amb «Exporta a fitxer») o una clau privada GnuPG exportada amb `gpg --export-secret-keys --armor`. La clau importada substituirà la que es troba actualment emmagatzemada en aquest dispositiu.",
             "importFileSuccess": "Clau importada des del fitxer",
             "importFileFailed": "No s'ha pogut llegir el fitxer seleccionat",
             "unsupportedKeyAlgorithm": "La clau importada utilitza un algoritme que ja no és compatible (per exemple DSA o ElGamal). Utilitzeu una clau OpenPGP moderna (Curve25519, Ed25519 o RSA d'almenys 2048 bits).",
@@ -1339,7 +1339,7 @@
         "archiveRefresh": "Torna a llegir l’ajust del servidor",
         "mcp": {
             "title": "Integració amb Claude (MCP)",
-            "description": "Permet que Claude llegeixi l'historial de converses i enviï missatges a través de Fluux mitjançant el Model Context Protocol. Cada sol·licitud s'ha d'aprovar individualment al vostre client MCP (p. ex. Claude Desktop) abans d'executar-se.",
+            "description": "Permet que Claude llegeixi l'historial de converses i enviï missatges a través de Yakyu Chat mitjançant el Model Context Protocol. Cada sol·licitud s'ha d'aprovar individualment al vostre client MCP (p. ex. Claude Desktop) abans d'executar-se.",
             "enable": "Activa l'accés de Claude",
             "disable": "Desactiva l'accés de Claude",
             "statusStarting": "S'està iniciant el servidor local...",
@@ -1371,10 +1371,10 @@
         },
         "systemTray": {
             "title": "Safata del sistema",
-            "keepInTray": "Mantén Fluux a la safata del sistema",
-            "descriptionWindows": "Quan està activat, minimitzar o tancar Fluux l'amaga a la safata del sistema.",
-            "descriptionLinux": "Quan està activat, tancar Fluux l'amaga a la safata del sistema si és compatible. Minimitzar manté el comportament normal de l'escriptori.",
-            "unavailableLinux": "No hi ha cap safata del sistema compatible disponible. Tancar Fluux sortirà de l'aplicació."
+            "keepInTray": "Mantén Yakyu Chat a la safata del sistema",
+            "descriptionWindows": "Quan està activat, minimitzar o tancar Yakyu Chat l'amaga a la safata del sistema.",
+            "descriptionLinux": "Quan està activat, tancar Yakyu Chat l'amaga a la safata del sistema si és compatible. Minimitzar manté el comportament normal de l'escriptori.",
+            "unavailableLinux": "No hi ha cap safata del sistema compatible disponible. Tancar Yakyu Chat sortirà de l'aplicació."
         }
     },
     "update": {
@@ -1504,7 +1504,7 @@
             "action": "Inicia una conversa"
         },
         "welcome": {
-            "title": "Et donem la benvinguda a Fluux",
+            "title": "Et donem la benvinguda a Yakyu Chat",
             "description": "Comença una conversa amb algun dels teus contactes o troba un xat de grup per unir-t'hi."
         },
         "rooms": {
@@ -1577,8 +1577,8 @@
     },
     "upload": {
         "attachFile": "Adjunta un fitxer",
-        "cameraUsage": "Fluux utilitza la càmera per fer les fotos i els vídeos que envies.",
-        "microphoneUsage": "Fluux utilitza el micròfon per enregistrar el so dels vídeos que envies.",
+        "cameraUsage": "Yakyu Chat utilitza la càmera per fer les fotos i els vídeos que envies.",
+        "microphoneUsage": "Yakyu Chat utilitza el micròfon per enregistrar el so dels vídeos que envies.",
         "notSupported": "Aquest servidor no permet la pujada de fitxers",
         "fileTooLarge": "El fitxer és massa gran (màx {{max}}MB)",
         "failed": "La pujada ha fallat",
@@ -1759,11 +1759,11 @@
         "mam": "Activa l'arxiu de missatges (MAM) perquè els clients puguin obtenir missatges anteriors en unir-se o reconnectar-se. Aquest és l'historial que els participants veuen a la seva aplicació de xat."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux ja està obert en una altra pestanya",
+        "alreadyOpen": "Yakyu Chat ja està obert en una altra pestanya",
         "alreadyOpenDescription": "Només una pestanya pot estar connectada alhora per evitar conflictes de missatges.",
         "useHere": "Utilitza aquí en lloc d'allà",
         "takenOver": "Sessió moguda a una altra pestanya",
-        "takenOverDescription": "Aquesta pestanya s'ha desconnectat perquè Fluux s'ha obert en una altra pestanya.",
+        "takenOverDescription": "Aquesta pestanya s'ha desconnectat perquè Yakyu Chat s'ha obert en una altra pestanya.",
         "reconnectHere": "Reconnecta aquí"
     },
     "poll": {
@@ -1881,7 +1881,7 @@
     "sharing": {
         "title": "Contingut importat",
         "choose": "Trieu una conversa. L’enviament només comença quan premeu Envia.",
-        "saved": "Desat. Obriu Fluux per triar una conversa i enviar.",
+        "saved": "Desat. Obriu Yakyu Chat per triar una conversa i enviar.",
         "importError": "No s’ha pogut importar. Compartiu un enllaç o fitxer de fins a 20 MB; hi caben 20 elements.",
         "importErrorPhotos": "No s’ha pogut importar. Compartiu un enllaç, una foto de fins a 64 MB o un altre fitxer de fins a 20 MB; hi caben 20 elements i 400 MB.",
         "sent": "Missatge enviat. Podeu suprimir aquest element importat."
@@ -1912,9 +1912,9 @@
             "invalidRange": "El primer dia no pot ser posterior a l'últim.",
             "invalidFilters": "Completa o corregeix els filtres abans de cercar.",
             "incomplete": "Pot ser que faltin coincidències antigues perquè els detalls del contingut no estan disponibles en aquest dispositiu.",
-            "unavailable": "El Fluux no ha pogut preparar els filtres de cerca en aquest dispositiu."
+            "unavailable": "El Yakyu Chat no ha pogut preparar els filtres de cerca en aquest dispositiu."
         },
-        "filtersBuilding": "El Fluux està preparant els filtres de remitent i contingut de l'historial d'aquest dispositiu. Els resultats apareixeran quan estigui a punt.",
+        "filtersBuilding": "El Yakyu Chat està preparant els filtres de remitent i contingut de l'historial d'aquest dispositiu. Els resultats apareixeran quan estigui a punt.",
         "needsWords": "Afegeix una paraula o tria un remitent o contingut a Filtres per cercar en aquestes dates",
         "values": {
             "mine": "Els vostres propis missatges",
@@ -1934,7 +1934,7 @@
             "after": "Després de {{date}}",
             "before": "Abans de {{date}}",
             "on": "Data: {{date}}",
-            "invalid": "Fluux no entén {{filter}}",
+            "invalid": "Yakyu Chat no entén {{filter}}",
             "remove": "Treu {{label}}"
         },
         "dates": {
@@ -2009,22 +2009,22 @@
     },
     "errorBoundary": {
         "title": "Alguna cosa ha anat malament",
-        "description": "No s'ha pogut mostrar aquesta part de Fluux. La resta de l'aplicació continua funcionant.",
+        "description": "No s'ha pogut mostrar aquesta part de Yakyu Chat. La resta de l'aplicació continua funcionant.",
         "panel": "No s'ha pogut mostrar aquest tauler.",
         "message": "No s'ha pogut mostrar aquest missatge.",
         "retry": "Torna-ho a provar",
-        "appDescription": "Fluux ha trobat un error inesperat. Tornar a carregar normalment ho soluciona.",
-        "renderLoopTitle": "Fluux ha aturat un bucle de renderització",
-        "renderLoopDescription": "Fluux ha detectat un bucle de renderització i l'ha aturat abans que l'aplicació es bloquegés. És un error. Copiar la informació de diagnòstic ens ajuda a corregir-lo.",
+        "appDescription": "Yakyu Chat ha trobat un error inesperat. Tornar a carregar normalment ho soluciona.",
+        "renderLoopTitle": "Yakyu Chat ha aturat un bucle de renderització",
+        "renderLoopDescription": "Yakyu Chat ha detectat un bucle de renderització i l'ha aturat abans que l'aplicació es bloquegés. És un error. Copiar la informació de diagnòstic ens ajuda a corregir-lo.",
         "recentStateChanges": "Canvis d'estat recents ({{count}})",
         "technicalDetails": "Detalls tècnics",
         "copyDiagnostic": "Copia la informació de diagnòstic",
         "copyFailed": "No s'ha pogut copiar",
-        "reloadApp": "Torna a carregar Fluux",
+        "reloadApp": "Torna a carregar Yakyu Chat",
         "forceReloadHint": "Si continua passant, prem Cmd+Maj+R (Ctrl+Maj+R a Windows i Linux) per forçar la recàrrega."
     },
     "storageOutdated": {
-        "title": "Fluux s'ha actualitzat en una altra pestanya",
+        "title": "Yakyu Chat s'ha actualitzat en una altra pestanya",
         "description": "Torna a carregar aquesta pestanya per fer servir la nova versió. Mentrestant, l'historial i la cerca poden anar més lents.",
         "reload": "Torna a carregar"
     },

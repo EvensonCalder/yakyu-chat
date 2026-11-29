@@ -23,7 +23,7 @@
         "dismiss": "Zamietnuť"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Pripojte sa k vášmu XMPP serveru",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "používateľ@príklad.sk",
@@ -244,7 +244,7 @@
     },
     "rooms": {
         "moderationSpam": "Spam: skryť z konverzácie",
-        "moderationSpamHint": "Dôvod Spam správy vo Fluux úplne skryje. Pri inom dôvode alebo bez dôvodu zostane oznámenie o odstránenej správe.",
+        "moderationSpamHint": "Dôvod Spam správy vo Yakyu Chat úplne skryje. Pri inom dôvode alebo bez dôvodu zostane oznámenie o odstránenej správe.",
         "bulkModerationSender": "Odstrániť viacero správ od {{nick}}…",
         "bulkModeration": "Hromadná moderácia",
         "bulkModerationScope": "Zobrazujú sa iba správy načítané pri otvorení tohto dialógu. Ak chcete zahrnúť staršie správy, najprv sa v miestnosti posuňte späť.",
@@ -892,12 +892,12 @@
             "appearance": "Motív, režim, hustota zobrazenia a farba zvýraznenia.",
             "accessibility": "Veľkosť textu, šírka čítania, animácie a priehľadnosť.",
             "language": "Jazyk rozhrania a regionálne formáty.",
-            "notifications": "Zvoľte, ako a kedy vás Fluux upozorní.",
+            "notifications": "Zvoľte, ako a kedy vás Yakyu Chat upozorní.",
             "encryption": "Kľúče koncového šifrovania pre vaše konverzácie.",
             "privacy": "Archivácia správ na serveri a automatické sťahovanie médií.",
             "blocked": "Ľudia, ktorí vám nemôžu písať ani vidieť váš stav.",
             "storage": "Médiá uložené vo vyrovnávacej pamäti tohto zariadenia a miesto, ktoré zaberajú.",
-            "updates": "Udržujte Fluux aktuálny.",
+            "updates": "Udržujte Yakyu Chat aktuálny.",
             "mcp": "Nastavenia miestneho mosta Claude.",
             "advanced": "Vývojárske nástroje a diagnostika."
         },
@@ -1022,11 +1022,11 @@
         "webPushReEnable": "Znovu aktivovať",
         "iosPermission": {
             "granted": "Povolené systémom iOS",
-            "grantedDescription": "Fluux môže zobrazovať upozornenia",
+            "grantedDescription": "Yakyu Chat môže zobrazovať upozornenia",
             "denied": "Blokované systémom iOS",
-            "deniedDescription": "Povoľte Fluux v Nastaveniach iOS",
+            "deniedDescription": "Povoľte Yakyu Chat v Nastaveniach iOS",
             "notDetermined": "Zatiaľ nepovolené",
-            "notDeterminedDescription": "Povoľte Fluux zobrazovať upozornenia",
+            "notDeterminedDescription": "Povoľte Yakyu Chat zobrazovať upozornenia",
             "openSettings": "Nastavenia iOS"
         },
         "notificationDiagnostic": {
@@ -1046,11 +1046,11 @@
             "offline": "Dostupné po pripojení"
         },
         "soundsSection": "Zvuky",
-        "inAppSection": "Keď je Fluux otvorený",
+        "inAppSection": "Keď je Yakyu Chat otvorený",
         "inAppBanner": "Zobraziť banner",
         "inAppBannerDescription": "Pre nové správy v iných konverzáciách",
         "soundInApp": "Prehrávať zvuky v aplikácii",
-        "soundInAppDescription": "Keď je Fluux otvorený, pri nových správach a žiadostiach o kontakt",
+        "soundInAppDescription": "Keď je Yakyu Chat otvorený, pri nových správach a žiadostiach o kontakt",
         "updates": "Aktualizácie",
         "storage": {
             "title": "Úložisko",
@@ -1067,7 +1067,7 @@
             "rebuildingIndex": "Obnovovanie...",
             "indexRebuilt": "{{count}} správ indexovaných",
             "logs": "Záznamy",
-            "logsDescription": "Otvoriť priečinok s diagnostickými záznamami Fluux.",
+            "logsDescription": "Otvoriť priečinok s diagnostickými záznamami Yakyu Chat.",
             "openLogs": "Otvoriť priečinok záznamov"
         },
         "encryption": {
@@ -1091,7 +1091,7 @@
             },
             "omemoDevices": {
                 "title": "Vaše zariadenia OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1165,7 +1165,7 @@
             "backupCopied": "Skopírované",
             "backupCopyFailed": "Nepodarilo sa skopírovať do schránky",
             "savePassphraseManager": "Uložiť do správcu hesiel",
-            "savePassphraseManagerLabel": "Fluux: heslo zálohy OpenPGP",
+            "savePassphraseManagerLabel": "Yakyu Chat: heslo zálohy OpenPGP",
             "savePassphraseManagerSaved": "Uložené",
             "savePassphraseManagerFallback": "Heslo skopírované. Vložte ho do správcu hesiel",
             "backupRegenerate": "Vygenerovať nové heslo",
@@ -1292,7 +1292,7 @@
             "exportFileSuccess": "Kľúč bol exportovaný do súboru",
             "importFileAction": "Importovať zo súboru",
             "importFileDialogTitle": "Importovať kľúč OpenPGP zo súboru",
-            "importFileDialogBody": "Zadajte heslo, ktoré chráni tento súbor kľúča. Súbor môže byť zálohou Fluux (vytvorenou pomocou „Exportovať do súboru\") alebo súkromným kľúčom GnuPG exportovaným pomocou `gpg --export-secret-keys --armor`. Importovaný kľúč nahradí ten, ktorý je momentálne uložený na tomto zariadení.",
+            "importFileDialogBody": "Zadajte heslo, ktoré chráni tento súbor kľúča. Súbor môže byť zálohou Yakyu Chat (vytvorenou pomocou „Exportovať do súboru\") alebo súkromným kľúčom GnuPG exportovaným pomocou `gpg --export-secret-keys --armor`. Importovaný kľúč nahradí ten, ktorý je momentálne uložený na tomto zariadení.",
             "importFileSuccess": "Kľúč bol importovaný zo súboru",
             "importFileFailed": "Nepodarilo sa načítať vybraný súbor",
             "unsupportedKeyAlgorithm": "Importovaný kľúč používa algoritmus, ktorý už nie je podporovaný (napr. DSA alebo ElGamal). Použite moderný kľúč OpenPGP (Curve25519, Ed25519 alebo RSA s aspoň 2048 bitmi).",
@@ -1340,7 +1340,7 @@
         "archiveRefresh": "Znova načítať nastavenie servera",
         "mcp": {
             "title": "Integrácia Claude (MCP)",
-            "description": "Umožnite Claude čítať históriu vašich konverzácií a odosielať správy cez Fluux pomocou Model Context Protocol. Každá požiadavka sa napriek tomu jednotlivo schvaľuje vo vašom MCP klientovi (napr. Claude Desktop) pred spustením.",
+            "description": "Umožnite Claude čítať históriu vašich konverzácií a odosielať správy cez Yakyu Chat pomocou Model Context Protocol. Každá požiadavka sa napriek tomu jednotlivo schvaľuje vo vašom MCP klientovi (napr. Claude Desktop) pred spustením.",
             "enable": "Povoliť prístup Claude",
             "disable": "Zakázať prístup Claude",
             "statusStarting": "Spúšťa sa lokálny server...",
@@ -1372,10 +1372,10 @@
         },
         "systemTray": {
             "title": "Oznamovacia oblasť",
-            "keepInTray": "Ponechať Fluux v oznamovacej oblasti",
-            "descriptionWindows": "Ak je zapnuté, minimalizovanie alebo zatvorenie skryje Fluux do oznamovacej oblasti.",
-            "descriptionLinux": "Ak je zapnuté, zatvorenie skryje Fluux do oznamovacej oblasti, ak je podporovaná. Minimalizovanie zachová bežné správanie pracovnej plochy.",
-            "unavailableLinux": "Kompatibilná oznamovacia oblasť nie je dostupná. Zatvorením sa Fluux ukončí."
+            "keepInTray": "Ponechať Yakyu Chat v oznamovacej oblasti",
+            "descriptionWindows": "Ak je zapnuté, minimalizovanie alebo zatvorenie skryje Yakyu Chat do oznamovacej oblasti.",
+            "descriptionLinux": "Ak je zapnuté, zatvorenie skryje Yakyu Chat do oznamovacej oblasti, ak je podporovaná. Minimalizovanie zachová bežné správanie pracovnej plochy.",
+            "unavailableLinux": "Kompatibilná oznamovacia oblasť nie je dostupná. Zatvorením sa Yakyu Chat ukončí."
         }
     },
     "update": {
@@ -1578,8 +1578,8 @@
     },
     "upload": {
         "attachFile": "Priložiť súbor",
-        "cameraUsage": "Fluux používa fotoaparát na zhotovovanie fotiek a videí, ktoré odosielate.",
-        "microphoneUsage": "Fluux používa mikrofón na nahrávanie zvuku videí, ktoré odosielate.",
+        "cameraUsage": "Yakyu Chat používa fotoaparát na zhotovovanie fotiek a videí, ktoré odosielate.",
+        "microphoneUsage": "Yakyu Chat používa mikrofón na nahrávanie zvuku videí, ktoré odosielate.",
         "notSupported": "Nahrávanie súborov nie je podporované týmto serverom",
         "fileTooLarge": "Súbor je príliš veľký (max {{max}}MB)",
         "failed": "Nahrávanie zlyhalo",
@@ -1760,11 +1760,11 @@
         "mam": "Povoliť archív správ (MAM), aby klienti mohli načítať predchádzajúce správy pri pripojení alebo opätovnom pripojení. Toto je história, ktorú účastníci vidia vo svojej chatovacej aplikácii."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux je už otvorený v inej karte",
+        "alreadyOpen": "Yakyu Chat je už otvorený v inej karte",
         "alreadyOpenDescription": "Naraz môže byť pripojená iba jedna karta, aby sa predišlo konfliktom správ.",
         "useHere": "Použiť tu namiesto toho",
         "takenOver": "Relácia bola presunutá do inej karty",
-        "takenOverDescription": "Táto karta bola odpojená, pretože Fluux bol otvorený v inej karte.",
+        "takenOverDescription": "Táto karta bola odpojená, pretože Yakyu Chat bol otvorený v inej karte.",
         "reconnectHere": "Pripojiť sa znova tu"
     },
     "poll": {
@@ -1882,7 +1882,7 @@
     "sharing": {
         "title": "Importovaný obsah",
         "choose": "Vyberte konverzáciu. Odosielanie sa začne až po stlačení Odoslať.",
-        "saved": "Uložené. Otvorte Fluux, vyberte konverzáciu a odošlite.",
+        "saved": "Uložené. Otvorte Yakyu Chat, vyberte konverzáciu a odošlite.",
         "importError": "Import zlyhal. Zdieľajte jeden odkaz alebo súbor do 20 MB; schránka pojme 20 položiek.",
         "importErrorPhotos": "Import zlyhal. Zdieľajte jeden odkaz, fotku do 64 MB alebo iný súbor do 20 MB; schránka pojme 20 položiek a 400 MB.",
         "sent": "Správa odoslaná. Túto importovanú položku môžete odstrániť."
@@ -1913,9 +1913,9 @@
             "invalidRange": "Prvý deň nesmie byť neskôr ako posledný.",
             "invalidFilters": "Pred hľadaním doplňte alebo opravte filtre.",
             "incomplete": "Niektoré staršie zhody môžu chýbať, pretože podrobnosti o ich obsahu nie sú v tomto zariadení dostupné.",
-            "unavailable": "Fluux nemohol v tomto zariadení pripraviť filtre hľadania."
+            "unavailable": "Yakyu Chat nemohol v tomto zariadení pripraviť filtre hľadania."
         },
-        "filtersBuilding": "Fluux pripravuje filtre odosielateľa a obsahu pre históriu tohto zariadenia. Výsledky sa zobrazia po dokončení prípravy.",
+        "filtersBuilding": "Yakyu Chat pripravuje filtre odosielateľa a obsahu pre históriu tohto zariadenia. Výsledky sa zobrazia po dokončení prípravy.",
         "needsWords": "Ak chcete hľadať v týchto dátumoch, pridajte slovo alebo vo Filtroch vyberte odosielateľa či obsah",
         "values": {
             "mine": "Vaše vlastné správy",
@@ -1935,7 +1935,7 @@
             "after": "Po: {{date}}",
             "before": "Pred: {{date}}",
             "on": "Dátum: {{date}}",
-            "invalid": "Fluux nerozumie {{filter}}",
+            "invalid": "Yakyu Chat nerozumie {{filter}}",
             "remove": "Odstrániť {{label}}"
         },
         "dates": {
@@ -2010,22 +2010,22 @@
     },
     "errorBoundary": {
         "title": "Niečo sa pokazilo",
-        "description": "Túto časť aplikácie Fluux nie je možné zobraziť. Zvyšok aplikácie funguje ďalej.",
+        "description": "Túto časť aplikácie Yakyu Chat nie je možné zobraziť. Zvyšok aplikácie funguje ďalej.",
         "panel": "Tento panel nie je možné zobraziť.",
         "message": "Túto správu nie je možné zobraziť.",
         "retry": "Skúsiť znova",
         "appDescription": "Vo Fluuxe nastala neočakávaná chyba. Opätovné načítanie ju zvyčajne vyrieši.",
-        "renderLoopTitle": "Fluux zastavil slučku vykresľovania",
-        "renderLoopDescription": "Fluux zistil slučku vykresľovania a zastavil ju skôr, ako aplikácia zamrzla. Ide o chybu. Skopírovanie diagnostických informácií nám pomôže opraviť ju.",
+        "renderLoopTitle": "Yakyu Chat zastavil slučku vykresľovania",
+        "renderLoopDescription": "Yakyu Chat zistil slučku vykresľovania a zastavil ju skôr, ako aplikácia zamrzla. Ide o chybu. Skopírovanie diagnostických informácií nám pomôže opraviť ju.",
         "recentStateChanges": "Nedávne zmeny stavu ({{count}})",
         "technicalDetails": "Technické podrobnosti",
         "copyDiagnostic": "Kopírovať diagnostické informácie",
         "copyFailed": "Kopírovanie zlyhalo",
-        "reloadApp": "Znova načítať Fluux",
+        "reloadApp": "Znova načítať Yakyu Chat",
         "forceReloadHint": "Ak sa to opakuje, stlačte Cmd+Shift+R (Ctrl+Shift+R vo Windows a Linuxe) na vynútené opätovné načítanie."
     },
     "storageOutdated": {
-        "title": "Fluux bol aktualizovaný na inej karte",
+        "title": "Yakyu Chat bol aktualizovaný na inej karte",
         "description": "Znova načítajte túto kartu, aby ste mohli používať novú verziu. Dovtedy môžu byť história a vyhľadávanie pomalšie.",
         "reload": "Znova načítať"
     },

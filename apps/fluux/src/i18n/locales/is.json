@@ -23,7 +23,7 @@
         "dismiss": "Vísa frá"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Tengstu við XMPP þjóninn þinn",
         "jidLabel": "JID (Jabber auðkenni)",
         "jidPlaceholder": "notandi@dæmi.is",
@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "Ruslpóstur: fela í samtali",
-        "moderationSpamHint": "Ástæðan Spam felur skilaboð alveg í Fluux. Með annarri ástæðu eða án ástæðu birtist áfram tilkynning um að skilaboðunum hafi verið eytt.",
+        "moderationSpamHint": "Ástæðan Spam felur skilaboð alveg í Yakyu Chat. Með annarri ástæðu eða án ástæðu birtist áfram tilkynning um að skilaboðunum hafi verið eytt.",
         "bulkModerationSender": "Eyða mörgum skilaboðum frá {{nick}}…",
         "bulkModeration": "Stjórna mörgum skilaboðum",
         "bulkModerationScope": "Aðeins skilaboð sem voru hlaðin þegar þessi gluggi opnaðist eru sýnd. Flettu fyrst aftur í spjallrásinni til að taka eldri skilaboð með.",
@@ -887,12 +887,12 @@
             "appearance": "Þema, hamur, þéttleiki skjás og áherslulitur.",
             "accessibility": "Textastærð, lesbreidd, hreyfing og gegnsæi.",
             "language": "Tungumál viðmóts og svæðisbundin snið.",
-            "notifications": "Veldu hvernig og hvenær Fluux lætur þig vita.",
+            "notifications": "Veldu hvernig og hvenær Yakyu Chat lætur þig vita.",
             "encryption": "Lyklar fyrir enda-á-milli dulritun samtala þinna.",
             "privacy": "Geymsla skilaboða á þjóni og sjálfvirk niðurhal margmiðlunarefnis.",
             "blocked": "Fólk sem getur ekki sent þér skilaboð eða séð stöðu þína.",
             "storage": "Margmiðlunarefni í skyndiminni á þessu tæki og plássið sem það tekur.",
-            "updates": "Haltu Fluux uppfærðu.",
+            "updates": "Haltu Yakyu Chat uppfærðu.",
             "mcp": "Stillingar fyrir staðbundnu Claude-brúna.",
             "advanced": "Forritaraverkfæri og greining."
         },
@@ -1017,11 +1017,11 @@
         "webPushReEnable": "Endurvirkja",
         "iosPermission": {
             "granted": "Leyft af iOS",
-            "grantedDescription": "Fluux getur birt tilkynningar",
+            "grantedDescription": "Yakyu Chat getur birt tilkynningar",
             "denied": "Lokað af iOS",
-            "deniedDescription": "Leyfðu Fluux í iOS-stillingum",
+            "deniedDescription": "Leyfðu Yakyu Chat í iOS-stillingum",
             "notDetermined": "Ekki leyft enn",
-            "notDeterminedDescription": "Leyfðu Fluux að birta tilkynningar",
+            "notDeterminedDescription": "Leyfðu Yakyu Chat að birta tilkynningar",
             "openSettings": "iOS-stillingar"
         },
         "notificationDiagnostic": {
@@ -1041,11 +1041,11 @@
             "offline": "Í boði þegar tenging er komin á"
         },
         "soundsSection": "Hljóð",
-        "inAppSection": "Meðan Fluux er opið",
+        "inAppSection": "Meðan Yakyu Chat er opið",
         "inAppBanner": "Sýna borða",
         "inAppBannerDescription": "Fyrir ný skilaboð í öðrum samtölum",
         "soundInApp": "Spila hljóð í appinu",
-        "soundInAppDescription": "Þegar Fluux er opið, fyrir ný skilaboð og tengiliðabeiðnir",
+        "soundInAppDescription": "Þegar Yakyu Chat er opið, fyrir ný skilaboð og tengiliðabeiðnir",
         "updates": "Uppfærslur",
         "storage": {
             "title": "Geymsla",
@@ -1062,7 +1062,7 @@
             "rebuildingIndex": "Endurbygging...",
             "indexRebuilt": "{{count}} skilaboð skráð",
             "logs": "Annálar",
-            "logsDescription": "Opna möppuna með greiningarannálum Fluux.",
+            "logsDescription": "Opna möppuna með greiningarannálum Yakyu Chat.",
             "openLogs": "Opna annálamöppu"
         },
         "encryption": {
@@ -1086,7 +1086,7 @@
             },
             "omemoDevices": {
                 "title": "OMEMO-tækin þín",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1160,7 +1160,7 @@
             "backupCopied": "Afritað",
             "backupCopyFailed": "Ekki tókst að afrita á klippiborðið",
             "savePassphraseManager": "Vista í lykilorðastjóra",
-            "savePassphraseManagerLabel": "Fluux: aðgangsorð fyrir OpenPGP-afrit",
+            "savePassphraseManagerLabel": "Yakyu Chat: aðgangsorð fyrir OpenPGP-afrit",
             "savePassphraseManagerSaved": "Vistað",
             "savePassphraseManagerFallback": "Aðgangsorðið var afritað. Límdu það í lykilorðastjórann",
             "backupRegenerate": "Búa til nýtt aðgangsorð",
@@ -1287,7 +1287,7 @@
             "exportFileSuccess": "Lykill fluttur út í skrá",
             "importFileAction": "Flytja inn úr skrá",
             "importFileDialogTitle": "Flytja OpenPGP-lykil inn úr skrá",
-            "importFileDialogBody": "Sláðu inn lykilorðið sem ver þessa lykilskrá. Skráin getur verið Fluux öryggisafrit (búið til með „Flytja út í skrá\") eða GnuPG einkalykill fluttur út með `gpg --export-secret-keys --armor`. Innfluttur lykill kemur í stað þess sem er nú geymdur á þessu tæki.",
+            "importFileDialogBody": "Sláðu inn lykilorðið sem ver þessa lykilskrá. Skráin getur verið Yakyu Chat öryggisafrit (búið til með „Flytja út í skrá\") eða GnuPG einkalykill fluttur út með `gpg --export-secret-keys --armor`. Innfluttur lykill kemur í stað þess sem er nú geymdur á þessu tæki.",
             "importFileSuccess": "Lykill fluttur inn úr skrá",
             "importFileFailed": "Tókst ekki að lesa valda skrá",
             "unsupportedKeyAlgorithm": "Innfluttur lykill notar reiknirit sem er ekki lengur stutt (t.d. DSA eða ElGamal). Notaðu nútíma OpenPGP lykil (Curve25519, Ed25519 eða RSA að minnsta kosti 2048 bita).",
@@ -1335,7 +1335,7 @@
         "archiveRefresh": "Lesa stillingu þjónsins aftur",
         "mcp": {
             "title": "Claude-samþætting (MCP)",
-            "description": "Leyfðu Claude að lesa samtalasögu þína og senda skilaboð í gegnum Fluux með Model Context Protocol. Hver beiðni er samt sem áður samþykkt sérstaklega í MCP-biðlaranum þínum (t.d. Claude Desktop) áður en hún er keyrð.",
+            "description": "Leyfðu Claude að lesa samtalasögu þína og senda skilaboð í gegnum Yakyu Chat með Model Context Protocol. Hver beiðni er samt sem áður samþykkt sérstaklega í MCP-biðlaranum þínum (t.d. Claude Desktop) áður en hún er keyrð.",
             "enable": "Virkja aðgang Claude",
             "disable": "Slökkva á aðgangi Claude",
             "statusStarting": "Ræsir staðbundinn netþjón...",
@@ -1367,10 +1367,10 @@
         },
         "systemTray": {
             "title": "Kerfisbakki",
-            "keepInTray": "Halda Fluux á kerfisbakkanum",
-            "descriptionWindows": "Þegar þetta er virkt felst Fluux á kerfisbakkanum við lágmörkun eða lokun.",
-            "descriptionLinux": "Þegar þetta er virkt felst Fluux á kerfisbakkanum við lokun ef stuðningur er fyrir hendi. Lágmörkun fylgir venjulegri hegðun skjáborðsins.",
-            "unavailableLinux": "Samhæfur kerfisbakki er ekki tiltækur. Fluux hættir þegar glugganum er lokað."
+            "keepInTray": "Halda Yakyu Chat á kerfisbakkanum",
+            "descriptionWindows": "Þegar þetta er virkt felst Yakyu Chat á kerfisbakkanum við lágmörkun eða lokun.",
+            "descriptionLinux": "Þegar þetta er virkt felst Yakyu Chat á kerfisbakkanum við lokun ef stuðningur er fyrir hendi. Lágmörkun fylgir venjulegri hegðun skjáborðsins.",
+            "unavailableLinux": "Samhæfur kerfisbakki er ekki tiltækur. Yakyu Chat hættir þegar glugganum er lokað."
         }
     },
     "update": {
@@ -1500,7 +1500,7 @@
             "action": "Hefja samtal"
         },
         "welcome": {
-            "title": "Velkomin í Fluux",
+            "title": "Velkomin í Yakyu Chat",
             "description": "Hefðu samtal við einhvern tengiliða þinna eða finndu hópspjall til að ganga í."
         },
         "rooms": {
@@ -1573,8 +1573,8 @@
     },
     "upload": {
         "attachFile": "Hengja við skrá",
-        "cameraUsage": "Fluux notar myndavélina til að taka myndirnar og myndskeiðin sem þú sendir.",
-        "microphoneUsage": "Fluux notar hljóðnemann til að taka upp hljóðið í myndskeiðunum sem þú sendir.",
+        "cameraUsage": "Yakyu Chat notar myndavélina til að taka myndirnar og myndskeiðin sem þú sendir.",
+        "microphoneUsage": "Yakyu Chat notar hljóðnemann til að taka upp hljóðið í myndskeiðunum sem þú sendir.",
         "notSupported": "Skráaupphleðsla er ekki studd af þessum þjóni",
         "fileTooLarge": "Skráin er of stór (hámark {{max}}MB)",
         "failed": "Upphleðsla mistókst",
@@ -1755,11 +1755,11 @@
         "mam": "Virkja skilaboðageymslu (MAM) svo biðlarar geti sótt eldri skilaboð þegar þeir taka þátt eða endurtengjast. Þetta er sagan sem þátttakendur sjá í spjallforritinu sínu."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux er þegar opið í öðrum flipa",
+        "alreadyOpen": "Yakyu Chat er þegar opið í öðrum flipa",
         "alreadyOpenDescription": "Aðeins einn flipi getur verið tengdur í einu til að koma í veg fyrir árekstra skilaboða.",
         "useHere": "Nota hér í staðinn",
         "takenOver": "Seta flutt í annan flipa",
-        "takenOverDescription": "Þessi flipi var aftengdur vegna þess að Fluux var opnað í öðrum flipa.",
+        "takenOverDescription": "Þessi flipi var aftengdur vegna þess að Yakyu Chat var opnað í öðrum flipa.",
         "reconnectHere": "Endurtengja hér"
     },
     "poll": {
@@ -1877,7 +1877,7 @@
     "sharing": {
         "title": "Innflutt efni",
         "choose": "Veldu samtal. Sending hefst aðeins þegar þú ýtir á Senda.",
-        "saved": "Vistað. Opnaðu Fluux til að velja samtal og senda.",
+        "saved": "Vistað. Opnaðu Yakyu Chat til að velja samtal og senda.",
         "importError": "Ekki tókst að flytja inn. Deildu einum tengli eða skrá að hámarki 20 MB; innhólfið rúmar 20 atriði.",
         "importErrorPhotos": "Ekki tókst að flytja inn. Deildu einum tengli, mynd að hámarki 64 MB eða annarri skrá að hámarki 20 MB; innhólfið rúmar 20 atriði og 400 MB.",
         "sent": "Skilaboð send. Þú getur fjarlægt þetta innflutta atriði."
@@ -1908,9 +1908,9 @@
             "invalidRange": "Fyrsti dagur má ekki vera á eftir síðasta degi.",
             "invalidFilters": "Fylltu út eða leiðréttu síurnar áður en þú leitar.",
             "incomplete": "Sumar eldri samsvaranir kunna að vanta því upplýsingar um innihald þeirra eru ekki tiltækar á þessu tæki.",
-            "unavailable": "Fluux gat ekki undirbúið leitarsíurnar á þessu tæki."
+            "unavailable": "Yakyu Chat gat ekki undirbúið leitarsíurnar á þessu tæki."
         },
-        "filtersBuilding": "Fluux er að undirbúa sendanda- og innihaldssíur fyrir ferilinn á þessu tæki. Niðurstöðurnar birtast þegar því er lokið.",
+        "filtersBuilding": "Yakyu Chat er að undirbúa sendanda- og innihaldssíur fyrir ferilinn á þessu tæki. Niðurstöðurnar birtast þegar því er lokið.",
         "needsWords": "Bættu við orði eða veldu sendanda eða innihald í Síum til að leita innan þessara dagsetninga",
         "values": {
             "mine": "Þín eigin skilaboð",
@@ -1930,7 +1930,7 @@
             "after": "Eftir {{date}}",
             "before": "Fyrir {{date}}",
             "on": "Dagsetning: {{date}}",
-            "invalid": "Fluux skilur ekki {{filter}}",
+            "invalid": "Yakyu Chat skilur ekki {{filter}}",
             "remove": "Fjarlægja {{label}}"
         },
         "dates": {
@@ -2005,22 +2005,22 @@
     },
     "errorBoundary": {
         "title": "Eitthvað fór úrskeiðis",
-        "description": "Ekki tókst að birta þennan hluta Fluux. Restin af forritinu virkar áfram.",
+        "description": "Ekki tókst að birta þennan hluta Yakyu Chat. Restin af forritinu virkar áfram.",
         "panel": "Ekki tókst að birta þetta spjald.",
         "message": "Ekki tókst að birta þessi skilaboð.",
         "retry": "Reyna aftur",
-        "appDescription": "Fluux lenti í óvæntri villu. Endurhleðsla lagar það yfirleitt.",
-        "renderLoopTitle": "Fluux stöðvaði teiknilykkju",
-        "renderLoopDescription": "Fluux greindi teiknilykkju og stöðvaði hana áður en forritið fraus. Þetta er villa. Greiningarupplýsingarnar hjálpa okkur að laga hana.",
+        "appDescription": "Yakyu Chat lenti í óvæntri villu. Endurhleðsla lagar það yfirleitt.",
+        "renderLoopTitle": "Yakyu Chat stöðvaði teiknilykkju",
+        "renderLoopDescription": "Yakyu Chat greindi teiknilykkju og stöðvaði hana áður en forritið fraus. Þetta er villa. Greiningarupplýsingarnar hjálpa okkur að laga hana.",
         "recentStateChanges": "Nýlegar stöðubreytingar ({{count}})",
         "technicalDetails": "Tæknilegar upplýsingar",
         "copyDiagnostic": "Afrita greiningarupplýsingar",
         "copyFailed": "Afritun mistókst",
-        "reloadApp": "Endurhlaða Fluux",
+        "reloadApp": "Endurhlaða Yakyu Chat",
         "forceReloadHint": "Ef þetta heldur áfram, ýttu á Cmd+Shift+R (Ctrl+Shift+R á Windows og Linux) til að þvinga endurhleðslu."
     },
     "storageOutdated": {
-        "title": "Fluux var uppfært í öðrum flipa",
+        "title": "Yakyu Chat var uppfært í öðrum flipa",
         "description": "Endurhladdu þennan flipa til að nota nýju útgáfuna. Þangað til gætu ferill og leit verið hægari.",
         "reload": "Endurhlaða"
     },

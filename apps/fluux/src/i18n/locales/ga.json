@@ -23,7 +23,7 @@
         "dismiss": "Diúltaigh"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Ceangail le do fhreastalaí XMPP",
         "jidLabel": "JID (Aitheantas Jabber)",
         "jidPlaceholder": "úsáideoir@sampla.ie",
@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "Turscar: folaigh ón gcomhrá",
-        "moderationSpamHint": "Folaíonn an chúis Spam teachtaireachtaí go hiomlán in Fluux. Le cúis eile nó gan chúis, fanann fógra go bhfuil an teachtaireacht bainte.",
+        "moderationSpamHint": "Folaíonn an chúis Spam teachtaireachtaí go hiomlán in Yakyu Chat. Le cúis eile nó gan chúis, fanann fógra go bhfuil an teachtaireacht bainte.",
         "bulkModerationSender": "Bain roinnt teachtaireachtaí ó {{nick}}…",
         "bulkModeration": "Modhnóireacht bhaisc",
         "bulkModerationScope": "Ní thaispeántar ach na teachtaireachtaí a bhí luchtaithe nuair a osclaíodh an fhuinneog seo. Chun teachtaireachtaí níos sine a chur san áireamh, scrollaigh siar sa seomra ar dtús.",
@@ -893,12 +893,12 @@
             "appearance": "Téama, mód, dlús taispeána agus dath aibhsithe.",
             "accessibility": "Méid an téacs, leithead léitheoireachta, gluaiseacht agus trédhearcacht.",
             "language": "Teanga na comhéadaine agus formáidí réigiúnacha.",
-            "notifications": "Roghnaigh conas agus cathain a chuireann Fluux in iúl duit.",
+            "notifications": "Roghnaigh conas agus cathain a chuireann Yakyu Chat in iúl duit.",
             "encryption": "Eochracha criptithe ó cheann ceann do do chomhráite.",
             "privacy": "Cartlannú teachtaireachtaí ar an bhfreastalaí agus íoslódáil uathoibríoch meán.",
             "blocked": "Daoine nach féidir leo teachtaireacht a sheoladh chugat ná do stádas a fheiceáil.",
             "storage": "Meáin i dtaisce ar an ngléas seo agus an spás a úsáideann siad.",
-            "updates": "Coinnigh Fluux cothrom le dáta.",
+            "updates": "Coinnigh Yakyu Chat cothrom le dáta.",
             "mcp": "Socruithe don droichead áitiúil Claude.",
             "advanced": "Uirlisí forbróra agus diagnóisic."
         },
@@ -1023,11 +1023,11 @@
         "webPushReEnable": "Athchumasaigh",
         "iosPermission": {
             "granted": "Ceadaithe ag iOS",
-            "grantedDescription": "Is féidir le Fluux foláirimh a thaispeáint",
+            "grantedDescription": "Is féidir le Yakyu Chat foláirimh a thaispeáint",
             "denied": "Blocáilte ag iOS",
-            "deniedDescription": "Ceadaigh Fluux i Socruithe iOS",
+            "deniedDescription": "Ceadaigh Yakyu Chat i Socruithe iOS",
             "notDetermined": "Gan cead fós",
-            "notDeterminedDescription": "Ceadaigh do Fluux foláirimh a thaispeáint",
+            "notDeterminedDescription": "Ceadaigh do Yakyu Chat foláirimh a thaispeáint",
             "openSettings": "Socruithe iOS"
         },
         "notificationDiagnostic": {
@@ -1047,11 +1047,11 @@
             "offline": "Ar fáil nuair a bheidh tú ceangailte"
         },
         "soundsSection": "Fuaimeanna",
-        "inAppSection": "Nuair atá Fluux oscailte",
+        "inAppSection": "Nuair atá Yakyu Chat oscailte",
         "inAppBanner": "Taispeáin meirge",
         "inAppBannerDescription": "Do theachtaireachtaí nua i gcomhráite eile",
         "soundInApp": "Seinn fuaimeanna san aip",
-        "soundInAppDescription": "Nuair atá Fluux oscailte, do theachtaireachtaí nua agus d'iarratais teagmhála",
+        "soundInAppDescription": "Nuair atá Yakyu Chat oscailte, do theachtaireachtaí nua agus d'iarratais teagmhála",
         "updates": "Nuashonruithe",
         "storage": {
             "title": "Stóráil",
@@ -1068,7 +1068,7 @@
             "rebuildingIndex": "Ag atógáil...",
             "indexRebuilt": "{{count}} teachtaireacht innéacsaithe",
             "logs": "Logaí",
-            "logsDescription": "Oscail an fillteán ina bhfuil logaí diagnóise Fluux.",
+            "logsDescription": "Oscail an fillteán ina bhfuil logaí diagnóise Yakyu Chat.",
             "openLogs": "Oscail fillteán na logaí"
         },
         "encryption": {
@@ -1092,7 +1092,7 @@
             },
             "omemoDevices": {
                 "title": "Do ghléasanna OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1166,7 +1166,7 @@
             "backupCopied": "Cóipeáilte",
             "backupCopyFailed": "Níorbh fhéidir cóipeáil chuig gearrthaisce",
             "savePassphraseManager": "Sábháil chuig bainisteoir pasfhocail",
-            "savePassphraseManagerLabel": "Fluux: pasfhrása cúltaca OpenPGP",
+            "savePassphraseManagerLabel": "Yakyu Chat: pasfhrása cúltaca OpenPGP",
             "savePassphraseManagerSaved": "Sábháilte",
             "savePassphraseManagerFallback": "Cóipeáladh an pasfhrása. Greamaigh i do bhainisteoir pasfhocail é",
             "backupRegenerate": "Gin pasfhrása nua",
@@ -1293,7 +1293,7 @@
             "exportFileSuccess": "Easpórtáladh an eochair go comhad",
             "importFileAction": "Iompórtáil ó chomhad",
             "importFileDialogTitle": "Iompórtáil eochair OpenPGP ó chomhad",
-            "importFileDialogBody": "Iontráil an pasfhocal a chosnaíonn an comhad eochrach seo. Is féidir leis an gcomhad a bheith ina chúltaca Fluux (cruthaithe le „Easpórtáil chuig comhad\") nó ina eochair phríobháideach GnuPG easpórtáilte le `gpg --export-secret-keys --armor`. Cuirfidh an eochair iompórtáilte in ionad an cheann atá stóráilte ar an ngléas seo faoi láthair.",
+            "importFileDialogBody": "Iontráil an pasfhocal a chosnaíonn an comhad eochrach seo. Is féidir leis an gcomhad a bheith ina chúltaca Yakyu Chat (cruthaithe le „Easpórtáil chuig comhad\") nó ina eochair phríobháideach GnuPG easpórtáilte le `gpg --export-secret-keys --armor`. Cuirfidh an eochair iompórtáilte in ionad an cheann atá stóráilte ar an ngléas seo faoi láthair.",
             "importFileSuccess": "Iompórtáladh an eochair ó chomhad",
             "importFileFailed": "Níorbh fhéidir an comhad roghnaithe a léamh",
             "unsupportedKeyAlgorithm": "Úsáideann an eochair iompórtáilte algartam nach dtacaítear leis a thuilleadh (m.sh. DSA nó ElGamal). Úsáid eochair OpenPGP nua-aimseartha (Curve25519, Ed25519 nó RSA ar a laghad 2048 ngiotán).",
@@ -1341,7 +1341,7 @@
         "archiveRefresh": "Léigh socrú an fhreastalaí arís",
         "mcp": {
             "title": "Comhtháthú Claude (MCP)",
-            "description": "Tabhair cead do Claude stair do chuid comhráite a léamh agus teachtaireachtaí a sheoladh trí Fluux leis an Model Context Protocol. Ceadaítear gach iarratas fós ceann ar cheann i do chliant MCP (m.sh. Claude Desktop) sula rithtear é.",
+            "description": "Tabhair cead do Claude stair do chuid comhráite a léamh agus teachtaireachtaí a sheoladh trí Yakyu Chat leis an Model Context Protocol. Ceadaítear gach iarratas fós ceann ar cheann i do chliant MCP (m.sh. Claude Desktop) sula rithtear é.",
             "enable": "Cumasaigh rochtain Claude",
             "disable": "Díchumasaigh rochtain Claude",
             "statusStarting": "Freastalaí áitiúil á thosú...",
@@ -1373,10 +1373,10 @@
         },
         "systemTray": {
             "title": "Tráidire córais",
-            "keepInTray": "Coinnigh Fluux i dtráidire an chórais",
-            "descriptionWindows": "Nuair atá sé cumasaithe, folaítear Fluux i dtráidire an chórais nuair a íoslaghdaítear nó a dhúntar é.",
-            "descriptionLinux": "Nuair atá sé cumasaithe, folaítear Fluux i dtráidire an chórais nuair a dhúntar é má thacaítear leis. Leanann íoslaghdú gnáthiompar na deisce.",
-            "unavailableLinux": "Níl tráidire córais comhoiriúnach ar fáil. Scoirfear Fluux nuair a dhúnfar é."
+            "keepInTray": "Coinnigh Yakyu Chat i dtráidire an chórais",
+            "descriptionWindows": "Nuair atá sé cumasaithe, folaítear Yakyu Chat i dtráidire an chórais nuair a íoslaghdaítear nó a dhúntar é.",
+            "descriptionLinux": "Nuair atá sé cumasaithe, folaítear Yakyu Chat i dtráidire an chórais nuair a dhúntar é má thacaítear leis. Leanann íoslaghdú gnáthiompar na deisce.",
+            "unavailableLinux": "Níl tráidire córais comhoiriúnach ar fáil. Scoirfear Yakyu Chat nuair a dhúnfar é."
         }
     },
     "update": {
@@ -1506,7 +1506,7 @@
             "action": "Tosaigh comhrá"
         },
         "welcome": {
-            "title": "Fáilte go Fluux",
+            "title": "Fáilte go Yakyu Chat",
             "description": "Tosaigh comhrá le duine de do theagmhálacha, nó aimsigh comhrá grúpa le dul isteach ann."
         },
         "rooms": {
@@ -1579,8 +1579,8 @@
     },
     "upload": {
         "attachFile": "Ceangail comhad",
-        "cameraUsage": "Úsáideann Fluux an ceamara chun na grianghraif agus na físeáin a sheolann tú a thógáil.",
-        "microphoneUsage": "Úsáideann Fluux an micreafón chun fuaim na bhfíseán a sheolann tú a thaifeadadh.",
+        "cameraUsage": "Úsáideann Yakyu Chat an ceamara chun na grianghraif agus na físeáin a sheolann tú a thógáil.",
+        "microphoneUsage": "Úsáideann Yakyu Chat an micreafón chun fuaim na bhfíseán a sheolann tú a thaifeadadh.",
         "notSupported": "Ní thacaíonn an freastalaí seo le huaslódáil comhad",
         "fileTooLarge": "Tá an comhad rómhór (uasmhéid {{max}}MB)",
         "failed": "Theip ar uaslódáil",
@@ -1761,11 +1761,11 @@
         "mam": "Cumasaigh cartlann teachtaireachtaí (MAM) ionas gur féidir le cliaint teachtaireachtaí roimhe seo a fháil agus iad ag dul isteach nó ag athcheangal. Seo an stair a fheiceann rannpháirtithe ina n-aip chomhrá."
     },
     "tabCoordination": {
-        "alreadyOpen": "Tá Fluux oscailte cheana i gcluaisín eile",
+        "alreadyOpen": "Tá Yakyu Chat oscailte cheana i gcluaisín eile",
         "alreadyOpenDescription": "Ní féidir ach cluaisín amháin a bheith nasctha ag aon am amháin chun coinbhleachtaí teachtaireachtaí a sheachaint.",
         "useHere": "Úsáid anseo ina ionad",
         "takenOver": "Seisiún bogtha go cluaisín eile",
-        "takenOverDescription": "Dínascadh an cluaisín seo toisc gur osclaíodh Fluux i gcluaisín eile.",
+        "takenOverDescription": "Dínascadh an cluaisín seo toisc gur osclaíodh Yakyu Chat i gcluaisín eile.",
         "reconnectHere": "Athcheangail anseo"
     },
     "poll": {
@@ -1883,7 +1883,7 @@
     "sharing": {
         "title": "Ábhar iompórtáilte",
         "choose": "Roghnaigh comhrá. Ní thosaíonn an seoladh go dtí go mbrúnn tú Seol.",
-        "saved": "Sábháilte. Oscail Fluux chun comhrá a roghnú agus a sheoladh.",
+        "saved": "Sábháilte. Oscail Yakyu Chat chun comhrá a roghnú agus a sheoladh.",
         "importError": "Níorbh fhéidir iompórtáil. Roinn nasc amháin nó comhad suas le 20 MB; tá spás do 20 mír.",
         "importErrorPhotos": "Níorbh fhéidir iompórtáil. Roinn nasc amháin, grianghraf suas le 64 MB nó comhad eile suas le 20 MB; tá spás do 20 mír agus 400 MB.",
         "sent": "Teachtaireacht seolta. Is féidir an mhír iompórtáilte seo a bhaint."
@@ -1914,9 +1914,9 @@
             "invalidRange": "Ní féidir leis an gcéad lá a bheith i ndiaidh an lae dheireanaigh.",
             "invalidFilters": "Comhlánaigh nó ceartaigh na scagairí roimh chuardach.",
             "incomplete": "Seans go mbeidh roinnt meaitseálacha níos sine ar iarraidh toisc nach bhfuil sonraí a n-ábhair ar fáil ar an ngléas seo.",
-            "unavailable": "Níorbh fhéidir le Fluux na scagairí cuardaigh a ullmhú ar an ngléas seo."
+            "unavailable": "Níorbh fhéidir le Yakyu Chat na scagairí cuardaigh a ullmhú ar an ngléas seo."
         },
-        "filtersBuilding": "Tá Fluux ag ullmhú scagairí seoltóra agus ábhair do stair an ghléis seo. Beidh na torthaí le feiceáil nuair a bheidh sé réidh.",
+        "filtersBuilding": "Tá Yakyu Chat ag ullmhú scagairí seoltóra agus ábhair do stair an ghléis seo. Beidh na torthaí le feiceáil nuair a bheidh sé réidh.",
         "needsWords": "Cuir focal leis nó roghnaigh seoltóir nó ábhar sna Scagairí chun cuardach a dhéanamh laistigh de na dátaí seo",
         "values": {
             "mine": "Do theachtaireachtaí féin",
@@ -1936,7 +1936,7 @@
             "after": "I ndiaidh {{date}}",
             "before": "Roimh {{date}}",
             "on": "Dáta: {{date}}",
-            "invalid": "Ní thuigeann Fluux {{filter}}",
+            "invalid": "Ní thuigeann Yakyu Chat {{filter}}",
             "remove": "Bain {{label}}"
         },
         "dates": {
@@ -2011,22 +2011,22 @@
     },
     "errorBoundary": {
         "title": "Tharla earráid",
-        "description": "Níorbh fhéidir an chuid seo de Fluux a thaispeáint. Leanann an chuid eile den aip ag obair.",
+        "description": "Níorbh fhéidir an chuid seo de Yakyu Chat a thaispeáint. Leanann an chuid eile den aip ag obair.",
         "panel": "Níorbh fhéidir an painéal seo a thaispeáint.",
         "message": "Níorbh fhéidir an teachtaireacht seo a thaispeáint.",
         "retry": "Bain triail eile as",
-        "appDescription": "Tharla earráid gan choinne in Fluux. De ghnáth réitíonn athlódáil í.",
-        "renderLoopTitle": "Stop Fluux lúb rindreála",
-        "renderLoopDescription": "Bhraith Fluux lúb rindreála agus stop sé í sular reoigh an aip. Is fabht é seo. Cabhraíonn an fhaisnéis diagnóiseach linn é a cheartú.",
+        "appDescription": "Tharla earráid gan choinne in Yakyu Chat. De ghnáth réitíonn athlódáil í.",
+        "renderLoopTitle": "Stop Yakyu Chat lúb rindreála",
+        "renderLoopDescription": "Bhraith Yakyu Chat lúb rindreála agus stop sé í sular reoigh an aip. Is fabht é seo. Cabhraíonn an fhaisnéis diagnóiseach linn é a cheartú.",
         "recentStateChanges": "Athruithe staide le déanaí ({{count}})",
         "technicalDetails": "Sonraí teicniúla",
         "copyDiagnostic": "Cóipeáil faisnéis diagnóiseach",
         "copyFailed": "Theip ar an gcóipeáil",
-        "reloadApp": "Athlódáil Fluux",
+        "reloadApp": "Athlódáil Yakyu Chat",
         "forceReloadHint": "Má leanann sé seo ar aghaidh, brúigh Cmd+Shift+R (Ctrl+Shift+R ar Windows agus Linux) chun athlódáil a bhrú."
     },
     "storageOutdated": {
-        "title": "Nuashonraíodh Fluux i gcluaisín eile",
+        "title": "Nuashonraíodh Yakyu Chat i gcluaisín eile",
         "description": "Athlódáil an cluaisín seo chun an leagan nua a úsáid. Go dtí sin, d’fhéadfadh an stair agus an cuardach a bheith níos moille.",
         "reload": "Athlódáil"
     },

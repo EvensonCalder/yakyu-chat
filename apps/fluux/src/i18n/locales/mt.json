@@ -23,7 +23,7 @@
         "dismiss": "Warrab"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Ikkonnettja mas-server XMPP tiegħek",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "utent@eżempju.com",
@@ -245,7 +245,7 @@
     },
     "rooms": {
         "moderationSpam": "Spam: aħbi mill-konversazzjoni",
-        "moderationSpamHint": "Ir-raġuni Spam taħbi l-messaġġi kompletament fi Fluux. B’raġuni oħra jew mingħajr raġuni, jibqa’ avviż li l-messaġġ tneħħa.",
+        "moderationSpamHint": "Ir-raġuni Spam taħbi l-messaġġi kompletament fi Yakyu Chat. B’raġuni oħra jew mingħajr raġuni, jibqa’ avviż li l-messaġġ tneħħa.",
         "bulkModerationSender": "Neħħi diversi messaġġi minn {{nick}}…",
         "bulkModeration": "Moderazzjoni ta’ diversi messaġġi",
         "bulkModerationScope": "Jintwerew biss il-messaġġi mgħobbija meta nfetħet din it-tieqa. Biex tinkludi messaġġi eqdem, l-ewwel skrollja lura fil-kamra.",
@@ -895,12 +895,12 @@
             "appearance": "Tema, modalità, densità tal-wiri u kulur tal-enfasi.",
             "accessibility": "Daqs tat-test, wisa' tal-qari, moviment u trasparenza.",
             "language": "Il-lingwa tal-interfaċċja u l-formati reġjonali.",
-            "notifications": "Agħżel kif u meta Fluux javżak.",
+            "notifications": "Agħżel kif u meta Yakyu Chat javżak.",
             "encryption": "Ċwievet tal-kriptaġġ minn tarf għal tarf għall-konversazzjonijiet tiegħek.",
             "privacy": "Arkivjar tal-messaġġi fuq is-server u tniżżil awtomatiku tal-midja.",
             "blocked": "Nies li ma jistgħux jiktbulek jew jaraw l-istatus tiegħek.",
             "storage": "Midja maħżuna fil-cache ta' dan l-apparat u l-ispazju li tuża.",
-            "updates": "Żomm lil Fluux aġġornat.",
+            "updates": "Żomm lil Yakyu Chat aġġornat.",
             "mcp": "Settings għall-pont lokali ta' Claude.",
             "advanced": "Għodod għall-iżviluppaturi u dijanjostika."
         },
@@ -1025,11 +1025,11 @@
         "webPushReEnable": "Erġa' ixgħel",
         "iosPermission": {
             "granted": "Permessi minn iOS",
-            "grantedDescription": "Fluux jista' juri twissijiet",
+            "grantedDescription": "Yakyu Chat jista' juri twissijiet",
             "denied": "Imblukkati minn iOS",
-            "deniedDescription": "Ippermetti lil Fluux fis-Settings ta' iOS",
+            "deniedDescription": "Ippermetti lil Yakyu Chat fis-Settings ta' iOS",
             "notDetermined": "Għadhom mhux permessi",
-            "notDeterminedDescription": "Ippermetti lil Fluux juri twissijiet",
+            "notDeterminedDescription": "Ippermetti lil Yakyu Chat juri twissijiet",
             "openSettings": "Settings ta' iOS"
         },
         "notificationDiagnostic": {
@@ -1049,11 +1049,11 @@
             "offline": "Disponibbli ladarba tkun konness"
         },
         "soundsSection": "Ħsejjes",
-        "inAppSection": "Waqt li Fluux huwa miftuħ",
+        "inAppSection": "Waqt li Yakyu Chat huwa miftuħ",
         "inAppBanner": "Uri banner",
         "inAppBannerDescription": "Għal messaġġi ġodda f'konversazzjonijiet oħra",
         "soundInApp": "Indaqq il-ħsejjes fl-app",
-        "soundInAppDescription": "Meta Fluux ikun miftuħ, għal messaġġi ġodda u talbiet ta' kuntatt",
+        "soundInAppDescription": "Meta Yakyu Chat ikun miftuħ, għal messaġġi ġodda u talbiet ta' kuntatt",
         "updates": "Aġġornamenti",
         "storage": {
             "title": "Ħażna",
@@ -1070,7 +1070,7 @@
             "rebuildingIndex": "Qed jinbena...",
             "indexRebuilt": "{{count}} messaġġ indiċjati",
             "logs": "Reġistri",
-            "logsDescription": "Iftaħ il-folder bir-reġistri dijanjostiċi ta’ Fluux.",
+            "logsDescription": "Iftaħ il-folder bir-reġistri dijanjostiċi ta’ Yakyu Chat.",
             "openLogs": "Iftaħ il-folder tar-reġistri"
         },
         "encryption": {
@@ -1094,7 +1094,7 @@
             },
             "omemoDevices": {
                 "title": "L-apparati OMEMO tiegħek",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1168,7 +1168,7 @@
             "backupCopied": "Ikkopjata",
             "backupCopyFailed": "Ma stajtx nikkopja fil-clipboard",
             "savePassphraseManager": "Ħażen fil-manager tal-passwords",
-            "savePassphraseManagerLabel": "Fluux: frażi tal-backup OpenPGP",
+            "savePassphraseManagerLabel": "Yakyu Chat: frażi tal-backup OpenPGP",
             "savePassphraseManagerSaved": "Maħżun",
             "savePassphraseManagerFallback": "Il-frażi ġiet ikkupjata. Waħħalha fil-manager tal-passwords tiegħek",
             "backupRegenerate": "Iġġenera frażi ġdida",
@@ -1295,7 +1295,7 @@
             "exportFileSuccess": "Ċavetta esportata f'fajl",
             "importFileAction": "Importa minn fajl",
             "importFileDialogTitle": "Importa ċ-ċavetta OpenPGP minn fajl",
-            "importFileDialogBody": "Daħħal il-passphrase li tipproteġi dan il-fajl taċ-ċavetta. Il-fajl jista' jkun backup ta' Fluux (maħluq b'„Esporta f'fajl\") jew ċavetta privata GnuPG esportata b'`gpg --export-secret-keys --armor`. Iċ-ċavetta importata se tissostitwixxi dik attwalment maħżuna fuq dan l-apparat.",
+            "importFileDialogBody": "Daħħal il-passphrase li tipproteġi dan il-fajl taċ-ċavetta. Il-fajl jista' jkun backup ta' Yakyu Chat (maħluq b'„Esporta f'fajl\") jew ċavetta privata GnuPG esportata b'`gpg --export-secret-keys --armor`. Iċ-ċavetta importata se tissostitwixxi dik attwalment maħżuna fuq dan l-apparat.",
             "importFileSuccess": "Ċavetta importata minn fajl",
             "importFileFailed": "Ma setax jinqara l-fajl magħżul",
             "unsupportedKeyAlgorithm": "Iċ-ċavetta importata tuża algoritmu li m'għadux appoġġjat (eż. DSA jew ElGamal). Uża ċavetta OpenPGP moderna (Curve25519, Ed25519 jew RSA ta' mill-inqas 2048 bit).",
@@ -1343,7 +1343,7 @@
         "archiveRefresh": "Aqra mill-ġdid l-issettjar tas-server",
         "mcp": {
             "title": "Integrazzjoni ta' Claude (MCP)",
-            "description": "Ħalli lil Claude jaqra l-istorja tal-konverżazzjonijiet tiegħek u jibgħat messaġġi permezz ta' Fluux bl-użu tal-Model Context Protocol. Kull talba xorta trid tiġi approvata individwalment fil-klijent MCP tiegħek (eż. Claude Desktop) qabel titħaddem.",
+            "description": "Ħalli lil Claude jaqra l-istorja tal-konverżazzjonijiet tiegħek u jibgħat messaġġi permezz ta' Yakyu Chat bl-użu tal-Model Context Protocol. Kull talba xorta trid tiġi approvata individwalment fil-klijent MCP tiegħek (eż. Claude Desktop) qabel titħaddem.",
             "enable": "Attiva l-aċċess ta' Claude",
             "disable": "Iddiżattiva l-aċċess ta' Claude",
             "statusStarting": "Qed jinbeda s-server lokali...",
@@ -1375,10 +1375,10 @@
         },
         "systemTray": {
             "title": "Trej tas-sistema",
-            "keepInTray": "Żomm Fluux fit-trej tas-sistema",
-            "descriptionWindows": "Meta attivat, it-tnaqqis jew l-għeluq jaħbi lil Fluux fit-trej tas-sistema.",
-            "descriptionLinux": "Meta attivat, l-għeluq jaħbi lil Fluux fit-trej tas-sistema jekk ikun appoġġjat. It-tnaqqis iżomm l-imġiba normali tad-desktop.",
-            "unavailableLinux": "M'hemmx trej tas-sistema kompatibbli disponibbli. L-għeluq ta’ Fluux jagħlaq l-applikazzjoni."
+            "keepInTray": "Żomm Yakyu Chat fit-trej tas-sistema",
+            "descriptionWindows": "Meta attivat, it-tnaqqis jew l-għeluq jaħbi lil Yakyu Chat fit-trej tas-sistema.",
+            "descriptionLinux": "Meta attivat, l-għeluq jaħbi lil Yakyu Chat fit-trej tas-sistema jekk ikun appoġġjat. It-tnaqqis iżomm l-imġiba normali tad-desktop.",
+            "unavailableLinux": "M'hemmx trej tas-sistema kompatibbli disponibbli. L-għeluq ta’ Yakyu Chat jagħlaq l-applikazzjoni."
         }
     },
     "update": {
@@ -1508,7 +1508,7 @@
             "action": "Ibda konversazzjoni"
         },
         "welcome": {
-            "title": "Merħba f'Fluux",
+            "title": "Merħba f'Yakyu Chat",
             "description": "Ibda konversazzjoni ma' wieħed mill-kuntatti tiegħek, jew sib chat tal-grupp biex tingħaqad miegħu."
         },
         "rooms": {
@@ -1581,8 +1581,8 @@
     },
     "upload": {
         "attachFile": "Ehmeż fajl",
-        "cameraUsage": "Fluux juża l-kamera biex jieħu r-ritratti u l-vidjows li tibgħat.",
-        "microphoneUsage": "Fluux juża l-mikrofonu biex jirrekordja l-ħoss tal-vidjows li tibgħat.",
+        "cameraUsage": "Yakyu Chat juża l-kamera biex jieħu r-ritratti u l-vidjows li tibgħat.",
+        "microphoneUsage": "Yakyu Chat juża l-mikrofonu biex jirrekordja l-ħoss tal-vidjows li tibgħat.",
         "notSupported": "Upload ta' fajls mhux appoġġjat minn dan is-server",
         "fileTooLarge": "Il-fajl kbir wisq (massimu {{max}}MB)",
         "failed": "Upload falla",
@@ -1763,11 +1763,11 @@
         "mam": "Attiva l-arkivju tal-messaġġi (MAM) biex il-klijenti jkunu jistgħu jiġbru messaġġi ta' qabel meta jingħaqdu jew jerġgħu jikkonnettjaw. Din hija l-istorja li l-parteċipanti jaraw fl-app taċ-chat tagħhom."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux diġà miftuħ f'tab ieħor",
+        "alreadyOpen": "Yakyu Chat diġà miftuħ f'tab ieħor",
         "alreadyOpenDescription": "Tab wieħed biss jista' jkun konness f'daqqa biex jiġu evitati kunflitti tal-messaġġi.",
         "useHere": "Uża hawn minflok",
         "takenOver": "Is-sessjoni ġiet trasferita għal tab ieħor",
-        "takenOverDescription": "Dan it-tab ġie skonnettjat għax Fluux infetaħ f'tab ieħor.",
+        "takenOverDescription": "Dan it-tab ġie skonnettjat għax Yakyu Chat infetaħ f'tab ieħor.",
         "reconnectHere": "Erġa' qabbad hawn"
     },
     "poll": {
@@ -1885,7 +1885,7 @@
     "sharing": {
         "title": "Kontenut importat",
         "choose": "Agħżel konverżazzjoni. It-trażmissjoni tibda biss meta tagħfas Ibgħat.",
-        "saved": "Issejvjat. Iftaħ Fluux biex tagħżel konverżazzjoni u tibgħat.",
+        "saved": "Issejvjat. Iftaħ Yakyu Chat biex tagħżel konverżazzjoni u tibgħat.",
         "importError": "L-importazzjoni falliet. Aqsam link waħda jew fajl sa 20 MB; hemm post għal 20 oġġett.",
         "importErrorPhotos": "L-importazzjoni falliet. Aqsam link waħda, ritratt sa 64 MB jew fajl ieħor sa 20 MB; hemm post għal 20 oġġett u 400 MB.",
         "sent": "Messaġġ mibgħut. Tista’ tħassar dan l-oġġett importat."
@@ -1916,9 +1916,9 @@
             "invalidRange": "L-ewwel jum ma jistax ikun wara l-aħħar jum.",
             "invalidFilters": "Imla jew ikkoreġi l-filtri qabel tfittex.",
             "incomplete": "Xi riżultati eqdem jistgħu jkunu nieqsa għax id-dettalji tal-kontenut tagħhom mhumiex disponibbli fuq dan l-apparat.",
-            "unavailable": "Fluux ma setax iħejji l-filtri tat-tiftix fuq dan l-apparat."
+            "unavailable": "Yakyu Chat ma setax iħejji l-filtri tat-tiftix fuq dan l-apparat."
         },
-        "filtersBuilding": "Fluux qed iħejji l-filtri tal-mittent u tal-kontenut għall-istorja fuq dan l-apparat. Ir-riżultati jidhru meta jkun lest.",
+        "filtersBuilding": "Yakyu Chat qed iħejji l-filtri tal-mittent u tal-kontenut għall-istorja fuq dan l-apparat. Ir-riżultati jidhru meta jkun lest.",
         "needsWords": "Żid kelma jew agħżel mittent jew kontenut fil-Filtri biex tfittex f’dawn id-dati",
         "values": {
             "mine": "Il-messaġġi tiegħek",
@@ -1938,7 +1938,7 @@
             "after": "Wara {{date}}",
             "before": "Qabel {{date}}",
             "on": "Data: {{date}}",
-            "invalid": "Fluux ma jifhimx {{filter}}",
+            "invalid": "Yakyu Chat ma jifhimx {{filter}}",
             "remove": "Neħħi {{label}}"
         },
         "dates": {
@@ -2013,22 +2013,22 @@
     },
     "errorBoundary": {
         "title": "Xi ħaġa marret ħażin",
-        "description": "Din il-parti ta' Fluux ma setgħetx tintwera. Il-bqija tal-app tibqa' taħdem.",
+        "description": "Din il-parti ta' Yakyu Chat ma setgħetx tintwera. Il-bqija tal-app tibqa' taħdem.",
         "panel": "Dan il-pannell ma setax jintwera.",
         "message": "Dan il-messaġġ ma setax jintwera.",
         "retry": "Erġa ipprova",
-        "appDescription": "Fluux iltaqa' ma' żball mhux mistenni. Normalment jissolva billi terġa' ttella'.",
-        "renderLoopTitle": "Fluux waqqaf ċiklu ta’ rendering",
-        "renderLoopDescription": "Fluux induna b’ċiklu ta’ rendering u waqqfu qabel ma l-app iffriżat. Dan huwa bug. L-informazzjoni dijanjostika tgħinna nirranġawh.",
+        "appDescription": "Yakyu Chat iltaqa' ma' żball mhux mistenni. Normalment jissolva billi terġa' ttella'.",
+        "renderLoopTitle": "Yakyu Chat waqqaf ċiklu ta’ rendering",
+        "renderLoopDescription": "Yakyu Chat induna b’ċiklu ta’ rendering u waqqfu qabel ma l-app iffriżat. Dan huwa bug. L-informazzjoni dijanjostika tgħinna nirranġawh.",
         "recentStateChanges": "Bidliet riċenti fl-istat ({{count}})",
         "technicalDetails": "Dettalji tekniċi",
         "copyDiagnostic": "Ikkopja l-informazzjoni dijanjostika",
         "copyFailed": "L-ikkopjar falla",
-        "reloadApp": "Erġa' tella' Fluux",
+        "reloadApp": "Erġa' tella' Yakyu Chat",
         "forceReloadHint": "Jekk dan jibqa' jiġri, agħfas Cmd+Shift+R (Ctrl+Shift+R fuq Windows u Linux) biex iġġiegħel it-tagħbija mill-ġdid."
     },
     "storageOutdated": {
-        "title": "Fluux ġie aġġornat f'tab ieħor",
+        "title": "Yakyu Chat ġie aġġornat f'tab ieħor",
         "description": "Erġa' tella' din it-tab biex tuża l-verżjoni l-ġdida. Sa dakinhar, l-istorja u t-tfittxija jistgħu jkunu aktar bil-mod.",
         "reload": "Erġa' tella'"
     },

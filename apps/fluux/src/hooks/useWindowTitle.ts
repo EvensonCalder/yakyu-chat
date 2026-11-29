@@ -3,7 +3,7 @@ import { useChatStore, useRoomStore } from '@fluux/sdk/react'
 import { useMessageRequestPreviewStore } from '@/stores/messageRequestPreviewStore'
 import { useRouteSync } from './useRouteSync'
 
-export const APP_NAME = 'Fluux Messenger'
+export const APP_NAME = 'Yakyu Chat'
 
 /** The window title: the app name, then the open conversation when there is one. */
 export function formatWindowTitle(conversationName: string | null): string {

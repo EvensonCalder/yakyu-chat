@@ -227,19 +227,19 @@ describe('AppBar', () => {
 
     it('shows the app name as the window title when no conversation is open', () => {
       renderAppBar()
-      expect(screen.getByText('Fluux Messenger')).toBeInTheDocument()
+      expect(screen.getByText('Yakyu Chat')).toBeInTheDocument()
     })
 
     it('follows the app name with the open conversation', () => {
       openRoom('Team Chat')
       const { container } = renderAppBar()
-      expect(container).toHaveTextContent('Fluux Messenger — Team Chat')
+      expect(container).toHaveTextContent('Yakyu Chat — Team Chat')
     })
 
     it('gives the OS window the same title, for the taskbar and Alt+Tab', async () => {
       openRoom('Team Chat')
       renderAppBar()
-      await waitFor(() => expect(setTitle).toHaveBeenLastCalledWith('Fluux Messenger — Team Chat'))
+      await waitFor(() => expect(setTitle).toHaveBeenLastCalledWith('Yakyu Chat — Team Chat'))
     })
 
     it('hides the command-palette pill but keeps history navigation', () => {
@@ -271,7 +271,7 @@ describe('AppBar', () => {
       usePlatform('desktop', os)
       const { container } = renderAppBar()
       expect(screen.getByRole('button', { name: 'Open command palette' })).toBeInTheDocument()
-      expect(screen.queryByText(/Fluux Messenger/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Yakyu Chat/)).not.toBeInTheDocument()
       expect(container.firstElementChild).toHaveStyle({ paddingInlineEnd: '8px' })
       expect(setTitle).not.toHaveBeenCalled()
     })

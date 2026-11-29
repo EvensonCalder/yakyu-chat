@@ -23,7 +23,7 @@
         "dismiss": "Loobu"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Ühenda oma XMPP serveriga",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "kasutaja@naide.ee",
@@ -889,12 +889,12 @@
             "appearance": "Teema, režiim, kuva tihedus ja rõhuvärv.",
             "accessibility": "Teksti suurus, lugemislaius, liikumine ja läbipaistvus.",
             "language": "Liidese keel ja piirkondlikud vormingud.",
-            "notifications": "Vali, kuidas ja millal Fluux sind teavitab.",
+            "notifications": "Vali, kuidas ja millal Yakyu Chat sind teavitab.",
             "encryption": "Sinu vestluste otspunktkrüpteerimise võtmed.",
             "privacy": "Sõnumite arhiveerimine serveris ja meedia automaatne allalaadimine.",
             "blocked": "Inimesed, kes ei saa sulle kirjutada ega sinu olekut näha.",
             "storage": "Selles seadmes vahemällu salvestatud meedia ja selle kasutatav ruum.",
-            "updates": "Hoia Fluux ajakohasena.",
+            "updates": "Hoia Yakyu Chat ajakohasena.",
             "mcp": "Kohaliku Claude'i silla seaded.",
             "advanced": "Arendaja tööriistad ja diagnostika."
         },
@@ -1019,9 +1019,9 @@
         "webPushReEnable": "Luba uuesti",
         "iosPermission": {
             "granted": "iOS lubab",
-            "grantedDescription": "Fluux saab näidata teavitusi",
+            "grantedDescription": "Yakyu Chat saab näidata teavitusi",
             "denied": "iOS blokeerib",
-            "deniedDescription": "Luba Fluux iOS-i seadetes",
+            "deniedDescription": "Luba Yakyu Chat iOS-i seadetes",
             "notDetermined": "Pole veel lubatud",
             "notDeterminedDescription": "Luba Fluuxil teavitusi näidata",
             "openSettings": "iOS-i seaded"
@@ -1043,11 +1043,11 @@
             "offline": "Saadaval pärast ühendumist"
         },
         "soundsSection": "Helid",
-        "inAppSection": "Kui Fluux on avatud",
+        "inAppSection": "Kui Yakyu Chat on avatud",
         "inAppBanner": "Kuva bänner",
         "inAppBannerDescription": "Uute sõnumite jaoks teistes vestlustes",
         "soundInApp": "Esita helisid rakenduses",
-        "soundInAppDescription": "Kui Fluux on avatud, uute sõnumite ja kontaktitaotluste puhul",
+        "soundInAppDescription": "Kui Yakyu Chat on avatud, uute sõnumite ja kontaktitaotluste puhul",
         "updates": "Värskendused",
         "storage": {
             "title": "Salvestusruum",
@@ -1088,7 +1088,7 @@
             },
             "omemoDevices": {
                 "title": "Teie OMEMO seadmed",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1162,7 +1162,7 @@
             "backupCopied": "Kopeeritud",
             "backupCopyFailed": "Lõikepuhvrisse kopeerimine ebaõnnestus",
             "savePassphraseManager": "Salvesta paroolihaldurisse",
-            "savePassphraseManagerLabel": "Fluux: OpenPGP varundusparoolifraas",
+            "savePassphraseManagerLabel": "Yakyu Chat: OpenPGP varundusparoolifraas",
             "savePassphraseManagerSaved": "Salvestatud",
             "savePassphraseManagerFallback": "Paroolifraas kopeeritud. Kleebi see paroolihaldurisse",
             "backupRegenerate": "Genereeri uus paroolifraas",
@@ -1369,9 +1369,9 @@
         },
         "systemTray": {
             "title": "Süsteemisalv",
-            "keepInTray": "Hoia Fluux süsteemisalves",
-            "descriptionWindows": "Kui see on lubatud, peidetakse Fluux minimeerimisel või sulgemisel süsteemisalve.",
-            "descriptionLinux": "Kui see on lubatud, peidetakse Fluux sulgemisel süsteemisalve, kui see on toetatud. Minimeerimine järgib töölaua tavapärast käitumist.",
+            "keepInTray": "Hoia Yakyu Chat süsteemisalves",
+            "descriptionWindows": "Kui see on lubatud, peidetakse Yakyu Chat minimeerimisel või sulgemisel süsteemisalve.",
+            "descriptionLinux": "Kui see on lubatud, peidetakse Yakyu Chat sulgemisel süsteemisalve, kui see on toetatud. Minimeerimine järgib töölaua tavapärast käitumist.",
             "unavailableLinux": "Ühilduvat süsteemisalve pole saadaval. Fluuxi sulgemine lõpetab rakenduse."
         }
     },
@@ -1575,8 +1575,8 @@
     },
     "upload": {
         "attachFile": "Lisa fail",
-        "cameraUsage": "Fluux kasutab kaamerat sinu saadetavate fotode ja videote tegemiseks.",
-        "microphoneUsage": "Fluux kasutab mikrofoni sinu saadetavate videote heli salvestamiseks.",
+        "cameraUsage": "Yakyu Chat kasutab kaamerat sinu saadetavate fotode ja videote tegemiseks.",
+        "microphoneUsage": "Yakyu Chat kasutab mikrofoni sinu saadetavate videote heli salvestamiseks.",
         "notSupported": "See server ei toeta failide üleslaadimist",
         "fileTooLarge": "Fail on liiga suur (maks {{max}}MB)",
         "failed": "Üleslaadimine ebaõnnestus",
@@ -1757,11 +1757,11 @@
         "mam": "Luba sõnumiarhiiv (MAM), et kliendid saaksid liitumisel või taasühendumisel varasemaid sõnumeid tuua. See on ajalugu, mida osalejad oma vestlusrakenduses näevad."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux on juba teises vahekaardil avatud",
+        "alreadyOpen": "Yakyu Chat on juba teises vahekaardil avatud",
         "alreadyOpenDescription": "Korraga saab ühendatud olla ainult üks vahekaart, et vältida sõnumite konflikte.",
         "useHere": "Kasuta siin",
         "takenOver": "Seanss viidi teisele vahekaardile",
-        "takenOverDescription": "See vahekaart ühendati lahti, kuna Fluux avati teises vahekaardis.",
+        "takenOverDescription": "See vahekaart ühendati lahti, kuna Yakyu Chat avati teises vahekaardis.",
         "reconnectHere": "Ühenda siin uuesti"
     },
     "poll": {
@@ -1879,7 +1879,7 @@
     "sharing": {
         "title": "Imporditud sisu",
         "choose": "Vali vestlus. Saatmine algab alles siis, kui vajutad Saada.",
-        "saved": "Salvestatud. Ava Fluux, et valida vestlus ja saata.",
+        "saved": "Salvestatud. Ava Yakyu Chat, et valida vestlus ja saata.",
         "importError": "Importimine ebaõnnestus. Jaga üht linki või kuni 20 MB faili; postkast mahutab 20 üksust.",
         "importErrorPhotos": "Importimine ebaõnnestus. Jaga üht linki, kuni 64 MB fotot või muud kuni 20 MB faili; postkast mahutab 20 üksust ja 400 MB.",
         "sent": "Sõnum saadetud. Võid selle imporditud üksuse eemaldada."
@@ -1910,9 +1910,9 @@
             "invalidRange": "Esimene päev ei tohi olla pärast viimast.",
             "invalidFilters": "Enne otsimist täienda või paranda filtreid.",
             "incomplete": "Mõned vanemad vasted võivad puududa, sest nende sisu üksikasjad pole selles seadmes saadaval.",
-            "unavailable": "Fluux ei saanud selles seadmes otsingufiltreid ette valmistada."
+            "unavailable": "Yakyu Chat ei saanud selles seadmes otsingufiltreid ette valmistada."
         },
-        "filtersBuilding": "Fluux valmistab selle seadme ajaloo jaoks ette saatja- ja sisufiltreid. Tulemused ilmuvad, kui ettevalmistus on valmis.",
+        "filtersBuilding": "Yakyu Chat valmistab selle seadme ajaloo jaoks ette saatja- ja sisufiltreid. Tulemused ilmuvad, kui ettevalmistus on valmis.",
         "needsWords": "Nende kuupäevade piires otsimiseks lisa sõna või vali filtritest saatja või sisu",
         "values": {
             "mine": "Teie enda sõnumid",
@@ -1932,7 +1932,7 @@
             "after": "Pärast {{date}}",
             "before": "Enne {{date}}",
             "on": "Kuupäev: {{date}}",
-            "invalid": "Fluux ei mõista filtrit {{filter}}",
+            "invalid": "Yakyu Chat ei mõista filtrit {{filter}}",
             "remove": "Eemalda {{label}}"
         },
         "dates": {
@@ -2012,17 +2012,17 @@
         "message": "Seda sõnumit ei saanud kuvada.",
         "retry": "Proovi uuesti",
         "appDescription": "Fluuxis tekkis ootamatu viga. Tavaliselt aitab uuesti laadimine.",
-        "renderLoopTitle": "Fluux peatas renderdustsükli",
-        "renderLoopDescription": "Fluux tuvastas renderdustsükli ja peatas selle enne, kui rakendus hangus. See on viga. Diagnostikateave aitab meil selle parandada.",
+        "renderLoopTitle": "Yakyu Chat peatas renderdustsükli",
+        "renderLoopDescription": "Yakyu Chat tuvastas renderdustsükli ja peatas selle enne, kui rakendus hangus. See on viga. Diagnostikateave aitab meil selle parandada.",
         "recentStateChanges": "Hiljutised olekumuutused ({{count}})",
         "technicalDetails": "Tehnilised üksikasjad",
         "copyDiagnostic": "Kopeeri diagnostikateave",
         "copyFailed": "Kopeerimine ebaõnnestus",
-        "reloadApp": "Laadi Fluux uuesti",
+        "reloadApp": "Laadi Yakyu Chat uuesti",
         "forceReloadHint": "Kui see kordub, vajuta Cmd+Shift+R (Windowsis ja Linuxis Ctrl+Shift+R), et sundida uuesti laadimist."
     },
     "storageOutdated": {
-        "title": "Fluux uuendati teisel vahekaardil",
+        "title": "Yakyu Chat uuendati teisel vahekaardil",
         "description": "Uue versiooni kasutamiseks laadi see vahekaart uuesti. Seni võivad ajalugu ja otsing olla aeglasemad.",
         "reload": "Laadi uuesti"
     },

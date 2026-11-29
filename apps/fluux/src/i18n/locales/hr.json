@@ -23,7 +23,7 @@
         "dismiss": "Odbaci"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Povežite se s vašim XMPP poslužiteljem",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "korisnik@primjer.hr",
@@ -889,12 +889,12 @@
             "appearance": "Tema, način, gustoća prikaza i boja naglaska.",
             "accessibility": "Veličina teksta, širina čitanja, animacije i prozirnost.",
             "language": "Jezik sučelja i regionalni formati.",
-            "notifications": "Odaberite kako i kada vas Fluux obavještava.",
+            "notifications": "Odaberite kako i kada vas Yakyu Chat obavještava.",
             "encryption": "Ključevi za šifriranje s kraja na kraj za vaše razgovore.",
             "privacy": "Arhiviranje poruka na poslužitelju i automatsko preuzimanje medija.",
             "blocked": "Osobe koje vam ne mogu pisati niti vidjeti vaš status.",
             "storage": "Mediji u predmemoriji ovog uređaja i prostor koji zauzimaju.",
-            "updates": "Održavajte Fluux ažurnim.",
+            "updates": "Održavajte Yakyu Chat ažurnim.",
             "mcp": "Postavke lokalnog Claude mosta.",
             "advanced": "Alati za razvojne programere i dijagnostika."
         },
@@ -1019,9 +1019,9 @@
         "webPushReEnable": "Ponovno omogući",
         "iosPermission": {
             "granted": "Dopušteno u iOS-u",
-            "grantedDescription": "Fluux može prikazivati upozorenja",
+            "grantedDescription": "Yakyu Chat može prikazivati upozorenja",
             "denied": "Blokirano u iOS-u",
-            "deniedDescription": "Dopustite Fluux u postavkama iOS-a",
+            "deniedDescription": "Dopustite Yakyu Chat u postavkama iOS-a",
             "notDetermined": "Još nije dopušteno",
             "notDeterminedDescription": "Dopustite Fluuxu prikaz upozorenja",
             "openSettings": "Postavke iOS-a"
@@ -1043,11 +1043,11 @@
             "offline": "Dostupno nakon povezivanja"
         },
         "soundsSection": "Zvukovi",
-        "inAppSection": "Dok je Fluux otvoren",
+        "inAppSection": "Dok je Yakyu Chat otvoren",
         "inAppBanner": "Prikaži baner",
         "inAppBannerDescription": "Za nove poruke u drugim razgovorima",
         "soundInApp": "Reproduciraj zvukove u aplikaciji",
-        "soundInAppDescription": "Dok je Fluux otvoren, za nove poruke i zahtjeve za kontakt",
+        "soundInAppDescription": "Dok je Yakyu Chat otvoren, za nove poruke i zahtjeve za kontakt",
         "updates": "Ažuriranja",
         "storage": {
             "title": "Pohrana",
@@ -1088,7 +1088,7 @@
             },
             "omemoDevices": {
                 "title": "Vaši OMEMO uređaji",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1162,7 +1162,7 @@
             "backupCopied": "Kopirano",
             "backupCopyFailed": "Kopiranje u međuspremnik nije uspjelo",
             "savePassphraseManager": "Spremi u upravitelj lozinki",
-            "savePassphraseManagerLabel": "Fluux: lozinka sigurnosne kopije OpenPGP",
+            "savePassphraseManagerLabel": "Yakyu Chat: lozinka sigurnosne kopije OpenPGP",
             "savePassphraseManagerSaved": "Spremljeno",
             "savePassphraseManagerFallback": "Lozinka je kopirana. Zalijepi je u svoj upravitelj lozinki",
             "backupRegenerate": "Generiraj novu lozinku",
@@ -1289,7 +1289,7 @@
             "exportFileSuccess": "Ključ je izvezen u datoteku",
             "importFileAction": "Uvezi iz datoteke",
             "importFileDialogTitle": "Uvezi OpenPGP ključ iz datoteke",
-            "importFileDialogBody": "Unesite lozinku koja štiti ovu datoteku ključa. Datoteka može biti Fluux sigurnosna kopija (kreirana s „Izvezi u datoteku\") ili privatni GnuPG ključ izvezen s `gpg --export-secret-keys --armor`. Uvezeni ključ zamijenit će onaj koji je trenutno pohranjen na ovom uređaju.",
+            "importFileDialogBody": "Unesite lozinku koja štiti ovu datoteku ključa. Datoteka može biti Yakyu Chat sigurnosna kopija (kreirana s „Izvezi u datoteku\") ili privatni GnuPG ključ izvezen s `gpg --export-secret-keys --armor`. Uvezeni ključ zamijenit će onaj koji je trenutno pohranjen na ovom uređaju.",
             "importFileSuccess": "Ključ je uvezen iz datoteke",
             "importFileFailed": "Nije moguće pročitati odabranu datoteku",
             "unsupportedKeyAlgorithm": "Uvezeni ključ koristi algoritam koji više nije podržan (npr. DSA ili ElGamal). Koristite moderan OpenPGP ključ (Curve25519, Ed25519 ili RSA od najmanje 2048 bita).",
@@ -1369,10 +1369,10 @@
         },
         "systemTray": {
             "title": "Područje obavijesti",
-            "keepInTray": "Zadrži Fluux u području obavijesti",
-            "descriptionWindows": "Kada je uključeno, minimiziranje ili zatvaranje skriva Fluux u područje obavijesti.",
-            "descriptionLinux": "Kada je uključeno, zatvaranje skriva Fluux u područje obavijesti ako je podržano. Minimiziranje zadržava uobičajeno ponašanje radne površine.",
-            "unavailableLinux": "Kompatibilno područje obavijesti nije dostupno. Zatvaranje će ugasiti Fluux."
+            "keepInTray": "Zadrži Yakyu Chat u području obavijesti",
+            "descriptionWindows": "Kada je uključeno, minimiziranje ili zatvaranje skriva Yakyu Chat u područje obavijesti.",
+            "descriptionLinux": "Kada je uključeno, zatvaranje skriva Yakyu Chat u područje obavijesti ako je podržano. Minimiziranje zadržava uobičajeno ponašanje radne površine.",
+            "unavailableLinux": "Kompatibilno područje obavijesti nije dostupno. Zatvaranje će ugasiti Yakyu Chat."
         }
     },
     "update": {
@@ -1502,7 +1502,7 @@
             "action": "Pokrenite razgovor"
         },
         "welcome": {
-            "title": "Dobro došli u Fluux",
+            "title": "Dobro došli u Yakyu Chat",
             "description": "Započnite razgovor s nekim od svojih kontakata ili pronađite grupni chat kojem se možete pridružiti."
         },
         "rooms": {
@@ -1575,8 +1575,8 @@
     },
     "upload": {
         "attachFile": "Priloži datoteku",
-        "cameraUsage": "Fluux koristi kameru za snimanje fotografija i videozapisa koje šaljete.",
-        "microphoneUsage": "Fluux koristi mikrofon za snimanje zvuka videozapisa koje šaljete.",
+        "cameraUsage": "Yakyu Chat koristi kameru za snimanje fotografija i videozapisa koje šaljete.",
+        "microphoneUsage": "Yakyu Chat koristi mikrofon za snimanje zvuka videozapisa koje šaljete.",
         "notSupported": "Prijenos datoteka nije podržan od ovog poslužitelja",
         "fileTooLarge": "Datoteka je prevelika (maks. {{max}}MB)",
         "failed": "Prijenos nije uspio",
@@ -1757,11 +1757,11 @@
         "mam": "Omogući arhivu poruka (MAM) kako bi klijenti mogli dohvatiti prošle poruke prilikom pridruživanja ili ponovnog povezivanja. To je povijest koju sudionici vide u svojoj aplikaciji za razgovor."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux je već otvoren u drugoj kartici",
+        "alreadyOpen": "Yakyu Chat je već otvoren u drugoj kartici",
         "alreadyOpenDescription": "Samo jedna kartica može biti povezana istovremeno kako bi se izbjegli sukobi poruka.",
         "useHere": "Koristi ovdje umjesto toga",
         "takenOver": "Sesija premještena u drugu karticu",
-        "takenOverDescription": "Ova kartica je odspojenja jer je Fluux otvoren u drugoj kartici.",
+        "takenOverDescription": "Ova kartica je odspojenja jer je Yakyu Chat otvoren u drugoj kartici.",
         "reconnectHere": "Ponovno se poveži ovdje"
     },
     "poll": {
@@ -1879,7 +1879,7 @@
     "sharing": {
         "title": "Uvezeni sadržaj",
         "choose": "Odaberite razgovor. Slanje počinje tek kada pritisnete Pošalji.",
-        "saved": "Spremljeno. Otvorite Fluux, odaberite razgovor i pošaljite.",
+        "saved": "Spremljeno. Otvorite Yakyu Chat, odaberite razgovor i pošaljite.",
         "importError": "Uvoz nije uspio. Podijelite jednu poveznicu ili datoteku do 20 MB; pretinac prima 20 stavki.",
         "importErrorPhotos": "Uvoz nije uspio. Podijelite jednu poveznicu, fotografiju do 64 MB ili drugu datoteku do 20 MB; pretinac prima 20 stavki i 400 MB.",
         "sent": "Poruka je poslana. Ovu uvezenu stavku možete ukloniti."
@@ -1910,9 +1910,9 @@
             "invalidRange": "Prvi dan ne smije biti poslije zadnjeg.",
             "invalidFilters": "Prije pretraživanja dopunite ili ispravite filtre.",
             "incomplete": "Neka starija podudaranja možda nedostaju jer pojedinosti o njihovu sadržaju nisu dostupne na ovom uređaju.",
-            "unavailable": "Fluux nije mogao pripremiti filtre pretraživanja na ovom uređaju."
+            "unavailable": "Yakyu Chat nije mogao pripremiti filtre pretraživanja na ovom uređaju."
         },
-        "filtersBuilding": "Fluux priprema filtre pošiljatelja i sadržaja za povijest na ovom uređaju. Rezultati će se pojaviti kada priprema završi.",
+        "filtersBuilding": "Yakyu Chat priprema filtre pošiljatelja i sadržaja za povijest na ovom uređaju. Rezultati će se pojaviti kada priprema završi.",
         "needsWords": "Za pretraživanje unutar ovih datuma dodajte riječ ili u Filtrima odaberite pošiljatelja ili sadržaj",
         "values": {
             "mine": "Vaše vlastite poruke",
@@ -1932,7 +1932,7 @@
             "after": "Nakon: {{date}}",
             "before": "Prije: {{date}}",
             "on": "Datum: {{date}}",
-            "invalid": "Fluux ne razumije {{filter}}",
+            "invalid": "Yakyu Chat ne razumije {{filter}}",
             "remove": "Ukloni {{label}}"
         },
         "dates": {
@@ -2007,22 +2007,22 @@
     },
     "errorBoundary": {
         "title": "Nešto nije u redu",
-        "description": "Ovaj dio aplikacije Fluux nije moguće prikazati. Ostatak aplikacije i dalje radi.",
+        "description": "Ovaj dio aplikacije Yakyu Chat nije moguće prikazati. Ostatak aplikacije i dalje radi.",
         "panel": "Ovu ploču nije moguće prikazati.",
         "message": "Ovu poruku nije moguće prikazati.",
         "retry": "Pokušaj ponovno",
-        "appDescription": "Fluux je naišao na neočekivanu pogrešku. Ponovno učitavanje obično to rješava.",
-        "renderLoopTitle": "Fluux je zaustavio petlju iscrtavanja",
-        "renderLoopDescription": "Fluux je otkrio petlju iscrtavanja i zaustavio je prije nego što se aplikacija zamrznula. To je pogreška. Kopiranje dijagnostičkih podataka pomaže nam da je ispravimo.",
+        "appDescription": "Yakyu Chat je naišao na neočekivanu pogrešku. Ponovno učitavanje obično to rješava.",
+        "renderLoopTitle": "Yakyu Chat je zaustavio petlju iscrtavanja",
+        "renderLoopDescription": "Yakyu Chat je otkrio petlju iscrtavanja i zaustavio je prije nego što se aplikacija zamrznula. To je pogreška. Kopiranje dijagnostičkih podataka pomaže nam da je ispravimo.",
         "recentStateChanges": "Nedavne promjene stanja ({{count}})",
         "technicalDetails": "Tehnički detalji",
         "copyDiagnostic": "Kopiraj dijagnostičke podatke",
         "copyFailed": "Kopiranje nije uspjelo",
-        "reloadApp": "Ponovno učitaj Fluux",
+        "reloadApp": "Ponovno učitaj Yakyu Chat",
         "forceReloadHint": "Ako se to nastavi događati, pritisnite Cmd+Shift+R (Ctrl+Shift+R na Windowsima i Linuxu) za prisilno ponovno učitavanje."
     },
     "storageOutdated": {
-        "title": "Fluux je ažuriran u drugoj kartici",
+        "title": "Yakyu Chat je ažuriran u drugoj kartici",
         "description": "Ponovno učitajte ovu karticu za korištenje nove verzije. Do tada povijest i pretraživanje mogu biti sporiji.",
         "reload": "Ponovno učitaj"
     },

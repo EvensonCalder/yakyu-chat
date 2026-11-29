@@ -23,7 +23,7 @@
         "dismiss": "Noraidīt"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Savienojieties ar savu XMPP serveri",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "lietotajs@piemers.com",
@@ -244,7 +244,7 @@
     },
     "rooms": {
         "moderationSpam": "Surogātpasts: paslēpt sarunā",
-        "moderationSpamHint": "Iemesls Spam pilnībā paslēpj ziņas Fluux. Ja norādīts cits iemesls vai tas nav norādīts, paliek paziņojums par izdzēsto ziņu.",
+        "moderationSpamHint": "Iemesls Spam pilnībā paslēpj ziņas Yakyu Chat. Ja norādīts cits iemesls vai tas nav norādīts, paliek paziņojums par izdzēsto ziņu.",
         "bulkModerationSender": "Dzēst vairākas {{nick}} ziņas…",
         "bulkModeration": "Ziņojumu masveida moderēšana",
         "bulkModerationScope": "Tiek rādīti tikai ziņojumi, kas bija ielādēti, atverot šo logu. Lai iekļautu vecākus ziņojumus, vispirms ritiniet atpakaļ istabā.",
@@ -890,12 +890,12 @@
             "appearance": "Motīvs, režīms, attēlojuma blīvums un akcenta krāsa.",
             "accessibility": "Teksta izmērs, lasīšanas platums, kustība un caurspīdīgums.",
             "language": "Saskarnes valoda un reģionālie formāti.",
-            "notifications": "Izvēlieties, kā un kad Fluux jūs brīdina.",
+            "notifications": "Izvēlieties, kā un kad Yakyu Chat jūs brīdina.",
             "encryption": "Jūsu sarunu pilnīgas šifrēšanas atslēgas.",
             "privacy": "Ziņojumu arhivēšana serverī un automātiska multivides lejupielāde.",
             "blocked": "Cilvēki, kuri nevar jums rakstīt vai redzēt jūsu statusu.",
             "storage": "Šīs ierīces kešatmiņā saglabātā multivide un tās aizņemtā vieta.",
-            "updates": "Uzturiet Fluux atjauninātu.",
+            "updates": "Uzturiet Yakyu Chat atjauninātu.",
             "mcp": "Lokālā Claude tilta iestatījumi.",
             "advanced": "Izstrādātāju rīki un diagnostika."
         },
@@ -1020,11 +1020,11 @@
         "webPushReEnable": "Iespējot atkārtoti",
         "iosPermission": {
             "granted": "Atļauts iOS",
-            "grantedDescription": "Fluux var rādīt brīdinājumus",
+            "grantedDescription": "Yakyu Chat var rādīt brīdinājumus",
             "denied": "Bloķēts iOS",
-            "deniedDescription": "Atļaujiet Fluux iOS iestatījumos",
+            "deniedDescription": "Atļaujiet Yakyu Chat iOS iestatījumos",
             "notDetermined": "Vēl nav atļauts",
-            "notDeterminedDescription": "Atļaujiet Fluux rādīt brīdinājumus",
+            "notDeterminedDescription": "Atļaujiet Yakyu Chat rādīt brīdinājumus",
             "openSettings": "iOS iestatījumi"
         },
         "notificationDiagnostic": {
@@ -1044,11 +1044,11 @@
             "offline": "Pieejams pēc savienojuma izveides"
         },
         "soundsSection": "Skaņas",
-        "inAppSection": "Kamēr Fluux ir atvērts",
+        "inAppSection": "Kamēr Yakyu Chat ir atvērts",
         "inAppBanner": "Rādīt baneri",
         "inAppBannerDescription": "Jaunām ziņām citās sarunās",
         "soundInApp": "Atskaņot skaņas lietotnē",
-        "soundInAppDescription": "Kad Fluux ir atvērts, jaunām ziņām un kontaktu pieprasījumiem",
+        "soundInAppDescription": "Kad Yakyu Chat ir atvērts, jaunām ziņām un kontaktu pieprasījumiem",
         "updates": "Atjauninājumi",
         "storage": {
             "title": "Krātuve",
@@ -1065,7 +1065,7 @@
             "rebuildingIndex": "Pārbūvēšana...",
             "indexRebuilt": "{{count}} ziņojumi indeksēti",
             "logs": "Žurnāli",
-            "logsDescription": "Atvērt mapi ar Fluux diagnostikas žurnāliem.",
+            "logsDescription": "Atvērt mapi ar Yakyu Chat diagnostikas žurnāliem.",
             "openLogs": "Atvērt žurnālu mapi"
         },
         "encryption": {
@@ -1089,7 +1089,7 @@
             },
             "omemoDevices": {
                 "title": "Jūsu OMEMO ierīces",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1163,7 +1163,7 @@
             "backupCopied": "Nokopēts",
             "backupCopyFailed": "Neizdevās kopēt starpliktuvē",
             "savePassphraseManager": "Saglabāt paroļu pārvaldniekā",
-            "savePassphraseManagerLabel": "Fluux: OpenPGP dublējuma paroles frāze",
+            "savePassphraseManagerLabel": "Yakyu Chat: OpenPGP dublējuma paroles frāze",
             "savePassphraseManagerSaved": "Saglabāts",
             "savePassphraseManagerFallback": "Paroles frāze nokopēta. Ielīmējiet to savā paroļu pārvaldniekā",
             "backupRegenerate": "Ģenerēt jaunu paroles frāzi",
@@ -1290,7 +1290,7 @@
             "exportFileSuccess": "Atslēga eksportēta failā",
             "importFileAction": "Importēt no faila",
             "importFileDialogTitle": "Importēt OpenPGP atslēgu no faila",
-            "importFileDialogBody": "Ievadiet paroli, kas aizsargā šo atslēgas failu. Fails var būt Fluux dublējumkopija (izveidota ar „Eksportēt failā\") vai GnuPG privātā atslēga, kas eksportēta ar `gpg --export-secret-keys --armor`. Importētā atslēga aizstās to, kas pašlaik tiek glabāta šajā ierīcē.",
+            "importFileDialogBody": "Ievadiet paroli, kas aizsargā šo atslēgas failu. Fails var būt Yakyu Chat dublējumkopija (izveidota ar „Eksportēt failā\") vai GnuPG privātā atslēga, kas eksportēta ar `gpg --export-secret-keys --armor`. Importētā atslēga aizstās to, kas pašlaik tiek glabāta šajā ierīcē.",
             "importFileSuccess": "Atslēga importēta no faila",
             "importFileFailed": "Neizdevās nolasīt izvēlēto failu",
             "unsupportedKeyAlgorithm": "Importētā atslēga izmanto algoritmu, kas vairs netiek atbalstīts (piemēram, DSA vai ElGamal). Izmantojiet modernu OpenPGP atslēgu (Curve25519, Ed25519 vai RSA vismaz 2048 bitu).",
@@ -1338,7 +1338,7 @@
         "archiveRefresh": "Nolasīt servera iestatījumu vēlreiz",
         "mcp": {
             "title": "Claude integrācija (MCP)",
-            "description": "Ļaujiet Claude lasīt jūsu sarunu vēsturi un sūtīt ziņas caur Fluux, izmantojot Model Context Protocol. Katrs pieprasījums joprojām tiek apstiprināts atsevišķi jūsu MCP klientā (piemēram, Claude Desktop) pirms tā izpildes.",
+            "description": "Ļaujiet Claude lasīt jūsu sarunu vēsturi un sūtīt ziņas caur Yakyu Chat, izmantojot Model Context Protocol. Katrs pieprasījums joprojām tiek apstiprināts atsevišķi jūsu MCP klientā (piemēram, Claude Desktop) pirms tā izpildes.",
             "enable": "Iespējot Claude piekļuvi",
             "disable": "Atspējot Claude piekļuvi",
             "statusStarting": "Palaiž lokālo serveri...",
@@ -1370,10 +1370,10 @@
         },
         "systemTray": {
             "title": "Sistēmas tekne",
-            "keepInTray": "Paturēt Fluux sistēmas teknē",
-            "descriptionWindows": "Ja iespējots, minimizējot vai aizverot Fluux, tas tiek paslēpts sistēmas teknē.",
-            "descriptionLinux": "Ja iespējots, aizverot Fluux, tas tiek paslēpts sistēmas teknē, ja tā tiek atbalstīta. Minimizēšana saglabā parasto darbvirsmas darbību.",
-            "unavailableLinux": "Saderīga sistēmas tekne nav pieejama. Aizverot Fluux, lietotne tiks izslēgta."
+            "keepInTray": "Paturēt Yakyu Chat sistēmas teknē",
+            "descriptionWindows": "Ja iespējots, minimizējot vai aizverot Yakyu Chat, tas tiek paslēpts sistēmas teknē.",
+            "descriptionLinux": "Ja iespējots, aizverot Yakyu Chat, tas tiek paslēpts sistēmas teknē, ja tā tiek atbalstīta. Minimizēšana saglabā parasto darbvirsmas darbību.",
+            "unavailableLinux": "Saderīga sistēmas tekne nav pieejama. Aizverot Yakyu Chat, lietotne tiks izslēgta."
         }
     },
     "update": {
@@ -1503,7 +1503,7 @@
             "action": "Sākt sarunu"
         },
         "welcome": {
-            "title": "Laipni lūdzam Fluux",
+            "title": "Laipni lūdzam Yakyu Chat",
             "description": "Sāciet sarunu ar kādu no saviem kontaktiem vai atrodiet grupas tērzēšanu, kurai pievienoties."
         },
         "rooms": {
@@ -1576,8 +1576,8 @@
     },
     "upload": {
         "attachFile": "Pievienot failu",
-        "cameraUsage": "Fluux izmanto kameru, lai uzņemtu jūsu sūtītos fotoattēlus un videoklipus.",
-        "microphoneUsage": "Fluux izmanto mikrofonu, lai ierakstītu jūsu sūtīto videoklipu skaņu.",
+        "cameraUsage": "Yakyu Chat izmanto kameru, lai uzņemtu jūsu sūtītos fotoattēlus un videoklipus.",
+        "microphoneUsage": "Yakyu Chat izmanto mikrofonu, lai ierakstītu jūsu sūtīto videoklipu skaņu.",
         "notSupported": "Šis serveris neatbalsta failu augšupielādi",
         "fileTooLarge": "Fails ir pārāk liels (maks. {{max}}MB)",
         "failed": "Augšupielāde neizdevās",
@@ -1758,11 +1758,11 @@
         "mam": "Iespējot ziņojumu arhīvu (MAM), lai klienti varētu iegūt iepriekšējos ziņojumus pievienojoties vai atkārtoti pieslēdzoties. Šī ir vēsture, ko dalībnieki redz savā tērzēšanas lietotnē."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux jau ir atvērts citā cilnē",
+        "alreadyOpen": "Yakyu Chat jau ir atvērts citā cilnē",
         "alreadyOpenDescription": "Vienlaicīgi var būt pieslēgta tikai viena cilne, lai izvairītos no ziņojumu konfliktiem.",
         "useHere": "Lietot šeit",
         "takenOver": "Sesija pārvietota uz citu cilni",
-        "takenOverDescription": "Šī cilne tika atvienota, jo Fluux tika atvērts citā cilnē.",
+        "takenOverDescription": "Šī cilne tika atvienota, jo Yakyu Chat tika atvērts citā cilnē.",
         "reconnectHere": "Atkārtoti pieslēgties šeit"
     },
     "poll": {
@@ -1880,7 +1880,7 @@
     "sharing": {
         "title": "Importētais saturs",
         "choose": "Izvēlieties sarunu. Sūtīšana sākas tikai pēc pogas Sūtīt nospiešanas.",
-        "saved": "Saglabāts. Atveriet Fluux, lai izvēlētos sarunu un nosūtītu.",
+        "saved": "Saglabāts. Atveriet Yakyu Chat, lai izvēlētos sarunu un nosūtītu.",
         "importError": "Neizdevās importēt. Kopīgojiet vienu saiti vai failu līdz 20 MB; var glabāt 20 vienumus.",
         "importErrorPhotos": "Neizdevās importēt. Kopīgojiet vienu saiti, fotoattēlu līdz 64 MB vai citu failu līdz 20 MB; var glabāt 20 vienumus un 400 MB.",
         "sent": "Ziņojums nosūtīts. Varat dzēst šo importēto vienumu."
@@ -1911,9 +1911,9 @@
             "invalidRange": "Pirmā diena nedrīkst būt pēc pēdējās.",
             "invalidFilters": "Pirms meklēšanas aizpildiet vai izlabojiet filtrus.",
             "incomplete": "Dažas vecākas atbilstības var trūkt, jo to satura informācija šajā ierīcē nav pieejama.",
-            "unavailable": "Fluux nevarēja sagatavot meklēšanas filtrus šajā ierīcē."
+            "unavailable": "Yakyu Chat nevarēja sagatavot meklēšanas filtrus šajā ierīcē."
         },
-        "filtersBuilding": "Fluux sagatavo sūtītāja un satura filtrus šīs ierīces vēsturei. Rezultāti parādīsies, kad viss būs gatavs.",
+        "filtersBuilding": "Yakyu Chat sagatavo sūtītāja un satura filtrus šīs ierīces vēsturei. Rezultāti parādīsies, kad viss būs gatavs.",
         "needsWords": "Lai meklētu šajā periodā, pievienojiet vārdu vai filtros izvēlieties sūtītāju vai saturu",
         "values": {
             "mine": "Jūsu pašu ziņas",
@@ -1933,7 +1933,7 @@
             "after": "Pēc: {{date}}",
             "before": "Pirms: {{date}}",
             "on": "Datums: {{date}}",
-            "invalid": "Fluux nesaprot {{filter}}",
+            "invalid": "Yakyu Chat nesaprot {{filter}}",
             "remove": "Noņemt {{label}}"
         },
         "dates": {
@@ -2008,22 +2008,22 @@
     },
     "errorBoundary": {
         "title": "Kaut kas nogāja greizi",
-        "description": "Šo Fluux daļu neizdevās parādīt. Pārējā lietotne turpina darboties.",
+        "description": "Šo Yakyu Chat daļu neizdevās parādīt. Pārējā lietotne turpina darboties.",
         "panel": "Šo paneli neizdevās parādīt.",
         "message": "Šo ziņojumu neizdevās parādīt.",
         "retry": "Mēģināt vēlreiz",
-        "appDescription": "Fluux radās neparedzēta kļūda. Parasti palīdz pārlādēšana.",
-        "renderLoopTitle": "Fluux apturēja attēlošanas ciklu",
-        "renderLoopDescription": "Fluux konstatēja attēlošanas ciklu un apturēja to, pirms lietotne sastinga. Tā ir kļūda. Diagnostikas informācija palīdz mums to novērst.",
+        "appDescription": "Yakyu Chat radās neparedzēta kļūda. Parasti palīdz pārlādēšana.",
+        "renderLoopTitle": "Yakyu Chat apturēja attēlošanas ciklu",
+        "renderLoopDescription": "Yakyu Chat konstatēja attēlošanas ciklu un apturēja to, pirms lietotne sastinga. Tā ir kļūda. Diagnostikas informācija palīdz mums to novērst.",
         "recentStateChanges": "Nesenās stāvokļa izmaiņas ({{count}})",
         "technicalDetails": "Tehniskā informācija",
         "copyDiagnostic": "Kopēt diagnostikas informāciju",
         "copyFailed": "Kopēšana neizdevās",
-        "reloadApp": "Pārlādēt Fluux",
+        "reloadApp": "Pārlādēt Yakyu Chat",
         "forceReloadHint": "Ja tas atkārtojas, nospiediet Cmd+Shift+R (Ctrl+Shift+R operētājsistēmā Windows un Linux), lai piespiedu kārtā pārlādētu."
     },
     "storageOutdated": {
-        "title": "Fluux tika atjaunināts citā cilnē",
+        "title": "Yakyu Chat tika atjaunināts citā cilnē",
         "description": "Pārlādējiet šo cilni, lai izmantotu jauno versiju. Līdz tam vēsture un meklēšana var būt lēnāka.",
         "reload": "Pārlādēt"
     },

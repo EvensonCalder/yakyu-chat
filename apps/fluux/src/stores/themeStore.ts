@@ -4,6 +4,7 @@ import { builtinThemes, getBuiltinTheme } from '@/themes/builtins'
 import { DEFAULT_ACCENT_PRESETS } from '@/themes/defaultAccents'
 
 const THEME_STORE_KEY = 'fluux-theme-store'
+const CINNY_MIGRATED_KEY = 'yakyu-cinny-default-v1'
 export const DEFAULT_THEME_ID = 'cinny'
 
 interface PersistedThemeState {
@@ -44,13 +45,23 @@ function loadPersistedState(): PersistedThemeState {
     const stored = localStorage.getItem(THEME_STORE_KEY)
     if (stored) {
       const parsed = JSON.parse(stored)
+      let activeThemeId: string = parsed.activeThemeId || DEFAULT_THEME_ID
+      const migrated = localStorage.getItem(CINNY_MIGRATED_KEY) === '1'
+      if (!migrated && (activeThemeId === 'fluux' || activeThemeId === 'aurora')) {
+        activeThemeId = DEFAULT_THEME_ID
+        localStorage.setItem(CINNY_MIGRATED_KEY, '1')
+        localStorage.setItem(THEME_STORE_KEY, JSON.stringify({ ...parsed, activeThemeId }))
+      } else if (!migrated) {
+        localStorage.setItem(CINNY_MIGRATED_KEY, '1')
+      }
       return {
-        activeThemeId: parsed.activeThemeId || DEFAULT_THEME_ID,
+        activeThemeId,
         customThemes: Array.isArray(parsed.customThemes) ? parsed.customThemes : [],
         snippets: Array.isArray(parsed.snippets) ? parsed.snippets : [],
         accentPreset: parsed.accentPreset ?? null,
       }
     }
+    localStorage.setItem(CINNY_MIGRATED_KEY, '1')
   } catch {
     // localStorage not available or corrupted
   }

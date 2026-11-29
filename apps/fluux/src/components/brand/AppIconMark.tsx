@@ -1,14 +1,8 @@
-import { useId } from 'react'
-
 /**
- * The Fluux app icon, inlined as a component for the login screen: the aurora
- * gradient squircle with the white speech bubble. Mirrors the shipped
- * `src-tauri/icons/icon-variants/plain/icon-source.svg` (the "in-between" glass pass) so the login
- * mark and the installed app icon are the same object. Decorative
- * (`aria-hidden`); mode-agnostic (the tile gradient is fixed in both themes).
+ * Yakyu Chat app icon, inlined as a component for the login screen and welcome view.
+ * Mirrors `src-tauri/icons/icon-variants/plain/icon-source.svg`: matte slate tile
+ * with warm-sand and paper-white interlocking dialogue bubbles (zero gradients).
  */
-
-const TILE = { x: 61, y: 61, w: 902, h: 902, rx: 225 }
 
 interface AppIconMarkProps {
   /** Rendered square size in px (viewBox is 1024×1024). */
@@ -17,9 +11,6 @@ interface AppIconMarkProps {
 }
 
 export function AppIconMark({ size = 72, className }: AppIconMarkProps) {
-  const uid = useId().replace(/:/g, '')
-  const id = (s: string) => `ai-${uid}-${s}`
-
   return (
     <svg
       className={`app-icon-mark ${className ?? ''}`}
@@ -28,51 +19,19 @@ export function AppIconMark({ size = 72, className }: AppIconMarkProps) {
       viewBox="0 0 1024 1024"
       aria-hidden="true"
     >
-      <defs>
-        <linearGradient id={id('aurora')} x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#38E0C4" />
-          <stop offset="0.52" stopColor="#7C8CFF" />
-          <stop offset="1" stopColor="#A78BFA" />
-        </linearGradient>
-        <linearGradient id={id('bubble')} x1="262" y1="315" x2="262" y2="672" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#FFFFFF" />
-          <stop offset="1" stopColor="#EAF0FF" />
-        </linearGradient>
-        <radialGradient id={id('bloomTeal')} cx="0.16" cy="0.9" r="0.57">
-          <stop offset="0" stopColor="#3FF0D6" stopOpacity="0.25" />
-          <stop offset="1" stopColor="#3FF0D6" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={id('bloomViolet')} cx="0.9" cy="0.1" r="0.57">
-          <stop offset="0" stopColor="#B79CFF" stopOpacity="0.22" />
-          <stop offset="1" stopColor="#B79CFF" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={id('sheen')} x1="512" y1="61" x2="512" y2="963" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.22" />
-          <stop offset="0.19" stopColor="#FFFFFF" stopOpacity="0.04" />
-          <stop offset="0.34" stopColor="#FFFFFF" stopOpacity="0" />
-        </linearGradient>
-        <filter id={id('depth')} x="-20%" y="-20%" width="140%" height="150%">
-          <feDropShadow dx="0" dy="16" stdDeviation="22" floodColor="#1A1145" floodOpacity="0.25" />
-        </filter>
-        <clipPath id={id('tile')}>
-          <rect x={TILE.x} y={TILE.y} width={TILE.w} height={TILE.h} rx={TILE.rx} />
-        </clipPath>
-      </defs>
-
-      <rect x={TILE.x} y={TILE.y} width={TILE.w} height={TILE.h} rx={TILE.rx} fill={`url(#${id('aurora')})`} />
-      <g clipPath={`url(#${id('tile')})`}>
-        <rect x={TILE.x} y={TILE.y} width={TILE.w} height={TILE.h} fill={`url(#${id('bloomTeal')})`} />
-        <rect x={TILE.x} y={TILE.y} width={TILE.w} height={TILE.h} fill={`url(#${id('bloomViolet')})`} />
-        <rect x={TILE.x} y={TILE.y} width={TILE.w} height={TILE.h} fill={`url(#${id('sheen')})`} />
-      </g>
-      <rect x="63.5" y="63.5" width="897" height="897" rx="222.5" fill="none" stroke="#FFFFFF" strokeOpacity="0.15" strokeWidth="3" />
-
-      {/* Body + tail as ONE continuous path (a rounded rect whose bottom edge
-          dips into the tail), so the two meet with no seam. */}
+      <rect x="61" y="61" width="902" height="902" rx="225" fill="#1D2726" />
+      <rect x="63" y="63" width="898" height="898" rx="223" fill="none" stroke="#FFFFFF" strokeOpacity="0.10" strokeWidth="4" />
       <path
-        filter={`url(#${id('depth')})`}
-        fill={`url(#${id('bubble')})`}
-        d="M394 315 L630 315 Q762 315 762 447 L762 540 Q762 672 630 672 L548 672 L332 808 L405 672 L394 672 Q262 672 262 540 L262 447 Q262 315 394 315 Z"
+        fill="#C9B896"
+        d="M276 268 H598 A50 50 0 0 1 648 318 V456 A50 50 0 0 1 598 506 H342 L226 588 V318 A50 50 0 0 1 276 268 Z"
+      />
+      <path
+        fill="#1D2726"
+        d="M420 416 H748 A68 68 0 0 1 816 484 V774 L692 686 H420 A68 68 0 0 1 352 618 V484 A68 68 0 0 1 420 416 Z"
+      />
+      <path
+        fill="#F2F2EE"
+        d="M428 440 H740 A50 50 0 0 1 790 490 V734 L684 660 H428 A50 50 0 0 1 378 610 V490 A50 50 0 0 1 428 440 Z"
       />
     </svg>
   )

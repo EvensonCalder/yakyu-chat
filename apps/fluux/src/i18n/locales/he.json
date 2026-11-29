@@ -23,7 +23,7 @@
         "dismiss": "בטל"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "התחברות לשרת XMPP",
         "jidLabel": "JID (מזהה Jabber)",
         "jidPlaceholder": "user@example.com",
@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "ספאם: הסתרה מהשיחה",
-        "moderationSpamHint": "הסיבה Spam מסתירה הודעות לחלוטין ב־Fluux. עם סיבה אחרת או ללא סיבה, נשארת הודעה המציינת שההודעה נמחקה.",
+        "moderationSpamHint": "הסיבה Spam מסתירה הודעות לחלוטין ב־Yakyu Chat. עם סיבה אחרת או ללא סיבה, נשארת הודעה המציינת שההודעה נמחקה.",
         "bulkModerationSender": "מחיקת מספר הודעות מאת {{nick}}…",
         "bulkModeration": "ניהול הודעות מרובות",
         "bulkModerationScope": "מוצגות רק הודעות שנטענו בעת פתיחת החלון. כדי לכלול הודעות ישנות יותר, יש לגלול תחילה אחורה בחדר.",
@@ -889,12 +889,12 @@
             "appearance": "ערכת נושא, מצב, צפיפות תצוגה וצבע הדגשה.",
             "accessibility": "גודל טקסט, רוחב קריאה, תנועה ושקיפות.",
             "language": "שפת הממשק ותבניות אזוריות.",
-            "notifications": "בחר איך ומתי Fluux יתריע לך.",
+            "notifications": "בחר איך ומתי Yakyu Chat יתריע לך.",
             "encryption": "מפתחות הצפנה מקצה לקצה לשיחות שלך.",
             "privacy": "ארכוב הודעות בשרת והורדה אוטומטית של מדיה.",
             "blocked": "אנשים שלא יכולים לשלוח לך הודעות או לראות את המצב שלך.",
             "storage": "מדיה שמורה במטמון של מכשיר זה והמקום שהיא תופסת.",
-            "updates": "שמור על Fluux מעודכן.",
+            "updates": "שמור על Yakyu Chat מעודכן.",
             "mcp": "הגדרות הגשר המקומי של Claude.",
             "advanced": "כלי פיתוח ואבחון."
         },
@@ -1019,11 +1019,11 @@
         "webPushReEnable": "הפעל מחדש",
         "iosPermission": {
             "granted": "מותר על ידי iOS",
-            "grantedDescription": "Fluux יכול להציג התראות",
+            "grantedDescription": "Yakyu Chat יכול להציג התראות",
             "denied": "חסום על ידי iOS",
-            "deniedDescription": "אפשר את Fluux בהגדרות iOS",
+            "deniedDescription": "אפשר את Yakyu Chat בהגדרות iOS",
             "notDetermined": "עדיין לא מותר",
-            "notDeterminedDescription": "אפשר ל-Fluux להציג התראות",
+            "notDeterminedDescription": "אפשר ל-Yakyu Chat להציג התראות",
             "openSettings": "הגדרות iOS"
         },
         "notificationDiagnostic": {
@@ -1043,11 +1043,11 @@
             "offline": "זמין לאחר החיבור"
         },
         "soundsSection": "צלילים",
-        "inAppSection": "כש-Fluux פתוח",
+        "inAppSection": "כש-Yakyu Chat פתוח",
         "inAppBanner": "הצגת באנר",
         "inAppBannerDescription": "להודעות חדשות בשיחות אחרות",
         "soundInApp": "השמע צלילים באפליקציה",
-        "soundInAppDescription": "כש-Fluux פתוח, להודעות חדשות ולבקשות קשר",
+        "soundInAppDescription": "כש-Yakyu Chat פתוח, להודעות חדשות ולבקשות קשר",
         "updates": "עדכונים",
         "storage": {
             "title": "אחסון",
@@ -1064,7 +1064,7 @@
             "rebuildingIndex": "בונה מחדש...",
             "indexRebuilt": "{{count}} הודעות אונדקסו",
             "logs": "יומנים",
-            "logsDescription": "פתיחת התיקייה המכילה את יומני האבחון של Fluux.",
+            "logsDescription": "פתיחת התיקייה המכילה את יומני האבחון של Yakyu Chat.",
             "openLogs": "פתיחת תיקיית היומנים"
         },
         "encryption": {
@@ -1088,7 +1088,7 @@
             },
             "omemoDevices": {
                 "title": "מכשירי ה-OMEMO שלך",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1162,7 +1162,7 @@
             "backupCopied": "הועתק",
             "backupCopyFailed": "לא ניתן להעתיק ללוח",
             "savePassphraseManager": "שמירה במנהל הסיסמאות",
-            "savePassphraseManagerLabel": "Fluux: משפט סיסמה לגיבוי OpenPGP",
+            "savePassphraseManagerLabel": "Yakyu Chat: משפט סיסמה לגיבוי OpenPGP",
             "savePassphraseManagerSaved": "נשמר",
             "savePassphraseManagerFallback": "משפט הסיסמה הועתק. הדבק אותו במנהל הסיסמאות שלך",
             "backupRegenerate": "צור משפט סיסמה חדש",
@@ -1289,7 +1289,7 @@
             "exportFileSuccess": "המפתח יוצא לקובץ",
             "importFileAction": "ייבוא מקובץ",
             "importFileDialogTitle": "ייבוא מפתח OpenPGP מקובץ",
-            "importFileDialogBody": "הזן את הסיסמה שמגנה על קובץ המפתח הזה. הקובץ יכול להיות גיבוי של Fluux (שנוצר באמצעות \"ייצוא לקובץ\") או מפתח פרטי של GnuPG שיוצא באמצעות `gpg --export-secret-keys --armor`. המפתח המיובא יחליף את זה שמאוחסן כעת במכשיר זה.",
+            "importFileDialogBody": "הזן את הסיסמה שמגנה על קובץ המפתח הזה. הקובץ יכול להיות גיבוי של Yakyu Chat (שנוצר באמצעות \"ייצוא לקובץ\") או מפתח פרטי של GnuPG שיוצא באמצעות `gpg --export-secret-keys --armor`. המפתח המיובא יחליף את זה שמאוחסן כעת במכשיר זה.",
             "importFileSuccess": "המפתח יובא מהקובץ",
             "importFileFailed": "לא ניתן היה לקרוא את הקובץ שנבחר",
             "unsupportedKeyAlgorithm": "המפתח המיובא משתמש באלגוריתם שאינו נתמך עוד (למשל DSA או ElGamal). השתמש במפתח OpenPGP מודרני (Curve25519, Ed25519 או RSA של לפחות 2048 ביט).",
@@ -1337,7 +1337,7 @@
         "archiveRefresh": "קריאת הגדרת השרת מחדש",
         "mcp": {
             "title": "שילוב Claude (MCP)",
-            "description": "אפשרו ל-Claude לקרוא את היסטוריית השיחות שלכם ולשלוח הודעות דרך Fluux באמצעות Model Context Protocol. כל בקשה עדיין מאושרת בנפרד בלקוח ה-MCP שלכם (למשל Claude Desktop) לפני ביצועה.",
+            "description": "אפשרו ל-Claude לקרוא את היסטוריית השיחות שלכם ולשלוח הודעות דרך Yakyu Chat באמצעות Model Context Protocol. כל בקשה עדיין מאושרת בנפרד בלקוח ה-MCP שלכם (למשל Claude Desktop) לפני ביצועה.",
             "enable": "הפעלת גישת Claude",
             "disable": "השבתת גישת Claude",
             "statusStarting": "מפעיל שרת מקומי...",
@@ -1369,10 +1369,10 @@
         },
         "systemTray": {
             "title": "מגש המערכת",
-            "keepInTray": "להשאיר את Fluux במגש המערכת",
-            "descriptionWindows": "כאשר האפשרות מופעלת, מזעור או סגירה של Fluux מסתירים אותו במגש המערכת.",
-            "descriptionLinux": "כאשר האפשרות מופעלת, סגירת Fluux מסתירה אותו במגש המערכת אם קיימת תמיכה. המזעור נשאר בהתאם להתנהגות הרגילה של שולחן העבודה.",
-            "unavailableLinux": "אין מגש מערכת תואם זמין. סגירת Fluux תצא מהיישום."
+            "keepInTray": "להשאיר את Yakyu Chat במגש המערכת",
+            "descriptionWindows": "כאשר האפשרות מופעלת, מזעור או סגירה של Yakyu Chat מסתירים אותו במגש המערכת.",
+            "descriptionLinux": "כאשר האפשרות מופעלת, סגירת Yakyu Chat מסתירה אותו במגש המערכת אם קיימת תמיכה. המזעור נשאר בהתאם להתנהגות הרגילה של שולחן העבודה.",
+            "unavailableLinux": "אין מגש מערכת תואם זמין. סגירת Yakyu Chat תצא מהיישום."
         }
     },
     "update": {
@@ -1502,7 +1502,7 @@
             "action": "התחל שיחה"
         },
         "welcome": {
-            "title": "ברוך הבא ל-Fluux",
+            "title": "ברוך הבא ל-Yakyu Chat",
             "description": "התחל שיחה עם אחד מאנשי הקשר שלך, או מצא צ'אט קבוצתי להצטרף אליו."
         },
         "rooms": {
@@ -1575,8 +1575,8 @@
     },
     "upload": {
         "attachFile": "צרף קובץ",
-        "cameraUsage": "Fluux משתמש במצלמה כדי לצלם את התמונות והסרטונים שאתם שולחים.",
-        "microphoneUsage": "Fluux משתמש במיקרופון כדי להקליט את הקול של הסרטונים שאתם שולחים.",
+        "cameraUsage": "Yakyu Chat משתמש במצלמה כדי לצלם את התמונות והסרטונים שאתם שולחים.",
+        "microphoneUsage": "Yakyu Chat משתמש במיקרופון כדי להקליט את הקול של הסרטונים שאתם שולחים.",
         "notSupported": "העלאת קבצים אינה נתמכת בשרת זה",
         "fileTooLarge": "הקובץ גדול מדי (מקסימום {{max}}MB)",
         "failed": "ההעלאה נכשלה",
@@ -1757,11 +1757,11 @@
         "mam": "הפעל ארכיון הודעות (MAM) כדי שלקוחות יוכלו לשלוף הודעות עבר בעת הצטרפות או חיבור מחדש. זו ההיסטוריה שהמשתתפים רואים באפליקציית הצ'אט שלהם."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux כבר פתוח בלשונית אחרת",
+        "alreadyOpen": "Yakyu Chat כבר פתוח בלשונית אחרת",
         "alreadyOpenDescription": "רק לשונית אחת יכולה להיות מחוברת בו-זמנית כדי למנוע התנגשויות בהודעות.",
         "useHere": "השתמש כאן במקום",
         "takenOver": "הסשן הועבר ללשונית אחרת",
-        "takenOverDescription": "לשונית זו נותקה כי Fluux נפתח בלשונית אחרת.",
+        "takenOverDescription": "לשונית זו נותקה כי Yakyu Chat נפתח בלשונית אחרת.",
         "reconnectHere": "התחבר מחדש כאן"
     },
     "poll": {
@@ -1879,7 +1879,7 @@
     "sharing": {
         "title": "שיתופים שיובאו",
         "choose": "בחרו שיחה. השליחה מתחילה רק בלחיצה על שליחה.",
-        "saved": "נשמר. פתחו את Fluux כדי לבחור שיחה ולשלוח.",
+        "saved": "נשמר. פתחו את Yakyu Chat כדי לבחור שיחה ולשלוח.",
         "importError": "הייבוא נכשל. שתפו קישור אחד או קובץ עד 20 MB; ניתן לשמור 20 פריטים.",
         "importErrorPhotos": "הייבוא נכשל. שתפו קישור אחד, תמונה עד 64 MB או קובץ אחר עד 20 MB; ניתן לשמור 20 פריטים ו־400 MB.",
         "sent": "ההודעה נשלחה. ניתן למחוק את הפריט שיובא."
@@ -1910,9 +1910,9 @@
             "invalidRange": "היום הראשון לא יכול להיות אחרי היום האחרון.",
             "invalidFilters": "יש להשלים או לתקן את המסננים לפני החיפוש.",
             "incomplete": "ייתכן שחסרות התאמות ישנות כי פרטי התוכן שלהן אינם זמינים במכשיר הזה.",
-            "unavailable": "Fluux לא הצליח להכין את מסנני החיפוש במכשיר הזה."
+            "unavailable": "Yakyu Chat לא הצליח להכין את מסנני החיפוש במכשיר הזה."
         },
-        "filtersBuilding": "Fluux מכין מסנני שולח ותוכן להיסטוריה במכשיר הזה. התוצאות יופיעו כשההכנה תסתיים.",
+        "filtersBuilding": "Yakyu Chat מכין מסנני שולח ותוכן להיסטוריה במכשיר הזה. התוצאות יופיעו כשההכנה תסתיים.",
         "needsWords": "יש להוסיף מילה או לבחור שולח או תוכן במסננים כדי לחפש בטווח התאריכים הזה",
         "values": {
             "mine": "ההודעות שלכם",
@@ -1932,7 +1932,7 @@
             "after": "אחרי {{date}}",
             "before": "לפני {{date}}",
             "on": "תאריך: {{date}}",
-            "invalid": "Fluux לא מבין את {{filter}}",
+            "invalid": "Yakyu Chat לא מבין את {{filter}}",
             "remove": "הסרת {{label}}"
         },
         "dates": {
@@ -2007,22 +2007,22 @@
     },
     "errorBoundary": {
         "title": "משהו השתבש",
-        "description": "לא ניתן היה להציג חלק זה של Fluux. שאר האפליקציה ממשיכה לפעול.",
+        "description": "לא ניתן היה להציג חלק זה של Yakyu Chat. שאר האפליקציה ממשיכה לפעול.",
         "panel": "לא ניתן היה להציג חלונית זו.",
         "message": "לא ניתן היה להציג הודעה זו.",
         "retry": "ניסיון חוזר",
-        "appDescription": "ב-Fluux אירעה שגיאה בלתי צפויה. טעינה מחדש בדרך כלל פותרת אותה.",
-        "renderLoopTitle": "Fluux עצר לולאת עיבוד",
-        "renderLoopDescription": "Fluux זיהה לולאת עיבוד ועצר אותה לפני שהאפליקציה קפאה. זהו באג. העתקת פרטי האבחון עוזרת לנו לתקן אותו.",
+        "appDescription": "ב-Yakyu Chat אירעה שגיאה בלתי צפויה. טעינה מחדש בדרך כלל פותרת אותה.",
+        "renderLoopTitle": "Yakyu Chat עצר לולאת עיבוד",
+        "renderLoopDescription": "Yakyu Chat זיהה לולאת עיבוד ועצר אותה לפני שהאפליקציה קפאה. זהו באג. העתקת פרטי האבחון עוזרת לנו לתקן אותו.",
         "recentStateChanges": "שינויי מצב אחרונים ({{count}})",
         "technicalDetails": "פרטים טכניים",
         "copyDiagnostic": "העתקת פרטי האבחון",
         "copyFailed": "ההעתקה נכשלה",
-        "reloadApp": "טעינה מחדש של Fluux",
+        "reloadApp": "טעינה מחדש של Yakyu Chat",
         "forceReloadHint": "אם זה ממשיך לקרות, יש ללחוץ על Cmd+Shift+R (או Ctrl+Shift+R ב-Windows וב-Linux) כדי לכפות טעינה מחדש."
     },
     "storageOutdated": {
-        "title": "Fluux עודכן בכרטיסייה אחרת",
+        "title": "Yakyu Chat עודכן בכרטיסייה אחרת",
         "description": "יש לטעון מחדש את הכרטיסייה הזו כדי להשתמש בגרסה החדשה. עד אז, ההיסטוריה והחיפוש עשויים להיות איטיים יותר.",
         "reload": "טעינה מחדש"
     },

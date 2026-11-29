@@ -23,7 +23,7 @@
         "dismiss": "Verwerpen"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Verbind met je XMPP-server",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "gebruiker@voorbeeld.nl",
@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "Spam: verbergen in gesprek",
-        "moderationSpamHint": "De reden Spam verbergt berichten volledig in Fluux. Bij een andere reden of zonder reden blijft een melding staan dat het bericht is verwijderd.",
+        "moderationSpamHint": "De reden Spam verbergt berichten volledig in Yakyu Chat. Bij een andere reden of zonder reden blijft een melding staan dat het bericht is verwijderd.",
         "bulkModerationSender": "Meerdere berichten van {{nick}} verwijderen…",
         "bulkModeration": "Meerdere berichten modereren",
         "bulkModerationScope": "Alleen berichten die bij het openen van dit venster waren geladen, worden getoond. Scrol eerst terug in de ruimte om oudere berichten op te nemen.",
@@ -887,12 +887,12 @@
             "appearance": "Thema, modus, weergavedichtheid en accentkleur.",
             "accessibility": "Tekstgrootte, leesbreedte, beweging en transparantie.",
             "language": "Taal van de interface en regionale notaties.",
-            "notifications": "Kies hoe en wanneer Fluux je waarschuwt.",
+            "notifications": "Kies hoe en wanneer Yakyu Chat je waarschuwt.",
             "encryption": "End-to-end-versleutelingssleutels voor je gesprekken.",
             "privacy": "Berichtarchivering op de server en automatisch downloaden van media.",
             "blocked": "Mensen die je geen berichten kunnen sturen en je status niet zien.",
             "storage": "Media in de cache op dit apparaat en de ruimte die ze innemen.",
-            "updates": "Houd Fluux up-to-date.",
+            "updates": "Houd Yakyu Chat up-to-date.",
             "mcp": "Instellingen voor de lokale Claude-brug.",
             "advanced": "Ontwikkelaarstools en diagnose."
         },
@@ -1017,11 +1017,11 @@
         "webPushReEnable": "Opnieuw inschakelen",
         "iosPermission": {
             "granted": "Toegestaan door iOS",
-            "grantedDescription": "Fluux kan meldingen tonen",
+            "grantedDescription": "Yakyu Chat kan meldingen tonen",
             "denied": "Geblokkeerd door iOS",
-            "deniedDescription": "Sta Fluux toe in de iOS-instellingen",
+            "deniedDescription": "Sta Yakyu Chat toe in de iOS-instellingen",
             "notDetermined": "Nog niet toegestaan",
-            "notDeterminedDescription": "Sta Fluux toe meldingen te tonen",
+            "notDeterminedDescription": "Sta Yakyu Chat toe meldingen te tonen",
             "openSettings": "iOS-instellingen"
         },
         "notificationDiagnostic": {
@@ -1041,11 +1041,11 @@
             "offline": "Beschikbaar zodra verbonden"
         },
         "soundsSection": "Geluiden",
-        "inAppSection": "Terwijl Fluux open is",
+        "inAppSection": "Terwijl Yakyu Chat open is",
         "inAppBanner": "Banner tonen",
         "inAppBannerDescription": "Voor nieuwe berichten in andere gesprekken",
         "soundInApp": "Geluiden afspelen in de app",
-        "soundInAppDescription": "Als Fluux open is, bij nieuwe berichten en contactverzoeken",
+        "soundInAppDescription": "Als Yakyu Chat open is, bij nieuwe berichten en contactverzoeken",
         "updates": "Updates",
         "storage": {
             "title": "Opslag",
@@ -1062,7 +1062,7 @@
             "rebuildingIndex": "Opnieuw opbouwen...",
             "indexRebuilt": "{{count}} berichten geïndexeerd",
             "logs": "Logboeken",
-            "logsDescription": "Open de map met diagnostische logboeken van Fluux.",
+            "logsDescription": "Open de map met diagnostische logboeken van Yakyu Chat.",
             "openLogs": "Logboekmap openen"
         },
         "encryption": {
@@ -1086,7 +1086,7 @@
             },
             "omemoDevices": {
                 "title": "Je OMEMO-apparaten",
-                "description": "Apparaten die andere apps voor OMEMO op je account hebben geregistreerd. Fluux gebruikt OMEMO nog niet; deze lijst dient alleen om ze te bekijken en te verwijderen.",
+                "description": "Apparaten die andere apps voor OMEMO op je account hebben geregistreerd. Yakyu Chat gebruikt OMEMO nog niet; deze lijst dient alleen om ze te bekijken en te verwijderen.",
                 "offline": "Verbind om je OMEMO-apparaten te zien.",
                 "loading": "Apparaten laden…",
                 "loadFailed": "Je OMEMO-apparaten konden niet worden gelezen.",
@@ -1160,7 +1160,7 @@
             "backupCopied": "Gekopieerd",
             "backupCopyFailed": "Kon niet naar het klembord kopiëren",
             "savePassphraseManager": "Opslaan in wachtwoordbeheerder",
-            "savePassphraseManagerLabel": "Fluux: wachtwoordzin voor OpenPGP-back-up",
+            "savePassphraseManagerLabel": "Yakyu Chat: wachtwoordzin voor OpenPGP-back-up",
             "savePassphraseManagerSaved": "Opgeslagen",
             "savePassphraseManagerFallback": "Wachtwoordzin gekopieerd. Plak deze in je wachtwoordbeheerder",
             "backupRegenerate": "Nieuwe wachtwoordzin genereren",
@@ -1287,7 +1287,7 @@
             "exportFileSuccess": "Sleutel geëxporteerd naar bestand",
             "importFileAction": "Importeren uit bestand",
             "importFileDialogTitle": "OpenPGP-sleutel importeren uit bestand",
-            "importFileDialogBody": "Voer de wachtwoordzin in die dit sleutelbestand beschermt. Het bestand kan een Fluux-back-up zijn (gemaakt met „Exporteren naar bestand\") of een GnuPG-privésleutel die is geëxporteerd met `gpg --export-secret-keys --armor`. De geïmporteerde sleutel vervangt de sleutel die momenteel op dit apparaat is opgeslagen.",
+            "importFileDialogBody": "Voer de wachtwoordzin in die dit sleutelbestand beschermt. Het bestand kan een Yakyu Chat-back-up zijn (gemaakt met „Exporteren naar bestand\") of een GnuPG-privésleutel die is geëxporteerd met `gpg --export-secret-keys --armor`. De geïmporteerde sleutel vervangt de sleutel die momenteel op dit apparaat is opgeslagen.",
             "importFileSuccess": "Sleutel geïmporteerd uit bestand",
             "importFileFailed": "Het geselecteerde bestand kon niet worden gelezen",
             "unsupportedKeyAlgorithm": "De geïmporteerde sleutel gebruikt een algoritme dat niet langer wordt ondersteund (bijvoorbeeld DSA of ElGamal). Gebruik een moderne OpenPGP-sleutel (Curve25519, Ed25519 of RSA van ten minste 2048 bits).",
@@ -1335,7 +1335,7 @@
         "archiveRefresh": "Serverinstelling opnieuw lezen",
         "mcp": {
             "title": "Claude-integratie (MCP)",
-            "description": "Sta Claude toe om je gespreksgeschiedenis te lezen en berichten te versturen via Fluux met behulp van het Model Context Protocol. Elk verzoek wordt nog steeds afzonderlijk goedgekeurd in je MCP-client (bijv. Claude Desktop) voordat het wordt uitgevoerd.",
+            "description": "Sta Claude toe om je gespreksgeschiedenis te lezen en berichten te versturen via Yakyu Chat met behulp van het Model Context Protocol. Elk verzoek wordt nog steeds afzonderlijk goedgekeurd in je MCP-client (bijv. Claude Desktop) voordat het wordt uitgevoerd.",
             "enable": "Claude-toegang inschakelen",
             "disable": "Claude-toegang uitschakelen",
             "statusStarting": "Lokale server wordt gestart...",
@@ -1367,10 +1367,10 @@
         },
         "systemTray": {
             "title": "Systeemvak",
-            "keepInTray": "Fluux in het systeemvak houden",
-            "descriptionWindows": "Indien ingeschakeld wordt Fluux bij minimaliseren of sluiten verborgen in het systeemvak.",
-            "descriptionLinux": "Indien ingeschakeld wordt Fluux bij sluiten verborgen in het systeemvak wanneer dit wordt ondersteund. Minimaliseren blijft het normale bureaubladgedrag volgen.",
-            "unavailableLinux": "Er is geen compatibel systeemvak beschikbaar. Fluux wordt afgesloten wanneer u het venster sluit."
+            "keepInTray": "Yakyu Chat in het systeemvak houden",
+            "descriptionWindows": "Indien ingeschakeld wordt Yakyu Chat bij minimaliseren of sluiten verborgen in het systeemvak.",
+            "descriptionLinux": "Indien ingeschakeld wordt Yakyu Chat bij sluiten verborgen in het systeemvak wanneer dit wordt ondersteund. Minimaliseren blijft het normale bureaubladgedrag volgen.",
+            "unavailableLinux": "Er is geen compatibel systeemvak beschikbaar. Yakyu Chat wordt afgesloten wanneer u het venster sluit."
         }
     },
     "update": {
@@ -1500,7 +1500,7 @@
             "action": "Start een gesprek"
         },
         "welcome": {
-            "title": "Welkom bij Fluux",
+            "title": "Welkom bij Yakyu Chat",
             "description": "Begin een gesprek met een van je contacten of zoek een groep om lid van te worden."
         },
         "rooms": {
@@ -1573,8 +1573,8 @@
     },
     "upload": {
         "attachFile": "Bestand bijvoegen",
-        "cameraUsage": "Fluux gebruikt de camera om de foto's en video's te maken die je verstuurt.",
-        "microphoneUsage": "Fluux gebruikt de microfoon om het geluid op te nemen van de video's die je verstuurt.",
+        "cameraUsage": "Yakyu Chat gebruikt de camera om de foto's en video's te maken die je verstuurt.",
+        "microphoneUsage": "Yakyu Chat gebruikt de microfoon om het geluid op te nemen van de video's die je verstuurt.",
         "notSupported": "Bestand uploaden wordt niet ondersteund door deze server",
         "fileTooLarge": "Bestand is te groot (max {{max}}MB)",
         "failed": "Upload mislukt",
@@ -1755,11 +1755,11 @@
         "mam": "Berichtenarchief (MAM) inschakelen zodat clients eerdere berichten kunnen ophalen bij het deelnemen of opnieuw verbinden. Dit is de geschiedenis die deelnemers zien in hun chat-app."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux is al geopend in een ander tabblad",
+        "alreadyOpen": "Yakyu Chat is al geopend in een ander tabblad",
         "alreadyOpenDescription": "Er kan slechts één tabblad tegelijk verbonden zijn om berichtconflicten te voorkomen.",
         "useHere": "Hier gebruiken",
         "takenOver": "Sessie verplaatst naar een ander tabblad",
-        "takenOverDescription": "Dit tabblad is losgekoppeld omdat Fluux in een ander tabblad is geopend.",
+        "takenOverDescription": "Dit tabblad is losgekoppeld omdat Yakyu Chat in een ander tabblad is geopend.",
         "reconnectHere": "Hier opnieuw verbinden"
     },
     "poll": {
@@ -1877,7 +1877,7 @@
     "sharing": {
         "title": "Geïmporteerde inhoud",
         "choose": "Kies een gesprek. Het verzenden begint pas als je op Verzenden drukt.",
-        "saved": "Opgeslagen. Open Fluux om een gesprek te kiezen en te verzenden.",
+        "saved": "Opgeslagen. Open Yakyu Chat om een gesprek te kiezen en te verzenden.",
         "importError": "Importeren mislukt. Deel één link of bestand tot 20 MB; er is ruimte voor 20 items.",
         "importErrorPhotos": "Importeren mislukt. Deel één link, een foto tot 64 MB of een ander bestand tot 20 MB; er is ruimte voor 20 items en 400 MB.",
         "sent": "Bericht verzonden. Je kunt dit geïmporteerde item verwijderen."
@@ -1908,9 +1908,9 @@
             "invalidRange": "De eerste dag mag niet na de laatste liggen.",
             "invalidFilters": "Vul de filters aan of corrigeer ze voordat je zoekt.",
             "incomplete": "Sommige oudere overeenkomsten ontbreken mogelijk omdat hun inhoudsgegevens niet beschikbaar zijn op dit apparaat.",
-            "unavailable": "Fluux kon de zoekfilters op dit apparaat niet voorbereiden."
+            "unavailable": "Yakyu Chat kon de zoekfilters op dit apparaat niet voorbereiden."
         },
-        "filtersBuilding": "Fluux bereidt afzender- en inhoudsfilters voor de geschiedenis op dit apparaat voor. De resultaten verschijnen zodra alles klaar is.",
+        "filtersBuilding": "Yakyu Chat bereidt afzender- en inhoudsfilters voor de geschiedenis op dit apparaat voor. De resultaten verschijnen zodra alles klaar is.",
         "needsWords": "Voeg een woord toe of kies een afzender of inhoud bij Filters om binnen deze datums te zoeken",
         "values": {
             "mine": "Je eigen berichten",
@@ -1930,7 +1930,7 @@
             "after": "Na {{date}}",
             "before": "Vóór {{date}}",
             "on": "Datum: {{date}}",
-            "invalid": "Fluux begrijpt {{filter}} niet",
+            "invalid": "Yakyu Chat begrijpt {{filter}} niet",
             "remove": "{{label}} verwijderen"
         },
         "dates": {
@@ -2005,22 +2005,22 @@
     },
     "errorBoundary": {
         "title": "Er is iets misgegaan",
-        "description": "Dit deel van Fluux kon niet worden weergegeven. De rest van de app blijft werken.",
+        "description": "Dit deel van Yakyu Chat kon niet worden weergegeven. De rest van de app blijft werken.",
         "panel": "Dit paneel kon niet worden weergegeven.",
         "message": "Dit bericht kon niet worden weergegeven.",
         "retry": "Opnieuw proberen",
-        "appDescription": "Fluux is op een onverwachte fout gestuit. Opnieuw laden lost dit meestal op.",
-        "renderLoopTitle": "Fluux heeft een renderlus gestopt",
-        "renderLoopDescription": "Fluux heeft een renderlus gedetecteerd en gestopt voordat de app vastliep. Dit is een bug. De diagnostische gegevens helpen ons die op te lossen.",
+        "appDescription": "Yakyu Chat is op een onverwachte fout gestuit. Opnieuw laden lost dit meestal op.",
+        "renderLoopTitle": "Yakyu Chat heeft een renderlus gestopt",
+        "renderLoopDescription": "Yakyu Chat heeft een renderlus gedetecteerd en gestopt voordat de app vastliep. Dit is een bug. De diagnostische gegevens helpen ons die op te lossen.",
         "recentStateChanges": "Recente statuswijzigingen ({{count}})",
         "technicalDetails": "Technische details",
         "copyDiagnostic": "Diagnostische gegevens kopiëren",
         "copyFailed": "Kopiëren mislukt",
-        "reloadApp": "Fluux opnieuw laden",
+        "reloadApp": "Yakyu Chat opnieuw laden",
         "forceReloadHint": "Als dit blijft gebeuren, druk dan op Cmd+Shift+R (Ctrl+Shift+R op Windows en Linux) om geforceerd opnieuw te laden."
     },
     "storageOutdated": {
-        "title": "Fluux is bijgewerkt in een ander tabblad",
+        "title": "Yakyu Chat is bijgewerkt in een ander tabblad",
         "description": "Laad dit tabblad opnieuw om de nieuwe versie te gebruiken. Tot die tijd kunnen geschiedenis en zoeken trager zijn.",
         "reload": "Opnieuw laden"
     },

@@ -23,7 +23,7 @@
         "dismiss": "Respinge"
     },
     "login": {
-        "title": "Fluux Messenger",
+        "title": "Yakyu Chat",
         "subtitle": "Conectează-te la serverul tău XMPP",
         "jidLabel": "JID (Jabber ID)",
         "jidPlaceholder": "utilizator@exemplu.com",
@@ -245,7 +245,7 @@
     },
     "rooms": {
         "moderationSpam": "Spam: ascunde din conversație",
-        "moderationSpamHint": "Motivul Spam ascunde complet mesajele în Fluux. Cu alt motiv sau fără motiv, rămâne o notificare că mesajul a fost șters.",
+        "moderationSpamHint": "Motivul Spam ascunde complet mesajele în Yakyu Chat. Cu alt motiv sau fără motiv, rămâne o notificare că mesajul a fost șters.",
         "bulkModerationSender": "Șterge mai multe mesaje de la {{nick}}…",
         "bulkModeration": "Moderare în masă",
         "bulkModerationScope": "Sunt afișate doar mesajele încărcate la deschiderea acestei ferestre. Pentru a include mesaje mai vechi, derulează mai întâi înapoi în cameră.",
@@ -891,12 +891,12 @@
             "appearance": "Temă, mod, densitatea afișării și culoarea de accent.",
             "accessibility": "Dimensiunea textului, lățimea de citire, animații și transparență.",
             "language": "Limba interfeței și formatele regionale.",
-            "notifications": "Alegeți cum și când vă anunță Fluux.",
+            "notifications": "Alegeți cum și când vă anunță Yakyu Chat.",
             "encryption": "Chei de criptare end-to-end pentru conversațiile dumneavoastră.",
             "privacy": "Arhivarea mesajelor pe server și descărcarea automată a fișierelor media.",
             "blocked": "Persoane care nu vă pot scrie și nu vă pot vedea starea.",
             "storage": "Fișiere media din memoria cache a acestui dispozitiv și spațiul ocupat.",
-            "updates": "Păstrați Fluux actualizat.",
+            "updates": "Păstrați Yakyu Chat actualizat.",
             "mcp": "Setările punții Claude locale.",
             "advanced": "Instrumente pentru dezvoltatori și diagnosticare."
         },
@@ -1021,11 +1021,11 @@
         "webPushReEnable": "Reactivează",
         "iosPermission": {
             "granted": "Permise de iOS",
-            "grantedDescription": "Fluux poate afișa alerte",
+            "grantedDescription": "Yakyu Chat poate afișa alerte",
             "denied": "Blocate de iOS",
-            "deniedDescription": "Permite Fluux în Configurări iOS",
+            "deniedDescription": "Permite Yakyu Chat în Configurări iOS",
             "notDetermined": "Încă nepermise",
-            "notDeterminedDescription": "Permite Fluux să afișeze alerte",
+            "notDeterminedDescription": "Permite Yakyu Chat să afișeze alerte",
             "openSettings": "Configurări iOS"
         },
         "notificationDiagnostic": {
@@ -1045,11 +1045,11 @@
             "offline": "Disponibil după conectare"
         },
         "soundsSection": "Sunete",
-        "inAppSection": "Cât timp Fluux este deschis",
+        "inAppSection": "Cât timp Yakyu Chat este deschis",
         "inAppBanner": "Afișează bannerul",
         "inAppBannerDescription": "Pentru mesaje noi din alte conversații",
         "soundInApp": "Redă sunete în aplicație",
-        "soundInAppDescription": "Cu Fluux deschis, pentru mesaje noi și cereri de contact",
+        "soundInAppDescription": "Cu Yakyu Chat deschis, pentru mesaje noi și cereri de contact",
         "updates": "Actualizări",
         "storage": {
             "title": "Stocare",
@@ -1066,7 +1066,7 @@
             "rebuildingIndex": "Reconstruire...",
             "indexRebuilt": "{{count}} mesaje indexate",
             "logs": "Jurnale",
-            "logsDescription": "Deschide dosarul cu jurnalele de diagnostic Fluux.",
+            "logsDescription": "Deschide dosarul cu jurnalele de diagnostic Yakyu Chat.",
             "openLogs": "Deschide dosarul jurnalelor"
         },
         "encryption": {
@@ -1090,7 +1090,7 @@
             },
             "omemoDevices": {
                 "title": "Dispozitivele tale OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Fluux does not use OMEMO yet; this list only lets you review and remove them.",
+                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
                 "offline": "Connect to see your OMEMO devices.",
                 "loading": "Loading devices…",
                 "loadFailed": "Couldn't read your OMEMO devices.",
@@ -1164,7 +1164,7 @@
             "backupCopied": "Copiat",
             "backupCopyFailed": "Copierea în clipboard a eșuat",
             "savePassphraseManager": "Salvează în managerul de parole",
-            "savePassphraseManagerLabel": "Fluux: fraza de backup OpenPGP",
+            "savePassphraseManagerLabel": "Yakyu Chat: fraza de backup OpenPGP",
             "savePassphraseManagerSaved": "Salvat",
             "savePassphraseManagerFallback": "Fraza a fost copiată. Lipește-o în managerul de parole",
             "backupRegenerate": "Generează o frază nouă",
@@ -1291,7 +1291,7 @@
             "exportFileSuccess": "Cheia a fost exportată în fișier",
             "importFileAction": "Importă din fișier",
             "importFileDialogTitle": "Importă cheia OpenPGP dintr-un fișier",
-            "importFileDialogBody": "Introduceți expresia de acces care protejează acest fișier de cheie. Fișierul poate fi o copie de rezervă Fluux (creată cu „Exportă în fișier\") sau o cheie privată GnuPG exportată cu `gpg --export-secret-keys --armor`. Cheia importată va înlocui cea stocată în prezent pe acest dispozitiv.",
+            "importFileDialogBody": "Introduceți expresia de acces care protejează acest fișier de cheie. Fișierul poate fi o copie de rezervă Yakyu Chat (creată cu „Exportă în fișier\") sau o cheie privată GnuPG exportată cu `gpg --export-secret-keys --armor`. Cheia importată va înlocui cea stocată în prezent pe acest dispozitiv.",
             "importFileSuccess": "Cheia a fost importată din fișier",
             "importFileFailed": "Fișierul selectat nu a putut fi citit",
             "unsupportedKeyAlgorithm": "Cheia importată folosește un algoritm care nu mai este suportat (de exemplu DSA sau ElGamal). Folosiți o cheie OpenPGP modernă (Curve25519, Ed25519 sau RSA de cel puțin 2048 biți).",
@@ -1339,7 +1339,7 @@
         "archiveRefresh": "Recitește setarea serverului",
         "mcp": {
             "title": "Integrare Claude (MCP)",
-            "description": "Permite-i lui Claude să citească istoricul conversațiilor tale și să trimită mesaje prin Fluux folosind Model Context Protocol. Fiecare solicitare este în continuare aprobată individual în clientul tău MCP (de ex. Claude Desktop) înainte de a fi executată.",
+            "description": "Permite-i lui Claude să citească istoricul conversațiilor tale și să trimită mesaje prin Yakyu Chat folosind Model Context Protocol. Fiecare solicitare este în continuare aprobată individual în clientul tău MCP (de ex. Claude Desktop) înainte de a fi executată.",
             "enable": "Activează accesul Claude",
             "disable": "Dezactivează accesul Claude",
             "statusStarting": "Se pornește serverul local...",
@@ -1371,10 +1371,10 @@
         },
         "systemTray": {
             "title": "Zona de notificare",
-            "keepInTray": "Păstrează Fluux în zona de notificare",
-            "descriptionWindows": "Când este activată, minimizarea sau închiderea ascunde Fluux în zona de notificare.",
-            "descriptionLinux": "Când este activată, închiderea ascunde Fluux în zona de notificare dacă este acceptată. Minimizarea păstrează comportamentul normal al desktopului.",
-            "unavailableLinux": "Nu este disponibilă o zonă de notificare compatibilă. Închiderea va opri Fluux."
+            "keepInTray": "Păstrează Yakyu Chat în zona de notificare",
+            "descriptionWindows": "Când este activată, minimizarea sau închiderea ascunde Yakyu Chat în zona de notificare.",
+            "descriptionLinux": "Când este activată, închiderea ascunde Yakyu Chat în zona de notificare dacă este acceptată. Minimizarea păstrează comportamentul normal al desktopului.",
+            "unavailableLinux": "Nu este disponibilă o zonă de notificare compatibilă. Închiderea va opri Yakyu Chat."
         }
     },
     "update": {
@@ -1504,7 +1504,7 @@
             "action": "Pornește o conversație"
         },
         "welcome": {
-            "title": "Bun venit în Fluux",
+            "title": "Bun venit în Yakyu Chat",
             "description": "Începe o conversație cu unul dintre contactele tale sau găsește un chat de grup în care să intri."
         },
         "rooms": {
@@ -1577,8 +1577,8 @@
     },
     "upload": {
         "attachFile": "Atașează fișier",
-        "cameraUsage": "Fluux folosește camera pentru a face fotografiile și videoclipurile pe care le trimiți.",
-        "microphoneUsage": "Fluux folosește microfonul pentru a înregistra sunetul videoclipurilor pe care le trimiți.",
+        "cameraUsage": "Yakyu Chat folosește camera pentru a face fotografiile și videoclipurile pe care le trimiți.",
+        "microphoneUsage": "Yakyu Chat folosește microfonul pentru a înregistra sunetul videoclipurilor pe care le trimiți.",
         "notSupported": "Încărcarea fișierelor nu este suportată de acest server",
         "fileTooLarge": "Fișierul este prea mare (maxim {{max}}MB)",
         "failed": "Încărcarea a eșuat",
@@ -1759,11 +1759,11 @@
         "mam": "Activează arhiva de mesaje (MAM) pentru ca clienții să poată obține mesajele anterioare la alăturare sau reconectare. Acesta este istoricul pe care participanții îl văd în aplicația lor de chat."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux este deja deschis într-un alt tab",
+        "alreadyOpen": "Yakyu Chat este deja deschis într-un alt tab",
         "alreadyOpenDescription": "Doar un singur tab poate fi conectat la un moment dat pentru a preveni conflictele de mesaje.",
         "useHere": "Folosește aici în schimb",
         "takenOver": "Sesiunea a fost mutată într-un alt tab",
-        "takenOverDescription": "Acest tab a fost deconectat deoarece Fluux a fost deschis într-un alt tab.",
+        "takenOverDescription": "Acest tab a fost deconectat deoarece Yakyu Chat a fost deschis într-un alt tab.",
         "reconnectHere": "Reconectează-te aici"
     },
     "poll": {
@@ -1881,7 +1881,7 @@
     "sharing": {
         "title": "Conținut importat",
         "choose": "Alegeți o conversație. Trimiterea începe doar când apăsați Trimite.",
-        "saved": "Salvat. Deschideți Fluux pentru a alege o conversație și a trimite.",
+        "saved": "Salvat. Deschideți Yakyu Chat pentru a alege o conversație și a trimite.",
         "importError": "Importul a eșuat. Partajați un link sau un fișier de maximum 20 MB; se pot păstra 20 de elemente.",
         "importErrorPhotos": "Importul a eșuat. Partajați un link, o fotografie de maximum 64 MB sau alt fișier de maximum 20 MB; se pot păstra 20 de elemente și 400 MB.",
         "sent": "Mesaj trimis. Puteți șterge acest element importat."
@@ -1912,9 +1912,9 @@
             "invalidRange": "Prima zi nu poate fi după ultima.",
             "invalidFilters": "Completează sau corectează filtrele înainte de căutare.",
             "incomplete": "Unele rezultate mai vechi pot lipsi deoarece detaliile conținutului nu sunt disponibile pe acest dispozitiv.",
-            "unavailable": "Fluux nu a putut pregăti filtrele de căutare pe acest dispozitiv."
+            "unavailable": "Yakyu Chat nu a putut pregăti filtrele de căutare pe acest dispozitiv."
         },
-        "filtersBuilding": "Fluux pregătește filtrele de expeditor și conținut pentru istoricul de pe acest dispozitiv. Rezultatele vor apărea când pregătirea este gata.",
+        "filtersBuilding": "Yakyu Chat pregătește filtrele de expeditor și conținut pentru istoricul de pe acest dispozitiv. Rezultatele vor apărea când pregătirea este gata.",
         "needsWords": "Adaugă un cuvânt sau alege un expeditor ori conținut în Filtre pentru a căuta în acest interval",
         "values": {
             "mine": "Propriile mesaje",
@@ -1934,7 +1934,7 @@
             "after": "După {{date}}",
             "before": "Înainte de {{date}}",
             "on": "Data: {{date}}",
-            "invalid": "Fluux nu înțelege {{filter}}",
+            "invalid": "Yakyu Chat nu înțelege {{filter}}",
             "remove": "Elimină {{label}}"
         },
         "dates": {
@@ -2009,22 +2009,22 @@
     },
     "errorBoundary": {
         "title": "Ceva nu a funcționat",
-        "description": "Această parte din Fluux nu a putut fi afișată. Restul aplicației funcționează în continuare.",
+        "description": "Această parte din Yakyu Chat nu a putut fi afișată. Restul aplicației funcționează în continuare.",
         "panel": "Acest panou nu a putut fi afișat.",
         "message": "Acest mesaj nu a putut fi afișat.",
         "retry": "Încearcă din nou",
-        "appDescription": "Fluux a întâmpinat o eroare neașteptată. De obicei, reîncărcarea o rezolvă.",
-        "renderLoopTitle": "Fluux a oprit o buclă de randare",
-        "renderLoopDescription": "Fluux a detectat o buclă de randare și a oprit-o înainte ca aplicația să se blocheze. Este o eroare. Copierea informațiilor de diagnostic ne ajută să o remediem.",
+        "appDescription": "Yakyu Chat a întâmpinat o eroare neașteptată. De obicei, reîncărcarea o rezolvă.",
+        "renderLoopTitle": "Yakyu Chat a oprit o buclă de randare",
+        "renderLoopDescription": "Yakyu Chat a detectat o buclă de randare și a oprit-o înainte ca aplicația să se blocheze. Este o eroare. Copierea informațiilor de diagnostic ne ajută să o remediem.",
         "recentStateChanges": "Modificări recente de stare ({{count}})",
         "technicalDetails": "Detalii tehnice",
         "copyDiagnostic": "Copiază informațiile de diagnostic",
         "copyFailed": "Copierea a eșuat",
-        "reloadApp": "Reîncarcă Fluux",
+        "reloadApp": "Reîncarcă Yakyu Chat",
         "forceReloadHint": "Dacă se tot întâmplă, apasă Cmd+Shift+R (Ctrl+Shift+R pe Windows și Linux) pentru a forța reîncărcarea."
     },
     "storageOutdated": {
-        "title": "Fluux a fost actualizat în altă filă",
+        "title": "Yakyu Chat a fost actualizat în altă filă",
         "description": "Reîncarcă această filă pentru a folosi noua versiune. Până atunci, istoricul și căutarea pot fi mai lente.",
         "reload": "Reîncarcă"
     },

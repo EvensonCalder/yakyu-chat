@@ -1,53 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="aurora" x1="0" y1="0" x2="1024" y2="1024" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#38E0C4"/>
-      <stop offset="0.52" stop-color="#7C8CFF"/>
-      <stop offset="1" stop-color="#A78BFA"/>
-    </linearGradient>
-    <linearGradient id="bubble" x1="262" y1="315" x2="262" y2="672" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#EAF0FF"/>
-    </linearGradient>
-    <!-- Full-bleed maskable: same in-between glass treatment; no inset rim (the
-         platform mask clips the edges, so an edge stroke would be cut). -->
-    <radialGradient id="bloomTeal" cx="0.16" cy="0.9" r="0.6">
-      <stop offset="0" stop-color="#3FF0D6" stop-opacity="0.25"/>
-      <stop offset="1" stop-color="#3FF0D6" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="bloomViolet" cx="0.9" cy="0.1" r="0.6">
-      <stop offset="0" stop-color="#B79CFF" stop-opacity="0.22"/>
-      <stop offset="1" stop-color="#B79CFF" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="sheen" x1="512" y1="0" x2="512" y2="1024" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
-      <stop offset="0.19" stop-color="#FFFFFF" stop-opacity="0.04"/>
-      <stop offset="0.34" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-    <radialGradient id="transmit" cx="0.5" cy="1.05" r="0.9">
-      <stop offset="0" stop-color="#7C8CFF" stop-opacity="0.32"/>
-      <stop offset="0.55" stop-color="#59D9C4" stop-opacity="0.134"/>
-      <stop offset="1" stop-color="#59D9C4" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="bubbleHi" x1="512" y1="315" x2="512" y2="560" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.5"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="depth" x="-20%" y="-20%" width="140%" height="150%">
-      <feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#1A1145" flood-opacity="0.25"/>
-    </filter>
-    <clipPath id="bubbleClip"><rect x="262" y="315" width="500" height="357" rx="132"/><path d="M405 672 L332 808 L548 672 Z"/></clipPath>
-  </defs>
-
-  <rect x="0" y="0" width="1024" height="1024" fill="url(#aurora)"/>
-  <rect x="0" y="0" width="1024" height="1024" fill="url(#bloomTeal)"/>
-  <rect x="0" y="0" width="1024" height="1024" fill="url(#bloomViolet)"/>
-  <rect x="0" y="0" width="1024" height="1024" fill="url(#sheen)"/>
-
-  <!-- Body + tail as one continuous path (no seam where they used to meet). -->
-  <path filter="url(#depth)" fill="url(#bubble)" d="M394 315 L630 315 Q762 315 762 447 L762 540 Q762 672 630 672 L548 672 L332 808 L405 672 L394 672 Q262 672 262 540 L262 447 Q262 315 394 315 Z"/>
-  <g clip-path="url(#bubbleClip)">
-    <rect x="262" y="315" width="500" height="493" fill="url(#transmit)"/>
-    <rect x="262" y="315" width="500" height="245" fill="url(#bubbleHi)"/>
-  </g>
+  <rect x="0" y="0" width="1024" height="1024" fill="#1D2726"/>
+  <path fill="#C9B896" d="M294 288 H586 A46 46 0 0 1 632 334 V460 A46 46 0 0 1 586 506 H352 L248 578 V334 A46 46 0 0 1 294 288 Z"/>
+  <path fill="#1D2726" d="M430 424 H730 A62 62 0 0 1 792 486 V748 L678 670 H430 A62 62 0 0 1 368 608 V486 A62 62 0 0 1 430 424 Z"/>
+  <path fill="#F2F2EE" d="M438 446 H722 A46 46 0 0 1 768 492 V710 L672 644 H438 A46 46 0 0 1 392 598 V492 A46 46 0 0 1 438 446 Z"/>
 </svg>

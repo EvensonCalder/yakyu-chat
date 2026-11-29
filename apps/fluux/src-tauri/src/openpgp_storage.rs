@@ -80,7 +80,7 @@ use crate::keychain_refusal::RefusalState;
 /// Legacy desktop service. macOS uses a single shared secrets item; iOS
 /// uses the app's own keychain items. Service sharing alone does not share ACLs.
 #[cfg(not(any(target_os = "ios", target_os = "macos")))]
-const KEYRING_SERVICE: &str = "com.processone.fluux";
+const KEYRING_SERVICE: &str = "me.yakyu.chat";
 /// Keychain account prefix to namespace PGP passphrases away from XMPP
 /// credentials and the `last_user` marker.
 const KEYRING_ACCOUNT_PREFIX: &str = "openpgp_passphrase:";

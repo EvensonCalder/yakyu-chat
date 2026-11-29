@@ -13,7 +13,7 @@ use security_framework::passwords::{
 };
 use security_framework_sys::base::errSecItemNotFound;
 
-const SERVICE: &str = "net.processone.fluux";
+const SERVICE: &str = "me.yakyu.chat";
 
 pub struct IosKeychain;
 

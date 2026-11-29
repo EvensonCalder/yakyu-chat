@@ -13,7 +13,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
   const [copied, setCopied] = useState(false)
 
   const copyVersionInfo = async () => {
-    const info = `Fluux Messenger (Yakyu Fork) ${__APP_VERSION__}\nCommit: ${__GIT_COMMIT__}`
+    const info = `Yakyu Chat ${__APP_VERSION__}\nCommit: ${__GIT_COMMIT__}`
     try {
       await navigator.clipboard.writeText(info)
       setCopied(true)
@@ -28,10 +28,10 @@ export function AboutModal({ onClose }: AboutModalProps) {
       <div className="p-6 text-center">
         <img
           src="/logo.png"
-          alt="Fluux Messenger"
+          alt="Yakyu Chat"
           className="size-16 mx-auto mb-4"
         />
-        <h3 className="text-xl font-bold text-fluux-text mb-1">Fluux Messenger</h3>
+        <h3 className="text-xl font-bold text-fluux-text mb-1">Yakyu Chat</h3>
         <p className="text-fluux-muted text-sm mb-1">
           {t('about.version', { version: __APP_VERSION__ })}
         </p>
@@ -68,7 +68,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
           <Code className="size-3.5" />
           {t('about.viewOnGithub')}
         </a>
-        <p className="text-fluux-muted text-xs">
+        <p className="text-fluux-muted text-xs leading-relaxed">
           {t('about.basedOn', 'Based on Fluux Messenger by')}{' '}
           <a
             href="https://github.com/processone/fluux-messenger"
@@ -78,7 +78,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
           >
             ProcessOne
           </a>
-          {' '}(AGPL-3.0)
+          {' '}(GNU AGPLv3)
         </p>
       </div>
     </ModalShell>
