@@ -149,7 +149,7 @@ export function createFocusUpdateChecker(options: { minIntervalMs: number }): Fo
 export function registerServiceWorker(): void {
   if (!('serviceWorker' in navigator)) return
 
-  window.addEventListener('load', () => {
+  const doRegister = () => {
     navigator.serviceWorker
       .register('./sw.js')
       .then((registration) => {
@@ -184,5 +184,13 @@ export function registerServiceWorker(): void {
         // Registration can fail in development or unsupported environments —
         // ignore silently; the app still works without offline caching.
       })
-  })
+  }
+
+  // boot.ts imports main.tsx asynchronously, so window 'load' often fires before
+  // registerServiceWorker() runs; register immediately if already loaded.
+  if (document.readyState === 'complete') {
+    doRegister()
+  } else {
+    window.addEventListener('load', doRegister, { once: true })
+  }
 }

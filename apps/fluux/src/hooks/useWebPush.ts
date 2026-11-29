@@ -23,30 +23,48 @@ export const isWebPushSupported =
  *   (for auto-registration without user gesture). When false, request permission
  *   (requires user-gesture context on mobile).
  */
+async function ensureServiceWorkerReady(timeoutMs = 15_000): Promise<ServiceWorkerRegistration> {
+  const existing = await navigator.serviceWorker.getRegistration()
+  if (!existing) {
+    await navigator.serviceWorker.register('./sw.js')
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Service worker not ready (timeout)')), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
 async function registerPush(
   client: any,
   service: WebPushService,
   skipIfNoPermission: boolean
-): Promise<void> {
+): Promise<string | null> {
   console.log('[WebPush] Starting registration with service:', service)
   try {
     console.log('[WebPush] Notification.permission =', Notification.permission)
     if (Notification.permission === 'denied') {
       console.warn('[WebPush] Notification permission denied, aborting')
-      return
+      return 'Notification permission is denied'
     }
     if (Notification.permission === 'default') {
       if (skipIfNoPermission) {
         console.log('[WebPush] Permission not yet granted, needs user gesture — skipping auto-registration')
-        return
+        return null
       }
       const perm = await Notification.requestPermission()
       console.log('[WebPush] Permission request result:', perm)
-      if (perm !== 'granted') return
+      if (perm !== 'granted') return `Notification permission not granted (${perm})`
     }
 
     console.log('[WebPush] Waiting for service worker ready...')
-    const swReg = await navigator.serviceWorker.ready
+    const swReg = await ensureServiceWorkerReady()
     console.log('[WebPush] Service worker ready, scope:', swReg.scope)
 
     let subscription = await swReg.pushManager.getSubscription()
@@ -68,14 +86,16 @@ async function registerPush(
     const auth = json.keys?.auth
     if (!p256dh || !auth) {
       console.error('[WebPush] Missing subscription keys')
-      return
+      return 'Browser push subscription missing encryption keys'
     }
 
     console.log('[WebPush] Registering with XMPP server, endpoint:', endpoint)
     await client.push.registerSubscription(endpoint, p256dh, auth, service.appId)
     console.log('[WebPush] Registration complete!')
+    return null
   } catch (err) {
     console.error('[WebPush] Registration failed:', err)
+    return err instanceof Error ? err.message : String(err)
   }
 }
 
@@ -137,11 +157,11 @@ export function useWebPush(): void {
  *
  * @param client - The XMPP client instance from useXMPPContext()
  */
-export function requestWebPushRegistration(client: any): void {
-  if (!isWebPushSupported) return
+export async function requestWebPushRegistration(client: any): Promise<string | null> {
+  if (!isWebPushSupported) return 'Web Push is not supported in this browser'
   const { webPushServices } = connectionStore.getState()
-  if (webPushServices.length === 0) return
-  void registerPush(client, webPushServices[0], false)
+  if (webPushServices.length === 0) return 'No Web Push service available'
+  return registerPush(client, webPushServices[0], false)
 }
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {

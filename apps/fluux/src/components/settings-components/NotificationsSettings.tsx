@@ -106,20 +106,22 @@ async function disableWebPush(client: any): Promise<void> {
   }
 }
 
-async function enableWebPush(client: any): Promise<void> {
+async function enableWebPush(client: any): Promise<string | null> {
   connectionStore.getState().setWebPushEnabled(true)
   // If services are already known, register directly; otherwise trigger discovery first
   const { webPushServices } = connectionStore.getState()
   if (webPushServices.length > 0) {
-    requestWebPushRegistration(client)
-  } else {
-    // Trigger service discovery — the useWebPush hook will auto-register
-    // once services become available and enabled is true
-    try {
-      await client.push.queryServices()
-    } catch (err) {
-      console.error('[WebPush] Re-enable: service discovery failed:', err)
+    return requestWebPushRegistration(client)
+  }
+  try {
+    const services = await client.push.queryServices()
+    if (services.length > 0) {
+      return requestWebPushRegistration(client)
     }
+    return 'No Web Push service returned by server'
+  } catch (err) {
+    console.error('[WebPush] Re-enable: service discovery failed:', err)
+    return err instanceof Error ? err.message : String(err)
   }
 }
 
@@ -139,7 +141,9 @@ export function NotificationsSettings() {
     if (read === permissionRead.current) setPermission(next)
   }, [])
   const [isMac, setIsMac] = useState(false)
+  const [enabling, setEnabling] = useState(false)
   const [disabling, setDisabling] = useState(false)
+  const [webPushError, setWebPushError] = useState<string | null>(null)
   const [openSettingsFailed, setOpenSettingsFailed] = useState(false)
   const soundEnabled = useSettingsStore((state) => state.soundEnabled)
   const setSoundEnabled = useSettingsStore((state) => state.setSoundEnabled)
@@ -195,8 +199,22 @@ export function NotificationsSettings() {
     setOpenSettingsFailed(!(await openNotificationSettings()))
   }
 
+  const handleEnableWebPush = async (reEnable: boolean) => {
+    setEnabling(true)
+    setWebPushError(null)
+    try {
+      const err = reEnable
+        ? await enableWebPush(client)
+        : await requestWebPushRegistration(client)
+      if (err) setWebPushError(err)
+    } finally {
+      setEnabling(false)
+    }
+  }
+
   const handleDisableWebPush = async () => {
     setDisabling(true)
+    setWebPushError(null)
     try {
       await disableWebPush(client)
     } finally {
@@ -388,15 +406,21 @@ export function NotificationsSettings() {
                 <p className="text-xs text-fluux-muted">
                   {t(`settings.webPush_${webPushStatus}`)}
                 </p>
+                {webPushError && (
+                  <p role="status" className="mt-1 text-xs text-fluux-red">
+                    {webPushError}
+                  </p>
+                )}
               </div>
             </div>
 
             {webPushStatus === 'available' && webPushEnabled && (
               <button
                 type="button"
-                onClick={() => requestWebPushRegistration(client)}
+                onClick={() => void handleEnableWebPush(false)}
+                disabled={enabling}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-fluux-brand-on-tint hover:text-fluux-text
-                           bg-fluux-brand/10 hover:bg-fluux-brand/20 rounded-md transition-colors"
+                           bg-fluux-brand/10 hover:bg-fluux-brand/20 rounded-md transition-colors disabled:opacity-50"
               >
                 <Bell className="size-4" />
                 {t('settings.webPushEnable')}
@@ -419,9 +443,10 @@ export function NotificationsSettings() {
             {(webPushStatus === 'disabled' || !webPushEnabled) && webPushStatus !== 'registered' && webPushStatus !== 'available' && (
               <button
                 type="button"
-                onClick={() => enableWebPush(client)}
+                onClick={() => void handleEnableWebPush(true)}
+                disabled={enabling}
                 className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-fluux-brand-on-tint hover:text-fluux-text
-                           bg-fluux-brand/10 hover:bg-fluux-brand/20 rounded-md transition-colors"
+                           bg-fluux-brand/10 hover:bg-fluux-brand/20 rounded-md transition-colors disabled:opacity-50"
               >
                 <Bell className="size-4" />
                 {t('settings.webPushReEnable')}

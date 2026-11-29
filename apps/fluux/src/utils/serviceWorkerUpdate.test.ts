@@ -4,6 +4,7 @@ import {
   dispatchUpdateReady,
   applyWaitingUpdate,
   createFocusUpdateChecker,
+  registerServiceWorker,
 } from './serviceWorkerUpdate'
 
 /**
@@ -216,5 +217,26 @@ describe('createFocusUpdateChecker', () => {
     expect(checker.shouldCheck('visible', 0)).toBe(true)
     expect(checker.shouldCheck('hidden', 50_000)).toBe(false)
     expect(checker.shouldCheck('visible', 70_000)).toBe(true)
+  })
+})
+
+describe('registerServiceWorker', () => {
+  it('registers ./sw.js immediately when document.readyState is already complete', () => {
+    const register = vi.fn().mockResolvedValue(createFakeRegistration())
+    const origReadyState = Object.getOwnPropertyDescriptor(document, 'readyState')
+    const origSW = Object.getOwnPropertyDescriptor(navigator, 'serviceWorker')
+    Object.defineProperty(document, 'readyState', { configurable: true, value: 'complete' })
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { register, controller: null },
+    })
+    try {
+      registerServiceWorker()
+      expect(register).toHaveBeenCalledWith('./sw.js')
+    } finally {
+      if (origReadyState) Object.defineProperty(document, 'readyState', origReadyState)
+      if (origSW) Object.defineProperty(navigator, 'serviceWorker', origSW)
+      else delete (navigator as unknown as Record<string, unknown>).serviceWorker
+    }
   })
 })
