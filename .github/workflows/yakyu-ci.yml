@@ -1,4 +1,4 @@
-name: Yakyu CI
+name: Yakyu CI & Web Deploy
 
 on:
   push:
@@ -22,10 +22,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: 'npm'
@@ -74,8 +74,61 @@ jobs:
             src/themes/glass.test.ts
 
       - name: Upload Web dist artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fluux-web-dist-${{ github.sha }}
           path: apps/fluux/dist
           retention-days: 7
+
+  deploy-web:
+    name: Deploy Web/PWA to fluux.yakyu.me
+    needs: verify
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/yakyu') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: yakyu-deploy-web
+      cancel-in-progress: false
+
+    steps:
+      - name: Download verified Web dist artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: fluux-web-dist-${{ github.sha }}
+          path: dist
+
+      - name: Deploy atomically to fluux.yakyu.me
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${DEPLOY_SSH_KEY:?DEPLOY_SSH_KEY secret is not configured}"
+          : "${DEPLOY_HOST:?DEPLOY_HOST secret is not configured}"
+          : "${DEPLOY_USER:?DEPLOY_USER secret is not configured}"
+          PORT="${DEPLOY_PORT:-22}"
+
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$HOME/.ssh/deploy_key"
+          chmod 600 "$HOME/.ssh/deploy_key"
+
+          if [ -n "${DEPLOY_KNOWN_HOSTS:-}" ]; then
+            printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+            chmod 644 "$HOME/.ssh/known_hosts"
+            SSH_OPTS="-i $HOME/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"
+          else
+            SSH_OPTS="-i $HOME/.ssh/deploy_key -p $PORT -o StrictHostKeyChecking=accept-new"
+          fi
+
+          rsync -avz --delete --delay-updates \
+            -e "ssh $SSH_OPTS" \
+            dist/ \
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/var/www/fluux/"
+
+      - name: Verify live HTTPS deployment
+        run: |
+          curl -fsSI https://fluux.yakyu.me/ | head -n 10
+          curl -fsS https://fluux.yakyu.me/ | grep -q '<div id="root">'
