@@ -26,13 +26,34 @@ jobs:
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+          fetch-depth: 0
+
+      - name: Build release notes
+        run: |
+          PREV_TAG=$(git describe --tags --abbrev=0 --match 'v*-yakyu*' HEAD^ 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            RANGE="${PREV_TAG}..HEAD"
+            COMPARE_LINK="https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${RELEASE_TAG}"
+          else
+            RANGE="origin/main..HEAD"
+            COMPARE_LINK="https://github.com/${GITHUB_REPOSITORY}/commits/${RELEASE_TAG}"
+          fi
+          {
+            echo "## What's Changed"
+            echo ""
+            git log --no-merges --pretty=format:"- %s (%h)" "$RANGE" 2>/dev/null || git log -n 20 --no-merges --pretty=format:"- %s (%h)"
+            echo ""
+            echo ""
+            echo "**Full Changelog**: ${COMPARE_LINK}"
+          } > release-notes.md
 
       - name: Create or update release
         uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           name: 'Fluux Messenger ${{ env.RELEASE_TAG }}'
-          generate_release_notes: true
+          body_path: release-notes.md
+          append_body: false
           draft: false
           prerelease: ${{ contains(env.RELEASE_TAG, '-alpha') || contains(env.RELEASE_TAG, '-beta') || contains(env.RELEASE_TAG, '-rc') }}
         env:
