@@ -134,7 +134,7 @@ jobs:
           rsync -avz --delete --delay-updates \
             -e "ssh $SSH_OPTS" \
             dist/ \
-            "${DEPLOY_USER}@${DEPLOY_HOST}:/var/www/fluux/"
+            "${DEPLOY_USER}@${DEPLOY_HOST}:/"
 
       - name: Verify live HTTPS deployment
         env:
