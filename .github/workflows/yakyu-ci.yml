@@ -88,7 +88,7 @@ jobs:
           retention-days: 7
 
   deploy-web:
-    name: Deploy Web/PWA to fluux.yakyu.me
+    name: Deploy Web/PWA
     needs: verify
     if: (github.event_name == 'push' && github.ref == 'refs/heads/yakyu') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -104,7 +104,7 @@ jobs:
           name: fluux-web-dist-${{ github.sha }}
           path: dist
 
-      - name: Deploy atomically to fluux.yakyu.me
+      - name: Deploy Web/PWA atomically via SSH
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -113,9 +113,10 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-          : "${DEPLOY_SSH_KEY:?DEPLOY_SSH_KEY secret is not configured}"
-          : "${DEPLOY_HOST:?DEPLOY_HOST secret is not configured}"
-          : "${DEPLOY_USER:?DEPLOY_USER secret is not configured}"
+          if [ -z "${DEPLOY_SSH_KEY:-}" ] || [ -z "${DEPLOY_HOST:-}" ] || [ -z "${DEPLOY_USER:-}" ]; then
+            echo "Deploy secrets not configured — skipping Web/PWA deploy."
+            exit 0
+          fi
           PORT="${DEPLOY_PORT:-22}"
 
           install -d -m 700 "$HOME/.ssh"
@@ -136,6 +137,12 @@ jobs:
             "${DEPLOY_USER}@${DEPLOY_HOST}:/var/www/fluux/"
 
       - name: Verify live HTTPS deployment
+        env:
+          DEPLOY_HEALTH_URL: ${{ secrets.DEPLOY_HEALTH_URL }}
         run: |
-          curl -fsSI https://fluux.yakyu.me/ | head -n 10
-          curl -fsS https://fluux.yakyu.me/ | grep -q '<div id="root">'
+          if [ -z "${DEPLOY_HEALTH_URL:-}" ]; then
+            echo "DEPLOY_HEALTH_URL not configured — skipping HTTP probe."
+            exit 0
+          fi
+          curl -fsSI "$DEPLOY_HEALTH_URL" | head -n 10
+          curl -fsS "$DEPLOY_HEALTH_URL" | grep -q '<div id="root">'

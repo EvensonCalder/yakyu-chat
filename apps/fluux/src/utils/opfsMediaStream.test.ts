@@ -171,7 +171,7 @@ describe('opfsMediaStream (streaming AES-256-GCM + OPFS staging)', () => {
     const root = new InMemoryOpfsDir('root')
     const plaintext = makePattern(140_007, 0x55)
     const { ciphertext, key, iv } = await encryptFile(plaintext)
-    const url = 'https://upload.yakyu.me/file_share/big-video.bin'
+    const url = 'https://upload.example.org/file_share/big-video.bin'
 
     const fetchFn = vi.fn(async () => makeChunkedResponse(ciphertext, 16_384))
     const file = await downloadAndDecryptToOpfsFile(
@@ -206,7 +206,7 @@ describe('opfsMediaStream (streaming AES-256-GCM + OPFS staging)', () => {
     const tampered = ciphertext.slice()
     tampered[50_000] ^= 0x80
 
-    const url = 'https://upload.yakyu.me/file_share/tampered.bin'
+    const url = 'https://upload.example.org/file_share/tampered.bin'
     const fetchFn = vi.fn(async () => makeChunkedResponse(tampered, 12_000))
 
     await expect(

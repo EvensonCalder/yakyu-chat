@@ -9,7 +9,7 @@
 ## 2. GitHub Actions CI/CD
 - **`.github/workflows/yakyu-ci.yml`**:
   - Triggered on push/PR to `yakyu` and `workflow_dispatch`.
-  - Runs build (`@fluux/omemo`, `@fluux/sdk`, `@xmpp/fluux`), full workspace `typecheck`, SDK/OpenPGP/App unit test suites, uploads verified `dist` artifact, and on push to `yakyu` atomically deploys `dist` to `https://fluux.yakyu.me/` via a restricted `fluux-deploy` SSH account (`DEPLOY_*` GitHub Secrets) followed by live HTTPS verification.
+  - Runs build (`@fluux/omemo`, `@fluux/sdk`, `@xmpp/fluux`), full workspace `typecheck`, SDK/OpenPGP/App unit test suites, uploads verified `dist` artifact, and optionally deploys `dist` atomically to a self-hosted Web/PWA origin when `DEPLOY_*` GitHub Secrets are configured (plus optional `DEPLOY_HEALTH_URL` probe).
 - **`.github/workflows/yakyu-release.yml`**:
   - Triggered on `v*-yakyu*` tags or `workflow_dispatch`.
   - Parallel unsigned/ad-hoc builds published to GitHub Releases:

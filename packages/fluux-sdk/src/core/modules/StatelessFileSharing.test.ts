@@ -39,7 +39,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
   describe('buildFileSharingElement & parseFileSharingElement (plaintext XEP-0447)', () => {
     it('round-trips an unencrypted image with full XEP-0446 metadata and inline disposition', () => {
       const el = buildFileSharingElement({
-        url: 'https://upload.yakyu.me/files/sunset.jpg',
+        url: 'https://upload.example.org/files/sunset.jpg',
         name: 'sunset.jpg',
         mediaType: 'image/jpeg',
         size: 230145,
@@ -61,12 +61,12 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
 
       const sourcesEl = el!.getChild('sources')
       const urlDataEl = sourcesEl?.getChild('url-data', NS_URL_DATA)
-      expect(urlDataEl?.attrs.target).toBe('https://upload.yakyu.me/files/sunset.jpg')
+      expect(urlDataEl?.attrs.target).toBe('https://upload.example.org/files/sunset.jpg')
 
-      const stanza = xml('message', { to: 'bob@yakyu.me', type: 'chat' }, el!)
+      const stanza = xml('message', { to: 'bob@example.org', type: 'chat' }, el!)
       const parsed = parseFileSharingElement(stanza)
       expect(parsed).toEqual({
-        url: 'https://upload.yakyu.me/files/sunset.jpg',
+        url: 'https://upload.example.org/files/sunset.jpg',
         name: 'sunset.jpg',
         mediaType: 'image/jpeg',
         size: 230145,
@@ -77,7 +77,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
 
     it('uses attachment disposition for non-media documents', () => {
       const el = buildFileSharingElement({
-        url: 'https://upload.yakyu.me/files/report.pdf',
+        url: 'https://upload.example.org/files/report.pdf',
         name: 'report.pdf',
         mediaType: 'application/pdf',
         size: 4096,
@@ -112,7 +112,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       const iv = makeBytes(12, 0x7a)
 
       const el = buildFileSharingElement({
-        url: 'https://upload.yakyu.me/file_share/abc123.bin',
+        url: 'https://upload.example.org/file_share/abc123.bin',
         name: 'photo.png',
         mediaType: 'image/png',
         size: 54321,
@@ -131,16 +131,16 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
 
       const innerSources = encryptedEl!.getChild('sources', NS_SFS) ?? encryptedEl!.getChild('sources')
       const urlData = innerSources?.getChild('url-data', NS_URL_DATA)
-      expect(urlData?.attrs.target).toBe('https://upload.yakyu.me/file_share/abc123.bin')
+      expect(urlData?.attrs.target).toBe('https://upload.example.org/file_share/abc123.bin')
 
       // Must NOT emit a plaintext url-data sibling outside <encrypted>
       expect(sourcesEl?.getChild('url-data', NS_URL_DATA)).toBeUndefined()
 
       // Round-trip parse from stanza
-      const stanza = xml('message', { from: 'alice@yakyu.me', type: 'chat' }, el!)
+      const stanza = xml('message', { from: 'alice@example.org', type: 'chat' }, el!)
       const parsed = parseFileSharingElement(stanza)
       expect(parsed).toBeDefined()
-      expect(parsed!.url).toBe('https://upload.yakyu.me/file_share/abc123.bin')
+      expect(parsed!.url).toBe('https://upload.example.org/file_share/abc123.bin')
       expect(parsed!.name).toBe('photo.png')
       expect(parsed!.mediaType).toBe('image/png')
       expect(parsed!.size).toBe(54321)
@@ -158,14 +158,14 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       const encrypted = await encryptFile(originalBytes)
 
       const sfsEl = buildFileSharingElement({
-        url: 'https://upload.yakyu.me/file_share/ciphertext.bin',
+        url: 'https://upload.example.org/file_share/ciphertext.bin',
         name: 'secret.png',
         mediaType: 'image/png',
         size: originalBytes.length,
         encryption: { cipher: 'aes-256-gcm', key: encrypted.key, iv: encrypted.iv },
       })!
 
-      const parsed = parseOobData(xml('message', { from: 'bob@yakyu.me', type: 'chat' }, sfsEl))
+      const parsed = parseOobData(xml('message', { from: 'bob@example.org', type: 'chat' }, sfsEl))
       expect(parsed?.encryption).toBeDefined()
       expect(parsed?.name).toBe('secret.png')
       expect(parsed?.mediaType).toBe('image/png')
@@ -187,7 +187,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       const makeStanza = (cipher: string, keyB64: string, ivB64: string, target: string) =>
         xml(
           'message',
-          { from: 'alice@yakyu.me', type: 'chat' },
+          { from: 'alice@example.org', type: 'chat' },
           xml(
             'file-sharing',
             { xmlns: NS_SFS },
@@ -213,28 +213,28 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       // Unsupported cipher
       expect(
         parseFileSharingElement(
-          makeStanza('urn:xmpp:ciphers:aes-128-gcm-nopadding:0', key32, iv12, 'https://upload.yakyu.me/a.bin'),
+          makeStanza('urn:xmpp:ciphers:aes-128-gcm-nopadding:0', key32, iv12, 'https://upload.example.org/a.bin'),
         ),
       ).toBeUndefined()
 
       // Wrong key length (16 instead of 32 bytes)
       expect(
         parseFileSharingElement(
-          makeStanza(ESFS_CIPHER_AES_256_GCM, shortKey, iv12, 'https://upload.yakyu.me/a.bin'),
+          makeStanza(ESFS_CIPHER_AES_256_GCM, shortKey, iv12, 'https://upload.example.org/a.bin'),
         ),
       ).toBeUndefined()
 
       // Wrong IV length (8 instead of 12 bytes)
       expect(
         parseFileSharingElement(
-          makeStanza(ESFS_CIPHER_AES_256_GCM, key32, shortIv, 'https://upload.yakyu.me/a.bin'),
+          makeStanza(ESFS_CIPHER_AES_256_GCM, key32, shortIv, 'https://upload.example.org/a.bin'),
         ),
       ).toBeUndefined()
 
       // Plaintext HTTP target refused for encrypted source
       expect(
         parseFileSharingElement(
-          makeStanza(ESFS_CIPHER_AES_256_GCM, key32, iv12, 'http://upload.yakyu.me/a.bin'),
+          makeStanza(ESFS_CIPHER_AES_256_GCM, key32, iv12, 'http://upload.example.org/a.bin'),
         ),
       ).toBeUndefined()
     })
@@ -244,11 +244,11 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
     it('attachmentElements emits both XEP-0447/0448 <file-sharing> and legacy XEP-0066 OOB fallback', () => {
       const key = makeBytes(32, 0x33)
       const iv = makeBytes(12, 0x44)
-      const wireUrl = `aesgcm://upload.yakyu.me/uuid.bin#${Buffer.from(iv).toString('hex')}${Buffer.from(key).toString('hex')}`
+      const wireUrl = `aesgcm://upload.example.org/uuid.bin#${Buffer.from(iv).toString('hex')}${Buffer.from(key).toString('hex')}`
 
       const els = attachmentElements(
         {
-          url: 'https://upload.yakyu.me/uuid.bin',
+          url: 'https://upload.example.org/uuid.bin',
           name: 'screenshot.png',
           mediaType: 'image/png',
           size: 12345,
@@ -256,7 +256,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
           height: 480,
           encryption: { cipher: 'aes-256-gcm', key, iv },
           thumbnail: {
-            uri: 'https://upload.yakyu.me/thumb.bin',
+            uri: 'https://upload.example.org/thumb.bin',
             mediaType: 'image/jpeg',
             width: 160,
             height: 120,
@@ -275,7 +275,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       expect(oobEl).toBeDefined()
 
       // Parsing the combined stanza recovers metadata, XEP-0448 encryption, AND thumbnail
-      const stanza = xml('message', { from: 'alice@yakyu.me', type: 'chat' }, ...els)
+      const stanza = xml('message', { from: 'alice@example.org', type: 'chat' }, ...els)
       const parsed = parseOobData(stanza)
       expect(parsed).toBeDefined()
       expect(parsed!.name).toBe('screenshot.png')
@@ -290,7 +290,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       const key = makeBytes(32, 0xaa)
       const iv = makeBytes(12, 0xbb)
       const sfsEl = buildFileSharingElement({
-        url: 'https://upload.yakyu.me/enc.bin',
+        url: 'https://upload.example.org/enc.bin',
         name: 'cat.jpg',
         mediaType: 'image/jpeg',
         size: 9876,
@@ -325,7 +325,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
         }),
         decrypt: async () => ({
           plaintext: new TextEncoder().encode(serializePayloadEnvelope([sfsEl])),
-          senderDevice: { jid: 'alice@yakyu.me', deviceId: 'dev1' },
+          senderDevice: { jid: 'alice@example.org', deviceId: 'dev1' },
           securityContext: { protocolId: 'test-sfs', trust: 'tofu' },
         }),
         tryClaimInbound: (child) =>
@@ -348,7 +348,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
         subscribePEP: () => ({ unsubscribe: () => {} }),
       }
       const manager = new E2EEManager({
-        account: { jid: 'bob@yakyu.me' },
+        account: { jid: 'bob@example.org' },
         xmpp,
         storage: new InMemoryStorageBackend(),
       })
@@ -356,17 +356,17 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
 
       const stanza = xml(
         'message',
-        { from: 'alice@yakyu.me/gajim', to: 'bob@yakyu.me', type: 'chat', id: 'sfs-1' },
+        { from: 'alice@example.org/gajim', to: 'bob@example.org', type: 'chat', id: 'sfs-1' },
         xml('enc', { xmlns: TEST_NS }),
       )
 
-      const res = await decryptStanzaInPlace(stanza, manager, 'alice@yakyu.me')
+      const res = await decryptStanzaInPlace(stanza, manager, 'alice@example.org')
       expect(res.attempted).toBe(true)
       expect(stanza.getChild('file-sharing', NS_SFS)).toBeDefined()
 
       const parsed = parseOobData(stanza)
       expect(parsed).toMatchObject({
-        url: 'https://upload.yakyu.me/enc.bin',
+        url: 'https://upload.example.org/enc.bin',
         name: 'cat.jpg',
         mediaType: 'image/jpeg',
         size: 9876,
@@ -380,7 +380,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
     })
 
     it('emits XEP-0428 fallback indication for urn:xmpp:sfs:0 alongside OOB fallback', () => {
-      const url = 'https://upload.yakyu.me/files/clip.mp4'
+      const url = 'https://upload.example.org/files/clip.mp4'
       const body = `${url}\nWatch this`
       const els = attachmentElements(
         { url, name: 'clip.mp4', mediaType: 'video/mp4', size: 1024 },
@@ -403,17 +403,17 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       const iv = makeBytes(12, 0x43)
       const keyB64 = Buffer.from(key).toString('base64')
       const ivB64 = Buffer.from(iv).toString('base64')
-      const aesgcmUri = `aesgcm://upload.yakyu.me/legacy.bin#${Buffer.from(iv).toString('hex')}${Buffer.from(key).toString('hex')}`
+      const aesgcmUri = `aesgcm://upload.example.org/legacy.bin#${Buffer.from(iv).toString('hex')}${Buffer.from(key).toString('hex')}`
 
       // 1. Legacy XEP-0066 + XEP-0454 aesgcm:// (no <file-sharing>)
       const legacyOob = xml(
         'message',
-        { from: 'alice@yakyu.me', type: 'chat' },
+        { from: 'alice@example.org', type: 'chat' },
         xml('x', { xmlns: NS_OOB }, xml('url', {}, aesgcmUri)),
         xml('file', { xmlns: NS_FILE_METADATA }, xml('name', {}, 'legacy.jpg'), xml('media-type', {}, 'image/jpeg')),
       )
       expect(parseOobData(legacyOob)).toEqual({
-        url: 'https://upload.yakyu.me/legacy.bin',
+        url: 'https://upload.example.org/legacy.bin',
         name: 'legacy.jpg',
         mediaType: 'image/jpeg',
         encryption: { cipher: 'aes-256-gcm', key, iv },
@@ -422,16 +422,16 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       // 2. XEP-0447 plaintext SFS with explicit urn:xmpp:sfs:0 <sources>
       const sfsPlain = xml(
         'message',
-        { from: 'alice@yakyu.me', type: 'chat' },
+        { from: 'alice@example.org', type: 'chat' },
         xml(
           'file-sharing',
           { xmlns: NS_SFS, disposition: 'inline' },
           xml('file', { xmlns: NS_FILE_METADATA }, xml('name', {}, 'pic.png'), xml('media-type', {}, 'image/png'), xml('size', {}, '512')),
-          xml('sources', { xmlns: NS_SFS }, xml('url-data', { xmlns: NS_URL_DATA, target: 'https://upload.yakyu.me/pic.png' })),
+          xml('sources', { xmlns: NS_SFS }, xml('url-data', { xmlns: NS_URL_DATA, target: 'https://upload.example.org/pic.png' })),
         ),
       )
       expect(parseOobData(sfsPlain)).toEqual({
-        url: 'https://upload.yakyu.me/pic.png',
+        url: 'https://upload.example.org/pic.png',
         name: 'pic.png',
         mediaType: 'image/png',
         size: 512,
@@ -440,7 +440,7 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
       // 3. XEP-0448 encrypted SFS v0
       const sfsEncrypted = xml(
         'message',
-        { from: 'alice@yakyu.me', type: 'chat' },
+        { from: 'alice@example.org', type: 'chat' },
         xml(
           'file-sharing',
           { xmlns: NS_SFS, disposition: 'inline' },
@@ -453,13 +453,13 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
               { xmlns: NS_ESFS, cipher: ESFS_CIPHER_AES_256_GCM },
               xml('key', {}, keyB64),
               xml('iv', {}, ivB64),
-              xml('sources', { xmlns: NS_SFS }, xml('url-data', { xmlns: NS_URL_DATA, target: 'https://upload.yakyu.me/clip.bin' })),
+              xml('sources', { xmlns: NS_SFS }, xml('url-data', { xmlns: NS_URL_DATA, target: 'https://upload.example.org/clip.bin' })),
             ),
           ),
         ),
       )
       expect(parseOobData(sfsEncrypted)).toEqual({
-        url: 'https://upload.yakyu.me/clip.bin',
+        url: 'https://upload.example.org/clip.bin',
         name: 'clip.mp4',
         mediaType: 'video/mp4',
         size: 2048,
