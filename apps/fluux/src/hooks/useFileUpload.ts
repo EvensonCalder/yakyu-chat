@@ -24,6 +24,11 @@ import {
 } from '@/utils/thumbnail'
 import { platform } from '@/platform'
 import { uploadFileTauri } from '@/utils/tauriUpload'
+import {
+  encryptBlobToOpfsFile,
+  isOpfsSupported,
+  STREAMING_MEDIA_THRESHOLD_BYTES,
+} from '@/utils/opfsMediaStream'
 import { GCM_TAG_BYTES } from '@/utils/photoReduction'
 import { createUploadProgressReporter } from './uploadProgressReporter'
 
@@ -96,22 +101,43 @@ async function uploadBlobViaSlot(
     return { getUrl: slot.getUrl, encryption, appliedRetentionSeconds: slot.appliedRetentionSeconds }
   }
 
-  let uploadBlob = blob
+  let uploadFile: File
   let encryption: FileEncryption | undefined
+  let cleanupTemp: (() => Promise<void>) | undefined
+
   if (encrypt) {
-    // Each call generates a fresh key + IV; reuse would be catastrophic
-    // for GCM.
-    const enc = await encryptFile(new Uint8Array(await blob.arrayBuffer()))
-    encryption = { cipher: 'aes-256-gcm', key: enc.key, iv: enc.iv }
-    uploadBlob = new Blob([enc.ciphertext as BlobPart], { type: uploadMimeType })
+    // Large attachments (>= 8 MiB) stream through a Web Worker + OPFS temp file
+    // so 200 MiB+ videos never hold full plaintext + ciphertext copies in JS RAM.
+    if (blob.size >= STREAMING_MEDIA_THRESHOLD_BYTES && isOpfsSupported()) {
+      const streamed = await encryptBlobToOpfsFile(blob)
+      encryption = streamed.encryption
+      uploadFile = streamed.file
+      cleanupTemp = streamed.cleanup
+    } else {
+      // Each call generates a fresh key + IV; reuse would be catastrophic
+      // for GCM.
+      const enc = await encryptFile(new Uint8Array(await blob.arrayBuffer()))
+      encryption = { cipher: 'aes-256-gcm', key: enc.key, iv: enc.iv }
+      const uploadBlob = new Blob([enc.ciphertext as BlobPart], { type: uploadMimeType })
+      uploadFile = new File([uploadBlob], uploadFilename, { type: uploadMimeType })
+    }
+  } else {
+    uploadFile = blob instanceof File
+      ? blob
+      : new File([blob], uploadFilename, { type: uploadMimeType })
   }
-  await uploadWithXHR(
-    slot.putUrl,
-    new File([uploadBlob], uploadFilename, { type: uploadMimeType }),
-    uploadMimeType,
-    slot.headers,
-    onProgress,
-  )
+
+  try {
+    await uploadWithXHR(
+      slot.putUrl,
+      uploadFile,
+      uploadMimeType,
+      slot.headers,
+      onProgress,
+    )
+  } finally {
+    await cleanupTemp?.()
+  }
   return { getUrl: slot.getUrl, encryption, appliedRetentionSeconds: slot.appliedRetentionSeconds }
 }
 

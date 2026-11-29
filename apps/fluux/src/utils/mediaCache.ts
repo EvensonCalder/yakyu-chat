@@ -9,6 +9,14 @@
 
 import { decryptFile, type FileEncryption } from '@fluux/sdk'
 import { platform } from '@/platform'
+import {
+  clearOpfsMediaCache,
+  downloadAndDecryptToOpfsFile,
+  getOpfsMediaCacheSize,
+  isOpfsSupported,
+  peekOpfsDecryptedFile,
+  STREAMING_MEDIA_THRESHOLD_BYTES,
+} from './opfsMediaStream'
 
 export class MediaRetrievalError extends Error {
   constructor(message: string, readonly status?: number) {
@@ -399,6 +407,15 @@ export async function peekWebEncryptedMediaCache(httpsUrl: string): Promise<stri
   const cached = urlCache.get(cacheKey)
   if (cached) return cached
 
+  // Large streaming-decrypted files live in OPFS as disk-backed Files.
+  const opfsFile = await peekOpfsDecryptedFile(httpsUrl)
+  if (opfsFile) {
+    const blobUrl = URL.createObjectURL(opfsFile)
+    urlCache.set(cacheKey, blobUrl)
+    webBlobUrls.set(cacheKey, blobUrl)
+    return blobUrl
+  }
+
   if (typeof caches === 'undefined') return null
   // Key the dedicated decrypted-media cache with the plain https URL. The
   // Cache API rejects put()/match() requests whose scheme is not http(s), so a
@@ -465,6 +482,23 @@ async function doResolveWebEncrypted(
     throw new Error(`Fetch failed: ${response.status} ${response.statusText}`)
   }
 
+  // Large encrypted attachments (>= 8 MiB) stream through Worker + OPFS so
+  // 200 MiB+ videos never blow up JS memory and play directly from disk.
+  const contentLengthHeader = response.headers?.get?.('content-length')
+  const contentLength = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN
+  if (
+    isOpfsSupported() &&
+    Number.isFinite(contentLength) &&
+    contentLength >= STREAMING_MEDIA_THRESHOLD_BYTES
+  ) {
+    try { await response.body?.cancel() } catch { /* ignore */ }
+    const opfsFile = await downloadAndDecryptToOpfsFile(httpsUrl, encryption)
+    const blobUrl = URL.createObjectURL(opfsFile)
+    urlCache.set(cacheKey, blobUrl)
+    webBlobUrls.set(cacheKey, blobUrl)
+    return blobUrl
+  }
+
   const ciphertext = new Uint8Array(await response.arrayBuffer())
   const plaintext = await decryptFile(ciphertext, encryption.key, encryption.iv)
   const plaintextBytes = new Uint8Array(plaintext)
@@ -493,7 +527,7 @@ export async function clearMediaCache(): Promise<void> {
   }
   webBlobUrls.clear()
 
-  // Clear web Cache API (both plaintext and decrypted caches)
+  // Clear web Cache API (both plaintext and decrypted caches) and OPFS cache
   if (typeof caches !== 'undefined') {
     try {
       await caches.delete(WEB_CACHE_NAME)
@@ -502,6 +536,7 @@ export async function clearMediaCache(): Promise<void> {
       console.warn('[MediaCache] Failed to clear web cache:', error)
     }
   }
+  await clearOpfsMediaCache()
 
   if (!platform().nativeMediaCache) return
 
@@ -538,6 +573,7 @@ export async function getMediaCacheSize(): Promise<number> {
     } catch (error) {
       console.warn('[MediaCache] Failed to get web cache size:', error)
     }
+    totalSize += await getOpfsMediaCacheSize()
     return totalSize
   }
 
