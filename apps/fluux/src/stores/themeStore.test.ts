@@ -101,7 +101,7 @@ describe('themeStore', () => {
       expect(useThemeStore.getState().customThemes).toHaveLength(0)
     })
 
-    it('should reset to default theme (cinny) if removing the active theme', () => {
+    it('should reset to default theme (paper) if removing the active theme', () => {
       useThemeStore.getState().installTheme(customTheme)
       useThemeStore.getState().setActiveTheme('test-custom')
       useThemeStore.getState().removeTheme('test-custom')

@@ -1,6 +1,6 @@
 # Yakyu Chat
 
-A minimalist, standards-compliant, cross-platform XMPP client — an independent fork of [Fluux Messenger](https://github.com/processone/fluux-messenger) by ProcessOne (licensed under **GNU AGPLv3**), focused on clean OpenPGP (XEP-0373 / XEP-0374) usability, modern encrypted media sharing (XEP-0447 + XEP-0448 + constant-memory streaming AES-256-GCM), and a native Cinny-inspired minimalist UI.
+A minimalist, standards-compliant, cross-platform XMPP client — an independent fork of [Fluux Messenger](https://github.com/processone/fluux-messenger) by ProcessOne (licensed under **GNU AGPLv3**), focused on clean OpenPGP (XEP-0373 / XEP-0374) usability, modern encrypted media sharing (XEP-0447 + XEP-0448 + constant-memory streaming AES-256-GCM), and a flat paper-and-ink minimalist UI (stylistically inspired by Cinny).
 
 > **Source & Attribution (GNU AGPLv3)**:
 > - **This fork**: https://github.com/EvensonCalder/fluux-messenger
@@ -17,7 +17,7 @@ All custom changes live on the `yakyu` branch (`main` remains a clean mirror of 
 - **[03-XEP-0447-0448-SFS-AND-STREAMING-MEDIA.md](./docs/yakyu/03-XEP-0447-0448-SFS-AND-STREAMING-MEDIA.md)** — XEP-0447 Stateless File Sharing + XEP-0448 AES-256-GCM encryption (with XEP-0454/OOB backward compatibility), E2EE payload protection + thumbnail leak prevention, and constant-memory streaming AES-256-GCM across **all clients**:
   - **Web / PWA / Android WebView**: Dedicated Web Worker + WebCrypto `AES-CTR` + incremental GHASH + OPFS disk-backed staging (`>= 8 MiB`).
   - **Desktop / iOS (Tauri Rust)**: 64 KiB streaming AES-256-GCM directly to/from disk with atomic temp-file commit (`0` file bytes crossing IPC).
-- **[04-CINNY-THEME-AND-CICD.md](./docs/yakyu/04-CINNY-THEME-AND-CICD.md)** — Native built-in `cinny` minimalist theme (Dark + Light, WCAG contrast verified) and automated GitHub Actions CI/CD.
+- **[04-PAPER-THEME-AND-CICD.md](./docs/yakyu/04-PAPER-THEME-AND-CICD.md)** — Native built-in `paper` minimalist theme (Dark + Light, WCAG contrast verified) and automated GitHub Actions CI/CD.
 
 ## Branching & Builds
 

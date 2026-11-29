@@ -1,9 +1,9 @@
-/* Native Cinny minimalist theme structural polish.
- * Scoped to :root[data-theme="cinny"] (and initial unpainted :root:not([data-theme]))
+/* Native Paper minimalist theme structural polish.
+ * Scoped to :root[data-theme="paper"] (and initial unpainted :root:not([data-theme]))
  * so switching to Aurora / Nord / Pure / other themes remains completely unaffected.
  */
 
-:root[data-theme="cinny"],
+:root[data-theme="paper"],
 :root:not([data-theme]) {
   --fluux-font-ui: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --fluux-font-display: var(--fluux-font-ui);
@@ -12,6 +12,7 @@
   --fluux-radius-m: 6px;
   --fluux-radius-l: 8px;
   --fluux-radius-xl: 10px;
+  --fluux-grad: none;
 
   --fluux-sidebar-border: rgba(255, 255, 255, 0.08);
   --fluux-chat-header-bg: #1f1f1f;
@@ -24,7 +25,7 @@
   --fluux-text-link: #79b8ff;
 }
 
-:root.light[data-theme="cinny"],
+:root.light[data-theme="paper"],
 :root.light:not([data-theme]) {
   --fluux-sidebar-border: #e6e6e6;
   --fluux-chat-header-bg: #ffffff;
@@ -37,7 +38,7 @@
   --fluux-text-link: #0969da;
 }
 
-:root[data-theme="cinny"] body {
+:root[data-theme="paper"] body {
   font-family: var(--fluux-font-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -45,60 +46,60 @@
 }
 
 /* Remove Aurora gradients, halos, and orbs */
-:root[data-theme="cinny"] .aurora-horizon::after,
-:root[data-theme="cinny"] .send-aurora-glow,
-:root[data-theme="cinny"] .modal-scrim-aurora {
+:root[data-theme="paper"] .aurora-horizon::after,
+:root[data-theme="paper"] .send-aurora-glow,
+:root[data-theme="paper"] .modal-scrim-aurora {
   display: none !important;
 }
 
 /* Left icon rail: flat solid tone + crisp 1px edge */
-:root[data-theme="cinny"] .icon-rail {
+:root[data-theme="paper"] .icon-rail {
   background: var(--fluux-bg-primary) !important;
   border-inline-end: 1px solid var(--fluux-surface-divider) !important;
   width: 54px !important;
 }
 
-:root[data-theme="cinny"] .icon-rail-btn {
+:root[data-theme="paper"] .icon-rail-btn {
   border-radius: 10px !important;
   transition: background-color 120ms ease, color 120ms ease !important;
 }
 
 /* Room sidebar: flat border & tighter row rhythm */
-:root[data-theme="cinny"] .chrome-sidebar {
+:root[data-theme="paper"] .chrome-sidebar {
   background-color: var(--fluux-sidebar-bg) !important;
   border-inline-end: 1px solid var(--fluux-surface-divider) !important;
 }
 
-:root[data-theme="cinny"] .sidebar-row {
+:root[data-theme="paper"] .sidebar-row {
   padding-block: 6px !important;
   border-radius: 8px !important;
   transition: background-color 100ms ease !important;
 }
 
 /* Flat timeline: remove tinted colored background on own messages */
-:root[data-theme="cinny"] .message-own-tint,
-:root[data-theme="cinny"] .message-own-tint-start,
-:root[data-theme="cinny"] .message-own-tint-end {
+:root[data-theme="paper"] .message-own-tint,
+:root[data-theme="paper"] .message-own-tint-start,
+:root[data-theme="paper"] .message-own-tint-end {
   background: transparent !important;
   background-color: transparent !important;
 }
 
-:root[data-theme="cinny"] .message-row {
+:root[data-theme="paper"] .message-row {
   border-radius: 6px;
 }
 
-:root[data-theme="cinny"] .message-row time,
-:root[data-theme="cinny"] [class*="timestamp"] {
+:root[data-theme="paper"] .message-row time,
+:root[data-theme="paper"] [class*="timestamp"] {
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-theme="cinny"] .reply-quote-card {
+:root[data-theme="paper"] .reply-quote-card {
   border-radius: 6px !important;
   box-shadow: none !important;
 }
 
 /* Flat 1px-bordered composer */
-:root[data-theme="cinny"] .composer-card {
+:root[data-theme="paper"] .composer-card {
   background-color: var(--fluux-input-bg) !important;
   border: 1px solid var(--fluux-input-border) !important;
   border-radius: 8px !important;
@@ -106,13 +107,13 @@
   transition: border-color 120ms ease !important;
 }
 
-:root[data-theme="cinny"] .composer-card:focus-within {
+:root[data-theme="paper"] .composer-card:focus-within {
   border-color: var(--fluux-border-color-strong) !important;
   box-shadow: none !important;
 }
 
 /* Flat ink Send button */
-:root[data-theme="cinny"] .send-aurora:not(:disabled) {
+:root[data-theme="paper"] .send-aurora:not(:disabled) {
   background: var(--fluux-bg-accent) !important;
   background-image: none !important;
   color: var(--fluux-text-on-accent) !important;
@@ -124,14 +125,14 @@
   transition: background-color 120ms ease, opacity 120ms ease !important;
 }
 
-:root[data-theme="cinny"] .send-aurora:not(:disabled):hover {
+:root[data-theme="paper"] .send-aurora:not(:disabled):hover {
   background: var(--fluux-bg-accent-hover) !important;
   border-color: transparent !important;
 }
 
 /* Solid popovers & modals */
-:root[data-theme="cinny"] .fluux-glass,
-:root[data-theme="cinny"] .fluux-popover {
+:root[data-theme="paper"] .fluux-glass,
+:root[data-theme="paper"] .fluux-popover {
   background-color: var(--fluux-modal-bg) !important;
   background-image: none !important;
   -webkit-backdrop-filter: none !important;
@@ -141,34 +142,34 @@
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.36) !important;
 }
 
-:root.light[data-theme="cinny"] .fluux-glass,
-:root.light[data-theme="cinny"] .fluux-popover {
+:root.light[data-theme="paper"] .fluux-glass,
+:root.light[data-theme="paper"] .fluux-popover {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.09) !important;
 }
 
 /* Crisp 48px header with pixel-exact icon centering */
-:root[data-theme="cinny"] header.aurora-horizon {
+:root[data-theme="paper"] header.aurora-horizon {
   height: 48px !important;
   min-height: 48px !important;
   border-bottom: 1px solid var(--fluux-chat-header-border) !important;
   box-shadow: none !important;
 }
 
-:root[data-theme="cinny"] header.aurora-horizon > div:last-child {
+:root[data-theme="paper"] header.aurora-horizon > div:last-child {
   display: inline-flex !important;
   align-items: center !important;
   gap: 4px !important;
 }
 
-:root[data-theme="cinny"] header.aurora-horizon > div:last-child > div,
-:root[data-theme="cinny"] header.aurora-horizon > div:last-child > span {
+:root[data-theme="paper"] header.aurora-horizon > div:last-child > div,
+:root[data-theme="paper"] header.aurora-horizon > div:last-child > span {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   line-height: 0 !important;
 }
 
-:root[data-theme="cinny"] header.aurora-horizon .tap-target {
+:root[data-theme="paper"] header.aurora-horizon .tap-target {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -177,14 +178,14 @@
   border-radius: 6px !important;
 }
 
-:root[data-theme="cinny"] header.aurora-horizon .tap-target svg {
+:root[data-theme="paper"] header.aurora-horizon .tap-target svg {
   display: block !important;
   width: 17px !important;
   height: 17px !important;
 }
 
 @media (pointer: fine) {
-  :root[data-theme="cinny"] header.aurora-horizon .tap-target {
+  :root[data-theme="paper"] header.aurora-horizon .tap-target {
     min-width: 32px !important;
     min-height: 32px !important;
     width: 32px !important;
@@ -193,31 +194,31 @@
   }
 }
 
-/* Compact Cinny composer bar */
-:root[data-theme="cinny"] .composer-form {
+/* Compact minimalist composer bar */
+:root[data-theme="paper"] .composer-form {
   padding-inline: 12px !important;
   padding-top: 2px !important;
   padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
 }
 
-:root[data-theme="cinny"] .composer-actions {
+:root[data-theme="paper"] .composer-actions {
   padding: 3px 6px !important;
   column-gap: 2px !important;
   align-items: center !important;
 }
 
-:root[data-theme="cinny"] .composer-actions > div:not(.composer-input-frame),
-:root[data-theme="cinny"] .composer-actions > span[data-encryption-lock],
-:root[data-theme="cinny"] .composer-actions > button[data-encryption-lock] {
+:root[data-theme="paper"] .composer-actions > div:not(.composer-input-frame),
+:root[data-theme="paper"] .composer-actions > span[data-encryption-lock],
+:root[data-theme="paper"] .composer-actions > button[data-encryption-lock] {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
   line-height: 0 !important;
 }
 
-:root[data-theme="cinny"] .composer-actions > div > button,
-:root[data-theme="cinny"] .composer-actions > button[data-encryption-lock],
-:root[data-theme="cinny"] .composer-actions > span[data-encryption-lock] {
+:root[data-theme="paper"] .composer-actions > div > button,
+:root[data-theme="paper"] .composer-actions > button[data-encryption-lock],
+:root[data-theme="paper"] .composer-actions > span[data-encryption-lock] {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -225,59 +226,59 @@
   line-height: 0 !important;
 }
 
-:root[data-theme="cinny"] .composer-actions > div > button svg,
-:root[data-theme="cinny"] .composer-actions > button[data-encryption-lock] svg,
-:root[data-theme="cinny"] .composer-actions > span[data-encryption-lock] svg {
+:root[data-theme="paper"] .composer-actions > div > button svg,
+:root[data-theme="paper"] .composer-actions > button[data-encryption-lock] svg,
+:root[data-theme="paper"] .composer-actions > span[data-encryption-lock] svg {
   display: block !important;
 }
 
-:root[data-theme="cinny"] .composer-send {
+:root[data-theme="paper"] .composer-send {
   margin: 0 !important;
   margin-inline-start: 2px !important;
 }
 
-:root[data-theme="cinny"] .icon-optical-send {
+:root[data-theme="paper"] .icon-optical-send {
   translate: 0 0 !important;
 }
 
 @media (pointer: fine) {
-  :root[data-theme="cinny"] .composer-actions {
+  :root[data-theme="paper"] .composer-actions {
     padding: 2px 5px !important;
   }
 
-  :root[data-theme="cinny"] .composer-actions > div > button {
+  :root[data-theme="paper"] .composer-actions > div > button {
     padding: 0 !important;
     width: 30px !important;
     height: 30px !important;
   }
 
-  :root[data-theme="cinny"] .composer-actions > button[data-encryption-lock],
-  :root[data-theme="cinny"] .composer-actions > span[data-encryption-lock] {
+  :root[data-theme="paper"] .composer-actions > button[data-encryption-lock],
+  :root[data-theme="paper"] .composer-actions > span[data-encryption-lock] {
     padding: 0 !important;
     width: 26px !important;
     height: 30px !important;
   }
 
-  :root[data-theme="cinny"] .composer-actions > div > button svg {
+  :root[data-theme="paper"] .composer-actions > div > button svg {
     width: 17px !important;
     height: 17px !important;
   }
 
-  :root[data-theme="cinny"] .composer-actions > button[data-encryption-lock] svg,
-  :root[data-theme="cinny"] .composer-actions > span[data-encryption-lock] svg {
+  :root[data-theme="paper"] .composer-actions > button[data-encryption-lock] svg,
+  :root[data-theme="paper"] .composer-actions > span[data-encryption-lock] svg {
     width: 15px !important;
     height: 15px !important;
   }
 
-  :root[data-theme="cinny"] .composer-send button,
-  :root[data-theme="cinny"] .send-aurora {
+  :root[data-theme="paper"] .composer-send button,
+  :root[data-theme="paper"] .send-aurora {
     width: 30px !important;
     height: 30px !important;
     padding: 0 !important;
     border-radius: 6px !important;
   }
 
-  :root[data-theme="cinny"] .composer-input-frame {
+  :root[data-theme="paper"] .composer-input-frame {
     display: flex !important;
     align-items: center !important;
     justify-content: flex-start !important;
@@ -286,7 +287,7 @@
     line-height: 24px !important;
   }
 
-  :root[data-theme="cinny"] .message-input {
+  :root[data-theme="paper"] .message-input {
     display: block !important;
     padding-inline: 6px !important;
     padding-block: 0 !important;
@@ -297,32 +298,32 @@
 }
 
 @media (pointer: coarse) {
-  :root[data-theme="cinny"] .composer-actions {
+  :root[data-theme="paper"] .composer-actions {
     padding: 4px 6px !important;
   }
 
-  :root[data-theme="cinny"] .composer-actions > div > button {
+  :root[data-theme="paper"] .composer-actions > div > button {
     padding: 0 !important;
     width: 36px !important;
     height: 36px !important;
   }
 
-  :root[data-theme="cinny"] .composer-actions > button[data-encryption-lock],
-  :root[data-theme="cinny"] .composer-actions > span[data-encryption-lock] {
+  :root[data-theme="paper"] .composer-actions > button[data-encryption-lock],
+  :root[data-theme="paper"] .composer-actions > span[data-encryption-lock] {
     padding: 0 !important;
     width: 30px !important;
     height: 36px !important;
   }
 
-  :root[data-theme="cinny"] .composer-send button,
-  :root[data-theme="cinny"] .send-aurora {
+  :root[data-theme="paper"] .composer-send button,
+  :root[data-theme="paper"] .send-aurora {
     width: 36px !important;
     height: 36px !important;
     padding: 0 !important;
     border-radius: 8px !important;
   }
 
-  :root[data-theme="cinny"] .composer-input-frame {
+  :root[data-theme="paper"] .composer-input-frame {
     display: flex !important;
     align-items: center !important;
     justify-content: flex-start !important;
@@ -331,7 +332,7 @@
     line-height: 24px !important;
   }
 
-  :root[data-theme="cinny"] .message-input {
+  :root[data-theme="paper"] .message-input {
     display: block !important;
     padding-block: 0 !important;
     margin: 0 !important;

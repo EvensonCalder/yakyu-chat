@@ -36,14 +36,14 @@ describe('builtin themes', () => {
     expect(pure?.variables.light?.['--fluux-sidebar-bg']).toBe('#ffffff')
   })
 
-  it('registers the Cinny minimalist theme with reduced transparency and full dark/light palettes', () => {
-    const cinny = getBuiltinTheme('cinny')
-    expect(cinny).toBeDefined()
-    expect(cinny?.name).toBe('Cinny')
-    expect(cinny?.transparency).toBe('reduced')
-    expect(cinny?.variables.dark?.['--fluux-chat-bg']).toBe('#1f1f1f')
-    expect(cinny?.variables.dark?.['--fluux-sidebar-bg']).toBe('#181818')
-    expect(cinny?.variables.light?.['--fluux-chat-bg']).toBe('#ffffff')
-    expect(cinny?.variables.light?.['--fluux-sidebar-bg']).toBe('#f7f7f7')
+  it('registers the Paper minimalist theme with reduced transparency and full dark/light palettes', () => {
+    const paper = getBuiltinTheme('paper')
+    expect(paper).toBeDefined()
+    expect(paper?.name).toBe('Paper')
+    expect(paper?.transparency).toBe('reduced')
+    expect(paper?.variables.dark?.['--fluux-chat-bg']).toBe('#1f1f1f')
+    expect(paper?.variables.dark?.['--fluux-sidebar-bg']).toBe('#181818')
+    expect(paper?.variables.light?.['--fluux-chat-bg']).toBe('#ffffff')
+    expect(paper?.variables.light?.['--fluux-sidebar-bg']).toBe('#f7f7f7')
   })
 })

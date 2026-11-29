@@ -14,13 +14,33 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.3',
+    date: '2026-11-29',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Rebranded client to Yakyu Chat (identifier me.yakyu.chat) with a minimalist multi-platform icon so desktop installs coexist cleanly alongside upstream Fluux Messenger',
+          'Removed upstream developer footer from the login screen while preserving GNU AGPLv3 attribution and source links in About, LICENSE, and README',
+          'Renamed the native minimalist theme to Paper and added one-time local & PEP appearance migration so Web and desktop stay consistently on Paper',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Bundled multi-size favicon.ico and root-anchored icon links so browser tabs display the app icon on all routes',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.2',
     date: '2026-11-29',
     sections: [
       {
         type: 'added',
         items: [
-          'Native Cinny minimalist theme (Dark + Light) set as the default theme across Web, PWA, desktop, and Android',
+          'Native Paper minimalist theme (Dark + Light) set as the default theme across Web, PWA, desktop, and Android',
           'XEP-0447 Stateless File Sharing + XEP-0448 AES-256-GCM encrypted media with XEP-0428 fallback indication and frozen golden wire fixtures',
           'Streaming AES-256-GCM encrypted media I/O (Web Worker + OPFS on Web/PWA/Android, 64 KiB streaming Rust engine on macOS/Windows/Linux)',
           'Standard XEP-0012 (jabber:iq:last) domain uptime fallback and graceful online-users fallback for Prosody and other non-ejabberd servers in Server Administration',

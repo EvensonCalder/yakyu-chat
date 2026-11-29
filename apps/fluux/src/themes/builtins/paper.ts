@@ -1,12 +1,12 @@
 import type { ThemeDefinition } from '../types'
 
 /**
- * Cinny — minimalist high-contrast paper & ink (light) and neutral charcoal &
+ * Paper — minimalist high-contrast paper & ink (light) and neutral charcoal &
  * off-white (dark) theme with flat 1px structural dividers and zero glass blur.
  */
-export const cinnyTheme: ThemeDefinition = {
-  id: 'cinny',
-  name: 'Cinny',
+export const paperTheme: ThemeDefinition = {
+  id: 'paper',
+  name: 'Paper',
   author: 'Yakyu',
   version: '1.0.0',
   description: 'Minimalist high-contrast paper & charcoal theme with 1px dividers and zero glow',
@@ -27,7 +27,7 @@ export const cinnyTheme: ThemeDefinition = {
       '--fluux-base-90': '#efefef',
       '--fluux-base-100': '#ffffff',
 
-      // Monochrome Cinny ink accent (off-white pill with dark ink text)
+      // Monochrome ink accent (off-white pill with dark ink text)
       '--fluux-accent-h': '0',
       '--fluux-accent-s': '0%',
       '--fluux-accent-l': '92%',

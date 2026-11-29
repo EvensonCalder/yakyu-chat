@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useSettingsStore, type ThemeMode } from '@/stores/settingsStore'
-import { resolveAccentPreset, useThemeStore } from '@/stores/themeStore'
+import { DEFAULT_THEME_ID, resolveAccentPreset, useThemeStore } from '@/stores/themeStore'
 import type { AccentPreset } from '@/themes/types'
 import { resolveTransparency } from '@/themes/transparency'
 import { guardedFocusRing, paintedFocusSurfaces, type FocusRgba } from '@/themes/focusRing'
@@ -284,7 +284,7 @@ export function useTheme() {
     // Expose the active theme id so CSS can scope per-theme rules — notably the
     // aurora-quartet derivation, which harmonizes non-Aurora themes with their
     // own accent while Aurora keeps its explicit teal→violet signature.
-    root.dataset.theme = theme?.id || 'fluux'
+    root.dataset.theme = theme?.id || DEFAULT_THEME_ID
     const modeVars = theme?.variables?.[resolved]
     applyThemeVariables(modeVars, previousVarsRef)
 

@@ -22,4 +22,4 @@ Historical messages and attachments MUST NEVER become unreadable across upgrades
 
 ## 3. Branching & Release Model
 - `main`: Clean mirror of `upstream/main` (zero custom commits).
-- `yakyu`: Rebaseable customization branch containing all SPECs, protocol/UI fixes, native Cinny theme, and `yakyu-*` GitHub Actions workflows.
+- `yakyu`: Rebaseable customization branch containing all SPECs, protocol/UI fixes, native Paper theme, and `yakyu-*` GitHub Actions workflows.

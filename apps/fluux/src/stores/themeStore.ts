@@ -4,8 +4,8 @@ import { builtinThemes, getBuiltinTheme } from '@/themes/builtins'
 import { DEFAULT_ACCENT_PRESETS } from '@/themes/defaultAccents'
 
 const THEME_STORE_KEY = 'fluux-theme-store'
-const CINNY_MIGRATED_KEY = 'yakyu-cinny-default-v1'
-export const DEFAULT_THEME_ID = 'cinny'
+const PAPER_MIGRATED_KEY = 'yakyu-paper-default-v1'
+export const DEFAULT_THEME_ID = 'paper'
 
 interface PersistedThemeState {
   activeThemeId: string
@@ -46,22 +46,24 @@ function loadPersistedState(): PersistedThemeState {
     if (stored) {
       const parsed = JSON.parse(stored)
       let activeThemeId: string = parsed.activeThemeId || DEFAULT_THEME_ID
-      const migrated = localStorage.getItem(CINNY_MIGRATED_KEY) === '1'
-      if (!migrated && (activeThemeId === 'fluux' || activeThemeId === 'aurora')) {
+      let accentPreset: AccentPreset | null = parsed.accentPreset ?? null
+      const migrated = localStorage.getItem(PAPER_MIGRATED_KEY) === '1'
+      if (!migrated && (activeThemeId === 'fluux' || activeThemeId === 'aurora' || !getBuiltinTheme(activeThemeId) && !(Array.isArray(parsed.customThemes) && parsed.customThemes.some((t: ThemeDefinition) => t.id === activeThemeId)))) {
         activeThemeId = DEFAULT_THEME_ID
-        localStorage.setItem(CINNY_MIGRATED_KEY, '1')
-        localStorage.setItem(THEME_STORE_KEY, JSON.stringify({ ...parsed, activeThemeId }))
+        accentPreset = null
+        localStorage.setItem(PAPER_MIGRATED_KEY, '1')
+        localStorage.setItem(THEME_STORE_KEY, JSON.stringify({ ...parsed, activeThemeId, accentPreset }))
       } else if (!migrated) {
-        localStorage.setItem(CINNY_MIGRATED_KEY, '1')
+        localStorage.setItem(PAPER_MIGRATED_KEY, '1')
       }
       return {
         activeThemeId,
         customThemes: Array.isArray(parsed.customThemes) ? parsed.customThemes : [],
         snippets: Array.isArray(parsed.snippets) ? parsed.snippets : [],
-        accentPreset: parsed.accentPreset ?? null,
+        accentPreset,
       }
     }
-    localStorage.setItem(CINNY_MIGRATED_KEY, '1')
+    localStorage.setItem(PAPER_MIGRATED_KEY, '1')
   } catch {
     // localStorage not available or corrupted
   }

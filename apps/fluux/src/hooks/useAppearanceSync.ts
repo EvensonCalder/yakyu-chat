@@ -2,9 +2,11 @@ import { useEffect, useRef } from 'react'
 import { useXMPP } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
 import { useSettingsStore, type ThemeMode } from '@/stores/settingsStore'
-import { useThemeStore } from '@/stores/themeStore'
+import { useThemeStore, DEFAULT_THEME_ID } from '@/stores/themeStore'
 import type { AccentPreset } from '@/themes/types'
 import { platform } from '@/platform'
+
+const PEP_PAPER_MIGRATED_KEY = 'yakyu-paper-pep-v1'
 
 /** Snapshot of all appearance values for dirty-checking */
 interface AppearanceSnapshot {
@@ -70,28 +72,64 @@ export function useAppearanceSync() {
         if (mode === 'light' || mode === 'dark' || mode === 'system') {
           setThemeMode(mode)
         }
-        if (settings.themeId) {
-          setActiveTheme(settings.themeId)
+        const pepMigrated = (() => {
+          try {
+            return localStorage.getItem(PEP_PAPER_MIGRATED_KEY) === '1'
+          } catch {
+            return false
+          }
+        })()
+        const rawThemeId = settings.themeId
+        const isLegacyDefault = rawThemeId === 'fluux' || rawThemeId === 'aurora'
+        const isUnknownBuiltin = Boolean(rawThemeId && !useThemeStore.getState().getAllThemes().some((t) => t.id === rawThemeId))
+        const shouldMigratePep = isUnknownBuiltin || (!pepMigrated && isLegacyDefault)
+
+        if (shouldMigratePep) {
+          setActiveTheme(DEFAULT_THEME_ID)
+          if (isLegacyDefault) {
+            clearAccentPreset()
+          }
+          try {
+            localStorage.setItem(PEP_PAPER_MIGRATED_KEY, '1')
+          } catch {
+            // ignore storage errors
+          }
+        } else {
+          if (rawThemeId) {
+            setActiveTheme(rawThemeId)
+          }
+          if (!pepMigrated) {
+            try {
+              localStorage.setItem(PEP_PAPER_MIGRATED_KEY, '1')
+            } catch {
+              // ignore storage errors
+            }
+          }
         }
+
         if (syncsFontSize && settings.fontSize != null && settings.fontSize >= 75 && settings.fontSize <= 150) {
           setFontSize(settings.fontSize)
         }
-        if (settings.accentPreset) {
-          try {
-            const parsed = JSON.parse(settings.accentPreset) as AccentPreset
-            if (parsed.name && parsed.dark && parsed.light) {
-              setAccentPreset(parsed)
+        if (!shouldMigratePep || !isLegacyDefault) {
+          if (settings.accentPreset) {
+            try {
+              const parsed = JSON.parse(settings.accentPreset) as AccentPreset
+              if (parsed.name && parsed.dark && parsed.light) {
+                setAccentPreset(parsed)
+              }
+            } catch {
+              // Invalid accent data, ignore
             }
-          } catch {
-            // Invalid accent data, ignore
+          } else {
+            clearAccentPreset()
           }
-        } else {
-          clearAccentPreset()
         }
 
+        // Keep lastSavedRef reflecting the server snapshot so that if we migrated
+        // a legacy themeId to Paper, the debounced save effect pushes 'paper' back to PEP.
         lastSavedRef.current = {
           mode: (settings.mode as ThemeMode) || themeMode,
-          themeId: settings.themeId || activeThemeId,
+          themeId: rawThemeId || activeThemeId,
           fontSize: syncsFontSize ? (settings.fontSize ?? fontSize) : settings.fontSize,
           accentPreset: settings.accentPreset ? JSON.parse(settings.accentPreset) : null,
         }
