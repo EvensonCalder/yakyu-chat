@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { adminStore } from '../stores/adminStore'
+import { getLocalPart } from '../core/jid'
 import { LastActivityQueue } from '../core/admin/lastActivityQueue'
 import { useAdminStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
@@ -140,6 +141,7 @@ export function useAdmin() {
   // Entity list state
   const activeCategory = useAdminStore((s) => s.activeCategory)
   const userList = useAdminStore((s) => s.userList)
+  const userListFallback = useAdminStore((s) => s.userListFallback)
   const roomList = useAdminStore((s) => s.roomList)
   const mucServiceJid = useAdminStore((s) => s.mucServiceJid)
   const serverStats = useAdminStore((s) => s.serverStats)
@@ -446,17 +448,44 @@ export function useAdmin() {
   const lastActivityQueueRef = useRef<LastActivityQueue | null>(null)
 
   // Fetch the entire user directory, then stamp a point-in-time online snapshot.
+  // If the server does not support get-registered-users-list (e.g. stock Prosody),
+  // gracefully fall back to get-online-users-list when advertised.
   const fetchAllUsers = useCallback(async () => {
     const store = adminStore.getState()
     store.setUserList({ isLoading: true, error: null })
+    const vhost = store.selectedVhost || undefined
+    const canListRegistered = commands.length === 0 || hasCommand('get-registered-users-list')
+    const canListOnline = hasCommand('get-online-users-list')
+
+    const loadOnlineFallback = async () => {
+      const online = await client.admin.fetchOnlineUserJids(vhost)
+      adminStore.getState().setOnlineJids(online)
+      const items = Array.from(online)
+        .sort()
+        .map((jid) => ({ jid, username: getLocalPart(jid), isOnline: true }))
+      adminStore.getState().setUserList({
+        items,
+        pagination: {},
+        isLoading: false,
+        error: null,
+        hasFetched: true,
+      })
+      adminStore.getState().setUsersTruncated(false)
+      adminStore.getState().setUserListFallback('online-only')
+    }
+
     try {
-      const vhost = store.selectedVhost || undefined
+      if (!canListRegistered && canListOnline) {
+        await loadOnlineFallback()
+        return
+      }
+
       const { users, truncated } = await client.admin.fetchAllUsers(vhost)
 
       // Online snapshot (only when the command is advertised). When unavailable,
       // leave isOnline undefined so the row hides the dot rather than showing gray.
       let stamped = users
-      if (hasCommand('get-online-users-list')) {
+      if (canListOnline) {
         const online = await client.admin.fetchOnlineUserJids(vhost)
         adminStore.getState().setOnlineJids(online)
         stamped = users.map((u) => ({ ...u, isOnline: online.has(u.jid) }))
@@ -468,10 +497,21 @@ export function useAdmin() {
         items: stamped,
         pagination: {},
         isLoading: false,
+        error: null,
         hasFetched: true,
       })
       adminStore.getState().setUsersTruncated(truncated)
+      adminStore.getState().setUserListFallback('none')
     } catch (error) {
+      if (canListOnline) {
+        try {
+          await loadOnlineFallback()
+          return
+        } catch {
+          // Fall through and surface the primary error
+        }
+      }
+      adminStore.getState().setUserListFallback('none')
       adminStore.getState().setUserList({
         isLoading: false,
         error: error instanceof Error ? error.message : 'Failed to fetch users',
@@ -479,7 +519,7 @@ export function useAdmin() {
       })
       throw error
     }
-  }, [client, hasCommand])
+  }, [client, commands.length, hasCommand])
 
   // Lazily fetch a single user's last activity, behind a bounded queue.
   // Prefers the admin-authenticated get-user-lastlogin command (not subject
@@ -595,6 +635,7 @@ export function useAdmin() {
       // Entity list state
       activeCategory,
       userList,
+      userListFallback,
       roomList,
       mucServiceJid,
       serverStats,
@@ -628,6 +669,7 @@ export function useAdmin() {
       selectedVhost,
       activeCategory,
       userList,
+      userListFallback,
       roomList,
       mucServiceJid,
       serverStats,

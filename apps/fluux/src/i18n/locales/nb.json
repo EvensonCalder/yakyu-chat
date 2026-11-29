@@ -851,22 +851,22 @@
         "yesterday": "I går"
     },
     "settings": {
-    "nativeNotificationTone": "Varsellyd",
-    "nativeNotificationToneDescription": "Velg lyden for varsler i bakgrunnen. Lydløs beholder lydene i appen.",
-    "nativeSoundDescription": "Spill av lyder i appen og ved varsler i bakgrunnen.",
-    "notificationTone_default": "Systemstandard",
-    "notificationTone_bell": "Bjelle",
-    "notificationTone_chime": "Klokkespill",
-    "notificationTone_pulse": "Puls",
-    "notificationTone_silent": "Lydløs",
-    "oxNotificationPreview": "Forhåndsvisning av krypterte meldinger",
-    "oxNotificationPreviewDescription": "Vis meldingsinnhold i varsler. Det kan vises på låseskjermen avhengig av iOS-innstillingene dine.",
-    "oxNotificationPreviewFailed": "Kunne ikke aktivere forhåndsvisninger. Kontroller at OpenPGP og den lagrede tilkoblingen er tilgjengelige.",
-    "oxNotificationPreviewNeedsPassword": "Skriv inn passordet ditt slik at varslingsutvidelsen kan hente krypterte meldinger.",
-    "oxNotificationPreviewKeyUnavailable": "OpenPGP-nøkkelen din kan ikke brukes til forhåndsvisninger. Kontroller at OpenPGP er låst opp og at nøkkelen har en krypteringsundernøkkel som ikke er utløpt.",
-    "oxNotificationPreviewServerUnreachable": "Kunne ikke nå serveren din for å sette opp forhåndsvisninger. Sjekk tilkoblingen og prøv igjen.",
-    "oxNotificationPreviewPasswordRefused": "Serveren avviste dette passordet.",
-    "oxNotificationPreviewPasswordSubmit": "Slå på forhåndsvisninger",
+        "nativeNotificationTone": "Varsellyd",
+        "nativeNotificationToneDescription": "Velg lyden for varsler i bakgrunnen. Lydløs beholder lydene i appen.",
+        "nativeSoundDescription": "Spill av lyder i appen og ved varsler i bakgrunnen.",
+        "notificationTone_default": "Systemstandard",
+        "notificationTone_bell": "Bjelle",
+        "notificationTone_chime": "Klokkespill",
+        "notificationTone_pulse": "Puls",
+        "notificationTone_silent": "Lydløs",
+        "oxNotificationPreview": "Forhåndsvisning av krypterte meldinger",
+        "oxNotificationPreviewDescription": "Vis meldingsinnhold i varsler. Det kan vises på låseskjermen avhengig av iOS-innstillingene dine.",
+        "oxNotificationPreviewFailed": "Kunne ikke aktivere forhåndsvisninger. Kontroller at OpenPGP og den lagrede tilkoblingen er tilgjengelige.",
+        "oxNotificationPreviewNeedsPassword": "Skriv inn passordet ditt slik at varslingsutvidelsen kan hente krypterte meldinger.",
+        "oxNotificationPreviewKeyUnavailable": "OpenPGP-nøkkelen din kan ikke brukes til forhåndsvisninger. Kontroller at OpenPGP er låst opp og at nøkkelen har en krypteringsundernøkkel som ikke er utløpt.",
+        "oxNotificationPreviewServerUnreachable": "Kunne ikke nå serveren din for å sette opp forhåndsvisninger. Sjekk tilkoblingen og prøv igjen.",
+        "oxNotificationPreviewPasswordRefused": "Serveren avviste dette passordet.",
+        "oxNotificationPreviewPasswordSubmit": "Slå på forhåndsvisninger",
         "title": "Innstillinger",
         "categories": {
             "profile": "Profil",
@@ -1414,13 +1414,14 @@
     "about": {
         "title": "Om",
         "version": "Versjon {{version}}",
-        "edition": "Fellesskapsutgave",
+        "edition": "Yakyu Fork",
         "description": "En produktiv meldingsklient som er behagelig å bruke.",
         "madeBy": "Laget av",
         "commercialLicense": "Kommersielle lisenser tilgjengelig.",
         "contactUs": "Kontakt oss",
         "viewOnGithub": "Se på GitHub",
-        "copyVersionInfo": "Kopier versjonsinformasjon"
+        "copyVersionInfo": "Kopier versjonsinformasjon",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Autentisering",
@@ -1641,7 +1642,8 @@
             "onlineNow": "Online nå",
             "justNow": "akkurat nå",
             "truncatedBanner": "Viser de første {{shown}} av {{total}} brukere. Presis søket for å begrense resultatene.",
-            "truncatedBannerNoTotal": "Viser de første {{shown}} brukere. Presis søket for å begrense resultatene."
+            "truncatedBannerNoTotal": "Viser de første {{shown}} brukere. Presis søket for å begrense resultatene.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Bruker",
@@ -1688,7 +1690,8 @@
                 "onlineSessions": "Aktive økter",
                 "onlineRooms": "Aktive rom",
                 "vhosts": "Virtuelle verter"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

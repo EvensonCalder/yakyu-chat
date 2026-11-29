@@ -854,22 +854,22 @@
         "yesterday": "Vakar"
     },
     "settings": {
-    "nativeNotificationTone": "Paziņojumu skaņa",
-    "nativeNotificationToneDescription": "Izvēlieties fona paziņojumu skaņu. Klusums saglabā lietotnes skaņas.",
-    "nativeSoundDescription": "Atskaņot skaņas lietotnē un fona paziņojumiem.",
-    "notificationTone_default": "Sistēmas noklusējums",
-    "notificationTone_bell": "Zvans",
-    "notificationTone_chime": "Zvanu melodija",
-    "notificationTone_pulse": "Pulss",
-    "notificationTone_silent": "Klusums",
-    "oxNotificationPreview": "Šifrētu ziņojumu priekšskatījumi",
-    "oxNotificationPreviewDescription": "Rādīt ziņojumu saturu paziņojumos. Atkarībā no iOS iestatījumiem tas var būt redzams arī bloķēšanas ekrānā.",
-    "oxNotificationPreviewFailed": "Neizdevās ieslēgt priekšskatījumus. Pārbaudiet, vai OpenPGP un saglabātais savienojums ir pieejami.",
-    "oxNotificationPreviewNeedsPassword": "Ievadiet paroli, lai paziņojumu paplašinājums varētu ielādēt šifrētas ziņas.",
-    "oxNotificationPreviewKeyUnavailable": "Jūsu OpenPGP atslēgu nevar izmantot priekšskatījumiem. Pārliecinieties, ka OpenPGP ir atbloķēts un atslēgai ir šifrēšanas apakšatslēga, kuras derīgums nav beidzies.",
-    "oxNotificationPreviewServerUnreachable": "Neizdevās sazināties ar serveri, lai iestatītu priekšskatījumus. Pārbaudiet savienojumu un mēģiniet vēlreiz.",
-    "oxNotificationPreviewPasswordRefused": "Serveris noraidīja šo paroli.",
-    "oxNotificationPreviewPasswordSubmit": "Ieslēgt priekšskatījumus",
+        "nativeNotificationTone": "Paziņojumu skaņa",
+        "nativeNotificationToneDescription": "Izvēlieties fona paziņojumu skaņu. Klusums saglabā lietotnes skaņas.",
+        "nativeSoundDescription": "Atskaņot skaņas lietotnē un fona paziņojumiem.",
+        "notificationTone_default": "Sistēmas noklusējums",
+        "notificationTone_bell": "Zvans",
+        "notificationTone_chime": "Zvanu melodija",
+        "notificationTone_pulse": "Pulss",
+        "notificationTone_silent": "Klusums",
+        "oxNotificationPreview": "Šifrētu ziņojumu priekšskatījumi",
+        "oxNotificationPreviewDescription": "Rādīt ziņojumu saturu paziņojumos. Atkarībā no iOS iestatījumiem tas var būt redzams arī bloķēšanas ekrānā.",
+        "oxNotificationPreviewFailed": "Neizdevās ieslēgt priekšskatījumus. Pārbaudiet, vai OpenPGP un saglabātais savienojums ir pieejami.",
+        "oxNotificationPreviewNeedsPassword": "Ievadiet paroli, lai paziņojumu paplašinājums varētu ielādēt šifrētas ziņas.",
+        "oxNotificationPreviewKeyUnavailable": "Jūsu OpenPGP atslēgu nevar izmantot priekšskatījumiem. Pārliecinieties, ka OpenPGP ir atbloķēts un atslēgai ir šifrēšanas apakšatslēga, kuras derīgums nav beidzies.",
+        "oxNotificationPreviewServerUnreachable": "Neizdevās sazināties ar serveri, lai iestatītu priekšskatījumus. Pārbaudiet savienojumu un mēģiniet vēlreiz.",
+        "oxNotificationPreviewPasswordRefused": "Serveris noraidīja šo paroli.",
+        "oxNotificationPreviewPasswordSubmit": "Ieslēgt priekšskatījumus",
         "title": "Iestatījumi",
         "categories": {
             "profile": "Profils",
@@ -1417,13 +1417,14 @@
     "about": {
         "title": "Par",
         "version": "Versija {{version}}",
-        "edition": "Kopienas izdevums",
+        "edition": "Yakyu Fork",
         "description": "Produktīvs ziņapmaiņas klients, ko patīkami lietot.",
         "madeBy": "Izveidoja",
         "commercialLicense": "Pieejamas komerciālās licences.",
         "contactUs": "Sazinieties ar mums",
         "viewOnGithub": "Skatīt GitHub",
-        "copyVersionInfo": "Kopēt versijas informāciju"
+        "copyVersionInfo": "Kopēt versijas informāciju",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Autentifikācija",
@@ -1644,7 +1645,8 @@
             "onlineNow": "Tiešsaistē tagad",
             "justNow": "tikko",
             "truncatedBanner": "Rāda pirmos {{shown}} no {{total}} lietotājiem. Precizējiet meklēšanu, lai sašaurinātu rezultātus.",
-            "truncatedBannerNoTotal": "Rāda pirmos {{shown}} lietotājus. Precizējiet meklēšanu, lai sašaurinātu rezultātus."
+            "truncatedBannerNoTotal": "Rāda pirmos {{shown}} lietotājus. Precizējiet meklēšanu, lai sašaurinātu rezultātus.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Lietotājs",
@@ -1691,7 +1693,8 @@
                 "onlineSessions": "Tiešsaistes sesijas",
                 "onlineRooms": "Aktīvās istabas",
                 "vhosts": "Virtuālie saimnieki"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

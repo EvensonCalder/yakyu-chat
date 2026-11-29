@@ -855,22 +855,22 @@
         "yesterday": "Ieri"
     },
     "settings": {
-    "nativeNotificationTone": "Suono delle notifiche",
-    "nativeNotificationToneDescription": "Scegli il suono delle notifiche in background. Silenzioso mantiene i suoni nell’app.",
-    "nativeSoundDescription": "Riproduci suoni nell’app e per le notifiche in background.",
-    "notificationTone_default": "Predefinito di sistema",
-    "notificationTone_bell": "Campana",
-    "notificationTone_chime": "Carillon",
-    "notificationTone_pulse": "Impulso",
-    "notificationTone_silent": "Silenzioso",
-    "oxNotificationPreview": "Anteprima dei messaggi cifrati",
-    "oxNotificationPreviewDescription": "Mostra il contenuto dei messaggi nelle notifiche. Può apparire nella schermata di blocco in base alle impostazioni di iOS.",
-    "oxNotificationPreviewFailed": "Impossibile attivare le anteprime. Verifica che OpenPGP e la connessione salvata siano disponibili.",
-    "oxNotificationPreviewNeedsPassword": "Inserisci la password per consentire all'estensione delle notifiche di recuperare i messaggi cifrati.",
-    "oxNotificationPreviewKeyUnavailable": "La tua chiave OpenPGP non può essere usata per le anteprime. Verifica che OpenPGP sia sbloccato e che la chiave abbia una sottochiave di cifratura non scaduta.",
-    "oxNotificationPreviewServerUnreachable": "Impossibile raggiungere il server per configurare le anteprime. Controlla la connessione e riprova.",
-    "oxNotificationPreviewPasswordRefused": "Il server ha rifiutato questa password.",
-    "oxNotificationPreviewPasswordSubmit": "Attiva le anteprime",
+        "nativeNotificationTone": "Suono delle notifiche",
+        "nativeNotificationToneDescription": "Scegli il suono delle notifiche in background. Silenzioso mantiene i suoni nell’app.",
+        "nativeSoundDescription": "Riproduci suoni nell’app e per le notifiche in background.",
+        "notificationTone_default": "Predefinito di sistema",
+        "notificationTone_bell": "Campana",
+        "notificationTone_chime": "Carillon",
+        "notificationTone_pulse": "Impulso",
+        "notificationTone_silent": "Silenzioso",
+        "oxNotificationPreview": "Anteprima dei messaggi cifrati",
+        "oxNotificationPreviewDescription": "Mostra il contenuto dei messaggi nelle notifiche. Può apparire nella schermata di blocco in base alle impostazioni di iOS.",
+        "oxNotificationPreviewFailed": "Impossibile attivare le anteprime. Verifica che OpenPGP e la connessione salvata siano disponibili.",
+        "oxNotificationPreviewNeedsPassword": "Inserisci la password per consentire all'estensione delle notifiche di recuperare i messaggi cifrati.",
+        "oxNotificationPreviewKeyUnavailable": "La tua chiave OpenPGP non può essere usata per le anteprime. Verifica che OpenPGP sia sbloccato e che la chiave abbia una sottochiave di cifratura non scaduta.",
+        "oxNotificationPreviewServerUnreachable": "Impossibile raggiungere il server per configurare le anteprime. Controlla la connessione e riprova.",
+        "oxNotificationPreviewPasswordRefused": "Il server ha rifiutato questa password.",
+        "oxNotificationPreviewPasswordSubmit": "Attiva le anteprime",
         "title": "Impostazioni",
         "categories": {
             "profile": "Profilo",
@@ -1418,13 +1418,14 @@
     "about": {
         "title": "Informazioni",
         "version": "Versione {{version}}",
-        "edition": "Edizione Community",
+        "edition": "Yakyu Fork",
         "description": "Un client di messaggistica produttivo e piacevole da usare.",
         "madeBy": "Creato da",
         "commercialLicense": "Licenze commerciali disponibili.",
         "contactUs": "Contattaci",
         "viewOnGithub": "Vedi su GitHub",
-        "copyVersionInfo": "Copia info versione"
+        "copyVersionInfo": "Copia info versione",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Autenticazione",
@@ -1645,7 +1646,8 @@
             "onlineNow": "Online ora",
             "justNow": "proprio adesso",
             "truncatedBanner": "Mostra i primi {{shown}} di {{total}} utenti. Affina la ricerca per restringere i risultati.",
-            "truncatedBannerNoTotal": "Mostra i primi {{shown}} utenti. Affina la ricerca per restringere i risultati."
+            "truncatedBannerNoTotal": "Mostra i primi {{shown}} utenti. Affina la ricerca per restringere i risultati.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Utente",
@@ -1692,7 +1694,8 @@
                 "onlineSessions": "Sessioni online",
                 "onlineRooms": "Stanze attive",
                 "vhosts": "Host virtuali"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

@@ -859,22 +859,22 @@
         "yesterday": "Ilbieraħ"
     },
     "settings": {
-    "nativeNotificationTone": "Ħoss tan-notifiki",
-    "nativeNotificationToneDescription": "Agħżel il-ħoss għan-notifiki fl-isfond. Sieket ma jbiddilx il-ħsejjes fl-app.",
-    "nativeSoundDescription": "Daqq ħsejjes fl-app u għan-notifiki fl-isfond.",
-    "notificationTone_default": "Default tas-sistema",
-    "notificationTone_bell": "Qanpiena",
-    "notificationTone_chime": "Tisfir",
-    "notificationTone_pulse": "Polz",
-    "notificationTone_silent": "Siekt",
-    "oxNotificationPreview": "Previżjonijiet ta’ messaġġi kriptati",
-    "oxNotificationPreviewDescription": "Uri l-kontenut tal-messaġġi fin-notifiki. Jista’ jidher fuq l-iskrin imsakkar skont is-settings tal-iOS tiegħek.",
-    "oxNotificationPreviewFailed": "Ma setgħux jiġu attivati l-previżjonijiet. Iċċekkja li OpenPGP u l-konnessjoni ssejvjata huma disponibbli.",
-    "oxNotificationPreviewNeedsPassword": "Daħħal il-password tiegħek biex l-estensjoni tan-notifiki tkun tista' ġġib messaġġi kriptati.",
-    "oxNotificationPreviewKeyUnavailable": "Iċ-ċavetta OpenPGP tiegħek ma tistax tintuża għall-previews. Kun żgur li OpenPGP mhux imsakkar u li ċ-ċavetta għandha subċavetta tal-kriptaġġ li ma skadietx.",
-    "oxNotificationPreviewServerUnreachable": "Ma setax jintlaħaq is-server tiegħek biex jitwaqqfu l-previews. Iċċekkja l-konnessjoni u erġa' pprova.",
-    "oxNotificationPreviewPasswordRefused": "Is-server irrifjuta din il-password.",
-    "oxNotificationPreviewPasswordSubmit": "Ixgħel il-previżjonijiet",
+        "nativeNotificationTone": "Ħoss tan-notifiki",
+        "nativeNotificationToneDescription": "Agħżel il-ħoss għan-notifiki fl-isfond. Sieket ma jbiddilx il-ħsejjes fl-app.",
+        "nativeSoundDescription": "Daqq ħsejjes fl-app u għan-notifiki fl-isfond.",
+        "notificationTone_default": "Default tas-sistema",
+        "notificationTone_bell": "Qanpiena",
+        "notificationTone_chime": "Tisfir",
+        "notificationTone_pulse": "Polz",
+        "notificationTone_silent": "Siekt",
+        "oxNotificationPreview": "Previżjonijiet ta’ messaġġi kriptati",
+        "oxNotificationPreviewDescription": "Uri l-kontenut tal-messaġġi fin-notifiki. Jista’ jidher fuq l-iskrin imsakkar skont is-settings tal-iOS tiegħek.",
+        "oxNotificationPreviewFailed": "Ma setgħux jiġu attivati l-previżjonijiet. Iċċekkja li OpenPGP u l-konnessjoni ssejvjata huma disponibbli.",
+        "oxNotificationPreviewNeedsPassword": "Daħħal il-password tiegħek biex l-estensjoni tan-notifiki tkun tista' ġġib messaġġi kriptati.",
+        "oxNotificationPreviewKeyUnavailable": "Iċ-ċavetta OpenPGP tiegħek ma tistax tintuża għall-previews. Kun żgur li OpenPGP mhux imsakkar u li ċ-ċavetta għandha subċavetta tal-kriptaġġ li ma skadietx.",
+        "oxNotificationPreviewServerUnreachable": "Ma setax jintlaħaq is-server tiegħek biex jitwaqqfu l-previews. Iċċekkja l-konnessjoni u erġa' pprova.",
+        "oxNotificationPreviewPasswordRefused": "Is-server irrifjuta din il-password.",
+        "oxNotificationPreviewPasswordSubmit": "Ixgħel il-previżjonijiet",
         "title": "Issettjar",
         "categories": {
             "profile": "Profil",
@@ -1422,13 +1422,14 @@
     "about": {
         "title": "Dwar",
         "version": "Verżjoni {{version}}",
-        "edition": "Edizzjoni tal-Komunità",
+        "edition": "Yakyu Fork",
         "description": "Klijent ta' messaġġi produttiv li hu pjaċir tużah.",
         "madeBy": "Magħmul minn",
         "commercialLicense": "Liċenzji kummerċjali disponibbli.",
         "contactUs": "Ikkuntattjana",
         "viewOnGithub": "Ara fuq GitHub",
-        "copyVersionInfo": "Ikkopja informazzjoni tal-verżjoni"
+        "copyVersionInfo": "Ikkopja informazzjoni tal-verżjoni",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Awtentikazzjoni",
@@ -1649,7 +1650,8 @@
             "onlineNow": "Online issa",
             "justNow": "bħalissa",
             "truncatedBanner": "Qed jintwerew l-ewwel {{shown}} minn {{total}} utenti. Irfina t-tfittxija tiegħek biex tnaqqas ir-riżultati.",
-            "truncatedBannerNoTotal": "Qed jintwerew l-ewwel {{shown}} utenti. Irfina t-tfittxija tiegħek biex tnaqqas ir-riżultati."
+            "truncatedBannerNoTotal": "Qed jintwerew l-ewwel {{shown}} utenti. Irfina t-tfittxija tiegħek biex tnaqqas ir-riżultati.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Utent",
@@ -1696,7 +1698,8 @@
                 "onlineSessions": "Sessjonijiet online",
                 "onlineRooms": "Kmamar attivi",
                 "vhosts": "Hosts virtwali"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

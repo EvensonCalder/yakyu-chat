@@ -855,22 +855,22 @@
         "yesterday": "Ieri"
     },
     "settings": {
-    "nativeNotificationTone": "Sunetul notificărilor",
-    "nativeNotificationToneDescription": "Alege sunetul notificărilor din fundal. Silențios păstrează sunetele din aplicație.",
-    "nativeSoundDescription": "Redă sunete în aplicație și pentru notificările din fundal.",
-    "notificationTone_default": "Implicit al sistemului",
-    "notificationTone_bell": "Clopoțel",
-    "notificationTone_chime": "Carillon",
-    "notificationTone_pulse": "Puls",
-    "notificationTone_silent": "Silențios",
-    "oxNotificationPreview": "Previzualizarea mesajelor criptate",
-    "oxNotificationPreviewDescription": "Afișează conținutul mesajelor în notificări. Acesta poate apărea pe ecranul de blocare, în funcție de configurările iOS.",
-    "oxNotificationPreviewFailed": "Nu s-au putut activa previzualizările. Verifică dacă OpenPGP și conexiunea salvată sunt disponibile.",
-    "oxNotificationPreviewNeedsPassword": "Introduceți parola pentru ca extensia de notificări să poată prelua mesajele criptate.",
-    "oxNotificationPreviewKeyUnavailable": "Cheia ta OpenPGP nu poate fi folosită pentru previzualizări. Verifică dacă OpenPGP este deblocat și dacă cheia are o subcheie de criptare neexpirată.",
-    "oxNotificationPreviewServerUnreachable": "Serverul tău nu a putut fi contactat pentru configurarea previzualizărilor. Verifică conexiunea și încearcă din nou.",
-    "oxNotificationPreviewPasswordRefused": "Serverul a respins această parolă.",
-    "oxNotificationPreviewPasswordSubmit": "Activează previzualizările",
+        "nativeNotificationTone": "Sunetul notificărilor",
+        "nativeNotificationToneDescription": "Alege sunetul notificărilor din fundal. Silențios păstrează sunetele din aplicație.",
+        "nativeSoundDescription": "Redă sunete în aplicație și pentru notificările din fundal.",
+        "notificationTone_default": "Implicit al sistemului",
+        "notificationTone_bell": "Clopoțel",
+        "notificationTone_chime": "Carillon",
+        "notificationTone_pulse": "Puls",
+        "notificationTone_silent": "Silențios",
+        "oxNotificationPreview": "Previzualizarea mesajelor criptate",
+        "oxNotificationPreviewDescription": "Afișează conținutul mesajelor în notificări. Acesta poate apărea pe ecranul de blocare, în funcție de configurările iOS.",
+        "oxNotificationPreviewFailed": "Nu s-au putut activa previzualizările. Verifică dacă OpenPGP și conexiunea salvată sunt disponibile.",
+        "oxNotificationPreviewNeedsPassword": "Introduceți parola pentru ca extensia de notificări să poată prelua mesajele criptate.",
+        "oxNotificationPreviewKeyUnavailable": "Cheia ta OpenPGP nu poate fi folosită pentru previzualizări. Verifică dacă OpenPGP este deblocat și dacă cheia are o subcheie de criptare neexpirată.",
+        "oxNotificationPreviewServerUnreachable": "Serverul tău nu a putut fi contactat pentru configurarea previzualizărilor. Verifică conexiunea și încearcă din nou.",
+        "oxNotificationPreviewPasswordRefused": "Serverul a respins această parolă.",
+        "oxNotificationPreviewPasswordSubmit": "Activează previzualizările",
         "title": "Setări",
         "categories": {
             "profile": "Profil",
@@ -1418,13 +1418,14 @@
     "about": {
         "title": "Despre",
         "version": "Versiunea {{version}}",
-        "edition": "Ediție Comunitară",
+        "edition": "Yakyu Fork",
         "description": "Un client de mesagerie productiv și plăcut de folosit.",
         "madeBy": "Realizat de",
         "commercialLicense": "Licențe comerciale disponibile.",
         "contactUs": "Contactează-ne",
         "viewOnGithub": "Vezi pe GitHub",
-        "copyVersionInfo": "Copiază informațiile despre versiune"
+        "copyVersionInfo": "Copiază informațiile despre versiune",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Autentificare",
@@ -1645,7 +1646,8 @@
             "onlineNow": "Online acum",
             "justNow": "chiar acum",
             "truncatedBanner": "Se afișează primii {{shown}} din {{total}} utilizatori. Rafinați căutarea pentru a reduce rezultatele.",
-            "truncatedBannerNoTotal": "Se afișează primii {{shown}} utilizatori. Rafinați căutarea pentru a reduce rezultatele."
+            "truncatedBannerNoTotal": "Se afișează primii {{shown}} utilizatori. Rafinați căutarea pentru a reduce rezultatele.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Utilizator",
@@ -1692,7 +1694,8 @@
                 "onlineSessions": "Sesiuni online",
                 "onlineRooms": "Camere active",
                 "vhosts": "Gazde virtuale"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

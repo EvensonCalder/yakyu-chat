@@ -851,22 +851,22 @@
         "yesterday": "Вчера"
     },
     "settings": {
-    "nativeNotificationTone": "Звук на известията",
-    "nativeNotificationToneDescription": "Изберете звук за известията във фонов режим. Без звук запазва звуците в приложението.",
-    "nativeSoundDescription": "Възпроизвеждане на звуци в приложението и за известията във фонов режим.",
-    "notificationTone_default": "Системен звук",
-    "notificationTone_bell": "Камбанка",
-    "notificationTone_chime": "Камбанен звън",
-    "notificationTone_pulse": "Пулс",
-    "notificationTone_silent": "Без звук",
-    "oxNotificationPreview": "Преглед на шифровани съобщения",
-    "oxNotificationPreviewDescription": "Показване на съдържанието на съобщенията в известията. То може да се показва на заключения екран според настройките на iOS.",
-    "oxNotificationPreviewFailed": "Прегледите не могат да се включат. Проверете дали OpenPGP и запазената връзка са налични.",
-    "oxNotificationPreviewNeedsPassword": "Въведете паролата си, за да може разширението за известия да изтегля шифровани съобщения.",
-    "oxNotificationPreviewKeyUnavailable": "Вашият OpenPGP ключ не може да се използва за прегледи. Уверете се, че OpenPGP е отключен и ключът има подключ за шифроване с неизтекъл срок.",
-    "oxNotificationPreviewServerUnreachable": "Сървърът ви не може да бъде достигнат за настройка на прегледите. Проверете връзката си и опитайте отново.",
-    "oxNotificationPreviewPasswordRefused": "Сървърът отхвърли тази парола.",
-    "oxNotificationPreviewPasswordSubmit": "Включване на прегледите",
+        "nativeNotificationTone": "Звук на известията",
+        "nativeNotificationToneDescription": "Изберете звук за известията във фонов режим. Без звук запазва звуците в приложението.",
+        "nativeSoundDescription": "Възпроизвеждане на звуци в приложението и за известията във фонов режим.",
+        "notificationTone_default": "Системен звук",
+        "notificationTone_bell": "Камбанка",
+        "notificationTone_chime": "Камбанен звън",
+        "notificationTone_pulse": "Пулс",
+        "notificationTone_silent": "Без звук",
+        "oxNotificationPreview": "Преглед на шифровани съобщения",
+        "oxNotificationPreviewDescription": "Показване на съдържанието на съобщенията в известията. То може да се показва на заключения екран според настройките на iOS.",
+        "oxNotificationPreviewFailed": "Прегледите не могат да се включат. Проверете дали OpenPGP и запазената връзка са налични.",
+        "oxNotificationPreviewNeedsPassword": "Въведете паролата си, за да може разширението за известия да изтегля шифровани съобщения.",
+        "oxNotificationPreviewKeyUnavailable": "Вашият OpenPGP ключ не може да се използва за прегледи. Уверете се, че OpenPGP е отключен и ключът има подключ за шифроване с неизтекъл срок.",
+        "oxNotificationPreviewServerUnreachable": "Сървърът ви не може да бъде достигнат за настройка на прегледите. Проверете връзката си и опитайте отново.",
+        "oxNotificationPreviewPasswordRefused": "Сървърът отхвърли тази парола.",
+        "oxNotificationPreviewPasswordSubmit": "Включване на прегледите",
         "title": "Настройки",
         "categories": {
             "profile": "Профил",
@@ -1414,13 +1414,14 @@
     "about": {
         "title": "Относно",
         "version": "Версия {{version}}",
-        "edition": "Общностно издание",
+        "edition": "Yakyu Fork",
         "description": "Продуктивен клиент за съобщения, който е приятен за използване.",
         "madeBy": "Създадено от",
         "commercialLicense": "Налични комерсиални лицензи.",
         "contactUs": "Свържете се с нас",
         "viewOnGithub": "Виж в GitHub",
-        "copyVersionInfo": "Копирай информация за версията"
+        "copyVersionInfo": "Копирай информация за версията",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Удостоверяване",
@@ -1641,7 +1642,8 @@
             "onlineNow": "Онлайн сега",
             "justNow": "току-що",
             "truncatedBanner": "Показват се първите {{shown}} от {{total}} потребители. Прецизирайте търсенето, за да стесните резултатите.",
-            "truncatedBannerNoTotal": "Показват се първите {{shown}} потребители. Прецизирайте търсенето, за да стесните резултатите."
+            "truncatedBannerNoTotal": "Показват се първите {{shown}} потребители. Прецизирайте търсенето, за да стесните резултатите.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Потребител",
@@ -1688,7 +1690,8 @@
                 "onlineSessions": "Онлайн сесии",
                 "onlineRooms": "Активни стаи",
                 "vhosts": "Виртуални хостове"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

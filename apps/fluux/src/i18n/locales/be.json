@@ -855,22 +855,22 @@
         "yesterday": "Учора"
     },
     "settings": {
-    "nativeNotificationTone": "Гук апавяшчэнняў",
-    "nativeNotificationToneDescription": "Выберыце гук фонавых апавяшчэнняў. Без гуку захоўвае гукі ў праграме.",
-    "nativeSoundDescription": "Прайграваць гукі ў праграме і для фонавых апавяшчэнняў.",
-    "notificationTone_default": "Сістэмны гук",
-    "notificationTone_bell": "Званочак",
-    "notificationTone_chime": "Перазвон",
-    "notificationTone_pulse": "Пульс",
-    "notificationTone_silent": "Без гуку",
-    "oxNotificationPreview": "Папярэдні прагляд зашыфраваных паведамленняў",
-    "oxNotificationPreviewDescription": "Паказваць змесціва паведамленняў у апавяшчэннях. Яно можа з’яўляцца на экране блакіроўкі ў залежнасці ад налад iOS.",
-    "oxNotificationPreviewFailed": "Не ўдалося ўключыць перадпрагляд. Праверце даступнасць OpenPGP і захаванага злучэння.",
-    "oxNotificationPreviewNeedsPassword": "Увядзіце пароль, каб пашырэнне апавяшчэнняў магло атрымліваць зашыфраваныя паведамленні.",
-    "oxNotificationPreviewKeyUnavailable": "Ваш ключ OpenPGP нельга выкарыстаць для папярэдняга прагляду. Пераканайцеся, што OpenPGP разблакаваны і ў ключа ёсць падключ шыфравання, тэрмін якога не скончыўся.",
-    "oxNotificationPreviewServerUnreachable": "Не ўдалося звязацца з серверам, каб наладзіць папярэдні прагляд. Праверце злучэнне і паспрабуйце зноў.",
-    "oxNotificationPreviewPasswordRefused": "Сервер адхіліў гэты пароль.",
-    "oxNotificationPreviewPasswordSubmit": "Уключыць папярэдні прагляд",
+        "nativeNotificationTone": "Гук апавяшчэнняў",
+        "nativeNotificationToneDescription": "Выберыце гук фонавых апавяшчэнняў. Без гуку захоўвае гукі ў праграме.",
+        "nativeSoundDescription": "Прайграваць гукі ў праграме і для фонавых апавяшчэнняў.",
+        "notificationTone_default": "Сістэмны гук",
+        "notificationTone_bell": "Званочак",
+        "notificationTone_chime": "Перазвон",
+        "notificationTone_pulse": "Пульс",
+        "notificationTone_silent": "Без гуку",
+        "oxNotificationPreview": "Папярэдні прагляд зашыфраваных паведамленняў",
+        "oxNotificationPreviewDescription": "Паказваць змесціва паведамленняў у апавяшчэннях. Яно можа з’яўляцца на экране блакіроўкі ў залежнасці ад налад iOS.",
+        "oxNotificationPreviewFailed": "Не ўдалося ўключыць перадпрагляд. Праверце даступнасць OpenPGP і захаванага злучэння.",
+        "oxNotificationPreviewNeedsPassword": "Увядзіце пароль, каб пашырэнне апавяшчэнняў магло атрымліваць зашыфраваныя паведамленні.",
+        "oxNotificationPreviewKeyUnavailable": "Ваш ключ OpenPGP нельга выкарыстаць для папярэдняга прагляду. Пераканайцеся, што OpenPGP разблакаваны і ў ключа ёсць падключ шыфравання, тэрмін якога не скончыўся.",
+        "oxNotificationPreviewServerUnreachable": "Не ўдалося звязацца з серверам, каб наладзіць папярэдні прагляд. Праверце злучэнне і паспрабуйце зноў.",
+        "oxNotificationPreviewPasswordRefused": "Сервер адхіліў гэты пароль.",
+        "oxNotificationPreviewPasswordSubmit": "Уключыць папярэдні прагляд",
         "title": "Налады",
         "categories": {
             "profile": "Профіль",
@@ -1418,13 +1418,14 @@
     "about": {
         "title": "Пра дадатак",
         "version": "Версія {{version}}",
-        "edition": "Версія для супольнасці",
+        "edition": "Yakyu Fork",
         "description": "Прадуктыўны кліент абмену паведамленнямі, прыемны ў выкарыстанні.",
         "madeBy": "Распрацавана",
         "commercialLicense": "Даступныя камерцыйныя ліцэнзіі.",
         "contactUs": "Звязацца з намі",
         "viewOnGithub": "Паглядзець на GitHub",
-        "copyVersionInfo": "Скапіяваць інфармацыю пра версію"
+        "copyVersionInfo": "Скапіяваць інфармацыю пра версію",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Аўтэнтыфікацыя",
@@ -1645,7 +1646,8 @@
             "onlineNow": "Анлайн цяпер",
             "justNow": "толькі што",
             "truncatedBanner": "Паказана першых {{shown}} з {{total}} карыстальнікаў. Удакладніце пошук для звужэння вынікаў.",
-            "truncatedBannerNoTotal": "Паказана першых {{shown}} карыстальнікаў. Удакладніце пошук для звужэння вынікаў."
+            "truncatedBannerNoTotal": "Паказана першых {{shown}} карыстальнікаў. Удакладніце пошук для звужэння вынікаў.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Карыстальнік",
@@ -1692,7 +1694,8 @@
                 "onlineSessions": "Сеансы ў сетцы",
                 "onlineRooms": "Актыўныя пакоі",
                 "vhosts": "Віртуальныя хасты"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

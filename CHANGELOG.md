@@ -5,6 +5,25 @@ All notable changes to Fluux Messenger are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.2] - 2026-11-29
+
+### Added
+
+- Native Cinny minimalist theme (Dark + Light) as the default built-in theme across Web, PWA, desktop, and Android
+- XEP-0447 Stateless File Sharing + XEP-0448 AES-256-GCM encrypted media attachments with XEP-0428 fallback indication and frozen v1 golden wire fixtures
+- Streaming AES-256-GCM encrypted media I/O across all platforms (Web Worker + OPFS for large files on Web/PWA/Android; 64 KiB streaming Rust engine on native desktop)
+- Standard XEP-0012 (`jabber:iq:last`) domain uptime fallback and graceful `get-online-users-list` fallback in Server Administration for non-ejabberd servers (e.g. Prosody)
+- Formal Yakyu architecture and feature SPECs under `docs/yakyu/` and automated 5-platform GitHub Actions CI/Release pipelines
+
+### Fixed
+
+- Server Administration overview no longer flashes "Server statistics are unavailable." while loading; stat probes now deduplicate concurrent calls, run in parallel, and skip commands not advertised via `disco#items`
+- Server Administration user list surfaces query errors with a Retry action instead of falling through to "No users found"
+- XEP-0084 avatars publish spec-compliant 40-char lowercase SHA-1 hex item IDs, exact decoded byte lengths, and `accessModel: 'open'`
+- OpenPGP messages that already decrypted cleanly while awaiting sender signature verification now render content alongside a yellow shield instead of an encrypted placeholder
+- macOS Apple Silicon unsigned release bundles now apply valid ad-hoc bundle signing (`signingIdentity: "-"`) verified in CI via `codesign --verify --deep --strict`
+- About dialog, What's New changelog links, Help/Account issue links, and updater endpoints now identify the Yakyu fork (`EvensonCalder/fluux-messenger`)
+
 ## [0.19.0] - 2026-11-26
 
 ### Added

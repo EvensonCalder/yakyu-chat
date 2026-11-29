@@ -13,7 +13,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
   const [copied, setCopied] = useState(false)
 
   const copyVersionInfo = async () => {
-    const info = `Fluux Messenger ${__APP_VERSION__}\nCommit: ${__GIT_COMMIT__}`
+    const info = `Fluux Messenger (Yakyu Fork) ${__APP_VERSION__}\nCommit: ${__GIT_COMMIT__}`
     try {
       await navigator.clipboard.writeText(info)
       setCopied(true)
@@ -60,7 +60,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
           {t('about.description')}
         </p>
         <a
-          href="https://github.com/processone/fluux-messenger"
+          href="https://github.com/EvensonCalder/fluux-messenger"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-fluux-muted text-xs hover:text-fluux-brand mb-4"
@@ -68,27 +68,17 @@ export function AboutModal({ onClose }: AboutModalProps) {
           <Code className="size-3.5" />
           {t('about.viewOnGithub')}
         </a>
-        <p className="text-fluux-muted text-xs mb-3">
-          {t('about.madeBy')}{' '}
+        <p className="text-fluux-muted text-xs">
+          {t('about.basedOn', 'Based on Fluux Messenger by')}{' '}
           <a
-            href="https://www.process-one.net"
+            href="https://github.com/processone/fluux-messenger"
             target="_blank"
             rel="noopener noreferrer"
             className="text-fluux-brand hover:underline"
           >
             ProcessOne
           </a>
-        </p>
-        <p className="text-fluux-muted text-xs">
-          {t('about.commercialLicense')}{' '}
-          <a
-            href="https://www.process-one.net/contact/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-fluux-brand hover:underline"
-          >
-            {t('about.contactUs')}
-          </a>.
+          {' '}(AGPL-3.0)
         </p>
       </div>
     </ModalShell>

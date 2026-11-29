@@ -44,6 +44,8 @@ jobs:
             git log --no-merges --pretty=format:"- %s (%h)" "$RANGE" 2>/dev/null || git log -n 20 --no-merges --pretty=format:"- %s (%h)"
             echo ""
             echo ""
+            echo "> **macOS (Apple Silicon, ad-hoc signed)**: Open once via **System Settings → Privacy & Security → Open Anyway**, or run \`xattr -cr \"/Applications/Fluux Messenger.app\"\` if macOS Gatekeeper flags quarantine."
+            echo ""
             echo "**Full Changelog**: ${COMPARE_LINK}"
           } > release-notes.md
 
@@ -117,6 +119,16 @@ jobs:
           npm run tauri build -- \
             --target aarch64-apple-darwin \
             --config src-tauri/tauri.yakyu-unsigned.conf.json
+      - name: Verify macOS ad-hoc bundle signature
+        run: |
+          APP="apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Fluux Messenger.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          codesign -dvv "$APP"
+          DMG=$(ls apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg | head -n 1)
+          MOUNT_DIR=$(mktemp -d)
+          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT_DIR" "$DMG"
+          trap 'hdiutil detach "$MOUNT_DIR" -quiet || true; rmdir "$MOUNT_DIR" || true' EXIT
+          codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Fluux Messenger.app"
       - name: Stage macOS artifacts
         run: |
           mkdir -p release-artifacts
@@ -125,7 +137,7 @@ jobs:
           tar -czf "release-artifacts/Fluux-Messenger_${RELEASE_TAG}_macOS_arm64.app.tar.gz" \
             -C apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos \
             "Fluux Messenger.app"
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3.0.4
         with:
           tag_name: ${{ env.RELEASE_TAG }}
           files: release-artifacts/*

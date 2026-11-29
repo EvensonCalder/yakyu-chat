@@ -253,7 +253,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuPro
         </button>
       )}
       <a
-        href="https://github.com/processone/fluux-messenger/issues"
+        href="https://github.com/EvensonCalder/fluux-messenger/issues"
         target="_blank"
         rel="noopener noreferrer"
         role="menuitem"

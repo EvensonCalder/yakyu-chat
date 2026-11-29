@@ -61,9 +61,16 @@ export const USER_PAGE_SIZE = 1500
  * @category Modules
  */
 export class Admin extends BaseModule {
+  private discoveredNodes: Set<string> | null = null
+  private inFlightServerStats: Promise<ServerStats> | null = null
+
   handle(_stanza: Element): boolean | void {
     // Admin commands are request-response via IQ, handled via sendIQ promises
     return false
+  }
+
+  private isCommandAdvertised(node: string): boolean {
+    return this.discoveredNodes === null || this.discoveredNodes.size === 0 || this.discoveredNodes.has(node)
   }
 
   // ============================================================================
@@ -120,6 +127,7 @@ export class Admin extends BaseModule {
       // (Prosody) gate the whole admin# namespace behind the admin ACL at disco
       // time, making it the reliable, portable discriminator.
       const isAdmin = adminCommands.some((cmd) => cmd.node.startsWith(`${NS_ADMIN}#`))
+      this.discoveredNodes = new Set(adminCommands.map((cmd) => cmd.node))
       this.deps.emitSDK('admin:is-admin', { isAdmin })
       this.deps.emitSDK('admin:commands', { commands: adminCommands })
 
@@ -314,85 +322,141 @@ export class Admin extends BaseModule {
 
   /**
    * Fetch structured server vital-signs for the overview dashboard.
-   * Each metric is fetched independently; a missing/forbidden command omits
-   * that metric rather than failing the whole snapshot (discovery-driven).
+   * Each metric is fetched independently in parallel; commands not advertised
+   * in disco#items (when discovery has run) are skipped to avoid doomed IQs.
+   * Concurrent calls share a single in-flight request.
    *
    * NOTE: _vhost is reserved for future per-vhost scoping (not yet wired).
    */
   async fetchServerStats(_vhost?: string): Promise<ServerStats> {
-    const stats: ServerStats = { fetchedAt: Date.now() }
-
-    try {
-      const form = await this.executeSimpleCommand('get-registered-users-num')
-      const v = form ? getFormFieldValue(form, 'registeredusersnum') : undefined
-      const n = this.parseCount(v)
-      if (n !== undefined) stats.registeredUsers = n
-    } catch { /* unavailable */ }
-
-    try {
-      // get-online-users-num counts SESSIONS/resources, not distinct users: a
-      // user connected from several devices is counted once per device.
-      const form = await this.executeSimpleCommand('get-online-users-num')
-      const v = form ? getFormFieldValue(form, 'onlineusersnum') : undefined
-      const n = this.parseCount(v)
-      if (n !== undefined) stats.onlineSessions = n
-    } catch { /* unavailable */ }
-
-    // Distinct online users: dedupe the online-users list by bare JID. Skip the
-    // (potentially large) list fetch when no sessions are online.
-    if (stats.onlineSessions !== 0) {
-      try {
-        const jids = await this.fetchOnlineUserJids()
-        if (jids.size > 0) stats.onlineUsers = jids.size
-      } catch { /* unavailable */ }
-    } else {
-      stats.onlineUsers = 0
+    if (this.inFlightServerStats) {
+      return this.inFlightServerStats
     }
 
-    try {
-      // service=global → count rooms across all vhosts (default is one conference vhost)
-      const form = await this.executeApiCommand('muc_online_rooms_count', { service: 'global' })
-      const v = form
-        ? (getFormFieldValue(form, 'count') ??
-           getFormFieldValue(form, 'onlineroomsnum') ??
-           getFormFieldValue(form, 'rooms'))
-        : undefined
-      const n = this.parseCount(v)
-      if (n !== undefined) stats.onlineRooms = n
-    } catch { /* unavailable */ }
+    const run = this.collectServerStats().finally(() => {
+      if (this.inFlightServerStats === run) {
+        this.inFlightServerStats = null
+      }
+    })
+    this.inFlightServerStats = run
+    return run
+  }
 
-    const uptime = await this.fetchUptimeSeconds()
+  private async collectServerStats(): Promise<ServerStats> {
+    const stats: ServerStats = { fetchedAt: Date.now() }
+
+    const regUsersPromise = this.isCommandAdvertised(`${NS_ADMIN}#get-registered-users-num`)
+      ? this.executeSimpleCommand('get-registered-users-num')
+          .then((form) => this.parseCount(form ? getFormFieldValue(form, 'registeredusersnum') : undefined))
+          .catch(() => undefined)
+      : Promise.resolve(undefined)
+
+    const onlineSessionsPromise = this.isCommandAdvertised(`${NS_ADMIN}#get-online-users-num`)
+      ? this.executeSimpleCommand('get-online-users-num')
+          .then((form) => this.parseCount(form ? getFormFieldValue(form, 'onlineusersnum') : undefined))
+          .catch(() => undefined)
+      : Promise.resolve(undefined)
+
+    const onlineUsersPromise = this.isCommandAdvertised(`${NS_ADMIN}#get-online-users-list`)
+      ? this.fetchOnlineUserJids()
+          .then((jids) => (jids.size > 0 ? jids.size : undefined))
+          .catch(() => undefined)
+      : Promise.resolve(undefined)
+
+    const onlineRoomsPromise = this.isCommandAdvertised('api-commands/muc_online_rooms_count')
+      ? this.executeApiCommand('muc_online_rooms_count', { service: 'global' })
+          .then((form) => {
+            const v = form
+              ? (getFormFieldValue(form, 'count') ??
+                 getFormFieldValue(form, 'onlineroomsnum') ??
+                 getFormFieldValue(form, 'rooms'))
+              : undefined
+            return this.parseCount(v)
+          })
+          .catch(() => undefined)
+      : Promise.resolve(undefined)
+
+    const uptimePromise = this.fetchUptimeSeconds()
+    const versionPromise = this.fetchServerVersion()
+    const vhostsPromise = this.fetchVhosts().catch(() => [] as string[])
+
+    const [
+      registeredUsers,
+      onlineSessions,
+      onlineUsers,
+      onlineRooms,
+      uptime,
+      version,
+      vhosts,
+    ] = await Promise.all([
+      regUsersPromise,
+      onlineSessionsPromise,
+      onlineUsersPromise,
+      onlineRoomsPromise,
+      uptimePromise,
+      versionPromise,
+      vhostsPromise,
+    ])
+
+    if (registeredUsers !== undefined) stats.registeredUsers = registeredUsers
+    if (onlineSessions !== undefined) stats.onlineSessions = onlineSessions
+    if (stats.onlineSessions === 0) {
+      stats.onlineUsers = 0
+    } else if (onlineUsers !== undefined) {
+      stats.onlineUsers = onlineUsers
+    }
+    if (onlineRooms !== undefined) stats.onlineRooms = onlineRooms
     if (uptime != null) stats.uptimeSeconds = uptime
-
-    const version = await this.fetchServerVersion()
     if (version) stats.version = version
+    if (vhosts.length > 0) stats.vhostCount = vhosts.length
 
-    try {
-      const vhosts = await this.fetchVhosts()
-      if (vhosts.length > 0) stats.vhostCount = vhosts.length
-    } catch { /* unavailable */ }
-
+    stats.fetchedAt = Date.now()
     this.deps.emitSDK('admin:server-stats', { stats })
     return stats
   }
 
   /**
-   * Read server uptime via the ejabberd `stats` api-command (name=uptimeseconds).
-   * Parses the result value tolerantly — the value field var is not hard-coded.
+   * Read server uptime: prefers ejabberd's `api-commands/stats` (name=uptimeseconds)
+   * when advertised, then falls back to standard XEP-0012 `jabber:iq:last` on the
+   * server domain (supported by Prosody mod_uptime and other XMPP servers).
    */
   private async fetchUptimeSeconds(): Promise<number | null> {
+    if (this.isCommandAdvertised('api-commands/stats')) {
+      try {
+        const form = await this.executeApiCommand('stats', { name: 'uptimeseconds' })
+        if (form) {
+          for (const field of form.fields) {
+            if (field.type === 'fixed' || field.type === 'hidden') continue
+            if (field.var === 'name') continue
+            const raw = Array.isArray(field.value) ? field.value[0] : field.value
+            const n = raw != null ? parseInt(raw, 10) : NaN
+            if (!Number.isNaN(n)) return n
+          }
+        }
+      } catch { /* fall through to XEP-0012 */ }
+    }
+    return this.fetchDomainLastActivitySeconds()
+  }
+
+  /** Read server uptime via standard XEP-0012 (`jabber:iq:last`) on the domain. */
+  private async fetchDomainLastActivitySeconds(): Promise<number | null> {
+    const currentJid = this.deps.getCurrentJid()
+    const domain = currentJid ? getDomain(currentJid) : null
+    if (!domain) return null
     try {
-      const form = await this.executeApiCommand('stats', { name: 'uptimeseconds' })
-      if (!form) return null
-      for (const field of form.fields) {
-        if (field.type === 'fixed' || field.type === 'hidden') continue
-        if (field.var === 'name') continue
-        const raw = Array.isArray(field.value) ? field.value[0] : field.value
-        const n = raw != null ? parseInt(raw, 10) : NaN
-        if (!Number.isNaN(n)) return n
-      }
-    } catch { /* unavailable */ }
-    return null
+      const iq = xml(
+        'iq',
+        { type: 'get', to: domain, id: `uptime_${generateUUID()}` },
+        xml('query', { xmlns: NS_LAST })
+      )
+      const result = await this.deps.sendIQ(iq)
+      const query = result.getChild('query', NS_LAST)
+      const raw = query?.attrs?.seconds
+      const n = raw != null ? parseInt(String(raw), 10) : NaN
+      return Number.isNaN(n) || n < 0 ? null : n
+    } catch {
+      return null
+    }
   }
 
   /** Parse a count field tolerantly: returns undefined for missing/non-numeric values. */

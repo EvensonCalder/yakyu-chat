@@ -851,22 +851,22 @@
         "yesterday": "Eilen"
     },
     "settings": {
-    "nativeNotificationTone": "Ilmoitusääni",
-    "nativeNotificationToneDescription": "Valitse taustailmoitusten ääni. Äänetön säilyttää sovelluksen sisäiset äänet.",
-    "nativeSoundDescription": "Toista ääniä sovelluksessa ja taustailmoituksissa.",
-    "notificationTone_default": "Järjestelmän oletus",
-    "notificationTone_bell": "Kello",
-    "notificationTone_chime": "Kellopeli",
-    "notificationTone_pulse": "Pulssi",
-    "notificationTone_silent": "Äänetön",
-    "oxNotificationPreview": "Salattujen viestien esikatselu",
-    "oxNotificationPreviewDescription": "Näytä viestien sisältö ilmoituksissa. Sisältö voi näkyä lukitusnäytöllä iOS-asetustesi mukaan.",
-    "oxNotificationPreviewFailed": "Esikatseluja ei voitu ottaa käyttöön. Tarkista, että OpenPGP ja tallennettu yhteys ovat käytettävissä.",
-    "oxNotificationPreviewNeedsPassword": "Anna salasanasi, jotta ilmoituslaajennus voi hakea salatut viestit.",
-    "oxNotificationPreviewKeyUnavailable": "OpenPGP-avaintasi ei voi käyttää esikatseluihin. Varmista, että OpenPGP on avattu ja avaimellasi on voimassa oleva salauksen aliavain.",
-    "oxNotificationPreviewServerUnreachable": "Palvelimeesi ei saatu yhteyttä esikatselujen määrittämiseksi. Tarkista yhteys ja yritä uudelleen.",
-    "oxNotificationPreviewPasswordRefused": "Palvelin hylkäsi tämän salasanan.",
-    "oxNotificationPreviewPasswordSubmit": "Ota esikatselut käyttöön",
+        "nativeNotificationTone": "Ilmoitusääni",
+        "nativeNotificationToneDescription": "Valitse taustailmoitusten ääni. Äänetön säilyttää sovelluksen sisäiset äänet.",
+        "nativeSoundDescription": "Toista ääniä sovelluksessa ja taustailmoituksissa.",
+        "notificationTone_default": "Järjestelmän oletus",
+        "notificationTone_bell": "Kello",
+        "notificationTone_chime": "Kellopeli",
+        "notificationTone_pulse": "Pulssi",
+        "notificationTone_silent": "Äänetön",
+        "oxNotificationPreview": "Salattujen viestien esikatselu",
+        "oxNotificationPreviewDescription": "Näytä viestien sisältö ilmoituksissa. Sisältö voi näkyä lukitusnäytöllä iOS-asetustesi mukaan.",
+        "oxNotificationPreviewFailed": "Esikatseluja ei voitu ottaa käyttöön. Tarkista, että OpenPGP ja tallennettu yhteys ovat käytettävissä.",
+        "oxNotificationPreviewNeedsPassword": "Anna salasanasi, jotta ilmoituslaajennus voi hakea salatut viestit.",
+        "oxNotificationPreviewKeyUnavailable": "OpenPGP-avaintasi ei voi käyttää esikatseluihin. Varmista, että OpenPGP on avattu ja avaimellasi on voimassa oleva salauksen aliavain.",
+        "oxNotificationPreviewServerUnreachable": "Palvelimeesi ei saatu yhteyttä esikatselujen määrittämiseksi. Tarkista yhteys ja yritä uudelleen.",
+        "oxNotificationPreviewPasswordRefused": "Palvelin hylkäsi tämän salasanan.",
+        "oxNotificationPreviewPasswordSubmit": "Ota esikatselut käyttöön",
         "title": "Asetukset",
         "categories": {
             "profile": "Profiili",
@@ -1414,13 +1414,14 @@
     "about": {
         "title": "Tietoja",
         "version": "Versio {{version}}",
-        "edition": "Yhteisöversio",
+        "edition": "Yakyu Fork",
         "description": "Tuottava viestintäsovellus, jota on miellyttävä käyttää.",
         "madeBy": "Tekijä",
         "commercialLicense": "Kaupalliset lisenssit saatavilla.",
         "contactUs": "Ota yhteyttä",
         "viewOnGithub": "Katso GitHubissa",
-        "copyVersionInfo": "Kopioi versiotiedot"
+        "copyVersionInfo": "Kopioi versiotiedot",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Todennus",
@@ -1641,7 +1642,8 @@
             "onlineNow": "Paikalla nyt",
             "justNow": "juuri nyt",
             "truncatedBanner": "Näytetään ensimmäiset {{shown}} käyttäjää {{total}}:stä. Rajaa hakua tarkentaaksesi tuloksia.",
-            "truncatedBannerNoTotal": "Näytetään ensimmäiset {{shown}} käyttäjää. Rajaa hakua tarkentaaksesi tuloksia."
+            "truncatedBannerNoTotal": "Näytetään ensimmäiset {{shown}} käyttäjää. Rajaa hakua tarkentaaksesi tuloksia.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Käyttäjä",
@@ -1688,7 +1690,8 @@
                 "onlineSessions": "Aktiiviset istunnot",
                 "onlineRooms": "Aktiiviset huoneet",
                 "vhosts": "Virtuaalipalvelimet"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

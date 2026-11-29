@@ -855,22 +855,22 @@
         "yesterday": "Ayer"
     },
     "settings": {
-    "nativeNotificationTone": "Tono de notificación",
-    "nativeNotificationToneDescription": "Elige el sonido de las notificaciones en segundo plano. Silencio mantiene los sonidos de la aplicación.",
-    "nativeSoundDescription": "Reproducir sonidos en la aplicación y en las notificaciones en segundo plano.",
-    "notificationTone_default": "Predeterminado del sistema",
-    "notificationTone_bell": "Campana",
-    "notificationTone_chime": "Campanilla",
-    "notificationTone_pulse": "Pulso",
-    "notificationTone_silent": "Silencio",
-    "oxNotificationPreview": "Vista previa de mensajes cifrados",
-    "oxNotificationPreviewDescription": "Mostrar el contenido de los mensajes en las notificaciones. Puede aparecer en la pantalla bloqueada según los ajustes de iOS.",
-    "oxNotificationPreviewFailed": "No se pudieron activar las vistas previas. Comprueba que OpenPGP y tu conexión guardada estén disponibles.",
-    "oxNotificationPreviewNeedsPassword": "Introduce tu contraseña para que la extensión de notificaciones pueda obtener los mensajes cifrados.",
-    "oxNotificationPreviewKeyUnavailable": "Tu clave OpenPGP no se puede usar para las vistas previas. Comprueba que OpenPGP está desbloqueado y que tu clave tiene una subclave de cifrado sin caducar.",
-    "oxNotificationPreviewServerUnreachable": "No se pudo contactar con tu servidor para configurar las vistas previas. Comprueba tu conexión e inténtalo de nuevo.",
-    "oxNotificationPreviewPasswordRefused": "El servidor ha rechazado esta contraseña.",
-    "oxNotificationPreviewPasswordSubmit": "Activar vistas previas",
+        "nativeNotificationTone": "Tono de notificación",
+        "nativeNotificationToneDescription": "Elige el sonido de las notificaciones en segundo plano. Silencio mantiene los sonidos de la aplicación.",
+        "nativeSoundDescription": "Reproducir sonidos en la aplicación y en las notificaciones en segundo plano.",
+        "notificationTone_default": "Predeterminado del sistema",
+        "notificationTone_bell": "Campana",
+        "notificationTone_chime": "Campanilla",
+        "notificationTone_pulse": "Pulso",
+        "notificationTone_silent": "Silencio",
+        "oxNotificationPreview": "Vista previa de mensajes cifrados",
+        "oxNotificationPreviewDescription": "Mostrar el contenido de los mensajes en las notificaciones. Puede aparecer en la pantalla bloqueada según los ajustes de iOS.",
+        "oxNotificationPreviewFailed": "No se pudieron activar las vistas previas. Comprueba que OpenPGP y tu conexión guardada estén disponibles.",
+        "oxNotificationPreviewNeedsPassword": "Introduce tu contraseña para que la extensión de notificaciones pueda obtener los mensajes cifrados.",
+        "oxNotificationPreviewKeyUnavailable": "Tu clave OpenPGP no se puede usar para las vistas previas. Comprueba que OpenPGP está desbloqueado y que tu clave tiene una subclave de cifrado sin caducar.",
+        "oxNotificationPreviewServerUnreachable": "No se pudo contactar con tu servidor para configurar las vistas previas. Comprueba tu conexión e inténtalo de nuevo.",
+        "oxNotificationPreviewPasswordRefused": "El servidor ha rechazado esta contraseña.",
+        "oxNotificationPreviewPasswordSubmit": "Activar vistas previas",
         "title": "Ajustes",
         "categories": {
             "profile": "Perfil",
@@ -1418,13 +1418,14 @@
     "about": {
         "title": "Acerca de",
         "version": "Versión {{version}}",
-        "edition": "Edición Comunitaria",
+        "edition": "Yakyu Fork",
         "description": "Un cliente de mensajería productivo y agradable de usar.",
         "madeBy": "Hecho por",
         "commercialLicense": "Licencias comerciales disponibles.",
         "contactUs": "Contáctanos",
         "viewOnGithub": "Ver en GitHub",
-        "copyVersionInfo": "Copiar info de versión"
+        "copyVersionInfo": "Copiar info de versión",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Autenticación",
@@ -1645,7 +1646,8 @@
             "onlineNow": "En línea ahora",
             "justNow": "ahora mismo",
             "truncatedBanner": "Se muestran los primeros {{shown}} de {{total}} usuarios. Refine su búsqueda para reducir los resultados.",
-            "truncatedBannerNoTotal": "Se muestran los primeros {{shown}} usuarios. Refine su búsqueda para reducir los resultados."
+            "truncatedBannerNoTotal": "Se muestran los primeros {{shown}} usuarios. Refine su búsqueda para reducir los resultados.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Usuario",
@@ -1692,7 +1694,8 @@
                 "onlineSessions": "Sesiones en línea",
                 "onlineRooms": "Salas activas",
                 "vhosts": "Hosts virtuales"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

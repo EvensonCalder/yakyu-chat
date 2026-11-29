@@ -100,6 +100,7 @@ export interface AdminState {
   lastActivity: Map<string, LastActivityEntry>
   lastActivitySupported: boolean
   usersTruncated: boolean
+  userListFallback: 'none' | 'online-only'
 
   // Server overview vital-signs (new)
   serverStats: ServerStats | null
@@ -131,6 +132,7 @@ export interface AdminState {
   setLastActivity: (jid: string, entry: LastActivityEntry) => void
   setLastActivitySupported: (supported: boolean) => void
   setUsersTruncated: (truncated: boolean) => void
+  setUserListFallback: (fallback: 'none' | 'online-only') => void
   setServerStats: (stats: ServerStats | null) => void
   setIsLoadingStats: (loading: boolean) => void
 
@@ -168,6 +170,7 @@ const initialState = {
   lastActivity: new Map<string, LastActivityEntry>(),
   lastActivitySupported: true,
   usersTruncated: false,
+  userListFallback: 'none' as 'none' | 'online-only',
   serverStats: null as ServerStats | null,
   isLoadingStats: false,
 }
@@ -217,6 +220,7 @@ export const adminStore = createStore<AdminState>((set, get) => ({
 
   resetUserList: () => set({
     userList: initialEntityListState<AdminUser>(),
+    userListFallback: 'none',
   }),
 
   setRoomList: (update) => set((state) => ({
@@ -249,6 +253,8 @@ export const adminStore = createStore<AdminState>((set, get) => ({
   setLastActivitySupported: (supported) => set({ lastActivitySupported: supported }),
 
   setUsersTruncated: (truncated) => set({ usersTruncated: truncated }),
+
+  setUserListFallback: (fallback) => set({ userListFallback: fallback }),
 
   setServerStats: (stats) => set({ serverStats: stats }),
 

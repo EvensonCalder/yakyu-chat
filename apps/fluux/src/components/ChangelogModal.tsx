@@ -5,7 +5,7 @@ import { changelog } from '@/data/changelog'
 
 /** Older releases stay available through the full changelog link. */
 const RECENT_RELEASE_COUNT = 3
-const FULL_CHANGELOG_URL = 'https://github.com/processone/fluux-messenger/blob/main/CHANGELOG.md'
+const FULL_CHANGELOG_URL = 'https://github.com/EvensonCalder/fluux-messenger/blob/yakyu/CHANGELOG.md'
 
 interface ChangelogModalProps {
   onClose: () => void

@@ -893,6 +893,8 @@ export interface MockXMPPClientForHooks {
     cancelAdminCommand: Mock
     fetchVhosts: Mock
     fetchUserList: Mock
+    fetchAllUsers: Mock
+    fetchOnlineUserJids: Mock
     discoverMucService: Mock
     fetchRoomList: Mock
     fetchRoomOptions: Mock
@@ -995,6 +997,8 @@ export const createMockXMPPClientForHooks = (): MockXMPPClientForHooks => ({
     cancelAdminCommand: vi.fn(),
     fetchVhosts: vi.fn(),
     fetchUserList: vi.fn(),
+    fetchAllUsers: vi.fn(),
+    fetchOnlineUserJids: vi.fn(),
     discoverMucService: vi.fn(),
     fetchRoomList: vi.fn(),
     fetchRoomOptions: vi.fn(),

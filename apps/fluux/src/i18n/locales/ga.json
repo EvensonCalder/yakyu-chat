@@ -857,22 +857,22 @@
         "yesterday": "Inné"
     },
     "settings": {
-    "nativeNotificationTone": "Fuaim fógra",
-    "nativeNotificationToneDescription": "Roghnaigh fuaim d’fhógraí sa chúlra. Ní athraíonn Ciúin fuaimeanna san aip.",
-    "nativeSoundDescription": "Seinn fuaimeanna san aip agus d’fhógraí sa chúlra.",
-    "notificationTone_default": "Réamhshocrú an chórais",
-    "notificationTone_bell": "Clog",
-    "notificationTone_chime": "Cling",
-    "notificationTone_pulse": "Buille",
-    "notificationTone_silent": "Ciúin",
-    "oxNotificationPreview": "Réamhamhairc ar theachtaireachtaí criptithe",
-    "oxNotificationPreviewDescription": "Taispeáin ábhar na dteachtaireachtaí i bhfógraí. D’fhéadfadh sé a bheith le feiceáil ar an scáileán glasála ag brath ar do shocruithe iOS.",
-    "oxNotificationPreviewFailed": "Níorbh fhéidir réamhamhairc a chumasú. Seiceáil go bhfuil OpenPGP agus do nasc sábháilte ar fáil.",
-    "oxNotificationPreviewNeedsPassword": "Cuir isteach do phasfhocal ionas gur féidir leis an síneadh fógraí teachtaireachtaí criptithe a fháil.",
-    "oxNotificationPreviewKeyUnavailable": "Ní féidir d'eochair OpenPGP a úsáid le haghaidh réamhamhairc. Deimhnigh go bhfuil OpenPGP díghlasáilte agus go bhfuil fo-eochair chriptithe nach bhfuil imithe in éag ag d'eochair.",
-    "oxNotificationPreviewServerUnreachable": "Níorbh fhéidir teagmháil a dhéanamh le do fhreastalaí chun réamhamhairc a shocrú. Seiceáil do cheangal agus bain triail eile as.",
-    "oxNotificationPreviewPasswordRefused": "Dhiúltaigh an freastalaí don phasfhocal seo.",
-    "oxNotificationPreviewPasswordSubmit": "Cumasaigh réamhamhairc",
+        "nativeNotificationTone": "Fuaim fógra",
+        "nativeNotificationToneDescription": "Roghnaigh fuaim d’fhógraí sa chúlra. Ní athraíonn Ciúin fuaimeanna san aip.",
+        "nativeSoundDescription": "Seinn fuaimeanna san aip agus d’fhógraí sa chúlra.",
+        "notificationTone_default": "Réamhshocrú an chórais",
+        "notificationTone_bell": "Clog",
+        "notificationTone_chime": "Cling",
+        "notificationTone_pulse": "Buille",
+        "notificationTone_silent": "Ciúin",
+        "oxNotificationPreview": "Réamhamhairc ar theachtaireachtaí criptithe",
+        "oxNotificationPreviewDescription": "Taispeáin ábhar na dteachtaireachtaí i bhfógraí. D’fhéadfadh sé a bheith le feiceáil ar an scáileán glasála ag brath ar do shocruithe iOS.",
+        "oxNotificationPreviewFailed": "Níorbh fhéidir réamhamhairc a chumasú. Seiceáil go bhfuil OpenPGP agus do nasc sábháilte ar fáil.",
+        "oxNotificationPreviewNeedsPassword": "Cuir isteach do phasfhocal ionas gur féidir leis an síneadh fógraí teachtaireachtaí criptithe a fháil.",
+        "oxNotificationPreviewKeyUnavailable": "Ní féidir d'eochair OpenPGP a úsáid le haghaidh réamhamhairc. Deimhnigh go bhfuil OpenPGP díghlasáilte agus go bhfuil fo-eochair chriptithe nach bhfuil imithe in éag ag d'eochair.",
+        "oxNotificationPreviewServerUnreachable": "Níorbh fhéidir teagmháil a dhéanamh le do fhreastalaí chun réamhamhairc a shocrú. Seiceáil do cheangal agus bain triail eile as.",
+        "oxNotificationPreviewPasswordRefused": "Dhiúltaigh an freastalaí don phasfhocal seo.",
+        "oxNotificationPreviewPasswordSubmit": "Cumasaigh réamhamhairc",
         "title": "Socruithe",
         "categories": {
             "profile": "Próifíl",
@@ -1420,13 +1420,14 @@
     "about": {
         "title": "Maidir Le",
         "version": "Leagan {{version}}",
-        "edition": "Eagrán Pobail",
+        "edition": "Yakyu Fork",
         "description": "Cliant teachtaireachtaí táirgiúil atá taitneamhach le húsáid.",
         "madeBy": "Déanta ag",
         "commercialLicense": "Ceadúnais tráchtála ar fáil.",
         "contactUs": "Déan teagmháil linn",
         "viewOnGithub": "Féach ar GitHub",
-        "copyVersionInfo": "Cóipeáil faisnéis leagain"
+        "copyVersionInfo": "Cóipeáil faisnéis leagain",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Fíordheimhniú",
@@ -1647,7 +1648,8 @@
             "onlineNow": "Ar líne anois",
             "justNow": "ar ball beag",
             "truncatedBanner": "Ag taispeáint na chéad {{shown}} as {{total}} úsáideoir. Caolú do chuardach chun torthaí a chúngú.",
-            "truncatedBannerNoTotal": "Ag taispeáint na chéad {{shown}} úsáideoir. Caolú do chuardach chun torthaí a chúngú."
+            "truncatedBannerNoTotal": "Ag taispeáint na chéad {{shown}} úsáideoir. Caolú do chuardach chun torthaí a chúngú.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Úsáideoir",
@@ -1694,7 +1696,8 @@
                 "onlineSessions": "Seisiúin ar líne",
                 "onlineRooms": "Seomraí gníomhacha",
                 "vhosts": "Óstaigh fhíorúla"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

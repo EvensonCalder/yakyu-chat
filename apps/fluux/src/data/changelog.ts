@@ -14,6 +14,32 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.2',
+    date: '2026-11-29',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Native Cinny minimalist theme (Dark + Light) set as the default theme across Web, PWA, desktop, and Android',
+          'XEP-0447 Stateless File Sharing + XEP-0448 AES-256-GCM encrypted media with XEP-0428 fallback indication and frozen golden wire fixtures',
+          'Streaming AES-256-GCM encrypted media I/O (Web Worker + OPFS on Web/PWA/Android, 64 KiB streaming Rust engine on macOS/Windows/Linux)',
+          'Standard XEP-0012 (jabber:iq:last) domain uptime fallback and graceful online-users fallback for Prosody and other non-ejabberd servers in Server Administration',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Server Administration overview now shows a loading indicator instead of flashing "Server statistics are unavailable", deduplicates concurrent stats requests, and skips unadvertised commands in parallel',
+          'Server Administration user list now displays errors with a Retry action instead of silently showing "No users found"',
+          'XEP-0084 avatars now publish spec-compliant 40-char SHA-1 hex IDs, exact byte counts, and open access models for federated clients',
+          'OpenPGP decrypted messages pending only sender signature verification now display their content alongside a yellow verification shield',
+          'macOS Apple Silicon release builds now apply valid ad-hoc bundle signing so Gatekeeper no longer reports them as damaged',
+          'Updated About dialog, What\'s New changelog links, issue links, and updater endpoints to identify the Yakyu fork',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0',
     date: '2026-11-26',
     sections: [{

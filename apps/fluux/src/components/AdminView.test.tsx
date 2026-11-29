@@ -312,3 +312,27 @@ describe('AdminView own admin account protection', () => {
     expect(screen.getByText('admin.users.delete')).toBeInTheDocument()
   })
 })
+
+describe('AdminView user list error and online-only fallback', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    adminState.currentSession = null
+    adminState.userList = { items: [mockUser], isLoading: false, hasFetched: true }
+  })
+
+  it('displays userList.error with a Retry action instead of No users found', () => {
+    adminState.userList = {
+      items: [],
+      isLoading: false,
+      hasFetched: true,
+      error: 'item-not-found',
+    } as never
+
+    render(<AdminView activeCategory="users" onBack={vi.fn()} />)
+
+    expect(screen.getByText('item-not-found')).toBeInTheDocument()
+    expect(screen.queryByText('admin.userList.noUsers')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'admin.overview.retry' }))
+    expect(adminState.fetchAllUsers).toHaveBeenCalledTimes(2)
+  })
+})

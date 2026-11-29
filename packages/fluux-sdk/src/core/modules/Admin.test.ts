@@ -1665,5 +1665,79 @@ describe('XMPPClient Admin', () => {
       expect(stats.onlineUsers).toBe(2)
       expect(stats.fetchedAt).toBeGreaterThan(0)
     })
+
+    it('falls back to XEP-0012 jabber:iq:last on domain for uptime when ejabberd stats command is absent', async () => {
+      await connectClient()
+      mockXmppClientInstance.iqCaller.request.mockImplementation((iq: any) => {
+        const child = iq.children?.[0]
+        const xmlns: string | undefined = child?.attrs?.xmlns
+        const node: string | undefined = child?.attrs?.node
+
+        if (child?.name === 'query' && xmlns === 'jabber:iq:last') {
+          return Promise.resolve(createAdminMockElement('iq', { type: 'result' }, [
+            createAdminMockElement('query', { xmlns: 'jabber:iq:last', seconds: '43200' }, []),
+          ]))
+        }
+        if (child?.name === 'query' && xmlns === 'jabber:iq:version') {
+          return Promise.resolve(versionResponse())
+        }
+        if (child?.name === 'query' && xmlns === 'http://jabber.org/protocol/disco#items') {
+          return Promise.resolve(emptyDiscoItems())
+        }
+        if (child?.name === 'command' && node === 'api-commands/stats') {
+          return Promise.reject(new Error('item-not-found'))
+        }
+        return Promise.reject(new Error('service-unavailable'))
+      })
+
+      const stats = await xmppClient.admin.fetchServerStats()
+      expect(stats.uptimeSeconds).toBe(43200)
+    })
+
+    it('skips unadvertised commands after discoverAdminCommands and deduplicates concurrent calls', async () => {
+      await connectClient()
+      const discoWithProsodyCommands = createAdminMockElement('iq', { type: 'result' }, [
+        createAdminMockElement('query', { xmlns: 'http://jabber.org/protocol/disco#items', node: 'http://jabber.org/protocol/commands' }, [
+          createAdminMockElement('item', { jid: 'example.com', node: 'http://jabber.org/protocol/admin#get-online-users-list', name: 'Online' }, []),
+        ]),
+      ])
+      mockXmppClientInstance.iqCaller.request.mockResolvedValueOnce(discoWithProsodyCommands)
+      await xmppClient.admin.discoverAdminCommands()
+
+      const sentNodes: string[] = []
+      mockXmppClientInstance.iqCaller.request.mockImplementation((iq: any) => {
+        const child = iq.children?.[0]
+        const node: string | undefined = child?.attrs?.node
+        const xmlns: string | undefined = child?.attrs?.xmlns
+        if (node) sentNodes.push(node)
+
+        if (child?.name === 'query' && xmlns === 'http://jabber.org/protocol/disco#items') {
+          return Promise.resolve(emptyDiscoItems())
+        }
+        if (child?.name === 'query' && xmlns === 'jabber:iq:version') {
+          return Promise.resolve(versionResponse())
+        }
+        if (child?.name === 'query' && xmlns === 'jabber:iq:last') {
+          return Promise.resolve(createAdminMockElement('iq', { type: 'result' }, [
+            createAdminMockElement('query', { xmlns: 'jabber:iq:last', seconds: '3600' }, []),
+          ]))
+        }
+        if (node?.endsWith('#get-online-users-list')) {
+          return Promise.resolve(completedCommand(node, multiResultForm('onlineuserjids', ['alice@example.com/web'])))
+        }
+        return Promise.reject(new Error(`unexpected command ${node}`))
+      })
+
+      // Fire two concurrent fetchServerStats calls — must share a single in-flight round
+      const [a, b] = await Promise.all([
+        xmppClient.admin.fetchServerStats(),
+        xmppClient.admin.fetchServerStats(),
+      ])
+
+      expect(a).toEqual(b)
+      expect(a.onlineUsers).toBe(1)
+      expect(a.uptimeSeconds).toBe(3600)
+      expect(sentNodes).toEqual(['http://jabber.org/protocol/admin#get-online-users-list'])
+    })
   })
 })

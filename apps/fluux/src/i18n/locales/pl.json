@@ -857,22 +857,22 @@
         "yesterday": "Wczoraj"
     },
     "settings": {
-    "nativeNotificationTone": "Dźwięk powiadomień",
-    "nativeNotificationToneDescription": "Wybierz dźwięk powiadomień w tle. Tryb cichy zachowuje dźwięki w aplikacji.",
-    "nativeSoundDescription": "Odtwarzaj dźwięki w aplikacji i przy powiadomieniach w tle.",
-    "notificationTone_default": "Domyślny systemowy",
-    "notificationTone_bell": "Dzwonek",
-    "notificationTone_chime": "Kurant",
-    "notificationTone_pulse": "Puls",
-    "notificationTone_silent": "Cisza",
-    "oxNotificationPreview": "Podgląd zaszyfrowanych wiadomości",
-    "oxNotificationPreviewDescription": "Pokazuj treść wiadomości w powiadomieniach. W zależności od ustawień iOS może być widoczna na ekranie blokady.",
-    "oxNotificationPreviewFailed": "Nie udało się włączyć podglądów. Sprawdź, czy OpenPGP i zapisane połączenie są dostępne.",
-    "oxNotificationPreviewNeedsPassword": "Wpisz hasło, aby rozszerzenie powiadomień mogło pobierać zaszyfrowane wiadomości.",
-    "oxNotificationPreviewKeyUnavailable": "Twojego klucza OpenPGP nie można użyć do podglądów. Upewnij się, że OpenPGP jest odblokowane, a klucz ma niewygasły podklucz szyfrujący.",
-    "oxNotificationPreviewServerUnreachable": "Nie udało się połączyć z serwerem, aby skonfigurować podglądy. Sprawdź połączenie i spróbuj ponownie.",
-    "oxNotificationPreviewPasswordRefused": "Serwer odrzucił to hasło.",
-    "oxNotificationPreviewPasswordSubmit": "Włącz podglądy",
+        "nativeNotificationTone": "Dźwięk powiadomień",
+        "nativeNotificationToneDescription": "Wybierz dźwięk powiadomień w tle. Tryb cichy zachowuje dźwięki w aplikacji.",
+        "nativeSoundDescription": "Odtwarzaj dźwięki w aplikacji i przy powiadomieniach w tle.",
+        "notificationTone_default": "Domyślny systemowy",
+        "notificationTone_bell": "Dzwonek",
+        "notificationTone_chime": "Kurant",
+        "notificationTone_pulse": "Puls",
+        "notificationTone_silent": "Cisza",
+        "oxNotificationPreview": "Podgląd zaszyfrowanych wiadomości",
+        "oxNotificationPreviewDescription": "Pokazuj treść wiadomości w powiadomieniach. W zależności od ustawień iOS może być widoczna na ekranie blokady.",
+        "oxNotificationPreviewFailed": "Nie udało się włączyć podglądów. Sprawdź, czy OpenPGP i zapisane połączenie są dostępne.",
+        "oxNotificationPreviewNeedsPassword": "Wpisz hasło, aby rozszerzenie powiadomień mogło pobierać zaszyfrowane wiadomości.",
+        "oxNotificationPreviewKeyUnavailable": "Twojego klucza OpenPGP nie można użyć do podglądów. Upewnij się, że OpenPGP jest odblokowane, a klucz ma niewygasły podklucz szyfrujący.",
+        "oxNotificationPreviewServerUnreachable": "Nie udało się połączyć z serwerem, aby skonfigurować podglądy. Sprawdź połączenie i spróbuj ponownie.",
+        "oxNotificationPreviewPasswordRefused": "Serwer odrzucił to hasło.",
+        "oxNotificationPreviewPasswordSubmit": "Włącz podglądy",
         "title": "Ustawienia",
         "categories": {
             "profile": "Profil",
@@ -1420,13 +1420,14 @@
     "about": {
         "title": "O programie",
         "version": "Wersja {{version}}",
-        "edition": "Wydanie społecznościowe",
+        "edition": "Yakyu Fork",
         "description": "Przyjazny klient wiadomości.",
         "madeBy": "Stworzone przez",
         "commercialLicense": "Dostępne licencje komercyjne.",
         "contactUs": "Skontaktuj się z nami",
         "viewOnGithub": "Zobacz na GitHub",
-        "copyVersionInfo": "Kopiuj informacje o wersji"
+        "copyVersionInfo": "Kopiuj informacje o wersji",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Uwierzytelnianie",
@@ -1647,7 +1648,8 @@
             "onlineNow": "Online teraz",
             "justNow": "przed chwilą",
             "truncatedBanner": "Wyświetlanie pierwszych {{shown}} z {{total}} użytkowników. Zawęź wyszukiwanie, aby ograniczyć wyniki.",
-            "truncatedBannerNoTotal": "Wyświetlanie pierwszych {{shown}} użytkowników. Zawęź wyszukiwanie, aby ograniczyć wyniki."
+            "truncatedBannerNoTotal": "Wyświetlanie pierwszych {{shown}} użytkowników. Zawęź wyszukiwanie, aby ograniczyć wyniki.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Użytkownik",
@@ -1694,7 +1696,8 @@
                 "onlineSessions": "Aktywne sesje",
                 "onlineRooms": "Aktywne pokoje",
                 "vhosts": "Hosty wirtualne"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

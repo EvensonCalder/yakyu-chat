@@ -857,22 +857,22 @@
         "yesterday": "Včera"
     },
     "settings": {
-    "nativeNotificationTone": "Zvuk oznámení",
-    "nativeNotificationToneDescription": "Vyberte zvuk oznámení na pozadí. Tichý režim zachová zvuky v aplikaci.",
-    "nativeSoundDescription": "Přehrávat zvuky v aplikaci a u oznámení na pozadí.",
-    "notificationTone_default": "Výchozí systémový zvuk",
-    "notificationTone_bell": "Zvonek",
-    "notificationTone_chime": "Zvonkohra",
-    "notificationTone_pulse": "Pulz",
-    "notificationTone_silent": "Tichý režim",
-    "oxNotificationPreview": "Náhledy šifrovaných zpráv",
-    "oxNotificationPreviewDescription": "Zobrazovat obsah zpráv v oznámeních. Podle nastavení iOS se může zobrazit i na zamčené obrazovce.",
-    "oxNotificationPreviewFailed": "Náhledy se nepodařilo zapnout. Ověřte, že jsou dostupné OpenPGP a uložené připojení.",
-    "oxNotificationPreviewNeedsPassword": "Zadejte heslo, aby rozšíření oznámení mohlo načítat šifrované zprávy.",
-    "oxNotificationPreviewKeyUnavailable": "Váš klíč OpenPGP nelze použít pro náhledy. Ověřte, že je OpenPGP odemčené a klíč má šifrovací podklíč, jehož platnost nevypršela.",
-    "oxNotificationPreviewServerUnreachable": "Server se nepodařilo kontaktovat kvůli nastavení náhledů. Zkontrolujte připojení a zkuste to znovu.",
-    "oxNotificationPreviewPasswordRefused": "Server toto heslo odmítl.",
-    "oxNotificationPreviewPasswordSubmit": "Zapnout náhledy",
+        "nativeNotificationTone": "Zvuk oznámení",
+        "nativeNotificationToneDescription": "Vyberte zvuk oznámení na pozadí. Tichý režim zachová zvuky v aplikaci.",
+        "nativeSoundDescription": "Přehrávat zvuky v aplikaci a u oznámení na pozadí.",
+        "notificationTone_default": "Výchozí systémový zvuk",
+        "notificationTone_bell": "Zvonek",
+        "notificationTone_chime": "Zvonkohra",
+        "notificationTone_pulse": "Pulz",
+        "notificationTone_silent": "Tichý režim",
+        "oxNotificationPreview": "Náhledy šifrovaných zpráv",
+        "oxNotificationPreviewDescription": "Zobrazovat obsah zpráv v oznámeních. Podle nastavení iOS se může zobrazit i na zamčené obrazovce.",
+        "oxNotificationPreviewFailed": "Náhledy se nepodařilo zapnout. Ověřte, že jsou dostupné OpenPGP a uložené připojení.",
+        "oxNotificationPreviewNeedsPassword": "Zadejte heslo, aby rozšíření oznámení mohlo načítat šifrované zprávy.",
+        "oxNotificationPreviewKeyUnavailable": "Váš klíč OpenPGP nelze použít pro náhledy. Ověřte, že je OpenPGP odemčené a klíč má šifrovací podklíč, jehož platnost nevypršela.",
+        "oxNotificationPreviewServerUnreachable": "Server se nepodařilo kontaktovat kvůli nastavení náhledů. Zkontrolujte připojení a zkuste to znovu.",
+        "oxNotificationPreviewPasswordRefused": "Server toto heslo odmítl.",
+        "oxNotificationPreviewPasswordSubmit": "Zapnout náhledy",
         "title": "Nastavení",
         "categories": {
             "profile": "Profil",
@@ -1420,13 +1420,14 @@
     "about": {
         "title": "O aplikaci",
         "version": "Verze {{version}}",
-        "edition": "Komunitní edice",
+        "edition": "Yakyu Fork",
         "description": "Produktivní klient pro zasílání zpráv, který se příjemně používá.",
         "madeBy": "Vytvořeno společností",
         "commercialLicense": "K dispozici jsou komerční licence.",
         "contactUs": "Kontaktujte nás",
         "viewOnGithub": "Zobrazit na GitHubu",
-        "copyVersionInfo": "Zkopírovat informace o verzi"
+        "copyVersionInfo": "Zkopírovat informace o verzi",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Ověření",
@@ -1647,7 +1648,8 @@
             "onlineNow": "Online nyní",
             "justNow": "právě teď",
             "truncatedBanner": "Zobrazuje se prvních {{shown}} z {{total}} uživatelů. Upřesněte hledání pro zúžení výsledků.",
-            "truncatedBannerNoTotal": "Zobrazuje se prvních {{shown}} uživatelů. Upřesněte hledání pro zúžení výsledků."
+            "truncatedBannerNoTotal": "Zobrazuje se prvních {{shown}} uživatelů. Upřesněte hledání pro zúžení výsledků.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Uživatel",
@@ -1694,7 +1696,8 @@
                 "onlineSessions": "Online relace",
                 "onlineRooms": "Aktivní místnosti",
                 "vhosts": "Virtuální hostitelé"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

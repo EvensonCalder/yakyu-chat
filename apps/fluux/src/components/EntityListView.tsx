@@ -16,6 +16,10 @@ interface EntityListViewProps<T> {
   renderItem: (item: T, index: number) => ReactNode
   emptyMessage: string
   keyExtractor: (item: T) => string
+  /** Optional error message to show instead of emptyMessage when fetch fails */
+  error?: string | null
+  /** Optional retry handler rendered alongside error */
+  onRetry?: () => void
   /** Optional action button (e.g., "Add User") */
   headerAction?: ReactNode
 }
@@ -32,6 +36,8 @@ export function EntityListView<T>({
   renderItem,
   emptyMessage,
   keyExtractor,
+  error,
+  onRetry,
   headerAction,
 }: EntityListViewProps<T>) {
   const { t } = useTranslation()
@@ -85,7 +91,20 @@ export function EntityListView<T>({
 
       {/* List container */}
       <div className="flex-1 min-h-0 overflow-y-auto space-y-1">
-        {items.length === 0 && !isLoading ? (
+        {items.length === 0 && !isLoading && error ? (
+          <div className="flex flex-col items-center justify-center text-center text-fluux-muted py-12 px-4 gap-3">
+            <p className="text-sm text-fluux-error">{error}</p>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="px-4 py-2 text-sm rounded-lg bg-fluux-brand text-fluux-text-on-accent hover:bg-fluux-brand/90 transition-colors"
+              >
+                {t('admin.overview.retry')}
+              </button>
+            )}
+          </div>
+        ) : items.length === 0 && !isLoading ? (
           <ListEmpty title={emptyMessage} />
         ) : (
           <>

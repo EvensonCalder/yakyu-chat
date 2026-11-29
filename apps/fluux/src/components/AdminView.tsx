@@ -70,6 +70,7 @@ export function AdminView({ activeCategory, onBack }: AdminViewProps) {
   } = useAdmin()
 
   const usersTruncated = useAdminStore((s) => s.usersTruncated)
+  const userListFallback = useAdminStore((s) => s.userListFallback)
   const ownJid = useConnectionStore((s) => s.jid)
 
   // Local state
@@ -419,6 +420,11 @@ export function AdminView({ activeCategory, onBack }: AdminViewProps) {
                   })}
             </div>
           )}
+          {userListFallback === 'online-only' && (
+            <div className="mb-3 px-3 py-2 text-sm rounded-lg bg-fluux-brand/10 text-fluux-text">
+              {t('admin.users.onlineOnlyBanner')}
+            </div>
+          )}
           <EntityListView
             title={t('admin.userList.title')}
             items={usersWindow.visible}
@@ -429,6 +435,8 @@ export function AdminView({ activeCategory, onBack }: AdminViewProps) {
             onSearchChange={setUserSearchQuery}
             onLoadMore={usersWindow.loadMore}
             emptyMessage={t('admin.userList.noUsers')}
+            error={userList.error}
+            onRetry={() => { void fetchAllUsers() }}
             keyExtractor={(user) => user.jid}
             renderItem={(user) => (
               <UserListItem

@@ -486,6 +486,49 @@ describe('useAdmin hook', () => {
       expect(result.current.userList.hasFetched).toBe(false)
     })
 
+    it('falls back to online users when get-registered-users-list is not advertised', async () => {
+      act(() => {
+        adminStore.getState().setCommands([
+          { node: 'http://jabber.org/protocol/admin#get-online-users-list', name: 'Get Online Users', category: 'user' },
+        ])
+      })
+      mockClient.admin.fetchOnlineUserJids = vi.fn().mockResolvedValue(new Set(['bob@example.com', 'alice@example.com']))
+      mockClient.admin.fetchAllUsers = vi.fn()
+
+      const { result } = renderHook(() => useAdmin(), { wrapper })
+
+      await act(async () => {
+        await result.current.fetchAllUsers()
+      })
+
+      expect(mockClient.admin.fetchAllUsers).not.toHaveBeenCalled()
+      expect(result.current.userListFallback).toBe('online-only')
+      expect(result.current.userList.items.map(u => u.jid)).toEqual(['alice@example.com', 'bob@example.com'])
+      expect(result.current.userList.items.every(u => u.isOnline === true)).toBe(true)
+      expect(result.current.userList.error).toBeNull()
+    })
+
+    it('falls back to online users when get-registered-users-list throws and get-online-users-list is available', async () => {
+      act(() => {
+        adminStore.getState().setCommands([
+          { node: 'http://jabber.org/protocol/admin#get-registered-users-list', name: 'Get Registered Users', category: 'user' },
+          { node: 'http://jabber.org/protocol/admin#get-online-users-list', name: 'Get Online Users', category: 'user' },
+        ])
+      })
+      mockClient.admin.fetchAllUsers = vi.fn().mockRejectedValue(new Error('item-not-found'))
+      mockClient.admin.fetchOnlineUserJids = vi.fn().mockResolvedValue(new Set(['alice@example.com']))
+
+      const { result } = renderHook(() => useAdmin(), { wrapper })
+
+      await act(async () => {
+        await result.current.fetchAllUsers()
+      })
+
+      expect(result.current.userListFallback).toBe('online-only')
+      expect(result.current.userList.items.map(u => u.jid)).toEqual(['alice@example.com'])
+      expect(result.current.userList.error).toBeNull()
+    })
+
     it('should fetch rooms and update store', async () => {
       const { result } = renderHook(() => useAdmin(), { wrapper })
 

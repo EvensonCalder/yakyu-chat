@@ -73,4 +73,21 @@ describe('ServerOverview', () => {
     render(<ServerOverview />)
     expect(screen.getByText('Server statistics are unavailable.')).toBeInTheDocument()
   })
+
+  it('shows a loading state instead of unavailable while stats are still loading', () => {
+    adminReturn.serverStats = null
+    adminReturn.isLoadingStats = true
+    render(<ServerOverview />)
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.queryByText('Server statistics are unavailable.')).not.toBeInTheDocument()
+  })
+
+  it('does not flash unavailable while the initial fetchServerStats promise is pending', () => {
+    adminReturn.serverStats = null
+    adminReturn.isLoadingStats = false
+    fetchServerStats.mockReturnValue(new Promise(() => {}))
+    render(<ServerOverview />)
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.queryByText('Server statistics are unavailable.')).not.toBeInTheDocument()
+  })
 })

@@ -852,22 +852,22 @@
         "yesterday": "Χθες"
     },
     "settings": {
-    "nativeNotificationTone": "Ήχος ειδοποιήσεων",
-    "nativeNotificationToneDescription": "Επιλέξτε τον ήχο για ειδοποιήσεις στο παρασκήνιο. Το Αθόρυβο διατηρεί τους ήχους στην εφαρμογή.",
-    "nativeSoundDescription": "Αναπαραγωγή ήχων στην εφαρμογή και για ειδοποιήσεις στο παρασκήνιο.",
-    "notificationTone_default": "Προεπιλογή συστήματος",
-    "notificationTone_bell": "Καμπανάκι",
-    "notificationTone_chime": "Μελωδία",
-    "notificationTone_pulse": "Παλμός",
-    "notificationTone_silent": "Αθόρυβο",
-    "oxNotificationPreview": "Προεπισκόπηση κρυπτογραφημένων μηνυμάτων",
-    "oxNotificationPreviewDescription": "Εμφάνιση του περιεχομένου των μηνυμάτων στις ειδοποιήσεις. Μπορεί να εμφανίζεται στην οθόνη κλειδώματος ανάλογα με τις ρυθμίσεις του iOS.",
-    "oxNotificationPreviewFailed": "Δεν ήταν δυνατή η ενεργοποίηση προεπισκοπήσεων. Ελέγξτε ότι το OpenPGP και η αποθηκευμένη σύνδεση είναι διαθέσιμα.",
-    "oxNotificationPreviewNeedsPassword": "Εισαγάγετε τον κωδικό πρόσβασής σας, ώστε η επέκταση ειδοποιήσεων να μπορεί να ανακτά κρυπτογραφημένα μηνύματα.",
-    "oxNotificationPreviewKeyUnavailable": "Το κλειδί OpenPGP σας δεν μπορεί να χρησιμοποιηθεί για προεπισκοπήσεις. Βεβαιωθείτε ότι το OpenPGP είναι ξεκλείδωτο και ότι το κλειδί σας έχει υποκλειδί κρυπτογράφησης που δεν έχει λήξει.",
-    "oxNotificationPreviewServerUnreachable": "Δεν ήταν δυνατή η σύνδεση με τον διακομιστή σας για τη ρύθμιση των προεπισκοπήσεων. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
-    "oxNotificationPreviewPasswordRefused": "Ο διακομιστής απέρριψε αυτόν τον κωδικό πρόσβασης.",
-    "oxNotificationPreviewPasswordSubmit": "Ενεργοποίηση προεπισκοπήσεων",
+        "nativeNotificationTone": "Ήχος ειδοποιήσεων",
+        "nativeNotificationToneDescription": "Επιλέξτε τον ήχο για ειδοποιήσεις στο παρασκήνιο. Το Αθόρυβο διατηρεί τους ήχους στην εφαρμογή.",
+        "nativeSoundDescription": "Αναπαραγωγή ήχων στην εφαρμογή και για ειδοποιήσεις στο παρασκήνιο.",
+        "notificationTone_default": "Προεπιλογή συστήματος",
+        "notificationTone_bell": "Καμπανάκι",
+        "notificationTone_chime": "Μελωδία",
+        "notificationTone_pulse": "Παλμός",
+        "notificationTone_silent": "Αθόρυβο",
+        "oxNotificationPreview": "Προεπισκόπηση κρυπτογραφημένων μηνυμάτων",
+        "oxNotificationPreviewDescription": "Εμφάνιση του περιεχομένου των μηνυμάτων στις ειδοποιήσεις. Μπορεί να εμφανίζεται στην οθόνη κλειδώματος ανάλογα με τις ρυθμίσεις του iOS.",
+        "oxNotificationPreviewFailed": "Δεν ήταν δυνατή η ενεργοποίηση προεπισκοπήσεων. Ελέγξτε ότι το OpenPGP και η αποθηκευμένη σύνδεση είναι διαθέσιμα.",
+        "oxNotificationPreviewNeedsPassword": "Εισαγάγετε τον κωδικό πρόσβασής σας, ώστε η επέκταση ειδοποιήσεων να μπορεί να ανακτά κρυπτογραφημένα μηνύματα.",
+        "oxNotificationPreviewKeyUnavailable": "Το κλειδί OpenPGP σας δεν μπορεί να χρησιμοποιηθεί για προεπισκοπήσεις. Βεβαιωθείτε ότι το OpenPGP είναι ξεκλείδωτο και ότι το κλειδί σας έχει υποκλειδί κρυπτογράφησης που δεν έχει λήξει.",
+        "oxNotificationPreviewServerUnreachable": "Δεν ήταν δυνατή η σύνδεση με τον διακομιστή σας για τη ρύθμιση των προεπισκοπήσεων. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
+        "oxNotificationPreviewPasswordRefused": "Ο διακομιστής απέρριψε αυτόν τον κωδικό πρόσβασης.",
+        "oxNotificationPreviewPasswordSubmit": "Ενεργοποίηση προεπισκοπήσεων",
         "title": "Ρυθμίσεις",
         "categories": {
             "profile": "Προφίλ",
@@ -1415,13 +1415,14 @@
     "about": {
         "title": "Σχετικά",
         "version": "Έκδοση {{version}}",
-        "edition": "Έκδοση Κοινότητας",
+        "edition": "Yakyu Fork",
         "description": "Ένας παραγωγικός πελάτης μηνυμάτων που είναι ευχάριστος στη χρήση.",
         "madeBy": "Δημιουργήθηκε από",
         "commercialLicense": "Διαθέσιμες εμπορικές άδειες.",
         "contactUs": "Επικοινωνήστε μαζί μας",
         "viewOnGithub": "Προβολή στο GitHub",
-        "copyVersionInfo": "Αντιγραφή πληροφοριών έκδοσης"
+        "copyVersionInfo": "Αντιγραφή πληροφοριών έκδοσης",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Ταυτοποίηση",
@@ -1642,7 +1643,8 @@
             "onlineNow": "Σε σύνδεση τώρα",
             "justNow": "μόλις τώρα",
             "truncatedBanner": "Εμφάνιση των πρώτων {{shown}} από {{total}} χρήστες. Βελτιώστε την αναζήτησή σας για να περιορίσετε τα αποτελέσματα.",
-            "truncatedBannerNoTotal": "Εμφάνιση των πρώτων {{shown}} χρηστών. Βελτιώστε την αναζήτησή σας για να περιορίσετε τα αποτελέσματα."
+            "truncatedBannerNoTotal": "Εμφάνιση των πρώτων {{shown}} χρηστών. Βελτιώστε την αναζήτησή σας για να περιορίσετε τα αποτελέσματα.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Χρήστης",
@@ -1689,7 +1691,8 @@
                 "onlineSessions": "Ενεργές συνεδρίες",
                 "onlineRooms": "Ενεργά δωμάτια",
                 "vhosts": "Εικονικοί κεντρικοί υπολογιστές"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

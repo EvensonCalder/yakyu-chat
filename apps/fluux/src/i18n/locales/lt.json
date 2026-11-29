@@ -855,22 +855,22 @@
         "yesterday": "Vakar"
     },
     "settings": {
-    "nativeNotificationTone": "Pranešimų garsas",
-    "nativeNotificationToneDescription": "Pasirinkite foninių pranešimų garsą. Tylu išsaugo programėlės garsus.",
-    "nativeSoundDescription": "Leisti garsus programėlėje ir foniniams pranešimams.",
-    "notificationTone_default": "Sistemos numatytasis",
-    "notificationTone_bell": "Varpelis",
-    "notificationTone_chime": "Varpelių melodija",
-    "notificationTone_pulse": "Pulsas",
-    "notificationTone_silent": "Tylu",
-    "oxNotificationPreview": "Šifruotų žinučių peržiūros",
-    "oxNotificationPreviewDescription": "Rodyti žinučių turinį pranešimuose. Priklausomai nuo „iOS“ nustatymų, jis gali būti matomas ir užrakinimo ekrane.",
-    "oxNotificationPreviewFailed": "Nepavyko įjungti peržiūrų. Patikrinkite, ar pasiekiami OpenPGP ir išsaugotas ryšys.",
-    "oxNotificationPreviewNeedsPassword": "Įveskite slaptažodį, kad pranešimų plėtinys galėtų gauti šifruotas žinutes.",
-    "oxNotificationPreviewKeyUnavailable": "Jūsų OpenPGP rakto negalima naudoti peržiūroms. Įsitikinkite, kad OpenPGP atrakintas ir rakte yra nepasibaigusio galiojimo šifravimo poraktis.",
-    "oxNotificationPreviewServerUnreachable": "Nepavyko susisiekti su serveriu peržiūroms nustatyti. Patikrinkite ryšį ir bandykite dar kartą.",
-    "oxNotificationPreviewPasswordRefused": "Serveris atmetė šį slaptažodį.",
-    "oxNotificationPreviewPasswordSubmit": "Įjungti peržiūras",
+        "nativeNotificationTone": "Pranešimų garsas",
+        "nativeNotificationToneDescription": "Pasirinkite foninių pranešimų garsą. Tylu išsaugo programėlės garsus.",
+        "nativeSoundDescription": "Leisti garsus programėlėje ir foniniams pranešimams.",
+        "notificationTone_default": "Sistemos numatytasis",
+        "notificationTone_bell": "Varpelis",
+        "notificationTone_chime": "Varpelių melodija",
+        "notificationTone_pulse": "Pulsas",
+        "notificationTone_silent": "Tylu",
+        "oxNotificationPreview": "Šifruotų žinučių peržiūros",
+        "oxNotificationPreviewDescription": "Rodyti žinučių turinį pranešimuose. Priklausomai nuo „iOS“ nustatymų, jis gali būti matomas ir užrakinimo ekrane.",
+        "oxNotificationPreviewFailed": "Nepavyko įjungti peržiūrų. Patikrinkite, ar pasiekiami OpenPGP ir išsaugotas ryšys.",
+        "oxNotificationPreviewNeedsPassword": "Įveskite slaptažodį, kad pranešimų plėtinys galėtų gauti šifruotas žinutes.",
+        "oxNotificationPreviewKeyUnavailable": "Jūsų OpenPGP rakto negalima naudoti peržiūroms. Įsitikinkite, kad OpenPGP atrakintas ir rakte yra nepasibaigusio galiojimo šifravimo poraktis.",
+        "oxNotificationPreviewServerUnreachable": "Nepavyko susisiekti su serveriu peržiūroms nustatyti. Patikrinkite ryšį ir bandykite dar kartą.",
+        "oxNotificationPreviewPasswordRefused": "Serveris atmetė šį slaptažodį.",
+        "oxNotificationPreviewPasswordSubmit": "Įjungti peržiūras",
         "title": "Nustatymai",
         "categories": {
             "profile": "Profilis",
@@ -1418,13 +1418,14 @@
     "about": {
         "title": "Apie",
         "version": "Versija {{version}}",
-        "edition": "Bendruomenės leidimas",
+        "edition": "Yakyu Fork",
         "description": "Produktyvus žinučių klientas, kuris malonus naudoti.",
         "madeBy": "Sukūrė",
         "commercialLicense": "Komercinės licencijos prieinamos.",
         "contactUs": "Susisiekite su mumis",
         "viewOnGithub": "Peržiūrėti GitHub",
-        "copyVersionInfo": "Kopijuoti versijos informaciją"
+        "copyVersionInfo": "Kopijuoti versijos informaciją",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Tapatybės patvirtinimas",
@@ -1645,7 +1646,8 @@
             "onlineNow": "Online dabar",
             "justNow": "ką tik",
             "truncatedBanner": "Rodomi pirmieji {{shown}} iš {{total}} vartotojų. Patikslinkite paiešką, kad susiaurintumėte rezultatus.",
-            "truncatedBannerNoTotal": "Rodomi pirmieji {{shown}} vartotojų. Patikslinkite paiešką, kad susiaurintumėte rezultatus."
+            "truncatedBannerNoTotal": "Rodomi pirmieji {{shown}} vartotojų. Patikslinkite paiešką, kad susiaurintumėte rezultatus.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Vartotojas",
@@ -1692,7 +1694,8 @@
                 "onlineSessions": "Aktyvūs seansai",
                 "onlineRooms": "Aktyvūs kambariai",
                 "vhosts": "Virtualūs serveriai"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {

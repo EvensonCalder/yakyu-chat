@@ -1,6 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { RefreshCw, ChevronRight } from 'lucide-react'
+import { RefreshCw, ChevronRight, Loader2 } from 'lucide-react'
 import { useAdmin, adminStore, type ServerStats } from '@fluux/sdk'
 import { OVERVIEW_CARDS } from './admin/adminOverview'
 import { formatTime } from '@/utils/format'
@@ -15,10 +15,21 @@ export function ServerOverview() {
     isLoadingStats,
     fetchServerStats,
   } = useAdmin()
+  const [pendingFetch, setPendingFetch] = useState(false)
 
   // Fetch on mount (idempotent enough; refresh is manual otherwise).
   useEffect(() => {
-    void fetchServerStats()
+    let active = true
+    const result = fetchServerStats() as Promise<unknown> | undefined
+    if (result && typeof result.then === 'function') {
+      setPendingFetch(true)
+      result.finally(() => {
+        if (active) setPendingFetch(false)
+      })
+    }
+    return () => {
+      active = false
+    }
   }, [fetchServerStats])
 
   const durationUnits = {
@@ -32,6 +43,7 @@ export function ServerOverview() {
   const presentCards = stats
     ? OVERVIEW_CARDS.filter(card => stats[card.key] !== undefined && stats[card.key] !== null)
     : []
+  const loading = isLoadingStats || pendingFetch
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
@@ -45,16 +57,25 @@ export function ServerOverview() {
         <button
           type="button"
           onClick={() => { void fetchServerStats() }}
-          disabled={isLoadingStats}
+          disabled={loading}
           className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-fluux-bg hover:bg-fluux-hover text-fluux-text disabled:opacity-50 transition-colors tap-target"
         >
-          <RefreshCw className={`size-4 ${isLoadingStats ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`size-4 ${loading ? 'animate-spin' : ''}`} />
           {t('admin.overview.refresh')}
         </button>
       </div>
 
-      {/* Cards or empty state */}
-      {presentCards.length === 0 ? (
+      {/* Cards, loading state, or empty state */}
+      {presentCards.length === 0 && loading ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex-1 flex flex-col items-center justify-center gap-2 text-fluux-muted py-12"
+        >
+          <Loader2 className="size-6 animate-spin" />
+          <p className="text-sm">{t('admin.overview.loading', 'Loading server statistics...')}</p>
+        </div>
+      ) : presentCards.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-fluux-muted py-12">
           <p className="mb-3">{t('admin.overview.empty')}</p>
           <button

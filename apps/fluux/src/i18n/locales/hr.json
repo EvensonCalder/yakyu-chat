@@ -853,22 +853,22 @@
         "yesterday": "Jučer"
     },
     "settings": {
-    "nativeNotificationTone": "Zvuk obavijesti",
-    "nativeNotificationToneDescription": "Odaberite zvuk obavijesti u pozadini. Tiho zadržava zvukove u aplikaciji.",
-    "nativeSoundDescription": "Reproduciraj zvukove u aplikaciji i za obavijesti u pozadini.",
-    "notificationTone_default": "Zadano sustava",
-    "notificationTone_bell": "Zvono",
-    "notificationTone_chime": "Zvončići",
-    "notificationTone_pulse": "Puls",
-    "notificationTone_silent": "Tiho",
-    "oxNotificationPreview": "Pretpregled šifriranih poruka",
-    "oxNotificationPreviewDescription": "Prikaži sadržaj poruka u obavijestima. Može se prikazivati na zaključanom zaslonu ovisno o postavkama iOS-a.",
-    "oxNotificationPreviewFailed": "Nije moguće uključiti preglede. Provjerite jesu li OpenPGP i spremljena veza dostupni.",
-    "oxNotificationPreviewNeedsPassword": "Unesite lozinku kako bi proširenje obavijesti moglo dohvaćati šifrirane poruke.",
-    "oxNotificationPreviewKeyUnavailable": "Vaš OpenPGP ključ ne može se koristiti za preglede. Provjerite je li OpenPGP otključan i ima li ključ potključ za šifriranje koji nije istekao.",
-    "oxNotificationPreviewServerUnreachable": "Nije moguće povezati se s poslužiteljem radi postavljanja pregleda. Provjerite vezu i pokušajte ponovno.",
-    "oxNotificationPreviewPasswordRefused": "Poslužitelj je odbio ovu lozinku.",
-    "oxNotificationPreviewPasswordSubmit": "Uključi preglede",
+        "nativeNotificationTone": "Zvuk obavijesti",
+        "nativeNotificationToneDescription": "Odaberite zvuk obavijesti u pozadini. Tiho zadržava zvukove u aplikaciji.",
+        "nativeSoundDescription": "Reproduciraj zvukove u aplikaciji i za obavijesti u pozadini.",
+        "notificationTone_default": "Zadano sustava",
+        "notificationTone_bell": "Zvono",
+        "notificationTone_chime": "Zvončići",
+        "notificationTone_pulse": "Puls",
+        "notificationTone_silent": "Tiho",
+        "oxNotificationPreview": "Pretpregled šifriranih poruka",
+        "oxNotificationPreviewDescription": "Prikaži sadržaj poruka u obavijestima. Može se prikazivati na zaključanom zaslonu ovisno o postavkama iOS-a.",
+        "oxNotificationPreviewFailed": "Nije moguće uključiti preglede. Provjerite jesu li OpenPGP i spremljena veza dostupni.",
+        "oxNotificationPreviewNeedsPassword": "Unesite lozinku kako bi proširenje obavijesti moglo dohvaćati šifrirane poruke.",
+        "oxNotificationPreviewKeyUnavailable": "Vaš OpenPGP ključ ne može se koristiti za preglede. Provjerite je li OpenPGP otključan i ima li ključ potključ za šifriranje koji nije istekao.",
+        "oxNotificationPreviewServerUnreachable": "Nije moguće povezati se s poslužiteljem radi postavljanja pregleda. Provjerite vezu i pokušajte ponovno.",
+        "oxNotificationPreviewPasswordRefused": "Poslužitelj je odbio ovu lozinku.",
+        "oxNotificationPreviewPasswordSubmit": "Uključi preglede",
         "title": "Postavke",
         "categories": {
             "profile": "Profil",
@@ -1416,13 +1416,14 @@
     "about": {
         "title": "O aplikaciji",
         "version": "Verzija {{version}}",
-        "edition": "Izdanje za zajednicu",
+        "edition": "Yakyu Fork",
         "description": "Produktivan klijent za poruke koji je ugodan za korištenje.",
         "madeBy": "Izradio",
         "commercialLicense": "Komercijalne licence dostupne.",
         "contactUs": "Kontaktirajte nas",
         "viewOnGithub": "Pogledaj na GitHub",
-        "copyVersionInfo": "Kopiraj informacije o verziji"
+        "copyVersionInfo": "Kopiraj informacije o verziji",
+        "basedOn": "Based on Fluux Messenger by"
     },
     "profile": {
         "authentication": "Autentifikacija",
@@ -1643,7 +1644,8 @@
             "onlineNow": "Online sada",
             "justNow": "upravo sada",
             "truncatedBanner": "Prikazuje se prvih {{shown}} od {{total}} korisnika. Precizite pretragu za uže rezultate.",
-            "truncatedBannerNoTotal": "Prikazuje se prvih {{shown}} korisnika. Precizite pretragu za uže rezultate."
+            "truncatedBannerNoTotal": "Prikazuje se prvih {{shown}} korisnika. Precizite pretragu za uže rezultate.",
+            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
         },
         "userView": {
             "title": "Korisnik",
@@ -1690,7 +1692,8 @@
                 "onlineSessions": "Online sesije",
                 "onlineRooms": "Aktivne sobe",
                 "vhosts": "Virtualni poslužitelji"
-            }
+            },
+            "loading": "Loading server statistics..."
         }
     },
     "commandPalette": {
