@@ -125,9 +125,17 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       injectManifest: {
-        // Cache app shell and assets — exclude demo files from SW precache
+        // Cache app shell and core assets — exclude demo files and large
+        // lazy-loaded chunks (syntax grammars, extra locales, BIP39 wordlists)
+        // so first-time SW installation & Web Push activation finish quickly.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-        globIgnores: ['demo/**', 'demo.html'],
+        globIgnores: [
+          'demo/**',
+          'demo.html',
+          'assets/bip39-*.js',
+          'assets/{bash,c,cpp,css,elixir,erlang,go,haskell,html,java,javascript,json,jsx,kotlin,lua,markdown,php,python,ruby,rust,shell,shellscript,sql,swift,toml,tsx,typescript,wasm,xml,yaml,zig,engine-oniguruma}-*.js',
+          'assets/{ar,be,bg,ca,cs,da,de,el,es,et,fi,fr,ga,he,hr,hu,is,it,ko,lt,lv,mt,nb,nl,pl,pt,ro,ru,sk,sl,sv,uk}-*.js',
+        ],
       },
     }),
     // Asserts the anomaly tree is present exactly where the gate says it should be.

@@ -23,7 +23,7 @@ export const isWebPushSupported =
  *   (for auto-registration without user gesture). When false, request permission
  *   (requires user-gesture context on mobile).
  */
-async function ensureServiceWorkerReady(timeoutMs = 15_000): Promise<ServiceWorkerRegistration> {
+async function ensureServiceWorkerReady(timeoutMs = 45_000): Promise<ServiceWorkerRegistration> {
   const existing = await navigator.serviceWorker.getRegistration()
   if (!existing) {
     await navigator.serviceWorker.register('./sw.js')
