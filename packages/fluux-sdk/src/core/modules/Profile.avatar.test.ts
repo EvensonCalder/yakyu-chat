@@ -2154,6 +2154,9 @@ describe('XMPPClient Own Avatar', () => {
     })
 
     it('should skip fetch when contact already has the same avatar hash and avatar', async () => {
+      // The mocked own-avatar read at connect time queues a retry; that retry is
+      // unrelated to the contact announcement under test.
+      xmppClient.profile.cancelPendingAvatarRetries()
       mockXmppClientInstance.iqCaller.request.mockClear()
 
       // Mock roster store to return a contact with existing avatar

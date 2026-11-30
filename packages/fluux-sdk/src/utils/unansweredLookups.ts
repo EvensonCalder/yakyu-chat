@@ -84,6 +84,8 @@ export interface UnansweredLookup {
   allowed(): boolean
   read<T>(query: () => Promise<T>, target?: string): Promise<T>
   answered(): Promise<void>
+  /** Earliest epoch ms at which another lookup is allowed. */
+  nextRetryAt?(): number
 }
 
 /**
@@ -98,6 +100,7 @@ export async function beginUnansweredLookup(jid: string, hash?: string, version 
   return {
     allowed: () => version.current() && Date.now() >= Math.max(state.retryAfter, state.entry?.retryAfter ?? 0),
     answered: async () => { await version.write(() => clear(state)) },
+    nextRetryAt: () => Math.max(state.retryAfter, state.entry?.retryAfter ?? 0),
     async read(query, target = jid) {
       try {
         return await query()

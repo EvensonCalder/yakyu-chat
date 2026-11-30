@@ -268,6 +268,8 @@ export class SessionLifecycleEngine {
       bumpAvatarResumeCount() // diagnostic: count refresh-triggering resumes (memory probe)
       this.deps.profile.refreshAllAvatarBlobUrls().catch(() => {})
     }
+    // Lookups that stalled while the stream was down get a fresh budget.
+    this.deps.profile.resumeAvatarRetries?.()
 
     await this.deps.roster.sendInitialPresence()
     if (this.isSessionSuperseded(gen, 'SM resumption aborted after sendInitialPresence')) return gen
@@ -454,6 +456,7 @@ export class SessionLifecycleEngine {
     this.deps.push.checkSupport().catch(() => {})
     this.deps.discovery.discoverHttpUploadService().catch(() => {})
     this.deps.profile.fetchOwnProfile().catch(() => {})
+    this.deps.profile.resumeAvatarRetries?.()
 
     await this.loadFreshSessionInputs(gen, iqTimeout)
     if (this.isSessionSuperseded(gen, 'Fresh session aborted after loading inputs')) return

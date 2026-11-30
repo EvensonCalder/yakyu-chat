@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, test, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Avatar, getConsistentTextColor } from './Avatar'
+import { _resetAvatarBlobRecoveryForTesting, registerAvatarBlobRecovery } from '@/utils/avatarRecovery'
 
 // Mock the SDK color generation
 vi.mock('@fluux/sdk', () => ({
@@ -486,5 +487,38 @@ describe('getConsistentTextColor', () => {
     const color1 = getConsistentTextColor('alice')
     const color2 = getConsistentTextColor('bob')
     expect(color1).not.toBe(color2)
+  })
+})
+
+describe('Avatar — broken blob: recovery', () => {
+  beforeEach(() => { _resetAvatarBlobRecoveryForTesting() })
+  afterEach(() => { _resetAvatarBlobRecoveryForTesting(); vi.useRealTimers() })
+
+  it('asks for a refresh when a blob: image fails, then shows the fresh URL', async () => {
+    vi.useFakeTimers()
+    const recover = vi.fn().mockResolvedValue(undefined)
+    registerAvatarBlobRecovery(recover)
+
+    const { rerender } = render(<Avatar identifier="alice" name="Alice" avatarUrl="blob:reclaimed" />)
+    fireEvent.error(screen.getByRole('img'))
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('A')).toBeInTheDocument()
+
+    await vi.advanceTimersByTimeAsync(300)
+    expect(recover).toHaveBeenCalledTimes(1)
+
+    rerender(<Avatar identifier="alice" name="Alice" avatarUrl="blob:fresh" />)
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:fresh')
+  })
+
+  it('does not ask for a refresh when a remote image fails', async () => {
+    vi.useFakeTimers()
+    const recover = vi.fn().mockResolvedValue(undefined)
+    registerAvatarBlobRecovery(recover)
+
+    render(<Avatar identifier="alice" name="Alice" avatarUrl="https://example.com/a.png" />)
+    fireEvent.error(screen.getByRole('img'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(recover).not.toHaveBeenCalled()
   })
 })

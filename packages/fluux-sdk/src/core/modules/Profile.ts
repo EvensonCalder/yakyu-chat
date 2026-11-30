@@ -82,6 +82,39 @@ type ProfileCompletion =
 const PROFILE_REFRESH_MS = 5 * 60 * 1000
 const VCARD_ABSENCE_TTL_MS = 24 * 60 * 60 * 1000
 
+// Avatar lookups that time out or fail transiently are re-attempted from a
+// single bounded timer. Without it a lookup whose cooldown has expired would
+// wait for the contact to send another presence before being tried again.
+const MAX_AVATAR_AUTO_RETRIES = 3
+const MAX_PENDING_AVATAR_RETRIES = 200
+const AVATAR_RETRY_CONCURRENCY = 3
+const AVATAR_RETRY_FALLBACK_MS = 30_000
+const AVATAR_RETRY_JITTER_MS = 250
+const TRANSIENT_AVATAR_RETRY_MS = 5 * 60 * 1000
+const OWN_AVATAR_RETRY_BASE_MS = 15_000
+const RESTORE_MISSING_BLOB_DELAY_MS = 2_000
+
+type AvatarRetryTask =
+  | { kind: 'own'; retryAt: number; attempts: number }
+  | { kind: 'contact'; jid: string; hash: string; retryAt: number; attempts: number }
+  | { kind: 'contact-metadata'; jid: string; retryAt: number; attempts: number }
+  | { kind: 'contact-vcard'; jid: string; retryAt: number; attempts: number }
+  | { kind: 'room'; roomJid: string; hash?: string; retryAt: number; attempts: number }
+  | { kind: 'occupant'; roomJid: string; nick: string; hash: string; realJid?: string; occupantId?: string; retryAt: number; attempts: number }
+
+type AvatarRetryDraft = AvatarRetryTask extends infer T ? T extends unknown ? Omit<T, 'attempts'> : never : never
+
+type AnnouncedAvatarOutcome =
+  | { status: 'ok'; url: string }
+  | { status: 'retry'; retryAt: number }
+  | { status: 'definitive' }
+  | { status: 'skip' }
+
+function lookupRetryAt(lookup: UnansweredLookup): number {
+  const next = lookup.nextRetryAt?.() ?? (Date.now() + AVATAR_RETRY_FALLBACK_MS)
+  return Math.max(Date.now() + 1_000, next + AVATAR_RETRY_JITTER_MS)
+}
+
 function isDefinitiveVCardError(error: unknown): boolean {
   // iqCaller exposes the error stanza's condition. Free-form error text is
   // not a server response and cannot justify a durable negative cache entry.
@@ -268,6 +301,10 @@ export class Profile extends BaseModule {
   private readonly avatarMetadataNode: PepNode<AvatarMetadata | null>
   private readonly profileDetailsCache = new Map<string, CachedProfileDetails>()
   private profileCacheAccount: string | null = null
+  private readonly pendingAvatarRetries = new Map<string, AvatarRetryTask>()
+  private readonly inFlightAvatarRetries = new Map<string, AvatarRetryTask>()
+  private avatarRetryTimer: ReturnType<typeof setTimeout> | null = null
+  private avatarRetryDraining = false
 
   constructor(deps: ModuleDependencies) {
     super(deps)
@@ -310,6 +347,154 @@ export class Profile extends BaseModule {
     return new PepNode({ ...this.deps, sendIQ: iq => lookup.read(() => this.deps.sendIQ(iq, AVATAR_LOOKUP_TIMEOUT_MS), iq.attrs.to) }, namespace, codec)
   }
 
+  // ---------------------------------------------------------------------------
+  // Bounded avatar retry scheduling
+  // ---------------------------------------------------------------------------
+
+  private avatarRetryAttempts(key: string): number {
+    return (this.pendingAvatarRetries.get(key) ?? this.inFlightAvatarRetries.get(key))?.attempts ?? 0
+  }
+
+  private clearAvatarRetry(key: string): void {
+    this.pendingAvatarRetries.delete(key)
+    if (this.pendingAvatarRetries.size === 0 && this.avatarRetryTimer) {
+      clearTimeout(this.avatarRetryTimer)
+      this.avatarRetryTimer = null
+    }
+  }
+
+  private scheduleAvatarRetry(key: string, task: AvatarRetryDraft, incrementAttempt = true): void {
+    const existing = this.pendingAvatarRetries.get(key) ?? this.inFlightAvatarRetries.get(key)
+    const sameLineage = existing !== undefined
+      && existing.kind === task.kind
+      && (('hash' in existing ? existing.hash : undefined) === ('hash' in task ? task.hash : undefined))
+    const previous = sameLineage ? existing.attempts : 0
+    const attempts = incrementAttempt ? previous + 1 : previous
+    if (attempts > MAX_AVATAR_AUTO_RETRIES) {
+      this.pendingAvatarRetries.delete(key)
+      this.armAvatarRetryTimer()
+      return
+    }
+    if (!this.pendingAvatarRetries.has(key) && this.pendingAvatarRetries.size >= MAX_PENDING_AVATAR_RETRIES) {
+      const oldest = this.pendingAvatarRetries.keys().next().value
+      if (oldest !== undefined) this.pendingAvatarRetries.delete(oldest)
+    }
+    this.pendingAvatarRetries.set(key, { ...task, attempts } as AvatarRetryTask)
+    this.armAvatarRetryTimer()
+  }
+
+  private armAvatarRetryTimer(): void {
+    if (this.avatarRetryTimer) {
+      clearTimeout(this.avatarRetryTimer)
+      this.avatarRetryTimer = null
+    }
+    if (this.pendingAvatarRetries.size === 0 || this.avatarRetryDraining || !this.deps.getXmpp()) return
+    let next = Number.POSITIVE_INFINITY
+    for (const task of this.pendingAvatarRetries.values()) next = Math.min(next, task.retryAt)
+    const timer = setTimeout(() => {
+      this.avatarRetryTimer = null
+      void this.drainPendingAvatarRetries()
+    }, Math.max(0, next - Date.now()))
+    ;(timer as { unref?: () => void }).unref?.()
+    this.avatarRetryTimer = timer
+  }
+
+  private async runAvatarRetry(task: AvatarRetryTask): Promise<void> {
+    const stores = this.deps.stores
+    switch (task.kind) {
+      case 'own':
+        await this.fetchOwnAvatar()
+        return
+      case 'contact': {
+        const contact = stores?.roster.getContact(task.jid)
+        if (contact?.avatarHash && contact.avatarHash !== task.hash) return
+        if (contact?.avatar && contact.avatarHash === task.hash && !contact.avatar.startsWith('blob:')) return
+        await this.fetchAvatarData(task.jid, task.hash, this.avatarState.snapshot()(task.jid, task.hash))
+        return
+      }
+      case 'contact-metadata':
+        if (stores?.roster.getContact(task.jid)?.avatar) return
+        await this.fetchContactAvatarMetadata(task.jid)
+        return
+      case 'contact-vcard':
+        if (stores?.roster.getContact(task.jid)?.avatar) return
+        await this.fetchVCardAvatar(task.jid)
+        return
+      case 'room': {
+        const room = stores?.room.getRoom(task.roomJid)
+        if (!room) return
+        if (room.avatar && (!task.hash || room.avatarHash === task.hash)) return
+        await this.fetchRoomAvatar(task.roomJid, task.hash ?? room.avatarHash)
+        return
+      }
+      case 'occupant': {
+        const room = stores?.room.getRoom(task.roomJid)
+        if (!room?.joined) return
+        const nick = room.occupants.get(task.nick) ? task.nick
+          : task.occupantId ? room.occupantIdToNick?.get(task.occupantId) : undefined
+        const occupant = nick ? room.occupants.get(nick) : undefined
+        if (!occupant || occupant.avatar || occupant.avatarHash !== task.hash) return
+        const realJid = task.realJid ?? occupant.jid
+        const occupantId = task.occupantId ?? occupant.occupantId
+        await this.fetchOccupantAvatar(
+          task.roomJid, occupant.nick, task.hash, realJid, occupantId,
+          snapshotOccupantAvatar(this.avatarState.snapshot(), task.roomJid, occupant.nick, task.hash, realJid, occupantId),
+        )
+        return
+      }
+    }
+  }
+
+  private async drainPendingAvatarRetries(): Promise<void> {
+    if (this.avatarRetryDraining || this.pendingAvatarRetries.size === 0 || !this.deps.getXmpp()) return
+    this.avatarRetryDraining = true
+    const batch: Array<[string, AvatarRetryTask]> = []
+    try {
+      const now = Date.now()
+      for (const [key, task] of this.pendingAvatarRetries) {
+        if (task.retryAt > now) continue
+        batch.push([key, task])
+        if (batch.length >= AVATAR_RETRY_CONCURRENCY) break
+      }
+      for (const [key, task] of batch) {
+        this.pendingAvatarRetries.delete(key)
+        this.inFlightAvatarRetries.set(key, task)
+      }
+      await Promise.allSettled(batch.map(([, task]) => this.runAvatarRetry(task)))
+    } finally {
+      for (const [key] of batch) this.inFlightAvatarRetries.delete(key)
+      this.avatarRetryDraining = false
+      this.armAvatarRetryTimer()
+    }
+  }
+
+  /** Stop the retry timer while the stream is down; queued retries are kept. */
+  pausePendingAvatarRetries(): void {
+    if (this.avatarRetryTimer) {
+      clearTimeout(this.avatarRetryTimer)
+      this.avatarRetryTimer = null
+    }
+  }
+
+  /** The stream is usable again: give stalled retries a fresh budget and re-arm. */
+  resumeAvatarRetries(): void {
+    const now = Date.now()
+    for (const [key, task] of this.pendingAvatarRetries) {
+      if (task.retryAt <= now) this.pendingAvatarRetries.set(key, { ...task, attempts: 0 })
+    }
+    this.armAvatarRetryTimer()
+  }
+
+  /** Drop every queued retry (session ended or client destroyed). */
+  cancelPendingAvatarRetries(): void {
+    if (this.avatarRetryTimer) {
+      clearTimeout(this.avatarRetryTimer)
+      this.avatarRetryTimer = null
+    }
+    this.pendingAvatarRetries.clear()
+    this.inFlightAvatarRetries.clear()
+  }
+
   // Note: PubSub events are now handled by the PubSub module.
   // Profile module focuses on outgoing operations (publish avatar, set nickname)
   // and data fetching (fetchAvatarData, fetchVCardAvatar, fetchRoomAvatar).
@@ -327,10 +512,19 @@ export class Profile extends BaseModule {
     if (!version.current()) return
     await this.clearVCardNegativeCache(bareJid, undefined, hash)
     if (!version.current()) return
+    const key = `contact:${bareJid}`
     let avatarUrl = await getCachedAvatar(hash)
     if (!version.current()) return
-    if (!avatarUrl) avatarUrl = await this.lookUpAnnouncedAvatar(bareJid, hash, 'contact', version)
-    if (avatarUrl) await this.updateAvatar(bareJid, avatarUrl, hash, version)
+    if (!avatarUrl) {
+      const outcome = await this.lookUpAnnouncedAvatar(bareJid, hash, 'contact', version)
+      if (outcome.status === 'retry') this.scheduleAvatarRetry(key, { kind: 'contact', jid: bareJid, hash, retryAt: outcome.retryAt })
+      else if (outcome.status === 'definitive') this.clearAvatarRetry(key)
+      else if (outcome.status === 'ok') avatarUrl = outcome.url
+    }
+    if (avatarUrl) {
+      this.clearAvatarRetry(key)
+      await this.updateAvatar(bareJid, avatarUrl, hash, version)
+    }
   }
 
   private async lookUpAnnouncedAvatar(
@@ -338,19 +532,20 @@ export class Profile extends BaseModule {
     hash: string,
     kind: AvatarEntityType,
     version: AvatarVersion,
-  ): Promise<string | null> {
+  ): Promise<AnnouncedAvatarOutcome> {
     const lookup = await beginUnansweredLookup(version.jid, hash, version)
-    if (!version.current() || !lookup.allowed()) return null
-    if (await hasNoAvatarForHash(version.jid, hash) || !version.current()) return null
+    if (!version.current()) return { status: 'skip' }
+    if (!lookup.allowed()) return { status: 'retry', retryAt: lookupRetryAt(lookup) }
+    if (await hasNoAvatarForHash(version.jid, hash) || !version.current()) return { status: 'skip' }
 
     if (kind === 'contact') {
       const data = (await this.readContactAvatarNode(this.avatarReadNode(NS_AVATAR_DATA, avatarDataCodec, lookup), jid, { itemId: hash }))[0]
-      if (!version.current()) return null
+      if (!version.current()) return { status: 'skip' }
       if (data) {
         const avatarUrl = await cacheAvatar(hash, data, sniffImageMimeType(data) ?? 'image/png')
-        if (!version.positive()) return null
+        if (!version.positive()) return { status: 'skip' }
         await lookup.answered()
-        return version.current() ? avatarUrl : null
+        return version.current() ? { status: 'ok', url: avatarUrl } : { status: 'skip' }
       }
     }
     try {
@@ -358,24 +553,29 @@ export class Profile extends BaseModule {
         xml('vCard', { xmlns: NS_VCARD_TEMP }))
       const vcard = (await lookup.read(() => this.deps.sendIQ(iq, AVATAR_LOOKUP_TIMEOUT_MS), iq.attrs.to)).getChild('vCard', NS_VCARD_TEMP)
       await lookup.answered()
-      if (!version.current()) return null
+      if (!version.current()) return { status: 'skip' }
       const photo = vcard?.getChild('PHOTO')
       const binval = photo?.getChildText('BINVAL')
       if (binval) {
         const avatar = await cacheAvatar(hash, binval.replace(/\s/g, ''), photo?.getChildText('TYPE') || 'image/png')
-        if (!version.positive()) return null
-        return version.current() ? avatar : null
+        if (!version.positive()) return { status: 'skip' }
+        return version.current() ? { status: 'ok', url: avatar } : { status: 'skip' }
       }
       await markNoAvatar(version.jid, kind, 'definitive', version, hash)
       if (vcard && kind === 'contact' && version.jid === jid && version.current()) {
         await this.updateAvatar(jid, null, null, version.absence())
       }
+      return { status: 'definitive' }
     } catch (error) {
-      if (error instanceof RequestTimeoutError) return null
-      if (isDefinitiveVCardError(error)) await lookup.answered()
-      await markNoAvatar(version.jid, kind, isDefinitiveVCardError(error) ? 'definitive' : 'transient', version, hash)
+      if (error instanceof RequestTimeoutError) return { status: 'retry', retryAt: lookupRetryAt(lookup) }
+      if (isDefinitiveVCardError(error)) {
+        await lookup.answered()
+        await markNoAvatar(version.jid, kind, 'definitive', version, hash)
+        return { status: 'definitive' }
+      }
+      await markNoAvatar(version.jid, kind, 'transient', version, hash)
+      return { status: 'retry', retryAt: Date.now() + TRANSIENT_AVATAR_RETRY_MS + AVATAR_RETRY_JITTER_MS }
     }
-    return null
   }
 
   /**
@@ -392,7 +592,10 @@ export class Profile extends BaseModule {
     const bareJid = getBareJid(jid)
     const version = this.avatarState.capture(bareJid)
     const lookup = await beginUnansweredLookup(bareJid, undefined, version)
-    if (!lookup.allowed()) return null
+    if (!lookup.allowed()) {
+      if (version.current()) this.scheduleAvatarRetry(`contact:${bareJid}`, { kind: 'contact-metadata', jid: bareJid, retryAt: lookupRetryAt(lookup) })
+      return null
+    }
 
     // Both confirmed absence and transient backoff suppress this query.
     if (await hasNoAvatar(bareJid) || !version.current()) {
@@ -409,7 +612,7 @@ export class Profile extends BaseModule {
     if (!hash) {
       // No avatar via XEP-0084, or the server would not say — either way, fall
       // back to vCard-temp (XEP-0054).
-      await this.fetchVCardAvatarForVersion(bareJid, version, lookup)
+      await this.fetchVCardAvatarForVersion(bareJid, version, lookup, 'contact-metadata')
       return null
     }
 
@@ -629,14 +832,26 @@ export class Profile extends BaseModule {
     await this.fetchVCardAvatarForVersion(bareJid, version)
   }
 
-  private async fetchVCardAvatarForVersion(bareJid: string, version: AvatarVersion, fallback?: UnansweredLookup): Promise<void> {
+  private async fetchVCardAvatarForVersion(
+    bareJid: string,
+    version: AvatarVersion,
+    fallback?: UnansweredLookup,
+    retryKind: 'contact-vcard' | 'contact-metadata' = 'contact-vcard',
+  ): Promise<void> {
+    const key = `contact:${bareJid}`
     const lookup = fallback ?? await beginUnansweredLookup(bareJid, undefined, version)
-    if (!version.current() || (!fallback && !lookup.allowed()) || await hasNoAvatar(bareJid) || !version.current()) return
+    if (!version.current()) return
+    if (!fallback && !lookup.allowed()) {
+      this.scheduleAvatarRetry(key, { kind: retryKind, jid: bareJid, retryAt: lookupRetryAt(lookup) })
+      return
+    }
+    if (await hasNoAvatar(bareJid) || !version.current()) return
     const iq = xml('iq', { type: 'get', to: bareJid, id: `vcard_${generateUUID()}` }, xml('vCard', { xmlns: NS_VCARD_TEMP }))
     try {
       const result = await lookup.read(() => this.deps.sendIQ(iq, AVATAR_LOOKUP_TIMEOUT_MS), iq.attrs.to)
       await lookup.answered()
       if (!version.current()) return
+      this.clearAvatarRetry(key)
       const vcard = result.getChild('vCard', NS_VCARD_TEMP)
       const photo = vcard?.getChild('PHOTO')
       const binval = photo?.getChildText('BINVAL')
@@ -648,9 +863,18 @@ export class Profile extends BaseModule {
         if (vcard && version.current()) await this.updateAvatar(bareJid, null, null, version.absence())
       }
     } catch (error) {
-      if (error instanceof RequestTimeoutError) return
-      if (isDefinitiveVCardError(error)) await lookup.answered()
-      await markNoAvatar(bareJid, 'contact', isDefinitiveVCardError(error) ? 'definitive' : 'transient', version)
+      if (error instanceof RequestTimeoutError) {
+        if (version.current()) this.scheduleAvatarRetry(key, { kind: retryKind, jid: bareJid, retryAt: lookupRetryAt(lookup) })
+        return
+      }
+      const definitive = isDefinitiveVCardError(error)
+      if (definitive) {
+        await lookup.answered()
+        this.clearAvatarRetry(key)
+      } else if (version.current()) {
+        this.scheduleAvatarRetry(key, { kind: retryKind, jid: bareJid, retryAt: Date.now() + TRANSIENT_AVATAR_RETRY_MS + AVATAR_RETRY_JITTER_MS })
+      }
+      await markNoAvatar(bareJid, 'contact', definitive ? 'definitive' : 'transient', version)
     }
   }
 
@@ -673,6 +897,7 @@ export class Profile extends BaseModule {
     avatarHash: string,
     realJid?: string,
     occupantId?: string,
+    acceptedVersion?: AvatarVersion,
   ): Promise<void> {
     // This gate intentionally uses per-presence evidence while restore uses the
     // room's disco result: with the privacy option enabled, fetching/persistence
@@ -688,21 +913,30 @@ export class Profile extends BaseModule {
     // occupant is queried through the room (XEP-0398), which relays vCard only.
     const target = realJid ? getBareJid(realJid) : occupantJid
     const stateJid = this.getOccupantAvatarStateKey(roomJid, nick, realJid, occupantId)
-    const version = captureOccupantAvatar(this.avatarState, roomJid, nick, avatarHash, realJid, occupantId)
+    const version = acceptedVersion ?? captureOccupantAvatar(this.avatarState, roomJid, nick, avatarHash, realJid, occupantId)
     await this.clearVCardNegativeCache(occupantJid, realJid, avatarHash, stateJid)
     if (!version.current()) return
+    const key = `occupant:${stateJid}`
 
     // Check cache first using the hash
     const cachedUrl = await getCachedAvatar(avatarHash)
     if (!version.current()) return
     if (cachedUrl) {
       if (!version.positive()) return
+      this.clearAvatarRetry(key)
       await this.updateOccupantAvatar(roomJid, nick, cachedUrl, avatarHash, realJid, occupantId, version)
       return
     }
 
-    const blobUrl = await this.lookUpAnnouncedAvatar(target, avatarHash, realJid ? 'contact' : 'occupant', version)
-    if (!blobUrl || !version.positive()) return
+    const outcome = await this.lookUpAnnouncedAvatar(target, avatarHash, realJid ? 'contact' : 'occupant', version)
+    if (outcome.status === 'retry') {
+      this.scheduleAvatarRetry(key, { kind: 'occupant', roomJid, nick, hash: avatarHash, realJid, occupantId, retryAt: outcome.retryAt })
+      return
+    }
+    if (outcome.status === 'definitive') this.clearAvatarRetry(key)
+    if (outcome.status !== 'ok' || !version.positive()) return
+    this.clearAvatarRetry(key)
+    const blobUrl = outcome.url
     // Persist JID→hash mapping so we can restore from cache on next session
     if (realJid) {
       await saveAvatarHash(target, avatarHash, 'contact', version)
@@ -742,6 +976,7 @@ export class Profile extends BaseModule {
   async fetchRoomAvatar(roomJid: string, knownHash?: string): Promise<void> {
     const bareJid = getBareJid(roomJid)
     const version = this.avatarState.capture(bareJid, knownHash)
+    const key = `room:${bareJid}`
     if (knownHash) {
       await this.clearVCardNegativeCache(bareJid, undefined, knownHash)
       if (!version.current()) return
@@ -749,13 +984,21 @@ export class Profile extends BaseModule {
       if (!version.current()) return
       if (cachedUrl) {
         if (!version.positive()) return
+        this.clearAvatarRetry(key)
         version.apply(() => this.deps.emitSDK('room:updated', {
           roomJid: bareJid, updates: { avatar: cachedUrl, avatarHash: knownHash },
         }))
         return
       }
-      const blobUrl = await this.lookUpAnnouncedAvatar(bareJid, knownHash, 'room', version)
-      if (!blobUrl || !version.positive()) return
+      const outcome = await this.lookUpAnnouncedAvatar(bareJid, knownHash, 'room', version)
+      if (outcome.status === 'retry') {
+        this.scheduleAvatarRetry(key, { kind: 'room', roomJid: bareJid, hash: knownHash, retryAt: outcome.retryAt })
+        return
+      }
+      if (outcome.status === 'definitive') this.clearAvatarRetry(key)
+      if (outcome.status !== 'ok' || !version.positive()) return
+      const blobUrl = outcome.url
+      this.clearAvatarRetry(key)
       await saveAvatarHash(bareJid, knownHash, 'room', version)
       version.apply(() => this.deps.emitSDK('room:updated', {
         roomJid: bareJid, updates: { avatar: blobUrl, avatarHash: knownHash },
@@ -763,12 +1006,18 @@ export class Profile extends BaseModule {
       return
     }
     const lookup = await beginUnansweredLookup(bareJid, undefined, version)
-    if (!version.current() || !lookup.allowed() || await hasNoAvatar(bareJid) || !version.current()) return
+    if (!version.current()) return
+    if (!lookup.allowed()) {
+      this.scheduleAvatarRetry(key, { kind: 'room', roomJid: bareJid, retryAt: lookupRetryAt(lookup) })
+      return
+    }
+    if (await hasNoAvatar(bareJid) || !version.current()) return
     const iq = xml('iq', { type: 'get', to: bareJid, id: `vcard_${generateUUID()}` }, xml('vCard', { xmlns: NS_VCARD_TEMP }))
     try {
       const result = await lookup.read(() => this.deps.sendIQ(iq, AVATAR_LOOKUP_TIMEOUT_MS), iq.attrs.to)
       await lookup.answered()
       if (!version.current()) return
+      this.clearAvatarRetry(key)
       const photo = result.getChild('vCard', NS_VCARD_TEMP)?.getChild('PHOTO')
       const binval = photo?.getChildText('BINVAL')
       if (binval) {
@@ -784,11 +1033,19 @@ export class Profile extends BaseModule {
         await markNoAvatar(bareJid, 'room', 'definitive', version)
       }
     } catch (err) {
-      if (err instanceof RequestTimeoutError || !version.current()) return
+      if (!version.current()) return
+      if (err instanceof RequestTimeoutError) {
+        this.scheduleAvatarRetry(key, { kind: 'room', roomJid: bareJid, retryAt: lookupRetryAt(lookup) })
+        return
+      }
       if (err instanceof Error && err.message.includes('item-not-found')) {
         await lookup.answered()
+        this.clearAvatarRetry(key)
         await markNoAvatar(bareJid, 'room', 'definitive', version)
-      } else console.error('Failed to fetch room avatar:', err)
+      } else {
+        console.error('Failed to fetch room avatar:', err)
+        this.scheduleAvatarRetry(key, { kind: 'room', roomJid: bareJid, retryAt: Date.now() + AVATAR_RETRY_FALLBACK_MS })
+      }
     }
   }
 
@@ -797,6 +1054,7 @@ export class Profile extends BaseModule {
   }
 
   async removeContactAvatar(jid: string): Promise<void> {
+    this.clearAvatarRetry(`contact:${getBareJid(jid)}`)
     const version = this.avatarState.capture(getBareJid(jid), null)
     await this.completeProfileUpdate({ event: 'contacts:avatar', payload: { jid: getBareJid(jid), avatar: null } }, version)
   }
@@ -983,30 +1241,56 @@ export class Profile extends BaseModule {
     const bareJid = getBareJid(currentJid)
 
     let version = this.avatarState.capture(bareJid)
-    const meta = (await this.avatarMetadataNode.getOr([], { maxItems: 1 }))[0]
+    const metaResult = await this.avatarMetadataNode.get({ maxItems: 1 })
+    if (!version.current()) return
+    if (metaResult.status === 'unavailable') {
+      this.scheduleOwnAvatarRetry()
+      return
+    }
+    const meta = metaResult.status === 'ok' ? metaResult.items[0] : undefined
     // `null` is a published "no avatar"; either way there is nothing to fetch.
-    if (!meta || !version.current()) return
+    if (!meta) {
+      this.clearAvatarRetry('own')
+      return
+    }
     version = this.avatarState.capture(bareJid, meta.hash)
     await this.completeProfileUpdate({ event: 'avatar:evidence', payload: { jid: bareJid, hash: meta.hash } }, version)
 
     const cachedUrl = await getCachedAvatar(meta.hash)
     if (!version.current()) return
     if (cachedUrl) {
+      this.clearAvatarRetry('own')
       await this.completeProfileUpdate({ event: 'connection:own-avatar', accountJid: bareJid, payload: { avatar: cachedUrl, hash: meta.hash } }, version)
       return
     }
 
-    const base64 = (await this.avatarDataNode.getOr([], { itemId: meta.hash }))[0]
-    if (!base64 || !version.current()) return
+    const dataResult = await this.avatarDataNode.get({ itemId: meta.hash })
+    if (!version.current()) return
+    if (dataResult.status === 'unavailable') {
+      this.scheduleOwnAvatarRetry()
+      return
+    }
+    const base64 = dataResult.status === 'ok' ? dataResult.items[0] : undefined
+    if (!base64) {
+      this.clearAvatarRetry('own')
+      return
+    }
 
     // Prefer the sniffed type over the advertised <info type>, which the
     // publishing client may have mislabeled; fall back to it when unknown.
     const sniffedType = sniffImageMimeType(base64) ?? meta.mimeType ?? 'image/png'
     const blobUrl = await cacheAvatar(meta.hash, base64, sniffedType)
+    this.clearAvatarRetry('own')
     await this.completeProfileUpdate({ event: 'connection:own-avatar', accountJid: bareJid, payload: { avatar: blobUrl, hash: meta.hash } }, version)
   }
 
+  private scheduleOwnAvatarRetry(): void {
+    const attempts = this.avatarRetryAttempts('own')
+    this.scheduleAvatarRetry('own', { kind: 'own', retryAt: Date.now() + OWN_AVATAR_RETRY_BASE_MS * 2 ** attempts })
+  }
+
   async publishOwnAvatar(imageData: string, mimeType: string, _width: number, _height: number): Promise<void> {
+    this.clearAvatarRetry('own')
     const currentJid = this.deps.getCurrentJid()
     const accountJid = currentJid ? getBareJid(currentJid) : null
     const base64Data = (imageData.split(',')[1] || imageData).replace(/\s+/g, '')
@@ -1026,6 +1310,7 @@ export class Profile extends BaseModule {
   }
 
   async clearOwnAvatar(): Promise<void> {
+    this.clearAvatarRetry('own')
     const currentJid = this.deps.getCurrentJid()
     const accountJid = currentJid ? getBareJid(currentJid) : null
     const version = this.avatarState.capture(accountJid ?? '', null)
@@ -1038,6 +1323,7 @@ export class Profile extends BaseModule {
   }
 
   async setRoomAvatar(roomJid: string, imageData: string, _mimeType: string): Promise<void> {
+    this.clearAvatarRetry(`room:${getBareJid(roomJid)}`)
     const version = this.avatarState.capture(getBareJid(roomJid), generateUUID())
     // Legacy VCard-based room avatar update
     const base64Data = imageData.split(',')[1] || imageData
@@ -1055,6 +1341,7 @@ export class Profile extends BaseModule {
   }
 
   async clearRoomAvatar(roomJid: string): Promise<void> {
+    this.clearAvatarRetry(`room:${getBareJid(roomJid)}`)
     const version = this.avatarState.capture(getBareJid(roomJid), null)
     const iq = xml('iq', { type: 'set', to: roomJid, id: `room_avatar_clear_${generateUUID()}` },
       xml('vCard', { xmlns: NS_VCARD_TEMP },
@@ -1142,6 +1429,8 @@ export class Profile extends BaseModule {
           } else {
             // At least set the hash so we can try fetching later
             await this.completeProfileUpdate({ event: 'contacts:avatar', restore: true, payload: { jid: mapping.jid, avatar: null, avatarHash: mapping.hash } }, snapshot(mapping.jid, mapping.hash))
+            // The image bytes are gone locally; fetch them once the stream is up.
+            this.scheduleAvatarRetry(`contact:${mapping.jid}`, { kind: 'contact', jid: mapping.jid, hash: mapping.hash, retryAt: Date.now() + RESTORE_MISSING_BLOB_DELAY_MS }, false)
           }
         }
       }
@@ -1197,10 +1486,6 @@ export class Profile extends BaseModule {
     const snapshot = this.avatarState.snapshot()
     try {
       const freshUrls = await refreshAllBlobUrls()
-      if (freshUrls.size === 0) {
-        this.repointRoomAvatars(freshUrls, snapshot)
-        return
-      }
 
       const currentJid = this.deps.getCurrentJid()
       const ownBareJid = currentJid ? getBareJid(currentJid) : null
@@ -1210,7 +1495,13 @@ export class Profile extends BaseModule {
         await seedRoomOccupantAvatarHashes(hashMappings)
       for (const mapping of hashMappings ?? []) {
         const url = freshUrls.get(mapping.hash)
-        if (!url) continue
+        if (!url) {
+          // The own avatar's bytes are gone; read it from PEP again.
+          if (mapping.type === 'contact' && ownBareJid && mapping.jid === ownBareJid) {
+            this.fetchOwnAvatar().catch(() => {})
+          }
+          continue
+        }
 
         if (mapping.type === 'contact') {
           // The current user's own avatar is stored as a 'contact' under their
@@ -1272,7 +1563,17 @@ export class Profile extends BaseModule {
         for (const occupant of room.occupants.values()) {
           if (!occupant.avatarHash) continue
           const url = freshUrls.get(occupant.avatarHash)
-          if (!url) continue
+          if (!url) {
+            // No local bytes for this hash: drop nothing, but ask the network
+            // again unless a live (non-blob) picture is already shown.
+            if (!occupant.avatar || occupant.avatar.startsWith('blob:')) {
+              const occupantVersion = snapshotOccupantAvatar(snapshot, room.jid, occupant.nick, occupant.avatarHash, occupant.jid, occupant.occupantId)
+              if (occupantVersion.current()) {
+                this.fetchOccupantAvatar(room.jid, occupant.nick, occupant.avatarHash, occupant.jid, occupant.occupantId, occupantVersion).catch(() => {})
+              }
+            }
+            continue
+          }
           await this.completeProfileUpdate({ event: 'room:occupant-avatar', payload: {
             roomJid: room.jid,
             nick: occupant.nick,
@@ -1305,6 +1606,7 @@ export class Profile extends BaseModule {
           } }, snapshotOccupantAvatar(snapshot, room.jid, nick ?? '', hash, undefined, occupantId))
         }
       }
+      this.resumeAvatarRetries()
     } catch (error) {
       console.warn('Failed to refresh avatar blob URLs:', error)
     }
@@ -1321,7 +1623,20 @@ export class Profile extends BaseModule {
     const live = new Set(freshUrls.values())
     for (const { jid } of roomStore?.allRooms() ?? []) {
       const room = roomStore?.getRoom(jid)
-      if (!room?.avatar?.startsWith('blob:') || live.has(room.avatar)) continue
+      if (!room) continue
+      if (!room.avatar && room.avatarHash) {
+        // The hash is known but no picture is shown (bytes were missing when it
+        // was restored, or an earlier lookup never finished).
+        const restored = freshUrls.get(room.avatarHash)
+        const version = snapshot(jid, room.avatarHash)
+        if (restored) {
+          if (version.positive()) version.apply(() => this.deps.emitSDK('room:updated', { roomJid: jid, updates: { avatar: restored, avatarHash: room.avatarHash } }))
+        } else if (room.joined && version.current()) {
+          this.fetchRoomAvatar(jid, room.avatarHash).catch(() => {})
+        }
+        continue
+      }
+      if (!room.avatar?.startsWith('blob:') || live.has(room.avatar)) continue
       const fresh = room.avatarHash ? freshUrls.get(room.avatarHash) : undefined
       // Snapshot guards: a refresh that began before a newer session or
       // announcement must not overwrite what that one put in the store.

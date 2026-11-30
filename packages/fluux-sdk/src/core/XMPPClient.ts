@@ -845,6 +845,7 @@ export class XMPPClient {
     this.connection.setDisconnectHandler(() => {
       void this.roomReadMarkers.invalidateSession()
       this.avatarState.cancel()
+      this.profile.pausePendingAvatarRetries()
       this.presenceActor.send({ type: 'DISCONNECT' })
     })
 
@@ -857,6 +858,7 @@ export class XMPPClient {
     // another identity.
     this.connection.setSessionEndedHandler(() => {
       void this.roomReadMarkers.invalidateSession()
+      this.profile.cancelPendingAvatarRetries()
       void this.tearDownE2EEManager()
     })
 
@@ -1504,6 +1506,7 @@ export class XMPPClient {
     this.stopRoomReadReconnect = undefined
     this.roomReadMarkers?.cancelPending()
     this.avatarState.cancel()
+    this.profile?.cancelPendingAvatarRetries()
     // Unload all event hooks
     for (const hook of this.eventHooks.values()) {
       hook.onunload()

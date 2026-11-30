@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { generateConsistentColorHexSync, type PresenceStatus, type PresenceShow } from '@fluux/sdk'
 import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS } from '@/constants/ui'
 import { ensureContrastWithWhite } from '@/utils/contrastColor'
+import { reportBrokenAvatarBlobUrl } from '@/utils/avatarRecovery'
 
 /**
  * Avatar sizes and their corresponding Tailwind classes
@@ -357,9 +358,13 @@ export function Avatar({
   useEffect(() => {
     setImgError(false)
     if (!avatarUrl) return
+    const markBroken = () => {
+      setImgError(true)
+      reportBrokenAvatarBlobUrl(avatarUrl)
+    }
     const checkBroken = () => {
       const img = imgRef.current
-      if (img && img.complete && img.naturalWidth === 0) setImgError(true)
+      if (img && img.complete && img.naturalWidth === 0) markBroken()
     }
     checkBroken()
     const timer = setTimeout(checkBroken, 1500)
@@ -407,8 +412,10 @@ export function Avatar({
           alt={displayName}
           className={`w-full h-full ${radiusClass} object-cover`}
           draggable={false}
-          onError={() => setImgError(true)}
-          onLoad={(e) => { if (e.currentTarget.naturalWidth === 0) setImgError(true) }}
+          onError={() => { setImgError(true); if (avatarUrl) reportBrokenAvatarBlobUrl(avatarUrl) }}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth === 0) { setImgError(true); if (avatarUrl) reportBrokenAvatarBlobUrl(avatarUrl) }
+          }}
         />
       ) : (
         // Icon or letter fallback with consistent color

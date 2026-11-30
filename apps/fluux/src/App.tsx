@@ -44,6 +44,7 @@ import { useWindowBehaviorSync } from './hooks/useWindowBehaviorSync'
 import { endPushSession } from './hooks/useNativePush'
 import { clearLocalData } from './utils/clearLocalData'
 import { startMemoryProbe } from './utils/memoryProbe'
+import { registerAvatarBlobRecovery, scanBrokenAvatarBlobs } from './utils/avatarRecovery'
 import { startSystemNotificationEffect } from '@/effects/systemNotificationEffect'
 import { markConnectActive } from './utils/reconnectIntent'
 import { platform } from './platform'
@@ -121,6 +122,26 @@ function App() {
   // Opt-in memory/blob-pool probe (no-op unless localStorage['fluux:mem-probe']='1').
   // Diagnostic for the SM-resume avatar blob-URL leak class — see utils/memoryProbe.ts.
   useEffect(() => startMemoryProbe(), [])
+
+  // Avatars whose blob: URL was reclaimed keep the same URL string, so nothing
+  // else tells them to reload. Broken images ask for a refresh, and coming back
+  // to the foreground or going online re-checks them and resumes stalled lookups.
+  useEffect(() => {
+    const unregister = registerAvatarBlobRecovery(() => client.profile?.refreshAllAvatarBlobUrls?.())
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      scanBrokenAvatarBlobs()
+      client.profile?.resumeAvatarRetries?.()
+    }
+    const onOnline = () => client.profile?.resumeAvatarRetries?.()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
+      unregister()
+    }
+  }, [client])
 
   // Listen for --clear-storage CLI flag (Tauri only)
   // This clears all local data on startup when the flag is passed
