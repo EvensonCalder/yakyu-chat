@@ -174,7 +174,7 @@ describe('background push sound preference', () => {
         expect(showNotification).toHaveBeenLastCalledWith('Alice', expect.objectContaining({ silent: enabled }))
         getNotifications.mockRejectedValueOnce(new Error('unavailable'))
         await push()
-        expect(showNotification).toHaveBeenLastCalledWith('Fluux Messenger', expect.objectContaining({ silent: enabled }))
+        expect(showNotification).toHaveBeenLastCalledWith('Yakyu Chat', expect.objectContaining({ silent: enabled }))
       } finally {
         secondPersist.mockRestore()
       }
@@ -216,7 +216,7 @@ describe('background push sound preference', () => {
 
     getNotifications.mockRejectedValueOnce(new Error('unavailable'))
     await push()
-    expect(showNotification).toHaveBeenLastCalledWith('Fluux Messenger', expect.objectContaining({ silent: true }))
+    expect(showNotification).toHaveBeenLastCalledWith('Yakyu Chat', expect.objectContaining({ silent: true }))
   })
 
   it.each([
@@ -264,7 +264,7 @@ describe('background push sound preference', () => {
 
       getNotifications.mockRejectedValueOnce(new Error('unavailable'))
       await push()
-      expect(showNotification).toHaveBeenLastCalledWith('Fluux Messenger', expect.objectContaining({ silent: enabled }))
+      expect(showNotification).toHaveBeenLastCalledWith('Yakyu Chat', expect.objectContaining({ silent: enabled }))
     } finally {
       persist.mockRestore()
     }
@@ -288,7 +288,7 @@ describe('background push sound preference', () => {
 
     await push()
 
-    expect(showNotification).toHaveBeenLastCalledWith('Fluux Messenger', expect.objectContaining({ silent: true }))
+    expect(showNotification).toHaveBeenLastCalledWith('Yakyu Chat', expect.objectContaining({ silent: true }))
   })
 
   it('allows sound on the fallback when the preference is enabled', async () => {
@@ -298,7 +298,7 @@ describe('background push sound preference', () => {
 
     await push()
 
-    expect(showNotification).toHaveBeenLastCalledWith('Fluux Messenger', expect.objectContaining({ silent: false }))
+    expect(showNotification).toHaveBeenLastCalledWith('Yakyu Chat', expect.objectContaining({ silent: false }))
   })
 
   it('defaults to silent before a preference has been mirrored', async () => {

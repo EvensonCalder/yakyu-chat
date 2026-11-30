@@ -37,11 +37,11 @@ function at(path: string) {
 
 describe('formatWindowTitle', () => {
   it('is the bare app name when no conversation is open', () => {
-    expect(formatWindowTitle(null)).toBe('Fluux Messenger')
+    expect(formatWindowTitle(null)).toBe('Yakyu Chat')
   })
 
   it('appends the open conversation after the app name', () => {
-    expect(formatWindowTitle('Team Chat')).toBe('Fluux Messenger — Team Chat')
+    expect(formatWindowTitle('Team Chat')).toBe('Yakyu Chat — Team Chat')
   })
 })
 
