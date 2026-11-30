@@ -1,6 +1,6 @@
 //! Retire only verified duplicates. Never import an old value over a current
 //! secret, and never delete an item whose value or native reference is unknown.
-use super::{is_bundle, legacy_owner, Bundle, StoreResult, ACCOUNT};
+use super::{is_bundle, legacy_owner, Bundle, StoreResult};
 
 pub(super) struct Snapshot<T> {
     value: String,
@@ -114,6 +114,7 @@ fn clean(store: &impl Store) -> StoreResult<Summary> {
 #[cfg(target_os = "macos")]
 mod native {
     use super::*;
+    use super::super::{revision, ACCOUNT};
     use crate::macos_secrets::{
         native::{Keychain, SERVICE},
         Backend,
@@ -266,7 +267,7 @@ mod native {
                 // Fence every cached legacy-mode writer before retiring even
                 // one original, including a subsequently recreated old item.
                 self.after
-                    .set(Some(Keychain::advance_revision(&self.path, self.before)?));
+                    .set(Some(revision::advance(&self.path, self.before)?));
             }
             // A password-data predicate is ignored by the file-based keychain.
             // Request this exact reference, as exercised by the separate-writer

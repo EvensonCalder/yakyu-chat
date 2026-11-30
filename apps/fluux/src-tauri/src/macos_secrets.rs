@@ -3,6 +3,9 @@
 //! after the compatibility release; unavailable or conflicting copies remain.
 #[path = "macos_secrets/cleanup.rs"]
 mod cleanup;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+#[path = "macos_secrets/revision.rs"]
+mod revision;
 use crate::credentials::SecretStore;
 use crate::keychain_refusal::{RefusalState, RefusedRetry};
 use serde::{Deserialize, Serialize};
@@ -566,7 +569,7 @@ impl<S: Backend> Secrets<S> {
 // @scope.begin native.keychain.storage kind=impl
 // @hash sha256:bcdc11720813fe4b
 // @implements spec.native_recovery sha256:d8f223679d484ea7
-// @ref default native.keychain.revisions sha256:1deeb11a07d125b0
+// @ref default native.keychain.revisions sha256:4e7763a5e49e1161
 // Promote staged secrets before switching account routing and preserve legacy reads for recovery.
 impl<S: Backend> SecretStore for Secrets<S> {
     fn fresh_write(&self, account: &str, secret: &str) -> Result<(), String> {
@@ -884,6 +887,7 @@ impl<S: Backend> Secrets<S> {
 
 #[cfg(target_os = "macos")]
 mod native {
+    use super::revision::LockMode;
     use super::*;
     use security_framework::{
         item::{ItemClass, ItemSearchOptions, Limit, Reference, SearchResult},
@@ -971,55 +975,30 @@ mod native {
             &self,
             exclusive: bool,
         ) -> Result<(std::fs::File, std::path::PathBuf, u64), String> {
-            self.revision_lock(exclusive, true)
+            let mode = if exclusive {
+                LockMode::Exclusive
+            } else {
+                LockMode::Shared
+            };
+            self.revision_lock(mode)
         }
         pub(super) fn cleanup_revision(
             &self,
         ) -> Result<(std::fs::File, std::path::PathBuf, u64), String> {
-            self.revision_lock(true, false)
+            self.revision_lock(LockMode::TryExclusive)
         }
         fn revision_lock(
             &self,
-            exclusive: bool,
-            wait: bool,
+            mode: LockMode,
         ) -> Result<(std::fs::File, std::path::PathBuf, u64), String> {
-            use std::{fs::OpenOptions, os::unix::fs::OpenOptionsExt};
             let path = self.revision_path()?;
-            std::fs::create_dir_all(path.parent().ok_or("Missing revision directory")?)
-                .map_err(|e| e.to_string())?;
-            // The lock file is never replaced. Only the single revision value is.
-            let file = OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create(true)
-                .truncate(false)
-                .mode(0o600)
-                .open(path.with_extension("lock"))
-                .map_err(|e| e.to_string())?;
-            // Readers hold this only to capture the revision, never while
-            // waiting for keychain authorization. Writes stay exclusive through mutation.
-            if !wait {
-                file.try_lock().map_err(|error| {
-                    format!("Secrets are busy or unavailable; cleanup deferred: {error}")
-                })?;
-            } else if exclusive {
-                file.lock().map_err(|e| e.to_string())?;
-            } else {
-                file.lock_shared().map_err(|e| e.to_string())?;
-            }
-            let revision = match std::fs::read_to_string(&path) {
-                Ok(value) => value
-                    .trim()
-                    .parse()
-                    .map_err(|_| "Invalid secrets revision".to_string())?,
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
-                Err(e) => return Err(e.to_string()),
-            };
+            let (file, revision) = revision::lock(&path, mode)?;
             Ok((file, path, revision))
         }
         // @scope.begin native.keychain.revisions kind=method
-        // @hash sha256:1deeb11a07d125b0
+        // @hash sha256:4e7763a5e49e1161
         // @implements spec.native_recovery sha256:d8f223679d484ea7
+        // @ref default native.keychain.revision_file sha256:c31d3405a4a9850b
         // Verify per-item observations while holding the cross-process lock through revision publication.
         fn begin_write(&self, account: &str) -> Result<std::fs::File, String> {
             self.bump_revision(Some(account))
@@ -1035,7 +1014,7 @@ mod native {
             if verify.is_some_and(|account| observed.get(account) != Some(&revision)) {
                 return Err("Secrets changed or revision tracking was unavailable; quit and reopen this app before saving".into());
             }
-            let next = Self::advance_revision(&path, revision)?;
+            let next = revision::advance(&path, revision)?;
             // Items this process had in sync stay in sync after its own write.
             for value in observed.values_mut().filter(|value| **value == revision) {
                 *value = next;
@@ -1046,26 +1025,6 @@ mod native {
             Ok(lock)
         }
 
-        // Caller holds the exclusive revision lock across this durable write.
-        pub(super) fn advance_revision(path: &std::path::Path, revision: u64) -> Result<u64, String> {
-            use std::{fs::OpenOptions, io::Write, os::unix::fs::OpenOptionsExt};
-            let next = revision.checked_add(1).ok_or("Secrets revision overflow")?;
-            let temporary = path.with_extension(format!("revision-{}.tmp", std::process::id()));
-            let mut file = OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&temporary)
-                .map_err(|e| e.to_string())?;
-            writeln!(file, "{next}").map_err(|e| e.to_string())?;
-            file.sync_all().map_err(|e| e.to_string())?;
-            std::fs::rename(&temporary, path).map_err(|e| e.to_string())?;
-            std::fs::File::open(path.parent().ok_or("Missing revision directory")?)
-                .and_then(|dir| dir.sync_all())
-                .map_err(|e| e.to_string())?;
-            Ok(next)
-        }
         // @scope.end native.keychain.revisions
         pub(super) fn query(&self, account: Option<&str>) -> ItemSearchOptions {
             let mut query = ItemSearchOptions::new();
