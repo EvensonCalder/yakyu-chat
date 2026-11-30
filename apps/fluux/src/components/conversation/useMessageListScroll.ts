@@ -642,7 +642,11 @@ export function useMessageListScroll({
     if (anchor && positioningControllerRef.current?.rebaseMediaPreservation(id, {
       kind: 'anchor',
       messageId: anchor.messageId,
-      placement: { kind: 'bottom-fraction', fraction: messageFraction(anchor.fraction) },
+      placement: {
+        kind: 'bottom-fraction',
+        fraction: messageFraction(anchor.fraction),
+        ...(anchor.bottomGapPx !== undefined ? { bottomGapPx: anchor.bottomGapPx } : {}),
+      },
     })) live.virtualizer?.cancelPendingScroll?.()
   }
   // Accepting a new message jump, return-to-latest or Home retires the old input, but its released

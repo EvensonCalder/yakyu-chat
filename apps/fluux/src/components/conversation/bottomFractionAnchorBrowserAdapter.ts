@@ -21,6 +21,7 @@ export class BottomFractionAnchorBrowserAdapter {
   position(anchor: ScrollAnchor, owner?: ScrollWriteOwner): BottomFractionAnchorFrameResult {
     const scroller = this.options.getScroller()
     if (!scroller) return { kind: 'unavailable' }
+    const bottomGapPx = anchor.bottomGapPx ?? 0
     const virtualizer = this.options.getVirtualizer()
 
     if (virtualizer) {
@@ -45,11 +46,11 @@ export class BottomFractionAnchorBrowserAdapter {
         : null
       if (rect) {
         const target = rect.top - scroller.getBoundingClientRect().top + scroller.scrollTop +
-          anchor.fraction * rect.height - scroller.clientHeight
+          anchor.fraction * rect.height + bottomGapPx - scroller.clientHeight
         virtualizer.scrollToOffset(Math.max(0, target), { owner })
       } else if (size && start !== null && anchor.fraction < 1) {
         virtualizer.scrollToOffset(
-          Math.max(0, start + anchor.fraction * size - scroller.clientHeight),
+          Math.max(0, start + anchor.fraction * size + bottomGapPx - scroller.clientHeight),
           { owner },
         )
       } else {
@@ -68,7 +69,7 @@ export class BottomFractionAnchorBrowserAdapter {
     const contentTop =
       rect.top - scroller.getBoundingClientRect().top + scroller.scrollTop
     scroller.scrollTop =
-      contentTop + anchor.fraction * rect.height - scroller.clientHeight
+      contentTop + anchor.fraction * rect.height + bottomGapPx - scroller.clientHeight
     return {
       kind: 'positioned',
       scrollTop: scroller.scrollTop,

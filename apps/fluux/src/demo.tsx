@@ -42,6 +42,7 @@ import { installDemoLoadOlder, seedStressConversation } from './demo/demoLoadOld
 import App from './App'
 import i18n from './i18n'
 import './index.css'
+import './styles/paper.css'
 import { installNotificationSettingsFixture } from './demo/notificationSettingsFixture'
 import { ShellSettledProbe } from './demo/shellSettledProbe'
 import { installMobileViewport } from './utils/mobileViewport'

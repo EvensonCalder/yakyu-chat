@@ -1502,7 +1502,7 @@ html, body {
   margin-inline: -1rem;
   pointer-events: none;
   overflow-anchor: none;
-  background: linear-gradient(to top, transparent, var(--fluux-chat-bg));
+  background: linear-gradient(to bottom, var(--fluux-chat-bg) 1px, transparent);
 }
 
 /* Composer action row. On narrow widths (phone, narrowed pane) the input + send
@@ -1556,13 +1556,13 @@ html, body {
 }
 
 .composer-send {
-  margin: 0;
-  margin-inline-start: 2px;
+  margin-block: 0.25rem;
+  margin-inline: 2px;
 }
 
 @media (pointer: fine) {
   .composer-actions {
-    padding: 2px 5px;
+    padding: 4px 5px;
   }
 
   .composer-actions > div > button {

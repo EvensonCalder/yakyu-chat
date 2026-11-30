@@ -47,10 +47,11 @@ export type BottomFractionAnchorPosition = {
   placement: {
     /**
      * Keep this message point at the viewport bottom:
-     * rowTop + fraction * rowHeight = scrollTop + viewportHeight.
+     * rowTop + fraction * rowHeight + bottomGapPx = scrollTop + viewportHeight.
      */
     kind: 'bottom-fraction'
     fraction: MessageFraction
+    bottomGapPx?: number
   }
 }
 

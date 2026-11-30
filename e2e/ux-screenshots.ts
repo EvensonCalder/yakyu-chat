@@ -30,8 +30,17 @@ test.describe('Windows modal readability', () => {
     test(`opaque command palette in ${mode} mode`, async ({ page }) => {
       // Exercise the strongest transparency preference: readability must not
       // depend on the user discovering the accessibility opt-out.
-      await page.addInitScript(() => localStorage.setItem('fluux-transparency', 'full'))
       await waitForDemoReady(page, mode)
+      await page.evaluate(() => {
+        const demo = window as unknown as {
+          __themeStore: { getState: () => { setActiveTheme: (id: string) => void } }
+          __settingsStore: { getState: () => { setTransparencyMode: (mode: 'full') => void } }
+        }
+        demo.__themeStore.getState().setActiveTheme('fluux')
+        demo.__settingsStore.getState().setTransparencyMode('full')
+      })
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'fluux')
+      await expect(page.locator('html')).toHaveAttribute('data-transparency', 'full')
       await selectItem(page, 'Emma Wilson')
       await page.keyboard.press('Control+k')
       const panel = page.locator('.fluux-glass')

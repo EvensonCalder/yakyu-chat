@@ -1345,7 +1345,7 @@ export function MessageComposer({
             to send (identity tied to the brand action); muted while empty.
             Encryption state is shown by the leading lock (not here). */}
         <div
-          className={`composer-send relative m-1 flex [grid-area:send]${launching ? ' send-launching' : ''}`}
+          className={`composer-send relative flex [grid-area:send]${launching ? ' send-launching' : ''}`}
           onAnimationEnd={(e) => {
             if (e.animationName === 'send-press') setLaunching(false)
           }}

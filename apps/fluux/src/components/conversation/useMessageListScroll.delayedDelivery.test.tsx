@@ -937,6 +937,16 @@ describe.each([false, true])('image growth before load delivery (virtualized: %s
     expect(scope.loadNewer).not.toHaveBeenCalled()
   })
 
+  it('keeps the gap below the anchor row during a warm media load', () => {
+    const scope = readingImages()
+    scope.rows[12].height -= 10
+    scope.move(1000, true)
+    scope.imageLoad(2, 0)
+    scope.debounce()
+
+    expect(scope.scroller.scrollTop).toBe(1000)
+  })
+
   it.each(['before', 'after'] as const)('keeps delayed takeover %s layout correction', order => {
     const scope = readingImages()
     scope.imageLoad(2, 200)

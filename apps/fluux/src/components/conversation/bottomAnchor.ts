@@ -71,5 +71,7 @@ export function findBottomAnchor(scroller: HTMLElement, viewportH = scroller.cli
   const rect = best.getBoundingClientRect()
   const height = rect.height || 1
   const topRel = rect.top - sTop
-  return { messageId, fraction: clamp01((viewportH - topRel) / height) }
+  const point = viewportH - topRel
+  const bottomGapPx = point - height
+  return { messageId, fraction: clamp01(point / height), ...(bottomGapPx > 0 ? { bottomGapPx } : {}) }
 }

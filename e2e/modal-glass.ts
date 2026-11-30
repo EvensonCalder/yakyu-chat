@@ -42,16 +42,25 @@ async function openSharedDialog(
   page: Page,
   os: Os,
   transparency: Transparency,
+  theme: 'fluux' | 'paper' = 'fluux',
 ): Promise<{ panel: Locator, scrim: Locator }> {
-  await page.addInitScript(({ navigatorValues, mode }) => {
+  await page.addInitScript(navigatorValues => {
     const userAgent = navigator.userAgent.replace(/\([^)]*\)/, `(${navigatorValues.system})`)
     Object.defineProperty(Navigator.prototype, 'platform', { get: () => navigatorValues.platform, configurable: true })
     Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => userAgent, configurable: true })
-    localStorage.setItem('fluux-transparency', mode)
-  }, { navigatorValues: OS_NAVIGATOR[os], mode: transparency })
+  }, OS_NAVIGATOR[os])
   await bootDemo(page, DEMO_URL)
+  await page.evaluate(({ theme, transparency }) => {
+    const demo = window as unknown as {
+      __themeStore: { getState: () => { setActiveTheme: (id: string) => void } }
+      __settingsStore: { getState: () => { setTransparencyMode: (mode: Transparency) => void } }
+    }
+    demo.__themeStore.getState().setActiveTheme(theme)
+    demo.__settingsStore.getState().setTransparencyMode(transparency)
+  }, { theme, transparency })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
   await expect(page.locator('html')).toHaveAttribute('data-platform', os)
-  await expect(page.locator('html')).toHaveAttribute('data-transparency', transparency)
+  await expect(page.locator('html')).toHaveAttribute('data-transparency', theme === 'paper' ? 'reduced' : transparency)
 
   await page.getByRole('button', { name: NEW_MESSAGE, exact: true }).first().click()
   const dialog = page.locator('[data-modal="true"]')
@@ -64,6 +73,12 @@ test('a shared dialog frosts the conversation behind it', async ({ page }) => {
   const { panel, scrim } = await openSharedDialog(page, 'macos', 'full')
   await expect(scrim).toHaveCSS('backdrop-filter', BLURS)
   await expect(panel).toHaveCSS('backdrop-filter', BLURS)
+})
+
+test('Paper keeps the shared dialog solid even when the user requests full transparency', async ({ page }) => {
+  const { panel, scrim } = await openSharedDialog(page, 'macos', 'full', 'paper')
+  await expect(scrim).toHaveCSS('backdrop-filter', 'none')
+  await expect(panel).toHaveCSS('backdrop-filter', 'none')
 })
 
 test('reduced transparency keeps the shared dialog solid', async ({ page }) => {

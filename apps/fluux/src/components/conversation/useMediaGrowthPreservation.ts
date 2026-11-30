@@ -163,6 +163,7 @@ export function useMediaGrowthPreservation({
               placement: {
                 kind: 'bottom-fraction',
                 fraction: messageFraction(anchor.fraction),
+                ...(anchor.bottomGapPx !== undefined ? { bottomGapPx: anchor.bottomGapPx } : {}),
               },
             }
             settled.beginMediaPreservation({

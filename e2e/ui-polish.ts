@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { chatStore } from '@fluux/sdk'
 import { bootDemo } from './harness/demoBoot'
 import { syncEngineGeometry } from './harness/compositorSync'
 import { activateChat, navigateToStressRoom } from './harness/scrollHarness'
@@ -26,6 +27,29 @@ async function capture(page: Page, name: string) {
   if (process.env.FLUUX_UI_POLISH_PROOF) {
     await page.screenshot({ path: test.info().outputPath(name + '.png') })
   }
+}
+
+async function isSearchFixtureIndexed(page: Page, hit: { conversationId: string; messageId: string; body: string }) {
+  return page.evaluate(async ({ conversationId, messageId, body }) => {
+    const name = 'fluux-search-index'
+    if (!(await indexedDB.databases()).some(database => database.name === name)) return false
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(name)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      if (!db.objectStoreNames.contains('search-docs')) return false
+      const documents = await new Promise<Array<{ messageId: string; body: string }>>((resolve, reject) => {
+        const request = db.transaction('search-docs').objectStore('search-docs').index('conversationId').getAll(conversationId)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      return documents.some(document => document.messageId === messageId && document.body === body)
+    } finally {
+      db.close()
+    }
+  }, hit)
 }
 
 async function findGeometry(input: Locator, singleRow = false) {
@@ -263,11 +287,17 @@ for (const lang of ['en', 'fr'] as const) {
       await expect(page.getByRole('button', { name: words.search.searchServer, exact: true })).toBeVisible()
       await capture(page, `search-no-results-${lang}-${mode}`)
       const hit = await page.evaluate(() => {
-        const state = (window as any).__chatStore.getState()
+        const state = (window as Window & { __chatStore?: typeof chatStore }).__chatStore?.getState()
+        if (!state) throw new Error('Search fixture chat store is missing')
         const conversation = state.conversations.get('emma@fluux.chat')
-        const message = state.messages.get(conversation.id).find((message: { id: string }) => message.id === 'demo-emma-0c')
-        return { body: message.body as string, name: conversation.name as string }
+        const message = conversation && state.messages.get(conversation.id)?.find(message => message.id === 'demo-emma-0c')
+        if (!conversation || !message) throw new Error('Search fixture message is missing')
+        return { conversationId: conversation.id, messageId: message.id, body: message.body, name: conversation.name }
       })
+      await expect.poll(() => isSearchFixtureIndexed(page, hit), {
+        message: 'the demo message is indexed before the preview search',
+        timeout: 30_000,
+      }).toBe(true)
       await field.fill('CSS transforms')
       const result = page.locator('[data-search-result-id]').filter({ hasText: hit.body })
       await expect(result).toBeVisible()

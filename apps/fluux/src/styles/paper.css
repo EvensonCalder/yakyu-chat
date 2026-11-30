@@ -145,7 +145,6 @@
 
 :root[data-theme="paper"] .reply-quote-card {
   border-radius: 6px !important;
-  box-shadow: none !important;
 }
 
 /* Flat 1px-bordered composer */

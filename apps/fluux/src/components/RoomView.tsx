@@ -280,6 +280,9 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   // (which changes on every occupant update and would destabilize the callback).
   const activeRoomRef = useRef(activeRoom)
   useLayoutEffect(() => { activeRoomRef.current = activeRoom }, [activeRoom])
+  const { editingMessage } = thread.composerProps
+  const replyStateRef = useRef({ whisperTarget, editingMessage })
+  useLayoutEffect(() => { replyStateRef.current = { whisperTarget, editingMessage } }, [whisperTarget, editingMessage])
 
   // Keep the row snapshot until a field consumed by rows changes. State,
   // unlike a render-time ref write, is safe when React abandons a render.
@@ -311,13 +314,19 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   // Replying to a whisper stays private: re-enter whisper mode with that counterpart
   // instead of staging a public reply (which would leak the private text into the room).
   const handleReplyToMessage = useCallback((message: RoomMessage) => {
-    if (message.isPrivate && message.whisperWith) {
-      // Only continue a private thread if the counterpart is still in the room —
-      // replying to a recycled or absent nick would leak the private text.
-      // Read the room from a ref (not the recombined activeRoom) so this callback
-      // keeps a stable identity and does not break the message-row memo bailout.
-      const room = activeRoomRef.current
-      if (room && whisperCounterpartPresent(message, room.occupants)) {
+    const room = activeRoomRef.current
+    if (room?.jid !== message.roomJid || selectRoomMembershipPhase(room) !== 'joined' || message.isRetracted) return
+    const { whisperTarget, editingMessage } = replyStateRef.current
+    if (editingMessage) return
+    if (whisperTarget) {
+      if (canReplyInWhisper(message, whisperTarget) && whisperCounterpartPresent(message, room.occupants)) {
+        composerHandleRef.current?.focus()
+      }
+      return
+    }
+    if (message.isPrivate) {
+      if (!message.whisperWith) return
+      if (whisperCounterpartPresent(message, room.occupants)) {
         enterWhisperMode(message.whisperWith)
       } else {
         addToast('info', t('rooms.whisperCounterpartGone', { nick: message.whisperWith }))
@@ -325,7 +334,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     } else {
       setReplyingTo(message)
     }
-  }, [enterWhisperMode, setReplyingTo, addToast, t])
+  }, [enterWhisperMode, setReplyingTo, addToast, t, composerHandleRef])
 
   // Clear bulk moderation and whisper state when the room changes. The thread clears the
   // staged reply, edit, attachment and selection in its own effect.
@@ -435,6 +444,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
               closePoll={closePoll}
 
               onReply={handleReplyToMessage}
+              whisperTarget={whisperTarget}
               typingUsers={filteredTypingUsers}
               retractMessage={retractMessage}
               moderateMessage={moderateMessage}
@@ -710,6 +720,14 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   )
 }
 
+function canReplyInWhisper(message: RoomMessage, target: WhisperTarget): boolean {
+  if (!message.isPrivate || !message.whisperWith) return false
+  if (target.occupantId || message.whisperWithOccupantId) {
+    return target.occupantId === message.whisperWithOccupantId
+  }
+  return target.nick === message.whisperWith
+}
+
 export const RoomMessageList = memo(function RoomMessageList({
   messages,
   identityMessages = messages,
@@ -729,7 +747,8 @@ export const RoomMessageList = memo(function RoomMessageList({
   onReply,
   onEdit,
   lastOutgoingMessageId,
-  lastMessageId,
+  replyDisabled = false,
+  whisperTarget,
   typingUsers,
   activeReactionPickerMessageId,
   onReactionPickerChange,
@@ -794,7 +813,8 @@ export const RoomMessageList = memo(function RoomMessageList({
   onReply: (message: RoomMessage) => void
   onEdit: (message: RoomMessage) => void
   lastOutgoingMessageId: string | null
-  lastMessageId: string | null
+  replyDisabled?: boolean
+  whisperTarget?: WhisperTarget | null
   typingUsers: string[]
   activeReactionPickerMessageId: string | null
   onReactionPickerChange: (messageId: string, isOpen: boolean) => void
@@ -1052,7 +1072,11 @@ export const RoomMessageList = memo(function RoomMessageList({
         onReply={onReply}
         onEdit={onEdit}
         isLastOutgoing={rowId === lastOutgoingMessageId}
-        isLastMessage={rowId === lastMessageId}
+        replyDisabled={
+          replyDisabled || membershipPhase !== 'joined' ||
+          (msg.isPrivate && !msg.whisperWith) ||
+          (!!whisperTarget && !canReplyInWhisper(msg, whisperTarget))
+        }
         hideToolbar={activeReactionPickerMessageId !== null && activeReactionPickerMessageId !== rowId}
         onReactionPickerChange={onReactionPickerChange}
         retractMessage={retractMessage}
@@ -1177,7 +1201,7 @@ interface RoomMessageBubbleWrapperProps {
   onReply: (message: RoomMessage) => void
   onEdit: (message: RoomMessage) => void
   isLastOutgoing: boolean
-  isLastMessage: boolean
+  replyDisabled?: boolean
   hideToolbar?: boolean
   // Receives the row's own id so the parent can pass a STABLE handler (id bound here).
   onReactionPickerChange?: (messageId: string, isOpen: boolean) => void
@@ -1252,7 +1276,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
   onReply,
   onEdit,
   isLastOutgoing,
-  isLastMessage,
+  replyDisabled,
   hideToolbar,
   onReactionPickerChange,
   retractMessage,
@@ -1482,7 +1506,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
         showToolbarForSelection={showToolbarForSelection}
         hideToolbar={hideToolbar}
         isLastOutgoing={isLastOutgoing}
-        isLastMessage={isLastMessage}
+        replyDisabled={replyDisabled}
         isDarkMode={isDarkMode}
         isHovered={isHovered}
         onMouseEnter={() => onMouseEnter?.(rowId)}
