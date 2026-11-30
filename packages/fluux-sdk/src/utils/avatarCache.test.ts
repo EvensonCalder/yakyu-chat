@@ -298,7 +298,22 @@ describe('avatarCache blob URL pool', () => {
       expect(freshUrl).not.toBe(originalUrl)
     })
 
-    it('revokes the previously-pooled blob URLs before recreating them (no leak across refreshes)', async () => {
+    it('preserves pooled URLs when the avatar database cannot be read', async () => {
+      const hash = hashOf('data')
+      const originalUrl = await cacheAvatar(hash, btoa('data'), 'image/png')
+      const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(() => {
+        throw new Error('unavailable')
+      })
+      try {
+        expect(await refreshAllBlobUrls()).toEqual(new Map())
+        expect(await getCachedAvatar(hash)).toBe(originalUrl)
+        expect(revokeSpy).not.toHaveBeenCalledWith(originalUrl)
+      } finally {
+        transaction.mockRestore()
+      }
+    })
+
+    it('revokes previously pooled blob URLs when replacements are ready', async () => {
       // Real SM-resumption case: the pool is STILL populated because WebKit did
       // not reclaim the URLs (an ordinary network blip, not an OS sleep). Clearing
       // without revoking would orphan these URLs and leak decoded-image memory on

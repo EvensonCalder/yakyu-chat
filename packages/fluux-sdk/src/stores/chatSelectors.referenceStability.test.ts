@@ -52,20 +52,15 @@ describe('chatSelectors reference stability', () => {
     chatStore.getState().addConversation(convB)
 
     const selectorA = chatSelectors.conversationById('alice@example.com')
-    const _refBefore = selectorA(chatStore.getState())
+    const refBefore = selectorA(chatStore.getState())
+    expect(refBefore?.id).toBe('alice@example.com')
 
     // Modify conversation B (add message)
     chatStore.getState().addMessage(createMessage('bob@example.com', 'Hello', 'msg-1'))
 
     const refAfter = selectorA(chatStore.getState())
 
-    // conversations Map was replaced → the lookup may return a new object
-    // since addMessage creates a new Map. But the *Conversation object* for A
-    // should be the same since only B changed.
-    // Note: this depends on whether the store creates a new conv object for A.
-    // With immutable Maps, the unchanged entries keep their references.
-    expect(refAfter).toBeDefined()
-    expect(refAfter!.id).toBe('alice@example.com')
+    expect(refAfter).toBe(refBefore)
   })
 
   it('empty selectors return stable references', () => {

@@ -114,6 +114,7 @@ let dbPromise: Promise<IDBDatabase> | null = null
  * proper cleanup via URL.revokeObjectURL().
  */
 const blobUrlPool = new Map<string, string>()
+let blobPoolGeneration = 0
 
 /**
  * Lazily shared snapshot of durable XEP-0421 bindings.
@@ -215,7 +216,7 @@ async function matchesAvatarKey(hash: string, bytes: ArrayBuffer): Promise<boole
   return actualHash === hash.toLowerCase()
 }
 
-async function restoreCachedAvatar(db: IDBDatabase, avatar: CachedAvatar): Promise<string | null> {
+async function validateCachedAvatar(db: IDBDatabase, avatar: CachedAvatar): Promise<boolean> {
   if (!await matchesAvatarKey(avatar.hash, await avatar.data.arrayBuffer())) {
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite')
@@ -224,14 +225,22 @@ async function restoreCachedAvatar(db: IDBDatabase, avatar: CachedAvatar): Promi
       transaction.onerror = () => reject(transaction.error)
       transaction.onabort = () => reject(transaction.error)
     })
-    return null
+    return false
   }
+  return true
+}
 
-  const existing = blobUrlPool.get(avatar.hash)
-  if (existing) return existing
+function replaceAvatarUrl(avatar: CachedAvatar, previous?: string): string {
   const url = URL.createObjectURL(avatar.data)
   blobUrlPool.set(avatar.hash, url)
+  if (previous) URL.revokeObjectURL(previous)
   return url
+}
+
+async function restoreCachedAvatar(db: IDBDatabase, avatar: CachedAvatar): Promise<string | null> {
+  if (!await validateCachedAvatar(db, avatar)) return null
+  const existing = blobUrlPool.get(avatar.hash)
+  return existing ?? replaceAvatarUrl(avatar)
 }
 
 /**
@@ -932,6 +941,7 @@ export async function clearAllPepForbiddenDomains(): Promise<void> {
  * Call on disconnect or when clearing all avatar data.
  */
 export function revokeAllBlobUrls(): void {
+  blobPoolGeneration++
   for (const url of blobUrlPool.values()) {
     URL.revokeObjectURL(url)
   }
@@ -945,12 +955,8 @@ export function revokeAllBlobUrls(): void {
  * memory during sleep). Returns a map of hash → fresh blob URL.
  */
 export async function refreshAllBlobUrls(): Promise<Map<string, string>> {
-  // Revoke the existing blob URLs before recreating them. On a real OS
-  // sleep-wake WebKit may already have reclaimed them, but on an ordinary SM
-  // resumption (a network blip) they are still live — clearing without revoking
-  // would orphan them and leak decoded-image memory on every resumption.
-  revokeAllBlobUrls()
-
+  const generation = blobPoolGeneration
+  const previousUrls = new Map(blobUrlPool)
   const freshUrls = new Map<string, string>()
   try {
     const db = await getDB()
@@ -963,12 +969,16 @@ export async function refreshAllBlobUrls(): Promise<Map<string, string>> {
     })
 
     for (const avatar of allAvatars) {
-      const url = await restoreCachedAvatar(db, avatar)
-      if (url) freshUrls.set(avatar.hash, url)
+      const valid = await validateCachedAvatar(db, avatar)
+      if (generation !== blobPoolGeneration) return new Map()
+      if (!valid) continue
+      const current = blobUrlPool.get(avatar.hash)
+      const url = current && current !== previousUrls.get(avatar.hash)
+        ? current
+        : replaceAvatarUrl(avatar, current)
+      freshUrls.set(avatar.hash, url)
     }
-  } catch {
-    // Silently fail — avatars will show fallback initials
-  }
+  } catch {}
   return freshUrls
 }
 

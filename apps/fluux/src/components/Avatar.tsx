@@ -408,6 +408,7 @@ export function Avatar({
       {avatarUrl && !imgError ? (
         <img
           ref={imgRef}
+          data-avatar-image=""
           src={staticFrame && !hovered ? staticFrame : avatarUrl}
           alt={displayName}
           className={`w-full h-full ${radiusClass} object-cover`}

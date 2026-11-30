@@ -75,9 +75,10 @@ describe('avatarRecovery', () => {
   })
 
   describe('scanBrokenAvatarBlobs', () => {
-    const addImage = (src: string, complete: boolean, naturalWidth: number) => {
+    const addImage = (src: string, complete: boolean, naturalWidth: number, avatar = true) => {
       const img = document.createElement('img')
       img.setAttribute('src', src)
+      if (avatar) img.setAttribute('data-avatar-image', '')
       Object.defineProperty(img, 'complete', { value: complete })
       Object.defineProperty(img, 'naturalWidth', { value: naturalWidth })
       document.body.appendChild(img)
@@ -94,6 +95,7 @@ describe('avatarRecovery', () => {
     it('ignores healthy, still-loading and non-blob images', async () => {
       addImage('blob:healthy', true, 48)
       addImage('blob:loading', false, 0)
+      addImage('blob:attachment', true, 0, false)
       addImage('https://example.com/a.png', true, 0)
       scanBrokenAvatarBlobs()
       await vi.advanceTimersByTimeAsync(1_000)

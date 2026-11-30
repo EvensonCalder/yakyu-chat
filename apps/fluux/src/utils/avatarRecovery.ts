@@ -70,9 +70,9 @@ export function reportBrokenAvatarBlobUrl(url: string): void {
   if (!timer) timer = setTimeout(run, DEBOUNCE_MS)
 }
 
-/** Report every `blob:` image under `root` that finished loading with no pixels. */
+/** Report avatar `blob:` images under `root` that finished loading with no pixels. */
 export function scanBrokenAvatarBlobs(root: ParentNode = document): void {
-  for (const img of root.querySelectorAll<HTMLImageElement>('img[src^="blob:"]')) {
+  for (const img of root.querySelectorAll<HTMLImageElement>('img[data-avatar-image][src^="blob:"]')) {
     if (img.complete && img.naturalWidth === 0) reportBrokenAvatarBlobUrl(img.src)
   }
 }
