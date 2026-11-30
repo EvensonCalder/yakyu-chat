@@ -2309,7 +2309,7 @@ export class Connection extends BaseModule {
 
   // @scope.begin sdk.connection.handshake kind=method
   // @hash sha256:3b5d1c69c911c448
-  // @implements spec.connection sha256:0e81474631b2fd75
+  // @implements spec.connection sha256:695901b5840f8b1c
   // @ref default sdk.connection.sm_session sha256:2631b5a0a75a645a
   // Keep settlement and Stream Management events bound to the owning transport.
   /**

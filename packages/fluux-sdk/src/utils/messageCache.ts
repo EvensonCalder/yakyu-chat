@@ -91,7 +91,14 @@ import {
   exactPosition,
   type PointerOrder,
 } from '../stores/shared/readState'
-import { buildMessageIdentityIndex, nextPositionSharingIdentity, sortMessagesByTimestamp } from '../stores/shared/messageArrayUtils'
+import {
+  archivePagePosition,
+  buildMessageIdentityIndex,
+  compareArchivePagePositions,
+  nextPositionSharingIdentity,
+  sortMessagesByArchivePosition,
+  type ArchivePagePosition,
+} from '../stores/shared/messageArrayUtils'
 
 const DB_NAME = 'fluux-message-cache'
 // v3: add a SPARSE index on `encryptedPayload` so deferred decryption can list
@@ -2053,9 +2060,9 @@ export interface GetMessagesOptions {
 
 type MessageReadOptions = Omit<GetMessagesOptions, 'before' | 'after'> & {
   /** Exclusive upper bound by timestamp or exact archive position. */
-  before?: Date | ExactPosition
+  before?: Date | ArchivePagePosition
   /** Exclusive lower bound by timestamp or exact archive position. */
-  after?: Date | ExactPosition
+  after?: Date | ArchivePagePosition
 }
 
 /**
@@ -2122,15 +2129,15 @@ async function readMessagePage<Stored extends { timestamp: number }, M extends M
     for (const row of rows) {
       const message = deserialize(row)
       if (isRenderableStoredMessage(message) && (!filter || filter(message))) {
-        const position = upper || lower ? exactPosition(message, kind) : undefined
-        if (!position || ((!upper || compareExact(position, upper) < 0)
-          && (!lower || compareExact(position, lower) > 0))) {
+        const position = upper || lower ? archivePagePosition(message, kind) : undefined
+        if (!position || ((!upper || compareArchivePagePositions(position, upper) < 0)
+          && (!lower || compareArchivePagePositions(position, lower) > 0))) {
           tied.push(message)
         }
       }
     }
 
-    const ordered = tied.length > 1 ? sortMessagesByTimestamp(backwards ? tied.reverse() : tied, kind) : tied
+    const ordered = tied.length > 1 ? sortMessagesByArchivePosition(backwards ? tied.reverse() : tied, kind) : tied
     if (backwards) ordered.reverse()
     for (const message of ordered) {
       if (results.length >= capacity) break
@@ -2251,7 +2258,7 @@ async function chatGetMessagesAround(
 
   const t = anchor.timestamp.getTime()
   const db = await getDB(getStorageScopeJid())
-  const tied = sortMessagesByTimestamp(
+  const tied = sortMessagesByArchivePosition(
     (await db.getAllFromIndex(MESSAGES_STORE, 'conv_timestamp', IDBKeyRange.only([conversationId, t])))
       .map(deserializeMessage).filter(isRenderableStoredMessage),
     'chat',

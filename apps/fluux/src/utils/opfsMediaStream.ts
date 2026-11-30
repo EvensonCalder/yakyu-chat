@@ -1,6 +1,6 @@
 // @scope.file app.media.opfs_stream
 // @hash sha256:5607ee72bcb1aeb2
-// @implements spec.encrypted_media sha256:220723512a1d83aa
+// @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // @ref default sdk.media.streaming_aes_gcm sha256:04d4398b8b605616
 // Stage downloads on disk and publish a cached file after tag verification.
 

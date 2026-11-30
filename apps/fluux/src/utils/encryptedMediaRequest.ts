@@ -1,6 +1,6 @@
 // @scope.file app.media.encrypted_request
 // @hash sha256:517009a7f71f220d
-// @implements spec.encrypted_media sha256:220723512a1d83aa
+// @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // Derive one account-scoped plaintext cache identity from a stable encryption snapshot.
 
 import { getStorageScopeJid, type FileEncryption } from '@fluux/sdk'

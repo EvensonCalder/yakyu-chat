@@ -41,7 +41,7 @@ export function captureTransportDisconnectHandlers(client: Client): void {
 
 // @scope.begin sdk.connection.transport_disposal kind=fn
 // @hash sha256:1733e3e2a156dc47
-// @implements spec.connection sha256:0e81474631b2fd75
+// @implements spec.connection sha256:695901b5840f8b1c
 // Keep errors from an abandoned socket within the retired client.
 /**
  * Forcefully destroy an xmpp.js client instance without graceful shutdown.

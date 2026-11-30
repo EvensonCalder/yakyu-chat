@@ -1,7 +1,7 @@
 # Architecture contracts
 
 <!-- @scope.begin spec.connection kind=spec -->
-<!-- @hash sha256:0e81474631b2fd75 -->
+<!-- @hash sha256:695901b5840f8b1c -->
 <!-- Transport ownership, retry policy and session resumption. -->
 ## Connection lifecycle
 
@@ -13,12 +13,12 @@ and storage reloads, with eligibility measured from the recorded interruption.
 The application persists explicit logout intent before disconnect or cleanup so
 surviving remembered credentials cannot re-enable automatic login on reload.
 
-See [connection lifecycle](../xmpp-specifications/connection-lifecycle.md) for
+See [connection lifecycle](../../xmpp-specifications/connection-lifecycle.md) for
 the transport contract and race scenarios.
 <!-- @scope.end spec.connection -->
 
 <!-- @scope.begin spec.message_identity kind=spec -->
-<!-- @hash sha256:451d13b5e4bee1c6 -->
+<!-- @hash sha256:34ceb15f66c9e804 -->
 <!-- Shared identity and resident-window rules for live and archived messages. -->
 ## Message identity and history
 
@@ -27,12 +27,13 @@ uses archive ID, origin ID and sender-qualified client ID in precedence order,
 with room, occupant and delivery evidence constraining ambiguous matches.
 Chat and room stores share pure resident-window transitions and supply their
 own identity policies. The stores own persistence and notification effects.
-Local pagination uses the archive's full order within a timestamp when a
-resident row provides the boundary. Date-based callers retain exclusive
-timestamp bounds. A history read may change the live-edge claim only for
-the resident window that issued it.
+Local pagination uses the archive order within a timestamp when a resident
+row provides the boundary. A direct-chat cursor also distinguishes archive
+rows that reuse a client ID. Date-based callers retain exclusive timestamp
+bounds. A history read may change the live-edge claim only while its
+account and conversation generations are current.
 
-See [message identifiers](../MESSAGE_IDENTIFIERS.md) for identity and legacy
+See [message identifiers](../../MESSAGE_IDENTIFIERS.md) for identity and legacy
 cache compatibility details.
 <!-- @scope.end spec.message_identity -->
 
@@ -50,7 +51,7 @@ account copies stay available for explicit recovery or erasure.
 <!-- @scope.end spec.native_recovery -->
 
 <!-- @scope.begin spec.avatar kind=spec -->
-<!-- @hash sha256:6d53a18e73ac7d5d -->
+<!-- @hash sha256:b91b8d050bf84e7f -->
 <!-- Avatar freshness across asynchronous lookups and transport changes. -->
 ## Avatar state
 
@@ -62,11 +63,11 @@ An avatar refresh replaces each verified blob URL only when its successor
 exists. Losing access to IndexedDB preserves the current pool. The foreground
 recovery scan considers avatar elements only.
 
-See [XEP-0084 avatar compatibility](01-XEP-0084-AVATAR.md) for the wire format.
+See [XEP-0084 avatar compatibility](../protocol/avatars.md) for the wire format.
 <!-- @scope.end spec.avatar -->
 
 <!-- @scope.begin spec.encrypted_media kind=spec -->
-<!-- @hash sha256:220723512a1d83aa -->
+<!-- @hash sha256:b42e1b21e2aa922c -->
 <!-- Interoperable file metadata and authenticated publication of plaintext. -->
 ## Encrypted attachments
 
@@ -79,7 +80,7 @@ Plaintext cache entries identify the account scope, original URL, cipher,
 key and IV together. Memory, in-flight work, native disk, Cache API and OPFS
 use the same derived identifier. The identifier contains no raw key or IV.
 
-See [encrypted file sharing and streaming](03-XEP-0447-0448-SFS-AND-STREAMING-MEDIA.md)
+See [encrypted file sharing and streaming](../protocol/encrypted-file-sharing.md)
 for test fixtures and platform-specific I/O.
 <!-- @scope.end spec.encrypted_media -->
 

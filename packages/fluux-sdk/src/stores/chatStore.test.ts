@@ -4,6 +4,7 @@ import type { Message, Conversation, ConversationMetadata } from '../core/types'
 import { getLocalPart } from '../core/jid'
 import { _resetStorageScopeForTesting, setStorageScopeJid, getStorageScopeJid } from '../utils/storageScope'
 import { setResidentWindowSize } from './shared/residentWindow'
+import { archivePagePosition } from './shared/messageArrayUtils'
 import { getMAMQueryState } from './shared/mamState'
 import { selectCatchUpQuery } from '../utils/mamCatchUpUtils'
 import { _clearAllTransientForTesting, transientCounts } from './shared/transientUnread'
@@ -5117,7 +5118,7 @@ describe('chatStore', () => {
 
       const newestInMemory = chatMsgAt(`resident-${RESIDENT_WINDOW_SIZE - 1}`, RESIDENT_WINDOW_SIZE - 1)
       expect(messageCache.getMessages).toHaveBeenCalledWith('chat', conversationId, {
-        after: exactPosition(newestInMemory, 'chat'),
+        after: archivePagePosition(newestInMemory, 'chat'),
         limit: 50,
       })
     })

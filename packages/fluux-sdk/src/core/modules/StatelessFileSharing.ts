@@ -1,6 +1,6 @@
 // @scope.file sdk.media.file_sharing
 // @hash sha256:5febf0130eba05b3
-// @implements spec.encrypted_media sha256:220723512a1d83aa
+// @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // Encode interoperable metadata and validate encrypted source parameters at the wire boundary.
 
 /**

@@ -1,6 +1,7 @@
 // @scope.file sdk.messages.history_arrays
-// @hash sha256:b73cdf6526a9ec2f
-// @implements spec.message_identity sha256:451d13b5e4bee1c6
+// @hash sha256:36d03b87d4992f7d
+// @implements spec.message_identity sha256:34ceb15f66c9e804
+// @ref default sdk.messages.identity sha256:a97757dbc52b990f
 // Array operations accept caller identity keys and use the archive order for timestamp ties.
 
 /**
@@ -10,7 +11,8 @@
  * to reduce code duplication for common message array operations.
  */
 
-import { compareExact, exactPosition } from './readState'
+import { compareExact, exactPosition, type ExactPosition } from './readState'
+import { canonicalKey, CHAT_SCOPE } from '../../utils/messageIdentity'
 import { isUnconfirmedDelivery, type XMPPStanzaError } from '../../utils/xmppError'
 
 /**
@@ -19,8 +21,9 @@ import { isUnconfirmedDelivery, type XMPPStanzaError } from '../../utils/xmppErr
  *
  * `id` and `from` are required for the timestamp-tiebreak sort below — the
  * resident array must break same-millisecond ties with the SAME total order
- * as the archive (`readState.ts`'s `compareExact`), or the two can disagree
- * about which message came second. `occupantId` is the room key's third
+ * as the archive, or the two can disagree about which message came second.
+ * Direct-chat rows with the same timestamp and client ID use archive identity.
+ * `occupantId` is the room key's third
  * component: drop it and two occupants under one reassigned nick sort as one
  * position again.
  */
@@ -29,6 +32,40 @@ export interface TimestampedMessage {
   id: string
   from?: string
   occupantId?: string
+  stanzaId?: string
+  originId?: string
+}
+
+export interface ArchivePagePosition extends ExactPosition {
+  readonly archiveKey?: string
+}
+
+function chatArchiveKey({ id, from, stanzaId, originId }: TimestampedMessage): string {
+  return canonicalKey(CHAT_SCOPE, { id, from: from ?? '', stanzaId, originId })
+}
+
+function compareArchiveKeys(first: string, second: string): number {
+  return first < second ? -1 : first > second ? 1 : 0
+}
+
+export function archivePagePosition(message: TimestampedMessage, kind: 'chat' | 'room'): ArchivePagePosition {
+  const position = exactPosition(message, kind)
+  return kind === 'chat' ? { ...position, archiveKey: chatArchiveKey(message) } : position
+}
+
+export function compareArchivePagePositions(first: ArchivePagePosition, second: ArchivePagePosition): number {
+  return compareExact(first, second)
+    || (first.archiveKey !== undefined && second.archiveKey !== undefined
+      ? compareArchiveKeys(first.archiveKey, second.archiveKey) : 0)
+}
+
+export function compareArchiveMessages(
+  first: TimestampedMessage,
+  second: TimestampedMessage,
+  kind: 'chat' | 'room',
+): number {
+  return compareExact(exactPosition(first, kind), exactPosition(second, kind))
+    || (kind === 'chat' ? compareArchiveKeys(chatArchiveKey(first), chatArchiveKey(second)) : 0)
 }
 
 /**
@@ -314,11 +351,29 @@ export function sortMessagesByTimestamp<T extends TimestampedMessage>(
   messages: T[],
   kind: 'chat' | 'room'
 ): T[] {
+  return sortByPosition(messages, kind, false)
+}
+
+export function sortMessagesByArchivePosition<T extends TimestampedMessage>(
+  messages: T[],
+  kind: 'chat' | 'room'
+): T[] {
+  return sortByPosition(messages, kind, kind === 'chat')
+}
+
+function sortByPosition<T extends TimestampedMessage>(
+  messages: T[],
+  kind: 'chat' | 'room',
+  refineTies: boolean,
+): T[] {
   // Build each message's position once. Re-deriving it inside the comparator
   // rebuilt the room row key (a JSON string) on every one of the n log n
   // comparisons. Array#sort is stable, so equal positions keep input order.
-  const keyed = messages.map((message) => ({ message, position: exactPosition(message, kind) }))
-  keyed.sort((a, b) => compareExact(a.position, b.position))
+  const keyed: { message: T; position: ExactPosition; archiveKey?: string }[] =
+    messages.map((message) => ({ message, position: exactPosition(message, kind) }))
+  keyed.sort((a, b) => compareExact(a.position, b.position)
+    || (refineTies ? compareArchiveKeys(a.archiveKey ??= chatArchiveKey(a.message),
+      b.archiveKey ??= chatArchiveKey(b.message)) : 0))
   return keyed.map((entry) => entry.message)
 }
 
@@ -387,7 +442,7 @@ export function mergeAndProcessMessages<T extends TimestampedMessage>(
   })
 
   // Merge and sort
-  let merged = sortMessagesByTimestamp([...newMessages, ...existing], kind)
+  let merged = sortMessagesByArchivePosition([...newMessages, ...existing], kind)
 
   // Trim if maxCount provided
   if (maxCount !== undefined) {
@@ -451,7 +506,7 @@ export function prependOlderMessages<T extends TimestampedMessage>(
   // move past a message the cache still counts as unread (a silent under-count,
   // the unrecoverable direction), and `trimMessagesKeepOldest` below evicts by
   // position, so it drops the wrong row at the window bound.
-  let merged = sortMessagesByTimestamp([...newMessages, ...existing], kind)
+  let merged = sortMessagesByArchivePosition([...newMessages, ...existing], kind)
 
   // Load-older slides the window: keep the OLDEST maxCount so the just-loaded older
   // batch survives and the newest tail is evicted (was trimMessages = keep-newest,

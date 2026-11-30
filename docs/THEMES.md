@@ -1,5 +1,7 @@
 # Writing Themes for Fluux
 
+For Yakyu's built-in default, see [Paper theme](yakyu/design/paper-theme.md).
+
 Fluux uses a 3-tier CSS variable system inspired by Obsidian. Themes override these variables to reskin the entire app, no class names or DOM structure knowledge required.
 
 ## Quick Start

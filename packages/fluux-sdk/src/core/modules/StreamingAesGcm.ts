@@ -1,6 +1,6 @@
 // @scope.file sdk.media.streaming_aes_gcm
 // @hash sha256:04d4398b8b605616
-// @implements spec.encrypted_media sha256:220723512a1d83aa
+// @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // Keep the authentication tag at the end while encrypting or decrypting bounded chunks.
 
 /**

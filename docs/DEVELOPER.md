@@ -34,7 +34,7 @@ Open http://localhost:5173 and connect with your XMPP credentials.
 
 ## Architecture contracts
 
-[Architecture contracts](yakyu/06-ARCHITECTURE-CONTRACTS.md) map the initial
+[Architecture contracts](yakyu/engineering/architecture-contracts.md) map the initial
 Meta-lang scopes. The `[project].include` list in `.mela/config.toml` determines
 which files participate. When adopting another module, add its path, give its
 scope a short invariant, and link the scopes it directly depends on.

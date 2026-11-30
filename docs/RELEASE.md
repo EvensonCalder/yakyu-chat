@@ -1,5 +1,8 @@
 # Release Process
 
+For the Yakyu fork's signed tags, build matrix, and publishing steps, see
+[Yakyu release publishing](yakyu/release/publishing.md).
+
 This document describes how to prepare and publish a new release of Fluux Messenger.
 
 For cross-platform regression qualification, follow `docs/PLATFORM_REGRESSIONS.md`

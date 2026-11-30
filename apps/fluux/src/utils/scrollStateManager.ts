@@ -42,6 +42,7 @@ export const AT_BOTTOM_THRESHOLD = 150
 export interface ScrollAnchor {
   messageId: string
   fraction: number
+  bottomGapPx?: number
 }
 
 interface ScrollState {

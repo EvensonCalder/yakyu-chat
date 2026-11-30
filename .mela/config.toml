@@ -6,7 +6,7 @@ cli = "0.1.4"
 [project]
 name = "yakyu-chat"
 include = [
-    "docs/yakyu/06-ARCHITECTURE-CONTRACTS.md",
+    "docs/yakyu/engineering/architecture-contracts.md",
     "apps/fluux/src/utils/reconnectIntent.ts",
     "apps/fluux/src/utils/encryptedMediaRequest.ts",
     "apps/fluux/src/utils/opfsMediaStream.ts",

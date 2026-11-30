@@ -1,7 +1,8 @@
 // @scope.file sdk.history.cache_loaders
-// @hash sha256:c4a2b3cef4b0cc97
-// @implements spec.message_identity sha256:451d13b5e4bee1c6
-// @ref default sdk.messages.timeline sha256:9b142484f06bdcae
+// @hash sha256:d59fdd371abf51f5
+// @implements spec.message_identity sha256:34ceb15f66c9e804
+// @ref default sdk.messages.history_arrays sha256:36d03b87d4992f7d
+// @ref default sdk.messages.timeline sha256:9450e2f1ddf545a2
 // @ref default sdk.messages.identity sha256:a97757dbc52b990f
 // Page and recenter the currently owned conversation window using archive row order.
 
@@ -11,7 +12,7 @@ import { findMessageRowIndex, type MessageRowRef } from '../../utils/messageIden
 import { withMessageCacheOperation } from './messageUpdateHandoff'
 import { readAroundBounded, withoutRowsPastSlice } from './aroundTail'
 import { getResidentWindowSize } from './residentWindow'
-import { compareExact, exactPosition } from './readState'
+import { archivePagePosition, compareArchivePagePositions } from './messageArrayUtils'
 import * as timeline from './messageTimeline'
 
 type Kind = 'chat' | 'room'
@@ -159,7 +160,7 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
         if (unknown(entityId) || resident.length === 0) return []
         const older = await messageCache.getMessages(kind, entityId, {
           limit,
-          before: exactPosition(resident[0], kind),
+          before: archivePagePosition(resident[0], kind),
         }).then(messages => refreshCachedCorrections(messages as M[], isCurrent))
         if (!isCurrent()) return []
         if (older.length > 0) {
@@ -190,7 +191,7 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
       try {
         const last = adapter.residentOf(get(), entityId).at(-1)
         if (!last || unknown(entityId)) return []
-        let after = exactPosition(last, kind)
+        let after = archivePagePosition(last, kind)
         while (isCurrent()) {
           const read = await messageCache.readMessages(kind, entityId, { after, limit })
           // An unreadable cache says nothing about newer rows: the window stays parked
@@ -221,8 +222,8 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
           if (reachedTail || !isHidden || newer.some(message => !isHidden(message))) return newer
           const lastRead = read.value.at(-1)
           if (!lastRead) return newer
-          const next = exactPosition(lastRead, kind)
-          if (compareExact(next, after) <= 0) return newer
+          const next = archivePagePosition(lastRead, kind)
+          if (compareArchivePagePositions(next, after) <= 0) return newer
           after = next
         }
         return []

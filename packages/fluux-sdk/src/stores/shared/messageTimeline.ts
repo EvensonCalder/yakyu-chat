@@ -1,7 +1,7 @@
 // @scope.file sdk.messages.timeline
-// @hash sha256:9b142484f06bdcae
-// @implements spec.message_identity sha256:451d13b5e4bee1c6
-// @ref default sdk.messages.history_arrays sha256:b73cdf6526a9ec2f
+// @hash sha256:9450e2f1ddf545a2
+// @implements spec.message_identity sha256:34ceb15f66c9e804
+// @ref default sdk.messages.history_arrays sha256:36d03b87d4992f7d
 // Store callers supply identity rules and perform effects after pure window transitions.
 
 /**
@@ -23,10 +23,10 @@
  */
 
 import { measured } from '../../utils/measure'
-import { compareExact, exactPosition } from './readState'
 import type { ArchiveIdentifiableMessage, TimestampedMessage } from './messageArrayUtils'
 import {
-  sortMessagesByTimestamp,
+  compareArchiveMessages,
+  sortMessagesByArchivePosition,
   trimMessages,
   trimMessagesKeepOldest,
   prependOlderMessages,
@@ -53,7 +53,7 @@ export interface TimelineConfig<T> {
   isHidden?: (message: T) => boolean
   /**
    * Which same-millisecond tie-break rule applies to this store's messages
-   * (see `messageArrayUtils.ts`'s `sortMessagesByTimestamp`). Explicit per
+   * (see `messageArrayUtils.ts`'s `sortMessagesByArchivePosition`). Explicit per
    * store rather than inferred, because chat messages also carry `from` and
    * would otherwise be misclassified as room messages.
    */
@@ -138,7 +138,7 @@ export function appendLive<T extends TimelineMessage>(
     )
     if (patched.length === 0) return { kind: 'duplicate-unchanged' }
     // A backfilled archive id can change a row's same-millisecond position, so restore cache order.
-    return { kind: 'duplicate-backfilled', messages: sortMessagesByTimestamp(backfilled, config.kind), patched }
+    return { kind: 'duplicate-backfilled', messages: sortMessagesByArchivePosition(backfilled, config.kind), patched }
   }
 
   if (!atLiveEdge) return { kind: 'gated' }
@@ -150,7 +150,7 @@ export function appendLive<T extends TimelineMessage>(
   // read pointer by RESIDENT INDEX, so an unsorted resident array can place a
   // same-ms sibling later than the cache would — the pointer then advances
   // past it while the cache walk still counts it as unread: a silent
-  // under-count, the unrecoverable direction. `sortMessagesByTimestamp` is the
+  // under-count, the unrecoverable direction. `sortMessagesByArchivePosition` is the
   // SAME comparator `loadOlderSlice`/`loadNewerSlice`/`latestSlice` already use
   // here, so all resident-array construction paths agree with the cache walk.
   //
@@ -160,10 +160,10 @@ export function appendLive<T extends TimelineMessage>(
   // older than the newest row (a delayed or out-of-order delivery) needs it.
   const newest = messages[messages.length - 1]
   const inPlace = newest === undefined ||
-    compareExact(exactPosition(newest, config.kind), exactPosition(incoming, config.kind)) <= 0
+    compareArchiveMessages(newest, incoming, config.kind) <= 0
   const sorted = inPlace
     ? [...messages, incoming]
-    : sortMessagesByTimestamp([...messages, incoming], config.kind)
+    : sortMessagesByArchivePosition([...messages, incoming], config.kind)
   const trimmed = trimWindow(sorted, config)
   // An in-place arrival is the last row when kept, so search from the end.
   const residentIndex = inPlace ? trimmed.lastIndexOf(incoming) : trimmed.indexOf(incoming)
@@ -237,7 +237,7 @@ export function mergeArchive<T extends TimelineMessage>(
 
     // A backfill can move a row among its same-millisecond neighbours (the archive id is part
     // of the room order key), so restore cache order before anything relies on it.
-    const existing = patched.length > 0 ? sortMessagesByTimestamp(backfilledExisting, config.kind) : backfilledExisting
+    const existing = patched.length > 0 ? sortMessagesByArchivePosition(backfilledExisting, config.kind) : backfilledExisting
 
     // Fetch-latest pages land at the LIVE edge and may sit entirely ABOVE the
     // resident window (bail after an incomplete forward catch-up). The backward
@@ -323,7 +323,7 @@ export function loadOlderSlice<T extends TimelineMessage>(
   if (newFromCache.length === 0) return { merged: messages, newMessages: [], newestEvicted: false }
 
   const merged = trimWindow(
-    sortMessagesByTimestamp([...newFromCache, ...messages], config.kind), config, true
+    sortMessagesByArchivePosition([...newFromCache, ...messages], config.kind), config, true
   )
   const previousNewest = messages[messages.length - 1]
   const newestEvicted =
@@ -353,7 +353,7 @@ export function loadNewerSlice<T extends TimelineMessage>(
   if (newFromCache.length === 0) return { merged: messages, newMessages: [] }
 
   return {
-    merged: trimWindow(sortMessagesByTimestamp([...messages, ...newFromCache], config.kind), config),
+    merged: trimWindow(sortMessagesByArchivePosition([...messages, ...newFromCache], config.kind), config),
     newMessages: newFromCache,
   }
 }
@@ -377,7 +377,7 @@ export function latestSlice<T extends TimelineMessage>(
   if (newFromCache.length === 0) return { merged: messages, newMessages: [] }
 
   return {
-    merged: trimWindow(sortMessagesByTimestamp([...newFromCache, ...messages], config.kind), config),
+    merged: trimWindow(sortMessagesByArchivePosition([...newFromCache, ...messages], config.kind), config),
     newMessages: newFromCache,
   }
 }
@@ -409,7 +409,7 @@ export function aroundSlice<T extends TimelineMessage>(
   if (newFromCache.length === 0) return { merged: messages, newMessages: [], newestEvicted: false }
 
   const compacted = compactHidden(
-    sortMessagesByTimestamp([...newFromCache, ...messages], config.kind), config
+    sortMessagesByArchivePosition([...newFromCache, ...messages], config.kind), config
   )
   const anchor = findAnchor(compacted)
   if (anchor === -1 || compacted.length <= config.windowSize) {

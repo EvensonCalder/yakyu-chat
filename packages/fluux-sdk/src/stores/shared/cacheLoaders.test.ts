@@ -172,6 +172,39 @@ it('continues past hidden room pages at the same millisecond', async () => {
   expect(roomStore.getState().messages.get(ROOM)?.some(row => row.stanzaId === 'visible')).toBe(true)
 })
 
+it('pages through chat rows that share timestamp and client ID by their archive identity', async () => {
+  const scope = surfaces[0]
+  scope.open()
+  const earlier = chatRow('reused', 'archive-a')
+  const anchor = chatRow('reused', 'archive-b')
+  const later = chatRow('reused', 'archive-c')
+  expect(await cache.saveMessages('chat', [later, earlier, anchor])).toBe(true)
+  expect((await cache.getMessages('chat', CHAT)).map(row => row.stanzaId))
+    .toEqual([earlier.stanzaId, anchor.stanzaId, later.stanzaId])
+  expect((await cache.getMessagesAround('chat', CHAT, anchor, { before: 1, after: 1 })).map(row => row.stanzaId))
+    .toEqual([earlier.stanzaId, anchor.stanzaId, later.stanzaId])
+
+  chatStore.setState({ messages: new Map([[CHAT, [anchor]]]) })
+  expect((await scope.older()).map(row => row.stanzaId)).toEqual([earlier.stanzaId])
+  expect(scope.window()?.map(row => row.stanzaId)).toEqual([earlier.stanzaId])
+
+  chatStore.setState({ messages: new Map([[CHAT, [anchor]]]) })
+  scope.park()
+  expect((await scope.newer()).map(row => row.stanzaId)).toEqual([later.stanzaId])
+  expect(scope.window()?.map(row => row.stanzaId)).toEqual([later.stanzaId])
+})
+
+it('uses archive identity when a late live chat row ties the resident timestamp and ID', () => {
+  const scope = surfaces[0]
+  scope.open()
+  const earlier = chatRow('reused', 'archive-a')
+  const later = chatRow('reused', 'archive-b')
+  chatStore.getState().addMessage(later)
+  chatStore.getState().addMessage(earlier)
+
+  expect(scope.window()?.map(row => row.stanzaId)).toEqual([later.stanzaId])
+})
+
 it('picks the nearest chat neighbors around an anchor in a tied millisecond', async () => {
   expect(await cache.saveMessages('chat', [...chatRows].reverse())).toBe(true)
   const [older, anchor, newer] = chatRows

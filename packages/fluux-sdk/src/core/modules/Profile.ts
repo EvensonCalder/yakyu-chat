@@ -401,7 +401,7 @@ export class Profile extends BaseModule {
 
   // @scope.begin sdk.avatar.retry kind=method
   // @hash sha256:cf0e1db323404574
-  // @implements spec.avatar sha256:6d53a18e73ac7d5d
+  // @implements spec.avatar sha256:b91b8d050bf84e7f
   // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
   // Recheck the current entity before retrying a lookup for a captured avatar.
   private async runAvatarRetry(task: AvatarRetryTask): Promise<void> {
