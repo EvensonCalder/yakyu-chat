@@ -5,6 +5,17 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.6] - 2026-12-01
+
+### Fixed
+
+- Reply to the newest and historical messages in direct chats and rooms
+- Keep the message list anchored while history loads or media changes size
+- Cover the first pixel row below the conversation header as messages scroll underneath it
+- Restore spacing around composer controls on desktop and mobile, including when the keyboard is docked
+- Improve recovery from interrupted connections and transient avatar loading failures
+- Stream encrypted media from a single response and keep decrypted cache entries scoped to the account
+
 ## [0.19.0-yakyu.5] - 2026-11-30
 
 ### Changed

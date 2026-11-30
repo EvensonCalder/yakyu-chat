@@ -14,6 +14,23 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.6',
+    date: '2026-12-01',
+    sections: [
+      {
+        type: 'fixed',
+        items: [
+          'Reply to the newest and historical messages in direct chats and rooms',
+          'Keep the message list anchored while history loads or media changes size',
+          'Cover the first pixel row below the conversation header as messages scroll underneath it',
+          'Restore spacing around composer controls on desktop and mobile, including when the keyboard is docked',
+          'Improve recovery from interrupted connections and transient avatar loading failures',
+          'Stream encrypted media from a single response and keep decrypted cache entries scoped to the account',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.5',
     date: '2026-11-30',
     sections: [
