@@ -300,6 +300,31 @@ describe('E2EEManager — registration', () => {
     ).rejects.toThrow(/already registered/)
   })
 
+  it.each(['unregister', 'shutdown'] as const)(
+    'cleans up a plugin still initializing during %s without publishing it',
+    async (operation) => {
+      const mgr = makeManager()
+      const plugin = new FakePlugin(weakDescriptor, 'urn:test:weak')
+      let completeInitialization!: () => void
+      const initialization = new Promise<void>((resolve) => { completeInitialization = resolve })
+      const init = vi.spyOn(plugin, 'init').mockReturnValue(initialization)
+      const shutdown = vi.spyOn(plugin, 'shutdown')
+      const registered = vi.fn()
+      mgr.onPluginRegistered(registered)
+
+      const registration = mgr.register(plugin)
+      expect(init).toHaveBeenCalledOnce()
+      if (operation === 'shutdown') await mgr.shutdown()
+      else await mgr.unregister(plugin.descriptor.id)
+      completeInitialization()
+      await registration
+
+      expect(mgr.getPlugin(plugin.descriptor.id)).toBeNull()
+      expect(registered).not.toHaveBeenCalled()
+      expect(shutdown).toHaveBeenCalledOnce()
+    },
+  )
+
   it('getAccountJid returns the bound JID so the host can detect identity changes', async () => {
     // After refactoring to construct-on-login, the host uses this to decide
     // whether to reuse an existing manager on reconnect (same JID) or rebuild

@@ -102,6 +102,8 @@ export class E2EEEncryptionRequiredError extends Error {
  */
 export class E2EEManager {
   private readonly plugins = new Map<string, E2EEPlugin>()
+  private readonly initializingPlugins = new Map<string, { cancelled: boolean }>()
+  private closed = false
   private readonly pins = new Map<string, PinnedStrategy>()
   private readonly capabilityCache: CapabilityCache
   // Advanced on every new session: a probe started before it must not
@@ -195,11 +197,16 @@ export class E2EEManager {
    * Register and initialize a plugin. Calls {@link E2EEPlugin.init} with a
    * context scoped to this manager. Throws if the plugin id is already taken.
    */
-  async register(plugin: E2EEPlugin): Promise<void> {
+  async register(plugin: E2EEPlugin, shouldRegister: () => boolean = () => true): Promise<void> {
     const id = plugin.descriptor.id
-    if (this.plugins.has(id)) {
+    if (this.closed || !shouldRegister()) return
+    if (this.plugins.has(id) || this.initializingPlugins.has(id)) {
       throw new Error(`E2EE plugin already registered: ${id}`)
     }
+    const initialization = { cancelled: false }
+    this.initializingPlugins.set(id, initialization)
+    const isActive = () => !this.closed && !initialization.cancelled && shouldRegister()
+      && (this.initializingPlugins.get(id) === initialization || this.plugins.get(id) === plugin)
     const backend = this.storageByPlugin.get(id) ?? this.storage
     const ctx: PluginContext = {
       // NOTE: the `e2ee/${id}` prefix is retained even for a dedicated
@@ -209,16 +216,39 @@ export class E2EEManager {
       xmpp: this.xmpp,
       logger: this.logger,
       account: this.account,
-      reportSecurityContextUpdate: (update) => this.dispatchSecurityContextUpdate(update),
+      reportSecurityContextUpdate: (update) => {
+        if (isActive()) this.dispatchSecurityContextUpdate(update)
+      },
       notifyKeyUnlocked: () => {
+        if (!isActive()) return
         this.keyUnlockedCallback?.()
         this.dispatchConversationSecurityChanged(null)
       },
-      reportPeerIdentitiesChanged: (peer) => this.dispatchConversationSecurityChanged(peer),
-      reportLocalKeyStateChanged: () => this.dispatchConversationSecurityChanged(null),
+      reportPeerIdentitiesChanged: (peer) => {
+        if (isActive()) this.dispatchConversationSecurityChanged(peer)
+      },
+      reportLocalKeyStateChanged: () => {
+        if (isActive()) this.dispatchConversationSecurityChanged(null)
+      },
     }
-    await plugin.init(ctx)
-    this.plugins.set(id, plugin)
+    try {
+      await plugin.init(ctx)
+      if (!isActive()) return
+      this.plugins.set(id, plugin)
+    } finally {
+      try {
+        if (!this.plugins.has(id)) {
+          initialization.cancelled = true
+          try {
+            await plugin.shutdown()
+          } catch (err) {
+            this.logger.warn(`E2EE plugin ${id} cleanup failed`, err)
+          }
+        }
+      } finally {
+        this.initializingPlugins.delete(id)
+      }
+    }
     this.logger.info(`E2EE plugin registered: ${id}`)
     this.drainPendingPeerKeyChanges(id, plugin)
     this.pluginRegisteredCallback?.(id)
@@ -248,6 +278,8 @@ export class E2EEManager {
 
   /** Shut down and remove a plugin. Safe to call with an unknown id. */
   async unregister(id: string): Promise<void> {
+    const initialization = this.initializingPlugins.get(id)
+    if (initialization) initialization.cancelled = true
     const plugin = this.plugins.get(id)
     if (!plugin) return
     this.plugins.delete(id)
@@ -998,6 +1030,7 @@ export class E2EEManager {
 
   /** Tear everything down — e.g. on account switch or logout. */
   async shutdown(): Promise<void> {
+    this.closed = true
     const ids = [...this.plugins.keys()]
     for (const id of ids) {
       await this.unregister(id)

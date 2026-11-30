@@ -140,6 +140,29 @@ describe('registerE2EEPlugins failure surfacing', () => {
     await Promise.all([first, second])
     expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(1)
   })
+
+  it('cancels an initializing plugin when disabled and retries after re-enable', async () => {
+    let release!: () => void
+    const firstInit = new Promise<void>((resolve) => { release = resolve })
+    const register = vi.fn(() => Promise.resolve()).mockReturnValueOnce(firstInit)
+    const unregister = vi.fn().mockResolvedValue(undefined)
+    const client = makeClient(register)
+    client.e2ee!.unregister = unregister
+
+    const first = registerE2EEPlugins(client)
+    await vi.waitFor(() => expect(register).toHaveBeenCalledOnce())
+    useEncryptionSettingsStore.getState().setOpenpgpEnabled(false)
+    await unregisterE2EEPlugins(client)
+    expect(unregister).toHaveBeenCalledExactlyOnceWith('openpgp')
+
+    useEncryptionSettingsStore.getState().setOpenpgpEnabled(true)
+    const second = registerE2EEPlugins(client)
+    release()
+    await Promise.all([first, second])
+
+    expect(register).toHaveBeenCalledTimes(2)
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(1)
+  })
 })
 
 describe('registerE2EEPlugins engine', () => {
@@ -222,7 +245,7 @@ describe('registerE2EEPlugins web branch', () => {
     expect(webBackend.open).toHaveBeenCalledTimes(1)
     expect(setBackend).toHaveBeenCalledWith(webBackend)
     expect(WebOpenPGPPlugin).toHaveBeenCalledTimes(1)
-    expect(register).toHaveBeenCalledWith(expect.objectContaining({ web: true }))
+    expect(register).toHaveBeenCalledWith(expect.objectContaining({ web: true }), expect.any(Function))
     expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(1)
   })
 })
