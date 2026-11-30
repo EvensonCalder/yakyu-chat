@@ -399,6 +399,11 @@ export class Profile extends BaseModule {
     this.avatarRetryTimer = timer
   }
 
+  // @scope.begin sdk.avatar.retry kind=method
+  // @hash sha256:cf0e1db323404574
+  // @implements spec.avatar sha256:6d53a18e73ac7d5d
+  // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
+  // Recheck the current entity before retrying a lookup for a captured avatar.
   private async runAvatarRetry(task: AvatarRetryTask): Promise<void> {
     const stores = this.deps.stores
     switch (task.kind) {
@@ -444,6 +449,8 @@ export class Profile extends BaseModule {
       }
     }
   }
+
+  // @scope.end sdk.avatar.retry
 
   private async drainPendingAvatarRetries(): Promise<void> {
     if (this.avatarRetryDraining || this.pendingAvatarRetries.size === 0 || !this.deps.getXmpp()) return

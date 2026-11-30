@@ -1,3 +1,9 @@
+// @scope.file sdk.encryption.inbound_stanza
+// @hash sha256:e92344797768d410
+// @implements spec.encrypted_media sha256:220723512a1d83aa
+// @ref default sdk.e2ee.manager sha256:88710adf9f399ac2
+// Project only supported decrypted payload fields into the stanza shared by live and archive parsers.
+
 import { createBadgeMessageKey } from '../../diagnostics/badgeIdentity'
 /**
  * Shared inbound-decrypt step for any message source.

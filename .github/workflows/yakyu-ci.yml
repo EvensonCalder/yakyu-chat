@@ -27,9 +27,11 @@ jobs:
       - name: Check architecture contracts
         run: |
           cargo install --locked --bin mela \
-            --git https://git.yakyu.me/evenson/meta-lang.git \
-            --rev a167f6c76f8d89adff0e6632ffafbcb5b78bdb25
+            --git https://github.com/EvensonCalder/meta-lang.git \
+            --rev 42398114d5b64790018ca10e8aaea467b6b351f1
           mela check --strict
+          mela inspect --format json spec.connection |
+            jq -e '.scope.id == "spec.connection" and .hash_valid'
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -48,53 +50,13 @@ jobs:
       - name: Typecheck all workspaces
         run: npm run typecheck
 
-      - name: Run SDK protocol & regression tests
-        working-directory: packages/fluux-sdk
-        run: |
-          npx vitest run \
-            src/core/connectionMachine.test.ts \
-            src/core/modules/Connection.test.ts \
-            src/core/modules/Connection.races.test.ts \
-            src/core/modules/Connection.sm-patches.test.ts \
-            src/core/modules/connectionUtils.test.ts \
-            src/core/modules/smPersistence.test.ts \
-            src/core/smResumption.protocol.test.ts \
-            src/utils/messageIdentity.test.ts \
-            src/stores/shared/messageTimeline.test.ts \
-            src/core/modules/Profile.avatar.test.ts \
-            src/core/modules/Profile.vcardCache.test.ts \
-            src/core/modules/PepNode.test.ts \
-            src/utils/unansweredLookups.test.ts \
-            src/core/modules/StatelessFileSharing.test.ts \
-            src/core/modules/StreamingAesGcm.test.ts \
-            src/core/modules/AesgcmUri.test.ts \
-            src/core/modules/Chat.e2ee.test.ts \
-            src/core/modules/MAM.e2ee.test.ts \
-            src/core/e2ee/stanzaDecrypt.test.ts \
-            src/utils/fallbackRegistry.test.ts \
-            src/core/caps.test.ts
+      - name: Run workspace and integration tests
+        run: npm test
 
-      - name: Run OpenPGP plugin tests
-        working-directory: packages/openpgp-plugin
-        run: npx vitest run src/WebOpenPGPPlugin.test.ts
-
-      - name: Run App UI, OpenPGP & Theme tests
-        working-directory: apps/fluux
+      - name: Verify the built SDK as a package
         run: |
-          npx vitest run \
-            src/components/conversation/MessageBubble.test.tsx \
-            src/utils/messagePreviewText.test.ts \
-            src/utils/encryptionPluginCompatibility.test.ts \
-            src/utils/opfsMediaStream.test.ts \
-            src/utils/mediaCache.test.ts \
-            src/hooks/useFileUpload.test.ts \
-            src/utils/tauriDownload.test.ts \
-            src/utils/tauriUpload.test.ts \
-            src/stores/themeStore.test.ts \
-            src/themes/builtins/index.test.ts \
-            src/themes/themeContrast.test.ts \
-            src/themes/surfaceHierarchy.test.ts \
-            src/themes/glass.test.ts
+          npm run test:node -w @fluux/sdk
+          npm run test:package -w @fluux/sdk
 
       - name: Upload Web dist artifact
         uses: actions/upload-artifact@v7

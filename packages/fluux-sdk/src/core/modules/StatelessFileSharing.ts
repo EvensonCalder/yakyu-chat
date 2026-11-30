@@ -1,3 +1,8 @@
+// @scope.file sdk.media.file_sharing
+// @hash sha256:5febf0130eba05b3
+// @implements spec.encrypted_media sha256:220723512a1d83aa
+// Encode interoperable metadata and validate encrypted source parameters at the wire boundary.
+
 /**
  * XEP-0447 (Stateless File Sharing) and XEP-0448 (Encryption for SFS).
  *

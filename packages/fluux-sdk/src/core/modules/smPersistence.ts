@@ -1,5 +1,5 @@
 // @scope.file sdk.connection.sm_session
-// @hash sha256:e21407712d8e26a3
+// @hash sha256:2631b5a0a75a645a
 // @implements spec.connection sha256:0e81474631b2fd75
 // @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
 // Preserve both the interruption timestamp and outstanding delivery state across transports.
@@ -468,9 +468,9 @@ export class SmPersistence {
     } catch {
       return
     }
-    const isCurrent = () => generation === this.storageGeneration && snapshot.id === this.cache?.id
+    const mayWriteSnapshot = () => generation === this.storageGeneration && snapshot.id === this.cache?.id
     await this.queueStorageWrite(jid, async () => {
-      if (!isCurrent()) return
+      if (!mayWriteSnapshot()) return
 
       // If current joinedRooms is empty, preserve previously persisted rooms.
       // This avoids overwriting valid room data during SM negotiation when
@@ -483,7 +483,7 @@ export class SmPersistence {
         }
       }
 
-      if (!isCurrent()) return
+      if (!mayWriteSnapshot()) return
       await storageAdapter.setSessionState(jid, {
         smId: snapshot.id,
         ...(snapshot.boundJid ? { boundJid: snapshot.boundJid } : {}),

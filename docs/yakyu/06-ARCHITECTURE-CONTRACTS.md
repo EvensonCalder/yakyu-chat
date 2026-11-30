@@ -18,7 +18,7 @@ the transport contract and race scenarios.
 <!-- @scope.end spec.connection -->
 
 <!-- @scope.begin spec.message_identity kind=spec -->
-<!-- @hash sha256:ff0bf99d5d7b80ca -->
+<!-- @hash sha256:451d13b5e4bee1c6 -->
 <!-- Shared identity and resident-window rules for live and archived messages. -->
 ## Message identity and history
 
@@ -27,6 +27,10 @@ uses archive ID, origin ID and sender-qualified client ID in precedence order,
 with room, occupant and delivery evidence constraining ambiguous matches.
 Chat and room stores share pure resident-window transitions and supply their
 own identity policies. The stores own persistence and notification effects.
+Local pagination uses the archive's full order within a timestamp when a
+resident row provides the boundary. Date-based callers retain exclusive
+timestamp bounds. A history read may change the live-edge claim only for
+the resident window that issued it.
 
 See [message identifiers](../MESSAGE_IDENTIFIERS.md) for identity and legacy
 cache compatibility details.
@@ -44,3 +48,50 @@ switches an account to fresh storage. A silent cleanup can retire verified
 duplicates by their exact native references. Refused, conflicting and restored
 account copies stay available for explicit recovery or erasure.
 <!-- @scope.end spec.native_recovery -->
+
+<!-- @scope.begin spec.avatar kind=spec -->
+<!-- @hash sha256:6d53a18e73ac7d5d -->
+<!-- Avatar freshness across asynchronous lookups and transport changes. -->
+## Avatar state
+
+A pending avatar lookup belongs to the entity generation captured when it
+started. Only the current generation may update the visible avatar. The
+profile module owns retry scheduling and resnapshotting; writes are serialized
+per entity without holding up network lookups.
+An avatar refresh replaces each verified blob URL only when its successor
+exists. Losing access to IndexedDB preserves the current pool. The foreground
+recovery scan considers avatar elements only.
+
+See [XEP-0084 avatar compatibility](01-XEP-0084-AVATAR.md) for the wire format.
+<!-- @scope.end spec.avatar -->
+
+<!-- @scope.begin spec.encrypted_media kind=spec -->
+<!-- @hash sha256:220723512a1d83aa -->
+<!-- Interoperable file metadata and authenticated publication of plaintext. -->
+## Encrypted attachments
+
+The SDK owns SFS/ESFS XML, legacy attachment compatibility and the XMPP payload
+boundary. Web and native streaming use the same AES-GCM representation with an
+appended tag. A download can stage plaintext privately, and may expose it only
+after authentication succeeds.
+
+Plaintext cache entries identify the account scope, original URL, cipher,
+key and IV together. Memory, in-flight work, native disk, Cache API and OPFS
+use the same derived identifier. The identifier contains no raw key or IV.
+
+See [encrypted file sharing and streaming](03-XEP-0447-0448-SFS-AND-STREAMING-MEDIA.md)
+for test fixtures and platform-specific I/O.
+<!-- @scope.end spec.encrypted_media -->
+
+<!-- @scope.begin spec.e2ee_lifecycle kind=spec -->
+<!-- @hash sha256:dda656acc6a4395b -->
+<!-- Initialization and plugin publication belong to the current E2EE manager. -->
+## E2EE plugin lifecycle
+
+Each account's E2EE manager owns registration and teardown. Registration
+reserves the protocol ID while initialization is pending. Disable, logout or
+account replacement prevents a pending plugin from entering the registry or
+notifying active listeners. Once an abandoned initialization settles, the
+manager releases the plugin's resources. Re-enabling OpenPGP waits for the
+prior attempt to finish before attempting registration again.
+<!-- @scope.end spec.e2ee_lifecycle -->

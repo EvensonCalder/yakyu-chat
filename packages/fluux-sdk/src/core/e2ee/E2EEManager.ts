@@ -1,3 +1,8 @@
+// @scope.file sdk.e2ee.manager
+// @hash sha256:88710adf9f399ac2
+// @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
+// Own plugin publication, teardown and dispatch for a single account session.
+
 import { getDomain } from '../jid'
 import { CapabilityCache, type CapabilityCacheOptions } from './CapabilityCache'
 import { isE2EEPluginError, E2EEPluginError } from './errors'

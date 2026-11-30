@@ -2310,7 +2310,7 @@ export class Connection extends BaseModule {
   // @scope.begin sdk.connection.handshake kind=method
   // @hash sha256:3b5d1c69c911c448
   // @implements spec.connection sha256:0e81474631b2fd75
-  // @ref default sdk.connection.sm_session sha256:e21407712d8e26a3
+  // @ref default sdk.connection.sm_session sha256:2631b5a0a75a645a
   // Keep settlement and Stream Management events bound to the owning transport.
   /**
    * Sets up connection event handlers and starts the XMPP connection.

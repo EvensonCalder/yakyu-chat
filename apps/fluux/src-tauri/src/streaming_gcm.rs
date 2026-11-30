@@ -4,6 +4,10 @@
 //! IV, 32-byte key, empty AAD, 16-byte authentication tag appended to ciphertext)
 //! while keeping peak RAM at O(64 KiB) regardless of file size (200 MiB+ videos).
 
+// @scope.begin native.media.streaming_gcm kind=module
+// @hash sha256:aafc9d562a5d383d
+// @implements spec.encrypted_media sha256:220723512a1d83aa
+// Authenticate before atomically committing a native download to its destination.
 use aes::Aes256;
 use cipher::{BlockCipherEncrypt, KeyInit, KeyIvInit, StreamCipher};
 use ctr::Ctr32BE;
@@ -361,6 +365,8 @@ pub fn stream_to_file_atomic<R: Read, F: FnMut(u64)>(
     }
     result
 }
+
+// @scope.end native.media.streaming_gcm
 
 #[cfg(test)]
 mod tests {

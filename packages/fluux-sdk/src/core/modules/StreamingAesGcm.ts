@@ -1,3 +1,8 @@
+// @scope.file sdk.media.streaming_aes_gcm
+// @hash sha256:04d4398b8b605616
+// @implements spec.encrypted_media sha256:220723512a1d83aa
+// Keep the authentication tag at the end while encrypting or decrypting bounded chunks.
+
 /**
  * Streaming AES-256-GCM (NIST SP 800-38D) compatible byte-for-byte with
  * WebCrypto `AES-GCM`, XEP-0448 (`urn:xmpp:ciphers:aes-256-gcm-nopadding:0`),
