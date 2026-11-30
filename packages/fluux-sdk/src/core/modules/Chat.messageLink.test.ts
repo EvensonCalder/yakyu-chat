@@ -226,7 +226,9 @@ describe('shared room message references', () => {
       try {
         await h.chat.sendMessage('bob@example.org', body, { references: [forwardRef] })
         const stanza = vi.mocked(h.deps.sendStanza).mock.calls[0][0]
-        expect(stanza.getChildren('fallback', FB)).toEqual([])
+        const outerFallbacks = stanza.getChildren('fallback', FB)
+        expect(outerFallbacks.map(fallback => fallback.attrs.for)).toEqual(['urn:fluux:e2ee-dummy:0'])
+        expect(outerFallbacks[0].children).toEqual([])
         expect(stanza.getChildText('body')).not.toContain('Ship it')
         expect(stanza.getChildText('body')).not.toContain(link)
         const decoded = Buffer.from(stanza.getChild('plain', 'urn:fluux:e2ee-dummy:0')!.text(), 'base64').toString('utf8')

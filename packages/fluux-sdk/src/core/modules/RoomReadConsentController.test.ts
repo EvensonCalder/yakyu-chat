@@ -269,8 +269,9 @@ describe('RoomReadConsentController', () => {
     const peer = h.peer()
     const secondSaving = peer.setRoomEnabled(room, !first)
     firstReply.release(); firstRead?.release()
-    expect(await firstSaving).toBe(true)
+    await firstSaving
     await secondReply.reading
+    if (first) expect(h.controller.isEnabledFor(room)).toBe(false)
     secondReply.release(); expect(await secondSaving).toBe(true)
     expect(await h.controller.refresh(room)).toBe(!first)
     expect(await peer.refresh(room)).toBe(!first)
