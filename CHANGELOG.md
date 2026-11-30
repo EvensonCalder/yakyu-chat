@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - XEP-0084 avatars publish spec-compliant 40-char lowercase SHA-1 hex item IDs, exact decoded byte lengths, and `accessModel: 'open'`
 - OpenPGP messages that already decrypted cleanly while awaiting sender signature verification now render content alongside a yellow shield instead of an encrypted placeholder
 - macOS Apple Silicon unsigned release bundles now apply valid ad-hoc bundle signing (`signingIdentity: "-"`) verified in CI via `codesign --verify --deep --strict`
-- About dialog, What's New changelog links, Help/Account issue links, and updater endpoints now identify the Yakyu fork (`EvensonCalder/fluux-messenger`)
+- About dialog, What's New changelog links, Help/Account issue links, and updater endpoints now identify the Yakyu fork (`EvensonCalder/yakyu-chat`)
 
 ## [0.19.0] - 2026-11-26
 

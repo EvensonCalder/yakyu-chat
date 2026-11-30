@@ -41,7 +41,7 @@ fn fetch_url_metadata_blocking(url: String) -> Result<UrlMetadata, String> {
     // Create HTTP client with reasonable timeout and user agent
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
-        .user_agent("Mozilla/5.0 (compatible; YakyuChatBot/1.0; +https://github.com/EvensonCalder/fluux-messenger)")
+        .user_agent("Mozilla/5.0 (compatible; YakyuChatBot/1.0; +https://github.com/EvensonCalder/yakyu-chat)")
         .build()
         .map_err(|e| {
             tracing::warn!(url = %url, "Link preview: failed to create HTTP client: {}", e);

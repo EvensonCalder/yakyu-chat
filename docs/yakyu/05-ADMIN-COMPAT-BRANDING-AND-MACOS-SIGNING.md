@@ -51,19 +51,19 @@
 ### 2.1 Versioning Strategy
 - `apps/fluux/package.json` carries the explicit fork version (e.g. `0.19.0-yakyu.2`), injected at build time into `__APP_VERSION__` (displayed in About, Updates Settings, diagnostics, and copy-version output).
 - `apps/fluux/src-tauri/tauri.conf.json` keeps a strictly numeric 3-part semver (`0.19.0`) for native installer compatibility (Windows WiX MSI rejects prerelease suffixes in `Product/@Version`).
-- Native desktop updater endpoints in `tauri.conf.json` point to `https://github.com/EvensonCalder/fluux-messenger/releases/latest/download/latest.json` so builds never fetch upstream ProcessOne binaries.
+- Native desktop updater endpoints in `tauri.conf.json` point to `https://github.com/EvensonCalder/yakyu-chat/releases/latest/download/latest.json` so builds never fetch upstream ProcessOne binaries.
 
 ### 2.2 About, Changelog & Issue Links
 - **About modal (`AboutModal.tsx`)**:
   - Identifies the build as **Yakyu Fork** (`about.edition` / fork badge) with `__APP_VERSION__` and short commit SHA.
   - `copyVersionInfo` includes fork identity (`Fluux Messenger (Yakyu Fork) <version>`).
-  - Repository link points to `https://github.com/EvensonCalder/fluux-messenger`.
+  - Repository link points to `https://github.com/EvensonCalder/yakyu-chat`.
   - Retains clean AGPL-3.0 upstream attribution (`Based on Fluux Messenger by ProcessOne`) without upstream commercial sales links.
 - **Changelog (`ChangelogModal.tsx`, `apps/fluux/src/data/changelog.ts`, `CHANGELOG.md`)**:
-  - `FULL_CHANGELOG_URL` points to `https://github.com/EvensonCalder/fluux-messenger/blob/yakyu/CHANGELOG.md`.
+  - `FULL_CHANGELOG_URL` points to `https://github.com/EvensonCalder/yakyu-chat/blob/yakyu/CHANGELOG.md`.
   - Top entries in `apps/fluux/src/data/changelog.ts` and `CHANGELOG.md` document Yakyu fork releases (`0.19.0-yakyu.x`).
 - **Issue links**:
-  - `AccountMenu.tsx` and `apps/fluux/src-tauri/src/main.rs` Help menu point to `https://github.com/EvensonCalder/fluux-messenger` and `https://github.com/EvensonCalder/fluux-messenger/issues`.
+  - `AccountMenu.tsx` and `apps/fluux/src-tauri/src/main.rs` Help menu point to `https://github.com/EvensonCalder/yakyu-chat` and `https://github.com/EvensonCalder/yakyu-chat/issues`.
 
 ---
 

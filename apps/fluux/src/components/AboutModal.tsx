@@ -60,7 +60,7 @@ export function AboutModal({ onClose }: AboutModalProps) {
           {t('about.description')}
         </p>
         <a
-          href="https://github.com/EvensonCalder/fluux-messenger"
+          href="https://github.com/EvensonCalder/yakyu-chat"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-fluux-muted text-xs hover:text-fluux-brand mb-4"

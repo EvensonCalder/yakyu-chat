@@ -14,7 +14,7 @@ describe('AboutModal (Yakyu Fork identity)', () => {
     render(<AboutModal onClose={vi.fn()} />)
 
     const repoLink = screen.getByRole('link', { name: 'about.viewOnGithub' })
-    expect(repoLink).toHaveAttribute('href', 'https://github.com/EvensonCalder/fluux-messenger')
+    expect(repoLink).toHaveAttribute('href', 'https://github.com/EvensonCalder/yakyu-chat')
 
     expect(screen.getByText('about.edition')).toBeInTheDocument()
     expect(screen.queryByText('about.commercialLicense')).not.toBeInTheDocument()

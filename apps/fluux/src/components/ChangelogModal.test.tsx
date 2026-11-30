@@ -31,7 +31,7 @@ describe('ChangelogModal', () => {
     render(<ChangelogModal onClose={vi.fn()} />)
 
     const link = screen.getByRole('link', { name: 'changelog.viewFull' })
-    expect(link).toHaveAttribute('href', 'https://github.com/EvensonCalder/fluux-messenger/blob/yakyu/CHANGELOG.md')
+    expect(link).toHaveAttribute('href', 'https://github.com/EvensonCalder/yakyu-chat/blob/yakyu/CHANGELOG.md')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })

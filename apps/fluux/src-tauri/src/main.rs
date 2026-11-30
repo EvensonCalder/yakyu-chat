@@ -1941,10 +1941,10 @@ fn main() {
                 app.on_menu_event(move |app_handle, event| {
                     match event.id().as_ref() {
                         "github" => {
-                            let _ = app_handle.opener().open_url("https://github.com/EvensonCalder/fluux-messenger", None::<&str>);
+                            let _ = app_handle.opener().open_url("https://github.com/EvensonCalder/yakyu-chat", None::<&str>);
                         }
                         "report_issue" => {
-                            let _ = app_handle.opener().open_url("https://github.com/EvensonCalder/fluux-messenger/issues/new", None::<&str>);
+                            let _ = app_handle.opener().open_url("https://github.com/EvensonCalder/yakyu-chat/issues/new", None::<&str>);
                         }
                         "show_logs" => {
                             let _ = app_handle.opener().reveal_item_in_dir(&log_dir_for_menu);
