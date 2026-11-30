@@ -1,8 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { describe, it, expect, vi } from 'vitest'
+import { client as createXmppClient } from '@xmpp/client'
 import {
   withTimeout,
   forceDestroyClient,
+  captureTransportDisconnectHandlers,
   isDeadSocketError,
   computeNetworkSettleMs,
   computePostWakeSettleMs,
@@ -53,6 +55,22 @@ describe('connectionUtils', () => {
   })
 
   describe('forceDestroyClient', () => {
+    it('runs xmpp.js stream-management cleanup without notifying SDK listeners', () => {
+      const client = createXmppClient({ service: 'ws://localhost', domain: 'example.com' })
+      client.reconnect?.stop()
+      client.streamManagement.enabled = true
+      client.streamManagement.enableSent = true
+      captureTransportDisconnectHandlers(client)
+      const sdkDisconnect = vi.fn()
+      client.on('disconnect', sdkDisconnect)
+
+      forceDestroyClient(client)
+
+      expect(client.streamManagement.enabled).toBe(false)
+      expect(client.streamManagement.enableSent).toBe(false)
+      expect(sdkDisconnect).not.toHaveBeenCalled()
+    })
+
     it('contains errors reported asynchronously by the retired socket', () => {
       const client = Object.assign(new EventEmitter(), { socket: { end: vi.fn() } })
       const activeErrorHandler = vi.fn()

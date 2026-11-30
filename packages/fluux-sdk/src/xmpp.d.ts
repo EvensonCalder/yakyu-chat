@@ -120,6 +120,7 @@ declare module '@xmpp/client' {
     on<K extends keyof ClientEventMap>(event: K, handler: ClientEventMap[K]): void
     off<K extends keyof ClientEventMap>(event: K, handler: ClientEventMap[K]): void
     removeListener<K extends keyof ClientEventMap>(event: K, handler: ClientEventMap[K]): void
+    listeners?<K extends keyof ClientEventMap>(event: K): ClientEventMap[K][]
     /**
      * Register ahead of xmpp.js's own middleware. Used to strip `<sm/>` from
      * `<stream:features>` when SM was already negotiated inline via SASL2, and

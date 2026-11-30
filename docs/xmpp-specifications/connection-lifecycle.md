@@ -153,3 +153,10 @@ discarded transport must leave the current session's resume ID, window and
 unacknowledged messages intact. The current transport may still enable Stream
 Management after `online`. Forced teardown detaches lifecycle listeners and
 contains errors emitted asynchronously while the abandoned socket closes.
+
+Cancelling a reconnect retires its transport and invalidates work waiting on
+network readiness, room storage or proxy setup. Handshake results, roster
+pushes and stanzas from retired transports cannot affect the next session.
+Writes to persisted Stream Management state belong to the account and
+snapshot captured at admission. Explicit disconnect clears that account
+after any write already issued to storage.

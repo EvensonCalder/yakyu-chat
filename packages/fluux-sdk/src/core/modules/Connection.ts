@@ -36,6 +36,7 @@ import {
 import {
   withTimeout,
   forceDestroyClient,
+  captureTransportDisconnectHandlers,
   isDeadSocketError,
   computeNetworkSettleMs,
   computePostWakeSettleMs,
@@ -302,6 +303,7 @@ export class Connection extends BaseModule {
   // Track previous machine state to detect state-entry side effects
   private previousMachineState: ConnectionStateValue = 'idle'
   private disconnectOperationSeq = 0
+  private reconnectAttemptSeq = 0
 
   /**
    * Generation of user disconnects. A `connect()` request belongs to the
@@ -1045,8 +1047,11 @@ export class Connection extends BaseModule {
 
     if (clientToStop) {
       this.xmpp = null
+      flushSmAckDebounce(this.smPatchState, clientToStop)
     }
     this.credentials = null
+    this.smPersistence.clearCache()
+    const clearPersistedSession = jidForSmCleanup ? this.smPersistence.clear(jidForSmCleanup) : undefined
 
     // Ensure presence machine and listeners get a deterministic disconnect signal
     // even when socket close events are ignored as stale.
@@ -1092,14 +1097,12 @@ export class Connection extends BaseModule {
       }
     }
 
-    this.smPersistence.clearCache()
-    logDisconnect('SM in-memory cache cleared')
-    if (jidForSmCleanup) {
+    if (clearPersistedSession) {
       logDisconnect(`clearing persisted SM state for ${jidForSmCleanup}`)
       try {
         let timedOut = false
         await Promise.race([
-          this.smPersistence.clear(jidForSmCleanup),
+          clearPersistedSession,
           new Promise<void>((resolve) => {
             setTimeout(() => {
               timedOut = true
@@ -1127,8 +1130,6 @@ export class Connection extends BaseModule {
 
     if (clientToStop) {
       logDisconnect('stopping xmpp client (non-blocking)')
-      flushSmAckDebounce(this.smPatchState, clientToStop)
-
       // Start graceful stop in background but never block disconnect() completion on it.
       // On Linux/proxy paths, xmpp.js stop can stall even after the machine is already
       // in disconnected state, which leaves UI flows waiting on a promise that should
@@ -1170,6 +1171,9 @@ export class Connection extends BaseModule {
    * Cancel any pending reconnection attempts.
    */
   cancelReconnect(): void {
+    if (!this.isInReconnectingState()) return
+    this.reconnectAttemptSeq++
+    this.cleanupClient()
     // Signal machine: cancel reconnect → transitions to disconnected
     this.sendMachineEvent({ type: 'CANCEL_RECONNECT' }, 'cancelReconnect:user')
   }
@@ -2091,6 +2095,7 @@ export class Connection extends BaseModule {
     }
 
     this.disableBuiltInReconnect(xmppClient)
+    captureTransportDisconnectHandlers(xmppClient)
 
     // Request the configured SM resumption timeout (XEP-0198).
     // The server may grant less, but this allows longer session survival
@@ -2305,7 +2310,7 @@ export class Connection extends BaseModule {
   // @scope.begin sdk.connection.handshake kind=method
   // @hash sha256:3b5d1c69c911c448
   // @implements spec.connection sha256:0e81474631b2fd75
-  // @ref default sdk.connection.sm_session sha256:c74388e334cb22f7
+  // @ref default sdk.connection.sm_session sha256:e21407712d8e26a3
   // Keep settlement and Stream Management events bound to the owning transport.
   /**
    * Sets up connection event handlers and starts the XMPP connection.
@@ -2489,6 +2494,12 @@ export class Connection extends BaseModule {
       // callback is safe because the callback runs later, after both consts
       // are initialized.
       const timeoutId = setTimeout(() => {
+        abortHandlers()
+        if (this.xmpp !== clientForThisAttempt) {
+          logInfo(`${timeoutLabel} timeout fired for superseded client, skipping cleanup`)
+          reject(new SupersededConnectionAttemptError(timeoutLabel))
+          return
+        }
         const elapsed = Date.now() - attemptStart
         if (didTimerSleepThrough(elapsed, RECONNECT_ATTEMPT_TIMEOUT_MS)) {
           logInfo(
@@ -2506,17 +2517,6 @@ export class Connection extends BaseModule {
           // fired after RECONNECT_ATTEMPT_TIMEOUT_MS but fired `elapsed`
           // later was frozen for ~`elapsed - RECONNECT_ATTEMPT_TIMEOUT_MS`.
           this.lastSleepDurationMs = Math.max(0, elapsed - RECONNECT_ATTEMPT_TIMEOUT_MS)
-        }
-
-        // Prevent any late events from this client from resolving the attempt.
-        abortHandlers()
-
-        // If another attempt already replaced this client (or a manual
-        // disconnect cleared it), do not touch the current client state.
-        if (this.xmpp !== clientForThisAttempt) {
-          logInfo(`${timeoutLabel} timeout fired for superseded client, skipping cleanup`)
-          reject(new SupersededConnectionAttemptError(timeoutLabel))
-          return
         }
 
         logWarn(`${timeoutLabel} timed out after ${Math.round(elapsed / 1000)}s, cleaning up stale client`)
@@ -2550,23 +2550,27 @@ export class Connection extends BaseModule {
    * Setup connection event handlers (error, offline, etc.).
    */
   private setupHandlers(): void {
-    if (!this.xmpp) return
+    const registeredClient = this.xmpp
+    if (!registeredClient) return
 
     // Log all incoming/outgoing XML to console store
-    this.xmpp.on('element', (element: Element) => {
+    registeredClient.on('element', (element: Element) => {
+      if (this.xmpp !== registeredClient) return
       this.lastIncomingTimestamp = Date.now()
       this.stores?.console.addPacket('incoming', element.toString())
     })
-    this.xmpp.on('send', (element: Element) => {
+    registeredClient.on('send', (element: Element) => {
+      if (this.xmpp !== registeredClient) return
       this.lastOutgoingTimestamp = Date.now()
       this.stores?.console.addPacket('outgoing', element.toString())
     })
 
     // Register IQ handlers using iq-callee
-    const iqCallee = this.xmpp.iqCallee
+    const iqCallee = registeredClient.iqCallee
     if (iqCallee) {
       // Roster pushes (type="set") - handled by emitting stanza event
       iqCallee.set('jabber:iq:roster', 'query', (context: { stanza: Element }) => {
+        if (this.xmpp !== registeredClient) return
         this.emit('stanza', context.stanza)
         // Route to RosterModule via callback
         if (this.onStanza) {
@@ -2577,6 +2581,7 @@ export class Connection extends BaseModule {
 
       // Disco#info queries (type="get") - XEP-0030/XEP-0115
       iqCallee.get(NS_DISCO_INFO, 'query', (context: { stanza?: Element; element?: Element }) => {
+        if (this.xmpp !== registeredClient) return
         const clientIdentity = getClientIdentity()
         const identity = xml('identity', {
           category: clientIdentity.category,
@@ -2621,7 +2626,8 @@ export class Connection extends BaseModule {
     }
 
     // Handle incoming stanzas - call the stanza handler callback if set
-    this.xmpp.on('stanza', (stanza) => {
+    registeredClient.on('stanza', (stanza) => {
+      if (this.xmpp !== registeredClient) return
       // Emit for XMPPClient event emitter
       this.emit('stanza', stanza)
 
@@ -2632,7 +2638,8 @@ export class Connection extends BaseModule {
     })
 
     // Handle stream errors (including resource conflict and server shutdown)
-    this.xmpp.on('error', (err: Error) => {
+    registeredClient.on('error', (err: Error) => {
+      if (this.xmpp !== registeredClient) return
       const message = err.message?.toLowerCase() || ''
       logInfo(`Stream error: ${message}`)
 
@@ -2707,8 +2714,7 @@ export class Connection extends BaseModule {
     // reconnection, the old client's async disconnect() still fires 'disconnect'
     // events. Without this guard, those stale events would interfere with the
     // reconnect already in progress.
-    const registeredClient = this.xmpp
-    this.xmpp.on('disconnect', (context: { clean: boolean; reason?: unknown }) => {
+    registeredClient.on('disconnect', (context: { clean: boolean; reason?: unknown }) => {
       const wasClean = context?.clean ?? false
       // Extract close code for file log diagnostics
       const rawReason = context?.reason
@@ -2851,7 +2857,8 @@ export class Connection extends BaseModule {
 
     // Handle final offline state (only after stop() is called)
     // This is the terminal state - no reconnection will happen
-    this.xmpp.on('offline', () => {
+    registeredClient.on('offline', () => {
+      if (this.xmpp !== registeredClient) return
       logInfo('Client offline event fired')
       this.emit('offline')
       // 'offline' only fires after we call stop(), so this is for cleanup only
@@ -2953,9 +2960,11 @@ export class Connection extends BaseModule {
     // between awaits ends it, so it neither reconnects the old account nor
     // touches a client that a newer request installed in the meantime.
     const requestEpoch = this.disconnectOperationSeq
-    const cancelledByDisconnect = (step: string): boolean => {
-      if (this.disconnectOperationSeq === requestEpoch) return false
-      logInfo(`attemptReconnect: cancelled by disconnect() during ${step}`)
+    const attemptEpoch = ++this.reconnectAttemptSeq
+    const retired = (step: string): boolean => {
+      if (this.disconnectOperationSeq === requestEpoch && this.reconnectAttemptSeq === attemptEpoch
+        && this.isReconnectingSubstate(this.getMachineState(), 'attempting')) return false
+      logInfo(`attemptReconnect: retired during ${step}`)
       return true
     }
 
@@ -3007,7 +3016,7 @@ export class Connection extends BaseModule {
     // Without this gate, WebSocket connect fails immediately with ECONNERROR,
     // burning through backoff attempts while the network isn't ready.
     const networkReady = await this.waitForNetworkReady()
-    if (cancelledByDisconnect('network wait')) return
+    if (retired('network wait')) return
     if (!networkReady) {
       logInfo('attemptReconnect: network not available, signaling error to retry later')
       this.stores.console.addEvent('Reconnect skipped: network not available', 'connection')
@@ -3024,7 +3033,7 @@ export class Connection extends BaseModule {
     // exchanges hang on the half-ready path, causing repeated 15s timeouts.
     // A short settle delay lets the OS finish re-establishing connectivity.
     await this.awaitPostWakeSettle('attemptReconnect')
-    if (cancelledByDisconnect('post-wake settle')) return
+    if (retired('post-wake settle')) return
 
     // Track which client this attempt creates, so the outer catch block can
     // detect if a WAKE event replaced it with a newer attempt's client.
@@ -3049,7 +3058,7 @@ export class Connection extends BaseModule {
           }
         } catch { /* storage errors are non-fatal */ }
       }
-      if (cancelledByDisconnect('room list load')) return
+      if (retired('room list load')) return
 
       // Defensive check: verify xmpp.js client is not already online.
       // This shouldn't happen in normal flow, but guards against edge cases.
@@ -3124,6 +3133,7 @@ export class Connection extends BaseModule {
       try {
         await connectWithOptions(reconnectOptions)
       } catch (reconnectError) {
+        if (reconnectError instanceof SupersededConnectionAttemptError || retired('transport failure')) return
         const errorMsg = reconnectError instanceof Error ? reconnectError.message : String(reconnectError)
 
         // Two recovery paths on reconnect failure:
@@ -3166,13 +3176,12 @@ export class Connection extends BaseModule {
           logInfo(`attemptReconnect: direct WebSocket failed, falling back to proxy for ${proxyServer}`)
         }
 
-        if (cancelledByDisconnect('transport failure')) return
         this.cleanupClient()
         const proxyStart = Date.now()
         const refreshed = shouldRefreshProxy
           ? await this.proxyManager.restartProxy(proxyServer, reconnectDomain)
           : await this.proxyManager.ensureProxy(proxyServer, reconnectDomain)
-        if (cancelledByDisconnect('proxy setup')) return
+        if (retired('proxy setup')) return
         const proxyMs = Date.now() - proxyStart
         reconnectOptions = { ...reconnectOptions, server: refreshed.server }
         this.credentials = reconnectOptions
@@ -3193,13 +3202,13 @@ export class Connection extends BaseModule {
         // through, which sets lastWakeTimestamp. Re-apply the settle window
         // before the proxy retry so SASL doesn't run on a half-ready network.
         await this.awaitPostWakeSettle('attemptReconnect:proxy-fallback')
-        if (cancelledByDisconnect('proxy fallback settle')) return
+        if (retired('proxy fallback settle')) return
 
         await connectWithOptions(reconnectOptions)
       }
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Unknown error'
-      if (cancelledByDisconnect('attempt failure')) return
+      if (retired('attempt failure')) return
       // Guard: if a WAKE event already replaced this attempt's client with a
       // newer one, don't destroy the new client or send CONNECTION_ERROR — the
       // new attempt is already in progress.

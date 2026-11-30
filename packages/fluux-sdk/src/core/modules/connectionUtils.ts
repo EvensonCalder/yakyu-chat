@@ -6,7 +6,7 @@
  */
 
 import { raceDeadline } from '../../utils/deadline'
-import type { Client } from '@xmpp/client'
+import type { Client, ClientEventMap } from '@xmpp/client'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 //
@@ -32,8 +32,15 @@ type RetiredClient = {
   socket?: Client['socket']
 }
 
+const transportDisconnectHandlers = new WeakMap<RetiredClient, ClientEventMap['disconnect'][]>()
+
+export function captureTransportDisconnectHandlers(client: Client): void {
+  const handlers = client.listeners?.('disconnect')
+  if (handlers?.length) transportDisconnectHandlers.set(client, handlers)
+}
+
 // @scope.begin sdk.connection.transport_disposal kind=fn
-// @hash sha256:a3390f9e1a3f0eb8
+// @hash sha256:1733e3e2a156dc47
 // @implements spec.connection sha256:0e81474631b2fd75
 // Keep errors from an abandoned socket within the retired client.
 /**
@@ -41,7 +48,7 @@ type RetiredClient = {
  *
  * Unlike client.stop() which tries to send </stream:stream> and wait for
  * server close (which can hang when the socket is dead), this:
- * 1. Strips all event listeners to prevent stale events from firing
+ * 1. Runs captured transport cleanup and strips listeners to contain stale events
  * 2. Force-closes the underlying WebSocket
  *
  * Use this during reconnection when the socket is already dead.
@@ -57,6 +64,13 @@ export function forceDestroyClient(client: RetiredClient): void {
     }
   } catch {
     // Ignore — client may be in a broken state
+  }
+  const handlers = transportDisconnectHandlers.get(client)
+  transportDisconnectHandlers.delete(client)
+  for (const handler of handlers ?? []) {
+    try {
+      handler.call(client, { clean: false })
+    } catch {}
   }
 
   // Force-close the underlying socket without graceful XMPP stream close.

@@ -1,5 +1,5 @@
 // @scope.file sdk.connection.sm_session
-// @hash sha256:c74388e334cb22f7
+// @hash sha256:e21407712d8e26a3
 // @implements spec.connection sha256:0e81474631b2fd75
 // @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
 // Preserve both the interruption timestamp and outstanding delivery state across transports.
@@ -152,6 +152,8 @@ export class SmPersistence {
   private reportingUnconfirmed = new Set<SmUnconfirmedMessage>()
   /** Ids of messages a Retry is sending, until the stream holds the new attempt. */
   private retrying = new Set<string>()
+  private storageGeneration = 0
+  private storageWrites = new Map<string, Promise<void>>()
   private deps: SmPersistenceDeps
 
   constructor(deps: SmPersistenceDeps) {
@@ -397,6 +399,7 @@ export class SmPersistence {
 
   /** Clear cache (manual disconnect → fresh session next time). */
   clearCache(): void {
+    this.storageGeneration++
     this.cache = null
     this.unacknowledged = null
     this.unconfirmed = []
@@ -438,42 +441,61 @@ export class SmPersistence {
 
   // ── Storage operations ────────────────────────────────────────────────────
 
+  private async queueStorageWrite(jid: string, write: () => Promise<void>): Promise<void> {
+    const request = (this.storageWrites.get(jid) ?? Promise.resolve())
+      .then(write)
+      .catch(() => {})
+    this.storageWrites.set(jid, request)
+    try {
+      await request
+    } finally {
+      if (this.storageWrites.get(jid) === request) this.storageWrites.delete(jid)
+    }
+  }
+
   /**
    * Persist SM state + joined rooms to async storage.
    * Called after SM enabled/resumed events.
    */
   async persist(jid: string, resource: string): Promise<void> {
-    if (!this.deps.storageAdapter || !this.cache) {
+    const { storageAdapter } = this.deps
+    const snapshot = this.cache
+    if (!storageAdapter || !snapshot) return
+    const generation = this.storageGeneration
+    let joinedRooms: JoinedRoomInfo[]
+    try {
+      joinedRooms = this.deps.getJoinedRooms()
+    } catch {
       return
     }
-    try {
-      const joinedRooms = this.deps.getJoinedRooms()
+    const isCurrent = () => generation === this.storageGeneration && snapshot.id === this.cache?.id
+    await this.queueStorageWrite(jid, async () => {
+      if (!isCurrent()) return
 
       // If current joinedRooms is empty, preserve previously persisted rooms.
       // This avoids overwriting valid room data during SM negotiation when
       // rooms haven't joined yet (e.g. SM enabled fires before bookmark join).
       let roomsToSave = joinedRooms
       if (joinedRooms.length === 0) {
-        const existing = await this.deps.storageAdapter.getSessionState(jid)
+        const existing = await storageAdapter.getSessionState(jid)
         if (existing?.joinedRooms && existing.joinedRooms.length > 0) {
           roomsToSave = existing.joinedRooms
         }
       }
 
-      await this.deps.storageAdapter.setSessionState(jid, {
-        smId: this.cache.id,
-        ...(this.cache.boundJid ? { boundJid: this.cache.boundJid } : {}),
-        smInbound: this.cache.inbound,
-        smOutbound: this.cache.outbound,
-        smWindowMs: this.cache.windowMs,
-        smInterruptedAt: this.cache.interruptedAt,
+      if (!isCurrent()) return
+      await storageAdapter.setSessionState(jid, {
+        smId: snapshot.id,
+        ...(snapshot.boundJid ? { boundJid: snapshot.boundJid } : {}),
+        smInbound: snapshot.inbound,
+        smOutbound: snapshot.outbound,
+        smWindowMs: snapshot.windowMs,
+        smInterruptedAt: snapshot.interruptedAt,
         resource: resource || '',
-        timestamp: this.cache.timestamp,
+        timestamp: snapshot.timestamp,
         joinedRooms: roomsToSave,
       })
-    } catch {
-      // Storage errors are non-fatal
-    }
+    })
   }
 
   /**
@@ -552,13 +574,7 @@ export class SmPersistence {
   /** Clear SM state from storage (manual disconnect). */
   async clear(jid: string): Promise<void> {
     this.writeUnconfirmed(jid, [])
-    if (!this.deps.storageAdapter) {
-      return
-    }
-    try {
-      await this.deps.storageAdapter.clearSessionState(jid)
-    } catch {
-      // Storage errors are non-fatal
-    }
+    const { storageAdapter } = this.deps
+    if (storageAdapter) await this.queueStorageWrite(jid, () => storageAdapter.clearSessionState(jid))
   }
 }

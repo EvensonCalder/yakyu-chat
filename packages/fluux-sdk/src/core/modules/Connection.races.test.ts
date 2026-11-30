@@ -160,6 +160,27 @@ describe('Connection race conditions', () => {
     expect(getStatus(mockStores)).toBe('online')
   })
 
+  it('does not open a socket after reconnect is cancelled during network readiness', async () => {
+    await connectAndGoOnline(xmppClient, mockXmppClientInstance)
+    let releaseNetwork!: (ready: boolean) => void
+    const networkReady = new Promise<boolean>(resolve => { releaseNetwork = resolve })
+    const waiting = vi.spyOn(xmppClient.connection as unknown as {
+      waitForNetworkReady(): Promise<boolean>
+    }, 'waitForNetworkReady').mockReturnValue(networkReady)
+    mockXmppClientInstance._emit('disconnect', { clean: false })
+    const replacement = createMockXmppClient()
+    mockClientFactory._setInstance(replacement)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(waiting).toHaveBeenCalledOnce()
+
+    xmppClient.cancelReconnect()
+    releaseNetwork(true)
+    await vi.advanceTimersByTimeAsync(1000)
+
+    expect(replacement.start).not.toHaveBeenCalled()
+    expect(getMachineState(xmppClient)).toBe('disconnected')
+  })
+
   // ─────────────────────────────────────────────────────────────────────────
   // Race 1: Stale timeout fires after WAKE triggers fresh attempt
   //

@@ -170,6 +170,52 @@ describe('SmPersistence', () => {
   })
 
   describe('persist', () => {
+    it('does not publish a retired snapshot under the previous account', async () => {
+      const previous = 'previous@example.com'
+      const next = 'next@example.com'
+      let finishRead!: (state: SessionState | null) => void
+      const reading = new Promise<SessionState | null>(resolve => { finishRead = resolve })
+      mockStorage.adapter.getSessionState.mockReturnValueOnce(reading)
+      const sm = new SmPersistence(createDeps({ storageAdapter: mockStorage.adapter }))
+      sm.beginSession('previous-session', 1, '300')
+      const saving = sm.persist(previous, 'old')
+      await vi.waitFor(() => expect(mockStorage.adapter.getSessionState).toHaveBeenCalledWith(previous))
+
+      sm.clearCache()
+      const clearing = sm.clear(previous)
+      sm.beginSession('next-session', 2, '300')
+      await sm.persist(next, 'new')
+      finishRead(null)
+      await Promise.all([saving, clearing])
+
+      expect(mockStorage.adapter.setSessionState.mock.calls.map(([jid]) => jid)).toEqual([next])
+      expect(mockStorage.store.get(next)?.smId).toBe('next-session')
+      expect(mockStorage.store.has(previous)).toBe(false)
+    })
+
+    it('clears an account after a write that storage has already started', async () => {
+      const jid = 'previous@example.com'
+      let finishWrite!: () => void
+      const writing = new Promise<void>(resolve => { finishWrite = resolve })
+      mockStorage.adapter.setSessionState.mockImplementationOnce(async (account, state) => {
+        await writing
+        mockStorage.store.set(account, state)
+      })
+      const sm = new SmPersistence(createDeps({ storageAdapter: mockStorage.adapter }))
+      sm.beginSession('previous-session', 1, '300')
+      const saving = sm.persist(jid, 'old')
+      await vi.waitFor(() => expect(mockStorage.adapter.setSessionState).toHaveBeenCalledOnce())
+
+      sm.clearCache()
+      const clearing = sm.clear(jid)
+      expect(mockStorage.adapter.clearSessionState).not.toHaveBeenCalled()
+      finishWrite()
+      await Promise.all([saving, clearing])
+
+      expect(mockStorage.adapter.clearSessionState).toHaveBeenCalledWith(jid)
+      expect(mockStorage.store.has(jid)).toBe(false)
+    })
+
     it('should persist SM state and joined rooms to storage', async () => {
       const rooms = [{ jid: 'room@conf.example.com', nickname: 'me' }]
       const sm = new SmPersistence(createDeps({
