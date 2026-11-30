@@ -33,7 +33,7 @@ use openpgp::{
         stream::{DecryptionHelper, DecryptorBuilder, MessageStructure, VerificationHelper},
         Parse,
     },
-    policy::StandardPolicy,
+    policy::{Policy, StandardPolicy},
     serialize::{
         stream::{Armorer, Encryptor, LiteralWriter, Message},
         Serialize, SerializeInto,
@@ -132,18 +132,7 @@ pub fn encrypt_tsk_with_passphrase(
 /// the embedded TSK in ASCII-armored form. A wrong passphrase surfaces as
 /// an `Err` rather than a panic — the UI can catch and prompt again.
 pub fn decrypt_tsk_with_passphrase(message_armored: &str, passphrase: &str) -> Result<String> {
-    let policy = StandardPolicy::new();
-    let password = Password::from(prepare_passphrase(passphrase));
-    let helper = BackupHelper {
-        password: &password,
-    };
-    let mut decryptor = DecryptorBuilder::from_bytes(message_armored.as_bytes())
-        .context("parse backup ciphertext")?
-        .with_policy(&policy, None, helper)
-        .context("open backup decryptor (wrong passphrase?)")?;
-
-    let mut tsk_bytes: Vec<u8> = Vec::new();
-    std::io::copy(&mut decryptor, &mut tsk_bytes).context("read decrypted backup")?;
+    let tsk_bytes = decrypt_backup(message_armored, passphrase, &StandardPolicy::new())?;
 
     let cert = Cert::from_bytes(&tsk_bytes).context("parse recovered TSK")?;
     if !cert.is_tsk() {
@@ -168,18 +157,7 @@ pub fn decrypt_all_tsks_with_passphrase(
     message_armored: &str,
     passphrase: &str,
 ) -> Result<Vec<String>> {
-    let policy = StandardPolicy::new();
-    let password = Password::from(prepare_passphrase(passphrase));
-    let helper = BackupHelper {
-        password: &password,
-    };
-    let mut decryptor = DecryptorBuilder::from_bytes(message_armored.as_bytes())
-        .context("parse backup ciphertext")?
-        .with_policy(&policy, None, helper)
-        .context("open backup decryptor (wrong passphrase?)")?;
-
-    let mut tsk_bytes: Vec<u8> = Vec::new();
-    std::io::copy(&mut decryptor, &mut tsk_bytes).context("read decrypted backup")?;
+    let tsk_bytes = decrypt_backup(message_armored, passphrase, &StandardPolicy::new())?;
 
     let mut tsks: Vec<String> = Vec::new();
     for cert_result in CertParser::from_bytes(&tsk_bytes)? {
@@ -203,8 +181,25 @@ pub fn decrypt_all_tsks_with_passphrase(
     Ok(tsks)
 }
 
+fn decrypt_backup(message_armored: &str, passphrase: &str, policy: &dyn Policy) -> Result<Vec<u8>> {
+    let password = Password::from(prepare_passphrase(passphrase));
+    let helper = BackupHelper {
+        password: &password,
+        policy,
+    };
+    let mut decryptor = DecryptorBuilder::from_bytes(message_armored.as_bytes())
+        .context("parse backup ciphertext")?
+        .with_policy(policy, None, helper)
+        .context("open backup decryptor (wrong passphrase?)")?;
+
+    let mut tsk_bytes = Vec::new();
+    std::io::copy(&mut decryptor, &mut tsk_bytes).context("read decrypted backup")?;
+    Ok(tsk_bytes)
+}
+
 struct BackupHelper<'a> {
     password: &'a Password,
+    policy: &'a dyn Policy,
 }
 
 impl VerificationHelper for BackupHelper<'_> {
@@ -232,7 +227,7 @@ impl DecryptionHelper for BackupHelper<'_> {
         decrypt: &mut dyn FnMut(Option<SymmetricAlgorithm>, &SessionKey) -> bool,
     ) -> openpgp::Result<Option<Cert>> {
         for skesk in skesks {
-            if let Ok((algo, sk)) = skesk.decrypt(self.password) {
+            if let Ok((algo, sk)) = skesk.decrypt_with_policy(self.password, self.policy) {
                 if decrypt(algo, &sk) {
                     return Ok(None);
                 }
@@ -399,6 +394,36 @@ mod tests {
             .fingerprint()
             .to_hex();
         assert_eq!(recovered_fp, original_fp);
+    }
+
+    #[test]
+    fn backup_decryption_enforces_s2k_policy() {
+        #[derive(Debug)]
+        struct RejectS2k;
+
+        impl Policy for RejectS2k {
+            fn packet(&self, packet: &openpgp::Packet) -> openpgp::Result<()> {
+                StandardPolicy::new().packet(packet)
+            }
+
+            fn symmetric_algorithm(&self, algo: SymmetricAlgorithm) -> openpgp::Result<()> {
+                StandardPolicy::new().symmetric_algorithm(algo)
+            }
+
+            fn s2k(
+                &self,
+                _: &openpgp::crypto::S2K,
+                _: openpgp::policy::S2KContext,
+            ) -> openpgp::Result<()> {
+                Err(anyhow!("test policy rejects ordinary S2K"))
+            }
+        }
+
+        let backup = encrypt_tsk_with_passphrase(&fresh_tsk(), "passphrase", false).unwrap();
+        let Err(error) = decrypt_backup(&backup, "passphrase", &RejectS2k) else {
+            panic!("policy must reject an otherwise valid backup");
+        };
+        assert!(format!("{error:#}").contains("no SKESK matched"));
     }
 
     // ---------- multi-TSK backup ----------

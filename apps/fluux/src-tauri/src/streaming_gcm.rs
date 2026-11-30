@@ -6,7 +6,7 @@
 
 // @scope.begin native.media.streaming_gcm kind=module
 // @hash sha256:aafc9d562a5d383d
-// @implements spec.encrypted_media sha256:220723512a1d83aa
+// @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // Authenticate before atomically committing a native download to its destination.
 use aes::Aes256;
 use cipher::{BlockCipherEncrypt, KeyInit, KeyIvInit, StreamCipher};

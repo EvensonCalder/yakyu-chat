@@ -63,7 +63,7 @@ tauri-plugin-background-task = { path = "plugins/background-task" }
 # Sequoia-PGP provides cert generation, encryption, decryption, and
 # fingerprinting. `crypto-rust` keeps us on a pure-Rust backend
 # rather than requiring system libnettle or OpenSSL.
-sequoia-openpgp = { version = "2.0", default-features = false, features = [
+sequoia-openpgp = { version = "2.5.0", default-features = false, features = [
     "crypto-rust",
     "compression-deflate",
     # The RustCrypto backend is not yet production-grade and uses some
