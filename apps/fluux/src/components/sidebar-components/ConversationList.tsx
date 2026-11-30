@@ -17,6 +17,7 @@ import { conversationDecryptionKey, formatLocalizedPreview } from '@/utils/messa
 import { shouldReplaceOnSelect } from '@/utils/navigationHistory'
 import { useChatStore, useConnectionStore, useRosterStore, useRoomStore } from '@fluux/sdk/react'
 import { Avatar, TypingIndicator } from '../Avatar'
+import { SelfChatAvatar, useIsSelfChat } from '../SelfChatPresence'
 import { RoomAvatar } from '../RoomAvatar'
 import { Tooltip } from '../Tooltip'
 import { useSidebarZone, ContactTooltipContent } from './types'
@@ -241,7 +242,9 @@ export const ConversationItem = memo(function ConversationItem({
   // changes; contacts.get / getRoom are likewise stable per entry. (For a 1:1 the
   // room lookup is undefined; for a group chat the contact lookup is undefined.)
   const conversation = useChatStore((s) => s.conversations.get(conversationId))
-  const contact = useRosterStore((s) => s.contacts.get(conversationId))
+  const isSelfChat = useIsSelfChat(conversation?.type === 'chat' ? conversationId : undefined)
+  const ConversationAvatar = isSelfChat ? SelfChatAvatar : Avatar
+  const contact = useRosterStore((s) => isSelfChat ? undefined : s.contacts.get(conversationId))
   const room = useRoomStore((s) => s.getRoom(conversationId))
   const typingCount = useChatStore((s) => s.typingStates.get(conversationId)?.size ?? 0)
   const isTyping = typingCount > 0
@@ -354,7 +357,7 @@ export const ConversationItem = memo(function ConversationItem({
               overlay={isTyping && !isActive ? <TypingIndicator /> : undefined}
             />
           ) : (
-            <Avatar
+            <ConversationAvatar
               identifier={conversation.id}
               name={conversation.name}
               avatarUrl={contact?.avatar}

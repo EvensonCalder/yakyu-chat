@@ -2226,7 +2226,7 @@ describe('SequoiaPgpPlugin', () => {
         const meSib = validKey('DDDD000000000000000000000000000000000004', 'me@example.com')
         mePep.announce([meSelf])
         await plugin.probePeer('me@example.com')
-        await plugin.setIdentityTrust('me@example.com', meSelf.fingerprint, 'verified')
+        trustRecordsOf(plugin).setDecision('me@example.com', meSelf.fingerprint, 'verified')
         mePep.announce([meSelf, meSib])
         plugin.onPeerKeysChanged('me@example.com')
         await flush()
@@ -2238,6 +2238,45 @@ describe('SequoiaPgpPlugin', () => {
     })
 
     describe('peer identities (final PeerIdentity API)', () => {
+      it('recognizes only the valid local certificate for the account itself without a manual verification', async () => {
+        const ownJid = 'me@example.com'
+        const built = makeContext(ownJid)
+        await plugin.init(built.ctx)
+        const own = fake.accounts.get(ownJid)!
+        const sibling = validKey(`A${own.fingerprint.slice(1)}`, ownJid)
+        installPeerPep(built, ownJid).announce([
+          validKey(own.fingerprint.toLowerCase(), ownJid), sibling,
+        ])
+        installPeerPep(built, PEER).announce([validKey(own.fingerprint, PEER)])
+
+        await plugin.probePeer(ownJid)
+        await plugin.probePeer(PEER)
+        expect(await plugin.listPeerIdentities(ownJid)).toEqual([
+          expect.objectContaining({ id: own.fingerprint, trust: 'verified', usedForEncryption: true, allowedDecisions: ['untrusted'] }),
+          expect.objectContaining({ id: sibling.fingerprint, trust: 'tofu', usedForEncryption: true, allowedDecisions: ['verified', 'untrusted'] }),
+        ])
+        expect(await plugin.listPeerIdentities(PEER)).toEqual([
+          expect.objectContaining({ id: own.fingerprint, trust: 'tofu', usedForEncryption: true, allowedDecisions: ['verified', 'untrusted'] }),
+        ])
+        expect(trustRecordsOf(plugin).decisionOf(ownJid, own.fingerprint)).toBeUndefined()
+
+        await plugin.setIdentityTrust(ownJid, own.fingerprint, 'untrusted')
+        expect((await plugin.listPeerIdentities(ownJid))[0]).toMatchObject({ trust: 'untrusted', usedForEncryption: false, notUsedReason: 'distrusted' })
+      })
+
+      it('does not recognize an advertised local fingerprint when its certificate fails validation', async () => {
+        const ownJid = 'me@example.com'
+        const built = makeContext(ownJid)
+        await plugin.init(built.ctx)
+        const own = fake.accounts.get(ownJid)!
+        installPeerPep(built, ownJid).announce([makeNoEncryptionBundle(fake, own.fingerprint, ownJid)])
+
+        await plugin.probePeer(ownJid)
+        expect(await plugin.listPeerIdentities(ownJid)).toEqual([
+          expect.objectContaining({ id: own.fingerprint, trust: 'unknown', usedForEncryption: false, notUsedReason: 'invalid-key', allowedDecisions: [] }),
+        ])
+      })
+
       async function peerWith(...keys: ReturnType<typeof validKey>[]) {
         const built = makeContext('me@example.com')
         const reports: string[] = []

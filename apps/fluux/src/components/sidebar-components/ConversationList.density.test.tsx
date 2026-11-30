@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { ConversationItem } from './ConversationList'
-import type { Conversation } from '@fluux/sdk'
+import type { Conversation, PresenceStatus } from '@fluux/sdk'
 import type { DensityMode } from '@/stores/settingsStore'
 
 vi.mock('react-i18next', () => ({
@@ -26,8 +26,8 @@ vi.mock('./types', () => ({
 
 // Avatar mock that exposes the size prop via data-size for assertions
 vi.mock('../Avatar', () => ({
-  Avatar: ({ name, size }: { name: string; size?: string }) => (
-    <div data-testid="avatar" data-size={size ?? 'sm'}>{name}</div>
+  Avatar: ({ name, size, presence }: { name: string; size?: string; presence?: PresenceStatus }) => (
+    <div data-testid="avatar" data-size={size ?? 'sm'} data-presence={presence}>{name}</div>
   ),
   TypingIndicator: () => null,
 }))
@@ -44,10 +44,16 @@ vi.mock('@/stores/settingsStore', () => ({
 }))
 
 const h = vi.hoisted(() => ({ conversation: null as Conversation | null }))
+const mockConnection = { jid: 'me@example.com/browser', status: 'online', ownAvatar: null }
+let mockPresence: PresenceStatus = 'online'
+
+vi.mock('@fluux/sdk', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@fluux/sdk')>()),
+  usePresence: () => ({ presenceStatus: mockPresence }),
+}))
 
 vi.mock('@fluux/sdk/react', () => ({
-  useConnectionStore: (selector: (s: { status: string }) => unknown) =>
-    selector({ status: 'online' }),
+  useConnectionStore: (selector: (state: typeof mockConnection) => unknown) => selector(mockConnection),
   useChatStore: (selector: (s: {
     conversations: Map<string, Conversation>
     typingStates: Map<string, Set<string>>
@@ -91,6 +97,27 @@ const renderItem = (conversation: Conversation) => {
 
 beforeEach(() => {
   settings.densityMode = 'comfortable'
+  mockConnection.status = 'online'
+  mockPresence = 'online'
+})
+
+describe('ConversationItem presence', () => {
+  it.each([
+    { status: 'online', presence: 'online', expected: 'online' },
+    { status: 'online', presence: 'away', expected: 'away' },
+    { status: 'online', presence: 'dnd', expected: 'dnd' },
+    { status: 'reconnecting', presence: 'dnd', expected: 'offline' },
+  ] as const)('shows $expected for self-chat when $status with presence $presence', ({ status, presence, expected }) => {
+    mockConnection.status = status
+    mockPresence = presence
+    renderItem(makeConversation({ id: 'me@example.com' }))
+    expect(screen.getByTestId('avatar')).toHaveAttribute('data-presence', expected)
+  })
+
+  it('does not display the account’s own presence for another conversation without a roster entry', () => {
+    renderItem(makeConversation())
+    expect(screen.getByTestId('avatar')).toHaveAttribute('data-presence', 'offline')
+  })
 })
 
 describe('ConversationItem density and unread emphasis', () => {

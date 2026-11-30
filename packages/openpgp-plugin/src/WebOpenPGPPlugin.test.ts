@@ -26,6 +26,7 @@ import { xml } from '@fluux/sdk/xmpp'
 import { WebOpenPGPPlugin } from './WebOpenPGPPlugin'
 import { clearSessionPassphrase, setSessionPassphrase } from './index'
 import type { KeyBundle } from './index'
+import { normalizeFingerprint } from './fingerprintCompare'
 
 // Every test here generates real OpenPGP keys, so each one is CPU-bound and
 // contends with the rest of the suite for cores. Isolated, the slowest is
@@ -2306,6 +2307,30 @@ describe('WebOpenPGPPlugin', () => {
         await new Promise<void>((resolve) => setTimeout(resolve, 0))
       }
     }
+
+    it('recognizes a self-chat certificate and still verifies a real OpenPGP signature on replay', async () => {
+      const ownJid = 'alice@example.com'
+      const { ctx } = makeCtxWithWritablePep(ownJid, new Map())
+      const plugin = new TestableWebOpenPGPPlugin()
+      setSessionPassphrase('self-chat-test-passphrase')
+      await plugin.init(ctx)
+      try {
+        expect((await plugin.probePeer(ownJid)).supported).toBe(true)
+        const fingerprint = plugin.getOwnFingerprint()!
+        const identities = await plugin.listPeerIdentities(ownJid)
+        expect(identities).toHaveLength(1)
+        expect(identities[0]).toMatchObject({ trust: 'verified', usedForEncryption: true, allowedDecisions: ['untrusted'] })
+        expect(normalizeFingerprint(identities[0].fingerprint)).toBe(normalizeFingerprint(fingerprint))
+        const handle = await plugin.openConversation({ kind: 'direct', peer: ownJid })
+        const encrypted = await plugin.encrypt(handle, encodeBody('note to self'))
+        const decrypted = await plugin.decrypt(handle, encrypted, { isSelfOutgoing: true })
+        expect(decodeBody(decrypted.plaintext!)).toBe('note to self')
+        expect(decrypted.securityContext.trust).toBe('verified')
+        expect(normalizeFingerprint(decrypted.securityContext.fingerprint!)).toBe(normalizeFingerprint(fingerprint))
+      } finally {
+        await plugin.shutdown()
+      }
+    })
 
     it('encrypts for a probed peer, decrypts back to plaintext with signature verified', async () => {
       const { alice, bob } = await buildCrossPublishedPair()

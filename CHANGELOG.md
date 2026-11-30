@@ -5,6 +5,13 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.8] - 2026-12-01
+
+### Fixed
+
+- Show the account’s actual presence in the self-chat header and conversation list
+- Skip manual OpenPGP fingerprint verification for self-chat only when the validated certificate matches the local key
+
 ## [0.19.0-yakyu.7] - 2026-12-01
 
 ### Added

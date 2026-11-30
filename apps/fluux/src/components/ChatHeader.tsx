@@ -10,6 +10,7 @@ import type { ContactIdentity } from '@fluux/sdk'
 import { useSavedCountInConversation } from '@fluux/sdk'
 import { useRosterStore, useContactTime, useLastActivity } from '@fluux/sdk/react'
 import { Avatar } from './Avatar'
+import { SelfChatAvatar, SelfChatStatus, useIsSelfChat } from './SelfChatPresence'
 import { useWindowDrag, useAnchoredMenu } from '@/hooks'
 import { useContextMenu } from '@/hooks/useContextMenu'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -95,14 +96,16 @@ export function ChatHeader({
 }: ChatHeaderProps) {
   const { t } = useTranslation()
   const isGroupChat = type === 'groupchat'
+  const isSelfChat = useIsSelfChat(isGroupChat ? undefined : jid)
+  const ConversationAvatar = isSelfChat ? SelfChatAvatar : Avatar
   const { dragRegionProps } = useWindowDrag()
 
   // Subscribe to this specific contact's full data from the roster store
   // for presence display. This is a focused selector — only re-renders when
   // this specific contact changes, not when other contacts update.
-  const fullContact = useRosterStore((s) => jid ? s.contacts.get(jid) : undefined)
-  const contactTime = useContactTime(!isGroupChat ? jid : null)
-  useLastActivity(!isGroupChat ? jid : null)
+  const fullContact = useRosterStore((s) => jid && !isSelfChat ? s.contacts.get(jid) : undefined)
+  const contactTime = useContactTime(!isGroupChat && !isSelfChat ? jid : null)
+  useLastActivity(!isGroupChat && !isSelfChat ? jid : null)
 
   // Contact actions that ask first or open a dialog. Shared by the ⋯ menu and the right-click menu.
   const [pending, setPending] = useState<'block' | 'remove' | 'rename' | null>(null)
@@ -218,7 +221,7 @@ export function ChatHeader({
           <Hash className="size-5 text-fluux-muted" />
         </div>
       ) : (
-        <Avatar
+        <ConversationAvatar
           identifier={jid}
           name={name}
           avatarUrl={contact?.avatar}
@@ -236,7 +239,7 @@ export function ChatHeader({
         {!isGroupChat && (
           <div className="flex items-center gap-1.5">
             <p className="text-xs text-fluux-muted truncate">
-              {fullContact ? getTranslatedStatusText(fullContact, t) : jid}
+              {isSelfChat ? <SelfChatStatus /> : fullContact ? getTranslatedStatusText(fullContact, t) : jid}
             </p>
             {contactTime && (
               <Tooltip content={t('presence.localTime')} position="bottom" className="hidden @[400px]:inline-flex items-center">

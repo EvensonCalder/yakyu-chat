@@ -104,6 +104,13 @@ describe('useConversationEncryptionState', () => {
     expect(manager.getConversationSecurity).toHaveBeenCalledWith({ kind: 'direct', peer: PEER })
   })
 
+  it('does not offer manual verification or removal when the protocol already recognizes the local key', async () => {
+    const state = await stateFor(encrypted({ trust: 'verified', verified: 1 }), [identity('1', { trust: 'verified', allowedDecisions: ['untrusted'] })])
+    expect(state).toMatchObject({ kind: 'encrypted', trust: 'verified' })
+    expect(state).not.toHaveProperty('canVerify')
+    expect(state).not.toHaveProperty('canClearVerification')
+  })
+
   it('offers removing a verification, not verifying, for a verified one-key contact', async () => {
     const state = await stateFor(encrypted({ trust: 'verified', verified: 1 }), [identity('1', { trust: 'verified', allowedDecisions: ['tofu'] })])
     expect(state).toMatchObject({ kind: 'encrypted', trust: 'verified', canClearVerification: true })

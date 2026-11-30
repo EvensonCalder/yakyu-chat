@@ -3425,9 +3425,16 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     const holdsNewKeys = this.holdsNewKeys(peer)
     const trustPending = this.trustPending(peer)
     const listWait = withListWait && !holdsNewKeys && this.waitsForVerifications(peer)
+    const ownFingerprint = this.ownBundle && this.ctx && peer === getBareJid(this.ctx.account.jid)
+      ? canonicalFingerprint(this.ownBundle.fingerprint)
+      : null
     return (this.peerKeys.get(peer) ?? []).map((cert) => {
       const decision = this.trustRecords.decisionOf(peer, cert.fingerprint)
-      return { cert, standing: keyStanding(decision, holdsNewKeys, trustPending || (listWait && decision === undefined)) }
+      const standing = keyStanding(decision, holdsNewKeys, trustPending || (listWait && decision === undefined))
+      if (cert.active && standing.used && ownFingerprint && canonicalFingerprint(cert.fingerprint) === ownFingerprint) {
+        return { cert, standing: { ...standing, trust: 'verified', allowedDecisions: ['untrusted'] } }
+      }
+      return { cert, standing }
     })
   }
 

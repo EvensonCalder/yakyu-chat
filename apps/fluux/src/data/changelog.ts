@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.8',
+    date: '2026-12-01',
+    sections: [{
+      type: 'fixed',
+      items: [
+        'Show your actual presence in the self-chat header and conversation list',
+        'Skip manual OpenPGP verification when the self-chat certificate matches your local key',
+      ],
+    }],
+  },
+  {
     version: '0.19.0-yakyu.7',
     date: '2026-12-01',
     sections: [

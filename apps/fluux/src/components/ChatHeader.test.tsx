@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, act, within, waitFor } from '@testing-library/react'
 import { ChatHeader } from './ChatHeader'
-import { savedStore, type Contact } from '@fluux/sdk'
+import { savedStore, usePresence, type Contact, type PresenceStatus } from '@fluux/sdk'
 import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 
 // Mock i18next
@@ -35,13 +35,19 @@ vi.mock('@/hooks/useHasHover', () => ({
 // Mock @fluux/sdk/react store hooks
 // Track contacts so tests can control what useRosterStore returns
 const mockRosterContacts = new Map<string, Contact>()
+const mockConnection = { jid: 'me@example.com/desktop', status: 'online', ownAvatar: null }
+let mockPresence: PresenceStatus = 'online'
+
+vi.mock('@fluux/sdk', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@fluux/sdk')>()),
+  usePresence: vi.fn(() => ({ presenceStatus: mockPresence })),
+}))
 
 vi.mock('@fluux/sdk/react', () => ({
   useRosterStore: (selector: (state: { contacts: Map<string, Contact> }) => unknown) => {
     return selector({ contacts: mockRosterContacts })
   },
-  useConnectionStore: (selector: (state: { status: string }) => unknown) =>
-    selector({ status: 'online' }),
+  useConnectionStore: (selector: (state: typeof mockConnection) => unknown) => selector(mockConnection),
   useContactTime: () => null, useLastActivity: vi.fn(),
 }))
 
@@ -71,6 +77,9 @@ const createContact = (overrides: Partial<Contact> = {}): Contact => ({
 describe('ChatHeader', () => {
   beforeEach(() => {
     mockRosterContacts.clear()
+    mockConnection.status = 'online'
+    mockPresence = 'online'
+    vi.mocked(usePresence).mockClear()
   })
 
   // Helper to set up a contact in both the prop and the roster store
@@ -109,6 +118,26 @@ describe('ChatHeader', () => {
       const avatar = screen.getByTestId('avatar')
       expect(avatar).toHaveAttribute('data-name', 'Alice Smith')
       expect(avatar).toHaveAttribute('data-presence', 'away')
+      expect(usePresence).not.toHaveBeenCalled()
+    })
+
+    it('tracks this account’s presence and disconnect in the self-chat header without a roster entry', () => {
+      const header = <ChatHeader name="Me" type="chat" jid="me@example.com" />
+      const { rerender } = render(header)
+      expect(screen.getByTestId('avatar')).toHaveAttribute('data-presence', 'online')
+      expect(screen.getByText('presence.online')).toBeInTheDocument()
+
+      for (const presence of ['away', 'dnd'] as const) {
+        mockPresence = presence
+        rerender(<ChatHeader name="Me" type="chat" jid="me@example.com" />)
+        expect(screen.getByTestId('avatar')).toHaveAttribute('data-presence', presence)
+        expect(screen.getByText(`presence.${presence}`)).toBeInTheDocument()
+      }
+
+      mockConnection.status = 'disconnected'
+      rerender(<ChatHeader name="Me" type="chat" jid="me@example.com" />)
+      expect(screen.getByTestId('avatar')).toHaveAttribute('data-presence', 'offline')
+      expect(screen.getByText('presence.offline')).toBeInTheDocument()
     })
 
     it('renders status text for contact', () => {
