@@ -54,9 +54,15 @@ if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version)) {
   process.exit(1)
 }
 
+const isYakyuRelease = /^\d+\.\d+\.\d+-yakyu/.test(version)
+if (shouldTag && isYakyuRelease) {
+  console.error(`Prepare v${version} without --tag, then sign the reviewed release commit with git tag -s.`)
+  process.exit(1)
+}
+
 // Base version without prerelease suffix (e.g. 0.14.0-beta.1 → 0.14.0).
-// All version fields in project files use the target final release version;
-// the prerelease suffix is only used for the git tag.
+// Native bundle metadata and the shared SDK use the base version.
+// The Yakyu app package carries the fork suffix shown in the UI.
 const baseVersion = version.replace(/-.*$/, '')
 
 console.log(`\nPreparing release v${version}${baseVersion !== version ? ` (base version: ${baseVersion})` : ''}\n`)
@@ -85,9 +91,9 @@ for (const file of VERSION_FILES) {
   const filePath = path.join(ROOT, file)
   const pkg = JSON.parse(fs.readFileSync(filePath, 'utf-8'))
   const oldVersion = pkg.version
-  pkg.version = baseVersion
+  pkg.version = isYakyuRelease && file === 'apps/fluux/package.json' ? version : baseVersion
   fs.writeFileSync(filePath, JSON.stringify(pkg, null, 2) + '\n')
-  console.log(`  ${file}: ${oldVersion} -> ${baseVersion}`)
+  console.log(`  ${file}: ${oldVersion} -> ${pkg.version}`)
 }
 
 // 1b. Regenerate package-lock.json so workspace versions match package.json
@@ -95,7 +101,7 @@ for (const file of VERSION_FILES) {
 console.log('\nRegenerating package-lock.json...')
 try {
   execSync('npm install --package-lock-only', { cwd: ROOT, stdio: 'inherit' })
-  console.log('  package-lock.json synced to ' + baseVersion)
+  console.log('  package-lock.json synced to workspace versions')
 } catch (e) {
   console.error('  Warning: npm install --package-lock-only failed — package-lock.json may be out of date')
 }
@@ -484,7 +490,10 @@ console.log('\n--- Release preparation complete ---\n')
 console.log('Next steps:')
 console.log('  1. Review the changes: git diff')
 console.log('  2. Commit: git add -A && git commit -m "chore: bump version to ' + version + '"')
-if (!shouldTag) {
+if (isYakyuRelease) {
+  console.log('  3. Sign the reviewed release commit: git tag -s v' + version + ' -m "Release v' + version + '"')
+  console.log('  4. Push: git push origin yakyu && git push origin v' + version)
+} else if (!shouldTag) {
   console.log('  3. Create tag: git tag -a v' + version + ' -m "Release v' + version + '"')
   console.log('  4. Push: git push origin main && git push origin v' + version)
 } else {

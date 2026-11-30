@@ -13,12 +13,16 @@ for (const { version, date, tag = false } of [
   { version: '0.18.0-beta.1', date: 'Unreleased' },
   { version: '0.18.0', date: 'Unreleased', tag: true },
   { version: '0.18.0-beta.1', date: 'Unreleased', tag: true },
+  { version: '0.18.0-yakyu.1', date: '2026-09-15', tag: true },
   { version: '0.18.0', date: ' Unreleased ' },
   { version: '0.18.0', date: '2026-09-15' },
   { version: '0.18.0-beta.1', date: '2026-09-15' },
+  { version: '0.18.0-yakyu.1', date: '2026-09-15' },
 ]) {
   const isDraft = date.trim() === 'Unreleased'
-  test(`release preparation ${isDraft ? 'rejects' : 'preserves'} ${date} for ${version}${tag ? ' with --tag' : ''}`, async (t) => {
+  const isYakyuRelease = version.includes('-yakyu')
+  const requiresSignedTag = tag && isYakyuRelease
+  test(`release preparation ${isDraft || requiresSignedTag ? 'rejects' : 'preserves'} ${date} for ${version}${tag ? ' with --tag' : ''}`, async (t) => {
     const fixture = mkdtempSync(join(root, '.prepare-release-test-'))
     t.after(() => rmSync(fixture, { recursive: true, force: true }))
     const inputs = new Map()
@@ -84,11 +88,16 @@ for (const { version, date, tag = false } of [
       ...(tag ? ['--tag'] : []),
     ], { cwd: fixture, encoding: 'utf8' })
     const result = run()
-    if (isDraft) {
+    if (isDraft || requiresSignedTag) {
       assert.equal(result.status, 1, result.stderr || result.stdout)
-      assert.ok(result.stderr.includes(`Cannot prepare v${version}`))
-      assert.ok(result.stderr.includes('set the real release date (YYYY-MM-DD) by hand for v0.18.0'))
-      assert.ok(result.stderr.includes(changelogFile))
+      if (requiresSignedTag) {
+        assert.ok(result.stderr.includes(`Prepare v${version} without --tag`))
+        assert.ok(result.stderr.includes('git tag -s'))
+      } else {
+        assert.ok(result.stderr.includes(`Cannot prepare v${version}`))
+        assert.ok(result.stderr.includes('set the real release date (YYYY-MM-DD) by hand for v0.18.0'))
+        assert.ok(result.stderr.includes(changelogFile))
+      }
       for (const [file, content] of inputs) {
         assert.equal(read(file), content, `${file} must remain unchanged`)
       }
@@ -99,6 +108,9 @@ for (const { version, date, tag = false } of [
     }
     assert.equal(result.status, 0, result.stderr || result.stdout)
     assert.equal(result.stderr, '')
+    assert.equal(JSON.parse(read('apps/fluux/package.json')).version, isYakyuRelease ? version : '0.18.0')
+    assert.equal(JSON.parse(read('packages/fluux-sdk/package.json')).version, '0.18.0')
+    assert.equal(JSON.parse(read('apps/fluux/src-tauri/tauri.conf.json')).version, '0.18.0')
 
     const { changelog } = await import(pathToFileURL(join(fixture, changelogFile)).href)
     const releaseDate = changelog.find((entry) => entry.version === '0.18.0').date

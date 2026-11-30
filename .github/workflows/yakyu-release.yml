@@ -7,69 +7,78 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to create/publish (e.g. v0.19.0-yakyu.1)'
+        description: 'Existing GitHub-verified signed release tag (e.g. v0.19.0-yakyu.1)'
         required: true
         type: string
 
 permissions:
-  contents: write
-
-env:
-  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  contents: read
 
 jobs:
-  create-release:
-    name: Create GitHub Release
+  prepare:
+    name: Verify release tag
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
-          fetch-depth: 0
-
-      - name: Build release notes
-        run: |
-          PREV_TAG=$(git describe --tags --abbrev=0 --match 'v*-yakyu*' HEAD^ 2>/dev/null || true)
-          if [ -n "$PREV_TAG" ]; then
-            RANGE="${PREV_TAG}..HEAD"
-            COMPARE_LINK="https://github.com/${GITHUB_REPOSITORY}/compare/${PREV_TAG}...${RELEASE_TAG}"
-          else
-            RANGE="origin/main..HEAD"
-            COMPARE_LINK="https://github.com/${GITHUB_REPOSITORY}/commits/${RELEASE_TAG}"
-          fi
-          {
-            echo "## What's Changed"
-            echo ""
-            git log --no-merges --pretty=format:"- %s (%h)" "$RANGE" 2>/dev/null || git log -n 20 --no-merges --pretty=format:"- %s (%h)"
-            echo ""
-            echo ""
-            echo "> **macOS (Apple Silicon, ad-hoc signed)**: Open once via **System Settings → Privacy & Security → Open Anyway**, or run \`xattr -cr \"/Applications/Yakyu Chat.app\"\` if macOS Gatekeeper flags quarantine."
-            echo ""
-            echo "**Full Changelog**: ${COMPARE_LINK}"
-          } > release-notes.md
-
-      - name: Create or update release
-        uses: softprops/action-gh-release@v3.0.4
-        with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          name: 'Yakyu Chat ${{ env.RELEASE_TAG }}'
-          body_path: release-notes.md
-          append_body: false
-          draft: false
-          prerelease: ${{ contains(env.RELEASE_TAG, '-alpha') || contains(env.RELEASE_TAG, '-beta') || contains(env.RELEASE_TAG, '-rc') }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  build-web:
-    name: Build Web/PWA (.zip)
-    needs: create-release
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.verify.outputs.tag }}
+      commit: ${{ steps.verify.outputs.commit }}
+      tag-object: ${{ steps.verify.outputs.tag-object }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Resolve the signed tag to a build commit
+        id: verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TAG: ${{ inputs.tag }}
+          PUSH_AFTER: ${{ github.event.after }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag=$DISPATCH_TAG
+          else
+            tag=$GITHUB_REF_NAME
+          fi
+          verified=$(bash .github/scripts/verify-release-tag.sh "$tag")
+          read -r commit tag_object <<< "$verified"
+          if [[ "$GITHUB_EVENT_NAME" == push ]] &&
+             [[ "$GITHUB_REF" != "refs/tags/$tag" || "$(git rev-parse HEAD)" != "$commit" ||
+                ( "$PUSH_AFTER" != "$tag_object" && "$PUSH_AFTER" != "$commit" ) ]]; then
+            echo "::error::The verified tag and commit do not match the triggering push." >&2
+            exit 1
+          fi
+          printf 'tag=%s\ncommit=%s\ntag-object=%s\n' "$tag" "$commit" "$tag_object" >> "$GITHUB_OUTPUT"
+      - name: Checkout verified release source
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.verify.outputs.commit }}
+          path: release-source
+          persist-credentials: false
+      - name: Check the app version
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.verify.outputs.tag }}
+        run: |
+          app_version=$(jq -er .version release-source/apps/fluux/package.json)
+          if [[ "v$app_version" != "$RELEASE_TAG" ]]; then
+            echo "::error::Release tag $RELEASE_TAG does not match app version $app_version." >&2
+            exit 1
+          fi
+
+  build-web:
+    name: Build Web/PWA (.zip)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -82,22 +91,25 @@ jobs:
         run: |
           mkdir -p release-artifacts
           (cd apps/fluux/dist && zip -r "../../../release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Web-PWA.zip" .)
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v7
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          files: release-artifacts/*.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: yakyu-release-web
+          path: release-artifacts/*.zip
+          if-no-files-found: error
+          overwrite: true
 
   build-macos:
     name: Build macOS (arm64)
-    needs: create-release
+    needs: prepare
     runs-on: macos-latest
     timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -124,9 +136,13 @@ jobs:
           APP="apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Yakyu Chat.app"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -dvv "$APP"
-          DMG=$(ls apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg | head -n 1)
+          images=(apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
+          if [[ ${#images[@]} != 1 || ! -f "${images[0]}" ]]; then
+            echo "::error::Expected exactly one macOS disk image." >&2
+            exit 1
+          fi
           MOUNT_DIR=$(mktemp -d)
-          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT_DIR" "$DMG"
+          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT_DIR" "${images[0]}"
           trap 'hdiutil detach "$MOUNT_DIR" -quiet || true; rmdir "$MOUNT_DIR" || true' EXIT
           codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Yakyu Chat.app"
       - name: Stage macOS artifacts
@@ -137,22 +153,25 @@ jobs:
           tar -czf "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_macOS_arm64.app.tar.gz" \
             -C apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos \
             "Yakyu Chat.app"
-      - uses: softprops/action-gh-release@v3.0.4
+      - uses: actions/upload-artifact@v7
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          files: release-artifacts/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: yakyu-release-macos
+          path: release-artifacts/*
+          if-no-files-found: error
+          overwrite: true
 
   build-windows:
     name: Build Windows (x64)
-    needs: create-release
+    needs: prepare
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -178,22 +197,25 @@ jobs:
             "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Windows_x64-setup.exe"
           cp apps/fluux/src-tauri/target/release/bundle/msi/*.msi \
             "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Windows_x64.msi"
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v7
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          files: release-artifacts/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: yakyu-release-windows
+          path: release-artifacts/*
+          if-no-files-found: error
+          overwrite: true
 
   build-linux:
     name: Build Linux (x86_64)
-    needs: create-release
+    needs: prepare
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
       - name: Install Linux Tauri dependencies
         run: |
           sudo apt-get update
@@ -233,22 +255,25 @@ jobs:
           cp apps/fluux/src-tauri/icons/256x256.png tarball-staging/yakyu-chat/yakyu-chat.png
           tar -czf "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Linux_x86_64.tar.gz" \
             -C tarball-staging yakyu-chat
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v7
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          files: release-artifacts/*
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: yakyu-release-linux
+          path: release-artifacts/*
+          if-no-files-found: error
+          overwrite: true
 
   build-android:
     name: Build Android APK (arm64)
-    needs: create-release
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && 'yakyu' || env.RELEASE_TAG }}
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -281,9 +306,44 @@ jobs:
           APK=$(find apps/fluux/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' | head -n 1)
           test -n "$APK"
           cp "$APK" "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_Android_arm64.apk"
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v7
         with:
-          tag_name: ${{ env.RELEASE_TAG }}
-          files: release-artifacts/*.apk
+          name: yakyu-release-android
+          path: release-artifacts/*.apk
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish complete GitHub Release
+    needs: [prepare, build-web, build-macos, build-windows, build-linux, build-android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    concurrency:
+      group: yakyu-release-${{ needs.prepare.outputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - name: Checkout release history
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          path: release-source
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          path: ${{ runner.temp }}/yakyu-release-artifacts
+          pattern: yakyu-release-*
+      - name: Verify staged assets and publish
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
+          RELEASE_TAG_OBJECT: ${{ needs.prepare.outputs.tag-object }}
+        run: bash .github/scripts/publish-release.sh "$RUNNER_TEMP/yakyu-release-artifacts" release-source
