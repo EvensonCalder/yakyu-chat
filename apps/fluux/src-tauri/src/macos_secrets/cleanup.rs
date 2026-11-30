@@ -52,6 +52,10 @@ fn owned(name: &str, value: &str) -> bool {
             && serde_json::from_str::<crate::credentials::StoredCredentials>(value)
                 .is_ok_and(|credentials| credentials.jid == account))
 }
+// @scope.begin native.keychain.cleanup kind=fn
+// @hash sha256:97e07f6ccce38763
+// @implements spec.native_recovery sha256:d8f223679d484ea7
+// Snapshot the exact item before removal and retain unknown or conflicting copies.
 fn clean(store: &impl Store) -> StoreResult<Summary> {
     let Some(json) = store.combined()? else {
         return Ok(Summary::default());
@@ -104,6 +108,8 @@ fn clean(store: &impl Store) -> StoreResult<Summary> {
     }
     Ok(summary)
 }
+
+// @scope.end native.keychain.cleanup
 
 #[cfg(target_os = "macos")]
 mod native {

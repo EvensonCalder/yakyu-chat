@@ -1,0 +1,25 @@
+[versions]
+annotation_spec = "0.1"
+data_spec = "0.1"
+cli = "0.1.3"
+
+[project]
+name = "yakyu-chat"
+include = [
+    "docs/yakyu/06-ARCHITECTURE-CONTRACTS.md",
+    "apps/fluux/src/utils/reconnectIntent.ts",
+    "apps/fluux/src-tauri/src/macos_secrets.rs",
+    "apps/fluux/src-tauri/src/macos_secrets/cleanup.rs",
+    "packages/fluux-sdk/src/core/connectionMachine.ts",
+    "packages/fluux-sdk/src/core/modules/Connection.ts",
+    "packages/fluux-sdk/src/core/modules/connectionUtils.ts",
+    "packages/fluux-sdk/src/core/modules/smPersistence.ts",
+    "packages/fluux-sdk/src/core/modules/smResumptionPolicy.ts",
+    "packages/fluux-sdk/src/stores/shared/messageArrayUtils.ts",
+    "packages/fluux-sdk/src/stores/shared/messageTimeline.ts",
+    "packages/fluux-sdk/src/utils/messageIdentity.ts",
+    "packages/fluux-sdk/src/utils/roomStanzaId.ts",
+]
+
+[validation]
+require_implements_hash = true

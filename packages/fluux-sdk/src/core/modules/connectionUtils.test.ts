@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { describe, it, expect, vi } from 'vitest'
 import {
   withTimeout,
@@ -52,6 +53,18 @@ describe('connectionUtils', () => {
   })
 
   describe('forceDestroyClient', () => {
+    it('contains errors reported asynchronously by the retired socket', () => {
+      const client = Object.assign(new EventEmitter(), { socket: { end: vi.fn() } })
+      const activeErrorHandler = vi.fn()
+      client.on('error', activeErrorHandler)
+
+      forceDestroyClient(client)
+
+      expect(client.socket.end).toHaveBeenCalledOnce()
+      expect(() => client.emit('error', new Error('close before open'))).not.toThrow()
+      expect(activeErrorHandler).not.toHaveBeenCalled()
+    })
+
     it('should remove all listeners and close socket via end()', () => {
       const endFn = vi.fn()
       const client = {

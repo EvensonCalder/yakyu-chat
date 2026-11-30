@@ -18,6 +18,7 @@ All custom changes live on the `yakyu` branch (`main` remains a clean mirror of 
   - **Web / PWA / Android WebView**: Dedicated Web Worker + WebCrypto `AES-CTR` + incremental GHASH + OPFS disk-backed staging (`>= 8 MiB`).
   - **Desktop / iOS (Tauri Rust)**: 64 KiB streaming AES-256-GCM directly to/from disk with atomic temp-file commit (`0` file bytes crossing IPC).
 - **[04-PAPER-THEME-AND-CICD.md](./docs/yakyu/04-PAPER-THEME-AND-CICD.md)** — Native built-in `paper` minimalist theme (Dark + Light, WCAG contrast verified) and automated GitHub Actions CI/CD.
+- **[06-ARCHITECTURE-CONTRACTS.md](./docs/yakyu/06-ARCHITECTURE-CONTRACTS.md)** — Meta-lang contracts for connection lifecycle, message identity and macOS secret recovery.
 
 ## Branching & Builds
 

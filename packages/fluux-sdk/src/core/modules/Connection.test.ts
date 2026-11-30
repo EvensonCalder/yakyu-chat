@@ -5187,7 +5187,13 @@ describe('XMPPClient Connection', () => {
       })
     })
 
-    describe('SM server resume window (change #6)', () => {
+    describe('SM server resume window', () => {
+      beforeEach(async () => {
+        await xmppClient.disconnect()
+        mockXmppClientInstance = createMockXmppClient()
+        mockClientFactory._setInstance(mockXmppClientInstance)
+      })
+
       function getActor() {
         return (xmppClient.connection as any).getConnectionActor()
       }
@@ -5285,16 +5291,17 @@ describe('XMPPClient Connection', () => {
       })
 
       it('records the window of an inline Bind 2 enable from the live stream', async () => {
-        const sendSpy = vi.spyOn(getActor(), 'send')
-
         const p = xmppClient.connect({
           jid: 'user@example.com', password: 'secret', server: 'example.com', skipDiscovery: true,
         })
-        ;(mockXmppClientInstance as any).streamManagement = { id: 'sm-inline', inbound: 0, enabled: true, max: '300' }
+        await vi.advanceTimersByTimeAsync(0)
         mockXmppClientInstance._emit('online')
+        Object.assign(mockXmppClientInstance.streamManagement, { id: 'sm-inline', enabled: true, max: '300' })
+        await vi.advanceTimersByTimeAsync(0)
         await p
 
-        expect(sendSpy).toHaveBeenCalledWith({ type: 'SM_ENABLED', maxMs: 300_000 })
+        expect(xmppClient.getStreamManagementState()).toMatchObject({ id: 'sm-inline', windowMs: 300_000 })
+        expect(getActor().getSnapshot().context.smResumeWindowMs).toBe(300_000)
       })
     })
 

@@ -6,6 +6,7 @@
  */
 
 import { raceDeadline } from '../../utils/deadline'
+import type { Client } from '@xmpp/client'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 //
@@ -25,6 +26,16 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | voi
   return raceDeadline(promise, ms, () => undefined)
 }
 
+type RetiredClient = {
+  removeAllListeners?: () => void
+  on?: (event: 'error', listener: (error: Error) => void) => unknown
+  socket?: Client['socket']
+}
+
+// @scope.begin sdk.connection.transport_disposal kind=fn
+// @hash sha256:a3390f9e1a3f0eb8
+// @implements spec.connection sha256:0e81474631b2fd75
+// Keep errors from an abandoned socket within the retired client.
 /**
  * Forcefully destroy an xmpp.js client instance without graceful shutdown.
  *
@@ -36,13 +47,13 @@ export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | voi
  * Use this during reconnection when the socket is already dead.
  * For user-initiated disconnect, use the graceful stop() instead.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function forceDestroyClient(client: any): void {
+export function forceDestroyClient(client: RetiredClient): void {
   // Strip all event listeners to prevent stale events from interfering
   // with the reconnection flow. xmpp.js Client extends EventEmitter.
   try {
     if (typeof client.removeAllListeners === 'function') {
       client.removeAllListeners()
+      client.on?.('error', () => {})
     }
   } catch {
     // Ignore — client may be in a broken state
@@ -53,7 +64,7 @@ export function forceDestroyClient(client: any): void {
   //   → Socket.socket (native WebSocket).
   // We try the wrapper's end() first, then fall back to the native WS.
   try {
-    const socket = client.socket
+    const socket = client.socket as { end?: () => void; socket?: { close?: () => void } } | null | undefined
     if (socket?.end) {
       socket.end()
     } else if (socket?.socket?.close) {
@@ -63,6 +74,7 @@ export function forceDestroyClient(client: any): void {
     // Ignore — socket may already be closed/null
   }
 }
+// @scope.end sdk.connection.transport_disposal
 
 /**
  * Compute how long to wait for the network stack to settle after a wake-from-sleep.

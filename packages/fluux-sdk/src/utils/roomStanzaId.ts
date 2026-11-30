@@ -1,3 +1,8 @@
+// @scope.file sdk.messages.room_authority
+// @hash sha256:ea4daaa36ce8ddd9
+// @implements spec.message_identity sha256:ff0bf99d5d7b80ca
+// Room archive IDs constrain merges and moderation to their issuing room.
+
 import type { RoomMessage } from '../core/types/room'
 import type { MessageRowRef } from '../core/types/messageRow'
 import { getBareJid } from '../core/jid'

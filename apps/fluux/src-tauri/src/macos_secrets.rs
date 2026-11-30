@@ -563,6 +563,11 @@ impl<S: Backend> Secrets<S> {
         Ok(())
     }
 }
+// @scope.begin native.keychain.storage kind=impl
+// @hash sha256:bcdc11720813fe4b
+// @implements spec.native_recovery sha256:d8f223679d484ea7
+// @ref default native.keychain.revisions sha256:1deeb11a07d125b0
+// Promote staged secrets before switching account routing and preserve legacy reads for recovery.
 impl<S: Backend> SecretStore for Secrets<S> {
     fn fresh_write(&self, account: &str, secret: &str) -> Result<(), String> {
         self.fresh_set(&format!("{PENDING_PREFIX}{account}"), Some(secret))
@@ -815,6 +820,7 @@ impl<S: Backend> SecretStore for Secrets<S> {
         }
     }
 }
+// @scope.end native.keychain.storage
 impl<S: Backend> Secrets<S> {
     fn delete_old(&self, account: &str) -> Result<(), String> {
         self.access("delete", |bundle, _| {
@@ -1011,6 +1017,10 @@ mod native {
             };
             Ok((file, path, revision))
         }
+        // @scope.begin native.keychain.revisions kind=method
+        // @hash sha256:1deeb11a07d125b0
+        // @implements spec.native_recovery sha256:d8f223679d484ea7
+        // Verify per-item observations while holding the cross-process lock through revision publication.
         fn begin_write(&self, account: &str) -> Result<std::fs::File, String> {
             self.bump_revision(Some(account))
         }
@@ -1056,6 +1066,7 @@ mod native {
                 .map_err(|e| e.to_string())?;
             Ok(next)
         }
+        // @scope.end native.keychain.revisions
         pub(super) fn query(&self, account: Option<&str>) -> ItemSearchOptions {
             let mut query = ItemSearchOptions::new();
             query.class(ItemClass::generic_password()).service(SERVICE);

@@ -1,3 +1,8 @@
+// @scope.file sdk.messages.history_arrays
+// @hash sha256:b73cdf6526a9ec2f
+// @implements spec.message_identity sha256:ff0bf99d5d7b80ca
+// Array operations accept caller identity keys and use the archive order for timestamp ties.
+
 /**
  * Shared utilities for working with message arrays.
  *

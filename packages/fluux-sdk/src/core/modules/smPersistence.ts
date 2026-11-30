@@ -1,3 +1,9 @@
+// @scope.file sdk.connection.sm_session
+// @hash sha256:c74388e334cb22f7
+// @implements spec.connection sha256:0e81474631b2fd75
+// @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
+// Preserve both the interruption timestamp and outstanding delivery state across transports.
+
 /**
  * Stream Management state persistence.
  *

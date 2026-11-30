@@ -1,3 +1,8 @@
+// @scope.file sdk.connection.state_machine
+// @hash sha256:5de15e097c1d1aae
+// @implements spec.connection sha256:0e81474631b2fd75
+// Owns retry transitions and receives the negotiated resume window from the transport.
+
 /**
  * XState connection state machine.
  *

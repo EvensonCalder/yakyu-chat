@@ -2110,7 +2110,9 @@ export class Connection extends BaseModule {
       patchSmAckQueue(sm)
       patchSmInboundCount(xmppClient)
       patchSmOutboundCount(xmppClient)
-      patchSmResumeQueue(xmppClient, (session, h) => this.smPersistence.settleResumed(session, h))
+      patchSmResumeQueue(xmppClient, (session, h) => {
+        if (this.xmpp === xmppClient) this.smPersistence.settleResumed(session, h)
+      })
     }
     patchIncomingUnparsableAddress(xmppClient)
 
@@ -2201,10 +2203,6 @@ export class Connection extends BaseModule {
   }
 
   /**
-   * Hydrate Stream Management state for session resumption (XEP-0198).
-   * Must be called after creating the client but before starting.
-   */
-  /**
    * A new SM session was enabled (traditional or inline): record the window the
    * server granted, capped at our request, and give it to the state machine.
    * A missing or malformed `max` still resets the previous grant.
@@ -2212,6 +2210,20 @@ export class Connection extends BaseModule {
   private recordSmEnabled(id: string, advertisedMax: unknown): void {
     this.smBegunId = id
     this.smPersistence.beginSession(id, 0, advertisedMax, this.xmpp?.jid?.toString())
+    this.syncSmWindow()
+    if (this.credentials?.jid) {
+      void this.smPersistence.persist(this.credentials.jid, this.credentials.resource || '')
+    }
+  }
+
+  private recordSmResumed(client: Client, id: string): void {
+    const sm = client.streamManagement
+    const inbound = sm?.inbound ?? 0
+    const outbound = (sm?.outbound ?? 0) + (sm?.outbound_q?.length ?? 0)
+    this.stores.console.addEvent(`Stream Management session resumed (id: ${id.slice(0, 8)}...)`, 'sm')
+    logInfo(`SM session resumed (id: ${id.slice(0, 8)}..., h: ${inbound}, out: ${outbound})`)
+    this.smResumeCompleted = true
+    this.smPersistence.updateCache(id, inbound, outbound)
     this.syncSmWindow()
     if (this.credentials?.jid) {
       void this.smPersistence.persist(this.credentials.jid, this.credentials.resource || '')
@@ -2250,6 +2262,10 @@ export class Connection extends BaseModule {
     }
   }
 
+  /**
+   * Hydrate Stream Management state for session resumption (XEP-0198).
+   * Must be called after creating the client but before starting.
+   */
   private hydrateStreamManagement(requested?: SmResumptionState): SmResumptionState | undefined {
     // Reset resume tracking - we're starting a new resume attempt
     // This ensures 'fail' events during resume are properly logged as resume failures
@@ -2286,6 +2302,11 @@ export class Connection extends BaseModule {
     return smState
   }
 
+  // @scope.begin sdk.connection.handshake kind=method
+  // @hash sha256:3b5d1c69c911c448
+  // @implements spec.connection sha256:0e81474631b2fd75
+  // @ref default sdk.connection.sm_session sha256:c74388e334cb22f7
+  // Keep settlement and Stream Management events bound to the owning transport.
   /**
    * Sets up connection event handlers and starts the XMPP connection.
    *
@@ -2300,22 +2321,28 @@ export class Connection extends BaseModule {
     onError: (err: Error) => void,
     previous?: SmResumptionState
   ): () => void {
-    if (!this.xmpp) return () => {}
-
-    let resolved = false
     const clientAtStart = this.xmpp
-    // Hydration admitted this exact attempt; elapsed retry time cannot revoke a confirmed resume's binding.
+    if (!clientAtStart) return () => {}
 
+    const generation = this.connectionGeneration
+    let outcome: 'pending' | 'connected' | 'failed' = 'pending'
+    const ownsStream = () =>
+      this.xmpp === clientAtStart && this.connectionGeneration === generation && outcome !== 'failed'
     const handleResult = (isResumption: boolean) => {
-      if (resolved) return
-      resolved = true
+      outcome = 'connected'
       onConnected(isResumption)
+    }
+    const handleFailure = (error: Error) => {
+      if (outcome !== 'pending') return
+      outcome = 'failed'
+      onError(error)
     }
 
     // Listen for SM fail events (stanzas lost during resume or send)
-    const sm = this.xmpp.streamManagement
+    const sm = clientAtStart.streamManagement
     if (sm?.on) {
       sm.on('fail', (stanza: unknown) => {
+        if (!ownsStream()) return
         const stanzaStr = stanza instanceof Error ? stanza.message : String(stanza)
         if (!this.smResumeCompleted) {
           // Stanza was in queue before resume attempt - server rejected them
@@ -2329,30 +2356,10 @@ export class Connection extends BaseModule {
 
       // SASL2 inline SM resumption: the <resumed> is embedded inside <success> so xmpp.js
       // never emits a top-level 'nonza' for it. The SM module fires sm.emit("resumed") instead.
-      // For traditional stream-feature resumption, the nonza handler fires first (registered
-      // earlier) and sets resolved=true, making this a no-op there.
       sm.on('resumed', () => {
-        if (resolved) return
-        const smLive = this.xmpp?.streamManagement
-        const previd = smLive?.id || ''
-        const inbound = smLive ? (smLive.inbound || 0) : 0
-        const outbound = smLive
-          ? (smLive.outbound || 0) + (Array.isArray(smLive.outbound_q) ? smLive.outbound_q.length : 0)
-          : 0
-        if (previd) {
-          this.stores.console.addEvent(
-            `Stream Management session resumed via SASL2 inline (id: ${previd.slice(0, 8)}...)`,
-            'sm'
-          )
-          logInfo(`SM session resumed via SASL2 inline (id: ${previd.slice(0, 8)}..., h: ${inbound}, out: ${outbound})`)
-          this.smResumeCompleted = true
-          this.smPersistence.updateCache(previd, inbound, outbound)
-          this.syncSmWindow()
-          if (this.credentials?.jid) {
-            void this.smPersistence.persist(this.credentials.jid, this.credentials.resource || '')
-          }
-        }
-        logInfo(`Connection handshake complete: SM resumed via SASL2 inline (resolved=${resolved})`)
+        if (outcome !== 'pending' || !ownsStream()) return
+        if (sm.id) this.recordSmResumed(clientAtStart, sm.id)
+        logInfo('Connection handshake complete: SM resumed via SASL2 inline')
         handleResult(true)
       })
     }
@@ -2361,7 +2368,8 @@ export class Connection extends BaseModule {
     // xmpp.js's SM plugin does NOT emit 'enabled' or 'resumed' events on its
     // EventEmitter when we manually hydrate SM state, so we intercept the raw
     // stanzas to reliably update our cache and persistence.
-    this.xmpp.on('nonza', (nonza: Element) => {
+    clientAtStart.on('nonza', (nonza: Element) => {
+      if (!ownsStream()) return
       if (nonza.is('enabled', 'urn:xmpp:sm:3')) {
         // SM successfully enabled (new session)
         const smId = nonza.attrs.id ? String(nonza.attrs.id).slice(0, 8) + '...' : 'none'
@@ -2374,40 +2382,25 @@ export class Connection extends BaseModule {
         // Read from the live SM object since xmpp.js has already processed the attrs.
         // xmpp.js may not have applied the id to the live object yet; use the element.
         if (nonza.attrs.id) this.recordSmEnabled(String(nonza.attrs.id), nonza.attrs.max)
-      } else if (nonza.is('resumed', 'urn:xmpp:sm:3')) {
-        // SM session successfully resumed
-        const previd = nonza.attrs.previd as string
-        const smLive = this.xmpp?.streamManagement
+      } else if (outcome === 'pending' && nonza.is('resumed', 'urn:xmpp:sm:3')) {
+        const previd = nonza.attrs.previd
+        if (!previd) return
         const account = this.credentials?.jid && getBareJid(this.credentials.jid)
         const address = previous?.boundJid
         // Traditional SM resume skips binding and leaves a newly created entity bare.
         // Only the matching authenticated session may restore its original bind result.
-        if (clientAtStart === this.xmpp && previous?.id === previd && smLive?.id === previd
+        if (previous?.id === previd && clientAtStart.streamManagement?.id === previd
           && account && address && getBareJid(address) === account && getResource(address)
           && clientAtStart.jid && getBareJid(clientAtStart.jid.toString()) === account
           && !getResource(clientAtStart.jid.toString())) {
           clientAtStart.jid = parseJid(address)
         }
-        const inbound = smLive ? smLive.inbound : 0
-        // patchSmResumeQueue already applied h and left only the messages to resend,
-        // so sm.outbound + sm.outbound_q.length reflects the new total sent count.
-        const outbound = smLive ? (smLive.outbound || 0) + (Array.isArray(smLive.outbound_q) ? smLive.outbound_q.length : 0) : 0
-        this.stores.console.addEvent(`Stream Management session resumed (id: ${previd.slice(0, 8)}...)`, 'sm')
-        logInfo(`SM session resumed (id: ${previd.slice(0, 8)}..., h: ${inbound}, out: ${outbound})`)
-        // Mark resume as completed - any 'fail' events after this are for new stanzas, not resume failures
-        this.smResumeCompleted = true
-
-        // Update cached SM state (survives socket death for next reconnection)
-        this.smPersistence.updateCache(previd, inbound, outbound)
-        this.syncSmWindow()
-        if (this.credentials?.jid) {
-          void this.smPersistence.persist(this.credentials.jid, this.credentials.resource || '')
-        }
+        this.recordSmResumed(clientAtStart, String(previd))
         // xmpp.js keeps the session id, enabled flag and counter after a resumption, here and
         // inline. Never write this snapshot back to it later: the stanzas the server resends
         // right behind <resumed/> are counted in between and would drop out of every ack.
 
-        logInfo(`Connection handshake complete: SM resumed (resolved=${resolved})`)
+        logInfo('Connection handshake complete: SM resumed')
         handleResult(true)
       }
     })
@@ -2417,61 +2410,57 @@ export class Connection extends BaseModule {
     // 2. SM resumption FAILED and fell back to new session
     // Note: When SM resume succeeds, xmpp.js does NOT emit 'online', only 'resumed'
     // Therefore, whenever 'online' fires, it's a new session.
-    this.xmpp.on('online', () => {
-      logInfo(`Connection handshake complete: online (resolved=${resolved})`)
+    clientAtStart.on('online', () => {
+      if (outcome !== 'pending' || !ownsStream()) return
+      logInfo('Connection handshake complete: online')
       this.smPersistence.settleNewSession()
       // SM enabled inline (SASL2 Bind 2) produces no top-level <enabled/>. xmpp.js emits
       // 'online' before it hands the <bound/> children to the SM module, so the id and max
       // reach the live object only after this handler returns: read them one microtask later,
       // before anything awaiting the connection can run.
-      const xmppForInline = this.xmpp
       queueMicrotask(() => {
-        const smInline = xmppForInline?.streamManagement
-        if (this.xmpp === xmppForInline && smInline?.enabled && smInline.id && smInline.id !== this.smBegunId) {
+        const smInline = clientAtStart.streamManagement
+        if (ownsStream() && smInline?.enabled && smInline.id && smInline.id !== this.smBegunId) {
           this.recordSmEnabled(smInline.id, (smInline as { max?: unknown }).max)
         }
       })
       handleResult(false)
     })
 
-    this.xmpp.on('error', (err: Error) => {
-      logInfo(`Connection handshake error: ${err.message} (resolved=${resolved})`)
-      if (resolved) return
+    clientAtStart.on('error', (err: Error) => {
+      logInfo(`Connection handshake error: ${err.message} (${outcome})`)
+      if (outcome !== 'pending') return
       // If handleDeadSocket already initiated recovery (e.g., econnerror handled
       // by setupHandlers' error handler first), don't reject the promise — that
       // would send CONNECTION_ERROR and disrupt the already-in-progress reconnect.
       if (this.deadSocketRecoveryInProgress) {
-        resolved = true
+        outcome = 'failed'
         return
       }
-      resolved = true
-      onError(err)
+      handleFailure(err)
     })
 
     // Handle disconnect during connection handshake.
     // If the socket closes before 'online' or 'error' fires (e.g., proxy TCP
     // connect failed, network not ready after wake), reject immediately instead
     // of waiting for the 30s reconnect attempt timeout.
-    this.xmpp.on('disconnect', () => {
-      logInfo(`Connection handshake disconnect (resolved=${resolved})`)
-      if (resolved) return
-      resolved = true
-      onError(new Error('Socket disconnected during connection handshake'))
+    clientAtStart.on('disconnect', () => {
+      logInfo(`Connection handshake disconnect (${outcome})`)
+      handleFailure(new Error('Socket disconnected during connection handshake'))
     })
 
-    this.xmpp.start().catch((err: Error) => {
-      logInfo(`Connection start() rejected: ${err.message} (resolved=${resolved})`)
-      if (resolved) return
-      resolved = true
-      onError(err)
+    clientAtStart.start().catch((err: Error) => {
+      logInfo(`Connection start() rejected: ${err.message} (${outcome})`)
+      handleFailure(err)
     })
 
     // Return an abort function that marks this attempt as settled.
     // The reconnect timeout calls this to prevent stale events (e.g., a
     // belated 'online' from a destroyed client) from triggering
     // CONNECTION_SUCCESS after the attempt has been abandoned.
-    return () => { resolved = true }
+    return () => { outcome = 'failed' }
   }
+  // @scope.end sdk.connection.handshake
 
   /**
    * Run a single connection attempt with a safety timeout.

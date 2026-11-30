@@ -1,3 +1,8 @@
+// @scope.file app.startup.reconnect_intent
+// @hash sha256:08c6b269fd87474a
+// @implements spec.connection sha256:0e81474631b2fd75
+// Logout intent survives credential cleanup and WebView reloads.
+
 /**
  * Single source of truth for "should the app auto-reconnect?".
  *

@@ -1,3 +1,9 @@
+// @scope.file sdk.messages.identity
+// @hash sha256:a97757dbc52b990f
+// @implements spec.message_identity sha256:ff0bf99d5d7b80ca
+// @ref default sdk.messages.room_authority sha256:ea4daaa36ce8ddd9
+// Shared identity tiers unify live, persisted and archived references.
+
 /**
  * The ONE definition of a message's identity (XEP-0359), for 1:1 chats and MUC
  * rooms alike.

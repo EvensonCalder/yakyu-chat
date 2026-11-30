@@ -32,6 +32,24 @@ Open http://localhost:5173 and connect with your XMPP credentials.
 
 > **After a `git pull`**: follow the [dependency and patch setup guidance](../CONTRIBUTING.md#dependency-patches) before building. Missing packages are the most common cause of `Cannot find module` errors after syncing.
 
+## Architecture contracts
+
+[Architecture contracts](yakyu/06-ARCHITECTURE-CONTRACTS.md) map the initial
+Meta-lang scopes. The `[project].include` list in `.mela/config.toml` determines
+which files participate. When adopting another module, add its path, give its
+scope a short invariant, and link the scopes it directly depends on.
+
+```bash
+mela context sdk.connection.handshake --reverse
+mela hash --write
+mela check --strict
+```
+
+The hash command updates `@hash`. Review the changed target before updating
+each affected `@ref` or `@implements` with the reported hash. Prefer explicit
+scope boundaries for individual regions of larger upstream files.
+CI installs the pinned Meta-lang revision from `yakyu-ci.yml`.
+
 ## Available Scripts
 
 | Command               | Description                         |

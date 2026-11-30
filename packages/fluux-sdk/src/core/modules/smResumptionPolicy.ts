@@ -1,3 +1,8 @@
+// @scope.file sdk.connection.sm_policy
+// @hash sha256:2006c13aed3cc883
+// @implements spec.connection sha256:0e81474631b2fd75
+// A server grant can shorten the requested window. Reloads cannot restart it.
+
 /**
  * Stream Management resumption policy (XEP-0198).
  *

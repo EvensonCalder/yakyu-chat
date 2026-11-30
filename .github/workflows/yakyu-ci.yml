@@ -24,6 +24,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Check architecture contracts
+        run: |
+          cargo install --locked --bin mela \
+            --git https://git.yakyu.me/evenson/meta-lang.git \
+            --rev a167f6c76f8d89adff0e6632ffafbcb5b78bdb25
+          mela check --strict
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -45,6 +52,15 @@ jobs:
         working-directory: packages/fluux-sdk
         run: |
           npx vitest run \
+            src/core/connectionMachine.test.ts \
+            src/core/modules/Connection.test.ts \
+            src/core/modules/Connection.races.test.ts \
+            src/core/modules/Connection.sm-patches.test.ts \
+            src/core/modules/connectionUtils.test.ts \
+            src/core/modules/smPersistence.test.ts \
+            src/core/smResumption.protocol.test.ts \
+            src/utils/messageIdentity.test.ts \
+            src/stores/shared/messageTimeline.test.ts \
             src/core/modules/Profile.avatar.test.ts \
             src/core/modules/Profile.vcardCache.test.ts \
             src/core/modules/PepNode.test.ts \

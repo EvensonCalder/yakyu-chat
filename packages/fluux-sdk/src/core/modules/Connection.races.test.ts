@@ -16,7 +16,9 @@ import { XMPPClient, bindStoresForTesting } from '../XMPPClient'
 import { RECONNECT_ATTEMPT_TIMEOUT_MS, WAKE_VERIFY_TIMEOUT_MS, DIRECT_WEBSOCKET_PRECHECK_TIMEOUT_MS } from './connectionTimeouts'
 import { ConnectionCancelledError } from '../errors'
 import { SM_SESSION_TIMEOUT_MS } from '../connectionMachine'
+import { SmPersistence } from './smPersistence'
 import {
+  createMockElement,
   createMockXmppClient,
   createMockStores,
   slowDownDigest,
@@ -123,6 +125,39 @@ describe('Connection race conditions', () => {
   afterEach(() => {
     vi.useRealTimers()
     xmppClient.cancelReconnect()
+  })
+
+  it('ignores handshake callbacks already queued by a retired transport', async ({ onTestFinished }) => {
+    const retired = mockXmppClientInstance
+    await connectAndGoOnline(xmppClient, retired)
+    const [lateOnline] = retired._handlers.online
+    const lateNonzas = [...retired._handlers.nonza]
+    await xmppClient.disconnect()
+
+    const current = createMockXmppClient()
+    mockClientFactory._setInstance(current)
+    await connectAndGoOnline(xmppClient, current)
+    current._emit('nonza', createMockElement('enabled', {
+      xmlns: 'urn:xmpp:sm:3', id: 'current-session', max: '300',
+    }))
+    const currentState = xmppClient.getStreamManagementState()
+    expect(currentState).toMatchObject({ id: 'current-session', windowMs: 300_000 })
+
+    const settle = vi.spyOn(SmPersistence.prototype, 'settleNewSession')
+    onTestFinished(() => settle.mockRestore())
+    lateOnline()
+    expect(settle).not.toHaveBeenCalled()
+
+    for (const callback of lateNonzas) {
+      callback(createMockElement('enabled', {
+        xmlns: 'urn:xmpp:sm:3', id: 'retired-session', max: '30',
+      }))
+      callback(createMockElement('resumed', {
+        xmlns: 'urn:xmpp:sm:3', previd: 'retired-session', h: '9',
+      }))
+    }
+    expect(xmppClient.getStreamManagementState()).toEqual(currentState)
+    expect(getStatus(mockStores)).toBe('online')
   })
 
   // ─────────────────────────────────────────────────────────────────────────

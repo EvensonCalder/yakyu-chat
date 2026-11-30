@@ -144,3 +144,12 @@ authority check must make the late-result scenario fail. See
 - Specify session resumption and how it composes with this attempt lifecycle.
 - Choose public APIs independently for TypeScript, Swift, and Kotlin, followed by
   the Windows implementation when that final target is developed.
+
+## Transport ownership during the handshake
+
+Only the current connection attempt may publish handshake success or update its Stream
+Management state. A late `online`, `<enabled/>`, or `<resumed/>` event from a
+discarded transport must leave the current session's resume ID, window and
+unacknowledged messages intact. The current transport may still enable Stream
+Management after `online`. Forced teardown detaches lifecycle listeners and
+contains errors emitted asynchronously while the abandoned socket closes.
