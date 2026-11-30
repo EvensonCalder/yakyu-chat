@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Uusi viesti",
+        "messageYourself": "Lähetä viesti itsellesi",
         "searchPlaceholder": "Etsi henkilöä tai syötä JID",
         "manageContacts": "Hallitse yhteystietoja"
     },

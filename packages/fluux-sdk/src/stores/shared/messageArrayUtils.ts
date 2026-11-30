@@ -1,7 +1,7 @@
 // @scope.file sdk.messages.history_arrays
 // @hash sha256:36d03b87d4992f7d
 // @implements spec.message_identity sha256:34ceb15f66c9e804
-// @ref default sdk.messages.identity sha256:a97757dbc52b990f
+// @ref default sdk.messages.identity sha256:6ac27683f8a35f00
 // Array operations accept caller identity keys and use the archive order for timestamp ties.
 
 /**

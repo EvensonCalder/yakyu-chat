@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "새 메시지",
+        "messageYourself": "나에게 메시지 보내기",
         "searchPlaceholder": "사람 검색 또는 JID 입력",
         "manageContacts": "연락처 관리"
     },

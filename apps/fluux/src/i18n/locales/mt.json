@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Messaġġ ġdid",
+        "messageYourself": "Ibgħat messaġġ lilek innifsek",
         "searchPlaceholder": "Fittex persuna jew daħħal JID",
         "manageContacts": "Immaniġġja l-kuntatti"
     },

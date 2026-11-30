@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Jauna ziņa",
+        "messageYourself": "Nosūtīt ziņu sev",
         "searchPlaceholder": "Meklēt personu vai ievadīt JID",
         "manageContacts": "Pārvaldīt kontaktus"
     },

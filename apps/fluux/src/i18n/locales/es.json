@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Nuevo mensaje",
+        "messageYourself": "Enviarme un mensaje",
         "searchPlaceholder": "Buscar una persona o introducir un JID",
         "manageContacts": "Gestionar contactos"
     },

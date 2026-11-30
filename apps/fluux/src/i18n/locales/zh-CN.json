@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "新消息",
+        "messageYourself": "发给自己",
         "searchPlaceholder": "搜索联系人或输入 JID",
         "manageContacts": "管理联系人"
     },

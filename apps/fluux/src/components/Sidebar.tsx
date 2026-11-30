@@ -437,6 +437,7 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
       {/* New Message Modal */}
       {showNewMessage && (
         <NewMessageModal
+          ownJid={jid}
           onClose={() => modalClose('newMessage')}
           onPick={(jid) => onStartChatWithJid?.(jid)}
           onAddContact={() => { modalClose('newMessage'); modalOpen('addContact') }}

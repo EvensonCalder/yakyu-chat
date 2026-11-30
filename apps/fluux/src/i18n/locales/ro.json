@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Mesaj nou",
+        "messageYourself": "Trimite-ți un mesaj",
         "searchPlaceholder": "Căutați o persoană sau introduceți un JID",
         "manageContacts": "Gestionați contactele"
     },

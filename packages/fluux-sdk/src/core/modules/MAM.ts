@@ -127,6 +127,7 @@ import {
   chatMessageAuthor,
   sameChatMessage,
   chatArchiveConflict,
+  coalesceSelfChatCopies,
   CHAT_SCOPE,
   archiveReference,
   roomScope,
@@ -804,6 +805,10 @@ export class MAM extends BaseModule {
 
       logInfo(`MAM result: ...@${getDomain(conversationId) || '*'} → ${allMessages.length} msg(s), complete=${isComplete}, ${Date.now() - mamStart}ms`)
 
+      const visibleMessages = conversationId === getBareJid(this.deps.getCurrentJid() ?? '')
+        ? coalesceSelfChatCopies(allMessages) : allMessages
+      const walkOldestId = visibleMessages !== allMessages ? walkExtentBottomId(allMessages) : undefined
+      if (visibleMessages !== allMessages) allMessages.splice(0, allMessages.length, ...visibleMessages)
       // Resolve every collected modification against the full message set in a
       // single pass (so cross-page corrections/reactions land), then emit.
       const unresolved = await this.applyModifications(allMessages, modifications, chatMessageAuthor, undefined, undefined,
@@ -853,7 +858,7 @@ export class MAM extends BaseModule {
           // The cursor this walk resumed from — anchors the coverage bottom
           // when the catch-up reports complete (mamCoverage.ts).
           initialAfter: after,
-          walkOldestId: walkExtentBottomId(allMessages),
+          walkOldestId: walkOldestId ?? walkExtentBottomId(allMessages),
           // Only an oldest-first walk is contiguous from its origin, and an
           // `end` bound makes `complete` mean "reached the bound", not live.
           ...(isForwardPaginate && end === undefined && walkOriginTs !== undefined
@@ -3302,6 +3307,7 @@ export class MAM extends BaseModule {
     const bareFrom = getBareJid(from)
     const ownBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
     const isOutgoing = bareFrom === ownBareJid
+    const selfChat = isOutgoing && conversationId === ownBareJid
     const authoredAt = readStashedAuthoredAt(messageEl)
     const parsed = parseMessageContent({
       messageEl,
@@ -3326,7 +3332,7 @@ export class MAM extends BaseModule {
     }
 
     // Use stanza-id from message element, or fall back to MAM archive ID (they're equivalent)
-    const stanzaId = parsed.stanzaId || archiveId
+    const stanzaId = selfChat ? archiveId || parsed.ownArchiveId : parsed.stanzaId || archiveId
 
     // For message ID: prefer message id attr, then generate stable ID from content
     const messageId = messageEl.attrs.id || generateStableMessageId(from, parsed.timestamp, body || '')
@@ -3945,7 +3951,7 @@ export class MAM extends BaseModule {
     const matches = (message: Message) => {
       // A known archive identity or sender that disagrees settles it: a shared client or origin id is only a hint.
       // The saved id names the account's own archive entry: when the message knows that one, a foreign alias must not stand in for it.
-      const archiveIds = (message.ownArchiveId ? [message.ownArchiveId] : [message.stanzaId]).filter(Boolean)
+      const archiveIds = [message.ownArchiveId ?? message.stanzaId, ...(message.stanzaIdAliases ?? [])].filter(Boolean)
       if (ref.stanzaId && archiveIds.length > 0 && !archiveIds.includes(ref.stanzaId)) return false
       if (ref.originId && message.originId && message.originId !== ref.originId) return false
       if (ref.from && getBareJid(message.from) !== getBareJid(ref.from)) return false

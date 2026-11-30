@@ -26,6 +26,10 @@ import { emitMessageCacheUpdate } from './messageCacheUpdates'
 import {
   archiveIdentityConflict,
   chatArchiveConflict,
+  isSelfChatMessage,
+  matchesChatArchiveId,
+  mergeChatArchiveIdentity,
+  sharesSelfChatOrigin,
   sameChatMessage,
   selectRoomReference,
   adoptDeliveryEvidence,
@@ -999,7 +1003,7 @@ type ChatMessageStore = ChatMessageReader & {
 /** The identity fields a chat lookup reads off a message or an already-stored row. */
 type ChatIdentityFields = Pick<
   StoredMessage,
-  'conversationId' | 'from' | 'id' | 'stanzaId' | 'originId'
+  'conversationId' | 'from' | 'id' | 'stanzaId' | 'stanzaIdAliases' | 'originId' | 'isOutgoing'
 >
 
 /**
@@ -1064,7 +1068,8 @@ async function findChatRowById(
     (row) => row.conversationId === conversationId && (from === undefined || row.from === from) &&
       (!identity || !chatArchiveConflict(row, identity))
   )
-  return (identity?.stanzaId ? matches.find(row => row.stanzaId === identity.stanzaId) : undefined)
+  const stanzaId = identity?.stanzaId
+  return (stanzaId ? matches.find(row => matchesChatArchiveId(row, stanzaId)) : undefined)
     ?? (identity?.originId ? matches.find(row => row.originId === identity.originId) : undefined)
     ?? matches[0]
 }
@@ -1100,6 +1105,11 @@ async function findChatRowsByIdentity(
   store: ChatIdentityStore,
   message: ChatIdentityFields
 ): Promise<StoredMessage[]> {
+  if (message.originId && isSelfChatMessage(message)) {
+    const matchingOrigin = await findChatRowsForTier(store, message.conversationId, 'originId', message.originId)
+    const candidates = matchingOrigin.filter(row => sharesSelfChatOrigin(row, message))
+    if (candidates.length > 0) return candidates
+  }
   for (const probe of identityProbes<StoredMessage>(message, 'archive-first')) {
     const matches = await findChatRowsForTier(
       store,
@@ -1110,7 +1120,8 @@ async function findChatRowsByIdentity(
     // The `ids` index is not sender-scoped, so the fallback rung must also match
     // `from`. Every tier must pass chatArchiveConflict.
     const candidates = matches.filter(row =>
-      (probe.tier !== 'fallback' || row.from === message.from) && !chatArchiveConflict(row, message))
+      (probe.tier !== 'fallback' || row.from === message.from || (isSelfChatMessage(row) && isSelfChatMessage(message))) &&
+      !chatArchiveConflict(row, message))
     if (candidates.length > 0) return candidates
   }
   return []
@@ -1286,10 +1297,14 @@ function roomMergeRows(a: StoredRoomMessage, b: StoredRoomMessage): StoredRoomMe
 
 /** {@link mergeCanonicalRows} bound to the chat store's conversation-scoped keys. */
 function chatMergeRows(a: StoredMessage, b: StoredMessage): StoredMessage {
-  return mergeCanonicalRows(a, b, (row) => ({
+  const rekey = (row: StoredMessage) => ({
     cacheKey: chatCacheKey(row),
     identityKeys: unionSorted(row.identityKeys, [...identityKeys(CHAT_SCOPE, row), ...correctionReferenceKeys(CHAT_SCOPE, row)]),
-  }))
+  })
+  const merged = mergeCanonicalRows(a, b, rekey)
+  if (!sharesSelfChatOrigin(a, b) && !a.stanzaIdAliases && !b.stanzaIdAliases) return merged
+  const withAliases = mergeChatArchiveIdentity(mergeChatArchiveIdentity(merged, a), b)
+  return { ...withAliases, ...rekey(withAliases) }
 }
 
 /**
@@ -1357,8 +1372,11 @@ function reconcileHistoryRow<T extends (StoredMessage | StoredRoomMessage) & Can
     } : {}),
   } as T
   // The page row re-delivers the held row: it is that occurrence from here on.
-  const adopted = 'roomJid' in held ? adoptDeliveryEvidence(row, held) : row
+  let adopted = 'roomJid' in held ? adoptDeliveryEvidence(row, held) : row
   if ('roomJid' in page && 'roomJid' in held && 'roomJid' in adopted) Object.assign(adopted, mergeRoomStanzaId(page, held, adopted))
+  if (adopted.type === 'chat' && held.type === 'chat' && (sharesSelfChatOrigin(adopted, held) || adopted.stanzaIdAliases || held.stanzaIdAliases)) {
+    adopted = mergeChatArchiveIdentity(adopted, held)
+  }
   return adopted.isRetracted ? scrubRetractedContent(adopted) : adopted
 }
 
@@ -1952,13 +1970,19 @@ export async function getMessagesByForwardedId(
   const scope = captureStorageScope()
   const db = await getDB(scope.jid)
   const store = db.transaction(MESSAGES_STORE).store
-  const rows = reference.kind === 'sender-id'
+  let rows = reference.kind === 'sender-id'
     ? [...new Map([
         ...await findChatRowsForTier(store, conversationId, 'originId', reference.id),
         ...await findChatRowsForTier(store, conversationId, 'fallback', reference.id),
       ].map(row => [row.cacheKey, row])).values()]
     // Only a verified pair: a row that records no own-archive pair never claims an archive id.
     : (await store.index('ownArchive').getAll([conversationId, reference.id])).filter(row => row.ownArchiveBy === reference.by)
+  if (reference.kind === 'own-archive' && reference.by === conversationId) {
+    const { id } = reference
+    const aliases = (await findChatRowsForTier(store, conversationId, 'stanzaId', id)).filter(row =>
+      isSelfChatMessage(row) && row.ownArchiveBy === conversationId && matchesChatArchiveId(row, id))
+    rows = [...new Map([...rows, ...aliases].map(row => [row.cacheKey, row])).values()]
+  }
   scope.assertCurrent()
   return rows.map(deserializeMessage)
 }

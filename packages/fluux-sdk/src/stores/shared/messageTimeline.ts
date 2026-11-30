@@ -1,5 +1,5 @@
 // @scope.file sdk.messages.timeline
-// @hash sha256:9450e2f1ddf545a2
+// @hash sha256:d9c48ffb8fa63239
 // @implements spec.message_identity sha256:34ceb15f66c9e804
 // @ref default sdk.messages.history_arrays sha256:36d03b87d4992f7d
 // Store callers supply identity rules and perform effects after pure window transitions.
@@ -47,6 +47,7 @@ export interface TimelineConfig<T> {
   sameMessage: (a: T, b: T) => boolean
   getMergeCandidates: (incoming: T, candidates: readonly T[]) => T[]
   mergeIdentity?: (current: T, donor: T) => T
+  coalesceCopies?: (messages: T[]) => T[]
   /** The resident-window bound (getResidentWindowSize() in production). */
   windowSize: number
   /** Hidden interior rows may leave RAM; durable records and pagination endpoints remain. */
@@ -223,6 +224,7 @@ export function mergeArchive<T extends TimelineMessage>(
   atLiveEdge = true
 ): MergeArchiveResult<T> {
   return measured('mergeArchive', () => {
+    incoming = config.coalesceCopies?.(incoming) ?? incoming
     // Backfill server stanzaIds from archived copies onto stanzaId-less resident
     // messages (e.g. own outgoing) BEFORE merging, so the live copy gains a valid
     // backward-pagination cursor. The archived copy itself still dedups away.
@@ -288,7 +290,7 @@ function newCachedMessages<T>(messages: T[], cached: T[], config: TimelineConfig
     }
   })
 
-  return cached.filter(message => {
+  return (config.coalesceCopies?.(cached) ?? cached).filter(message => {
     // Occupant ambiguity must see every matching row, once and in resident order.
     const positions = new Set<number>()
     for (const key of config.getKeys(message)) {

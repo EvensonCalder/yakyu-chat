@@ -23,6 +23,9 @@ import {
   correctionReferences,
   type CorrectionReferences,
   chatArchiveConflict,
+  coalesceSelfChatCopies,
+  isSelfChatMessage,
+  mergeChatArchiveIdentity,
   sameChatMessage,
   type MessageRowRef,
   type MessageActor,
@@ -275,7 +278,7 @@ function deliveryAlreadySettled(row: DeliveryFacts): boolean {
 
 function reconcileCachedChatRows(resident: Message[], cached: Message[]): Message[] {
   const config = chatTimelineConfig()
-  const { messages } = backfillArchiveIds(resident, cached, config.getKeys, config.sameMessage, config.getMergeCandidates)
+  const { messages } = backfillArchiveIds(resident, cached, config.getKeys, config.sameMessage, config.getMergeCandidates, config.mergeIdentity)
   return reconcileCachedCorrections(messages, cached, getStorageScopeJid())
 }
 
@@ -444,6 +447,8 @@ export function chatTimelineConfig(): timeline.TimelineConfig<Message> {
     getKeys: getChatMessageKeys,
     sameMessage: sameChatMessage,
     getMergeCandidates: (incoming, candidates) => candidates.filter(candidate => !chatArchiveConflict(incoming, candidate)),
+    mergeIdentity: mergeChatArchiveIdentity,
+    coalesceCopies: coalesceSelfChatCopies,
     windowSize: getResidentWindowSize(),
     kind: 'chat',
   }
@@ -1985,6 +1990,10 @@ export const chatStore = createStore<ChatState>()(
           if (append.kind === 'duplicate-backfilled') {
             // Persist the backfilled archive ids so pagination cursors survive a reload.
             for (const p of append.patched) {
+              if (isSelfChatMessage(p)) {
+                if (!isNoLocalStore(p)) void messageCache.saveMessageWithResult('chat', p)
+                continue
+              }
               void messageCache.updateMessage(
                 'chat', p.conversationId,
                 p.id,

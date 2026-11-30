@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Ný skilaboð",
+        "messageYourself": "Senda sjálfum mér skilaboð",
         "searchPlaceholder": "Leita að einstaklingi eða slá inn JID",
         "manageContacts": "Stjórna tengiliðum"
     },

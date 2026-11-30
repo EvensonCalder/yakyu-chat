@@ -14,6 +14,7 @@ import { mayAdvanceTo, exactPosition } from './readState'
 import { makeReadPointer, pointerRowRef, type ReadPointer } from './readPointer'
 import {
   findMessageRowIndex,
+  matchesChatArchiveId,
   messageRowRef,
   sameMessageRow,
   type MessageRowRef,
@@ -125,7 +126,7 @@ function resolveAdvance<T extends NotificationMessage & { stanzaId?: string }>(
   return next && !sameMessageRow(pointerRowRef(next), pointerRowRef(current)) ? next : 'no-advance'
 }
 
-export function resolveRemoteDisplayed<T extends NotificationMessage & { stanzaId?: string }>(
+export function resolveRemoteDisplayed<T extends NotificationMessage & { stanzaId?: string; stanzaIdAliases?: readonly string[] }>(
   meta: ReadMarkerMeta,
   messages: T[],
   currentFirstNewMessageRow: MessageRowRef | undefined,
@@ -149,9 +150,9 @@ export function resolveRemoteDisplayed<T extends NotificationMessage & { stanzaI
   const stash = (): RemoteDisplayedResolution =>
     alreadyStashed ? { kind: 'unchanged' } : { kind: 'stash-pending' }
 
-  const match = messages.find(m => m.stanzaId === stanzaId && (kind === 'chat' ||
-    !!options.roomJid && m.roomJid === options.roomJid && !!m.from &&
-    getRoomModerationId({ ...m, roomJid: m.roomJid, from: m.from }) === stanzaId))
+  const match = messages.find(message => kind === 'chat' ? matchesChatArchiveId(message, stanzaId) :
+    message.stanzaId === stanzaId && !!options.roomJid && message.roomJid === options.roomJid && !!message.from &&
+    getRoomModerationId({ ...message, roomJid: message.roomJid, from: message.from }) === stanzaId)
   if (!match) return stash()
 
   const outcome = resolveAdvance(meta.readPointer, match, messages, meta, currentFirstNewMessageRow, kind, options.cacheAnswer ?? false)

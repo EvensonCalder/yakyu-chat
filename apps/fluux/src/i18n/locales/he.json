@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "הודעה חדשה",
+        "messageYourself": "שליחת הודעה לעצמי",
         "searchPlaceholder": "חפש אדם או הזן JID",
         "manageContacts": "ניהול אנשי קשר"
     },

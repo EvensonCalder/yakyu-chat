@@ -5,6 +5,16 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.7] - 2026-12-01
+
+### Added
+
+- Open a conversation with yourself from the New message picker
+
+### Fixed
+
+- Show messages sent to yourself only once across live delivery, devices, and archive history
+
 ## [0.19.0-yakyu.6] - 2026-12-01
 
 ### Fixed

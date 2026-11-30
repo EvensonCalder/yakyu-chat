@@ -1123,15 +1123,17 @@ export class Chat extends BaseModule {
     await this.deps.sendStanza(message)
 
     if (type === 'chat') {
+      const ownBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
+      const conversationId = recipient === ownBareJid ? recipient : to
       // SDK events only - bindings call store methods
-      this.deps.emitSDK('chat:typing', { conversationId: to, jid: to, isTyping: false })
+      this.deps.emitSDK('chat:typing', { conversationId, jid: to, isTyping: false })
       const message: Message = {
         type: 'chat',
         id,
         stanzaId: undefined,
         originId: id,
-        conversationId: to,
-        from: this.deps.getCurrentJid()!,
+        conversationId,
+        from: conversationId === ownBareJid ? ownBareJid : this.deps.getCurrentJid()!,
         // Store user's original text (empty if they only sent a file with no caption)
         // The URL in fullBody is fallback for non-OOB clients, not the user's message
         body: body === attachment?.url ? '' : body,
@@ -2437,6 +2439,7 @@ export class Chat extends BaseModule {
     const isOutgoing = isSentCarbon || bareFrom === myBareJid
     const conversationId = isOutgoing ? bareTo : bareFrom
     if (!conversationId) return null
+    const selfChat = conversationId === myBareJid && bareFrom === myBareJid
 
     // SDK event only - binding calls store.setTyping
     if (!isCarbonCopy) {
@@ -2480,7 +2483,7 @@ export class Chat extends BaseModule {
     const message: Message = {
       type: 'chat',
       id: messageId,
-      stanzaId: parsed.stanzaId || undefined,
+      stanzaId: (selfChat ? parsed.ownArchiveId : parsed.stanzaId) || undefined,
       ownArchiveId: parsed.ownArchiveId,
       ownArchiveBy: parsed.ownArchiveBy,
       originId: parsed.originId || undefined,

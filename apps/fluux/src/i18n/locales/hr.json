@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Nova poruka",
+        "messageYourself": "Pošaljite poruku sebi",
         "searchPlaceholder": "Pretražite osobu ili unesite JID",
         "manageContacts": "Upravljanje kontaktima"
     },

@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Новае паведамленне",
+        "messageYourself": "Напісаць сабе",
         "searchPlaceholder": "Пошук асобы або ўвод JID",
         "manageContacts": "Кіраванне кантактамі"
     },

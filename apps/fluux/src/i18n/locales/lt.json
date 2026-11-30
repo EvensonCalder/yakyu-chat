@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Naujas pranešimas",
+        "messageYourself": "Siųsti žinutę sau",
         "searchPlaceholder": "Ieškoti asmens arba įvesti JID",
         "manageContacts": "Tvarkyti kontaktus"
     },

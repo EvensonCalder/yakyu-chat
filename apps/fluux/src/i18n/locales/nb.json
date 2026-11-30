@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Ny melding",
+        "messageYourself": "Send en melding til deg selv",
         "searchPlaceholder": "Søk etter en person eller skriv inn et JID",
         "manageContacts": "Administrer kontakter"
     },

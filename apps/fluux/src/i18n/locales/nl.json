@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Nieuw bericht",
+        "messageYourself": "Stuur jezelf een bericht",
         "searchPlaceholder": "Zoek een persoon of voer een JID in",
         "manageContacts": "Contacten beheren"
     },

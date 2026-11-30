@@ -14,6 +14,20 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.7',
+    date: '2026-12-01',
+    sections: [
+      {
+        type: 'added',
+        items: ['Open a conversation with yourself from the New message picker'],
+      },
+      {
+        type: 'fixed',
+        items: ['Show messages sent to yourself only once across live delivery, devices, and archive history'],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.6',
     date: '2026-12-01',
     sections: [

@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Νέο μήνυμα",
+        "messageYourself": "Στείλτε μήνυμα στον εαυτό σας",
         "searchPlaceholder": "Αναζητήστε άτομο ή εισαγάγετε JID",
         "manageContacts": "Διαχείριση επαφών"
     },

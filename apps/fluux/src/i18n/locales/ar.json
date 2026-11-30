@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "رسالة جديدة",
+        "messageYourself": "أرسل رسالة إلى نفسك",
         "searchPlaceholder": "ابحث عن شخص أو أدخل JID",
         "manageContacts": "إدارة جهات الاتصال"
     },

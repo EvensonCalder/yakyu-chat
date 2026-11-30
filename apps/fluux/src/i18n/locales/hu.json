@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Új üzenet",
+        "messageYourself": "Üzenet küldése magamnak",
         "searchPlaceholder": "Keressen személyt vagy adjon meg JID-t",
         "manageContacts": "Névjegyek kezelése"
     },

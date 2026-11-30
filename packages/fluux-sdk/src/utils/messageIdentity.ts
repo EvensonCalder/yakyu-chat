@@ -1,5 +1,5 @@
 // @scope.file sdk.messages.identity
-// @hash sha256:a97757dbc52b990f
+// @hash sha256:6ac27683f8a35f00
 // @implements spec.message_identity sha256:34ceb15f66c9e804
 // @ref default sdk.messages.room_authority sha256:ea4daaa36ce8ddd9
 // Shared identity tiers unify live, persisted and archived references.
@@ -74,7 +74,8 @@
 
 import type { RoomMessage } from '../core/types/room'
 import { getRoomModerationId, roomStanzaIdsMergeable, type RowIdentityFields } from './roomStanzaId'
-import type { ChatMessageTarget } from '../core/types/chat'
+import type { ChatMessageTarget, Message } from '../core/types/chat'
+import { getBareJid } from '../core/jid'
 import type { MessageRowRef } from '../core/types/messageRow'
 
 export type { MessageRowRef } from '../core/types/messageRow'
@@ -85,7 +86,9 @@ export interface IdentityFields {
   from: string
   id: string
   stanzaId?: string
+  stanzaIdAliases?: readonly string[]
   originId?: string
+  conversationId?: string
   /**
    * Archive ids of XEP-0308 corrections applied to this message. A resolution-only
    * tier: other clients may reference a corrected message by its correction's
@@ -171,7 +174,7 @@ export interface IdentityResolution<T> {
 }
 
 /** The subset a probe reads. Deliberately narrower than {@link IdentityFields}. */
-type ProbeFields = Pick<IdentityFields, 'id' | 'stanzaId' | 'originId' | 'correctionStanzaIds'>
+type ProbeFields = Pick<IdentityFields, 'id' | 'stanzaId' | 'stanzaIdAliases' | 'originId' | 'correctionStanzaIds'>
 
 // =============================================================================
 // Key derivation
@@ -234,6 +237,12 @@ export function identityKeys(scope: IdentityScope, m: IdentityFields): string[] 
   if (m.stanzaId) keys.push(tierKey(scope, 'stanzaId', m.stanzaId))
   if (m.originId) keys.push(tierKey(scope, 'originId', m.originId))
   keys.push(fallbackKey(scope, m))
+  if (scope.kind === 'chat') {
+    for (const alias of m.stanzaIdAliases ?? []) keys.push(tierKey(scope, 'stanzaId', alias))
+    if (m.conversationId && m.from !== m.conversationId && isSelfChatMessage(m)) {
+      keys.push(fallbackKey(scope, { id: m.id, from: m.conversationId }))
+    }
+  }
   return keys
 }
 
@@ -536,17 +545,74 @@ export function sameLogicalMessage(
   return !(fallbackRungOnly(scope, shared) && firstDeliveryConflict(a, b))
 }
 
-/**
- * Whether two 1:1 copies carry archive evidence that they are different
- * messages. A shared stanza-id names one archive entry, and the cache stores
- * both copies under that key, so it outranks a disagreeing origin-id;
- * otherwise {@link archiveIdentityConflict}.
- */
-export function chatArchiveConflict(
-  a: Pick<IdentityFields, 'stanzaId' | 'originId'>,
-  b: Pick<IdentityFields, 'stanzaId' | 'originId'>
-): boolean {
-  return !(a.stanzaId && a.stanzaId === b.stanzaId) && archiveIdentityConflict(a, b)
+type ChatArchiveIdentity = Pick<IdentityFields, 'stanzaId' | 'stanzaIdAliases' | 'originId'>
+  & Partial<Pick<IdentityFields, 'from' | 'conversationId' | 'isOutgoing'>>
+
+export function isSelfChatMessage(message: ChatArchiveIdentity): boolean {
+  return !!message.conversationId && message.isOutgoing === true
+    && getBareJid(message.from ?? '') === message.conversationId
+}
+
+export function sharesSelfChatOrigin(a: ChatArchiveIdentity, b: ChatArchiveIdentity): boolean {
+  return !!a.originId && a.originId === b.originId && a.conversationId === b.conversationId
+    && isSelfChatMessage(a) && isSelfChatMessage(b)
+}
+
+export function matchesChatArchiveId(message: ChatArchiveIdentity, id: string): boolean {
+  return message.stanzaId === id || message.stanzaIdAliases?.includes(id) === true
+}
+
+function sharesChatArchiveId(a: ChatArchiveIdentity, b: ChatArchiveIdentity): boolean {
+  return (!!a.stanzaId && matchesChatArchiveId(b, a.stanzaId))
+    || a.stanzaIdAliases?.some(id => matchesChatArchiveId(b, id)) === true
+}
+
+/** Archive copies of the same self-send can have different server IDs despite carrying one origin ID. */
+export function chatArchiveConflict(a: ChatArchiveIdentity, b: ChatArchiveIdentity): boolean {
+  if (sharesChatArchiveId(a, b) || sharesSelfChatOrigin(a, b)) return false
+  return archiveIdentityConflict(a, b)
+}
+
+export function mergeChatArchiveIdentity<T extends ChatArchiveIdentity & { ownArchiveId?: string; ownArchiveBy?: string }>(
+  current: T, donor: T,
+): T {
+  const stanzaId = current.stanzaId ?? donor.stanzaId
+  let stanzaIdAliases = current.stanzaIdAliases
+  if (sharesSelfChatOrigin(current, donor) || (current.stanzaIdAliases || donor.stanzaIdAliases) && sharesChatArchiveId(current, donor)) {
+    const alternateIds = [donor.stanzaId, ...(donor.stanzaIdAliases ?? [])]
+      .filter((id): id is string => !!id && id !== stanzaId && !stanzaIdAliases?.includes(id))
+    if (alternateIds.length) stanzaIdAliases = [...new Set([...(stanzaIdAliases ?? []), ...alternateIds])].filter(id => id !== stanzaId).sort()
+  }
+  const originId = current.originId ?? donor.originId
+  const ownArchiveId = current.ownArchiveId ?? donor.ownArchiveId
+  const ownArchiveBy = current.ownArchiveId && current.ownArchiveBy ? current.ownArchiveBy : donor.ownArchiveBy ?? current.ownArchiveBy
+  if (stanzaId === current.stanzaId && stanzaIdAliases === current.stanzaIdAliases && originId === current.originId
+    && ownArchiveId === current.ownArchiveId && ownArchiveBy === current.ownArchiveBy) return current
+  return { ...current, stanzaId, ...(stanzaIdAliases && { stanzaIdAliases }), originId, ownArchiveId, ownArchiveBy }
+}
+
+export function coalesceSelfChatCopies(messages: Message[]): Message[] {
+  let firstByOrigin: Map<string, number> | undefined
+  let merged: Message[] | undefined
+  for (const [index, message] of messages.entries()) {
+    if (!message.originId || !isSelfChatMessage(message)) {
+      merged?.push(message)
+      continue
+    }
+    firstByOrigin ??= new Map()
+    const key = JSON.stringify([message.conversationId, message.originId])
+    const previous = firstByOrigin.get(key)
+    if (previous === undefined) {
+      firstByOrigin.set(key, merged?.length ?? index)
+      merged?.push(message)
+      continue
+    }
+    merged ??= messages.slice(0, index)
+    const held = merged[previous]
+    const owner = message.isRetracted && !held.isRetracted ? message : held
+    merged[previous] = mergeChatArchiveIdentity(owner, owner === held ? message : held)
+  }
+  return merged ?? messages
 }
 
 /**
@@ -637,6 +703,8 @@ export function identityFieldsEqual(a: IdentityFields, b: IdentityFields): boole
     a.id === b.id &&
     a.from === b.from &&
     a.stanzaId === b.stanzaId &&
+    a.stanzaIdAliases?.length === b.stanzaIdAliases?.length &&
+    (!a.stanzaIdAliases || a.stanzaIdAliases.every((id, index) => id === b.stanzaIdAliases?.[index])) &&
     a.originId === b.originId &&
     a.roomJid === b.roomJid
   )
@@ -690,13 +758,15 @@ export function selectOccupantRow<T extends Pick<IdentityFields, 'occupantId'>>(
  * message no viewport ever reported. Use {@link resolveMessageReference} — which
  * requires a policy — when the input really is a wire reference.
  */
-export function findMessageRowIndex<T extends RowIdentityFields>(
+type AddressableRow = RowIdentityFields & Pick<IdentityFields, 'stanzaIdAliases'>
+
+export function findMessageRowIndex<T extends AddressableRow>(
   messages: readonly T[],
   ref: MessageRowRef
 ): number {
   const candidates: Array<{ occupantId?: string; index: number }> = []
   messages.forEach((message, index) => {
-    if (message.id === ref.id && (!ref.stanzaId || message.stanzaId === ref.stanzaId) &&
+    if (message.id === ref.id && (!ref.stanzaId || matchesChatArchiveId(message, ref.stanzaId)) &&
       (!ref.originId || message.originId === ref.originId)) {
       candidates.push({ occupantId: message.occupantId, index })
     }
@@ -712,11 +782,11 @@ export function findMessageRowIndex<T extends RowIdentityFields>(
  * has no array to index into.
  */
 export function isMessageRow(
-  message: RowIdentityFields,
+  message: AddressableRow,
   ref: MessageRowRef
 ): boolean {
   return message.id === ref.id && !occupantConflict(message, ref) &&
-    (!ref.stanzaId || message.stanzaId === ref.stanzaId) &&
+    (!ref.stanzaId || matchesChatArchiveId(message, ref.stanzaId)) &&
     (!ref.originId || message.originId === ref.originId) || matchesMessageRowAlias(message.localRowRef, ref)
 }
 
@@ -792,7 +862,7 @@ const TIER_MATCHES: Record<
   Exclude<IdentityTier, 'client-id'> | 'correctionStanzaId',
   (message: ProbeFields, reference: string) => boolean
 > = {
-  stanzaId: (message, reference) => message.stanzaId === reference,
+  stanzaId: matchesChatArchiveId,
   originId: (message, reference) => message.originId === reference,
   fallback: (message, reference) => message.id === reference,
   correctionStanzaId: (message, reference) => message.correctionStanzaIds?.includes(reference) === true,
@@ -840,10 +910,11 @@ export function referenceProbes<T extends ProbeFields>(
  */
 export function messageReferences(m: ProbeFields, policy: ResolutionPolicy): string[] {
   const corrections = m.correctionStanzaIds ?? []
+  const archive = [m.stanzaId, ...(m.stanzaIdAliases ?? [])]
   const ordered =
     policy === 'client-id-first'
-      ? [m.id, m.stanzaId, ...corrections, m.originId]
-      : [m.stanzaId, m.originId, m.id, ...corrections]
+      ? [m.id, ...archive, ...corrections, m.originId]
+      : [...archive, m.originId, m.id, ...corrections]
   return ordered.filter((reference): reference is string => !!reference)
 }
 
@@ -952,6 +1023,7 @@ export function createMessageLookup<T extends ProbeFields>(messages: readonly T[
   for (const message of messages) {
     map.set(message.id, message)
     if (message.stanzaId) map.set(message.stanzaId, message)
+    for (const alias of message.stanzaIdAliases ?? []) map.set(alias, message)
     if (message.correctionStanzaIds) {
       for (const cid of message.correctionStanzaIds) map.set(cid, message)
     }
@@ -987,6 +1059,6 @@ export function selectRoomReference(
 export function findChatMessageIndex<T extends ProbeFields>(messages: readonly T[], target: ChatMessageTarget): number {
   if (typeof target === 'string') return findMessageIndexById(messages, target)
   return messages.findIndex(message => !chatArchiveConflict(message, target) &&
-    (target.stanzaId ? message.stanzaId === target.stanzaId
+    (target.stanzaId ? matchesChatArchiveId(message, target.stanzaId)
       : message.id === target.id && (!target.originId || message.originId === target.originId)))
 }

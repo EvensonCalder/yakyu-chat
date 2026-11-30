@@ -1,25 +1,39 @@
 import { useTranslation } from 'react-i18next'
-import { UserPlus, Users } from 'lucide-react'
+import { NotebookPen, UserPlus, Users } from 'lucide-react'
+import { getBareJid } from '@fluux/sdk'
 import { ModalShell } from './ModalShell'
 import { ContactSelector } from './ContactSelector'
 
 interface NewMessageModalProps {
+  ownJid?: string | null
   onClose: () => void
   onPick: (jid: string) => void
   onAddContact: () => void
   onManageContacts: () => void
 }
 
-export function NewMessageModal({ onClose, onPick, onAddContact, onManageContacts }: NewMessageModalProps) {
+export function NewMessageModal({ ownJid, onClose, onPick, onAddContact, onManageContacts }: NewMessageModalProps) {
   const { t } = useTranslation()
+  const selfJid = ownJid ? getBareJid(ownJid) : undefined
+  const pick = (jid: string) => { onPick(jid); onClose() }
 
   return (
     <ModalShell title={t('newMessage.title')} onClose={onClose} width="max-w-md" panelClassName="max-h-[90vh] flex flex-col">
       <div className="p-4 space-y-3 overflow-y-auto flex-1">
+        {selfJid && (
+          <button
+            type="button"
+            onClick={() => pick(selfJid)}
+            className="w-full px-3 py-2 text-start text-sm rounded hover:bg-fluux-hover flex items-center gap-2"
+          >
+            <NotebookPen className="size-4 text-fluux-muted" />
+            <span>{t('newMessage.messageYourself')}</span>
+          </button>
+        )}
         <ContactSelector
           selectedContacts={[]}
           onSelectionChange={() => {}}
-          onPick={(jid) => { onPick(jid); onClose() }}
+          onPick={pick}
           placeholder={t('newMessage.searchPlaceholder')}
         />
 

@@ -6,13 +6,13 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k }),
 }))
 
-function setup() {
+function setup(ownJid?: string) {
   const onClose = vi.fn()
   const onPick = vi.fn()
   const onAddContact = vi.fn()
   const onManageContacts = vi.fn()
   render(
-    <NewMessageModal onClose={onClose} onPick={onPick} onAddContact={onAddContact} onManageContacts={onManageContacts} />
+    <NewMessageModal ownJid={ownJid} onClose={onClose} onPick={onPick} onAddContact={onAddContact} onManageContacts={onManageContacts} />
   )
   return { onClose, onPick, onAddContact, onManageContacts }
 }
@@ -32,6 +32,22 @@ describe('NewMessageModal', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onPick).toHaveBeenCalledWith('carol@example.com')
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('opens the current account’s bare JID from the first action without picking it eagerly', () => {
+    const { onPick, onClose } = setup('me@example.com/laptop')
+    const self = screen.getByRole('button', { name: 'newMessage.messageYourself' })
+    const add = screen.getByRole('button', { name: 'contacts.addContact' })
+    expect(self.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(onPick).not.toHaveBeenCalled()
+    fireEvent.click(self)
+    expect(onPick).toHaveBeenCalledExactlyOnceWith('me@example.com')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not offer a self conversation without an account', () => {
+    setup()
+    expect(screen.queryByRole('button', { name: 'newMessage.messageYourself' })).not.toBeInTheDocument()
   })
 
   it('invokes onAddContact and onManageContacts from the rows', () => {

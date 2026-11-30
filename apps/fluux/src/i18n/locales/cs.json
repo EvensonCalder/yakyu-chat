@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Nová zpráva",
+        "messageYourself": "Napsat zprávu sobě",
         "searchPlaceholder": "Hledat osobu nebo zadat JID",
         "manageContacts": "Správa kontaktů"
     },

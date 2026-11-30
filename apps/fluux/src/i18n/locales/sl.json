@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Novo sporočilo",
+        "messageYourself": "Pošljite sporočilo sebi",
         "searchPlaceholder": "Iščite osebo ali vnesite JID",
         "manageContacts": "Upravljanje stikov"
     },

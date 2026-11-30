@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Teachtaireacht nua",
+        "messageYourself": "Seol teachtaireacht chugat féin",
         "searchPlaceholder": "Cuardaigh duine nó cuir isteach JID",
         "manageContacts": "Bainistigh teagmhálacha"
     },

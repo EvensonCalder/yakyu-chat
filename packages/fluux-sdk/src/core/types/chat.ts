@@ -159,6 +159,7 @@ export interface Message extends Omit<BaseMessage, 'type'> {
   type: 'chat'
   /** Bare JID of the conversation partner */
   conversationId: string
+  stanzaIdAliases?: readonly string[]
 }
 
 /**

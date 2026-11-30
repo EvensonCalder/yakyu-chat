@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Uus sõnum",
+        "messageYourself": "Saada endale sõnum",
         "searchPlaceholder": "Otsi isikut või sisesta JID",
         "manageContacts": "Halda kontakte"
     },

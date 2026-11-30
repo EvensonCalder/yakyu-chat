@@ -83,6 +83,7 @@
     },
     "newMessage": {
         "title": "Ново съобщение",
+        "messageYourself": "Пишете на себе си",
         "searchPlaceholder": "Търсете лице или въведете JID",
         "manageContacts": "Управление на контакти"
     },

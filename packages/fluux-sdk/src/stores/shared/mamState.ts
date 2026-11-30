@@ -132,14 +132,14 @@ export function computeNewestFetchedTimestamp(
  * both preserve the previous behavior.
  */
 export function isDisjointFromResidentWindow(
-  existing: Array<{ stanzaId?: string }>,
+  existing: Array<{ stanzaId?: string; stanzaIdAliases?: readonly string[] }>,
   initialBefore: string | undefined,
   isFetchLatest: boolean
 ): boolean {
   if (isFetchLatest) return false
   if (!initialBefore) return false
   if (existing.length === 0) return false
-  return !existing.some((m) => m.stanzaId === initialBefore)
+  return !existing.some((m) => m.stanzaId === initialBefore || m.stanzaIdAliases?.includes(initialBefore))
 }
 
 /**
