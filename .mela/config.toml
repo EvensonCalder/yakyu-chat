@@ -7,9 +7,11 @@ cli = "0.1.5"
 name = "yakyu-chat"
 include = [
     "docs/yakyu/engineering/architecture-contracts.md",
+    "docs/ROOM_READ_MARKERS.md",
     "apps/fluux/src/accounts/AccountRuntimeRegistry.ts",
     "apps/fluux/src/accounts/AccountRuntimeRoot.tsx",
     "apps/fluux/src/accounts/AccountTabClaims.ts",
+    "apps/fluux/src/components/RoomReadMarkers.tsx",
     "apps/fluux/src/components/settings-components/WebOpenPgpUnlockSettings.tsx",
     "apps/fluux/src/e2ee/registerPlugins.ts",
     "apps/fluux/src/e2ee/silentRestore.ts",

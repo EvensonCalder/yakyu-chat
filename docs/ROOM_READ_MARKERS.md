@@ -4,10 +4,15 @@ Fluux can show who has read through a message in a small private room using
 XEP-0333 displayed markers. These are cumulative display positions, not delivery
 receipts and not proof that someone understood a message.
 
+<!-- @scope.begin spec.rooms.read_sharing_ui kind=spec -->
+<!-- @hash sha256:bbb03a1739afb5cf -->
+<!-- Explain room consent before interaction and keep eligibility disclosure independent of the choice. -->
 ## Privacy and controls
 
-Sharing starts off. Enable **Share my read position in this room** in the room's
-details. This is the only consent needed for sharing and showing room positions.
+Sharing starts off. Enable **Share my read position** in the room's
+details. Privacy, Off and account-sync help stay visible; **Sharing requirements**
+opens the room and message eligibility rules without changing sharing.
+This is the only consent needed for sharing and showing room positions.
 Each room choice is saved privately on the account's server and follows the
 account's updated clients. Enabling one room never enables another. There is no
 room read-position control in Privacy. Notifications, bookmark names and autojoin
@@ -18,6 +23,7 @@ it. Opting out stops future updates; it cannot retract previously stored markers
 Fluux hides other people’s positions and closes their reader list while this
 room’s sharing choice is off. This does not delete received markers or change
 what the room has already stored.
+<!-- @scope.end spec.rooms.read_sharing_ui -->
 
 ### Upgrading and older clients
 

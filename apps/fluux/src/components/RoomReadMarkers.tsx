@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { MessageRowRef, RoomReader, RoomReadMarkers } from '@fluux/sdk'
@@ -9,6 +9,11 @@ import { Toggle } from './ui/Toggle'
 import { RowLayoutContext } from './conversation/rowLayoutContext'
 
 type SharingPort = Pick<RoomReadMarkers, 'subscribe' | 'isEnabledFor' | 'setRoomEnabled' | 'sharingState' | 'watchConsent'>
+
+// @scope app.rooms.read_sharing
+// @hash sha256:0bba7949132f8272
+// @implements spec.rooms.read_sharing_ui sha256:bbb03a1739afb5cf
+// Keep disclosure separate from consent and associate visible privacy consequences with the active room's switch.
 export function RoomReadSharing({ markers, roomJid }: { markers: SharingPort; roomJid: string }) {
   const { t } = useTranslation()
   const read = useCallback(() => markers.isEnabledFor(roomJid), [markers, roomJid])
@@ -22,10 +27,11 @@ export function RoomReadSharing({ markers, roomJid }: { markers: SharingPort; ro
   const saving = remoteSaving || pending?.markers === markers && pending.room === roomJid
   useEffect(() => markers.watchConsent(roomJid), [markers, roomJid])
   const label = t('readMarkers.shareInRoom')
+  const id = useId()
   return (
     <div className="space-y-2">
-      <SettingsRow label={label} description={t('readMarkers.roomDescription')}>
-        <Toggle checked={checked} aria-label={label} loading={saving} preserveFocusWhileLoading
+      <SettingsRow label={label}>
+        <Toggle checked={checked} aria-label={label} aria-describedby={`${id}-privacy ${id}-off`} loading={saving} preserveFocusWhileLoading
           onChange={async enabled => {
             if (pendingSave.current?.markers === markers && pendingSave.current.room === roomJid) return
             const choice = { markers, room: roomJid }
@@ -37,10 +43,14 @@ export function RoomReadSharing({ markers, roomJid }: { markers: SharingPort; ro
             }
           }} />
       </SettingsRow>
-      <p className="px-4 text-xs text-fluux-muted">{t('readMarkers.sharedChoice')}</p>
       {error && <p role="alert" className="px-4 text-xs text-fluux-error">{t(error === 'remote' ? 'readMarkers.syncFailed' : 'readMarkers.saveFailed')}</p>}
-      <p className="px-4 text-xs text-fluux-muted">{t('readMarkers.offHidesReaders')}</p>
-      <p className="px-4 text-xs text-fluux-muted">{t('readMarkers.metadata')}</p>
+      <p id={`${id}-privacy`} className="px-4 text-xs text-fluux-muted">{t('readMarkers.metadata')}</p>
+      <p id={`${id}-off`} className="px-4 text-xs text-fluux-muted">{t('readMarkers.offHidesReaders')}</p>
+      <p className="px-4 text-xs text-fluux-muted">{t('readMarkers.sharedChoice')}</p>
+      <details key={roomJid} className="px-4 text-xs text-fluux-muted">
+        <summary className="focus-ring rounded-sm cursor-pointer hover:text-fluux-text">{t('readMarkers.sharingRequirements')}</summary>
+        <p className="mt-2">{t('readMarkers.roomDescription')}</p>
+      </details>
     </div>
   )
 }
