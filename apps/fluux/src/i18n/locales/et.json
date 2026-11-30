@@ -245,7 +245,7 @@
     },
     "rooms": {
         "moderationSpam": "Rämpspost: peida vestlusest",
-        "moderationSpamHint": "Põhjus Spam peidab sõnumid Fluuxis täielikult. Muu põhjuse korral või põhjuseta jääb alles teade sõnumi kustutamise kohta.",
+        "moderationSpamHint": "Põhjus Spam peidab sõnumid Yakyu Chat täielikult. Muu põhjuse korral või põhjuseta jääb alles teade sõnumi kustutamise kohta.",
         "bulkModerationSender": "Kustuta mitu kasutaja {{nick}} sõnumit…",
         "bulkModeration": "Sõnumite hulgimodereerimine",
         "bulkModerationScope": "Kuvatakse ainult selle akna avamisel laaditud sõnumid. Vanemate sõnumite kaasamiseks keri esmalt jututoas tagasi.",
@@ -1023,7 +1023,7 @@
             "denied": "iOS blokeerib",
             "deniedDescription": "Luba Yakyu Chat iOS-i seadetes",
             "notDetermined": "Pole veel lubatud",
-            "notDeterminedDescription": "Luba Fluuxil teavitusi näidata",
+            "notDeterminedDescription": "Luba Yakyu Chat teavitusi näidata",
             "openSettings": "iOS-i seaded"
         },
         "notificationDiagnostic": {
@@ -1064,7 +1064,7 @@
             "rebuildingIndex": "Ehitamine...",
             "indexRebuilt": "{{count}} sõnumit indekseeritud",
             "logs": "Logid",
-            "logsDescription": "Ava Fluuxi diagnostikalogide kaust.",
+            "logsDescription": "Ava Yakyu Chat diagnostikalogide kaust.",
             "openLogs": "Ava logikaust"
         },
         "encryption": {
@@ -1289,7 +1289,7 @@
             "exportFileSuccess": "Võti eksporditi faili",
             "importFileAction": "Impordi failist",
             "importFileDialogTitle": "Impordi OpenPGP võti failist",
-            "importFileDialogBody": "Sisestage parool, mis kaitseb seda võtmefaili. Fail võib olla Fluuxi varukoopia (loodud käsuga „Ekspordi faili\") või `gpg --export-secret-keys --armor` käsuga eksporditud GnuPG privaatvõti. Imporditud võti asendab praegu sellesse seadmesse salvestatud võtme.",
+            "importFileDialogBody": "Sisestage parool, mis kaitseb seda võtmefaili. Fail võib olla Yakyu Chat varukoopia (loodud käsuga „Ekspordi faili\") või `gpg --export-secret-keys --armor` käsuga eksporditud GnuPG privaatvõti. Imporditud võti asendab praegu sellesse seadmesse salvestatud võtme.",
             "importFileSuccess": "Võti imporditi failist",
             "importFileFailed": "Valitud faili ei õnnestunud lugeda",
             "unsupportedKeyAlgorithm": "Imporditud võti kasutab algoritmi, mida enam ei toetata (nt DSA või ElGamal). Kasutage kaasaegset OpenPGP võtit (Curve25519, Ed25519 või vähemalt 2048-bitine RSA).",
@@ -1337,7 +1337,7 @@
         "archiveRefresh": "Loe serveri seadet uuesti",
         "mcp": {
             "title": "Claude'i integratsioon (MCP)",
-            "description": "Luba Claude'il lugeda sinu vestluste ajalugu ja saata sõnumeid Fluuxi kaudu, kasutades Model Context Protocol'i. Iga päring kinnitatakse siiski eraldi sinu MCP-kliendis (nt Claude Desktop) enne käivitamist.",
+            "description": "Luba Claude'il lugeda sinu vestluste ajalugu ja saata sõnumeid Yakyu Chat kaudu, kasutades Model Context Protocol'i. Iga päring kinnitatakse siiski eraldi sinu MCP-kliendis (nt Claude Desktop) enne käivitamist.",
             "enable": "Luba Claude'i juurdepääs",
             "disable": "Keela Claude'i juurdepääs",
             "statusStarting": "Kohaliku serveri käivitamine...",
@@ -1372,7 +1372,7 @@
             "keepInTray": "Hoia Yakyu Chat süsteemisalves",
             "descriptionWindows": "Kui see on lubatud, peidetakse Yakyu Chat minimeerimisel või sulgemisel süsteemisalve.",
             "descriptionLinux": "Kui see on lubatud, peidetakse Yakyu Chat sulgemisel süsteemisalve, kui see on toetatud. Minimeerimine järgib töölaua tavapärast käitumist.",
-            "unavailableLinux": "Ühilduvat süsteemisalve pole saadaval. Fluuxi sulgemine lõpetab rakenduse."
+            "unavailableLinux": "Ühilduvat süsteemisalve pole saadaval. Yakyu Chat sulgemine lõpetab rakenduse."
         }
     },
     "update": {
@@ -1502,7 +1502,7 @@
             "action": "Alusta vestlust"
         },
         "welcome": {
-            "title": "Tere tulemast Fluuxi",
+            "title": "Tere tulemast Yakyu Chat",
             "description": "Alusta vestlust mõne oma kontaktiga või leia grupivestlus, millega liituda."
         },
         "rooms": {
@@ -2007,11 +2007,11 @@
     },
     "errorBoundary": {
         "title": "Midagi läks valesti",
-        "description": "Seda Fluuxi osa ei saanud kuvada. Ülejäänud rakendus töötab edasi.",
+        "description": "Seda Yakyu Chat osa ei saanud kuvada. Ülejäänud rakendus töötab edasi.",
         "panel": "Seda paneeli ei saanud kuvada.",
         "message": "Seda sõnumit ei saanud kuvada.",
         "retry": "Proovi uuesti",
-        "appDescription": "Fluuxis tekkis ootamatu viga. Tavaliselt aitab uuesti laadimine.",
+        "appDescription": "Yakyu Chat tekkis ootamatu viga. Tavaliselt aitab uuesti laadimine.",
         "renderLoopTitle": "Yakyu Chat peatas renderdustsükli",
         "renderLoopDescription": "Yakyu Chat tuvastas renderdustsükli ja peatas selle enne, kui rakendus hangus. See on viga. Diagnostikateave aitab meil selle parandada.",
         "recentStateChanges": "Hiljutised olekumuutused ({{count}})",

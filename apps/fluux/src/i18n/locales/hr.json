@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "Neželjena poruka: sakrij iz razgovora",
-        "moderationSpamHint": "Razlog Spam potpuno skriva poruke u Fluuxu. Uz drugi razlog ili bez razloga ostaje obavijest da je poruka uklonjena.",
+        "moderationSpamHint": "Razlog Spam potpuno skriva poruke u Yakyu Chat. Uz drugi razlog ili bez razloga ostaje obavijest da je poruka uklonjena.",
         "bulkModerationSender": "Ukloni više poruka korisnika {{nick}}…",
         "bulkModeration": "Skupno moderiranje",
         "bulkModerationScope": "Prikazuju se samo poruke učitane pri otvaranju ovog prozora. Za uključivanje starijih poruka najprije se pomaknite unatrag u sobi.",
@@ -1023,7 +1023,7 @@
             "denied": "Blokirano u iOS-u",
             "deniedDescription": "Dopustite Yakyu Chat u postavkama iOS-a",
             "notDetermined": "Još nije dopušteno",
-            "notDeterminedDescription": "Dopustite Fluuxu prikaz upozorenja",
+            "notDeterminedDescription": "Dopustite Yakyu Chat prikaz upozorenja",
             "openSettings": "Postavke iOS-a"
         },
         "notificationDiagnostic": {
@@ -1064,7 +1064,7 @@
             "rebuildingIndex": "Obnavljanje...",
             "indexRebuilt": "{{count}} poruka indeksirano",
             "logs": "Zapisi",
-            "logsDescription": "Otvori mapu s dijagnostičkim zapisima Fluuxa.",
+            "logsDescription": "Otvori mapu s dijagnostičkim zapisima Yakyu Chat.",
             "openLogs": "Otvori mapu zapisa"
         },
         "encryption": {
@@ -1337,7 +1337,7 @@
         "archiveRefresh": "Ponovno pročitaj postavku poslužitelja",
         "mcp": {
             "title": "Integracija Claudea (MCP)",
-            "description": "Omogućite Claudeu čitanje povijesti vaših razgovora i slanje poruka putem Fluuxa koristeći Model Context Protocol. Svaki zahtjev i dalje se pojedinačno odobrava u vašem MCP klijentu (npr. Claude Desktop) prije izvršavanja.",
+            "description": "Omogućite Claudeu čitanje povijesti vaših razgovora i slanje poruka putem Yakyu Chat koristeći Model Context Protocol. Svaki zahtjev i dalje se pojedinačno odobrava u vašem MCP klijentu (npr. Claude Desktop) prije izvršavanja.",
             "enable": "Omogući pristup Claudeu",
             "disable": "Onemogući pristup Claudeu",
             "statusStarting": "Pokretanje lokalnog poslužitelja...",

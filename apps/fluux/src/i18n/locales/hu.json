@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "Spam: elrejtés a beszélgetésből",
-        "moderationSpamHint": "A Spam indok teljesen elrejti az üzeneteket a Fluuxban. Más indok esetén vagy indok nélkül megmarad az üzenet törléséről szóló értesítés.",
+        "moderationSpamHint": "A Spam indok teljesen elrejti az üzeneteket a Yakyu Chat. Más indok esetén vagy indok nélkül megmarad az üzenet törléséről szóló értesítés.",
         "bulkModerationSender": "{{nick}} több üzenetének törlése…",
         "bulkModeration": "Tömeges moderálás",
         "bulkModerationScope": "Csak az ablak megnyitásakor betöltött üzenetek láthatók. Régebbi üzenetek bevonásához előbb görgess vissza a szobában.",
@@ -892,7 +892,7 @@
             "privacy": "Üzenetek archiválása a szerveren és a médiafájlok automatikus letöltése.",
             "blocked": "Akik nem írhatnak neked és nem láthatják az állapotodat.",
             "storage": "Az eszközön gyorsítótárazott médiafájlok és az általuk elfoglalt hely.",
-            "updates": "Tartsd naprakészen a Fluuxot.",
+            "updates": "Tartsd naprakészen a Yakyu Chat.",
             "mcp": "A helyi Claude-híd beállításai.",
             "advanced": "Fejlesztői eszközök és diagnosztika."
         },
@@ -1019,7 +1019,7 @@
             "granted": "Az iOS engedélyezi",
             "grantedDescription": "A Yakyu Chat megjeleníthet értesítéseket",
             "denied": "Az iOS letiltja",
-            "deniedDescription": "Engedélyezze a Fluuxot az iOS beállításaiban",
+            "deniedDescription": "Engedélyezze a Yakyu Chat az iOS beállításaiban",
             "notDetermined": "Még nincs engedélyezve",
             "notDeterminedDescription": "Engedélyezze, hogy a Yakyu Chat értesítéseket jelenítsen meg",
             "openSettings": "iOS beállítások"
@@ -1335,7 +1335,7 @@
         "archiveRefresh": "Kiszolgálóbeállítás újraolvasása",
         "mcp": {
             "title": "Claude-integráció (MCP)",
-            "description": "Engedélyezd, hogy a Claude olvashassa a beszélgetési előzményeidet, és üzeneteket küldhessen a Fluuxon keresztül a Model Context Protocol segítségével. Minden kérést továbbra is egyenként kell jóváhagyni az MCP-kliensedben (pl. Claude Desktop), mielőtt lefutna.",
+            "description": "Engedélyezd, hogy a Claude olvashassa a beszélgetési előzményeidet, és üzeneteket küldhessen a Yakyu Chat keresztül a Model Context Protocol segítségével. Minden kérést továbbra is egyenként kell jóváhagyni az MCP-kliensedben (pl. Claude Desktop), mielőtt lefutna.",
             "enable": "Claude-hozzáférés engedélyezése",
             "disable": "Claude-hozzáférés letiltása",
             "statusStarting": "Helyi szerver indítása...",
@@ -1500,7 +1500,7 @@
             "action": "Beszélgetés indítása"
         },
         "welcome": {
-            "title": "Üdvözöljük a Fluuxban",
+            "title": "Üdvözöljük a Yakyu Chat",
             "description": "Kezdjen beszélgetést valamelyik névjegyével, vagy keressen egy csoportos csevegést, amelyhez csatlakozhat."
         },
         "rooms": {
@@ -1877,7 +1877,7 @@
     "sharing": {
         "title": "Importált megosztások",
         "choose": "Válasszon beszélgetést. A küldés csak a Küldés gomb megnyomásakor indul.",
-        "saved": "Mentve. Nyissa meg a Fluuxot, válasszon beszélgetést, majd küldje el.",
+        "saved": "Mentve. Nyissa meg a Yakyu Chat, válasszon beszélgetést, majd küldje el.",
         "importError": "Az importálás sikertelen. Egy hivatkozást vagy legfeljebb 20 MB-os fájlt osszon meg; 20 elem tárolható.",
         "importErrorPhotos": "Az importálás sikertelen. Egy hivatkozást, legfeljebb 64 MB-os fotót vagy más, legfeljebb 20 MB-os fájlt osszon meg; 20 elem és 400 MB tárolható.",
         "sent": "Üzenet elküldve. Ezt az importált elemet törölheti."

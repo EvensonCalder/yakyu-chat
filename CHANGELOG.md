@@ -1,15 +1,46 @@
 # Changelog
 
-All notable changes to Fluux Messenger are documented in this file.
+All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.0 and earlier document the upstream Fluux Messenger releases this fork is based on.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.19.0-yakyu.5] - 2026-11-30
+
+### Changed
+
+- Moved the repository to `EvensonCalder/yakyu-chat` and updated the native updater endpoint, About and What's New links, Help menu links and the link-preview User-Agent
+- Removed remaining upstream branding from the command-line `--help` usage, the rotating log file prefix (`yakyu-chat.*.log`), the sidebar logo alt text and several secondary-language translations, while keeping the GNU AGPLv3 upstream attribution
+
+## [0.19.0-yakyu.4] - 2026-11-30
+
+### Fixed
+
+- Failed avatar lookups for your own avatar, contacts, rooms and room members are now retried automatically with bounded backoff instead of staying missing after a timeout or transient error
+- Avatars whose `blob:` image was reclaimed or failed to load now recover on their own, including after returning to the foreground, and contacts, rooms and room members are refetched when their cached avatar bytes are missing
+- The PWA service worker now registers even when the page load event has already fired, and Web Push setup errors are surfaced
+
+### Changed
+
+- Lazy-loaded chunks are no longer precached by the PWA service worker, shrinking the initial install, and the service worker ready timeout is longer
+
+## [0.19.0-yakyu.3] - 2026-11-29
+
+### Changed
+
+- Rebranded the client to Yakyu Chat (`me.yakyu.chat`) with a minimalist multi-platform icon so desktop installs coexist cleanly alongside upstream Fluux Messenger
+- Renamed the default minimalist theme to Paper, with a one-time local and PEP appearance migration
+- Removed the upstream developer footer from the login screen while preserving GNU AGPLv3 attribution in About, LICENSE and README
+
+### Fixed
+
+- Bundled a multi-size `favicon.ico` with root-anchored icon links, and fixed the favicon race, accent reset and reload purple flash
 
 ## [0.19.0-yakyu.2] - 2026-11-29
 
 ### Added
 
-- Native Cinny minimalist theme (Dark + Light) as the default built-in theme across Web, PWA, desktop, and Android
+- Native Paper minimalist theme (Dark + Light) as the default built-in theme across Web, PWA, desktop, and Android
 - XEP-0447 Stateless File Sharing + XEP-0448 AES-256-GCM encrypted media attachments with XEP-0428 fallback indication and frozen v1 golden wire fixtures
 - Streaming AES-256-GCM encrypted media I/O across all platforms (Web Worker + OPFS for large files on Web/PWA/Android; 64 KiB streaming Rust engine on native desktop)
 - Standard XEP-0012 (`jabber:iq:last`) domain uptime fallback and graceful `get-online-users-list` fallback in Server Administration for non-ejabberd servers (e.g. Prosody)

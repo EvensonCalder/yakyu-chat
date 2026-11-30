@@ -1409,7 +1409,7 @@ fn main() {
     if args.iter().any(|arg| arg == "--help" || arg == "-h") {
         eprintln!("Yakyu Chat v{}", env!("CARGO_PKG_VERSION"));
         eprintln!();
-        eprintln!("Usage: fluux-messenger [OPTIONS]");
+        eprintln!("Usage: yakyu-chat [OPTIONS]");
         eprintln!();
         eprintln!("Options:");
         eprintln!("  -v, --verbose         Enable verbose logging to stderr (no XMPP traffic)");
@@ -1469,14 +1469,14 @@ fn main() {
         };
 
         // File layer: daily-rotating log file, non-blocking writes.
-        // The date goes in the middle (fluux.2026-07-22.log) rather than at the
+        // The date goes in the middle (yakyu-chat.2026-07-22.log) rather than at the
         // end: with a trailing date the OS sees ".2026-07-22" as the extension,
         // so Windows shows the file as unknown and refuses to open it on
         // double-click. `rolling::daily()` produces that trailing form, hence
         // the explicit builder.
         let file_appender = tracing_appender::rolling::Builder::new()
             .rotation(tracing_appender::rolling::Rotation::DAILY)
-            .filename_prefix("fluux")
+            .filename_prefix("yakyu-chat")
             .filename_suffix("log")
             .build(&log_dir)
             .expect("Initializing rolling file appender failed");

@@ -14,6 +14,39 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.5',
+    date: '2026-11-30',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Moved the repository to EvensonCalder/yakyu-chat and updated the native updater endpoint, About and What\'s New links, Help menu links and the link-preview User-Agent',
+          'Removed remaining upstream branding from the command-line help, log file names, sidebar logo and several secondary-language translations, while keeping the GNU AGPLv3 upstream attribution',
+        ],
+      },
+    ],
+  },
+  {
+    version: '0.19.0-yakyu.4',
+    date: '2026-11-30',
+    sections: [
+      {
+        type: 'fixed',
+        items: [
+          'Failed avatar lookups for your own avatar, contacts, rooms and room members are now retried automatically with bounded backoff instead of staying missing after a timeout or transient error',
+          'Avatars whose image was reclaimed or failed to load now recover on their own, including after returning to the foreground, and are refetched when their cached bytes are missing',
+          'The PWA service worker now registers even when the page load event has already fired, and Web Push setup errors are surfaced',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Lazy-loaded chunks are no longer precached by the PWA service worker, shrinking the initial install, and the service worker ready timeout is longer',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.3',
     date: '2026-11-29',
     sections: [

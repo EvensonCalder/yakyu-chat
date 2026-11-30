@@ -4,7 +4,7 @@ version = "0.19.0"
 description = "A productive messaging client that's pleasant to use."
 authors = ["ProcessOne"]
 license = "AGPL-3.0-or-later"
-repository = ""
+repository = "https://github.com/EvensonCalder/yakyu-chat"
 edition = "2021"
 
 [lib]

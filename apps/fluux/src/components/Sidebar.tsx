@@ -232,11 +232,11 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
           (which hosts the macOS traffic lights), so the rail just needs a small
           top padding rather than the old traffic-light gap. */}
       <div className="icon-rail flex flex-col items-center pt-3 pb-safe-3 gap-2">
-        {/* Fluux logo - enable with VITE_SHOW_LOGO=true */}
+        {/* Yakyu Chat logo - enable with VITE_SHOW_LOGO=true */}
         {import.meta.env.VITE_SHOW_LOGO === 'true' && (
           <img
             src="/logo.png"
-            alt="Fluux"
+            alt="Yakyu Chat"
             className="size-7 mb-2 opacity-80"
             draggable={false}
           />

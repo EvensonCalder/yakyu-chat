@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "Roskaposti: piilota keskustelusta",
-        "moderationSpamHint": "Syy Spam piilottaa viestit kokonaan Fluuxissa. Muu syy tai syyn puuttuminen jättää näkyviin ilmoituksen viestin poistamisesta.",
+        "moderationSpamHint": "Syy Spam piilottaa viestit kokonaan Yakyu Chat. Muu syy tai syyn puuttuminen jättää näkyviin ilmoituksen viestin poistamisesta.",
         "bulkModerationSender": "Poista useita käyttäjän {{nick}} viestejä…",
         "bulkModeration": "Usean viestin moderointi",
         "bulkModerationScope": "Vain tämän ikkunan avaushetkellä ladatut viestit näytetään. Jos haluat mukaan vanhempia viestejä, vieritä ensin huoneen historiaa taaksepäin.",
@@ -1021,7 +1021,7 @@
             "denied": "iOS estää",
             "deniedDescription": "Salli Yakyu Chat iOS-asetuksissa",
             "notDetermined": "Ei vielä sallittu",
-            "notDeterminedDescription": "Salli Fluuxin näyttää ilmoituksia",
+            "notDeterminedDescription": "Salli Yakyu Chat näyttää ilmoituksia",
             "openSettings": "iOS-asetukset"
         },
         "notificationDiagnostic": {
@@ -1062,7 +1062,7 @@
             "rebuildingIndex": "Rakennetaan...",
             "indexRebuilt": "{{count}} viestiä indeksoitu",
             "logs": "Lokit",
-            "logsDescription": "Avaa Fluuxin diagnostiikkalokit sisältävä kansio.",
+            "logsDescription": "Avaa Yakyu Chat diagnostiikkalokit sisältävä kansio.",
             "openLogs": "Avaa lokikansio"
         },
         "encryption": {
@@ -1335,7 +1335,7 @@
         "archiveRefresh": "Lue palvelimen asetus uudelleen",
         "mcp": {
             "title": "Claude-integraatio (MCP)",
-            "description": "Anna Claudelle mahdollisuus lukea keskusteluhistoriaasi ja lähettää viestejä Fluuxin kautta Model Context Protocolin avulla. Jokainen pyyntö hyväksytään silti erikseen MCP-asiakasohjelmassasi (esim. Claude Desktop) ennen suorittamista.",
+            "description": "Anna Claudelle mahdollisuus lukea keskusteluhistoriaasi ja lähettää viestejä Yakyu Chat kautta Model Context Protocolin avulla. Jokainen pyyntö hyväksytään silti erikseen MCP-asiakasohjelmassasi (esim. Claude Desktop) ennen suorittamista.",
             "enable": "Ota Claude-käyttöoikeus käyttöön",
             "disable": "Poista Claude-käyttöoikeus käytöstä",
             "statusStarting": "Käynnistetään paikallista palvelinta...",
@@ -1500,7 +1500,7 @@
             "action": "Aloita keskustelu"
         },
         "welcome": {
-            "title": "Tervetuloa Fluuxiin",
+            "title": "Tervetuloa Yakyu Chat",
             "description": "Aloita keskustelu jonkun yhteystietosi kanssa tai etsi ryhmäkeskustelu, johon liittyä."
         },
         "rooms": {
@@ -2005,7 +2005,7 @@
     },
     "errorBoundary": {
         "title": "Jokin meni pieleen",
-        "description": "Tätä Fluuxin osaa ei voitu näyttää. Muu sovellus toimii edelleen.",
+        "description": "Tätä Yakyu Chat osaa ei voitu näyttää. Muu sovellus toimii edelleen.",
         "panel": "Tätä paneelia ei voitu näyttää.",
         "message": "Tätä viestiä ei voitu näyttää.",
         "retry": "Yritä uudelleen",

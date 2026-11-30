@@ -243,7 +243,7 @@
     },
     "rooms": {
         "moderationSpam": "스팸: 대화에서 숨기기",
-        "moderationSpamHint": "사유가 Spam이면 Fluux에서 메시지가 완전히 숨겨집니다. 다른 사유를 입력하거나 비워 두면 메시지가 삭제되었다는 안내가 남습니다.",
+        "moderationSpamHint": "사유가 Spam이면 Yakyu Chat에서 메시지가 완전히 숨겨집니다. 다른 사유를 입력하거나 비워 두면 메시지가 삭제되었다는 안내가 남습니다.",
         "bulkModerationSender": "{{nick}}님의 메시지 여러 개 삭제…",
         "bulkModeration": "메시지 일괄 관리",
         "bulkModerationScope": "이 창을 열 때 불러온 메시지만 표시됩니다. 이전 메시지를 포함하려면 먼저 대화방에서 위로 스크롤하세요.",
@@ -887,12 +887,12 @@
             "appearance": "테마, 모드, 표시 밀도 및 강조 색상.",
             "accessibility": "글자 크기, 읽기 너비, 움직임 및 투명도.",
             "language": "인터페이스 언어 및 지역 형식.",
-            "notifications": "Fluux가 언제 어떻게 알릴지 선택하세요.",
+            "notifications": "Yakyu Chat이 언제 어떻게 알릴지 선택하세요.",
             "encryption": "대화를 위한 종단 간 암호화 키.",
             "privacy": "서버 메시지 보관 및 미디어 자동 다운로드.",
             "blocked": "나에게 메시지를 보내거나 내 상태를 볼 수 없는 사람들.",
             "storage": "이 기기에 캐시된 미디어와 사용 중인 공간.",
-            "updates": "Fluux를 최신 상태로 유지하세요.",
+            "updates": "Yakyu Chat을 최신 상태로 유지하세요.",
             "mcp": "로컬 Claude 브리지 설정.",
             "advanced": "개발자 도구 및 진단."
         },
@@ -903,7 +903,7 @@
         },
         "mcp": {
             "title": "Claude 통합 (MCP)",
-            "description": "Model Context Protocol을 통해 Claude가 대화 기록을 읽고 Fluux를 통해 메시지를 보낼 수 있도록 허용합니다. 각 요청은 MCP 클라이언트(예: Claude Desktop)에서 실행되기 전에 개별적으로 승인됩니다.",
+            "description": "Model Context Protocol을 통해 Claude가 대화 기록을 읽고 Yakyu Chat을 통해 메시지를 보낼 수 있도록 허용합니다. 각 요청은 MCP 클라이언트(예: Claude Desktop)에서 실행되기 전에 개별적으로 승인됩니다.",
             "enable": "Claude 액세스 활성화",
             "disable": "Claude 액세스 비활성화",
             "statusStarting": "로컬 서버 시작 중...",
@@ -1317,11 +1317,11 @@
         "webPushReEnable": "다시 활성화",
         "iosPermission": {
             "granted": "iOS에서 허용됨",
-            "grantedDescription": "Fluux가 알림을 표시할 수 있습니다",
+            "grantedDescription": "Yakyu Chat이 알림을 표시할 수 있습니다",
             "denied": "iOS에서 차단됨",
-            "deniedDescription": "iOS 설정에서 Fluux를 허용하세요",
+            "deniedDescription": "iOS 설정에서 Yakyu Chat을 허용하세요",
             "notDetermined": "아직 허용되지 않음",
-            "notDeterminedDescription": "Fluux가 알림을 표시하도록 허용하세요",
+            "notDeterminedDescription": "Yakyu Chat이 알림을 표시하도록 허용하세요",
             "openSettings": "iOS 설정"
         },
         "notificationDiagnostic": {
@@ -1341,11 +1341,11 @@
             "offline": "연결되면 사용 가능"
         },
         "soundsSection": "소리",
-        "inAppSection": "Fluux가 열려 있는 동안",
+        "inAppSection": "Yakyu Chat이 열려 있는 동안",
         "inAppBanner": "배너 표시",
         "inAppBannerDescription": "다른 대화의 새 메시지용",
         "soundInApp": "앱에서 소리 재생",
-        "soundInAppDescription": "Fluux가 열려 있을 때 새 메시지와 연락처 요청에 대해",
+        "soundInAppDescription": "Yakyu Chat이 열려 있을 때 새 메시지와 연락처 요청에 대해",
         "updates": "업데이트",
         "storage": {
             "title": "저장소",
@@ -1367,10 +1367,10 @@
         },
         "systemTray": {
             "title": "시스템 트레이",
-            "keepInTray": "Fluux를 시스템 트레이에 유지",
-            "descriptionWindows": "활성화하면 Fluux를 최소화하거나 닫으면 시스템 트레이에 숨겨집니다.",
-            "descriptionLinux": "활성화하면 Fluux를 닫으면 지원되는 경우 시스템 트레이에 숨겨집니다. 최소화하면 데스크톱의 일반적인 동작이 유지됩니다.",
-            "unavailableLinux": "호환 가능한 시스템 트레이를 사용할 수 없습니다. Fluux를 닫으면 앱이 종료됩니다."
+            "keepInTray": "Yakyu Chat을 시스템 트레이에 유지",
+            "descriptionWindows": "활성화하면 Yakyu Chat을 최소화하거나 닫으면 시스템 트레이에 숨겨집니다.",
+            "descriptionLinux": "활성화하면 Yakyu Chat을 닫으면 지원되는 경우 시스템 트레이에 숨겨집니다. 최소화하면 데스크톱의 일반적인 동작이 유지됩니다.",
+            "unavailableLinux": "호환 가능한 시스템 트레이를 사용할 수 없습니다. Yakyu Chat을 닫으면 앱이 종료됩니다."
         }
     },
     "update": {
@@ -1500,7 +1500,7 @@
             "action": "대화 시작"
         },
         "welcome": {
-            "title": "Fluux에 오신 것을 환영합니다",
+            "title": "Yakyu Chat에 오신 것을 환영합니다",
             "description": "연락처 중 한 명과 대화를 시작하거나 참여할 그룹 채팅을 찾아보세요."
         },
         "rooms": {
@@ -1573,8 +1573,8 @@
     },
     "upload": {
         "attachFile": "파일 첨부",
-        "cameraUsage": "Fluux는 보내는 사진과 동영상을 촬영하기 위해 카메라를 사용합니다.",
-        "microphoneUsage": "Fluux는 보내는 동영상의 소리를 녹음하기 위해 마이크를 사용합니다.",
+        "cameraUsage": "Yakyu Chat은 보내는 사진과 동영상을 촬영하기 위해 카메라를 사용합니다.",
+        "microphoneUsage": "Yakyu Chat은 보내는 동영상의 소리를 녹음하기 위해 마이크를 사용합니다.",
         "notSupported": "이 서버에서는 파일 업로드가 지원되지 않습니다",
         "fileTooLarge": "파일이 너무 큽니다 (최대 {{max}}MB)",
         "failed": "업로드 실패",
@@ -1755,11 +1755,11 @@
         "mam": "메시지 아카이브(MAM)를 활성화하여 클라이언트가 참여하거나 다시 연결할 때 과거 메시지를 가져올 수 있도록 합니다. 참가자가 채팅 앱에서 보는 기록입니다."
     },
     "tabCoordination": {
-        "alreadyOpen": "Fluux가 이미 다른 탭에서 열려 있습니다",
+        "alreadyOpen": "Yakyu Chat이 이미 다른 탭에서 열려 있습니다",
         "alreadyOpenDescription": "메시지 충돌을 방지하기 위해 한 번에 하나의 탭만 연결할 수 있습니다.",
         "useHere": "여기에서 사용",
         "takenOver": "세션이 다른 탭으로 이동되었습니다",
-        "takenOverDescription": "Fluux가 다른 탭에서 열렸기 때문에 이 탭의 연결이 끊어졌습니다.",
+        "takenOverDescription": "Yakyu Chat이 다른 탭에서 열렸기 때문에 이 탭의 연결이 끊어졌습니다.",
         "reconnectHere": "여기에서 다시 연결"
     },
     "poll": {
@@ -1877,7 +1877,7 @@
     "sharing": {
         "title": "가져온 공유 항목",
         "choose": "대화를 선택하세요. 보내기를 눌러야 전송이 시작됩니다.",
-        "saved": "저장되었습니다. Fluux를 열어 대화를 선택하고 보내세요.",
+        "saved": "저장되었습니다. Yakyu Chat을 열어 대화를 선택하고 보내세요.",
         "importError": "가져올 수 없습니다. 링크 하나 또는 20MB 이하 파일 하나를 공유하세요. 최대 20개 항목을 보관할 수 있습니다.",
         "importErrorPhotos": "가져올 수 없습니다. 링크 하나, 64MB 이하 사진 또는 20MB 이하의 다른 파일을 공유하세요. 최대 20개 항목, 400MB까지 보관할 수 있습니다.",
         "sent": "메시지를 보냈습니다. 가져온 항목을 삭제할 수 있습니다."
@@ -1908,9 +1908,9 @@
             "invalidRange": "첫날은 마지막 날보다 늦을 수 없습니다.",
             "invalidFilters": "검색하기 전에 필터를 완성하거나 수정하세요.",
             "incomplete": "이 기기에서 콘텐츠 세부 정보를 사용할 수 없어 일부 이전 메시지가 검색 결과에서 빠질 수 있습니다.",
-            "unavailable": "Fluux가 이 기기에서 검색 필터를 준비하지 못했습니다."
+            "unavailable": "Yakyu Chat이 이 기기에서 검색 필터를 준비하지 못했습니다."
         },
-        "filtersBuilding": "Fluux가 이 기기의 기록에 사용할 보낸 사람 및 콘텐츠 필터를 준비하고 있습니다. 준비가 끝나면 결과가 표시됩니다.",
+        "filtersBuilding": "Yakyu Chat이 이 기기의 기록에 사용할 보낸 사람 및 콘텐츠 필터를 준비하고 있습니다. 준비가 끝나면 결과가 표시됩니다.",
         "needsWords": "이 기간을 검색하려면 단어를 추가하거나 필터에서 보낸 사람 또는 콘텐츠를 선택하세요",
         "values": {
             "mine": "내 메시지",
@@ -1930,7 +1930,7 @@
             "after": "{{date}} 이후",
             "before": "{{date}} 이전",
             "on": "날짜: {{date}}",
-            "invalid": "Fluux가 {{filter}}을(를) 이해하지 못합니다",
+            "invalid": "Yakyu Chat이 {{filter}}을(를) 이해하지 못합니다",
             "remove": "{{label}} 제거"
         },
         "dates": {
@@ -2005,13 +2005,13 @@
     },
     "errorBoundary": {
         "title": "문제가 발생했습니다",
-        "description": "Fluux의 이 부분을 표시할 수 없습니다. 앱의 나머지 부분은 계속 작동합니다.",
+        "description": "Yakyu Chat의 이 부분을 표시할 수 없습니다. 앱의 나머지 부분은 계속 작동합니다.",
         "panel": "이 패널을 표시할 수 없습니다.",
         "message": "이 메시지를 표시할 수 없습니다.",
         "retry": "다시 시도",
-        "appDescription": "Fluux에서 예기치 않은 오류가 발생했습니다. 대부분 새로고침하면 해결됩니다.",
-        "renderLoopTitle": "Fluux가 렌더링 루프를 중단했습니다",
-        "renderLoopDescription": "Fluux가 렌더링 루프를 감지하여 앱이 멈추기 전에 중단했습니다. 이는 버그입니다. 진단 정보를 복사해 주시면 수정에 도움이 됩니다.",
+        "appDescription": "Yakyu Chat에서 예기치 않은 오류가 발생했습니다. 대부분 새로고침하면 해결됩니다.",
+        "renderLoopTitle": "Yakyu Chat이 렌더링 루프를 중단했습니다",
+        "renderLoopDescription": "Yakyu Chat이 렌더링 루프를 감지하여 앱이 멈추기 전에 중단했습니다. 이는 버그입니다. 진단 정보를 복사해 주시면 수정에 도움이 됩니다.",
         "recentStateChanges": "최근 상태 변경 ({{count}})",
         "technicalDetails": "기술 세부 정보",
         "copyDiagnostic": "진단 정보 복사",
@@ -2020,7 +2020,7 @@
         "forceReloadHint": "이 문제가 계속되면 Cmd+Shift+R(Windows 및 Linux에서는 Ctrl+Shift+R)을 눌러 강제로 새로고침하세요."
     },
     "storageOutdated": {
-        "title": "다른 탭에서 Fluux가 업데이트되었습니다",
+        "title": "다른 탭에서 Yakyu Chat이 업데이트되었습니다",
         "description": "새 버전을 사용하려면 이 탭을 새로고침하세요. 그전까지는 기록과 검색이 느릴 수 있습니다.",
         "reload": "새로고침"
     },

@@ -1,6 +1,6 @@
 # Yakyu Chat
 
-A minimalist, standards-compliant, cross-platform XMPP client — an independent fork of [Fluux Messenger](https://github.com/processone/fluux-messenger) by ProcessOne (licensed under **GNU AGPLv3**), focused on clean OpenPGP (XEP-0373 / XEP-0374) usability, modern encrypted media sharing (XEP-0447 + XEP-0448 + constant-memory streaming AES-256-GCM), and a flat paper-and-ink minimalist UI (stylistically inspired by Cinny).
+A minimalist, standards-compliant, cross-platform XMPP client — an independent fork of [Fluux Messenger](https://github.com/processone/fluux-messenger) by ProcessOne (licensed under **GNU AGPLv3**), focused on clean OpenPGP (XEP-0373 / XEP-0374) usability, modern encrypted media sharing (XEP-0447 + XEP-0448 + constant-memory streaming AES-256-GCM), and a flat paper-and-ink minimalist UI.
 
 > **Source & Attribution (GNU AGPLv3)**:
 > - **This fork**: https://github.com/EvensonCalder/yakyu-chat

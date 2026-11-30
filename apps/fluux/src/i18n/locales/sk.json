@@ -1505,7 +1505,7 @@
             "action": "Začať konverzáciu"
         },
         "welcome": {
-            "title": "Vitajte vo Fluuxe",
+            "title": "Vitajte vo Yakyu Chat",
             "description": "Začnite konverzáciu s niektorým zo svojich kontaktov alebo nájdite skupinový chat, ku ktorému sa pripojíte."
         },
         "rooms": {
@@ -2014,7 +2014,7 @@
         "panel": "Tento panel nie je možné zobraziť.",
         "message": "Túto správu nie je možné zobraziť.",
         "retry": "Skúsiť znova",
-        "appDescription": "Vo Fluuxe nastala neočakávaná chyba. Opätovné načítanie ju zvyčajne vyrieši.",
+        "appDescription": "Vo Yakyu Chat nastala neočakávaná chyba. Opätovné načítanie ju zvyčajne vyrieši.",
         "renderLoopTitle": "Yakyu Chat zastavil slučku vykresľovania",
         "renderLoopDescription": "Yakyu Chat zistil slučku vykresľovania a zastavil ju skôr, ako aplikácia zamrzla. Ide o chybu. Skopírovanie diagnostických informácií nám pomôže opraviť ju.",
         "recentStateChanges": "Nedávne zmeny stavu ({{count}})",
