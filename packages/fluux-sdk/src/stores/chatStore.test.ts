@@ -5109,7 +5109,7 @@ describe('chatStore', () => {
       expect(messages?.[0].id).toBe('resident-50')
     })
 
-    it('queries the cache with an after-cursor at the newest resident timestamp', async () => {
+    it('queries the cache after the exact position of the newest resident row', async () => {
       seedResidentWindow()
       vi.mocked(messageCache.getMessages).mockResolvedValue([])
 
@@ -5117,7 +5117,7 @@ describe('chatStore', () => {
 
       const newestInMemory = chatMsgAt(`resident-${RESIDENT_WINDOW_SIZE - 1}`, RESIDENT_WINDOW_SIZE - 1)
       expect(messageCache.getMessages).toHaveBeenCalledWith('chat', conversationId, {
-        after: newestInMemory.timestamp,
+        after: exactPosition(newestInMemory, 'chat'),
         limit: 50,
       })
     })

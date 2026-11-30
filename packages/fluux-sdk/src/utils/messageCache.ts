@@ -91,7 +91,7 @@ import {
   exactPosition,
   type PointerOrder,
 } from '../stores/shared/readState'
-import { buildMessageIdentityIndex, nextPositionSharingIdentity } from '../stores/shared/messageArrayUtils'
+import { buildMessageIdentityIndex, nextPositionSharingIdentity, sortMessagesByTimestamp } from '../stores/shared/messageArrayUtils'
 
 const DB_NAME = 'fluux-message-cache'
 // v3: add a SPARSE index on `encryptedPayload` so deferred decryption can list
@@ -871,10 +871,9 @@ async function upsertRoomRowByIdentity(
   await upsertStoredRoomRow(store, serializeRoomMessage(message), undefined, scopeJid)
 }
 
-/** Minimal cursor view over a legacy store during migration. */
-type LegacyCursor<T> = { value: T; continue(): Promise<LegacyCursor<T> | null> }
+type ValueCursor<T, Key = never> = { value: T; continue(key?: Key): Promise<ValueCursor<T, Key> | null> }
 /** Minimal legacy-store view: stream every row out, then empty. */
-type LegacyStore<T> = { openCursor(): Promise<LegacyCursor<T> | null>; clear(): Promise<void> }
+type LegacyStore<T> = { openCursor(): Promise<ValueCursor<T> | null>; clear(): Promise<void> }
 type CanonicalMigrationStore = {
   count(): Promise<number>
   getAll(query: IDBKeyRange | undefined, count: number): Promise<Array<StoredMessage | StoredRoomMessage>>
@@ -2052,6 +2051,13 @@ export interface GetMessagesOptions {
   latest?: boolean
 }
 
+type MessageReadOptions = Omit<GetMessagesOptions, 'before' | 'after'> & {
+  /** Exclusive upper bound by timestamp or exact archive position. */
+  before?: Date | ExactPosition
+  /** Exclusive lower bound by timestamp or exact archive position. */
+  after?: Date | ExactPosition
+}
+
 /**
  * Key range over a `[entityId, timestamp]` compound index, pinned to one entity.
  *
@@ -2064,21 +2070,77 @@ export interface GetMessagesOptions {
  * `continue()` per row. On the activation path (`chatGetMessagesAround` issues one
  * range of each shape) that turns a ~150-row read into a full-archive scan.
  *
- * Bounds carry the caller's exclusivity: `before` is an exclusive upper bound,
- * `after` an exclusive lower bound. The open end takes the same 0 /
- * MAX_SAFE_INTEGER sentinels the unfiltered range already uses.
+ * Date bounds exclude the entire millisecond. Exact positions keep the
+ * boundary millisecond in range so the ordered read can compare its rows.
  */
 function entityTimestampRange(
   entityId: string,
-  before?: Date,
-  after?: Date
+  before?: MessageReadOptions['before'],
+  after?: MessageReadOptions['after'],
 ): IDBKeyRange {
+  const lower = after instanceof Date ? after.getTime() : after?.timestamp ?? 0
+  const upper = before instanceof Date ? before.getTime() : before?.timestamp ?? Number.MAX_SAFE_INTEGER
   return IDBKeyRange.bound(
-    [entityId, after ? after.getTime() : 0],
-    [entityId, before ? before.getTime() : Number.MAX_SAFE_INTEGER],
-    !!after, // exclude the lower bound only when the caller gave one
-    !!before // ...same for the upper
+    [entityId, lower], [entityId, upper],
+    after instanceof Date, before instanceof Date,
   )
+}
+
+async function readMessagePage<Stored extends { timestamp: number }, M extends Message | RoomMessage>(
+  cursor: ValueCursor<Stored, [string, number]> | null,
+  entityId: string,
+  kind: ArchiveKind,
+  { before, after, limit }: MessageReadOptions,
+  backwards: boolean,
+  deserialize: (stored: Stored) => M,
+  readTimestamp: (range: IDBKeyRange) => Promise<Stored[]>,
+  filter?: (message: M) => boolean,
+): Promise<M[]> {
+  const results: M[] = []
+  const capacity = Math.ceil(limit || Infinity)
+  const exactBefore = before instanceof Date ? undefined : before
+  const exactAfter = after instanceof Date ? undefined : after
+  const cursorProbeLimit = 8
+  while (cursor && results.length < capacity) {
+    const timestamp = cursor.value.timestamp
+    const upper = exactBefore?.timestamp === timestamp ? exactBefore : undefined
+    const lower = exactAfter?.timestamp === timestamp ? exactAfter : undefined
+    let rows: Stored[] = []
+    let batched = false
+    do {
+      rows.push(cursor.value)
+      cursor = await cursor.continue()
+      if (rows.length === cursorProbeLimit && cursor?.value.timestamp === timestamp) {
+        rows = await readTimestamp(IDBKeyRange.only([entityId, timestamp]))
+        batched = true
+        break
+      }
+    } while (cursor?.value.timestamp === timestamp)
+
+    if (backwards && batched) rows.reverse()
+    const tied: M[] = []
+    for (const row of rows) {
+      const message = deserialize(row)
+      if (isRenderableStoredMessage(message) && (!filter || filter(message))) {
+        const position = upper || lower ? exactPosition(message, kind) : undefined
+        if (!position || ((!upper || compareExact(position, upper) < 0)
+          && (!lower || compareExact(position, lower) > 0))) {
+          tied.push(message)
+        }
+      }
+    }
+
+    const ordered = tied.length > 1 ? sortMessagesByTimestamp(backwards ? tied.reverse() : tied, kind) : tied
+    if (backwards) ordered.reverse()
+    for (const message of ordered) {
+      if (results.length >= capacity) break
+      results.push(message)
+    }
+    if (batched && results.length < capacity) {
+      cursor = await cursor?.continue([entityId, timestamp + (backwards ? -1 : 1)]) ?? null
+    }
+  }
+  return backwards ? results.reverse() : results
 }
 
 /**
@@ -2100,7 +2162,7 @@ const CACHE_UNAVAILABLE: CacheRead<never> = { status: 'unavailable' }
  */
 async function chatGetMessages(
   conversationId: string,
-  options: GetMessagesOptions & { filter?: (message: Message) => boolean } = {}
+  options: MessageReadOptions & { filter?: (message: Message) => boolean } = {}
 ): Promise<Message[]> {
   const read = await chatReadMessages(conversationId, options)
   return read.status === 'ok' ? read.value : []
@@ -2109,11 +2171,11 @@ async function chatGetMessages(
 /** {@link chatGetMessages}, reporting an unreadable cache instead of an empty result. */
 async function chatReadMessages(
   conversationId: string,
-  options: GetMessagesOptions & { filter?: (message: Message) => boolean } = {}
+  options: MessageReadOptions & { filter?: (message: Message) => boolean } = {}
 ): Promise<CacheRead<Message[]>> {
   try {
     const db = await getDB(getStorageScopeJid())
-    const { limit, before, after, latest } = options
+    const { before, after, latest } = options
 
     // Use compound index for efficient range queries
     const tx = db.transaction(MESSAGES_STORE, 'readonly')
@@ -2123,38 +2185,13 @@ async function chatReadMessages(
     // subset of before/after the caller gave (see entityTimestampRange).
     const range = entityTimestampRange(conversationId, before, after)
 
-    const results: Message[] = []
-
-    // Determine cursor direction:
-    // - 'latest' option: go backwards from newest to get most recent messages
-    // - 'before' option: go backwards to get messages before timestamp
-    // - Default: go forwards (oldest to newest)
-    const goBackwards = before || (latest && !after)
-    let cursor = await index.openCursor(range, goBackwards ? 'prev' : 'next')
-
-    while (cursor && (!limit || results.length < limit)) {
-      const stored = cursor.value
-      // Double-check conversationId matches (IDB compound index quirk)
-      if (stored.conversationId === conversationId) {
-        const message = deserializeMessage(stored)
-        // Skip legacy blank rows (empty body, no attachment/poll/encryption/
-        // retraction) that older builds persisted before the parse-time guard.
-        // They have nothing to render and must not fill the limit or anchor a
-        // catch-up cursor as the newest message. See isRenderableStoredMessage.
-        if (isRenderableStoredMessage(message) && (!options.filter || options.filter(message))) {
-          results.push(message)
-          if (limit && results.length >= limit) break
-        }
-      }
-      cursor = await cursor.continue()
-    }
-
-    // If we queried backwards, reverse to chronological order
-    if (goBackwards) {
-      results.reverse()
-    }
-
-    return { status: 'ok', value: results }
+    const backwards = !!before || (!!latest && !after)
+    const cursor = await index.openCursor(range, backwards ? 'prev' : 'next')
+    const value = await readMessagePage(
+      cursor, conversationId, 'chat', options, backwards, deserializeMessage,
+      range => index.getAll(range), options.filter,
+    )
+    return { status: 'ok', value }
   } catch (error) {
     if (isIndexedDBAvailable()) {
       console.warn('Failed to get messages:', error)
@@ -2214,8 +2251,11 @@ async function chatGetMessagesAround(
 
   const t = anchor.timestamp.getTime()
   const db = await getDB(getStorageScopeJid())
-  const tied = (await db.getAllFromIndex(MESSAGES_STORE, 'conv_timestamp', IDBKeyRange.only([conversationId, t])))
-    .map(deserializeMessage).filter(isRenderableStoredMessage)
+  const tied = sortMessagesByTimestamp(
+    (await db.getAllFromIndex(MESSAGES_STORE, 'conv_timestamp', IDBKeyRange.only([conversationId, t])))
+      .map(deserializeMessage).filter(isRenderableStoredMessage),
+    'chat',
+  )
   const anchorIndex = tied.findIndex(message => chatCacheKey(message) === chatCacheKey(anchor!))
   if (anchorIndex < 0) return []
   const preceding = tied.slice(0, anchorIndex)
@@ -3099,11 +3139,11 @@ async function roomGetMessageByStanzaId(
  */
 async function roomReadMessages(
   roomJid: string,
-  options: GetMessagesOptions = {}
+  options: MessageReadOptions = {}
 ): Promise<CacheRead<RoomMessage[]>> {
   try {
     const db = await getDB(getStorageScopeJid())
-    const { limit, before, after, latest } = options
+    const { before, after, latest } = options
 
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readonly')
     const index = tx.store.index('room_timestamp')
@@ -3111,30 +3151,13 @@ async function roomReadMessages(
     // Key range: pinned to this room at both ends (see entityTimestampRange).
     const range = entityTimestampRange(roomJid, before, after)
 
-    const results: RoomMessage[] = []
-
-    // Determine cursor direction (same logic as chatGetMessages)
-    const goBackwards = before || (latest && !after)
-    let cursor = await index.openCursor(range, goBackwards ? 'prev' : 'next')
-
-    while (cursor && (!limit || results.length < limit)) {
-      const stored = cursor.value
-      if (stored.roomJid === roomJid) {
-        const message = deserializeRoomMessage(stored)
-        // Skip legacy blank rows (see chatGetMessages / isRenderableStoredMessage):
-        // the "empty Cynthia row" lived in a room archive exactly like this.
-        if (isRenderableStoredMessage(message)) {
-          results.push(message)
-        }
-      }
-      cursor = await cursor.continue()
-    }
-
-    if (goBackwards) {
-      results.reverse()
-    }
-
-    return { status: 'ok', value: results }
+    const backwards = !!before || (!!latest && !after)
+    const cursor = await index.openCursor(range, backwards ? 'prev' : 'next')
+    const value = await readMessagePage(
+      cursor, roomJid, 'room', options, backwards, deserializeRoomMessage,
+      range => index.getAll(range),
+    )
+    return { status: 'ok', value }
   } catch (error) {
     if (isIndexedDBAvailable()) {
       console.warn('Failed to get room messages:', error)
