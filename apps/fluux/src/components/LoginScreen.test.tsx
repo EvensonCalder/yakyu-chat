@@ -711,7 +711,7 @@ describe('LoginScreen — advanced-mode toggle', () => {
   })
 })
 
-describe('LoginScreen — icon-style variant', () => {
+describe('LoginScreen — brand mark', () => {
   beforeEach(() => {
     useAdvancedModeStore.setState({ advancedMode: false })
     mockUseConnection.mockReturnValue({ status: 'offline', error: null, connect: mockConnect })
@@ -720,23 +720,24 @@ describe('LoginScreen — icon-style variant', () => {
     vi.unstubAllEnvs()
   })
 
-  it('defaults to the hollow mark when the flag is unset', () => {
+  it('renders the Yakyu Chat mark when the flag is unset', () => {
     render(<LoginScreen />)
-    expect(document.querySelector('svg.hollow-icon-mark')).not.toBeNull()
-    expect(document.querySelector('svg.app-icon-mark')).toBeNull()
+    expect(document.querySelector('svg.app-icon-mark')).not.toBeNull()
+    expect(document.querySelector('svg.hollow-icon-mark')).toBeNull()
   })
 
-  it('renders the plain glass mark when VITE_FLUUX_ICON_STYLE=plain', () => {
+  it('renders the Yakyu Chat mark when VITE_FLUUX_ICON_STYLE=plain', () => {
     vi.stubEnv('VITE_FLUUX_ICON_STYLE', 'plain')
     render(<LoginScreen />)
     expect(document.querySelector('svg.app-icon-mark')).not.toBeNull()
     expect(document.querySelector('svg.hollow-icon-mark')).toBeNull()
   })
 
-  it('falls back to the hollow mark for an unknown flag value', () => {
+  it('renders the Yakyu Chat mark for an unknown flag value', () => {
     vi.stubEnv('VITE_FLUUX_ICON_STYLE', 'sparkly')
     render(<LoginScreen />)
-    expect(document.querySelector('svg.hollow-icon-mark')).not.toBeNull()
+    expect(document.querySelector('svg.app-icon-mark')).not.toBeNull()
+    expect(document.querySelector('svg.hollow-icon-mark')).toBeNull()
   })
 })
 
