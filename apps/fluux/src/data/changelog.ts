@@ -94,7 +94,7 @@ export const changelog: ChangelogEntry[] = [
   },
   {
     version: '0.19.0',
-    date: '2026-11-26',
+    date: '2026-11-30',
     sections: [{
       type: 'added',
       items: [
