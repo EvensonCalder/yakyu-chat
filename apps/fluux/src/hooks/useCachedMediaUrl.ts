@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
-import { type FileEncryption } from '@fluux/sdk'
+import { useState, useEffect, useMemo } from 'react'
+import { getStorageScopeJid, type FileEncryption } from '@fluux/sdk'
+import { useConnectionStore } from '@fluux/sdk/react'
 import { platform } from '@/platform'
 import {
   peekMediaCache,
@@ -28,36 +29,30 @@ export function useCachedMediaUrl(
   encryption: FileEncryption | undefined,
   enabled: boolean = true,
 ): CachedUrlState {
-  const [state, setState] = useState<CachedUrlState>(() => ({
-    cachedUrl: null,
-    isPeeking: Boolean(url && enabled),
-  }))
+  const accountScope = useConnectionStore(() => enabled && encryption ? getStorageScopeJid() : null)
+  const request = useMemo(() => url && enabled ? { url, encryption, accountScope } : null,
+    [url, enabled, encryption, accountScope])
+  const [result, setResult] = useState<{ request: NonNullable<typeof request>; cachedUrl: string | null } | null>(null)
 
   useEffect(() => {
-    if (!url || !enabled) {
-      setState({ cachedUrl: null, isPeeking: false })
-      return
-    }
+    if (!request) return
+    const { url, encryption, accountScope } = request
     let cancelled = false
-    setState({ cachedUrl: null, isPeeking: true })
 
-    const isEncrypted = Boolean(encryption)
-    const peek = platform().nativeMediaCache
-      ? (isEncrypted ? peekEncryptedMediaCache : peekMediaCache)
-      : (isEncrypted ? peekWebEncryptedMediaCache : peekWebMediaCache)
+    const native = platform().nativeMediaCache
+    const lookup = encryption
+      ? (native ? peekEncryptedMediaCache : peekWebEncryptedMediaCache)(url, encryption, accountScope)
+      : (native ? peekMediaCache : peekWebMediaCache)(url)
 
-    // `cancelled` only guards the setState. If an unmount races a web peek that
-    // already created a blob URL, that URL is intentionally kept: the peek
-    // records it in the media-cache index (revoked on cache reset) and a later
-    // peek of the same URL reuses it rather than creating a second — so there is
-    // no leak and nothing to revoke here.
-    peek(url).then(
-      result => { if (!cancelled) setState({ cachedUrl: result, isPeeking: false }) },
-      () => { if (!cancelled) setState({ cachedUrl: null, isPeeking: false }) },
+    lookup.then(
+      cachedUrl => { if (!cancelled) setResult({ request, cachedUrl }) },
+      () => { if (!cancelled) setResult({ request, cachedUrl: null }) },
     )
 
     return () => { cancelled = true }
-  }, [url, encryption, enabled])
+  }, [request])
 
-  return state
+  return result?.request === request
+    ? { cachedUrl: result.cachedUrl, isPeeking: false }
+    : { cachedUrl: null, isPeeking: request !== null }
 }

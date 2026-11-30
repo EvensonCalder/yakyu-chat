@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react'
-import { type FileEncryption } from '@fluux/sdk'
+import { useState, useEffect, useMemo } from 'react'
+import { getStorageScopeJid, type FileEncryption } from '@fluux/sdk'
+import { useConnectionStore } from '@fluux/sdk/react'
 import { platform } from '@/platform'
 import { resolveEncryptedMediaUrl, resolveWebEncryptedMediaUrl } from '@/utils/mediaCache'
 
@@ -17,7 +18,7 @@ interface DecryptedUrlState {
  *
  * On first access: downloads ciphertext, AES-GCM decrypts, and writes the
  * plaintext to the platform cache (filesystem on Tauri, Cache API on web).
- * On subsequent accesses: returns the cached URL instantly — no keys needed.
+ * Subsequent accesses with matching encryption parameters can use cached plaintext.
  *
  * Rejects on any AEAD failure so tampered bytes never reach the renderer.
  */
@@ -26,37 +27,32 @@ export function useDecryptedMediaUrl(
   encryption: FileEncryption | undefined,
   enabled: boolean = true,
 ): DecryptedUrlState {
-  const [state, setState] = useState<DecryptedUrlState>({
-    url: null,
-    isLoading: Boolean(url && encryption && enabled),
-    error: null,
-  })
+  const accountScope = useConnectionStore(() => enabled && encryption ? getStorageScopeJid() : null)
+  const request = useMemo(() => url && enabled && encryption ? { url, encryption, accountScope } : null,
+    [url, enabled, encryption, accountScope])
+  const [result, setResult] = useState<{ request: NonNullable<typeof request>; state: DecryptedUrlState } | null>(null)
 
   useEffect(() => {
-    if (!url || !encryption || !enabled) {
-      setState({ url: null, isLoading: false, error: null })
-      return
-    }
+    if (!request) return
+    const { url, encryption, accountScope } = request
     let cancelled = false
-    setState({ url: null, isLoading: true, error: null })
 
     const resolve = platform().nativeMediaCache ? resolveEncryptedMediaUrl : resolveWebEncryptedMediaUrl
 
-    void resolve(url, encryption).then(
+    void resolve(url, encryption, accountScope).then(
       resolvedUrl => {
-        if (!cancelled) setState({ url: resolvedUrl, isLoading: false, error: null })
+        if (!cancelled) setResult({ request, state: { url: resolvedUrl, isLoading: false, error: null } })
       },
       err => {
-        if (!cancelled) setState({
-          url: null,
-          isLoading: false,
-          error: err instanceof Error ? err.message : 'decrypt failed',
+        if (!cancelled) setResult({
+          request,
+          state: { url: null, isLoading: false, error: err instanceof Error ? err.message : 'decrypt failed' },
         })
       },
     )
 
     return () => { cancelled = true }
-  }, [url, encryption, enabled])
+  }, [request])
 
-  return state
+  return result?.request === request ? result.state : { url: null, isLoading: request !== null, error: null }
 }

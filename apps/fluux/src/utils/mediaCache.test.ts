@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { createHash } from 'node:crypto'
 
 import { setPlatformForTesting } from '@/platform'
 
@@ -63,6 +64,14 @@ import {
   cachedMediaFilePath,
 } from './mediaCache'
 import { encryptFile, decryptFile } from '@fluux/sdk'
+
+const getAccountScope = vi.hoisted(() => vi.fn<() => string | null>(() => null))
+vi.mock('@fluux/sdk', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@fluux/sdk')>(),
+  getStorageScopeJid: getAccountScope,
+}))
+
+beforeEach(() => { getAccountScope.mockReturnValue(null) })
 
 describe('mediaCache', () => {
   beforeEach(() => {
@@ -301,15 +310,49 @@ describe('resolveEncryptedMediaUrl (Tauri filesystem, encrypted full path)', () 
     const encryption = { cipher: 'aes-256-gcm' as const, key: new Uint8Array(32), iv: new Uint8Array(12) }
 
     const first = await resolveEncryptedMediaUrl(httpsUrl, encryption)
+    const filePath = cachedMediaFilePath(first)
     resetMediaUrlCache()               // drop in-memory index → consult filesystem
-    mockExists.mockResolvedValue(true) // the `.dec` plaintext now exists on disk
+    mockExists.mockImplementation(async (path: string) => path === filePath)
     const second = await resolveEncryptedMediaUrl(httpsUrl, encryption)
 
     expect(first).toMatch(/\.dec$/)
-    expect(second).toMatch(/\.dec$/)
+    expect(second).toBe(first)
     // Second resolve is a pure cache hit: no download, no second decrypt+write.
     expect(mockDownloadFileTauri).toHaveBeenCalledTimes(1)
     expect(mockWriteFile).not.toHaveBeenCalled()
+  })
+
+  it('requires the matching encryption parameters for native memory and disk hits', async () => {
+    const url = 'https://upload.example.com/native-encrypted.bin'
+    const encryption = { cipher: 'aes-256-gcm' as const, key: new Uint8Array(32), iv: new Uint8Array(12) }
+    const differentIv = { ...encryption, iv: new Uint8Array(12).fill(1) }
+    mockDownloadFileTauri.mockResolvedValue({ bytes: 6, contentType: null })
+
+    getAccountScope.mockReturnValue('alice@example.com')
+    const resolved = await resolveEncryptedMediaUrl(url, encryption)
+    const filePath = cachedMediaFilePath(resolved)
+    expect(filePath).toMatch(/\/enc-v2-[0-9a-f]{64}\.dec$/)
+    mockExists.mockImplementation(async (path: string) => path === filePath)
+    expect(await peekEncryptedMediaCache(url, differentIv)).toBeNull()
+    getAccountScope.mockReturnValue('bob@example.com')
+    expect(await peekEncryptedMediaCache(url, encryption)).toBeNull()
+
+    resetMediaUrlCache()
+    getAccountScope.mockReturnValue('alice@example.com')
+    expect(await peekEncryptedMediaCache(url, differentIv)).toBeNull()
+    expect(await peekEncryptedMediaCache(url, encryption)).toBe(resolved)
+    expect(mockDownloadFileTauri).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores legacy native decrypted entries keyed by URL alone', async () => {
+    const url = 'https://upload.example.com/legacy-native.bin'
+    const legacyName = `${createHash('sha256').update(url).digest('hex')}.dec`
+    mockExists.mockImplementation(async (path: string) => path.endsWith(`/${legacyName}`))
+
+    expect(await peekEncryptedMediaCache(url, {
+      cipher: 'aes-256-gcm', key: new Uint8Array(32), iv: new Uint8Array(12),
+    })).toBeNull()
+    expect(mockDownloadFileTauri).not.toHaveBeenCalled()
   })
 
   it('throws on a failed download without writing anything', async () => {
@@ -327,6 +370,8 @@ describe('resolveEncryptedMediaUrl (Tauri filesystem, encrypted full path)', () 
 })
 
 describe('peekEncryptedMediaCache (Tauri, network-free)', () => {
+  const encryption = { cipher: 'aes-256-gcm' as const, key: new Uint8Array(32), iv: new Uint8Array(12) }
+
   beforeEach(() => {
     vi.clearAllMocks()
     resetMediaUrlCache()
@@ -337,16 +382,16 @@ describe('peekEncryptedMediaCache (Tauri, network-free)', () => {
     mockConvertFileSrc.mockImplementation((p: string) => `https://asset.localhost/${p}`)
   })
 
-  it('returns the decrypted asset URL on a hit, with no fetch and no key', async () => {
+  it('returns the decrypted asset URL on a hit without fetching', async () => {
     mockExists.mockResolvedValue(true)
-    const result = await peekEncryptedMediaCache('https://upload.example.com/enc.bin')
+    const result = await peekEncryptedMediaCache('https://upload.example.com/enc.bin', encryption)
     expect(result).toMatch(/^https:\/\/asset\.localhost\/.*\.dec$/)
     expect(mockDownloadFileTauri).not.toHaveBeenCalled()
   })
 
   it('returns null on a miss', async () => {
     mockExists.mockResolvedValue(false)
-    expect(await peekEncryptedMediaCache('https://upload.example.com/enc.bin')).toBeNull()
+    expect(await peekEncryptedMediaCache('https://upload.example.com/enc.bin', encryption)).toBeNull()
   })
 })
 
@@ -386,30 +431,31 @@ describe('peekWebMediaCache (web Cache API, network-free)', () => {
 
 describe('resolveWebEncryptedMediaUrl (web Cache API, scheme safety)', () => {
   const fetchSpy = vi.fn()
-  let store: Map<string, Response>
+  let stores: Map<string, Map<string, Response>>
 
   beforeEach(() => {
     vi.clearAllMocks()
     resetMediaUrlCache()
     usePlatform('web')
-    store = new Map()
+    stores = new Map()
     // Faithful Cache API mock: like a real browser, put() rejects any request
     // whose URL scheme is not http/https. This is what catches a cache key
     // such as `decrypted:https://...` (scheme = "decrypted").
     vi.stubGlobal('caches', {
-      open: async () => ({
-        match: async (key: unknown) => store.get(String(key)),
-        put: async (key: unknown, res: Response) => {
-          const k = String(key)
-          const scheme = k.slice(0, k.indexOf(':'))
-          if (scheme !== 'http' && scheme !== 'https') {
-            throw new TypeError(
-              `Failed to execute 'put' on 'Cache': Request scheme '${scheme}' is unsupported`,
-            )
-          }
-          store.set(k, res)
-        },
-      }),
+      open: async (name: string) => {
+        const store = stores.get(name) ?? new Map<string, Response>()
+        stores.set(name, store)
+        return {
+          match: async (key: unknown) => store.get(String(key))?.clone(),
+          put: async (key: unknown, response: Response) => {
+            const requestUrl = new URL(String(key))
+            if (requestUrl.protocol !== 'http:' && requestUrl.protocol !== 'https:') {
+              throw new TypeError('Unsupported cache request scheme')
+            }
+            store.set(requestUrl.href, response)
+          },
+        }
+      },
       delete: async () => true,
     })
     vi.stubGlobal('fetch', fetchSpy)
@@ -430,6 +476,9 @@ describe('resolveWebEncryptedMediaUrl (web Cache API, scheme safety)', () => {
     // because the plaintext could not be written to the decrypted-media cache.
     expect(url).toMatch(/^blob:/)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect([...stores.get('fluux-media-decrypted-v2')!.keys()]).toEqual([
+      expect.stringMatching(/^https:\/\/media-cache\.invalid\/enc-v2-[0-9a-f]{64}$/),
+    ])
   })
 
   it('serves the cached plaintext on a second call without re-fetching', async () => {
@@ -447,6 +496,76 @@ describe('resolveWebEncryptedMediaUrl (web Cache API, scheme safety)', () => {
     expect(second).toMatch(/^blob:/)
     // Second resolve is served from the persisted plaintext, not a new download.
     expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('shares in-flight work for matching encryption parameters only', async () => {
+    const { ciphertext, key, iv } = await encryptFile(new Uint8Array([10, 20, 30, 40]))
+    fetchSpy.mockImplementation(async () => new Response(new Blob([ciphertext.slice()])))
+    const url = 'https://upload.example.com/concurrent.bin'
+    const encryption = { cipher: 'aes-256-gcm' as const, key, iv }
+    const differentKey = { ...encryption, key: key.map(byte => byte ^ 1) }
+
+    const [first, matching, mismatched] = await Promise.allSettled([
+      resolveWebEncryptedMediaUrl(url, encryption),
+      resolveWebEncryptedMediaUrl(url, { ...encryption, key: key.slice(), iv: iv.slice() }),
+      resolveWebEncryptedMediaUrl(url, differentKey),
+    ])
+    expect(first).toEqual({ status: 'fulfilled', value: expect.stringMatching(/^blob:/) })
+    expect(matching).toEqual(first)
+    expect(mismatched.status).toBe('rejected')
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it('isolates warm and persisted browser cache hits by attachment and account', async () => {
+    const { ciphertext, key, iv } = await encryptFile(new Uint8Array([10, 20, 30, 40]))
+    fetchSpy.mockImplementation(async () => new Response(new Blob([ciphertext.slice()])))
+    const url = 'https://upload.example.com/account-scoped.bin'
+    const encryption = { cipher: 'aes-256-gcm' as const, key, iv }
+    const differentIv = { ...encryption, iv: iv.map(byte => byte ^ 1) }
+    getAccountScope.mockReturnValue('alice@example.com')
+    const first = await resolveWebEncryptedMediaUrl(url, encryption)
+    expect(await peekWebEncryptedMediaCache(url, differentIv)).toBeNull()
+    expect(await peekWebEncryptedMediaCache(`${url}?other`, encryption)).toBeNull()
+    getAccountScope.mockReturnValue('bob@example.com')
+    expect(await peekWebEncryptedMediaCache(url, encryption)).toBeNull()
+
+    resetMediaUrlCache()
+    expect(await peekWebEncryptedMediaCache(url, encryption)).toBeNull()
+    getAccountScope.mockReturnValue('alice@example.com')
+    expect(await peekWebEncryptedMediaCache(url, differentIv)).toBeNull()
+    const differentCipher = { ...encryption, cipher: 'unsupported' } as unknown as typeof encryption
+    expect(await peekWebEncryptedMediaCache(url, differentCipher)).toBeNull()
+    expect(await peekWebEncryptedMediaCache(url, encryption)).toMatch(/^blob:/)
+    expect(first).toMatch(/^blob:/)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores legacy browser decrypted entries keyed by URL alone', async () => {
+    const url = 'https://upload.example.com/legacy-web.bin'
+    const legacyCache = await caches.open('fluux-media-decrypted')
+    await legacyCache.put(url, new Response('old plaintext'))
+
+    expect(await peekWebEncryptedMediaCache(url, {
+      cipher: 'aes-256-gcm', key: new Uint8Array(32), iv: new Uint8Array(12),
+    })).toBeNull()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('keeps the normal URL cache independent when the same URL also has decrypted media', async () => {
+    const url = 'https://upload.example.com/shared-url.bin'
+    const { ciphertext, key, iv } = await encryptFile(new Uint8Array([10, 20, 30, 40]))
+    fetchSpy.mockResolvedValueOnce(new Response('normal media'))
+    fetchSpy.mockResolvedValueOnce(new Response(new Blob([ciphertext.slice()])))
+    const encryption = { cipher: 'aes-256-gcm' as const, key, iv }
+
+    const normal = await resolveWebMediaUrl(url)
+    expect(await resolveWebEncryptedMediaUrl(url, encryption)).not.toBe(normal)
+    expect(await peekWebMediaCache(url)).toBe(normal)
+
+    resetMediaUrlCache()
+    expect(await stores.get('fluux-media')?.get(url)?.clone().text()).toBe('normal media')
+    expect(await peekWebMediaCache(url)).toMatch(/^blob:/)
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -519,6 +638,7 @@ describe('resolveWebMediaUrl (web Cache API, scheme safety)', () => {
 })
 
 describe('peekWebEncryptedMediaCache (web Cache API, encrypted, network-free)', () => {
+  const encryption = { cipher: 'aes-256-gcm' as const, key: new Uint8Array(32), iv: new Uint8Array(12) }
   let matchResult: Response | undefined
   const fetchSpy = vi.fn()
 
@@ -535,19 +655,19 @@ describe('peekWebEncryptedMediaCache (web Cache API, encrypted, network-free)', 
 
   it('returns null on a miss without fetching', async () => {
     matchResult = undefined
-    expect(await peekWebEncryptedMediaCache('https://x/enc.bin')).toBeNull()
+    expect(await peekWebEncryptedMediaCache('https://x/enc.bin', encryption)).toBeNull()
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('returns a blob URL on a Cache API hit without fetching or decryption', async () => {
     matchResult = new Response(new Blob([new Uint8Array([4, 5, 6])], { type: 'application/octet-stream' }))
-    const result = await peekWebEncryptedMediaCache('https://x/enc.bin')
+    const result = await peekWebEncryptedMediaCache('https://x/enc.bin', encryption)
     expect(result).toMatch(/^blob:/)
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
   it('returns null when the Cache API is unavailable', async () => {
     vi.stubGlobal('caches', undefined)
-    expect(await peekWebEncryptedMediaCache('https://x/enc.bin')).toBeNull()
+    expect(await peekWebEncryptedMediaCache('https://x/enc.bin', encryption)).toBeNull()
   })
 })

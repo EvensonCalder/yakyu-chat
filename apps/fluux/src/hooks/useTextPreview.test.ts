@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { useTextPreview } from './useTextPreview'
 
+vi.mock('@/utils/mediaCache', () => ({
+  resolveWebEncryptedMediaUrl: async () => 'blob:verified',
+}))
+
 describe('useTextPreview', () => {
   const mockFetch = vi.fn()
 
@@ -60,6 +64,34 @@ describe('useTextPreview', () => {
         headers: { 'Range': 'bytes=0-1023' },
       })
     })
+  })
+
+  it('limits plaintext reads and cancels the rest of an encrypted preview', async () => {
+    const cancel = vi.fn()
+    let firstChunk = true
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (firstChunk) {
+          controller.enqueue(new Uint8Array(1024).fill(65))
+          firstChunk = false
+        } else {
+          controller.enqueue(new Uint8Array(8192).fill(66))
+        }
+      },
+      cancel,
+    })
+    const arrayBuffer = vi.fn().mockRejectedValue(new Error('Whole plaintext must not be buffered'))
+    mockFetch.mockResolvedValueOnce({ ok: true, body, arrayBuffer })
+    const encryption = { cipher: 'aes-256-gcm' as const, key: new Uint8Array(32), iv: new Uint8Array(12) }
+
+    const { result } = renderHook(() => useTextPreview('https://example.com/encrypted.txt', true, encryption))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    expect(result.current.content).toBe('A'.repeat(1024))
+    expect(result.current.isTruncated).toBe(true)
+    expect(mockFetch).toHaveBeenCalledWith('blob:verified', { headers: { Range: 'bytes=0-1024' } })
+    expect(arrayBuffer).not.toHaveBeenCalled()
+    expect(cancel).toHaveBeenCalledTimes(1)
   })
 
   it('should set isTruncated when response is partial (206)', async () => {

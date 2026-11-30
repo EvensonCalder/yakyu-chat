@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { platform } from '@/platform'
 import { resolveEncryptedMediaUrl, resolveWebEncryptedMediaUrl } from '@/utils/mediaCache'
-import type { FileEncryption } from '@fluux/sdk'
+import { getStorageScopeJid, type FileEncryption } from '@fluux/sdk'
+import { useConnectionStore } from '@fluux/sdk/react'
 
 /** Maximum bytes to fetch for text preview */
 const MAX_PREVIEW_BYTES = 1024
@@ -74,16 +75,36 @@ async function fetchViaBrowser(url: string): Promise<{ text: string; isTruncated
 async function fetchDecrypted(
   url: string,
   encryption: FileEncryption,
+  accountScope: string | null,
 ): Promise<{ text: string; isTruncated: boolean }> {
   const resolve = platform().nativeMediaCache ? resolveEncryptedMediaUrl : resolveWebEncryptedMediaUrl
-  const response = await fetch(await resolve(url, encryption))
+  const response = await fetch(await resolve(url, encryption, accountScope), {
+    headers: { Range: `bytes=0-${MAX_PREVIEW_BYTES}` },
+  })
   if (!response.ok) {
     throw new Error(`Failed to fetch: ${response.status}`)
   }
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  const isTruncated = bytes.length > MAX_PREVIEW_BYTES
-  const text = new TextDecoder().decode(bytes.subarray(0, MAX_PREVIEW_BYTES))
-  return { text, isTruncated }
+
+  const reader = response.body?.getReader()
+  if (!reader) return { text: '', isTruncated: false }
+
+  const preview = new Uint8Array(MAX_PREVIEW_BYTES)
+  let size = 0
+  let isTruncated = false
+  try {
+    while (!isTruncated) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const count = Math.min(value.length, preview.length - size)
+      preview.set(value.subarray(0, count), size)
+      size += count
+      isTruncated = value.length > count
+    }
+    return { text: new TextDecoder().decode(preview.subarray(0, size)), isTruncated }
+  } finally {
+    void reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
 }
 
 /**
@@ -95,28 +116,21 @@ export function useTextPreview(url: string | undefined,
   enabled: boolean = true,
   encryption?: FileEncryption,
 ): TextPreviewState {
-  const [state, setState] = useState<TextPreviewState>({
-    content: null,
-    isLoading: false,
-    error: null,
-    isTruncated: false,
-  })
+  const accountScope = useConnectionStore(() => enabled && encryption ? getStorageScopeJid() : null)
+  const request = useMemo(() => url && enabled ? { url, encryption, accountScope } : null,
+    [url, enabled, encryption, accountScope])
+  const [result, setResult] = useState<{ request: NonNullable<typeof request>; state: TextPreviewState } | null>(null)
 
   useEffect(() => {
-    if (!url || !enabled) {
-      setState({ content: null, isLoading: false, error: null, isTruncated: false })
-      return
-    }
-
+    if (!request) return
+    const { url, encryption, accountScope } = request
     let cancelled = false
 
     const fetchPreview = async () => {
-      setState(s => ({ ...s, isLoading: true, error: null }))
-
       try {
         // Use Tauri HTTP plugin in desktop, browser fetch in web
         const { text, isTruncated: wasRangeTruncated } = encryption
-          ? await fetchDecrypted(url, encryption)
+          ? await fetchDecrypted(url, encryption, accountScope)
           : platform().nativeHttpFetch
             ? await fetchViaTauri(url)
             : await fetchViaBrowser(url)
@@ -128,19 +142,25 @@ export function useTextPreview(url: string | undefined,
         const displayLines = lines.slice(0, MAX_PREVIEW_LINES)
         const wasLineTruncated = lines.length > MAX_PREVIEW_LINES
 
-        setState({
-          content: displayLines.join('\n'),
-          isLoading: false,
-          error: null,
-          isTruncated: wasRangeTruncated || wasLineTruncated,
+        setResult({
+          request,
+          state: {
+            content: displayLines.join('\n'),
+            isLoading: false,
+            error: null,
+            isTruncated: wasRangeTruncated || wasLineTruncated,
+          },
         })
       } catch (err) {
         if (cancelled) return
-        setState({
-          content: null,
-          isLoading: false,
-          error: err instanceof Error ? err.message : 'Failed to load preview',
-          isTruncated: false,
+        setResult({
+          request,
+          state: {
+            content: null,
+            isLoading: false,
+            error: err instanceof Error ? err.message : 'Failed to load preview',
+            isTruncated: false,
+          },
         })
       }
     }
@@ -150,7 +170,9 @@ export function useTextPreview(url: string | undefined,
     return () => {
       cancelled = true
     }
-  }, [url, enabled, encryption])
+  }, [request])
 
-  return state
+  return result?.request === request
+    ? result.state
+    : { content: null, isLoading: request !== null, error: null, isTruncated: false }
 }

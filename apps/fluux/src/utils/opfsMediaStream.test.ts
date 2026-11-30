@@ -1,8 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { createHash } from 'node:crypto'
 import { encryptFile, decryptFile } from '@fluux/sdk'
+import { createEncryptedMediaRequest } from './encryptedMediaRequest'
 import {
   encryptBlobToOpfsFile,
-  downloadAndDecryptToOpfsFile,
+  decryptResponseToOpfsFile,
   peekOpfsDecryptedFile,
   sweepOpfsTempFiles,
   clearOpfsMediaCache,
@@ -10,13 +12,15 @@ import {
   type OpfsDirectoryHandleLike,
   type OpfsFileHandleLike,
 } from './opfsMediaStream'
+import { peekWebEncryptedMediaCache, resetMediaUrlCache, resolveWebEncryptedMediaUrl } from './mediaCache'
 
 class InMemoryOpfsFile implements OpfsFileHandleLike {
   readonly kind = 'file' as const
   private data = new Uint8Array(0)
-  constructor(public readonly name: string) {}
+  constructor(public readonly name: string, private readonly writableOnly: boolean) {}
 
   async createSyncAccessHandle() {
+    if (this.writableOnly) throw new Error('Sync handle unavailable')
     let closed = false
     let buf = this.data.slice()
     return {
@@ -84,13 +88,13 @@ class InMemoryOpfsDir implements OpfsDirectoryHandleLike {
   private readonly dirs = new Map<string, InMemoryOpfsDir>()
   private readonly files = new Map<string, InMemoryOpfsFile>()
 
-  constructor(public readonly name: string) {}
+  constructor(public readonly name: string, private readonly writableOnly = false) {}
 
   async getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<InMemoryOpfsDir> {
     let dir = this.dirs.get(name)
     if (!dir) {
       if (!options?.create) throw new DOMException(`Dir not found: ${name}`, 'NotFoundError')
-      dir = new InMemoryOpfsDir(name)
+      dir = new InMemoryOpfsDir(name, this.writableOnly)
       this.dirs.set(name, dir)
     }
     return dir
@@ -100,7 +104,7 @@ class InMemoryOpfsDir implements OpfsDirectoryHandleLike {
     let file = this.files.get(name)
     if (!file) {
       if (!options?.create) throw new DOMException(`File not found: ${name}`, 'NotFoundError')
-      file = new InMemoryOpfsFile(name)
+      file = new InMemoryOpfsFile(name, this.writableOnly)
       this.files.set(name, file)
     }
     return file
@@ -172,31 +176,50 @@ describe('opfsMediaStream (streaming AES-256-GCM + OPFS staging)', () => {
     const plaintext = makePattern(140_007, 0x55)
     const { ciphertext, key, iv } = await encryptFile(plaintext)
     const url = 'https://upload.example.org/file_share/big-video.bin'
+    const encryption = { cipher: 'aes-256-gcm' as const, key, iv }
+    const request = await createEncryptedMediaRequest(url, encryption, 'alice@example.com')
 
-    const fetchFn = vi.fn(async () => makeChunkedResponse(ciphertext, 16_384))
-    const file = await downloadAndDecryptToOpfsFile(
-      url,
-      { cipher: 'aes-256-gcm', key, iv },
-      { root, fetchFn, useWorker: false },
+    const file = await decryptResponseToOpfsFile(
+      request,
+      makeChunkedResponse(ciphertext, 16_384),
+      { root },
     )
 
-    expect(fetchFn).toHaveBeenCalledTimes(1)
-    expect(new Uint8Array(await file.arrayBuffer())).toEqual(plaintext)
+    expect(new Uint8Array(await file!.arrayBuffer())).toEqual(plaintext)
 
     // Temp staging directory must be completely clean after commit
     const tmpDir = await root.getDirectoryHandle('fluux-media-tmp')
     expect(tmpDir.listFileNames()).toHaveLength(0)
 
     // Subsequent peek hits OPFS directly without network
-    const cached = await peekOpfsDecryptedFile(url, root)
+    const cached = await peekOpfsDecryptedFile(request.cacheId, root)
     expect(cached).not.toBeNull()
     expect(new Uint8Array(await cached!.arrayBuffer())).toEqual(plaintext)
 
     // Cache size accounting & clear
     expect(await getOpfsMediaCacheSize(root)).toBe(plaintext.length)
     await clearOpfsMediaCache(root)
-    expect(await peekOpfsDecryptedFile(url, root)).toBeNull()
+    expect(await peekOpfsDecryptedFile(request.cacheId, root)).toBeNull()
     expect(await getOpfsMediaCacheSize(root)).toBe(0)
+  })
+
+  it('misses legacy paths and isolates decrypted files by encryption parameters and account', async () => {
+    const root = new InMemoryOpfsDir('root')
+    const { ciphertext, key, iv } = await encryptFile(makePattern(100))
+    const url = 'https://upload.example.org/file_share/legacy.bin'
+    const encryption = { cipher: 'aes-256-gcm' as const, key, iv }
+    const request = await createEncryptedMediaRequest(url, encryption, 'alice@example.com')
+    const differentIv = await createEncryptedMediaRequest(url, { ...encryption, iv: iv.map(byte => byte ^ 1) }, 'alice@example.com')
+    const differentAccount = await createEncryptedMediaRequest(url, encryption, 'bob@example.com')
+    const decDir = await root.getDirectoryHandle('fluux-media-dec', { create: true })
+    const legacyName = `${createHash('sha256').update(url).digest('hex')}.dec`
+    await decDir.getFileHandle(legacyName, { create: true })
+    expect(await peekOpfsDecryptedFile(request.cacheId, root)).toBeNull()
+
+    await decryptResponseToOpfsFile(request, makeChunkedResponse(ciphertext, 20), { root })
+    expect(await peekOpfsDecryptedFile(differentAccount.cacheId, root)).toBeNull()
+    await expect(decryptResponseToOpfsFile(differentIv, makeChunkedResponse(ciphertext, 20), { root })).rejects.toThrow(/authentication|tag/i)
+    expect(decDir.listFileNames()).toEqual([legacyName, `${request.cacheId}.dec`])
   })
 
   it('rejects tampered ciphertext, deletes temp file, and NEVER commits unauthenticated plaintext to cache', async () => {
@@ -207,18 +230,17 @@ describe('opfsMediaStream (streaming AES-256-GCM + OPFS staging)', () => {
     tampered[50_000] ^= 0x80
 
     const url = 'https://upload.example.org/file_share/tampered.bin'
-    const fetchFn = vi.fn(async () => makeChunkedResponse(tampered, 12_000))
-
+    const request = await createEncryptedMediaRequest(url, { cipher: 'aes-256-gcm', key, iv })
     await expect(
-      downloadAndDecryptToOpfsFile(
-        url,
-        { cipher: 'aes-256-gcm', key, iv },
-        { root, fetchFn, useWorker: false },
+      decryptResponseToOpfsFile(
+        request,
+        makeChunkedResponse(tampered, 12_000),
+        { root },
       ),
     ).rejects.toThrow(/authentication|tag/i)
 
     // Neither temp nor committed cache may hold the unauthenticated bytes
-    expect(await peekOpfsDecryptedFile(url, root)).toBeNull()
+    expect(await peekOpfsDecryptedFile(request.cacheId, root)).toBeNull()
     const tmpDir = await root.getDirectoryHandle('fluux-media-tmp')
     expect(tmpDir.listFileNames()).toHaveLength(0)
   })
@@ -236,5 +258,106 @@ describe('opfsMediaStream (streaming AES-256-GCM + OPFS staging)', () => {
     await sweepOpfsTempFiles(root)
     expect(tmpDir.listFileNames()).toHaveLength(0)
     expect(decDir.listFileNames()).toEqual(['valid.dec'])
+  })
+})
+
+describe('web encrypted media streaming selection', () => {
+  beforeEach(() => resetMediaUrlCache())
+  afterEach(() => {
+    resetMediaUrlCache()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([null, '8388608', 'invalid', '0', '1e3', '0x10'])('streams one response for concurrent requests with Content-Length %s', async length => {
+    const root = new InMemoryOpfsDir('root')
+    const { ciphertext, key, iv } = await encryptFile(makePattern(100))
+    const response = makeChunkedResponse(ciphertext, 20)
+    if (length === null) response.headers.delete('Content-Length')
+    else response.headers.set('Content-Length', length)
+    const fetchSpy = vi.fn().mockResolvedValueOnce(response)
+    const bufferSpy = vi.spyOn(response, 'arrayBuffer')
+    vi.stubGlobal('navigator', { storage: { getDirectory: async () => root } })
+    vi.stubGlobal('Worker', undefined)
+    vi.stubGlobal('fetch', fetchSpy)
+    vi.stubGlobal('caches', { open: async () => ({ match: async () => undefined, put: vi.fn() }) })
+
+    const url = 'https://upload.example.org/stream.bin'
+    const encryption = { cipher: 'aes-256-gcm' as const, key, iv }
+    const [first, second] = await Promise.all([
+      resolveWebEncryptedMediaUrl(url, encryption),
+      resolveWebEncryptedMediaUrl(url, { ...encryption, key: key.slice(), iv: iv.slice() }),
+    ])
+    expect(first).toMatch(/^blob:/)
+    expect(second).toBe(first)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(bufferSpy).not.toHaveBeenCalled()
+    expect(await getOpfsMediaCacheSize(root)).toBe(100)
+    resetMediaUrlCache()
+    expect(await peekWebEncryptedMediaCache(url, encryption)).toMatch(/^blob:/)
+  })
+
+  it.each(['no-opfs', 'setup-failed', 'small'] as const)('buffers the same response when streaming is not used (%s)', async scenario => {
+    const { ciphertext, key, iv } = await encryptFile(makePattern(100))
+    const response = new Response(new Blob([ciphertext.slice()]), {
+      headers: scenario === 'small' ? { 'Content-Length': String(ciphertext.length) } : {},
+    })
+    const fetchSpy = vi.fn().mockResolvedValueOnce(response)
+    const bufferSpy = vi.spyOn(response, 'arrayBuffer')
+    const put = vi.fn()
+    const getDirectory = vi.fn().mockRejectedValue(new Error('OPFS denied'))
+    vi.stubGlobal('navigator', { storage: scenario === 'no-opfs' ? {} : { getDirectory } })
+    vi.stubGlobal('fetch', fetchSpy)
+    vi.stubGlobal('caches', { open: async () => ({ match: async () => undefined, put }) })
+
+    expect(await resolveWebEncryptedMediaUrl('https://upload.example.org/fallback.bin', {
+      cipher: 'aes-256-gcm', key, iv,
+    })).toMatch(/^blob:/)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(bufferSpy).toHaveBeenCalledTimes(1)
+    expect(put).toHaveBeenCalledTimes(1)
+  })
+
+  it('hands the response to the worker and falls back to local streaming if transfer is unsupported', async () => {
+    const root = new InMemoryOpfsDir('root', true)
+    const plaintext = makePattern(100)
+    const { ciphertext, key, iv } = await encryptFile(plaintext)
+    const workerScope = {
+      location: globalThis.location,
+      onmessage: (_event: { data: unknown }) => {},
+      postMessage: (data: unknown) => worker.onmessage?.({ data }),
+    }
+    let rejectTransfer = false
+    const post = vi.fn((message: { body: ReadableStream<Uint8Array> }, transfer: Transferable[]) => {
+      if (rejectTransfer) throw new DOMException('Streams cannot be transferred', 'DataCloneError')
+      const data = structuredClone(message, { transfer })
+      void workerScope.onmessage({ data })
+    })
+    const worker = {
+      postMessage: post,
+      onmessage: undefined as ((event: { data: unknown }) => void) | undefined,
+      onerror: undefined as ((event: { message: string }) => void) | undefined,
+      terminate: vi.fn(),
+    }
+    const fetchSpy = vi.fn()
+    vi.stubGlobal('self', workerScope)
+    vi.stubGlobal('Worker', class { constructor() { return worker } })
+    vi.stubGlobal('navigator', { storage: { getDirectory: async () => root } })
+    vi.stubGlobal('fetch', fetchSpy)
+    await import('../workers/mediaCryptoWorker')
+
+    try {
+      for (const localFallback of [false, true]) {
+        rejectTransfer = localFallback
+        const url = `https://upload.example.org/worker-${localFallback}.bin`
+        const request = await createEncryptedMediaRequest(url, { cipher: 'aes-256-gcm', key, iv })
+        const response = makeChunkedResponse(ciphertext, 20)
+        const file = await decryptResponseToOpfsFile(request, response)
+        expect(new Uint8Array(await file!.arrayBuffer())).toEqual(plaintext)
+      }
+      expect(post).toHaveBeenCalledTimes(2)
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      worker.onerror?.({ message: 'Test worker closed' })
+    }
   })
 })

@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import type { FileEncryption } from '@fluux/sdk'
+import { connectionStore } from '@fluux/sdk/stores'
+import { setStorageScopeJid } from '../../../../packages/fluux-sdk/src/utils/storageScope'
+
+vi.unmock('@fluux/sdk/react')
+vi.unmock('@fluux/sdk/stores')
 
 const { peekMediaCacheSpy, peekWebMediaCacheSpy, peekEncryptedSpy, peekWebEncryptedSpy } = vi.hoisted(() => ({
   peekMediaCacheSpy: vi.fn(),
@@ -20,8 +26,8 @@ function usePlatform(shell: 'desktop' | 'web', os: 'macos' | 'windows' | 'linux'
 vi.mock('@/utils/mediaCache', () => ({
   peekMediaCache: (u: string) => peekMediaCacheSpy(u),
   peekWebMediaCache: (u: string) => peekWebMediaCacheSpy(u),
-  peekEncryptedMediaCache: (u: string) => peekEncryptedSpy(u),
-  peekWebEncryptedMediaCache: (u: string) => peekWebEncryptedSpy(u),
+  peekEncryptedMediaCache: peekEncryptedSpy,
+  peekWebEncryptedMediaCache: peekWebEncryptedSpy,
 }))
 
 import { useCachedMediaUrl } from './useCachedMediaUrl'
@@ -29,6 +35,8 @@ import { useCachedMediaUrl } from './useCachedMediaUrl'
 describe('useCachedMediaUrl', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    setStorageScopeJid(null)
+    connectionStore.getState().setJid(null)
     usePlatform('web')
     peekWebMediaCacheSpy.mockResolvedValue(null)
     peekMediaCacheSpy.mockResolvedValue(null)
@@ -58,12 +66,33 @@ describe('useCachedMediaUrl', () => {
 
   it('uses the encrypted peek when encryption is present', async () => {
     peekWebEncryptedSpy.mockResolvedValue('blob:dec')
-    const enc = { key: new Uint8Array(), iv: new Uint8Array() } as never
+    const enc: FileEncryption = { cipher: 'aes-256-gcm', key: new Uint8Array(32), iv: new Uint8Array(12) }
     const { result } = renderHook(() => useCachedMediaUrl('https://x/enc.bin', enc, true))
     await waitFor(() => expect(result.current.isPeeking).toBe(false))
     expect(result.current.cachedUrl).toBe('blob:dec')
-    expect(peekWebEncryptedSpy).toHaveBeenCalledWith('https://x/enc.bin')
+    expect(peekWebEncryptedSpy).toHaveBeenCalledWith('https://x/enc.bin', enc, null)
     expect(peekWebMediaCacheSpy).not.toHaveBeenCalled()
+  })
+
+  it('drops the previous account result and keeps the lookup stable across resource changes', async () => {
+    const enc: FileEncryption = { cipher: 'aes-256-gcm', key: new Uint8Array(32), iv: new Uint8Array(12) }
+    setStorageScopeJid('alice@example.com')
+    connectionStore.getState().setJid('alice@example.com/one')
+    peekWebEncryptedSpy.mockResolvedValueOnce('blob:alice')
+    const { result } = renderHook(() => useCachedMediaUrl('https://x/enc.bin', enc))
+    await waitFor(() => expect(result.current.cachedUrl).toBe('blob:alice'))
+
+    act(() => connectionStore.getState().setJid('alice@example.com/two'))
+    expect(peekWebEncryptedSpy).toHaveBeenCalledTimes(1)
+    expect(result.current.cachedUrl).toBe('blob:alice')
+
+    act(() => {
+      setStorageScopeJid('bob@example.com')
+      connectionStore.getState().setJid('bob@example.com/one')
+    })
+    expect(result.current.cachedUrl).toBeNull()
+    await waitFor(() => expect(result.current.isPeeking).toBe(false))
+    expect(peekWebEncryptedSpy).toHaveBeenLastCalledWith('https://x/enc.bin', enc, 'bob@example.com')
   })
 
   it('uses the native peek where the media cache is native', async () => {

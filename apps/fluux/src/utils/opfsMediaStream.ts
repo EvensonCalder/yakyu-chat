@@ -1,3 +1,9 @@
+// @scope.file app.media.opfs_stream
+// @hash sha256:5607ee72bcb1aeb2
+// @implements spec.encrypted_media sha256:220723512a1d83aa
+// @ref default sdk.media.streaming_aes_gcm sha256:04d4398b8b605616
+// Stage downloads on disk and publish a cached file after tag verification.
+
 /**
  * OPFS-backed streaming AES-256-GCM upload & download for Web / PWA / Android WebView.
  *
@@ -7,12 +13,13 @@
  *     an OPFS temp file, returning a disk-backed `File` for XHR PUT with exact
  *     Content-Length (works on Safari/iOS/Chrome/Firefox/Android WebView).
  *   - Download: streams `fetch()` body chunks through `decryptStream` into an OPFS
- *     `.tmp` file; commits to `fluux-media-dec/{sha256}.dec` ONLY after the 16-byte
+ *     `.tmp` file; commits to `fluux-media-dec/{cacheId}.dec` ONLY after the 16-byte
  *     GCM tag verifies (deletes `.tmp` on any failure). Returns a disk-backed `File`
  *     so `<video>` streams & seeks from disk with ~0 RAM copy.
  */
 
 import { encryptStream, decryptStream, type FileEncryption } from '@fluux/sdk'
+import type { EncryptedMediaRequest } from './encryptedMediaRequest'
 
 export const OPFS_DEC_DIR = 'fluux-media-dec'
 export const OPFS_TMP_DIR = 'fluux-media-tmp'
@@ -53,7 +60,7 @@ export interface OpfsDirectoryHandleLike {
   values?(): AsyncIterable<OpfsDirectoryHandleLike | OpfsFileHandleLike>
 }
 
-let tempSwept = false
+let tempSweep: Promise<void> | undefined
 
 export function isOpfsSupported(): boolean {
   return (
@@ -68,13 +75,6 @@ async function resolveRoot(root?: OpfsDirectoryHandleLike): Promise<OpfsDirector
     throw new Error('OPFS is not supported in this browser environment')
   }
   return (await navigator.storage.getDirectory()) as unknown as OpfsDirectoryHandleLike
-}
-
-async function sha256Hex(input: string): Promise<string> {
-  const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
-  return Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
 }
 
 async function* iterateBlobChunks(blob: Blob, chunkSize: number): AsyncGenerator<Uint8Array> {
@@ -108,21 +108,31 @@ interface ChunkSink {
 
 async function openChunkSink(handle: OpfsFileHandleLike): Promise<ChunkSink> {
   if (typeof handle.createSyncAccessHandle === 'function') {
-    const access = await handle.createSyncAccessHandle()
-    access.truncate(0)
-    let offset = 0
-    return {
-      async write(chunk) {
-        access.write(chunk as unknown as BufferSource, { at: offset })
-        offset += chunk.length
-      },
-      async commit() {
-        access.flush()
+    try {
+      const access = await handle.createSyncAccessHandle()
+      try {
+        access.truncate(0)
+      } catch (error) {
         access.close()
-      },
-      async abort() {
-        try { access.close() } catch { /* ignore */ }
-      },
+        throw error
+      }
+      let offset = 0
+      return {
+        async write(chunk) {
+          const written = access.write(chunk as unknown as BufferSource, { at: offset })
+          if (written !== chunk.length) throw new Error('Incomplete OPFS write')
+          offset += written
+        },
+        async commit() {
+          access.flush()
+          access.close()
+        },
+        async abort() {
+          try { access.close() } catch { /* ignore */ }
+        },
+      }
+    } catch (error) {
+      if (typeof handle.createWritable !== 'function') throw error
     }
   }
   if (typeof handle.createWritable === 'function') {
@@ -200,19 +210,22 @@ function getCryptoWorker(): Worker | null {
   return sharedWorker
 }
 
-function callWorker(
+function postWorkerRequest(
+  worker: Worker,
   payload: Record<string, unknown>,
   transfer: Transferable[] = [],
-): Promise<{ key?: Uint8Array; iv?: Uint8Array; totalBytes?: number }> {
-  const worker = getCryptoWorker()
-  if (!worker) {
-    return Promise.reject(new Error('Web Worker unavailable'))
-  }
+): Promise<{ key?: Uint8Array; iv?: Uint8Array; totalBytes?: number }> | null {
   const id = crypto.randomUUID()
-  return new Promise((resolve, reject) => {
+  const result = new Promise<{ key?: Uint8Array; iv?: Uint8Array; totalBytes?: number }>((resolve, reject) => {
     workerPending.set(id, { resolve, reject })
-    worker.postMessage({ id, ...payload }, transfer)
   })
+  try {
+    worker.postMessage({ id, ...payload }, transfer)
+  } catch {
+    workerPending.delete(id)
+    return null
+  }
+  return result
 }
 
 // ---------------------------------------------------------------------------
@@ -242,22 +255,20 @@ export async function sweepOpfsTempFiles(root?: OpfsDirectoryHandleLike): Promis
 }
 
 async function ensureSweptOnce(root?: OpfsDirectoryHandleLike): Promise<void> {
-  if (root || tempSwept) return
-  tempSwept = true
-  await sweepOpfsTempFiles()
+  if (root) return
+  await (tempSweep ??= sweepOpfsTempFiles())
 }
 
 /** Return a cached, disk-backed decrypted `File` from OPFS if present, else `null`. */
 export async function peekOpfsDecryptedFile(
-  httpsUrl: string,
+  cacheId: string,
   root?: OpfsDirectoryHandleLike,
 ): Promise<File | null> {
   if (!root && !isOpfsSupported()) return null
   try {
     const dir = await resolveRoot(root)
     const decDir = await dir.getDirectoryHandle(OPFS_DEC_DIR)
-    const fileName = `${await sha256Hex(httpsUrl)}.dec`
-    const handle = await decDir.getFileHandle(fileName)
+    const handle = await decDir.getFileHandle(`${cacheId}.dec`)
     return await handle.getFile()
   } catch {
     return null
@@ -300,13 +311,15 @@ export async function encryptBlobToOpfsFile(
   let key: Uint8Array
   let iv: Uint8Array
 
-  if (options?.useWorker !== false && !options?.root && getCryptoWorker()) {
-    const res = await callWorker({
-      op: 'encrypt-blob',
-      blob,
-      tmpFileName,
-      chunkSize,
-    })
+  const worker = options?.useWorker !== false && !options?.root ? getCryptoWorker() : null
+  const job = worker && postWorkerRequest(worker, {
+    op: 'encrypt-blob',
+    blob,
+    tmpFileName,
+    chunkSize,
+  })
+  if (job) {
+    const res = await job
     if (!res.key || !res.iv) {
       await cleanup()
       throw new Error('Worker did not return AES-GCM key/IV')
@@ -340,70 +353,56 @@ export async function encryptBlobToOpfsFile(
   }
 }
 
-/**
- * Stream-download ciphertext from `httpsUrl`, decrypt via streaming AES-256-GCM
- * into an OPFS `.tmp` file, verify the 16-byte auth tag, and commit to
- * `fluux-media-dec/{sha256}.dec`. Deletes `.tmp` on any failure.
- */
-export async function downloadAndDecryptToOpfsFile(
-  httpsUrl: string,
-  encryption: FileEncryption,
-  options?: {
-    root?: OpfsDirectoryHandleLike
-    fetchFn?: typeof fetch
-    useWorker?: boolean
-  },
-): Promise<File> {
+/** Return null when streaming cannot start and the response can still be buffered. */
+export async function decryptResponseToOpfsFile(
+  { encryption, cacheId }: EncryptedMediaRequest,
+  { body }: Pick<Response, 'body'>,
+  options?: { root?: OpfsDirectoryHandleLike },
+): Promise<File | null> {
+  if (!body) return null
   await ensureSweptOnce(options?.root)
-  const dir = await resolveRoot(options?.root)
-  const decDir = await dir.getDirectoryHandle(OPFS_DEC_DIR, { create: true })
-  const destFileName = `${await sha256Hex(httpsUrl)}.dec`
-
-  // Fast cache hit
+  let tmpDir: OpfsDirectoryHandleLike
+  let decDir: OpfsDirectoryHandleLike
   try {
-    const existing = await decDir.getFileHandle(destFileName)
-    return await existing.getFile()
+    const dir = await resolveRoot(options?.root)
+    tmpDir = await dir.getDirectoryHandle(OPFS_TMP_DIR, { create: true })
+    decDir = await dir.getDirectoryHandle(OPFS_DEC_DIR, { create: true })
   } catch {
-    /* cache miss */
+    return null
   }
 
   const tmpFileName = `dl-${crypto.randomUUID()}.tmp`
-
-  if (options?.useWorker !== false && !options?.root && !options?.fetchFn && getCryptoWorker()) {
-    const keyCopy = encryption.key.slice()
-    const ivCopy = encryption.iv.slice()
-    await callWorker(
-      {
-        op: 'download-decrypt',
-        httpsUrl,
-        key: keyCopy,
-        iv: ivCopy,
-        tmpFileName,
-        destFileName,
-      },
-      [keyCopy.buffer, ivCopy.buffer],
-    )
-    const committed = await decDir.getFileHandle(destFileName)
-    return await committed.getFile()
+  const destFileName = `${cacheId}.dec`
+  const worker = options?.root ? null : getCryptoWorker()
+  if (worker) {
+    const job = postWorkerRequest(worker, {
+      op: 'decrypt-stream', body, key: encryption.key, iv: encryption.iv, tmpFileName, destFileName,
+    }, [body])
+    if (job) {
+      try {
+        await job
+        return await (await decDir.getFileHandle(destFileName)).getFile()
+      } catch (error) {
+        try { await tmpDir.removeEntry(tmpFileName) } catch { /* ignore */ }
+        throw error
+      }
+    }
   }
 
-  const tmpDir = await dir.getDirectoryHandle(OPFS_TMP_DIR, { create: true })
-  const fetchImpl = options?.fetchFn ?? fetch
-  const response = await fetchImpl(httpsUrl)
-  if (!response.ok) {
-    throw new Error(`Fetch failed: ${response.status} ${response.statusText}`)
+  let tmpHandle: OpfsFileHandleLike
+  let sink: ChunkSink
+  try {
+    tmpHandle = await tmpDir.getFileHandle(tmpFileName, { create: true })
+    sink = await openChunkSink(tmpHandle)
+  } catch {
+    try { await tmpDir.removeEntry(tmpFileName) } catch { /* ignore */ }
+    return null
   }
-  if (!response.body) {
-    throw new Error('Response body is not streamable')
-  }
-
-  const tmpHandle = await tmpDir.getFileHandle(tmpFileName, { create: true })
-  const sink = await openChunkSink(tmpHandle)
   let verified = false
 
   try {
     await decryptStream(
-      iterateReadableStream(response.body),
+      iterateReadableStream(body),
       encryption.key,
       encryption.iv,
       (plainChunk) => sink.write(plainChunk),
@@ -416,14 +415,15 @@ export async function downloadAndDecryptToOpfsFile(
     } else {
       const tmpFile = await tmpHandle.getFile()
       const destHandle = await decDir.getFileHandle(destFileName, { create: true })
-      const destSink = await openChunkSink(destHandle)
+      let destSink: ChunkSink | undefined
       try {
+        destSink = await openChunkSink(destHandle)
         for await (const chunk of iterateBlobChunks(tmpFile, DEFAULT_CHUNK_BYTES)) {
           await destSink.write(chunk)
         }
         await destSink.commit()
       } catch (copyErr) {
-        await destSink.abort()
+        await destSink?.abort()
         try { await decDir.removeEntry(destFileName) } catch { /* ignore */ }
         throw copyErr
       }
@@ -436,6 +436,7 @@ export async function downloadAndDecryptToOpfsFile(
     if (!verified) {
       await sink.abort()
     }
+    void body.cancel().catch(() => {})
     try { await tmpDir.removeEntry(tmpFileName) } catch { /* ignore */ }
     throw err
   }

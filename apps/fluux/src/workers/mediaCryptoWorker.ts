@@ -16,8 +16,8 @@ type WorkerRequest =
     }
   | {
       id: string
-      op: 'download-decrypt'
-      httpsUrl: string
+      op: 'decrypt-stream'
+      body: ReadableStream<Uint8Array>
       key: Uint8Array
       iv: Uint8Array
       tmpFileName: string
@@ -38,26 +38,52 @@ type WorkerResponse =
       error: string
     }
 
-interface SyncAccessHandleLike {
-  write(buffer: BufferSource, options?: { at?: number }): number
-  truncate(newSize: number): void
-  flush(): void
-  close(): void
+interface ChunkSink {
+  write(chunk: Uint8Array): void | Promise<void>
+  commit(): void | Promise<void>
+  abort(): void | Promise<void>
 }
 
-async function openSyncHandle(
+async function openChunkSink(
   dir: FileSystemDirectoryHandle,
   fileName: string,
-): Promise<SyncAccessHandleLike> {
-  const fh = (await dir.getFileHandle(fileName, { create: true })) as FileSystemFileHandle & {
-    createSyncAccessHandle?: () => Promise<SyncAccessHandleLike>
+): Promise<ChunkSink> {
+  const handle = await dir.getFileHandle(fileName, { create: true })
+  if (typeof handle.createSyncAccessHandle === 'function') {
+    try {
+      const access = await handle.createSyncAccessHandle()
+      try {
+        access.truncate(0)
+      } catch (error) {
+        access.close()
+        throw error
+      }
+      let offset = 0
+      return {
+        write(chunk) {
+          const written = access.write(chunk as unknown as BufferSource, { at: offset })
+          if (written !== chunk.length) throw new Error('Incomplete OPFS write')
+          offset += written
+        },
+        commit() {
+          access.flush()
+          access.close()
+        },
+        abort: () => access.close(),
+      }
+    } catch (error) {
+      if (typeof handle.createWritable !== 'function') throw error
+    }
   }
-  if (typeof fh.createSyncAccessHandle !== 'function') {
-    throw new Error('OPFS createSyncAccessHandle is unavailable in this Worker')
+  if (typeof handle.createWritable === 'function') {
+    const writable = await handle.createWritable()
+    return {
+      write: chunk => writable.write(chunk as unknown as BufferSource),
+      commit: () => writable.close(),
+      abort: () => writable.abort(),
+    }
   }
-  const access = await fh.createSyncAccessHandle()
-  access.truncate(0)
-  return access
+  throw new Error('OPFS writable file handles are unavailable in this Worker')
 }
 
 async function* iterateBlobChunks(blob: Blob, chunkSize: number): AsyncGenerator<Uint8Array> {
@@ -86,57 +112,35 @@ async function* iterateReadableStream(
 async function handleEncryptBlob(req: Extract<WorkerRequest, { op: 'encrypt-blob' }>) {
   const root = await navigator.storage.getDirectory()
   const tmpDir = await root.getDirectoryHandle(OPFS_TMP_DIR, { create: true })
-  const access = await openSyncHandle(tmpDir, req.tmpFileName)
-  let offset = 0
+  let sink: ChunkSink | undefined
 
   try {
+    sink = await openChunkSink(tmpDir, req.tmpFileName)
     const { key, iv, totalBytes } = await encryptStream(
       iterateBlobChunks(req.blob, req.chunkSize ?? DEFAULT_CHUNK_BYTES),
-      (chunk) => {
-        access.write(chunk as unknown as BufferSource, { at: offset })
-        offset += chunk.length
-      },
+      sink.write,
     )
-    access.flush()
-    access.close()
+    await sink.commit()
     return { key, iv, totalBytes }
   } catch (err) {
-    try { access.close() } catch { /* ignore */ }
+    try { await sink?.abort() } catch { /* ignore */ }
     try { await tmpDir.removeEntry(req.tmpFileName) } catch { /* ignore */ }
     throw err
   }
 }
 
-async function handleDownloadDecrypt(req: Extract<WorkerRequest, { op: 'download-decrypt' }>) {
+async function handleDownloadDecrypt(req: Extract<WorkerRequest, { op: 'decrypt-stream' }>) {
   const root = await navigator.storage.getDirectory()
   const tmpDir = await root.getDirectoryHandle(OPFS_TMP_DIR, { create: true })
   const decDir = await root.getDirectoryHandle(OPFS_DEC_DIR, { create: true })
 
-  const response = await fetch(req.httpsUrl)
-  if (!response.ok) {
-    throw new Error(`Fetch failed: ${response.status} ${response.statusText}`)
-  }
-  if (!response.body) {
-    throw new Error('Response body is not streamable')
-  }
-
-  const tmpAccess = await openSyncHandle(tmpDir, req.tmpFileName)
-  let tmpOffset = 0
-  let verified = false
+  let tmpSink: ChunkSink | undefined
 
   try {
-    await decryptStream(
-      iterateReadableStream(response.body),
-      req.key,
-      req.iv,
-      (plainChunk) => {
-        tmpAccess.write(plainChunk as unknown as BufferSource, { at: tmpOffset })
-        tmpOffset += plainChunk.length
-      },
-    )
-    tmpAccess.flush()
-    tmpAccess.close()
-    verified = true
+    tmpSink = await openChunkSink(tmpDir, req.tmpFileName)
+    await decryptStream(iterateReadableStream(req.body), req.key, req.iv, tmpSink.write)
+    await tmpSink.commit()
+    tmpSink = undefined
 
     // Tag verified: atomically move (when supported) or stream-copy to committed cache
     const tmpHandle = (await tmpDir.getFileHandle(req.tmpFileName)) as FileSystemFileHandle & {
@@ -146,27 +150,22 @@ async function handleDownloadDecrypt(req: Extract<WorkerRequest, { op: 'download
       await tmpHandle.move(decDir, req.destFileName)
     } else {
       const tmpFile = await tmpHandle.getFile()
-      const destAccess = await openSyncHandle(decDir, req.destFileName)
-      let copyOffset = 0
+      let destSink: ChunkSink | undefined
       try {
+        destSink = await openChunkSink(decDir, req.destFileName)
         for await (const chunk of iterateBlobChunks(tmpFile, DEFAULT_CHUNK_BYTES)) {
-          destAccess.write(chunk as unknown as BufferSource, { at: copyOffset })
-          copyOffset += chunk.length
+          await destSink.write(chunk)
         }
-        destAccess.flush()
-        destAccess.close()
+        await destSink.commit()
       } catch (copyErr) {
-        try { destAccess.close() } catch { /* ignore */ }
+        try { await destSink?.abort() } catch { /* ignore */ }
         try { await decDir.removeEntry(req.destFileName) } catch { /* ignore */ }
         throw copyErr
       }
       await tmpDir.removeEntry(req.tmpFileName)
     }
-    return { totalBytes: tmpOffset }
   } catch (err) {
-    if (!verified) {
-      try { tmpAccess.close() } catch { /* ignore */ }
-    }
+    try { await tmpSink?.abort() } catch { /* ignore */ }
     try { await tmpDir.removeEntry(req.tmpFileName) } catch { /* ignore */ }
     throw err
   }
@@ -185,12 +184,13 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         totalBytes: res.totalBytes,
       }
       self.postMessage(msg, [res.key.buffer, res.iv.buffer])
-    } else if (req.op === 'download-decrypt') {
-      const res = await handleDownloadDecrypt(req)
-      const msg: WorkerResponse = { id: req.id, ok: true, totalBytes: res.totalBytes }
+    } else if (req.op === 'decrypt-stream') {
+      await handleDownloadDecrypt(req)
+      const msg: WorkerResponse = { id: req.id, ok: true }
       self.postMessage(msg)
     }
   } catch (err) {
+    if (req.op === 'decrypt-stream') void req.body.cancel().catch(() => {})
     const msg: WorkerResponse = {
       id: req.id,
       ok: false,

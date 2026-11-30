@@ -9,9 +9,10 @@
 
 import { decryptFile, type FileEncryption } from '@fluux/sdk'
 import { platform } from '@/platform'
+import { createEncryptedMediaRequest, type EncryptedMediaRequest } from './encryptedMediaRequest'
 import {
   clearOpfsMediaCache,
-  downloadAndDecryptToOpfsFile,
+  decryptResponseToOpfsFile,
   getOpfsMediaCacheSize,
   isOpfsSupported,
   peekOpfsDecryptedFile,
@@ -218,83 +219,69 @@ async function doResolve(originalUrl: string): Promise<string> {
 // Encrypted media cache (Tauri + web)
 // ---------------------------------------------------------------------------
 
-/**
- * Returns the filesystem path used to cache the decrypted content of an
- * encrypted attachment. Uses a `.dec` extension so the lookup is deterministic
- * regardless of the server-side MIME type.
- */
-async function getDecryptedCacheFilePath(httpsUrl: string): Promise<string> {
+async function getDecryptedCacheFilePath(cacheId: string): Promise<string> {
   const { join } = await import('@tauri-apps/api/path')
-  const mediaDir = await getMediaDir()
-  const hashBuffer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(httpsUrl))
-  const hex = Array.from(new Uint8Array(hashBuffer))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('')
-  return join(mediaDir, `${hex}.dec`)
+  return join(await getMediaDir(), `${cacheId}.dec`)
 }
 
-/**
- * Resolve an encrypted attachment URL for Tauri desktop.
- *
- * Downloads and AES-GCM-decrypts `httpsUrl` in Rust (native `download_file`
- * command), then writes the plaintext to `{appCacheDir}/media/{sha256}.dec`.
- * Subsequent calls return
- * the cached `asset://localhost` URL without re-downloading or re-decrypting.
- *
- * Storing the decrypted content means no AES key needs to be persisted
- * across sessions — the key is only required on the first download.
- */
-export async function resolveEncryptedMediaUrl(
-  httpsUrl: string,
-  encryption: FileEncryption,
+async function resolveEncrypted(
+  request: EncryptedMediaRequest,
+  resolve: (request: EncryptedMediaRequest) => Promise<string>,
 ): Promise<string> {
-  const cacheKey = `enc:${httpsUrl}`
+  if (request.encryption.cipher !== 'aes-256-gcm') throw new Error('Unsupported media cipher')
+  const { cacheId } = request
 
-  const cached = urlCache.get(cacheKey)
+  const cached = urlCache.get(cacheId)
   if (cached) return cached
 
-  const existing = inflight.get(cacheKey)
+  const existing = inflight.get(cacheId)
   if (existing) return existing
 
-  const promise = doResolveEncrypted(httpsUrl, encryption, cacheKey)
-  inflight.set(cacheKey, promise)
+  const promise = resolve(request)
+  inflight.set(cacheId, promise)
 
   try {
     return await promise
   } finally {
-    inflight.delete(cacheKey)
+    inflight.delete(cacheId)
   }
 }
 
-/**
- * Network-free cache read for encrypted media on Tauri. Returns the cached
- * decrypted (`.dec`) asset URL on a hit. Needs no encryption key.
- */
-export async function peekEncryptedMediaCache(httpsUrl: string): Promise<string | null> {
-  const cacheKey = `enc:${httpsUrl}`
-  const cached = urlCache.get(cacheKey)
+/** Resolve a native attachment to an asset URL backed by authenticated plaintext. */
+export async function resolveEncryptedMediaUrl(
+  url: string, encryption: FileEncryption, accountScope?: string | null,
+): Promise<string> {
+  return resolveEncrypted(await createEncryptedMediaRequest(url, encryption, accountScope), doResolveEncrypted)
+}
+
+/** Look up matching authenticated plaintext on Tauri without fetching. */
+export async function peekEncryptedMediaCache(
+  url: string, encryption: FileEncryption, accountScope?: string | null,
+): Promise<string | null> {
+  const { cacheId } = await createEncryptedMediaRequest(url, encryption, accountScope)
+  return peekNativeDecrypted(cacheId)
+}
+
+async function peekNativeDecrypted(cacheId: string): Promise<string | null> {
+  const cached = urlCache.get(cacheId)
   if (cached) return cached
 
   const { convertFileSrc } = await import('@tauri-apps/api/core')
   const { exists } = await import('@tauri-apps/plugin-fs')
 
-  const filePath = await getDecryptedCacheFilePath(httpsUrl)
+  const filePath = await getDecryptedCacheFilePath(cacheId)
   if (await exists(filePath)) {
-    return indexCachedFile(cacheKey, filePath, convertFileSrc)
+    return indexCachedFile(cacheId, filePath, convertFileSrc)
   }
   return null
 }
 
-async function doResolveEncrypted(
-  httpsUrl: string,
-  encryption: FileEncryption,
-  cacheKey: string,
-): Promise<string> {
-  const peeked = await peekEncryptedMediaCache(httpsUrl)
+async function doResolveEncrypted({ url, encryption, cacheId }: EncryptedMediaRequest): Promise<string> {
+  const peeked = await peekNativeDecrypted(cacheId)
   if (peeked) return peeked
 
   const { convertFileSrc } = await import('@tauri-apps/api/core')
-  const filePath = await getDecryptedCacheFilePath(httpsUrl)
+  const filePath = await getDecryptedCacheFilePath(cacheId)
 
   // Native streaming `download_file_to_path` command: Rust streams HTTP GET in
   // 64 KiB chunks through streaming AES-256-GCM directly into a temp file and
@@ -302,12 +289,12 @@ async function doResolveEncrypted(
   // Zero file bytes ever enter WebView memory (prevents OOM on 200 MiB+ videos).
   const { downloadFileToPathTauri } = await import('./tauriDownload')
   await downloadFileToPathTauri({
-    url: httpsUrl,
+    url,
     destPath: filePath,
     decrypt: { key: encryption.key, iv: encryption.iv },
   })
 
-  return indexCachedFile(cacheKey, filePath, convertFileSrc)
+  return indexCachedFile(cacheId, filePath, convertFileSrc)
 }
 
 // ---------------------------------------------------------------------------
@@ -394,42 +381,42 @@ async function doResolveWeb(originalUrl: string): Promise<string> {
   return blobUrl
 }
 
-const WEB_DECRYPTED_CACHE_NAME = 'fluux-media-decrypted'
+const LEGACY_WEB_DECRYPTED_CACHE_NAME = 'fluux-media-decrypted'
+const WEB_DECRYPTED_CACHE_NAME = 'fluux-media-decrypted-v2'
 
-/**
- * Network-free cache read for encrypted media on web. Returns a blob URL
- * built from the cached decrypted plaintext. Needs no encryption key.
- */
-export async function peekWebEncryptedMediaCache(httpsUrl: string): Promise<string | null> {
-  const cacheKey = `enc:${httpsUrl}`
-  const cached = urlCache.get(cacheKey)
+function webDecryptedCacheUrl(cacheId: string): string {
+  return `https://media-cache.invalid/${cacheId}`
+}
+
+function indexDecryptedBlob(cacheId: string, blob: Blob): string {
+  const existing = urlCache.get(cacheId)
+  if (existing) return existing
+  const blobUrl = URL.createObjectURL(blob)
+  urlCache.set(cacheId, blobUrl)
+  webBlobUrls.set(cacheId, blobUrl)
+  return blobUrl
+}
+
+/** Look up matching authenticated plaintext on web without fetching. */
+export async function peekWebEncryptedMediaCache(
+  url: string, encryption: FileEncryption, accountScope?: string | null,
+): Promise<string | null> {
+  const { cacheId } = await createEncryptedMediaRequest(url, encryption, accountScope)
+  return peekWebDecrypted(cacheId)
+}
+
+async function peekWebDecrypted(cacheId: string): Promise<string | null> {
+  const cached = urlCache.get(cacheId)
   if (cached) return cached
 
   // Large streaming-decrypted files live in OPFS as disk-backed Files.
-  const opfsFile = await peekOpfsDecryptedFile(httpsUrl)
-  if (opfsFile) {
-    const blobUrl = URL.createObjectURL(opfsFile)
-    urlCache.set(cacheKey, blobUrl)
-    webBlobUrls.set(cacheKey, blobUrl)
-    return blobUrl
-  }
+  const opfsFile = await peekOpfsDecryptedFile(cacheId)
+  if (opfsFile) return indexDecryptedBlob(cacheId, opfsFile)
 
   if (typeof caches === 'undefined') return null
-  // Key the dedicated decrypted-media cache with the plain https URL. The
-  // Cache API rejects put()/match() requests whose scheme is not http(s), so a
-  // synthetic prefix like `decrypted:` would make put() throw — a separate
-  // cache name (WEB_DECRYPTED_CACHE_NAME) already isolates it from plaintext.
-  const webCacheKey = httpsUrl
   const cache = await caches.open(WEB_DECRYPTED_CACHE_NAME)
-  const cachedResponse = await cache.match(webCacheKey)
-  if (cachedResponse) {
-    const blob = await cachedResponse.blob()
-    const blobUrl = URL.createObjectURL(blob)
-    urlCache.set(cacheKey, blobUrl)
-    webBlobUrls.set(cacheKey, blobUrl)
-    return blobUrl
-  }
-  return null
+  const cachedResponse = await cache.match(webDecryptedCacheUrl(cacheId))
+  return cachedResponse ? indexDecryptedBlob(cacheId, await cachedResponse.blob()) : null
 }
 
 /**
@@ -441,72 +428,38 @@ export async function peekWebEncryptedMediaCache(httpsUrl: string): Promise<stri
  * plaintext without re-downloading or re-decrypting.
  */
 export async function resolveWebEncryptedMediaUrl(
-  httpsUrl: string,
-  encryption: FileEncryption,
+  url: string, encryption: FileEncryption, accountScope?: string | null,
 ): Promise<string> {
-  const cacheKey = `enc:${httpsUrl}`
-
-  const cached = urlCache.get(cacheKey)
-  if (cached) return cached
-
-  const existing = inflight.get(cacheKey)
-  if (existing) return existing
-
-  const promise = doResolveWebEncrypted(httpsUrl, encryption, cacheKey)
-  inflight.set(cacheKey, promise)
-
-  try {
-    return await promise
-  } finally {
-    inflight.delete(cacheKey)
-  }
+  return resolveEncrypted(await createEncryptedMediaRequest(url, encryption, accountScope), doResolveWebEncrypted)
 }
 
-async function doResolveWebEncrypted(
-  httpsUrl: string,
-  encryption: FileEncryption,
-  cacheKey: string,
-): Promise<string> {
-  const peeked = await peekWebEncryptedMediaCache(httpsUrl)
+async function doResolveWebEncrypted(request: EncryptedMediaRequest): Promise<string> {
+  const { url, encryption, cacheId } = request
+  const peeked = await peekWebDecrypted(cacheId)
   if (peeked) return peeked
 
-  // Plain https key: the Cache API rejects non-http(s) request schemes, so the
-  // key cannot carry a synthetic prefix. See peekWebEncryptedMediaCache.
-  const webCacheKey = httpsUrl
-  const cache = await caches.open(WEB_DECRYPTED_CACHE_NAME)
-
-  const response = await fetch(httpsUrl)
+  const response = await fetch(url)
   if (!response.ok) {
     throw new Error(`Fetch failed: ${response.status} ${response.statusText}`)
   }
 
-  // Large encrypted attachments (>= 8 MiB) stream through Worker + OPFS so
-  // 200 MiB+ videos never blow up JS memory and play directly from disk.
-  const contentLengthHeader = response.headers?.get?.('content-length')
-  const contentLength = contentLengthHeader ? parseInt(contentLengthHeader, 10) : NaN
-  if (
-    isOpfsSupported() &&
-    Number.isFinite(contentLength) &&
-    contentLength >= STREAMING_MEDIA_THRESHOLD_BYTES
-  ) {
-    try { await response.body?.cancel() } catch { /* ignore */ }
-    const opfsFile = await downloadAndDecryptToOpfsFile(httpsUrl, encryption)
-    const blobUrl = URL.createObjectURL(opfsFile)
-    urlCache.set(cacheKey, blobUrl)
-    webBlobUrls.set(cacheKey, blobUrl)
-    return blobUrl
+  const lengthHeader = response.headers.get('content-length')
+  const contentLength = lengthHeader && /^\d+$/.test(lengthHeader) ? Number(lengthHeader) : NaN
+  const small = contentLength > 0
+    && contentLength < STREAMING_MEDIA_THRESHOLD_BYTES
+  if (!small && isOpfsSupported()) {
+    const opfsFile = await decryptResponseToOpfsFile(request, response)
+    if (opfsFile) return indexDecryptedBlob(cacheId, opfsFile)
   }
 
   const ciphertext = new Uint8Array(await response.arrayBuffer())
   const plaintext = await decryptFile(ciphertext, encryption.key, encryption.iv)
-  const plaintextBytes = new Uint8Array(plaintext)
-
-  await cache.put(webCacheKey, new Response(new Blob([plaintextBytes])))
-
-  const blobUrl = URL.createObjectURL(new Blob([plaintextBytes]))
-  urlCache.set(cacheKey, blobUrl)
-  webBlobUrls.set(cacheKey, blobUrl)
-  return blobUrl
+  const blob = new Blob([plaintext as Uint8Array<ArrayBuffer>])
+  if (typeof caches !== 'undefined') {
+    const cache = await caches.open(WEB_DECRYPTED_CACHE_NAME)
+    await cache.put(webDecryptedCacheUrl(cacheId), new Response(blob))
+  }
+  return indexDecryptedBlob(cacheId, blob)
 }
 
 // ---------------------------------------------------------------------------
@@ -530,6 +483,7 @@ export async function clearMediaCache(): Promise<void> {
     try {
       await caches.delete(WEB_CACHE_NAME)
       await caches.delete(WEB_DECRYPTED_CACHE_NAME)
+      await caches.delete(LEGACY_WEB_DECRYPTED_CACHE_NAME)
     } catch (error) {
       console.warn('[MediaCache] Failed to clear web cache:', error)
     }
