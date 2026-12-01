@@ -23,6 +23,7 @@ include = [
     "apps/fluux/src/utils/encryptedMediaRequest.ts",
     "apps/fluux/src/utils/opfsMediaStream.ts",
     "apps/fluux/src-tauri/src/macos_secrets.rs",
+    "apps/fluux/src-tauri/src/credential_account.rs",
     "apps/fluux/src-tauri/src/macos_secrets/cleanup.rs",
     "apps/fluux/src-tauri/src/macos_secrets/revision.rs",
     "apps/fluux/src-tauri/src/streaming_gcm.rs",

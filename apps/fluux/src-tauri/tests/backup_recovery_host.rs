@@ -8,6 +8,8 @@
 #![allow(dead_code)]
 #[cfg(not(test))]
 compile_error!("the recovery host requires test-only storage constructors");
+#[path = "../src/credential_account.rs"]
+mod credential_account;
 #[path = "../src/credentials.rs"]
 mod credentials;
 #[path = "../src/keychain_refusal.rs"]

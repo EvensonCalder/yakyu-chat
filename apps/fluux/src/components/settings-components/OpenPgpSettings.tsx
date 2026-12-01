@@ -1084,7 +1084,7 @@ export function OpenPgpSettings() {
             <button
               type="button"
               onClick={() => openWebUnlockDialog()}
-              className="flex-shrink-0 px-3 py-1.5 text-sm text-white bg-fluux-brand hover:opacity-90 rounded-lg transition-colors"
+              className="flex-shrink-0 px-3 py-1.5 text-sm text-fluux-text-on-accent bg-fluux-brand hover:opacity-90 rounded-lg transition-colors"
             >
               {t('settings.encryption.unlockAction')}
             </button>

@@ -867,6 +867,26 @@ em-emoji-picker {
   line-height: inherit;
 }
 
+/* Browser password managers paint their own pale fill on autofill. WebKit can
+   keep the authored light text on that fill, which makes a dark-theme login or
+   OpenPGP passphrase field look blank. Reassert both semantic form tokens for
+   every autofilled field; the inset shadow is what WebKit lets authors control. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+textarea:-webkit-autofill:hover,
+textarea:-webkit-autofill:focus,
+select:-webkit-autofill,
+select:-webkit-autofill:hover,
+select:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--fluux-input-text) !important;
+  background-color: var(--fluux-input-bg) !important;
+  caret-color: var(--fluux-input-text);
+  -webkit-box-shadow: 0 0 0 1000px var(--fluux-input-bg) inset !important;
+  box-shadow: 0 0 0 1000px var(--fluux-input-bg) inset !important;
+}
+
 /* Custom scrollbar styling — a thin 6px strip that is always reserved, with a
    thumb that is hidden at rest and shown while the user scrolls.
    The strip's width never changes, so the layout does not grow and shrink as

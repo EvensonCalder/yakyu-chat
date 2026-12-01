@@ -10,6 +10,9 @@ mod ios_notification_previews;
 #[path = "../plugins/share-inbox/src/inbox.rs"]
 mod share_inbox_tests;
 
+mod credential_account;
+use credential_account::validate_credential_account;
+
 // Shared credential operations; macOS stores their logical accounts in one item.
 #[cfg(any(target_os = "macos", test))]
 mod credentials;
@@ -519,6 +522,7 @@ async fn save_credentials(
     password: String,
     server: Option<String>,
 ) -> Result<(), String> {
+    validate_credential_account(&jid)?;
     tokio::task::spawn_blocking(move || {
         let entry = Entry::new(KEYRING_SERVICE, &jid).map_err(|e| {
             tracing::error!("Keychain: failed to create entry for {}: {}", jid, e);
@@ -572,27 +576,19 @@ async fn save_credentials(
 #[tauri::command]
 async fn get_credentials(jid: Option<String>) -> Result<Option<StoredCredentials>, String> {
     tokio::task::spawn_blocking(move || {
-        // First get the last used JID
-        let last_user_entry = Entry::new(KEYRING_SERVICE, "last_user").map_err(|e| {
-            tracing::error!("Keychain: failed to create last_user entry: {}", e);
-            format!("Failed to create last_user entry: {}", e)
-        })?;
-
-        let jid = if let Some(jid) = jid {
-            credentials::validate_account(&jid)?;
-            jid
-        } else { match last_user_entry.get_password() {
-            Ok(jid) => jid,
-            Err(keyring::Error::NoEntry) => {
-                tracing::debug!("Keychain: no last_user entry found");
-                return Ok(None);
+        let jid = match jid {
+            Some(jid) => jid,
+            None => {
+                let last_user_entry = Entry::new(KEYRING_SERVICE, "last_user")
+                    .map_err(|error| credential_error(&error, "open last_user"))?;
+                match last_user_entry.get_password() {
+                    Ok(jid) => jid,
+                    Err(keyring::Error::NoEntry) => return Ok(None),
+                    Err(error) => return Err(credential_error(&error, "read last_user")),
+                }
             }
-            Err(e) => {
-                let desc = credential_error(&e, "read last_user");
-                tracing::error!("Keychain: {}", desc);
-                return Err(desc);
-            }
-        }};
+        };
+        validate_credential_account(&jid)?;
 
         // Now get the credentials for that JID
         let entry = Entry::new(KEYRING_SERVICE, &jid).map_err(|e| {
@@ -632,7 +628,7 @@ async fn get_credentials(jid: Option<String>) -> Result<Option<StoredCredentials
 async fn delete_credentials(jid: Option<String>) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
         if let Some(jid) = jid {
-            credentials::validate_account(&jid)?;
+            validate_credential_account(&jid)?;
             let entry = Entry::new(KEYRING_SERVICE, &jid)
                 .map_err(|error| credential_error(&error, "open account"))?;
             return match entry.delete_credential() {
@@ -713,7 +709,7 @@ async fn save_credentials(
 async fn get_credentials(jid: Option<String>) -> Result<Option<StoredCredentials>, String> {
     tokio::task::spawn_blocking(move || match jid {
         Some(jid) => {
-            credentials::validate_account(&jid)?;
+            validate_credential_account(&jid)?;
             credentials::load_account(macos_secrets::secrets(), &jid)
         }
         None => credentials::load(macos_secrets::secrets()),
@@ -727,7 +723,7 @@ async fn get_credentials(jid: Option<String>) -> Result<Option<StoredCredentials
 async fn delete_credentials(force: Option<bool>, jid: Option<String>) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
         if let Some(jid) = jid {
-            credentials::validate_account(&jid)?;
+            validate_credential_account(&jid)?;
             credentials::delete_account(macos_secrets::secrets(), &jid)
         } else if force.unwrap_or(false) {
             credentials::delete_macos_explicit(macos_secrets::secrets())

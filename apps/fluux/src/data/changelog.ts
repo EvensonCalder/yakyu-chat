@@ -14,6 +14,28 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.9',
+    date: '2026-12-01',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Keep multiple accounts online and switch between them without reconnecting',
+          'Manage OpenPGP auto-lock, trusted browsers, and passkey unlock in settings',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Check Yakyu releases and offer the official download page when a signed update is unavailable',
+          'Show your actual presence in the self-chat header and conversation list',
+          'Skip manual OpenPGP verification when the self-chat certificate matches your local key',
+          'Use theme-aware accent-button text and readable autofill colors in Paper dark',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.8',
     date: '2026-12-01',
     sections: [{

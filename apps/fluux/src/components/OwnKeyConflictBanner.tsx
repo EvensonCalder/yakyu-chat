@@ -139,7 +139,7 @@ export function OwnKeyConflictBanner() {
               type="button"
               onClick={() => void handleOverwrite()}
               disabled={busy}
-              className="flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-fluux-brand text-white hover:opacity-90 rounded transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-fluux-brand text-fluux-text-on-accent hover:opacity-90 rounded transition-colors disabled:opacity-50"
             >
               <CloudUpload className="size-3.5" />
               {t('settings.encryption.ownKeyConflict.overwriteServer')}

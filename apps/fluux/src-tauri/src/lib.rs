@@ -2,6 +2,8 @@
 #![cfg(any(target_os = "ios", target_os = "android"))]
 
 #[cfg(target_os = "ios")]
+mod credential_account;
+#[cfg(target_os = "ios")]
 mod credentials;
 #[cfg(target_os = "ios")]
 mod download;

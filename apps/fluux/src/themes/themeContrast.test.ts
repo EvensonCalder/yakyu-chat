@@ -220,6 +220,17 @@ describe('Builtin theme error-text contrast', () => {
   }
 })
 
+describe('Builtin theme form-field contrast', () => {
+  for (const theme of builtinThemes) {
+    for (const mode of ['dark', 'light'] as const) {
+      it(`[${theme.id}/${mode}] input text and autofill text clear WCAG AA on the input fill`, () => {
+        const r = contrast('var(--fluux-input-text)', 'var(--fluux-input-bg)', themeTokens(theme, mode))
+        expect(r).toBeGreaterThanOrEqual(4.5)
+      })
+    }
+  }
+})
+
 // Per-theme sender-name contrast guard. Sender names are the primary message
 // attribution cue (especially in MUC). The palette (auroraSenderColor) is
 // generated deterministically per identifier and is theme-INDEPENDENT, so it

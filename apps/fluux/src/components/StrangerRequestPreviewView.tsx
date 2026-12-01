@@ -149,7 +149,7 @@ export function StrangerRequestPreviewView({
           type="button"
           onClick={onAccept}
           className="px-4 py-2 text-sm font-medium rounded-md
-                     bg-fluux-brand text-white hover:bg-fluux-brand/90 transition-colors"
+                     bg-fluux-brand text-fluux-text-on-accent hover:bg-fluux-brand/90 transition-colors"
         >
           {t('common.accept', 'Accept')}
         </button>

@@ -5,6 +5,25 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.9] - 2026-12-01
+
+### Added
+
+- Keep multiple XMPP accounts online and switch between them without reconnecting
+- Set a 24-hour OpenPGP auto-lock deadline or opt into a trusted browser; manage passkey unlock in settings
+
+### Changed
+
+- Keep conversations, keys, profile and administrative permissions separate while sharing app preferences
+- Check Yakyu Chat releases and offer the official release page when a signed update is unavailable
+
+### Fixed
+
+- Show the account’s actual presence in the self-chat header and conversation list
+- Skip manual OpenPGP fingerprint verification for self-chat only when the validated certificate matches the local key
+- Validate native credential keys with the same platform-independent account rules on every host
+- Use theme-aware accent-button text and readable autofill colors in Paper dark
+
 ## [0.19.0-yakyu.8] - 2026-12-01
 
 ### Fixed

@@ -44,7 +44,7 @@ function RequestVoicePrompt({ roomJid, isConnected }: { roomJid: string; isConne
     <div className="flex flex-wrap items-center gap-3 text-fluux-text-secondary">
       <Hand className="size-5 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-sm">{t('rooms.voiceRequired')}</p>
-      <button type="button" className={`${actionClass} bg-fluux-brand text-white`}
+      <button type="button" className={`${actionClass} bg-fluux-brand text-fluux-text-on-accent`}
         disabled={!isConnected || sending} onClick={() => void submit()}>
         {sending && <Loader2 className="me-2 inline size-4 animate-spin" aria-hidden="true" />}
         {t('rooms.requestVoice')}
@@ -92,7 +92,7 @@ function VoiceRequestRow({ request, isConnected }: { request: RoomVoiceRequest; 
     <div className="flex flex-wrap items-center gap-2">
       <span className="min-w-0 flex-1 break-words text-sm text-fluux-text-primary">{request.nick}</span>
       <div className="flex shrink-0 gap-1">
-        <button type="button" className={`${actionClass} bg-fluux-brand text-white`}
+        <button type="button" className={`${actionClass} bg-fluux-brand text-fluux-text-on-accent`}
           disabled={!isConnected || sending} onClick={() => void approve()}>
           {t('rooms.grantVoice')}
         </button>

@@ -778,7 +778,7 @@ function CommandPaletteContent({
                         <span
                           className={`ms-2 flex-shrink-0 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full text-xs font-semibold ${
                             isAttentionItem(item)
-                              ? 'bg-fluux-brand text-white'
+                              ? 'bg-fluux-brand text-fluux-text-on-accent'
                               : 'bg-fluux-hover text-fluux-text'
                           }`}
                         >

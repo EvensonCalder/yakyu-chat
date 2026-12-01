@@ -4,6 +4,7 @@
 //! macOS packs these entries into one item; iOS keeps separate keychain items.
 //! An iOS session secret is an item under `<kind>:<bare JID>`.
 
+use crate::credential_account::validate_credential_account;
 use serde::{Deserialize, Serialize};
 
 // Only the macOS store answers about refused items; iOS builds this module too.
@@ -84,6 +85,7 @@ pub trait SecretStore {
 }
 
 pub fn save(store: &impl SecretStore, credentials: &StoredCredentials) -> Result<(), String> {
+    validate_credential_account(&credentials.jid)?;
     let json = serde_json::to_string(credentials)
         .map_err(|e| format!("Failed to serialize credentials: {e}"))?;
     store.set(&credentials.jid, &json)?;
@@ -166,23 +168,11 @@ pub enum SecretKind {
 /// name another item.
 #[cfg(any(target_os = "ios", test))]
 pub fn secret_account(kind: SecretKind, jid: &str) -> Result<String, String> {
-    validate_account(jid)?;
+    validate_credential_account(jid)?;
     let prefix = match kind {
         SecretKind::FastToken => "fast-token",
     };
     Ok(format!("{prefix}:{jid}"))
-}
-
-pub fn validate_account(jid: &str) -> Result<(), String> {
-    if !jid.is_empty()
-        && jid.len() <= 3071
-        && jid.contains('@')
-        && !jid.contains('/')
-        && !jid.chars().any(|c| c.is_whitespace() || c.is_control())
-    {
-        return Ok(());
-    }
-    Err("Expected a bare JID".to_string())
 }
 
 #[cfg(target_os = "ios")]
@@ -219,7 +209,7 @@ pub mod commands {
     pub async fn get_credentials(jid: Option<String>) -> Result<Option<StoredCredentials>, String> {
         blocking("read", move || match jid {
             Some(jid) => {
-                super::validate_account(&jid)?;
+                super::validate_credential_account(&jid)?;
                 super::load_account(&IosKeychain, &jid)
             }
             None => super::load(&IosKeychain),
@@ -231,7 +221,7 @@ pub mod commands {
     pub async fn delete_credentials(jid: Option<String>) -> Result<(), String> {
         blocking("delete", move || match jid {
             Some(jid) => {
-                super::validate_account(&jid)?;
+                super::validate_credential_account(&jid)?;
                 super::delete_account(&IosKeychain, &jid)
             }
             None => super::delete(&IosKeychain),

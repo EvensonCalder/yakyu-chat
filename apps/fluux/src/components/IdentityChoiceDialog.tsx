@@ -315,7 +315,7 @@ export function IdentityChoiceDialog({
               onClick={handleConfirmRestore}
               disabled={!passphrase.trim() || isRestoring}
               aria-busy={isRestoring}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm text-white bg-fluux-brand hover:opacity-90 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 px-4 py-2 text-sm text-fluux-text-on-accent bg-fluux-brand hover:opacity-90 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isRestoring && <Loader2 className="size-3.5 animate-spin" />}
               {t('settings.encryption.identityChoice.restoreAction')}

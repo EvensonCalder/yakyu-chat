@@ -19,7 +19,7 @@ export function MucInvitationItem({ invitation, onAccept, onDecline }: MucInvita
       <div className="flex items-center gap-3">
         {/* Room icon */}
         <div className="size-10 bg-fluux-brand rounded-lg flex items-center justify-center flex-shrink-0">
-          <DoorOpen className="size-5 text-white" />
+          <DoorOpen className="size-5 text-fluux-text-on-accent" />
         </div>
 
         {/* Info */}

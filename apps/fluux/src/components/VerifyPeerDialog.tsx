@@ -261,7 +261,7 @@ export function VerifyPeerDialog({
                 type="button"
                 onClick={() => onConfirm(peerFingerprint)}
                 disabled={!inputMatches}
-                className="flex items-center gap-1.5 px-4 py-2 text-sm text-white bg-fluux-brand hover:opacity-90 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex items-center gap-1.5 px-4 py-2 text-sm text-fluux-text-on-accent bg-fluux-brand hover:opacity-90 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <ShieldCheck className="size-3.5" />
                 {t(alreadyVerified ? 'chat.verifyPeer.reconfirmAction' : 'chat.verifyPeer.confirmAction')}
