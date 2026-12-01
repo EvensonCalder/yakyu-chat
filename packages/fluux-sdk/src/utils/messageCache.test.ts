@@ -1748,6 +1748,33 @@ describe('live paths — identity-resolving upsert + alias lookups + mutations',
     expect(found).toBe(true)
     expect((await messageCache.getMessage('room', ROOM, 'origin-reaction-target'))!.reactions?.['👍']).toContain('r@c/bob')
   })
+  it('settles a cached encrypted reaction only against its original room and ciphertext', async () => {
+    const account = 'me@example.com'
+    const placeholder = mk({ id: 'signal', stanzaId: 'signal-archive', originId: undefined, encryptedPayload: '<locked/>', from: `${ROOM}/bob` })
+    const unrelated = mk({ ...placeholder, roomJid: 'other@c', from: 'other@c/bob' })
+    const target = mk({ stanzaId: 'target' })
+    const reaction = { targetId: 'target', nick: 'bob', emojis: ['👍'], timestamp: 6000 }
+    const settle = (source: RoomMessage, isCurrent = () => true) =>
+      messageCache.settleRoomReaction(source, account, isCurrent, reaction)
+    await messageCache.saveMessagesForScope('room', account, [placeholder, unrelated])
+    await expect(settle(placeholder)).resolves.toBeUndefined()
+    expect(await messageCache.getPendingRoomMessages(account)).toHaveLength(2)
+
+    await messageCache.saveMessagesForScope('room', account, [target])
+    await expect(settle({ ...placeholder, encryptedPayload: '<old/>' })).resolves.toBeUndefined()
+    await expect(settle(placeholder, () => false)).resolves.toBeUndefined()
+    expect(await messageCache.getPendingRoomMessages(account)).toHaveLength(2)
+
+    await expect(settle(placeholder)).resolves.toMatchObject({ target: { id: target.id } })
+    expect(await messageCache.getPendingRoomMessages(account)).toEqual([expect.objectContaining({ roomJid: unrelated.roomJid })])
+    expect(await messageCache.getMessages('room', ROOM, {}, account)).toEqual([expect.objectContaining({ reactions: { '👍': ['bob'] } })])
+
+    await messageCache.updateMessageReactions('room', ROOM, 'target', 'bob', [], account, 7000)
+    await messageCache.saveMessagesForScope('room', account, [placeholder])
+    await expect(settle(placeholder)).resolves.toBeDefined()
+    const [stored] = await messageCache.getMessages('room', ROOM, {}, account)
+    expect(stored.reactions).toBeUndefined()
+  })
   it('roomGetMessagesAround returns each logical message once', async () => {
     await messageCache.saveMessage('room', mk({ stanzaId: 'S' }))
     expect((await messageCache.getMessagesAround('room', ROOM, { id: 'client-1' }, { before: 5, after: 5 })).filter((m) => m.originId === 'O')).toHaveLength(1)
@@ -2447,7 +2474,7 @@ describe('v5 migration — chat-store canonicalization', () => {
     expect((await messageCache.getMessages('room', ROOM, {})).map((m) => m.body)).toEqual(['room survives'])
 
     const raw = await openDB(dbName)
-    expect(raw.version).toBe(11)
+    expect(raw.version).toBe(12)
     // Both legacy stores are emptied, not merely bypassed.
     expect(await raw.count('messages' as never)).toBe(0)
     expect(await raw.count('room-messages' as never)).toBe(0)

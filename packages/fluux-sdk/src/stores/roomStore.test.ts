@@ -65,6 +65,7 @@ vi.mock('../utils/messageCache', async (importOriginal) => {
       roomGetMessages(...args).then((value: RoomMessage[]) => ({ status: 'ok' as const, value }))),
     getMessagesAround: vi.fn().mockResolvedValue([]),
     updateMessage: vi.fn().mockResolvedValue(undefined),
+    updateMessageReactions: vi.fn().mockResolvedValue(true),
     deleteConversationMessages: vi.fn().mockResolvedValue(undefined),
   }
 })
@@ -4118,14 +4119,15 @@ describe('roomStore', () => {
       roomStore.getState().updateReactions('test@conference.example.com', 'server-stanza-id-123', 'bob', ['👍'])
 
       expect(roomWindow('test@conference.example.com')[0].reactions).toEqual({ '👍': ['bob'] })
-      expect(messageCache.updateMessage).toHaveBeenCalledWith(
+      expect(messageCache.updateMessageReactions).toHaveBeenCalledWith(
         'room',
         'test@conference.example.com',
-        'msg1',
-        { reactions: { '👍': ['bob'] } },
-        'test@conference.example.com/alice',
-        undefined,
-        expect.objectContaining({ stanzaId: 'server-stanza-id-123' }),
+        'server-stanza-id-123',
+        'bob',
+        ['👍'],
+        getStorageScopeJid(),
+        expect.any(Number),
+        expect.objectContaining({ id: 'msg1', stanzaId: 'server-stanza-id-123' }),
       )
     })
 

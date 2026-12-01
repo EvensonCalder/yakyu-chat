@@ -1,3 +1,10 @@
+// @scope.file sdk.encryption.deferred_recovery
+// @hash sha256:beace518eb6bf5b9
+// @ref default sdk.encryption.inbound_stanza sha256:39ba19a0b7e25434
+// @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
+// @ref default sdk.messages.identity sha256:6ac27683f8a35f00
+// Resume stored ciphertext in its owning account and route authenticated signals to their original targets.
+
 import { beginDecryptionActivity } from './decryptionActivity'
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
 /**
@@ -24,7 +31,7 @@ import * as ltx from 'ltx'
 import type { E2EEManager } from '.'
 import { decryptStanzaInPlace, readRoomOpenPgpSigner, COULD_NOT_DECRYPT_BODY, MESSAGE_REJECTED_BODY } from './stanzaDecrypt'
 import { parseMessageContent, parseForwardedCopy, parseReactionsSignal, parseRetractionSignal, parseCorrectionSignal, applyCorrection, parseOgpFastening, isMessageSignal } from '../modules/messagingUtils'
-import { getBareJid, getDomain } from '../jid'
+import { getBareJid, getDomain, getResource } from '../jid'
 import { logDebug, logInfo, logWarn } from '../logger'
 import type { StoreBindings, MessageSecurityContext, FileAttachment, Message, RoomMessage, MessageReference, ForwardedCopy } from '../types'
 import { captureContentSource, resolveCorrectionUpdates, compareCorrectionRevisions, sameCorrection, type MessageImplState, type CorrectionUpdates, type StoredMessage, type StoredRoomMessage } from '../types/message-internal'
@@ -36,6 +43,13 @@ import { chatCacheKey, type CachedChatMessage } from '../../utils/messageCache'
 
 /** A recovered signal updates another message instead of retaining its placeholder. */
 type RetryModification = ArchiveSignal['effect']
+
+function roomRecoveryKey(message: RoomMessage): string {
+  return JSON.stringify([
+    message.roomJid, message.stanzaId ?? message.originId ?? message.id, message.from, message.occupantId,
+    message.stanzaId || message.originId ? undefined : (message.receivedAt ?? message.timestamp).getTime(),
+  ])
+}
 
 /**
  * Result of a single deferred-decrypt attempt.
@@ -58,7 +72,7 @@ type RetryOutcome =
   | { kind: 'decrypted'; authoredAt?: Date; body: string; references?: MessageReference[]; forwarded?: ForwardedCopy; securityContext?: MessageSecurityContext; attachment?: FileAttachment; unverified?: true }
   | { kind: 'modification'; modification: RetryModification; stanza: string; securityContext?: MessageSecurityContext; authoredAt?: Date }
   | { kind: 'unsupported'; info: { namespace: string; name: string } }
-  | { kind: 'rejected'; securityContext?: MessageSecurityContext }
+  | { kind: 'rejected'; bodiless: boolean; securityContext?: MessageSecurityContext }
   | { kind: 'pending' }
   | { kind: 'unavailable'; contentAvailability: NonNullable<Message['contentAvailability']>; clearPayload?: true; securityContext?: MessageSecurityContext }
 
@@ -83,6 +97,7 @@ function unavailableUpdates(message: Pick<Message, 'contentAvailability'>, outco
  */
 export interface DeferredDecryptCache {
   getMessagesWithEncryptedPayload: (scopeJid?: string | null) => Promise<CachedChatMessage[]>
+  getPendingRoomMessages?: (scopeJid: string | null) => Promise<RoomMessage[]>
   updateMessage: (
     kind: 'chat',
     conversationId: string,
@@ -282,7 +297,7 @@ export class DeferredDecryptEngine {
         const room = 'roomJid' in message
         const conversationId = room ? message.roomJid : message.conversationId
         if (peer && (room || conversationId !== peer)) continue
-        if (room) handledRoomKeys.add(JSON.stringify([message.roomJid, message.stanzaId ?? message.id, message.from, message.occupantId]))
+        if (room) handledRoomKeys.add(roomRecoveryKey(message))
         else handledChatKeys.add(chatCacheKey(message))
         const outcome = unlessShown(message, await this.decryptSingle(manager, message.encryptedPayload!, message.from, conversationId, room ? 'room' : 'chat', room ? undefined : message as StoredMessage, message))
         if (accountChanged()) return decryptedCount
@@ -356,9 +371,12 @@ export class DeferredDecryptEngine {
       // Rooms whose encrypted-payload badge may need reconciling once their
       // stashed messages settle this pass — see the recount loop below.
       const roomsToRecount = new Set<string>()
+      const roomsWithSettledSignals = new Set<string>()
       for (const { jid: roomJid, messages } of roomBindings.getAllRoomMessages()) {
         for (const msg of messages) {
-          if (!msg.encryptedPayload || handledRoomKeys.has(JSON.stringify([roomJid, msg.stanzaId ?? msg.id, msg.from, msg.occupantId]))) continue
+          const key = roomRecoveryKey(msg)
+          if (!msg.encryptedPayload || handledRoomKeys.has(key)) continue
+          handledRoomKeys.add(key)
           const outcome = unlessShown(msg, await this.decryptSingle(
             manager, msg.encryptedPayload, msg.from, roomJid, 'room', undefined, msg, peer,
           ))
@@ -371,9 +389,16 @@ export class DeferredDecryptEngine {
             const updates = unavailableUpdates(msg, outcome)
             if (updates) roomBindings.updateMessage(roomJid, msg.id, guardedUpdates(msg, updates, accountScope))
             if (outcome.clearPayload) roomsToRecount.add(roomJid)
+          } else if (outcome.kind === 'modification' && outcome.modification.type === 'reactions') {
+            if (await this.settleRoomSignal(roomBindings, msg, outcome)) {
+              decryptedCount++
+              roomsWithSettledSignals.add(roomJid)
+            }
+            if (accountChanged()) return decryptedCount
+          } else if (outcome.kind === 'rejected' && outcome.bodiless && roomBindings.settleEncryptedReaction) {
+            if (await this.settleRoomSignal(roomBindings, msg, outcome)) roomsWithSettledSignals.add(roomJid)
+            if (accountChanged()) return decryptedCount
           } else if (outcome.kind === 'rejected') {
-            // MUC carries no encrypted bodiless signals, so a rejected room
-            // message always has real content — warn the user and clear the stash.
             roomBindings.updateMessage(roomJid, msg.id, guardedUpdates(msg, {
               contentAvailability: { state: 'failed' as const, reason: 'signature-invalid' as const }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
               ...(outcome.securityContext && { securityContext: outcome.securityContext }),
@@ -390,14 +415,28 @@ export class DeferredDecryptEngine {
         }
       }
 
-      // A stashed room message resolving here (decrypted / rejected /
-      // unsupported) is exactly the class of event that can leave a room's
-      // badge stale — the live path counted it while its true renderability
-      // was unknown. Room recount has no equivalent of the durable-cache pass
-      // below (there is no room analogue of `getMessagesWithEncryptedPayload`),
-      // so this is the ONLY place a room's deferred-decrypt badge reconciles.
-      // recomputeUnreadForRoom's own defer/coverage gates make this safe to
-      // call unconditionally — an entity not yet caught up simply defers.
+      if (roomBindings.settleEncryptedReaction) {
+        const cached = await this.deps.cache.getPendingRoomMessages?.(accountScope) ?? []
+        if (accountChanged()) return decryptedCount
+        cached.sort((left, right) => left.timestamp.getTime() - right.timestamp.getTime() ||
+          (left.receivedAt?.getTime() ?? 0) - (right.receivedAt?.getTime() ?? 0))
+        for (const message of cached) {
+          if (!message.encryptedPayload || handledRoomKeys.has(roomRecoveryKey(message))) continue
+          const outcome = await this.decryptSingle(manager, message.encryptedPayload, message.from,
+            message.roomJid, 'room', undefined, message, peer)
+          if (accountChanged()) return decryptedCount
+          if (await this.settleRoomSignal(roomBindings, message, outcome)) {
+            roomsWithSettledSignals.add(message.roomJid)
+            if (outcome.kind === 'modification') decryptedCount++
+          }
+          if (accountChanged()) return decryptedCount
+        }
+      }
+      for (const roomJid of roomsWithSettledSignals) {
+        roomsToRecount.delete(roomJid)
+        await roomBindings.recomputeUnreadForRoom?.(roomJid, { allowActive: true })
+        if (accountChanged()) return decryptedCount
+      }
       for (const roomJid of roomsToRecount) {
         await roomBindings.recomputeUnreadForRoom?.(roomJid)
         if (accountChanged()) return decryptedCount
@@ -544,6 +583,21 @@ export class DeferredDecryptEngine {
     return decryptedCount
   }
 
+  private async settleRoomSignal(room: StoreBindings['room'], placeholder: RoomMessage, outcome: RetryOutcome): Promise<boolean> {
+    if (outcome.kind === 'rejected' && outcome.bodiless) {
+      return await room.settleEncryptedReaction?.(placeholder) ?? false
+    }
+    if (outcome.kind !== 'modification' || outcome.modification.type !== 'reactions') return false
+    const nick = getResource(placeholder.from)
+    if (!nick) return false
+    return await room.settleEncryptedReaction?.(placeholder, {
+      targetId: outcome.modification.targetId,
+      nick,
+      emojis: outcome.modification.emojis,
+      timestamp: placeholder.timestamp.getTime(),
+    }) ?? false
+  }
+
   private async dropChatPlaceholder(
     conversationId: string,
     placeholder: Message,
@@ -657,6 +711,7 @@ export class DeferredDecryptEngine {
         parsedPayload.name === 'message'
           ? parsedPayload
           : (xml('message', { from: senderJid }, parsedPayload) as Element)
+      const bodiless = parsedPayload.name === 'message' && !stanza.getChild('body')
       if (!stanza.attrs.from) stanza.attrs.from = senderJid
       if (roomSignerFilter && readRoomOpenPgpSigner(stanza, peer) !== roomSignerFilter) return { kind: 'pending' }
       if (diagnosticMessage) badgeMessageKey(diagnosticMessage, stanza)
@@ -727,6 +782,7 @@ export class DeferredDecryptEngine {
       if (result.securityContext?.trust === 'rejected') {
         return {
           kind: 'rejected',
+          bodiless,
           securityContext: {
             protocolId: result.securityContext.protocolId,
             trust: result.securityContext.trust,

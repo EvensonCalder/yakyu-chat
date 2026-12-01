@@ -118,9 +118,28 @@ it.skipIf(!fixturePath)('encrypts live and archived room messages to all affilia
     const lockedId = await alice.messages.sendMessage(roomJid, lockedBody)
     await expect.poll(() => incoming(bob).find(message => message.id === lockedId), { timeout: 8000 })
       .toMatchObject({ contentAvailability: { state: 'waiting' }, encryptedPayload: expect.any(String) })
+
+    const lockedReaction = async (emojis: string[]) => {
+      await alice.messages.sendReaction(roomJid, lockedId, emojis)
+      const stanza = wire.at(-1)!
+      expect(stanza.toString()).toContain(openPgpNamespace)
+      expect(stanza.getChild('reactions')).toBeUndefined()
+      await expect.poll(() => incoming(bob).find(message => message.id === stanza.attrs.id), { timeout: 8000 })
+        .toMatchObject({ contentAvailability: { state: 'waiting' }, encryptedPayload: expect.any(String) })
+      return stanza.attrs.id
+    }
+    const reactionId = await lockedReaction(['👍'])
+    const replacementId = await lockedReaction(['🎉'])
     await bobPlugin.unlock('room fixture passphrase')
     await expect.poll(() => incoming(bob).find(message => message.id === lockedId), { timeout: 8000 })
-      .toMatchObject({ body: lockedBody, contentAvailability: { state: 'ready' } })
+      .toMatchObject({ body: lockedBody, contentAvailability: { state: 'ready' }, reactions: { '🎉': ['Alice'] } })
+    expect(incoming(bob).filter(message => [reactionId, replacementId].includes(message.id))).toEqual([])
+
+    webPassphraseSession(member.jid).clear()
+    const clearId = await lockedReaction([])
+    await bobPlugin.unlock('room fixture passphrase')
+    await expect.poll(() => incoming(bob).some(message => message.id === clearId), { timeout: 8000 }).toBe(false)
+    expect(incoming(bob).find(message => message.id === lockedId)?.reactions).toBeUndefined()
 
     const replay = roomPacket(packet.getChild('openpgp', openPgpNamespace)!.getText(), 'Encrypted')
     await bob.connection.getClient()!.send(replay)

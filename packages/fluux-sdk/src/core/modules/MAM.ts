@@ -2949,39 +2949,8 @@ export class MAM extends BaseModule {
         // Normalize reactor identifier (e.g., extract nick from full MUC JID)
         // to stay consistent with how the store identifies reactors for live reactions
         const reactorId = normalizeReactor ? normalizeReactor(reaction.from) : reaction.from
-        if (target.type === 'chat') {
-          Object.assign(target, reactionUpdate(target as StoredMessage, reactorId, reaction.emojis,
-            reaction.timestamp?.getTime() ?? 0))
-          continue
-        }
-
-        // Initialize reactions object if not present
-        if (!target.reactions) {
-          target.reactions = {}
-        }
-
-        // Remove this user from all existing reactions on this message
-        for (const emoji of Object.keys(target.reactions)) {
-          target.reactions[emoji] = target.reactions[emoji].filter(id => id !== reactorId)
-          if (target.reactions[emoji].length === 0) {
-            delete target.reactions[emoji]
-          }
-        }
-
-        // Add the new reactions from this user
-        for (const emoji of reaction.emojis) {
-          if (!target.reactions[emoji]) {
-            target.reactions[emoji] = []
-          }
-          if (!target.reactions[emoji].includes(reactorId)) {
-            target.reactions[emoji].push(reactorId)
-          }
-        }
-
-        // Clean up empty reactions object
-        if (Object.keys(target.reactions).length === 0) {
-          target.reactions = undefined
-        }
+        Object.assign(target, reactionUpdate(target as StoredMessage | StoredRoomMessage, reactorId, reaction.emojis,
+          reaction.timestamp?.getTime() ?? 0))
       } else if (!reaction.conversationId) {
         unresolved.reactions.push(reaction)
       }

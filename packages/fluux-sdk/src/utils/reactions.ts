@@ -4,6 +4,13 @@ type ReactionState = Pick<MessageImplState, 'reactionTimestamps'> & {
   reactions?: Record<string, string[]>
 }
 
+export interface RoomReaction {
+  targetId: string
+  nick: string
+  emojis: string[]
+  timestamp: number
+}
+
 export function reactionUpdate(
   target: ReactionState, author: string, emojis: string[], timestamp: number,
 ): ReactionState {

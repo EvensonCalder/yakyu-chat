@@ -387,7 +387,8 @@ export interface RoomBindings {
     incrementMentions?: boolean
   }) => void
   waitForMessageArrivals?: (roomJid: string) => Promise<boolean> | undefined
-  updateReactions: (roomJid: string, messageId: string, reactorNick: string, emojis: string[]) => void
+  updateReactions: (roomJid: string, messageId: string, reactorNick: string, emojis: string[], timestamp?: number) => void
+  settleEncryptedReaction?: (placeholder: RoomMessage, reaction?: RoomReaction) => Promise<boolean>
   resolveCorrectionReferences?: (roomJid: string, targetId: string, actor: MessageActor) => Promise<CorrectionReferences | null | undefined>
   saveDateLookupPage?: (roomJid: string, messages: RoomMessage[], reachesLive: boolean) => Promise<boolean>
   reconcileHistoryMessages?: (messages: RoomMessage[], options?: { retractionsOnly?: boolean }) => Promise<RoomMessage[]>
@@ -637,3 +638,4 @@ export interface StoreBindings {
   admin: AdminBindings
   blocking: BlockingBindings
 }
+import type { RoomReaction } from '../../utils/reactions'

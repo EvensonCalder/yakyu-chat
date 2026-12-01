@@ -82,7 +82,7 @@ import {
   ensureRetractionLedger,
   type VerifiedRetraction,
 } from './retractedIdentities'
-import { reactionUpdate, mergeReactionState } from './reactions'
+import { reactionUpdate, mergeReactionState, type RoomReaction } from './reactions'
 import { archiveSignalKey, type ArchiveSignal, type StoredArchiveSignal } from './archiveSignal'
 import * as retractionLedgerStore from './retractionLedgerStore'
 
@@ -124,7 +124,8 @@ const DB_NAME = 'fluux-message-cache'
 // resolves without reading the conversation's history.
 // v11: no bare `timestamp` index on either message store. The compound
 // conv_timestamp / room_timestamp indexes serve every time-ordered read.
-const DB_VERSION = 11
+// v12: index pending room ciphertext for unlock recovery outside the resident window.
+const DB_VERSION = 12
 const ARCHIVE_SIGNALS_STORE = 'archive-signals'
 // The canonical chat store (v5+). Keyed by the conversation-qualified canonical key.
 const MESSAGES_STORE = 'messages-canonical'
@@ -225,6 +226,7 @@ interface MessageCacheSchema extends DBSchema {
       room_timestamp: [string, number]
       // Stable room order key (roomJid, timestamp, from, id) for the archive read path.
       room_ts_from_id: [string, number, string, string]
+      encryptedPayload: string
     }
   }
 }
@@ -406,6 +408,11 @@ function getDB(scopeJid: string | null = getStorageScopeJid()): CacheConnection 
 
         // See the chat store above for the `as never` cast.
         drain.room = db.objectStoreNames.contains(LEGACY_ROOM_MESSAGES_STORE as never)
+      }
+
+      const roomStore = transaction.objectStore(ROOM_MESSAGES_STORE)
+      if (!roomStore.indexNames.contains('encryptedPayload')) {
+        roomStore.createIndex('encryptedPayload', 'encryptedPayload', { unique: false })
       }
 
       // idb does NOT await this callback, and rethrowing would be an unhandled
@@ -1395,7 +1402,7 @@ function reconcileHistoryRow<T extends (StoredMessage | StoredRoomMessage) & Can
       correctionTimestampSource: owner.correctionTimestampSource,
     } : {}),
     correctionRevision: owner.correctionRevision,
-    ...(page.type === 'chat' ? mergeReactionState(page, held) : {}),
+    ...mergeReactionState(page, held),
     ...mergeCorrectionMetadata(owner, owner === page ? held : page),
     stanzaId: page.stanzaId ?? held.stanzaId,
     originId: page.originId ?? held.originId,
@@ -3568,6 +3575,8 @@ async function roomUpdateMessageReactions(
   reactorNick: string,
   emojis: string[],
   scopeJid: string | null = getStorageScopeJid(),
+  timestamp = Date.now(),
+  expectedOwner?: RoomMessage,
 ): Promise<boolean> {
   try {
     const db = await getDB(scopeJid)
@@ -3582,39 +3591,18 @@ async function roomUpdateMessageReactions(
     // by room JID, so getFromIndex('ids', …) could return a DIFFERENT room's
     // message when a client id collides; take every id match and keep the one in
     // this room. (Mirrors roomGetMessageByStanzaId's room-scoping.)
-    const resolution = await findRoomRowsByReference(store, roomJid, messageId)
-    const existing = resolution && canMergeOccupantSet(resolution.candidates)
-      ? resolution.candidates[0]
-      : undefined
+    const candidates = expectedOwner
+      ? (await findRoomIdentityComponent(store.index('identityKeys'), roomJid,
+          identityKeys(roomScope(roomJid), expectedOwner), expectedOwner))
+        .filter(row => roomRowBelongsToMessage(row, expectedOwner))
+      : (await findRoomRowsByReference(store, roomJid, messageId))?.candidates ?? []
+    const existing = canMergeOccupantSet(candidates) ? candidates[0] : undefined
     if (!existing) {
       await tx.done
       return false
     }
 
-    // Build new reactions map: remove reactor from all, then add to new emojis
-    const newReactions: Record<string, string[]> = {}
-    if (existing.reactions) {
-      for (const [emoji, reactors] of Object.entries(existing.reactions)) {
-        const filtered = (reactors as string[]).filter((nick: string) => nick !== reactorNick)
-        if (filtered.length > 0) {
-          newReactions[emoji] = filtered
-        }
-      }
-    }
-    for (const emoji of emojis) {
-      if (!newReactions[emoji]) {
-        newReactions[emoji] = []
-      }
-      newReactions[emoji].push(reactorNick)
-    }
-
-    // Authoritative: apply the change to the found row and put under its OWN
-    // cacheKey — never route through roomMergeRows, whose reaction-union would
-    // resurrect a reactor this call just removed.
-    const updated = {
-      ...existing,
-      reactions: Object.keys(newReactions).length > 0 ? newReactions : undefined,
-    }
+    const updated = { ...existing, ...reactionUpdate(existing, reactorNick, emojis, timestamp) }
 
     await store.put(enforceRetraction(withoutLegacyRoomAuthority(updated), roomScopeOf(updated, scopeJid)))
     await tx.done
@@ -3624,6 +3612,59 @@ async function roomUpdateMessageReactions(
       console.warn('Failed to update room message reactions in cache:', error)
     }
     return false
+  }
+}
+
+export async function getPendingRoomMessages(scopeJid: string | null): Promise<RoomMessage[]> {
+  if (!isIndexedDBAvailable()) return []
+  try {
+    const db = await getDB(scopeJid)
+    const pending = await db.getAllFromIndex(ROOM_MESSAGES_STORE, 'encryptedPayload')
+    return pending.map(deserializeRoomMessage)
+  } catch (error) {
+    console.warn('Failed to read pending room signals:', error)
+    return []
+  }
+}
+
+// @scope sdk.encryption.settle_room_reaction
+// @hash sha256:7730f76549a90bf6
+// @ref default sdk.messages.identity sha256:6ac27683f8a35f00
+// Replace one reactor's state and delete only the matching ciphertext in the same account-local transaction.
+export async function settleRoomReaction(
+  placeholder: RoomMessage,
+  scopeJid: string | null,
+  isCurrent: () => boolean,
+  reaction?: RoomReaction,
+): Promise<{ target?: RoomMessage } | undefined> {
+  const { roomJid } = placeholder
+  const db = await getDB(scopeJid)
+  if (!isCurrent()) return
+  const tx = db.transaction(ROOM_MESSAGES_STORE, 'readwrite')
+  void tx.done.catch(() => {})
+  try {
+    const store = tx.store
+    const pending = await findRoomIdentityComponent(store.index('identityKeys'), roomJid,
+      identityKeys(roomScope(roomJid), placeholder), placeholder)
+    const contentRecovery = captureContentSource(placeholder, scopeJid)
+    const held = pending.filter(row => roomRowBelongsToMessage(row, placeholder))
+    const recoverable = held.filter(row => resolveCorrectionUpdates(row, { contentRecovery }, scopeJid))
+    const resolution = reaction && await findRoomRowsByReference(store, roomJid, reaction.targetId)
+    const target = resolution && resolution.candidates.length === 1 ? resolution.candidates[0] : undefined
+    if (!isCurrent() || !recoverable.length || (reaction && (!target ||
+      recoverable.some(row => row.cacheKey === target.cacheKey)))) {
+      await tx.done
+      return
+    }
+    if (target && reaction && !target.isRetracted) {
+      await store.put({ ...target, ...reactionUpdate(target, reaction.nick, reaction.emojis, reaction.timestamp) })
+    }
+    await Promise.all(recoverable.map(row => store.delete(row.cacheKey)))
+    await tx.done
+    return { target: target && deserializeRoomMessage(target) }
+  } catch (error) {
+    try { tx.abort() } catch {}
+    throw error
   }
 }
 

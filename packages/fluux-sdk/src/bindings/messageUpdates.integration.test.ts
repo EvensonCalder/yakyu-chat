@@ -53,6 +53,36 @@ beforeEach(() => {
 })
 afterEach(() => { vi.restoreAllMocks(); unbind(); holdSnapshot = undefined; cache._resetDBForTesting() })
 
+it('applies an unlocked room reaction after a concurrent cache read', async () => {
+  const target: RoomMessage = {
+    type: 'groupchat', roomJid: ROOM, from: `${ROOM}/Peer`, nick: 'Peer', id: 'target',
+    stanzaId: 'archive-target', originId: undefined, occupantId: undefined,
+    body: 'Original', timestamp: new Date(1000), isOutgoing: false,
+  }
+  const placeholder: RoomMessage = {
+    ...target, id: 'signal', stanzaId: 'archive-signal', timestamp: new Date(2000),
+    body: '[could not decrypt]', encryptedPayload: '<locked/>',
+  }
+  await cache.saveMessages('room', [target, placeholder])
+  let captured!: () => void
+  const snapshotCaptured = new Promise<void>(resolve => { captured = resolve })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  holdSnapshot = () => { captured(); return gate }
+  const hydration = roomStore.getState().loadMessagesFromCache(ROOM)
+  await snapshotCaptured
+  const recovery = roomStore.getState().settleEncryptedReaction(placeholder, {
+    targetId: target.stanzaId!, nick: 'Peer', emojis: ['👍'], timestamp: 2000,
+  })
+  holdSnapshot = undefined
+  release()
+  await hydration
+  await expect(recovery).resolves.toBe(true)
+  const expected = [expect.objectContaining({ id: target.id, reactions: { '👍': ['Peer'] } })]
+  expect(roomStore.getState().messages.get(ROOM)).toEqual(expected)
+  expect(await cache.getMessages('room', ROOM)).toEqual(expected)
+})
+
 for (const kind of ['chat', 'room'] as const) {
   describe(`${kind} message updates across hydration`, () => {
     const jid = kind === 'chat' ? CHAT : ROOM
@@ -130,15 +160,16 @@ for (const kind of ['chat', 'room'] as const) {
     if (kind === 'room') it.each([false, true])('keeps a synchronous poll tally ahead of an older reaction completion (edited: %s)', async edited => {
       await cache.saveMessages('room', [{ ...message as RoomMessage, ...(edited && { isEdited: true, correctionRevision: { ids: ['stanza:edited'], supersedes: [] }, correctionStanzaIds: ['edited'] }) }])
       await hydrate()
-      const actual = forward(cache.updateMessage)
+      const actual = forward(cache.updateMessageReactions)
       let release!: () => void
       let persisted!: () => void
       const durable = new Promise<void>(resolve => { persisted = resolve })
       const gate = new Promise<void>(resolve => { release = resolve })
-      vi.spyOn(cache, 'updateMessage').mockImplementationOnce(async (...args) => {
-        await actual(...args)
+      vi.spyOn(cache, 'updateMessageReactions').mockImplementationOnce(async (...args) => {
+        const written = await actual(...args)
         persisted()
         await gate
+        return written
       })
       const oldReactions = { '1': ['First'] }
       const tally = { '2': ['Second', 'Third'] }

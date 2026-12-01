@@ -35,6 +35,7 @@ vi.mock('../utils/messageCache', () => ({
   saveMessages: vi.fn().mockResolvedValue(undefined),
   getMessages: vi.fn().mockResolvedValue([]),
   getMessagesWithEncryptedPayload: vi.fn().mockResolvedValue([]),
+  getPendingRoomMessages: vi.fn().mockResolvedValue([]),
   chatCacheKey: vi.fn((message: { cacheKey?: string; conversationId: string; id: string }) =>
     message.cacheKey ?? `${message.conversationId}\u0000${message.id}`
   ),
@@ -1206,20 +1207,15 @@ describe('XMPPClient.retryPendingDecrypts()', () => {
         encryptedPayload: DUMMY_PAYLOAD_XML,
       })
 
-      // notifyE2EEKeyUnlocked fires retryPendingDecrypts fire-and-forget (and is
-      // double-triggered via the e2ee:key-unlocked event — the coalescing guard
-      // dedupes it). Spy to prove the unlock kicked off the retry, then await
-      // every pass it started so the decrypt settles before asserting.
+      // An unlock can coalesce with the retry already started by plugin registration.
       const retrySpy = vi.spyOn(client, 'retryPendingDecrypts')
       ctx.notifyKeyUnlocked?.()
-      expect(retrySpy).toHaveBeenCalled() // the wiring fired
-      await Promise.all(retrySpy.mock.results.map((r) => Promise.resolve(r.value)))
-
-      const msg = (chatStore.getState().messages.get('carol@example.com') ?? []).find(
-        (m) => m.id === 'msg-stashed-until-unlock',
-      )
-      expect(msg?.body).toBe('hello')
-      expect(msg?.encryptedPayload).toBeUndefined()
+      expect(retrySpy).toHaveBeenCalled()
+      await vi.waitFor(() => {
+        const msg = chatStore.getState().getMessage('carol@example.com', 'msg-stashed-until-unlock')
+        expect(msg?.body).toBe('hello')
+        expect(msg?.encryptedPayload).toBeUndefined()
+      })
     })
   })
 })

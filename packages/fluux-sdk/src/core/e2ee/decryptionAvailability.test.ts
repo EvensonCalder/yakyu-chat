@@ -125,7 +125,8 @@ describe('state-aware preview availability', () => {
     const stores = createDefaultStoreBindings()
     chatStore.setState({ messages: new Map([[PEER, [pending()]]]) })
     engine = new DeferredDecryptEngine({ getManager: () => manager, getStores: () => stores,
-      getOwnBareJid: () => SELF, cache: { ...cache, getMessagesWithEncryptedPayload: async () => [] }, updateSearchIndex: async () => {} })
+      getOwnBareJid: () => SELF, cache: { ...cache, getMessagesWithEncryptedPayload: async () => [], getPendingRoomMessages: async () => [] },
+      updateSearchIndex: async () => {} })
     vi.useFakeTimers()
     let started!: () => void
     const ready = new Promise<void>(resolve => { started = resolve })

@@ -126,6 +126,7 @@ export const eventsBindingMethodKeys = [
 ] as const satisfies readonly (keyof StoreBindings['events'])[]
 
 export const roomBindingMethodKeys = [
+  'settleEncryptedReaction',
   'getMessageByArchiveId',
   'getMessageByReference',
   'saveMessageLinkContext',

@@ -151,7 +151,7 @@ import { NS_MAM, NS_PING } from './namespaces'
 import { createDefaultStoreBindings } from './defaultStoreBindings'
 import { createPresenceReader, type PresenceReader } from './presenceReader'
 import { initSearchIndex, backfillFromMessageCache, migrateSearchPostings, migrateSearchFilters, updateMessage as updateSearchIndex, retainSearchIndexScope } from '../utils/searchIndex'
-import { getMessagesWithEncryptedPayload, updateMessage, deleteMessage, deleteMessageForRecovery, retainMessageCacheScope } from '../utils/messageCache'
+import { getMessagesWithEncryptedPayload, getPendingRoomMessages, updateMessage, deleteMessage, deleteMessageForRecovery, retainMessageCacheScope } from '../utils/messageCache'
 import { queryPepNodeSymbol, publishPepNodeSymbol } from './rawXmppAccess'
 
 /**
@@ -771,6 +771,7 @@ export class XMPPClient {
       getOwnBareJid: () => (this.currentJid ? getBareJid(this.currentJid) : ''),
       cache: {
         getMessagesWithEncryptedPayload,
+        getPendingRoomMessages,
         updateMessage,
         deleteMessage,
         deleteMessageForRecovery,

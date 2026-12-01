@@ -1,6 +1,7 @@
 import { saveDateLookupPage } from './shared/dateLookupCache'
+import { reactionUpdate, type RoomReaction } from '../utils/reactions'
 import { badgeMessageKey } from '../diagnostics/badgeIdentity'
-import { handoffMessageUpdate, messageUpdateFields } from './shared/messageUpdateHandoff'
+import { handoffMessageUpdate, messageUpdateFields, withMessageCacheOperation } from './shared/messageUpdateHandoff'
 import { clearMessageIngressVersions, getMessageIngressVersion, recordMessageIngress } from './shared/messageIngress'
 import { isSpamModerated, moderationMetadata, roomRetractionAuthorized, type ModerationMetadata } from '../utils/moderation'
 import { backfillRoomStanzaId, roomStanzaIdsMergeable } from '../utils/roomStanzaId'
@@ -20,7 +21,7 @@ import type {
   PageInfo,
 } from '../core/types'
 import type { ReadStateGeneration } from '../core/types/readStateGeneration'
-import { isNoLocalStore, resolveCorrectionUpdates, correctionContent, sameCorrection, type StoredRoomMessage } from '../core/types/message-internal'
+import { captureContentSource, isNoLocalStore, resolveCorrectionUpdates, correctionContent, sameCorrection, type StoredRoomMessage } from '../core/types/message-internal'
 import { createTypingTimeouts, setTypingTimeout, clearTypingTimeout } from './typingTimeout'
 import {
   findMessageById,
@@ -41,7 +42,7 @@ import {
   type MessageActor,
 } from '../utils/messageIdentity'
 import { getBareJid, getResource } from '../core/jid'
-import { logInfo, logWarn } from '../core/logger'
+import { logWarn } from '../core/logger'
 import * as messageCache from '../utils/messageCache'
 import * as searchIndex from '../utils/searchIndex'
 import type { GetMessagesOptions } from '../utils/messageCache'
@@ -1246,7 +1247,8 @@ export interface RoomState {
     onAccepted?: () => void
   }) => void
   waitForMessageArrivals: (roomJid: string) => Promise<boolean> | undefined
-  updateReactions: (roomJid: string, messageId: string, reactorNick: string, emojis: string[]) => void
+  updateReactions: (roomJid: string, messageId: string, reactorNick: string, emojis: string[], timestamp?: number) => void
+  settleEncryptedReaction: (placeholder: RoomMessage, reaction?: RoomReaction) => Promise<boolean>
   resolveCorrectionReferences: (roomJid: string, targetId: string, actor: MessageActor) => Promise<CorrectionReferences | null | undefined>
   saveDateLookupPage: (roomJid: string, messages: RoomMessage[], reachesLive: boolean) => Promise<boolean>
   reconcileHistoryMessages: (messages: RoomMessage[], options?: { retractionsOnly?: boolean }) => Promise<RoomMessage[]>
@@ -2734,7 +2736,7 @@ function createRoomState(
     return pending.then(isCurrent)
   },
 
-  updateReactions: async (roomJid, messageId, reactorNick, emojis) => {
+  updateReactions: async (roomJid, messageId, reactorNick, emojis, timestamp = Date.now()) => {
     const pending = roomMessageArrivals.get(roomJid)
     if (pending) {
       const isCurrent = captureRoomCacheRead(roomJid)
@@ -2744,7 +2746,6 @@ function createRoomState(
     const isCurrent = captureRoomCacheRead(roomJid)
     const jid = getPersistenceJid()
     const residentTarget = get().getMessage(roomJid, messageId)
-    let residentUpdate: RoomMessage | undefined
     const persistReactions = (persist: () => Promise<unknown>) => {
       if (jid === undefined) return
       void handoffMessageUpdate(operationScope(jid), roomJid, isCurrent, {
@@ -2754,84 +2755,91 @@ function createRoomState(
         applyResident: async (_result, isLatest) => {
           const target = get().getMessage(roomJid, messageId)
           const before = target?.reactions
-          const cached = residentUpdate ?? await messageCache.getMessageByReference('room', roomJid, messageId, target?.from, undefined, ...roomCacheArgs(scope, jid))
+          const cached = residentTarget ?? await messageCache.getMessageByReference('room', roomJid, messageId, target?.from, undefined, ...roomCacheArgs(scope, jid))
           if (!cached || !isCurrent() || !isLatest(cached, 'reactions')) return
           set(state => {
             const rows = state.messages.get(roomJid) ?? []
             const index = rows.findIndex(row => matchesCorrectionTarget(row, cached))
             if (index === -1 || rows[index].isRetracted || rows[index].reactions !== before) return state
             const messages = [...rows]
-            messages[index] = { ...rows[index], reactions: cached.reactions }
+            messages[index] = { ...rows[index], ...reactionUpdate(rows[index] as StoredRoomMessage, reactorNick, emojis, timestamp) }
             return withRoomMessageWindow(state, roomJid, messages) ?? state
           })
         },
       })
     }
     set((state) => {
-      const newRooms = new Map(state.rooms)
-      const existing = newRooms.get(roomJid)
-      if (!existing) return state
-
-      // Resolve to a single target: id/stanzaId win, origin-id is fallback only.
+      if (!state.rooms.has(roomJid)) return state
       const resident = state.messages.get(roomJid) ?? []
       const targetIdx = findMessageIndexById(resident, messageId)
-      let updatedMessage: RoomMessage | undefined
-      const newMessages = targetIdx === -1 ? resident : resident.map((msg, i) => {
-        if (i !== targetIdx) return msg
-
-        // Build new reactions map
-        const newReactions: Record<string, string[]> = {}
-
-        // Copy existing reactions, removing this reactor from all
-        if (msg.reactions) {
-          for (const [emoji, reactors] of Object.entries(msg.reactions)) {
-            const filtered = reactors.filter((nick) => nick !== reactorNick)
-            if (filtered.length > 0) {
-              newReactions[emoji] = filtered
-            }
-          }
-        }
-
-        // Add reactor to new emojis
-        for (const emoji of emojis) {
-          if (!newReactions[emoji]) {
-            newReactions[emoji] = []
-          }
-          newReactions[emoji].push(reactorNick)
-        }
-
-        updatedMessage = {
-          ...msg,
-          reactions: Object.keys(newReactions).length > 0 ? newReactions : undefined,
-        }
-        return updatedMessage
-      })
-
-      residentUpdate = updatedMessage
-
-      // Update IndexedDB (non-blocking) — use actual message id, not the lookup key
-      if (updatedMessage) {
-        const message = updatedMessage
-        persistReactions(() => messageCache.updateMessage(
-          'room', roomJid,
-          message.id,
-          { reactions: message.reactions },
-          message.from,
-          scope.owned ? jid : undefined,
-          message,
-        ))
-      } else if (jid !== undefined) {
-        // Message not in memory — update reactions directly in IndexedDB cache
-        // so the correct state is restored when the message is loaded later
-        logInfo(`Reaction for message ${messageId} not in memory — updating in cache`)
-        persistReactions(() => messageCache.updateMessageReactions('room', roomJid, messageId, reactorNick, emojis, ...roomCacheArgs(scope, jid)))
-      }
-
-      const written = withRoomMessageWindow(state, roomJid, newMessages)
-      if (!written) return state
-      return written
+      const target = resident[targetIdx] as StoredRoomMessage | undefined
+      if (target?.isRetracted) return state
+      persistReactions(() => messageCache.updateMessageReactions('room', roomJid, messageId, reactorNick, emojis, jid, timestamp, target))
+      if (!target) return state
+      const messages = [...resident]
+      messages[targetIdx] = { ...target, ...reactionUpdate(target, reactorNick, emojis, timestamp) }
+      return withRoomMessageWindow(state, roomJid, messages) ?? state
     })
   },
+
+  // @scope.begin sdk.encryption.apply_room_reaction
+  // @hash sha256:5230542abaf9fe53
+  // @ref default sdk.encryption.settle_room_reaction sha256:7730f76549a90bf6
+  // @ref default sdk.messages.identity sha256:6ac27683f8a35f00
+  // Serialize recovery with hydration and keep the timeline, preview and unread state consistent.
+  settleEncryptedReaction: async (placeholder, reaction) => {
+    const { roomJid } = placeholder
+    const storage = captureAccountStorage()
+    const isCurrent = captureRoomCacheRead(roomJid)
+    const contentRecovery = captureContentSource(placeholder, storage.jid)
+    const matches = (row: RoomMessage) => matchesCorrectionTarget(row, placeholder)
+    const canRemove = (row: RoomMessage) => matches(row) && !!resolveCorrectionUpdates(row, { contentRecovery }, storage.jid)
+    const pending = roomMessageArrivals.get(roomJid)
+    if (pending) await pending
+
+    return withMessageCacheOperation(operationScope(storage.jid), roomJid, async () => {
+      if (!isCurrent()) return false
+      const rows = get().messages.get(roomJid) ?? []
+      if (rows.some(row => matches(row) && !canRemove(row))) return false
+
+      let target: RoomMessage | undefined
+      const persist = getPersistenceJid() !== undefined && !isNoLocalStore(placeholder) && messageCache.isMessageCacheAvailable()
+      if (persist) {
+        const result = await messageCache.settleRoomReaction(placeholder, storage.jid, isCurrent, reaction)
+        if (!result || !isCurrent()) return false
+        target = result.target
+        void searchIndex.removeMessage(placeholder, ...roomCacheArgs(scope, storage.jid))
+      } else {
+        if (!rows.some(canRemove)) return false
+        if (reaction) {
+          const resolution = resolveMessageReference(rows, reaction.targetId, 'archive-first')
+          target = resolution?.candidates.length === 1 ? resolution.candidates[0].message : undefined
+          if (!target || matches(target)) return false
+        }
+      }
+
+      roomReadTracker.dropUnreadMessage(roomJid, placeholder)
+      set(state => {
+        const resident = state.messages.get(roomJid) ?? []
+        const messages = resident.filter(row => !canRemove(row)).map(row =>
+          target && reaction && !row.isRetracted && matchesCorrectionTarget(row, target)
+            ? { ...row, ...reactionUpdate(row as StoredRoomMessage, reaction.nick, reaction.emojis, reaction.timestamp) }
+            : row)
+        const preview = state.roomMeta.get(roomJid)?.lastMessage ?? state.rooms.get(roomJid)?.lastMessage
+        const replacement = preview && canRemove(preview)
+          ? commitRoomUpdate(lifecycle, state, roomJid, {
+            lastMessage: findLastNonIgnoredMessage(messages, roomJid, state.roomRuntime.get(roomJid)?.nickToJidCache),
+          }) : undefined
+        const window = withRoomMessageWindow(state, roomJid, messages)
+        return window ? { ...window, ...replacement } : state
+      })
+      return true
+    }).catch(error => {
+      logWarn(`Failed to settle an encrypted room reaction: ${String(error)}`)
+      return false
+    })
+  },
+  // @scope.end sdk.encryption.apply_room_reaction
 
   resolveCorrectionReferences: async (roomJid, targetId, actor) => {
     const storage = captureAccountStorage()

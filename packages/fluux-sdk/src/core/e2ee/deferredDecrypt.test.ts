@@ -756,6 +756,36 @@ describe('DeferredDecryptEngine', () => {
     })
   })
 
+  it.each(['verified', 'rejected'] as const)('settles a %s cached room reaction without loading the room', async verdict => {
+    const decrypt = vi.spyOn(manager, 'decryptArchive')
+    if (verdict === 'rejected') {
+      decrypt.mockRejectedValue(new E2EEPluginError('permanent', 'signature-failed', 'bad signature'))
+    } else {
+      const reactions = xml('reactions', { xmlns: 'urn:xmpp:reactions:0', id: 'original' }, xml('reaction', {}, '👍'))
+      decrypt.mockResolvedValue({
+        plaintext: new TextEncoder().encode(serializePayloadEnvelope([reactions])),
+        senderDevice: { jid: 'bob@example.com', deviceId: 'test' },
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'verified' },
+      })
+    }
+    const placeholder: StoredRoomMessage = {
+      type: 'groupchat', roomJid: 'room@example.com', from: 'room@example.com/Bob',
+      nick: 'Bob', occupantId: 'bob', id: 'signal', originId: undefined, stanzaId: 'archive-signal',
+      body: COULD_NOT_DECRYPT_BODY, timestamp: new Date(1000), isOutgoing: false,
+      encryptedPayload: `<message type="groupchat" from="room@example.com/Bob">${DUMMY_PAYLOAD_XML}</message>`,
+    }
+    cache.getPendingRoomMessages = vi.fn().mockResolvedValue([placeholder])
+    stores.room.settleEncryptedReaction.mockResolvedValue(true)
+
+    expect(await engine.retryPending()).toBe(verdict === 'verified' ? 1 : 0)
+    if (verdict === 'verified') {
+      expect(stores.room.settleEncryptedReaction).toHaveBeenCalledWith(placeholder,
+        { targetId: 'original', nick: 'Bob', emojis: ['👍'], timestamp: 1000 })
+    } else {
+      expect(stores.room.settleEncryptedReaction).toHaveBeenCalledWith(placeholder)
+    }
+  })
+
   it('repairs another room row with the same client ID while a promoted correction recovers', async () => {
     vi.spyOn(manager, 'decryptArchive').mockResolvedValue({
       plaintext: new TextEncoder().encode('hello'),
