@@ -4,6 +4,9 @@ import { useConnection, useXMPPContext, RequestTimeoutError, type ArchivingDefau
 import { chooseArchiving } from '@/utils/archivingOverride'
 import { useSettingsStore, type MediaAutoDownload } from '@/stores/settingsStore'
 import { SettingsSection } from '@/components/ui/SettingsSection'
+import { Toggle } from '@/components/ui/Toggle'
+import { sendsChatStates, setSendsChatStates } from '@/accounts/chatStatePreference'
+import { accountJid } from '@/accounts/accountDirectoryStorage'
 
 const mediaOptions: { value: MediaAutoDownload; labelKey: string; descriptionKey: string }[] = [
   { value: 'always', labelKey: 'settings.mediaAutoDownloadAlways', descriptionKey: 'settings.mediaAutoDownloadAlwaysDescription' },
@@ -130,14 +133,50 @@ function ServerArchiveControl() {
   )
 }
 
+function TypingPrivacySetting({ jid }: { jid: string }) {
+  const { t } = useTranslation()
+  const [checked, setChecked] = useState(() => sendsChatStates(jid))
+  const [failed, setFailed] = useState(false)
+
+  const change = (enabled: boolean) => {
+    try {
+      setSendsChatStates(jid, enabled)
+      setChecked(enabled)
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }
+
+  return (
+    <div className="mb-6">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <label htmlFor="send-typing-indicators" className="type-section-title text-fluux-text">
+            {t('settings.sendTypingIndicators')}
+          </label>
+          <p id="send-typing-description" className="text-xs text-fluux-muted">
+            {t('settings.sendTypingIndicatorsDescription')}
+          </p>
+        </div>
+        <Toggle id="send-typing-indicators" aria-describedby="send-typing-description" checked={checked} onChange={change} />
+      </div>
+      {failed && <p role="alert" className="mt-2 text-xs text-fluux-error">{t('settings.sendTypingIndicatorsError')}</p>}
+    </div>
+  )
+}
+
 export function PrivacySettings() {
   const { t } = useTranslation()
+  const { jid } = useConnection()
+  const account = jid ? accountJid(jid) : null
   const mediaAutoDownload = useSettingsStore((s) => s.mediaAutoDownload)
   const setMediaAutoDownload = useSettingsStore((s) => s.setMediaAutoDownload)
 
   return (
     <section className="w-full">
       <SettingsSection>
+        {account && <TypingPrivacySetting key={account} jid={account} />}
         <ServerArchiveSetting />
         <div className="space-y-3">
         <label id="media-auto-download-label" className="type-section-title text-fluux-text">{t('settings.mediaAutoDownload')}</label>

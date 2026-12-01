@@ -59,12 +59,68 @@ async function openChatByPreview(page: Page, message: string): Promise<void> {
   await expect(chatRow(page, message).first()).toBeVisible()
 }
 
+async function openTypingSetting(page: Page) {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Privacy', exact: true }).click()
+  return page.getByRole('switch', { name: 'Send typing indicators' })
+}
+
+test('contact profile revokes and restores server-confirmed online status sharing', async ({ page }) => {
+  test.skip(!fixture, 'FLUUX_ACCOUNT_ISOLATION_FIXTURE is not set')
+  const { ws, admin, sender } = fixture!
+  const [username, domain] = sender.jid.split('@')
+  const [owner, ownerDomain] = admin.jid.split('@')
+  const setup = createXmppClient({ username: owner, domain: ownerDomain, password: admin.password, service: ws })
+  setup.on('error', () => {})
+  const peer = createXmppClient({ username, domain, password: sender.password, service: ws })
+  peer.on('error', () => {})
+  const received: string[] = []
+  peer.on('stanza', (stanza: { toString(): string }) => received.push(stanza.toString()))
+  const ask = () => peer.send(xml('presence', { to: admin.jid, type: 'subscribe' }))
+  try {
+    await setup.start()
+    await setup.iqCaller.request(xml('iq', { type: 'set' }, xml('query', { xmlns: 'jabber:iq:roster' },
+      xml('item', { jid: sender.jid, name: admin.jid }))))
+    await setup.stop()
+    await peer.start()
+    await peer.send(xml('presence'))
+    await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'))
+    await page.goto('/')
+    await signIn(page, admin, ws)
+    await page.getByRole('button', { name: /^Contacts/ }).click()
+    await page.locator(`[data-contact-jid="${sender.jid}"]`).click()
+
+    const toggle = page.getByRole('switch', { name: 'Share my online status' })
+    await expect(toggle).toBeVisible()
+    await ask()
+    if (await toggle.getAttribute('aria-checked') === 'false') {
+      await expect(toggle).toBeEnabled()
+      await toggle.click()
+      await expect(toggle).toBeChecked()
+    }
+
+    const since = received.length
+    await toggle.click()
+    await expect(toggle).not.toBeChecked()
+    await expect.poll(() => received.slice(since).some(stanza =>
+      stanza.includes(`from="${admin.jid}"`) && stanza.includes('type="unsubscribed"'))).toBe(true)
+    await ask()
+    await expect(toggle).toBeEnabled()
+    await expect(toggle).not.toBeChecked()
+    await toggle.click()
+    await expect(toggle).toBeChecked()
+  } finally {
+    await Promise.allSettled([setup.stop(), peer.stop()])
+  }
+})
+
 test('two accounts receive on the same page and only the selected account supplies data and permissions', async ({ page }, testInfo) => {
   test.skip(!fixture, 'FLUUX_ACCOUNT_ISOLATION_FIXTURE is not set')
   const { ws, admin, member, sender } = fixture!
   const sockets: WebSocket[] = []
   const routes: WebSocketRoute[] = []
   const frames: string[] = []
+  const outbound: string[] = []
   await page.routeWebSocket(ws, (route) => {
     routes.push(route)
     route.connectToServer()
@@ -74,6 +130,9 @@ test('two accounts receive on the same page and only the selected account suppli
     sockets.push(socket)
     socket.on('framereceived', ({ payload }) => {
       if (typeof payload === 'string') frames.push(payload)
+    })
+    socket.on('framesent', ({ payload }) => {
+      if (typeof payload === 'string' && payload.startsWith('<message')) outbound.push(payload)
     })
   })
   const [username, domain] = sender.jid.split('@')
@@ -91,6 +150,10 @@ test('two accounts receive on the same page and only the selected account suppli
     await signIn(page, admin, ws)
     await expect(adminEntry(page)).toBeVisible()
     const adminSocket = sockets.at(-1)
+    const firstTypingSetting = await openTypingSetting(page)
+    await expect(firstTypingSetting).toBeChecked()
+    await firstTypingSetting.click()
+    await expect(firstTypingSetting).not.toBeChecked()
 
     await switcher(page).click()
     await page.getByRole('menuitem', { name: 'Add account' }).click()
@@ -99,6 +162,8 @@ test('two accounts receive on the same page and only the selected account suppli
     const memberSocket = sockets.at(-1)
     expect(memberSocket).not.toBe(adminSocket)
     const connectionCount = sockets.length
+    await expect(await openTypingSetting(page)).toBeChecked()
+    await page.getByRole('button', { name: /^Messages/ }).first().click()
 
     await send(admin, adminText, sharedId)
     await send(member, memberText, sharedId)
@@ -107,6 +172,11 @@ test('two accounts receive on the same page and only the selected account suppli
     await expect(chatRow(page, adminText)).toHaveCount(0)
     await send(member, memberText)
     await expect(chatRow(page, memberText)).toHaveCount(2)
+    const memberReply = `Typing enabled ${sharedId}`
+    const composer = page.getByRole('combobox', { name: /^Message / })
+    await composer.fill(memberReply)
+    await composer.press('Enter')
+    await expect.poll(() => outbound.find(frame => frame.includes(memberReply))).toContain('http://jabber.org/protocol/chatstates')
 
     await switcher(page).click()
     const accountMenu = page.getByRole('menu', { name: 'Switch accounts' })
@@ -116,8 +186,15 @@ test('two accounts receive on the same page and only the selected account suppli
     }
     await accountMenu.getByRole('menuitemradio').filter({ hasText: admin.jid }).click()
     await expect(adminEntry(page)).toBeVisible()
+    await expect(await openTypingSetting(page)).not.toBeChecked()
+    await page.getByRole('button', { name: /^Messages/ }).first().click()
     await openChatByPreview(page, adminText)
     await expect(chatRow(page, memberText)).toHaveCount(0)
+    const adminReply = `Typing disabled ${sharedId}`
+    await composer.fill(adminReply)
+    await composer.press('Enter')
+    await expect.poll(() => outbound.some(frame => frame.includes(adminReply))).toBe(true)
+    expect(outbound.find(frame => frame.includes(adminReply))).not.toContain('http://jabber.org/protocol/chatstates')
     expect(sockets.length).toBe(connectionCount)
     expect(adminSocket?.isClosed()).toBe(false)
     expect(memberSocket?.isClosed()).toBe(false)

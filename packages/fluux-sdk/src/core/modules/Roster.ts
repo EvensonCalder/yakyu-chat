@@ -52,6 +52,10 @@ export const ROSTER_CLAIMS: readonly StanzaClaim[] = [
     { kind: 'presence' },
   ]
 
+function preApproved(value?: string): boolean {
+  return value === 'true' || value === '1'
+}
+
 export class Roster extends BaseModule {
   private capsHash: string | null = null
   private capsRevision = 0
@@ -132,6 +136,9 @@ export class Roster extends BaseModule {
 
   private handleRosterIQ(stanza: Element, query: Element): void {
     const type = stanza.attrs.type
+    const from = stanza.attrs.from
+    const ownJid = this.deps.stores?.connection.getJid() ?? this.deps.getCurrentJid()
+    if (type === 'set' && from && (!ownJid || from !== getBareJid(ownJid))) return
     const items = query.getChildren('item')
 
     if (type === 'result' || type === 'set') {
@@ -140,6 +147,7 @@ export class Roster extends BaseModule {
           jid: item.attrs.jid,
           name: item.attrs.name || getLocalPart(item.attrs.jid),
           subscription: item.attrs.subscription as any,
+          presencePreApproved: preApproved(item.attrs.approved),
           groups: item.getChildren('group').map((g: Element) => g.getText()),
           presence: 'offline',
         }))
@@ -167,6 +175,7 @@ export class Roster extends BaseModule {
               jid: item.attrs.jid,
               name: item.attrs.name || getLocalPart(item.attrs.jid),
               subscription: item.attrs.subscription as any,
+              presencePreApproved: preApproved(item.attrs.approved),
               groups: item.getChildren('group').map((g: Element) => g.getText()),
               presence: 'offline',
             }
@@ -183,8 +192,8 @@ export class Roster extends BaseModule {
             // SDK events only - bindings call store methods
             this.deps.emitSDK('contacts:contact', { contact })
             // A roster push also reaches devices that did not perform the acceptance.
-            // Only from/both confirms approval of the incoming request; ask is outgoing.
-            if (contact.subscription === 'from' || contact.subscription === 'both') {
+            // Authorization may be confirmed by an active subscription or a preapproval.
+            if (contact.subscription === 'from' || contact.subscription === 'both' || contact.presencePreApproved) {
               this.deps.emitSDK('events:subscription-request-removed', { from: contact.jid })
             }
             this.deps.emitSDK('chat:conversation-name', { conversationId: contact.jid, name: contact.name })
@@ -202,31 +211,28 @@ export class Roster extends BaseModule {
     this.deps.emitSDK('contacts:presence-error', { jid: bareFrom, error: errorReason })
   }
 
+  // @scope sdk.privacy.presence_request
+  // @hash sha256:87928d498a4227b2
+  // @implements spec.activity_privacy sha256:b705b58a5f8c6954
+  // Leave unilateral subscriptions under explicit user control across devices.
   private handleSubscribe(bareFrom: string): void {
     // Ignore subscription requests from rooms - rooms should never be contacts
     if (this.isKnownRoomAddress(bareFrom)) {
       return
     }
 
-    // Auto-accept only if they're already in our roster with an active subscription.
-    // A subscription="none" ghost entry (e.g., from a previous rejected request)
-    // should NOT trigger auto-accept — the user must explicitly approve.
     const contact = this.deps.stores?.roster.getContact(bareFrom)
-    if (contact && contact.subscription !== 'none') {
-      this.deps.sendStanza(xml('presence', { to: bareFrom, type: 'subscribed' }))
-    } else {
-      // SDK event only - binding calls store.addSubscriptionRequest
-      this.deps.emitSDK('events:subscription-request', { from: bareFrom })
-    }
+    if (contact?.subscription === 'from' || contact?.subscription === 'both') return
+    this.deps.emitSDK('events:subscription-request', { from: bareFrom })
   }
 
   private handleUnsubscribed(bareFrom: string): void {
     // The remote contact denied our subscription request or revoked an existing subscription.
     // Track this JID so we can also handle the deferred case (roster push arriving later).
-    this._pendingSubscriptionDenials.add(bareFrom)
+    const contact = this.deps.stores?.roster.getContact(bareFrom)
+    if (!contact) this._pendingSubscriptionDenials.add(bareFrom)
 
     // If the contact is in our roster with subscription="none", it's a ghost entry — remove it.
-    const contact = this.deps.stores?.roster.getContact(bareFrom)
     if (contact && contact.subscription === 'none') {
       this.removeContact(bareFrom)
       this._pendingSubscriptionDenials.delete(bareFrom)
@@ -538,6 +544,40 @@ export class Roster extends BaseModule {
       )
     )
     await this.deps.sendStanza(rosterSet)
+  }
+
+  canAuthorizePresence(jid: string): boolean {
+    return !!(this.deps.hasPendingPresenceRequest?.(getBareJid(jid)) || this.deps.supportsPresencePreApproval?.())
+  }
+
+  // @scope sdk.privacy.presence_sharing
+  // @hash sha256:6ec6248ca4cf73bf
+  // @implements spec.activity_privacy sha256:b705b58a5f8c6954
+  // Change one roster subscription direction and verify the server's state in the same authenticated session.
+  async setPresenceSharing(jid: string, share: boolean): Promise<void> {
+    const bareJid = getBareJid(jid)
+    const ownJid = this.deps.stores?.connection.getJid() ?? this.deps.getCurrentJid()
+    const contact = this.deps.stores?.roster.getContact(bareJid)
+    if (!ownJid || bareJid === getBareJid(ownJid) || this.isKnownRoomAddress(bareJid)
+      || !contact) {
+      throw new Error('Presence sharing requires a contact in this account’s roster')
+    }
+    const request = this.captureQuery()
+    const authorized = contact.subscription === 'from' || contact.subscription === 'both' || !!contact.presencePreApproved
+    if (authorized === share) return
+    if (share && !this.canAuthorizePresence(bareJid)) throw new Error('Contact must request presence first')
+
+    await this.deps.sendStanza(xml('presence', {
+      id: generateUUID(), to: bareJid, type: share ? 'subscribed' : 'unsubscribed',
+    }))
+    request.assertCurrent()
+    const response = await this.deps.sendIQ(xml('iq', { type: 'get' }, xml('query', { xmlns: 'jabber:iq:roster' })), 6_000)
+    request.assertCurrent()
+    const query = response.getChild('query', 'jabber:iq:roster')
+    const item = query?.getChildren('item').find((entry: Element) => entry.attrs.jid === bareJid)
+    const subscription = item?.attrs.subscription
+    const confirmed = subscription === 'from' || subscription === 'both' || preApproved(item?.attrs.approved)
+    if (!query || confirmed !== share) throw new Error('The server did not confirm the presence permission')
   }
 
   async acceptSubscription(jid: string): Promise<void> {

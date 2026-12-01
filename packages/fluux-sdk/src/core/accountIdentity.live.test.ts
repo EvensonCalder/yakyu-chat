@@ -20,6 +20,8 @@ import { Roster } from './modules/Roster'
 import { createPresenceReader } from './presenceReader'
 import type { SDKEvents, StoreBindings } from './types'
 import { XMPPClient } from './XMPPClient'
+import type { Element } from '@xmpp/client'
+import { NS_CHATSTATES } from './namespaces'
 
 interface Account {
   jid: string
@@ -99,8 +101,12 @@ function buildPeer(account: Account, server: string, peerJid: string) {
   })
   transport.setConnectionSuccessHandler(async () => {
     await rosterModule.fetchRoster(5000)
-    if (!bindings.roster.hasContact(peerJid)) {
+    const existing = bindings.roster.getContact(peerJid)
+    if (!existing) {
       await rosterModule.addContact(peerJid, account.jid)
+      await rosterModule.fetchRoster(5000)
+    } else if (existing.name !== account.jid) {
+      await rosterModule.renameContact(peerJid, account.jid)
       await rosterModule.fetchRoster(5000)
     }
     await rosterModule.sendInitialPresence()
@@ -233,6 +239,106 @@ describe.skipIf(!configuredFixture)('live XMPP account identity isolation', () =
       await Promise.allSettled([primary.disconnect(), secondary.disconnect(), sendingClient.stop()])
       primary.destroy()
       secondary.destroy()
+    }
+  }, 45_000)
+
+  it('enforces per-contact presence across resources and outbound typing per account', async () => {
+    const { ws, admin, member, sender } = JSON.parse(readFileSync(configuredFixture!, 'utf8')) as Fixture
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(new URL(ws).hostname)) {
+      throw new Error('Presence privacy tests require a disposable loopback server')
+    }
+    let sendTyping = false
+    const shouldSendChatStates = (jid: string) => jid !== admin.jid || sendTyping
+    const makeClient = (account: Account) => new XMPPClient({
+      account: { jid: account.jid }, shouldAutoReconnect: () => false, shouldSendChatStates,
+    })
+    const first = makeClient(admin)
+    const mirror = makeClient(admin)
+    const other = makeClient(member)
+    const [username, domain] = sender.jid.split('@')
+    const peer = createXmppClient({ username, domain, password: sender.password, service: ws })
+    const observed: Element[] = []
+    peer.on('stanza', stanza => observed.push(stanza))
+    peer.on('error', () => {})
+    const contact = (client: XMPPClient) => client.sdkStores.roster.getState().getContact(sender.jid)
+    const request = (client: XMPPClient) =>
+      client.sdkStores.events.getState().subscriptionRequests.some(entry => entry.from === sender.jid)
+    const subscribed = (client: XMPPClient) => ['to', 'both'].includes(contact(client)?.subscription ?? '')
+    const presence = (type: string, to = admin.jid) => peer.send(xml('presence', { type, to }))
+    const send = (to: string, body: string) => peer.send(xml('message', { to, id: crypto.randomUUID(), type: 'chat' }, xml('body', {}, body)))
+    const hasPresence = (frames: Element[], show: string) => frames.some(frame =>
+      frame.is('presence') && frame.attrs.from?.startsWith(`${admin.jid}/`) && !frame.attrs.type && frame.getChildText('show') === show)
+    const introduce = async (client: XMPPClient, account: Account) => {
+      if (subscribed(client)) return
+      await client.contacts.addContact(sender.jid, account.jid)
+      await expect.poll(() => observed.some(frame => frame.is('presence') && frame.attrs.from === account.jid && frame.attrs.type === 'subscribe')).toBe(true)
+      await presence('subscribed', account.jid)
+      await expect.poll(() => subscribed(client)).toBe(true)
+    }
+    try {
+      await Promise.all([
+        first.connect({ ...admin, server: ws, resource: 'privacy-active', skipDiscovery: true }),
+        mirror.connect({ ...admin, server: ws, resource: 'privacy-second-device', skipDiscovery: true }),
+        other.connect({ ...member, server: ws, resource: 'privacy-other-account', skipDiscovery: true }),
+        peer.start(),
+      ])
+      await peer.send(xml('presence'))
+      await introduce(first, admin)
+      await introduce(other, member)
+      await expect.poll(() => contact(mirror)?.subscription).toMatch(/^(to|both)$/)
+      if (contact(first)?.subscription !== 'both') {
+        await presence('subscribe')
+        await expect.poll(() => request(first)).toBe(true)
+        await first.contacts.setPresenceSharing(sender.jid, true)
+      }
+      await expect.poll(() => contact(mirror)?.subscription).toBe('both')
+      await first.contacts.setPresence('away')
+      await expect.poll(() => hasPresence(observed, 'away')).toBe(true)
+
+      await first.contacts.setPresenceSharing(sender.jid, false)
+      await expect.poll(() => contact(first)?.subscription).toBe('to')
+      await expect.poll(() => contact(mirror)?.subscription).toBe('to')
+      expect(subscribed(other)).toBe(true)
+      const sinceRevoke = observed.length
+      await presence('subscribe')
+      await expect.poll(() => request(first) && request(mirror)).toBe(true)
+      await first.contacts.setPresence('dnd')
+      await mirror.disconnect()
+      await mirror.connect({ ...admin, server: ws, resource: 'privacy-second-device', skipDiscovery: true })
+      await expect.poll(() => contact(mirror)?.subscription).toBe('to')
+      await mirror.contacts.setPresence('dnd')
+
+      const body = `privacy-${crypto.randomUUID()}`
+      await send(admin.jid, body)
+      const adminMessages = () => first.sdkStores.chat.getState().messages.get(sender.jid) ?? []
+      await expect.poll(() => adminMessages().some(message => message.body === body)).toBe(true)
+      await peer.send(xml('presence'))
+      await expect.poll(() => contact(first)?.presence).toBe('online')
+      await expect.poll(() => contact(other)?.presence).toBe('online')
+      await first.messages.sendChatState(sender.jid, 'composing')
+      await other.messages.sendChatState(sender.jid, 'composing')
+      await first.messages.sendMessage(sender.jid, `${body} reply`)
+      await expect.poll(() => observed.some(frame => frame.getChildText('body') === `${body} reply`)).toBe(true)
+      await expect.poll(() => observed.some(frame =>
+        frame.attrs.from?.startsWith(`${member.jid}/`) && frame.getChild('composing', NS_CHATSTATES))).toBe(true)
+      const hiddenFrames = observed.slice(sinceRevoke)
+      expect(hasPresence(hiddenFrames, 'dnd')).toBe(false)
+      expect(hiddenFrames.some(frame =>
+        frame.attrs.from?.startsWith(`${admin.jid}/`) && frame.children.some(child => typeof child !== 'string' && child.getNS() === NS_CHATSTATES))).toBe(false)
+
+      sendTyping = true
+      await first.messages.sendChatState(sender.jid, 'composing')
+      await expect.poll(() => observed.some(frame =>
+        frame.attrs.from?.startsWith(`${admin.jid}/`) && frame.getChild('composing', NS_CHATSTATES))).toBe(true)
+      await first.contacts.setPresenceSharing(sender.jid, true)
+      await expect.poll(() => contact(mirror)?.subscription).toBe('both')
+      await expect.poll(() => request(first) || request(mirror)).toBe(false)
+      await expect.poll(() => hasPresence(observed.slice(sinceRevoke), 'dnd')).toBe(true)
+    } finally {
+      await Promise.allSettled([first.disconnect(), mirror.disconnect(), other.disconnect(), peer.stop()])
+      first.destroy()
+      mirror.destroy()
+      other.destroy()
     }
   }, 45_000)
 

@@ -141,3 +141,21 @@ notifying active listeners. Once an abandoned initialization settles, the
 manager releases the plugin's resources. Re-enabling OpenPGP waits for the
 prior attempt to finish before attempting registration again.
 <!-- @scope.end spec.e2ee_lifecycle -->
+
+<!-- @scope.begin spec.activity_privacy kind=spec -->
+<!-- @hash sha256:b705b58a5f8c6954 -->
+<!-- Keep outgoing activity tied to the sending account and roster authorization. -->
+## Activity privacy
+
+Presence sharing changes the contact's incoming subscription on the server. A
+reciprocal request still requires authorization even when we already receive the
+contact's presence. The contact and our subscription to them remain in place.
+Restoring permission requires an incoming request or advertised preapproval.
+The server's roster confirms the change across resources. Room presence follows
+the room's rules.
+
+The typing preference belongs to an account on this device. Check it on the
+sending stream for direct, room and private room messages, including stream
+resumption. Suppress standalone chat states and strip attached chat states
+while preserving the content and other protocols.
+<!-- @scope.end spec.activity_privacy -->

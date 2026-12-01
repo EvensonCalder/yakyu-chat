@@ -127,6 +127,8 @@ export interface Contact {
    * - `both` - Mutual subscription
    */
   subscription: 'none' | 'to' | 'from' | 'both'
+  /** Server-confirmed authorization for a future incoming presence subscription. */
+  presencePreApproved?: boolean
   /** Roster groups this contact belongs to */
   groups?: string[]
   /** XEP-0319: When user last interacted (from selected resource) */

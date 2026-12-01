@@ -8,6 +8,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { xml, type Element } from '@xmpp/client'
 import { XMPPClient } from './XMPPClient'
 import { resetDiagnosticsForTesting, subscribeDiagnostics } from '../diagnostics/channel'
+import type { XMPPClientConfig } from './clientConfig'
+import { NS_CHATSTATES, NS_HINTS, NS_MUC_USER, NS_RECEIPTS } from './namespaces'
 
 afterEach(() => resetDiagnosticsForTesting())
 
@@ -30,8 +32,9 @@ class TestClient extends XMPPClient {
   public requested: Element[] = []
   public failSend = false
 
-  constructor() {
-    super({})
+  constructor(config: XMPPClientConfig = {}, jid: string | null = null) {
+    super(config)
+    this.currentJid = jid
     const transport: StubTransport = {
       send: async (stanza: Element) => {
         this.wire.push(stanza.toString())
@@ -62,6 +65,51 @@ class TestClient extends XMPPClient {
     return this.sendIQ(iq)
   }
 }
+
+describe('outbound chat state privacy', () => {
+  it('applies the sending account’s current setting to all composer routes', async () => {
+    const disabled = new Set(['private@example.com'])
+    const shouldSendChatStates = (jid: string) => !disabled.has(jid)
+    const first = new TestClient({ account: {}, shouldSendChatStates }, 'private@example.com/laptop')
+    const second = new TestClient({ account: {}, shouldSendChatStates }, 'other@example.com/laptop')
+    const visible = new Set<string>()
+    onApplicationStanzaOut(stanza => visible.add(stanza.toString()))
+
+    for (const type of ['chat', 'groupchat']) {
+      await first.sendStanzaForTest(xml('message', { type, to: 'recipient@example.com' },
+        xml('composing', { xmlns: NS_CHATSTATES }), xml('no-store', { xmlns: NS_HINTS })))
+    }
+    await first.rooms.sendWhisperChatState('room@muc.example.com', 'friend', 'paused')
+    expect(first.sent).toEqual([])
+    expect(visible.size).toBe(0)
+
+    await second.messages.sendChatState('recipient@example.com', 'composing')
+    expect(second.sent[0].getChild('composing', NS_CHATSTATES)).toBeDefined()
+    disabled.delete('private@example.com')
+    await first.rooms.sendWhisperChatState('room@muc.example.com', 'friend', 'composing')
+    expect(first.sent[0].getChild('composing', NS_CHATSTATES)).toBeDefined()
+    expect(first.sent[0].getChild('x', NS_MUC_USER)).toBeDefined()
+    first.destroy()
+    second.destroy()
+  })
+
+  it('sends the message body, delivery metadata and diagnostics without the piggybacked state', async () => {
+    const client = new TestClient({ account: {}, shouldSendChatStates: () => false }, 'private@example.com/laptop')
+    const seen: Element[] = []
+    onApplicationStanzaOut(stanza => seen.push(stanza))
+    const message = xml('message', { type: 'chat', id: 'test-message' },
+      xml('body', {}, 'Still delivered'),
+      xml('active', { xmlns: NS_CHATSTATES }),
+      xml('request', { xmlns: NS_RECEIPTS }))
+
+    await client.sendStanzaForTest(message)
+    expect(client.sent).toHaveLength(1)
+    expect(seen[0].getChild('active', NS_CHATSTATES)).toBeUndefined()
+    expect(client.sent[0].getChildText('body')).toBe('Still delivered')
+    expect(client.sent[0].getChild('request', NS_RECEIPTS)).toBeDefined()
+    client.destroy()
+  })
+})
 
 describe('the outbound application stanza diagnostic', () => {
   it('reports a stanza sent through sendStanza', async () => {

@@ -1,13 +1,14 @@
 // @scope.file app.accounts.registry
-// @hash sha256:2c5f2bfdb74ce30c
+// @hash sha256:7bcf886b8f7ad81c
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.erasure sha256:f671678d7a74a833 : Erase explicit account data after retiring its client.
+// @ref app.accounts.erasure sha256:5101b5af9613de5f : Erase explicit account data after retiring its client.
 // @ref app.startup.reconnect_intent sha256:7c669a9da3726feb : Record explicit sign-out before asynchronous cleanup.
 // @ref app.webpush.logout sha256:57792adf1d3c8830 : Revoke only the account's server-side Web Push registration.
 // @ref app.accounts.tab_claims sha256:50febe5a22fce82c : Coordinate one browser owner per JID, not one account per tab.
 // @ref app.accounts.native_proxy sha256:23adbb9fe00498f2 : Give every client its own native transport owner.
 // @ref sdk.accounts.connect sha256:e458f7d0c6e24639 : Authenticate, hydrate and retain resources only for this client's JID.
 // @ref sdk.accounts.destroy sha256:7828acb7df0ca56e : Dispose only the departing client's resources.
+// @ref app.privacy.chat_state_preference sha256:788e3bff3d951f96 : Apply chat activity preferences to each sending account, including in the background.
 // @ref.ignore sdk.connection.sm_session : getState here reads a Zustand store, not the SM session.
 // Bind connection lifetimes to accounts rather than the foreground view.
 
@@ -33,6 +34,7 @@ import { createTauriProxyAdapter } from '@/utils/tauriProxyAdapter'
 import { getResource } from '@/utils/xmppResource'
 import { accountJid, readAccountDirectory, writeAccountDirectory, type SavedAccount } from './accountDirectoryStorage'
 import { AccountTabClaims } from './AccountTabClaims'
+import { sendsChatStates } from './chatStatePreference'
 
 export interface AccountRuntime {
   readonly id: number
@@ -58,6 +60,7 @@ function createClient(account: { jid?: string }, shouldAutoReconnect: () => bool
     streamManagementMaxSeconds: streamManagementMaxSeconds(platform()),
     e2eePlugins: E2EE_PLUGIN_IDS,
     shouldAutoReconnect,
+    shouldSendChatStates: sendsChatStates,
   })
 }
 

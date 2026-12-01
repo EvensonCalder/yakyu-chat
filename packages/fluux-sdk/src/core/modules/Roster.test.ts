@@ -314,6 +314,7 @@ describe('XMPPClient Roster', () => {
           name: 'New Contact',
           presence: 'offline',
           subscription: 'both',
+          presencePreApproved: false,
           groups: [],
         },
       })
@@ -387,6 +388,7 @@ describe('XMPPClient Roster', () => {
           name: 'noname', // Falls back to local part of JID
           presence: 'offline',
           subscription: 'to',
+          presencePreApproved: false,
           groups: [],
         },
       })
@@ -922,7 +924,7 @@ describe('XMPPClient Roster', () => {
   })
 
   describe('subscription refusal handling', () => {
-    describe('handleSubscribe auto-accept guard', () => {
+    describe('handleSubscribe authorization', () => {
       it('should NOT auto-accept a contact with subscription="none"', async () => {
         await connectClient()
         const emitSDKSpy = vi.spyOn(xmppClient as any, 'emitSDK')
@@ -952,8 +954,9 @@ describe('XMPPClient Roster', () => {
         )
       })
 
-      it('should auto-accept a contact with subscription="to"', async () => {
+      it('requires explicit approval when the account only receives the contact’s presence', async () => {
         await connectClient()
+        const emitSDKSpy = vi.spyOn(xmppClient as any, 'emitSDK')
 
         mockStores.roster.getContact.mockReturnValue({
           jid: 'friend@example.com',
@@ -969,15 +972,13 @@ describe('XMPPClient Roster', () => {
 
         mockXmppClientInstance._emit('stanza', subscribePresence)
 
-        // Should auto-accept (send subscribed presence)
-        expect(mockXmppClientInstance.send).toHaveBeenCalledTimes(1)
-        const sent = vi.mocked(mockXmppClientInstance.send).mock.calls[0][0]
-        expect(sent.attrs.type).toBe('subscribed')
-        expect(sent.attrs.to).toBe('friend@example.com')
+        expect(mockXmppClientInstance.send).not.toHaveBeenCalled()
+        expect(emitSDKSpy).toHaveBeenCalledWith('events:subscription-request', { from: 'friend@example.com' })
       })
 
-      it('should auto-accept a contact with subscription="both"', async () => {
+      it('ignores redundant requests from a contact already authorized', async () => {
         await connectClient()
+        const emitSDKSpy = vi.spyOn(xmppClient as any, 'emitSDK')
 
         mockStores.roster.getContact.mockReturnValue({
           jid: 'mutual@example.com',
@@ -993,9 +994,8 @@ describe('XMPPClient Roster', () => {
 
         mockXmppClientInstance._emit('stanza', subscribePresence)
 
-        expect(mockXmppClientInstance.send).toHaveBeenCalledTimes(1)
-        const sent = vi.mocked(mockXmppClientInstance.send).mock.calls[0][0]
-        expect(sent.attrs.type).toBe('subscribed')
+        expect(mockXmppClientInstance.send).not.toHaveBeenCalled()
+        expect(emitSDKSpy).not.toHaveBeenCalledWith('events:subscription-request', { from: 'mutual@example.com' })
       })
     })
 
@@ -1202,6 +1202,7 @@ describe('XMPPClient Roster', () => {
             jid: 'newcontact@example.com',
             name: 'New Contact',
             subscription: 'none',
+            presencePreApproved: false,
             presence: 'offline',
             groups: [],
           },

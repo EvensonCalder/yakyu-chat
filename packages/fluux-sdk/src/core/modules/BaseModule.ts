@@ -43,6 +43,9 @@ export interface ModuleDependencies {
   sendStanza: (stanza: Element, beforeWrite?: () => void) => Promise<void>
   sendIQ: (iq: Element, timeoutMs?: number) => Promise<Element>
   getCurrentJid: () => string | null
+  supportsPresencePreApproval?: () => boolean
+  hasPendingPresenceRequest?: (jid: string) => boolean
+  omitChatStates?: (stanza: Element, jid: string) => boolean
   emit: <K extends keyof ClientEvents>(
     event: K,
     ...args: Parameters<ClientEvents[K]>

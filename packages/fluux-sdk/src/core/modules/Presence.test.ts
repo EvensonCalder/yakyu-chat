@@ -514,7 +514,7 @@ describe('XMPPClient Presence', () => {
       })
     })
 
-    it('should auto-accept subscription from existing contact with active subscription', async () => {
+    it('asks for authorization when a contact only shares their presence with us', async () => {
       await connectClient()
       vi.mocked(mockStores.roster.getContact).mockReturnValue({
         jid: 'existingcontact@example.com',
@@ -530,10 +530,10 @@ describe('XMPPClient Presence', () => {
 
       mockXmppClientInstance._emit('stanza', subscribeStanza)
 
-      // Should send subscribed response
-      expect(mockXmppClientInstance.send).toHaveBeenCalled()
-      // Should NOT add to inbox
-      expect(mockStores.events.addSubscriptionRequest).not.toHaveBeenCalled()
+      expect(mockXmppClientInstance.send).not.toHaveBeenCalled()
+      expect(emitSDKSpy).toHaveBeenCalledWith('events:subscription-request', {
+        from: 'existingcontact@example.com',
+      })
     })
 
     it('should ignore subscribed presence type', async () => {

@@ -419,7 +419,11 @@ function startsNewSession(element: Element): boolean {
  * Guard: only patches real xmpp.js clients — test mocks (which lack outbound_q)
  * are left untouched.
  */
-export function patchSmResumeQueue(xmppClient: Client, onResumed?: (session: string, h: number) => void): void {
+export function patchSmResumeQueue(
+  xmppClient: Client,
+  onResumed?: (session: string, h: number) => void,
+  omitChatStates?: (stanza: Element) => boolean,
+): void {
   const sm = xmppClient.streamManagement
   if (!Array.isArray(sm?.outbound_q) || typeof xmppClient.prependListener !== 'function') return
 
@@ -440,7 +444,8 @@ export function patchSmResumeQueue(xmppClient: Client, onResumed?: (session: str
     const notReceived = sm.outbound_q.slice(Math.max(0, h - sm.outbound))
     sm.outbound = h
     // xmpp.js throws on an address it cannot parse, which would abort the resumption.
-    sm.outbound_q = notReceived.filter(({ stanza }) => stanza?.name === 'message' && !hasUnparsableAddress(stanza))
+    sm.outbound_q = notReceived.filter(({ stanza }) =>
+      stanza?.name === 'message' && !hasUnparsableAddress(stanza) && !omitChatStates?.(stanza))
   })
 }
 

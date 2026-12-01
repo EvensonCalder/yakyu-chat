@@ -46,6 +46,21 @@ import { createE2EEDiagnosticLogger } from './e2eeDiagnosticLogger'
 import { buildScopedStorageKey, createStorageScope, defaultStorageScope, type StorageScope } from '../utils/storageScope'
 import { clearLocallyPublishedDisplayed } from './localMdsPublishes'
 import { generateUUID } from '../utils/uuid'
+import { NS_CHATSTATES, NS_HINTS, NS_MUC_USER } from './namespaces'
+
+// @scope sdk.privacy.chat_states
+// @hash sha256:77a341afcce42469
+// @implements spec.activity_privacy sha256:b705b58a5f8c6954
+// Suppress standalone activity and remove piggybacked chat states while preserving message content and delivery metadata.
+function omitChatStates(stanza: Element, jid: string, allowed: (bareJid: string) => boolean): boolean {
+  if (!stanza.is('message')
+    || !stanza.children.some(child => typeof child !== 'string' && child.getNS() === NS_CHATSTATES)
+    || allowed(getBareJid(jid))) {
+    return false
+  }
+  stanza.children = stanza.children.filter(child => typeof child === 'string' || child.getNS() !== NS_CHATSTATES)
+  return !stanza.children.some(child => typeof child !== 'string' && child.getNS() !== NS_HINTS && !child.is('x', NS_MUC_USER))
+}
 
 /**
  * Session storage key for persisting presence machine state.
@@ -274,6 +289,7 @@ export class XMPPClient {
   private proxyAdapter?: ProxyAdapter
   private streamManagementMaxSeconds?: number
   private privacyOptions?: PrivacyOptions
+  private readonly shouldSendChatStates?: XMPPClientConfig['shouldSendChatStates']
   private readonly e2eePlugins?: readonly string[]
   private stateSnapshot?: StateSnapshot
   /**
@@ -549,6 +565,7 @@ export class XMPPClient {
     resolveSmRequestSeconds(this.streamManagementMaxSeconds) // reject invalid values before connecting
     // Store privacy options for avatar fetching behavior
     this.privacyOptions = config.privacyOptions
+    this.shouldSendChatStates = config.shouldSendChatStates
     this.e2eePlugins = config.e2eePlugins
 
     // Initialize presence actor with persistence
@@ -774,6 +791,9 @@ export class XMPPClient {
       sendIQ: (iq: Element, timeoutMs?: number) => this.sendIQ(iq, timeoutMs),
       avatarState: this.avatarState,
       getCurrentJid: () => this.currentJid,
+      supportsPresencePreApproval: () => this.connection.supportsPresencePreApproval(),
+      hasPendingPresenceRequest: (jid: string) => this.sdkStores.events.getState().subscriptionRequests.some(request => request.from === jid),
+      omitChatStates: (stanza: Element, jid: string) => this.omitChatStates(stanza, jid),
       captureAccountScope: this.accountScope.capture,
       emit: <K extends keyof ClientEvents>(event: K, ...args: Parameters<ClientEvents[K]>) => this.emit(event, ...args),
       emitSDK: <K extends keyof SDKEvents>(event: K, payload: SDKEvents[K]) => this.emitSDK(event, payload),
@@ -2191,7 +2211,17 @@ export class XMPPClient {
     }
   }
 
+  // @scope sdk.privacy.apply_chat_state_preference
+  // @hash sha256:560c3c17fbb986af
+  // @ref default sdk.privacy.chat_states sha256:77a341afcce42469
+  // Consult the preference of the sending stream before new sends and retransmissions.
+  private omitChatStates(stanza: Element, jid: string): boolean {
+    const allowed = this.shouldSendChatStates
+    return !!allowed && omitChatStates(stanza, jid, allowed)
+  }
+
   protected async sendStanza(stanza: Element, beforeWrite?: () => void): Promise<void> {
+    if (this.currentJid && this.omitChatStates(stanza, this.currentJid)) return
     const write = beforeWrite ? this.beginStanzaSend(stanza, beforeWrite) : this.beginStanzaSend(stanza)
     try {
       // The observer receives a deep snapshot, so it cannot alter the wire or

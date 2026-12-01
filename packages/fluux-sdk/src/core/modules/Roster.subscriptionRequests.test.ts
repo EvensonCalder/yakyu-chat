@@ -20,10 +20,10 @@ let cleanup: () => void
 let deps: ModuleDependencies
 let seen: Array<{ event: string; payload: unknown }>
 
-function rosterIQ(subscription: string, type = 'set', ask?: string): Element {
-  return xml('iq', { to: desktop, type, id: 'x81g3bdy4n19' },
+function rosterIQ(subscription: string, type = 'set', ask?: string, approved?: string, from?: string): Element {
+  return xml('iq', { to: desktop, type, id: 'x81g3bdy4n19', ...(from ? { from } : {}) },
     xml('query', { xmlns: 'jabber:iq:roster' },
-      xml('item', { jid: contact, subscription, ...(ask ? { ask } : {}) })))
+      xml('item', { jid: contact, subscription, ...(ask ? { ask } : {}), ...(approved ? { approved } : {}) })))
 }
 
 function pending(): string[] {
@@ -72,6 +72,34 @@ beforeEach(() => {
   }))).toBe(true)
   expect(pending()).toEqual([contact])
   seen = []
+})
+
+describe('presence authorization', () => {
+  it('rejects a roster push from a contact and applies preapproval only from the account server', () => {
+    roster.handle(rosterIQ('both', 'set', undefined, 'true', contact))
+    expect(rosterStore.getState().getContact(contact)?.subscription).toBe('none')
+    roster.handle(rosterIQ('none', 'set', undefined, '1', 'juliet@example.com'))
+    expect(rosterStore.getState().getContact(contact)?.presencePreApproved).toBe(true)
+    roster.handle(rosterIQ('none'))
+    expect(rosterStore.getState().getContact(contact)?.presencePreApproved).toBe(false)
+    expect(deps.sendStanza).not.toHaveBeenCalled()
+  })
+
+  it('only preapproves without a request when the server advertises support', async () => {
+    vi.mocked(deps.sendIQ).mockResolvedValue(rosterIQ('to', 'result', undefined, 'true'))
+    await expect(roster.setPresenceSharing(contact, true)).rejects.toThrow('Contact must request presence first')
+    expect(deps.sendStanza).not.toHaveBeenCalled()
+    deps.supportsPresencePreApproval = () => true
+    await expect(roster.setPresenceSharing(contact, true)).resolves.toBeUndefined()
+    expect(vi.mocked(deps.sendStanza).mock.calls.map(([stanza]) => stanza.attrs.type)).toEqual(['subscribed'])
+  })
+
+  it('reports a failed revocation when the roster still shows an active subscription', async () => {
+    roster.handle(rosterIQ('both'))
+    vi.mocked(deps.sendIQ).mockResolvedValue(rosterIQ('both', 'result'))
+    await expect(roster.setPresenceSharing(`${contact}/phone`, false)).rejects.toThrow('server did not confirm')
+    expect(vi.mocked(deps.sendStanza).mock.calls[0][0].attrs).toMatchObject({ type: 'unsubscribed', to: contact })
+  })
 })
 
 afterEach(() => {

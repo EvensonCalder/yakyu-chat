@@ -34,6 +34,8 @@ export interface XMPPClientConfig {
    * @see {@link PrivacyOptions}
    */
   privacyOptions?: PrivacyOptions
+  /** Check the current account's outbound XEP-0085 preference just before sending. */
+  shouldSendChatStates?: (bareJid: string) => boolean
   /**
    * Storage adapter for session persistence.
    *

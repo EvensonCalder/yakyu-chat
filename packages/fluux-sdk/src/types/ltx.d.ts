@@ -12,6 +12,7 @@ declare module 'ltx' {
     constructor(name: string, attrs?: Record<string, string>)
 
     getChild(name: string, xmlns?: string): Element | undefined
+    getNS(): string | null
     getChildren(name: string): Element[]
     getChildText(name: string): string | null
     getText(): string

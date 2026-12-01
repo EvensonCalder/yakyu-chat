@@ -5,6 +5,7 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import type { ArchivingPreferences } from '@fluux/sdk'
 import { PrivacySettings } from './PrivacySettings'
 import { useSettingsStore } from '@/stores/settingsStore'
+import { sendsChatStates } from '@/accounts/chatStatePreference'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 let mockConnected = true
@@ -31,12 +32,35 @@ const option = (name: string) => screen.getByRole('button', { name: `settings.ar
 
 beforeEach(() => {
   vi.resetAllMocks()
+  localStorage.clear()
   useSettingsStore.setState({ archiveOverrides: {} })
   mockConnected = true
   mockJid = 'me@example.com/phone'
   mockClient.supportsMAM.mockReturnValue(true)
   mockClient.getArchivingPreferences.mockResolvedValue(prefs('roster'))
   mockClient.setArchivingPreferences.mockImplementation(async p => p)
+})
+
+it('persists outbound typing privacy for the active bare JID only', async () => {
+  const view = render(<PrivacySettings />)
+  const toggle = () => screen.getByRole('switch', { name: 'settings.sendTypingIndicators' })
+  expect(toggle()).toBeChecked()
+  fireEvent.click(toggle())
+  expect(toggle()).not.toBeChecked()
+  expect(sendsChatStates(mockJid)).toBe(false)
+
+  mockJid = 'other@example.com/desktop'
+  view.rerender(<PrivacySettings />)
+  expect(toggle()).toBeChecked()
+  expect(sendsChatStates(mockJid)).toBe(true)
+
+  mockJid = 'Me@Example.com/new-resource'
+  view.rerender(<PrivacySettings />)
+  expect(toggle()).not.toBeChecked()
+  fireEvent.click(toggle())
+  expect(toggle()).toBeChecked()
+  expect(sendsChatStates(mockJid)).toBe(true)
+  await waitFor(() => expect(option('Roster')).toHaveAttribute('aria-pressed', 'true'))
 })
 
 describe('server archiving policy', () => {

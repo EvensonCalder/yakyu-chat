@@ -5,6 +5,7 @@ import { AboutCard } from './cards/AboutCard'
 import { DevicesCard } from './cards/DevicesCard'
 import { GroupsCard } from './cards/GroupsCard'
 import { SecurityGlanceCard } from './cards/SecurityGlanceCard'
+import { PresencePrivacyCard } from './cards/PresencePrivacyCard'
 
 interface ContactProfileGridProps {
   contact: Contact
@@ -13,6 +14,7 @@ interface ContactProfileGridProps {
   forceOffline: boolean
   encryptionState: ConversationEncryptionState
   onOpenSecurity: () => void
+  showPresencePrivacy?: boolean
 }
 
 export function ContactProfileGrid({
@@ -22,6 +24,7 @@ export function ContactProfileGrid({
   forceOffline,
   encryptionState,
   onOpenSecurity,
+  showPresencePrivacy,
 }: ContactProfileGridProps) {
   const { t } = useTranslation()
 
@@ -32,7 +35,7 @@ export function ContactProfileGrid({
   const hasGroups = !!(isInRoster && contact.groups && contact.groups.length > 0)
   const hasSecurity = encryptionState.kind !== 'disabled'
 
-  if (!hasAbout && !hasDevices && !hasGroups && !hasSecurity) {
+  if (!hasAbout && !hasDevices && !hasGroups && !hasSecurity && !showPresencePrivacy) {
     return (
       <div className="px-4 py-8 md:px-6 text-center text-sm text-fluux-muted">
         {t('contacts.noDetails')}
@@ -46,6 +49,7 @@ export function ContactProfileGrid({
       <DevicesCard contact={contact} forceOffline={forceOffline} />
       <GroupsCard groups={contact.groups} isInRoster={isInRoster} />
       <SecurityGlanceCard state={encryptionState} onOpen={onOpenSecurity} />
+      {showPresencePrivacy && <PresencePrivacyCard key={contact.jid} contact={contact} connected={!forceOffline} />}
     </div>
   )
 }

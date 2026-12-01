@@ -228,6 +228,11 @@ export class Connection extends BaseModule {
   // Stanzas in queue BEFORE resume should report as lost
   // Stanzas sent AFTER resume are normal sends that failed for other reasons
   private smResumeCompleted = false
+  private readonly presencePreApprovalStreams = new WeakSet<Client>()
+
+  supportsPresencePreApproval(): boolean {
+    return !!this.xmpp && this.presencePreApprovalStreams.has(this.xmpp)
+  }
 
   // SM state persistence (cache + storage)
   private smPersistence: SmPersistence
@@ -2116,7 +2121,7 @@ export class Connection extends BaseModule {
       patchSmOutboundCount(xmppClient)
       patchSmResumeQueue(xmppClient, (session, h) => {
         if (this.xmpp === xmppClient) this.smPersistence.settleResumed(session, h)
-      })
+      }, stanza => this.deps.omitChatStates?.(stanza, options.jid) ?? false)
     }
     patchIncomingUnparsableAddress(xmppClient)
 
@@ -2159,6 +2164,9 @@ export class Connection extends BaseModule {
           return
         }
         if (!element.is('features', NS_JABBER_STREAM)) return
+        if (element.getChild('sub', 'urn:xmpp:features:pre-approval')) {
+          this.presencePreApprovalStreams.add(xmppClient)
+        }
         if (xmppClient === this.xmpp) this.csi.observeFeatures(element)
         const sm = xmppClient.streamManagement
         const smNegotiated = inlineSmNegotiated || !!sm?.enabled

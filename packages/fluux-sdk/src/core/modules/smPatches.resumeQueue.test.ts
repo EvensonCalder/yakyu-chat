@@ -27,7 +27,7 @@ interface Harness {
 }
 
 /** A new client holding what the previous one left unacknowledged, as Connection hydrates it. */
-function resumingClient(acked: number, unacknowledged: Element[], session = SESSION): Harness {
+function resumingClient(acked: number, unacknowledged: Element[], session = SESSION, omitChatStates?: (stanza: Element) => boolean): Harness {
   const xmppClient = client({
     service: 'wss://example.invalid/ws',
     domain: 'localhost',
@@ -50,7 +50,7 @@ function resumingClient(acked: number, unacknowledged: Element[], session = SESS
   const sm = xmppClient.streamManagement
   patchSmAckQueue(sm)
   patchSmOutboundCount(xmppClient)
-  patchSmResumeQueue(xmppClient)
+  patchSmResumeQueue(xmppClient, undefined, omitChatStates)
   sm.id = session
   sm.outbound = acked
   sm.outbound_q.push(...unacknowledged.map(stanza => ({ stanza, stamp: SENT_AT })))
@@ -127,6 +127,19 @@ describe('Resending after a resumption (patchSmResumeQueue)', () => {
     await resumeWith(harness, 30)
 
     expect(stanzasOn(harness.wire).map(stanza => stanza.name)).toEqual(['message'])
+  })
+
+  it('checks the current activity preference for messages still unacknowledged on resumption', async () => {
+    const typing = xml('message', { id: 'typing', to: 'bob@localhost', type: 'chat' },
+      xml('composing', { xmlns: 'http://jabber.org/protocol/chatstates' }))
+    const content = chat('message', 'the message still arrives')
+    const suppress = vi.fn((stanza: Element) => stanza === typing)
+    const harness = resumingClient(14, [chat('received', 'already delivered'), typing, content], SESSION, suppress)
+
+    await resumeWith(harness, 15)
+
+    expect(suppress.mock.calls).toEqual([[typing], [content]])
+    expect(stanzasOn(harness.wire).map(stanza => stanza.attrs.id)).toEqual(['message'])
   })
 
   it('completes the resume and resends the rest when a lost console message has an unusable address', async () => {

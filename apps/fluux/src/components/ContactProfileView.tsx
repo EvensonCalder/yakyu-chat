@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
-import { type Contact, type IdentityTrustDecision, type PeerIdentity, type ProfileDetails, useBlocking, useXMPPContext } from '@fluux/sdk'
+import { getBareJid, type Contact, type IdentityTrustDecision, type PeerIdentity, type ProfileDetails, useBlocking, useXMPPContext } from '@fluux/sdk'
 import { useBlockingStore, useConnectionStore, useLastActivity } from '@fluux/sdk/react'
 import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS } from '@/constants/ui'
 import { getTranslatedStatusText } from '@/utils/statusText'
@@ -64,6 +64,7 @@ export function ContactProfileView({
 
   const { blockJid, unblockJid } = useBlocking()
   const isBlocked = useBlockingStore((s) => s.blockedJids.has(contact.jid))
+  const showPresencePrivacy = isInRoster && !isBlocked && !!ownJid && getBareJid(ownJid) !== contact.jid
   const { client } = useXMPPContext()
   const encryptionState = useConversationEncryptionState(contact.jid, 'chat')
   const setForcedPlaintext = useConversationPlaintextOverrideStore((s) => s.setForcedPlaintext)
@@ -301,6 +302,7 @@ export function ContactProfileView({
               forceOffline={forceOffline}
               encryptionState={encryptionState}
               onOpenSecurity={() => setSecurityOpen(true)}
+              showPresencePrivacy={showPresencePrivacy}
             />
           </div>
         </div>
