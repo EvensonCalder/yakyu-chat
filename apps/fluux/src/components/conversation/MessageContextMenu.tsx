@@ -1,5 +1,5 @@
 /** Pointer menu for a right-click on a message: the quick reactions, what sits under the pointer, then the message actions. */
-import { useRef, useState, useEffect, Suspense, lazy } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Copy, SmilePlus, Link2, ExternalLink, Download, Link } from 'lucide-react'
@@ -13,7 +13,7 @@ import type { ContextMenuState } from '@/hooks/useContextMenu'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import type { MessageActionSheetProps } from './MessageActionSheet'
 
-const EmojiPicker = lazy(() => import('../EmojiPicker').then((m) => ({ default: m.EmojiPicker })))
+import { LazyEmojiPicker as EmojiPicker } from '../emoji/lazyEmojiPicker'
 
 /** What the right-click landed on, read when the menu opened. */
 export interface MessageContextTarget {
@@ -117,9 +117,7 @@ export function MessageContextMenu({
   const hasContext = !!target.selection || !!target.linkUrl || (target.image && !!imageUrl)
 
   const menuBody = view === 'emoji' ? (
-    <Suspense fallback={null}>
-      <EmojiPicker closeOnEscape={false} dynamicWidth onSelect={react} onClose={() => setView('actions')} />
-    </Suspense>
+    <EmojiPicker closeOnEscape={false} dynamicWidth onSelect={react} onClose={() => setView('actions')} />
   ) : view === 'links' ? (
     <div className="max-w-xs">
       {links.map((url) => (

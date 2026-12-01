@@ -1,4 +1,4 @@
-import rawData from '@emoji-mart/data'
+import { COMPACT_EMOJI_DATA } from './emojiData'
 
 export type EmojiCategoryId =
   | 'frequent'
@@ -16,8 +16,8 @@ export interface EmojiEntry {
   readonly name: string
   /** Native glyph per skin index (0 = default yellow/neutral, 1..5 = Fitzpatrick skin tones). */
   readonly skins: readonly string[]
-  /** Pre-lowercased concatenated searchable text (id, name, keywords, emoticons). */
-  readonly searchText: string
+  /** Raw keywords/emoticons string; lowercased search text is built lazily on first search. */
+  readonly keywords?: string
 }
 
 export interface EmojiCategoryGroup {
@@ -29,20 +29,6 @@ export interface EmojiIndex {
   readonly categories: readonly EmojiCategoryGroup[]
   readonly all: readonly EmojiEntry[]
   readonly byId: ReadonlyMap<string, EmojiEntry>
-  readonly byNative: ReadonlyMap<string, EmojiEntry>
-}
-
-interface RawEmojiRecord {
-  id: string
-  name: string
-  keywords?: string[]
-  emoticons?: string[]
-  skins?: { native: string }[]
-}
-
-interface RawEmojiDataset {
-  categories?: { id: string; emojis: string[] }[]
-  emojis?: Record<string, RawEmojiRecord>
 }
 
 const RECENT_STORAGE_KEY = 'yakyu-emoji-recent'
@@ -51,50 +37,35 @@ const MAX_RECENT = 24
 const DEFAULT_RECENT_IDS = ['+1', 'heart', 'joy', 'fire', 'heart_eyes', 'tada', 'clap', 'pray']
 
 let cachedIndex: EmojiIndex | null = null
+let cachedSearchText: string[] | null = null
 
 export function getEmojiIndex(): EmojiIndex {
   if (cachedIndex) return cachedIndex
 
-  const dataset = rawData as unknown as RawEmojiDataset | undefined
-  const rawEmojis = dataset?.emojis ?? {}
-  const rawCategories = dataset?.categories ?? []
-
   const byId = new Map<string, EmojiEntry>()
-  const byNative = new Map<string, EmojiEntry>()
   const all: EmojiEntry[] = []
 
-  for (const [id, rec] of Object.entries(rawEmojis)) {
-    const skins = (rec.skins ?? []).map((s) => s.native).filter(Boolean)
-    if (skins.length === 0) continue
-    const searchParts = [id, rec.name]
-    if (rec.keywords) searchParts.push(...rec.keywords)
-    if (rec.emoticons) searchParts.push(...rec.emoticons)
-    const entry: EmojiEntry = {
-      id,
-      name: rec.name || id,
-      skins,
-      searchText: searchParts.join(' ').toLowerCase(),
-    }
+  for (const [id, tuple] of Object.entries(COMPACT_EMOJI_DATA.emojis)) {
+    const [name, skins, keywords] = tuple
+    if (!skins || skins.length === 0) continue
+    const entry: EmojiEntry = { id, name, skins, keywords }
     byId.set(id, entry)
-    for (const native of skins) {
-      if (!byNative.has(native)) byNative.set(native, entry)
-    }
     all.push(entry)
   }
 
   const categories: EmojiCategoryGroup[] = []
-  for (const cat of rawCategories) {
+  for (const [catId, emojiIds] of COMPACT_EMOJI_DATA.categories) {
     const emojis: EmojiEntry[] = []
-    for (const id of cat.emojis) {
+    for (const id of emojiIds) {
       const entry = byId.get(id)
       if (entry) emojis.push(entry)
     }
     if (emojis.length > 0) {
-      categories.push({ id: cat.id as Exclude<EmojiCategoryId, 'frequent'>, emojis })
+      categories.push({ id: catId as Exclude<EmojiCategoryId, 'frequent'>, emojis })
     }
   }
 
-  cachedIndex = { categories, all, byId, byNative }
+  cachedIndex = { categories, all, byId }
   return cachedIndex
 }
 
@@ -103,20 +74,34 @@ export function resolveEmojiSkin(entry: EmojiEntry, skinIndex: number): string {
   return entry.skins[skinIndex] ?? entry.skins[0]
 }
 
-/** Instant token-based emoji search over pre-lowercased metadata. */
+function getSearchCorpus(index: EmojiIndex): string[] {
+  if (cachedSearchText && cachedSearchText.length === index.all.length) {
+    return cachedSearchText
+  }
+  cachedSearchText = index.all.map((entry) =>
+    entry.keywords
+      ? `${entry.id} ${entry.name} ${entry.keywords}`.toLowerCase()
+      : `${entry.id} ${entry.name}`.toLowerCase(),
+  )
+  return cachedSearchText
+}
+
+/** Instant token-based emoji search; builds the lowercased corpus lazily on first search. */
 export function searchEmojis(query: string, index: EmojiIndex = getEmojiIndex()): EmojiEntry[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   if (tokens.length === 0) return []
+  const corpus = getSearchCorpus(index)
   const matches: EmojiEntry[] = []
-  for (const entry of index.all) {
+  for (let i = 0; i < index.all.length; i++) {
+    const text = corpus[i]
     let ok = true
-    for (const token of tokens) {
-      if (!entry.searchText.includes(token)) {
+    for (let t = 0; t < tokens.length; t++) {
+      if (!text.includes(tokens[t])) {
         ok = false
         break
       }
     }
-    if (ok) matches.push(entry)
+    if (ok) matches.push(index.all[i])
   }
   return matches
 }

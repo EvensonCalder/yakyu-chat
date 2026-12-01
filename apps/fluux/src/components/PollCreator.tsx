@@ -1,7 +1,7 @@
 /**
  * PollCreator — Modal for creating a new poll in a MUC room.
  */
-import { useState, useCallback, useRef, Suspense, lazy } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, Trash2, Loader2 } from 'lucide-react'
 import { MAX_POLL_OPTIONS, POLL_OPTION_EMOJIS, type PollSettings } from '@fluux/sdk'
@@ -9,7 +9,7 @@ import { useClickOutside } from '@/hooks'
 import { ModalShell } from './ModalShell'
 import { TextInput } from './ui/TextInput'
 
-const EmojiPicker = lazy(() => import('./EmojiPicker').then(m => ({ default: m.EmojiPicker })))
+import { LazyEmojiPicker as EmojiPicker } from './emoji/lazyEmojiPicker'
 
 interface PollCreatorProps {
   onClose: () => void
@@ -145,12 +145,10 @@ export function PollCreator({ onClose, onCreatePoll }: PollCreatorProps) {
                 </button>
                 {emojiPickerIndex === index && (
                   <div ref={emojiPickerRef} className="absolute start-0 top-full mt-1 z-50">
-                    <Suspense fallback={null}>
-                      <EmojiPicker
-                        onSelect={(emoji) => handleEmojiSelect(index, emoji)}
-                        onClose={() => setEmojiPickerIndex(null)}
-                      />
-                    </Suspense>
+                    <EmojiPicker
+                      onSelect={(emoji) => handleEmojiSelect(index, emoji)}
+                      onClose={() => setEmojiPickerIndex(null)}
+                    />
                   </div>
                 )}
               </div>

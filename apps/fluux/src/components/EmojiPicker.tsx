@@ -1,5 +1,6 @@
 import {
   createElement,
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -40,7 +41,7 @@ import {
   type EmojiEntry,
 } from './emoji/emojiIndex'
 
-interface EmojiPickerProps {
+export interface EmojiPickerProps {
   onSelect: (emoji: string) => void
   onClose: () => void
   /** Fit a constrained touch menu, adapting the number of emoji columns. */
@@ -80,9 +81,23 @@ const EMOJI_ROW_HEIGHT = 38
 const DEFAULT_PICKER_HEIGHT = 376
 const DEFAULT_PICKER_WIDTH = 336
 
-/** Pre-build the in-memory emoji search index during idle time so first open is instant. */
+/** Pre-build the in-memory emoji index and warm up the native emoji font cache during idle time. */
 export function preloadEmojiPicker(): void {
   getEmojiIndex()
+  try {
+    if (typeof document !== 'undefined' && (typeof navigator === 'undefined' || !/jsdom/i.test(navigator.userAgent))) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 24
+      canvas.height = 24
+      const ctx = canvas.getContext('2d')
+      if (ctx) {
+        ctx.font = '20px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
+        ctx.fillText('😀', 0, 20)
+      }
+    }
+  } catch {
+    // Canvas unavailable in headless/jsdom environments
+  }
 }
 
 function categoryLabel(meta: CategoryMeta, isZh: boolean): string {
@@ -105,6 +120,62 @@ function chunkEmojis(
   }
   return rows
 }
+
+const EmojiVirtualRow = memo(function EmojiVirtualRow({
+  row,
+  start,
+  size,
+  columns,
+  skinTone,
+  onSelect,
+}: {
+  row: VirtualRow
+  start: number
+  size: number
+  columns: number
+  skinTone: number
+  onSelect: (entry: EmojiEntry) => void
+}) {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: `${start}px`,
+        left: 0,
+        width: '100%',
+        height: `${size}px`,
+      }}
+    >
+      {row.kind === 'header' ? (
+        <div className="h-full flex items-center px-1 text-xs font-medium text-fluux-muted">
+          {row.label}
+        </div>
+      ) : (
+        <div
+          className="grid h-full items-center emoji-grid-row"
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+        >
+          {row.items.map((entry) => {
+            const native = resolveEmojiSkin(entry, skinTone)
+            return (
+              <button
+                key={entry.id}
+                type="button"
+                tabIndex={-1}
+                aria-label={native}
+                title={entry.name}
+                onClick={() => onSelect(entry)}
+                className="emoji-grid-btn"
+              >
+                {native}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+})
 
 /**
  * Virtualized native-Paper emoji picker powered by `@emoji-mart/data` and
@@ -244,7 +315,7 @@ export function EmojiPicker({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize,
-    overscan: 4,
+    overscan: 2,
   })
 
   // Reset scroll when query changes.
@@ -442,7 +513,6 @@ export function EmojiPicker({
             ref={scrollRef}
             onScroll={handleScroll}
             className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 pb-2"
-            style={{ contain: 'layout style paint' }}
           >
             {rows.length === 0 ? (
               <div className="h-full flex items-center justify-center text-xs text-fluux-muted py-10">
@@ -460,45 +530,15 @@ export function EmojiPicker({
                   const row = rows[vRow.index]
                   if (!row) return null
                   return (
-                    <div
+                    <EmojiVirtualRow
                       key={row.key}
-                      style={{
-                        position: 'absolute',
-                        top: 0,
-                        left: 0,
-                        width: '100%',
-                        height: `${vRow.size}px`,
-                        transform: `translateY(${vRow.start}px)`,
-                      }}
-                    >
-                      {row.kind === 'header' ? (
-                        <div className="h-full flex items-center px-1 text-xs font-medium text-fluux-muted">
-                          {row.label}
-                        </div>
-                      ) : (
-                        <div
-                          className="grid h-full items-center"
-                          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
-                        >
-                          {row.items.map((entry) => {
-                            const native = resolveEmojiSkin(entry, skinTone)
-                            return (
-                              <button
-                                key={entry.id}
-                                type="button"
-                                tabIndex={-1}
-                                aria-label={native}
-                                title={entry.name}
-                                onClick={() => handleSelectEmoji(entry)}
-                                className="h-9 w-full flex items-center justify-center rounded-md text-[22px] leading-none hover:bg-fluux-hover active:scale-95 transition-colors cursor-pointer"
-                              >
-                                {native}
-                              </button>
-                            )
-                          })}
-                        </div>
-                      )}
-                    </div>
+                      row={row}
+                      start={vRow.start}
+                      size={vRow.size}
+                      columns={columns}
+                      skinTone={skinTone}
+                      onSelect={handleSelectEmoji}
+                    />
                   )
                 })}
               </div>

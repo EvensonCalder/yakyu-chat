@@ -557,4 +557,34 @@ describe('StateSnapshot', () => {
       vi.useRealTimers()
     })
   })
+
+  it('preserves room encryption flags, affiliatedMembers, and nickToJidCache across persist and hydrate', async () => {
+    const room = makeRoom('private@conference.example.com')
+    room.isMembersOnly = true
+    room.isNonAnonymous = true
+    room.isPrivate = true
+    room.supportsModeration = true
+    room.affiliatedMembers = [
+      { jid: 'user@example.com', nick: 'me', affiliation: 'owner' },
+      { jid: 'bob@example.com', nick: 'bob', affiliation: 'member' },
+    ]
+    room.nickToJidCache = new Map([['bob', 'bob@example.com']])
+
+    roomStore.getState().addRoom(room)
+    await snapshot.flush()
+
+    roomStore.getState().removeRoom('private@conference.example.com')
+    await snapshot.hydrate('user@example.com')
+
+    const restored = roomStore.getState().getRoom('private@conference.example.com')
+    expect(restored?.isMembersOnly).toBe(true)
+    expect(restored?.isNonAnonymous).toBe(true)
+    expect(restored?.isPrivate).toBe(true)
+    expect(restored?.supportsModeration).toBe(true)
+    expect(restored?.affiliatedMembers).toEqual([
+      { jid: 'user@example.com', nick: 'me', affiliation: 'owner' },
+      { jid: 'bob@example.com', nick: 'bob', affiliation: 'member' },
+    ])
+    expect(restored?.nickToJidCache?.get('bob')).toBe('bob@example.com')
+  })
 })

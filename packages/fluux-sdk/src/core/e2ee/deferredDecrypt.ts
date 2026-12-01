@@ -2,7 +2,7 @@
 // @hash sha256:d76085e679d19735
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref default sdk.encryption.inbound_stanza sha256:8a9dbc877d205cfc
-// @ref default sdk.e2ee.manager sha256:b2c31415704447bf
+// @ref default sdk.e2ee.manager sha256:91e9143479395c58
 // @ref default sdk.messages.identity sha256:6ac27683f8a35f00
 // @ref default sdk.accounts.storage_scope sha256:357f042466b757da
 // Resume stored ciphertext within its owning account and conversation generation, settling recovered direct and cached/resident room messages, signals (reactions, retractions, corrections, fastenings), and bodiless rejections, while guarding deferred peer trust upgrades against coalescing races and untrusted keys.

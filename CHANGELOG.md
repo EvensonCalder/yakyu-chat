@@ -5,6 +5,23 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.16] - 2026-12-02
+
+### Added
+
+- Persist room capability flags (`isMembersOnly`, `isNonAnonymous`, `isPrivate`, `supportsModeration`), `affiliatedMembers`, and `nickToJidCache` in `StateSnapshot`, and automatically reconcile missing room features, member rosters, and empty occupant lists on Stream Management resumption so upgraded sessions recover without re-logging in.
+- Add proactive on-demand refresh triggers across key interactions: clicking an avatar to enlarge refreshes contact/own/occupant avatars (clearing negative avatar caches first), opening a contact profile, 1:1 chat, room, encryption shield popover, or room members panel actively refreshes peer OpenPGP keys and room state.
+
+### Changed
+
+- Eliminate the React 19 `300ms` Suspense reveal throttle on first emoji picker open by introducing a shared synchronous-after-preload `LazyEmojiPicker` wrapper preloaded `150ms` after first paint across all five emoji picker entry points (composer, reaction toolbar, context menu, touch action sheet, and poll creator).
+- Replace the 419 KB `@emoji-mart/data` AST bundle with a compact `196 KB` (`61 KB` gzip) `JSON.parse` emoji dataset with lazy search indexing, memoized virtualized rows using `top` positioning (`overscan: 2`), explicit `Apple Color Emoji` font-stack rules, and re-entrancy guards in `useFloatingLayerBounds` — cutting macOS WebKit first-open latency from `376 ms` to `63 ms` and p95 scroll spikes from `118 ms` to `46 ms`.
+
+### Fixed
+
+- Fix `RoomView` failing to retry room capability and member queries when mounted before the XMPP connection reaches `online`, and sync `isMembersOnly` / `isNonAnonymous` / `isPrivate` immediately on `submitRoomConfig` and `queryRoomOpenPgpRecipients`.
+- Fix misleading `Certificate rejected` heading in `EncryptionShield` for ineligible rooms or disabled OpenPGP plugins, showing the accurate unavailability title alongside direct Room Settings / Encryption Settings actions.
+
 ## [0.19.0-yakyu.15] - 2026-12-02
 
 ### Added

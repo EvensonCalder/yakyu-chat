@@ -1,4 +1,4 @@
-import { useCallback, useRef, memo, Suspense, lazy, useState, useEffect, useLayoutEffect } from 'react'
+import { useCallback, useRef, memo, useState, useEffect, useLayoutEffect } from 'react'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'
 import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
 import { useTranslation } from 'react-i18next'
@@ -11,9 +11,8 @@ import { ReactionBurst } from './ReactionBurst'
 // MessageActionSheet so both surfaces offer the same quick reactions).
 export const TOOLBAR_REACTIONS = ['👍', '❤️', '😂']
 
-// Lazy-load emoji picker — only fetched when user opens reaction picker
-const emojiPickerImport = () => import('../EmojiPicker').then(m => ({ default: m.EmojiPicker }))
-const EmojiPicker = lazy(emojiPickerImport)
+// Lazy-load emoji picker — renders synchronously once preloaded
+import { LazyEmojiPicker as EmojiPicker, loadEmojiPicker as emojiPickerImport } from '../emoji/lazyEmojiPicker'
 
 export interface MessageToolbarProps {
   /** Keep displayed action slots fixed during a deliberate interaction. */
@@ -310,18 +309,16 @@ export const MessageToolbar = memo(function MessageToolbar({
         {/* Full emoji picker for reactions */}
         {showReactionPicker && (
           <div data-message-panel="reactions" className={`absolute end-0 z-30 ${(heldPickerBounds?.dropUp ?? pickerDropUpRef.current) ? 'bottom-full mb-2' : 'top-full mt-2'}`}>
-            <Suspense fallback={null}>
-              <EmojiPicker
-                maxHeight={heldPickerBounds?.maxHeight}
-                onSelect={(emoji) => handleReaction(emoji)}
-                onClose={() => {
-                  keyboardFocus.current = true
-                  setShowReactionPicker(false)
-                  reactionButtonRef.current?.focus({ preventScroll: true })
-                  updateActionFocus(reactionButtonRef.current)
-                }}
-              />
-            </Suspense>
+            <EmojiPicker
+              maxHeight={heldPickerBounds?.maxHeight}
+              onSelect={(emoji) => handleReaction(emoji)}
+              onClose={() => {
+                keyboardFocus.current = true
+                setShowReactionPicker(false)
+                reactionButtonRef.current?.focus({ preventScroll: true })
+                updateActionFocus(reactionButtonRef.current)
+              }}
+            />
           </div>
         )}
       </div>

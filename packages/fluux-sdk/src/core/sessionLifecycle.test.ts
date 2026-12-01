@@ -52,6 +52,8 @@ function makeMockModules() {
       discoverMucService: vi.fn().mockResolvedValue(undefined),
       rejoinActiveRooms: vi.fn().mockResolvedValue(undefined),
       queryRoomFeatures: vi.fn().mockResolvedValue(null),
+      refreshRoomFeatures: vi.fn().mockResolvedValue(null),
+      queryRoomMembers: vi.fn().mockResolvedValue([]),
       queueRoomJoin: vi.fn(),
     },
     profile: {
@@ -790,6 +792,34 @@ describe('SessionLifecycleEngine', () => {
       await first
       expect(emitFreshSessionInputsReady).toHaveBeenCalledTimes(1)
     })
+  })
+
+  it('reconciles rooms hydrated from legacy snapshots missing capabilities, members, or occupants on SM resume', async () => {
+    localStorageMock.setItem('fluux:cache-marker:me@example.com/web', '123')
+    const legacyRoom = createMockRoom('private@conference.example.com', {
+      nickname: 'me',
+      joined: true,
+      occupants: new Map(),
+      isMembersOnly: undefined,
+      isNonAnonymous: undefined,
+      affiliatedMembers: undefined,
+    })
+    roomStore.getState().addRoom(legacyRoom)
+    stores.room.joinedRooms.mockImplementation(() =>
+      Array.from(roomStore.getState().rooms.values()).filter(r => r.joined)
+    )
+
+    await engine.handleConnectionSuccess(true)
+    // Flush microtasks for background reconciliation
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(modules.muc.refreshRoomFeatures).toHaveBeenCalledWith('private@conference.example.com')
+    expect(modules.muc.queryRoomMembers).toHaveBeenCalledWith('private@conference.example.com')
+    expect(modules.muc.rejoinActiveRooms).toHaveBeenCalledWith([
+      { jid: 'private@conference.example.com', nickname: 'me', password: undefined, autojoin: undefined },
+    ])
   })
 
   it('merges the server conversation list through the injected chat binding', () => {

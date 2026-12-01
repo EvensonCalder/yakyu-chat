@@ -1,8 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageCircle, Pencil } from 'lucide-react'
 import { type Contact } from '@fluux/sdk'
 import { Avatar } from '../Avatar'
+import { AvatarLightbox } from '../AvatarLightbox'
 import { Tooltip } from '../Tooltip'
 import { TextInput } from '../ui/TextInput'
 
@@ -22,6 +23,7 @@ interface ContactProfileHeroProps {
   onSaveEdit: () => void | Promise<void>
   onCancelEdit: () => void
   onStartConversation: () => void
+  onRefreshAvatar?: () => void
   actionsSlot?: React.ReactNode
 }
 
@@ -41,10 +43,12 @@ export function ContactProfileHero({
   onSaveEdit,
   onCancelEdit,
   onStartConversation,
+  onRefreshAvatar,
   actionsSlot,
 }: ContactProfileHeroProps) {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement>(null)
+  const [showAvatarLightbox, setShowAvatarLightbox] = useState(false)
 
   useEffect(() => {
     if (isEditing) {
@@ -65,17 +69,33 @@ export function ContactProfileHero({
   return (
     <div className="px-4 py-5 md:px-6 md:py-6 border-b border-fluux-bg">
       <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
-        {/* Avatar */}
+        {/* Avatar — click to enlarge and proactively refresh latest avatar */}
         <div className="flex-shrink-0">
-          <Avatar
-            identifier={contact.jid}
-            name={contact.name}
-            avatarUrl={contact.avatar}
-            size="lg"
-            presence={forceOffline ? 'offline' : contact.presence}
-            presenceBorderColor="border-fluux-chat"
-            forceOffline={forceOffline}
-          />
+          <button
+            type="button"
+            onClick={() => setShowAvatarLightbox(true)}
+            className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-fluux-brand cursor-pointer"
+            aria-label={contact.name || contact.jid}
+          >
+            <Avatar
+              identifier={contact.jid}
+              name={contact.name}
+              avatarUrl={contact.avatar}
+              size="lg"
+              presence={forceOffline ? 'offline' : contact.presence}
+              presenceBorderColor="border-fluux-chat"
+              forceOffline={forceOffline}
+            />
+          </button>
+          {showAvatarLightbox && (
+            <AvatarLightbox
+              avatarUrl={contact.avatar}
+              identifier={contact.jid}
+              name={contact.name}
+              onRefresh={onRefreshAvatar}
+              onClose={() => setShowAvatarLightbox(false)}
+            />
+          )}
         </div>
 
         {/* Identity column */}

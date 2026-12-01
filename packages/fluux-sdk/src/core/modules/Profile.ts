@@ -627,6 +627,31 @@ export class Profile extends BaseModule {
     return hash
   }
 
+  private lastExplicitAvatarRefresh = new Map<string, number>()
+
+  /**
+   * Proactively refresh a contact's avatar from the server on explicit user
+   * interaction (e.g. clicking their avatar to enlarge or opening their profile).
+   * Clears any negative-absence cache entry first so newly uploaded avatars are
+   * discovered immediately even when no PEP notification arrived. Throttled per
+   * JID unless `force` is true.
+   */
+  async refreshContactAvatar(
+    jid: string,
+    options?: { force?: boolean; minIntervalMs?: number },
+  ): Promise<string | null> {
+    const bareJid = getBareJid(jid)
+    if (!bareJid) return null
+    const now = Date.now()
+    const minIntervalMs = options?.minIntervalMs ?? 15_000
+    const last = this.lastExplicitAvatarRefresh.get(bareJid) ?? 0
+    if (!options?.force && now - last < minIntervalMs) return null
+    this.lastExplicitAvatarRefresh.set(bareJid, now)
+    const version = this.avatarState.capture(bareJid)
+    await clearNoAvatar(bareJid, version).catch(() => {})
+    return this.fetchContactAvatarMetadata(bareJid)
+  }
+
   /**
    * Fetch the descriptive fields a JID publishes about itself.
    *

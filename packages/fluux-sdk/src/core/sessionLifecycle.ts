@@ -330,7 +330,51 @@ export class SessionLifecycleEngine {
         logWarn(`SM resumption: bookmark fetch failed, autojoin skipped: ${err instanceof Error ? err.message : String(err)}`)
       })
     }
+
+    // Reconcile joined rooms whose hydrated snapshot is missing capabilities or
+    // affiliated members (e.g. upgraded from an older snapshot, or after a
+    // long/unknown-duration disconnect where config/membership may have changed).
+    this.reconcileResumedRooms(gen, isShortDisconnect)
     return gen
+  }
+
+  private reconcileResumedRooms(gen: number, isShortDisconnect: boolean): void {
+    const joined = this.deps.getStores()?.room.joinedRooms?.() ?? []
+    const regularRooms = joined.filter((r) => !r.isQuickChat)
+    if (regularRooms.length === 0) return
+
+    void (async () => {
+      const emptyRooms: Array<{ jid: string; nickname: string; password?: string; autojoin?: boolean }> = []
+      for (const room of regularRooms) {
+        if (this.isSessionStale(gen)) return
+        if (room.occupants.size === 0 && room.nickname) {
+          emptyRooms.push({
+            jid: room.jid,
+            nickname: room.nickname,
+            password: room.password,
+            autojoin: room.autojoin,
+          })
+        }
+        const needsFeatures =
+          !isShortDisconnect ||
+          room.isMembersOnly === undefined ||
+          room.isNonAnonymous === undefined ||
+          room.isPrivate === undefined
+        if (needsFeatures && typeof this.deps.muc.refreshRoomFeatures === 'function') {
+          await this.deps.muc.refreshRoomFeatures(room.jid).catch(() => {})
+          if (this.isSessionStale(gen)) return
+        }
+        const needsMembers = !isShortDisconnect || room.affiliatedMembers === undefined
+        if (needsMembers && typeof this.deps.muc.queryRoomMembers === 'function') {
+          await this.deps.muc.queryRoomMembers(room.jid).catch(() => {})
+          if (this.isSessionStale(gen)) return
+        }
+      }
+      if (emptyRooms.length > 0 && !this.isSessionStale(gen)) {
+        logInfo(`SM resumption: rejoining ${emptyRooms.length} room(s) with empty occupant state`)
+        await this.deps.muc.rejoinActiveRooms(emptyRooms).catch(() => {})
+      }
+    })()
   }
 
   private async queryWebPushServices(gen: number, fetchServerInfo = false): Promise<void> {

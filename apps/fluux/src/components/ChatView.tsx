@@ -219,8 +219,27 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
     const jid = activeConversation.id
     setForcedPlaintext(jid, false)
     client.e2ee?.setForcedPlaintext({ kind: 'direct', peer: jid }, false)
-    client.e2ee?.invalidateCapability(jid)
+    if (!client.e2ee?.refreshPeerKeys?.(jid, { force: true })) {
+      client.e2ee?.invalidateCapability(jid)
+    }
   }, [activeConversation, setForcedPlaintext, client])
+
+  // Proactively refresh peer OpenPGP keys and avatar when opening a 1:1 chat while online
+  // (throttled in SDK so switching conversations stays lightweight).
+  useEffect(() => {
+    if (!thread.isConnected || activeConversation?.type !== 'chat' || !activeConversation.id) return
+    client.e2ee?.refreshPeerKeys?.(activeConversation.id)
+    void client.profile?.refreshContactAvatar?.(activeConversation.id).catch(() => {})
+  }, [thread.isConnected, activeConversation?.id, activeConversation?.type, client])
+
+  const handleRefreshAvatar = useCallback((jid: string, isOutgoing: boolean) => {
+    if (!thread.isConnected) return
+    if (isOutgoing) {
+      void client.profile?.fetchOwnAvatar?.().catch(() => {})
+    } else if (jid) {
+      void client.profile?.refreshContactAvatar?.(jid, { force: true }).catch(() => {})
+    }
+  }, [thread.isConnected, client])
 
   if (!activeConversation) return null
 
@@ -262,6 +281,11 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
           onReviewKeysClick={
             activeConversation.type === 'chat' && onShowProfile
               ? () => handleReviewKeys(activeConversation.id)
+              : undefined
+          }
+          onEncryptionPopoverOpen={
+            activeConversation.type === 'chat' && thread.isConnected
+              ? () => { client.e2ee?.refreshPeerKeys?.(activeConversation.id, { force: true }) }
               : undefined
           }
           onShowProfile={
@@ -352,6 +376,7 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
           gaps={activeHistoryState?.gaps}
           onCatchUpHistory={continueChatCatchUp}
           isCatchingUp={activeHistoryState?.isLoading ?? false}
+          onRefreshAvatar={handleRefreshAvatar}
           // SDK auto-fetches cache + MAM in background, no blocking spinner needed
           isInitialLoading={false}
         />
@@ -437,6 +462,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   gaps,
   onCatchUpHistory,
   isCatchingUp,
+  onRefreshAvatar,
 }: {
   messages: Message[]
   messageIngressVersion?: number
@@ -491,6 +517,7 @@ export const ChatMessageList = memo(function ChatMessageList({
   gaps?: readonly GapInterval[]
   onCatchUpHistory?: (gapStart: number) => void
   isCatchingUp?: boolean
+  onRefreshAvatar?: (jid: string, isOutgoing: boolean) => void
 }) {
   const { t } = useTranslation()
   const { formatTime, effectiveTimeFormat } = useTimeFormat()
@@ -562,6 +589,7 @@ export const ChatMessageList = memo(function ChatMessageList({
       highlightTerms={highlightTerms}
       isCurrentMatch={messageRowId(msg) === currentMatchId}
       resolveMentionColor={resolveMentionColor}
+      onRefreshAvatar={onRefreshAvatar}
     />
   )
 
@@ -659,6 +687,7 @@ interface ChatMessageBubbleProps {
   isCurrentMatch?: boolean
   // Stable color resolver for @mention pills (auroraSenderColor keyed on isDarkMode)
   resolveMentionColor?: (id: string) => string | undefined
+  onRefreshAvatar?: (jid: string, isOutgoing: boolean) => void
 }
 
 const ChatMessageBubble = memo(function ChatMessageBubble({
@@ -695,6 +724,7 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
   highlightTerms,
   isCurrentMatch,
   resolveMentionColor,
+  onRefreshAvatar,
 }: ChatMessageBubbleProps) {
   const { t } = useTranslation()
   const rowId = messageRowId(message)
@@ -804,6 +834,7 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
         avatarFallbackColor={senderColor}
         senderJid={message.isOutgoing ? myBareJid : getBareJid(message.from)}
         senderContact={message.isOutgoing ? undefined : senderContact}
+        onAvatarRefresh={onRefreshAvatar ? () => onRefreshAvatar(getBareJid(message.from), message.isOutgoing) : undefined}
         myReactions={myReactions}
         onReaction={handleReaction}
         getReactorName={getReactorName}

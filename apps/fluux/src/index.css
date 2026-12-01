@@ -852,6 +852,25 @@ em-emoji-picker {
   flex-direction: column;
 }
 
+/* Direct emoji font-family skips CoreText font-fallback walks in macOS WKWebView,
+   and omitting CSS transitions avoids per-button animation tracking during virtual scroll. */
+.emoji-grid-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 36px;
+  border-radius: 6px;
+  font-size: 22px;
+  line-height: 1;
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  cursor: pointer;
+}
+
+.emoji-grid-btn:hover {
+  background-color: var(--fluux-bg-hover);
+}
+
 /* Text selection styling - uses brand color for consistent look */
 ::selection {
   background-color: var(--fluux-selection);

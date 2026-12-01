@@ -128,6 +128,14 @@ export function ContactProfileView({
     setDetails(null)
   }, [contact.jid, contact.name])
 
+  // Proactively refresh this contact's OpenPGP public keys and avatar whenever
+  // the user opens their profile while online instead of trusting stale cache.
+  useEffect(() => {
+    if (connectionStatus !== 'online' || !contact.jid) return
+    client.e2ee?.refreshPeerKeys?.(contact.jid, { force: true })
+    void client.profile?.refreshContactAvatar?.(contact.jid).catch(() => {})
+  }, [contact.jid, connectionStatus, client])
+
   // A held-keys notice or the Forward dialog asked to review this contact's keys.
   const securityRequested = useContactSecurityRequestStore((s) => s.jid === contact.jid)
   const clearSecurityRequest = useContactSecurityRequestStore((s) => s.clearContactSecurityRequest)
@@ -208,7 +216,9 @@ export function ContactProfileView({
   const handleEnableEncryption = () => {
     setForcedPlaintext(contact.jid, false)
     client.e2ee?.setForcedPlaintext({ kind: 'direct', peer: contact.jid }, false)
-    client.e2ee?.invalidateCapability(contact.jid)
+    if (!client.e2ee?.refreshPeerKeys?.(contact.jid, { force: true })) {
+      client.e2ee?.invalidateCapability(contact.jid)
+    }
   }
 
   const handleConfirm = async () => {
@@ -281,6 +291,11 @@ export function ContactProfileView({
               onSaveEdit={handleSaveEdit}
               onCancelEdit={handleCancelEdit}
               onStartConversation={onStartConversation}
+              onRefreshAvatar={() => {
+                if (connectionStatus === 'online') {
+                  void client.profile?.refreshContactAvatar?.(contact.jid, { force: true }).catch(() => {})
+                }
+              }}
               actionsSlot={
                 <ContactActionsMenu
                   isInRoster={isInRoster}
@@ -301,7 +316,12 @@ export function ContactProfileView({
               isInRoster={isInRoster}
               forceOffline={forceOffline}
               encryptionState={encryptionState}
-              onOpenSecurity={() => setSecurityOpen(true)}
+              onOpenSecurity={() => {
+                if (connectionStatus === 'online') {
+                  client.e2ee?.refreshPeerKeys?.(contact.jid, { force: true })
+                }
+                setSecurityOpen(true)
+              }}
               showPresencePrivacy={showPresencePrivacy}
             />
           </div>

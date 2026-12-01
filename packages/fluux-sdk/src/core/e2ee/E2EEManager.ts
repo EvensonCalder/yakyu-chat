@@ -1,5 +1,5 @@
 // @scope.file sdk.e2ee.manager
-// @hash sha256:b2c31415704447bf
+// @hash sha256:91e9143479395c58
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
 // Own plugin publication, teardown and dispatch for a single account session.
 
@@ -614,6 +614,26 @@ export class E2EEManager {
   invalidateCapability(peer: BareJID, protocolId?: string): void {
     if (protocolId) this.capabilityCache.invalidate(protocolId, peer)
     else this.capabilityCache.invalidatePeer(peer)
+  }
+
+  private lastPeerRefreshAt = new Map<BareJID, number>()
+
+  /**
+   * Proactively refresh a peer's E2EE public keys from the server on key user
+   * actions (opening a contact profile, opening a chat, inspecting room
+   * encryption/members). Drops both the manager's capability cache and each
+   * plugin's session-fresh keyset cache so stale negative/positive results heal
+   * without waiting for a PEP push. Throttled per peer unless `force` is true.
+   */
+  refreshPeerKeys(peer: BareJID, options?: { force?: boolean; minIntervalMs?: number }): boolean {
+    if (!peer || this.plugins.size === 0) return false
+    const now = Date.now()
+    const minIntervalMs = options?.minIntervalMs ?? 30_000
+    const last = this.lastPeerRefreshAt.get(peer) ?? 0
+    if (!options?.force && now - last < minIntervalMs) return false
+    this.lastPeerRefreshAt.set(peer, now)
+    this.notifyPeerKeysChanged(peer)
+    return true
   }
 
   /**

@@ -2,7 +2,7 @@
  * Full-screen lightbox overlay for viewing avatars at a larger size.
  * Triggered by clicking on a message avatar in chat/room views.
  */
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -19,14 +19,21 @@ interface AvatarLightboxProps {
   name?: string
   /** Custom fallback color for letter avatar */
   fallbackColor?: string
+  /** Optional callback triggered when the lightbox opens to fetch the latest avatar from the server. */
+  onRefresh?: () => void
   /** Close handler */
   onClose: () => void
 }
 
-export function AvatarLightbox({ avatarUrl, identifier, name, fallbackColor, onClose }: AvatarLightboxProps) {
+export function AvatarLightbox({ avatarUrl, identifier, name, fallbackColor, onRefresh, onClose }: AvatarLightboxProps) {
   const { t } = useTranslation()
 
   const overlayRef = useRef<HTMLDivElement>(null)
+  const onRefreshRef = useRef(onRefresh)
+  onRefreshRef.current = onRefresh
+  useEffect(() => {
+    onRefreshRef.current?.()
+  }, [identifier])
   useFocusTrap(overlayRef)
   useCloseOnEscape(onClose, true, overlayRef)
 

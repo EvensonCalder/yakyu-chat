@@ -110,6 +110,8 @@ export interface MessageBubbleProps {
   senderAffiliation?: RoomAffiliation
   /** Occupant JID for profile-details fetch in anonymous rooms (e.g. room@conf/nick) */
   senderOccupantJid?: string
+  /** Optional callback triggered when the avatar lightbox opens to refresh the latest avatar from the server. */
+  onAvatarRefresh?: () => void
 
   /** Whisper counterpart nick (recipient if outgoing, sender if incoming). */
   whisperWith?: string
@@ -371,6 +373,7 @@ export const MessageBubble = memo(function MessageBubble({
   senderRole,
   senderAffiliation,
   senderOccupantJid,
+  onAvatarRefresh,
   whisperWith,
   whisperThread,
   counterpartPresent,
@@ -1057,6 +1060,7 @@ export const MessageBubble = memo(function MessageBubble({
           identifier={avatarIdentifier}
           name={senderName}
           fallbackColor={avatarFallbackColor}
+          onRefresh={onAvatarRefresh}
           onClose={() => setShowAvatarLightbox(false)}
         />
       )}

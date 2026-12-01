@@ -1542,6 +1542,30 @@ export class MUC extends BaseModule {
   }
 
   /**
+   * Re-query authoritative room disco#info features and merge any changes into
+   * the room store via `room:updated`.
+   */
+  async refreshRoomFeatures(roomJid: string): Promise<RoomFeatures | null> {
+    const features = await this.queryRoomFeatures(roomJid)
+    if (!features) return null
+    const existing = this.deps.stores?.room.getRoom(roomJid)
+    const updates: Partial<Room> = {}
+    const isMembersOnly = Boolean(features.isMembersOnly)
+    if (features.supportsMAM !== existing?.supportsMAM) updates.supportsMAM = features.supportsMAM
+    if (features.supportsReactions !== existing?.supportsReactions) updates.supportsReactions = features.supportsReactions
+    if (features.supportsHats !== existing?.supportsHats) updates.supportsHats = features.supportsHats
+    if (features.supportsModeration !== existing?.supportsModeration) updates.supportsModeration = features.supportsModeration
+    if (features.isNonAnonymous !== existing?.isNonAnonymous) updates.isNonAnonymous = features.isNonAnonymous
+    if (features.isPrivate !== existing?.isPrivate) updates.isPrivate = features.isPrivate
+    if (isMembersOnly !== existing?.isMembersOnly) updates.isMembersOnly = isMembersOnly
+    if (features.isIrcGateway !== existing?.isIrcGateway) updates.isIrcGateway = features.isIrcGateway
+    if (Object.keys(updates).length > 0) {
+      this.deps.emitSDK('room:updated', { roomJid, updates })
+    }
+    return features
+  }
+
+  /**
    * Check if a MUC room already exists by sending a disco#info query.
    *
    * Returns true if the room responds with a conference identity,
@@ -1785,8 +1809,33 @@ export class MUC extends BaseModule {
       updates.supportsHats = values['enable_hats'] === '1'
     }
 
+    // Reflect members-only / anonymity / visibility changes immediately so
+    // OpenPGP room eligibility updates without waiting for a rejoin.
+    if ('muc#roomconfig_membersonly' in values) {
+      const membersOnly = values['muc#roomconfig_membersonly'] === '1' || values['muc#roomconfig_membersonly'] === 'true'
+      updates.isMembersOnly = membersOnly
+      if (membersOnly) updates.isPrivate = true
+    }
+    if ('muc#roomconfig_whois' in values) {
+      updates.isNonAnonymous = values['muc#roomconfig_whois'] === 'anyone'
+    }
+    if ('muc#roomconfig_publicroom' in values) {
+      const isPublic = values['muc#roomconfig_publicroom'] === '1' || values['muc#roomconfig_publicroom'] === 'true'
+      if (!isPublic) updates.isPrivate = true
+    }
+
     if (Object.keys(updates).length > 0) {
       this.deps.emitSDK('room:updated', { roomJid, updates })
+    }
+
+    // Reconcile with the server's authoritative disco#info in the background
+    // when relevant visibility/anonymity/membership fields were submitted.
+    if (
+      'muc#roomconfig_membersonly' in values ||
+      'muc#roomconfig_whois' in values ||
+      'muc#roomconfig_publicroom' in values
+    ) {
+      void this.refreshRoomFeatures(roomJid).catch(() => {})
     }
   }
 
@@ -3070,13 +3119,13 @@ export class MUC extends BaseModule {
   }
 
   // @scope sdk.encryption.room_recipients
-  // @hash sha256:675f4ef3e5228300
+  // @hash sha256:8c7fcf01d87f6af8
   // @implements spec.stanza_encryption sha256:675e698ae3feca9f
   // Read all eligible affiliations (owner, admin, member), including offline members, from a joined members-only non-anonymous non-gateway room and verify own and live-occupant coverage.
   async queryRoomOpenPgpRecipients(roomJid: string): Promise<string[]> {
     const request = this.captureQuery()
     if (!this.deps.stores?.room.getRoom(roomJid)?.joined) throw new Error('Join the room before using OpenPGP')
-    const features = await this.queryRoomFeatures(roomJid)
+    const features = await this.refreshRoomFeatures(roomJid)
     request.assertCurrent()
     if (!features?.isMembersOnly || !features.isNonAnonymous || features.isIrcGateway) {
       throw new Error('OpenPGP requires a members-only room that exposes real JIDs')
@@ -3084,10 +3133,14 @@ export class MUC extends BaseModule {
     const affiliations = await Promise.all((['owner', 'admin', 'member'] as const)
       .map(affiliation => this.queryAffiliationList(roomJid, affiliation, true)))
     request.assertCurrent()
+    const mergedMembers = affiliations.flat()
+    if (mergedMembers.length > 0) {
+      this.deps.emitSDK('room:members', { roomJid, members: mergedMembers })
+    }
     this.deps.flushRoomOccupants?.(roomJid)
     const room = this.deps.stores.room.getRoom(roomJid)
     if (!room?.joined) throw new Error('The room was left during OpenPGP membership discovery')
-    const recipients = new Set(affiliations.flat().map(member => member.jid))
+    const recipients = new Set(mergedMembers.map(member => member.jid))
     const ownJid = getBareJid(this.deps.getCurrentJid() ?? '')
     if (!recipients.has(ownJid) || [...room.occupants.values()].some(occupant =>
       !occupant.jid || !recipients.has(getBareJid(occupant.jid)))) {

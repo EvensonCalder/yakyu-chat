@@ -2589,6 +2589,25 @@ describe('MUC Module', () => {
       })
     })
 
+    it('updates isMembersOnly, isNonAnonymous, and isPrivate immediately on room config submit', async () => {
+      mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
+
+      await muc.submitRoomConfig('room@conference.example.com', {
+        'muc#roomconfig_membersonly': '1',
+        'muc#roomconfig_whois': 'anyone',
+        'muc#roomconfig_publicroom': '0',
+      })
+
+      expect(mockEmitSDK).toHaveBeenCalledWith('room:updated', {
+        roomJid: 'room@conference.example.com',
+        updates: {
+          isMembersOnly: true,
+          isNonAnonymous: true,
+          isPrivate: true,
+        },
+      })
+    })
+
     it('does not emit room:updated when no relevant fields changed', async () => {
       mockSendIQ.mockResolvedValue(createMockElement('iq', { type: 'result' }))
 

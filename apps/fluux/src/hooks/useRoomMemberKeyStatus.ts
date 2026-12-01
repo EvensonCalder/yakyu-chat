@@ -50,13 +50,22 @@ export function useRoomMemberKeyStatus(room: Room): ReadonlyMap<string, RoomMemb
 
   useEffect(() => {
     if (!active || !e2eeManager) return
-    const memberSet = new Set(memberJidsKey ? memberJidsKey.split('\u0000') : [])
+    const memberList = memberJidsKey ? memberJidsKey.split('\u0000') : []
+    const memberSet = new Set(memberList)
+    // Proactively refresh peer OpenPGP keys when the member panel opens for a
+    // room (throttled per peer inside E2EEManager) so newly published keys show
+    // up without trusting stale negative cache entries.
+    for (const peer of memberList) {
+      if (peer !== account) {
+        e2eeManager.refreshPeerKeys?.(peer)
+      }
+    }
     return e2eeManager.onConversationSecurityChanged((changed) => {
       if (changed === null || memberSet.has(changed)) {
         setRevision((r) => r + 1)
       }
     })
-  }, [active, e2eeManager, memberJidsKey])
+  }, [active, e2eeManager, account, memberJidsKey])
 
   useEffect(() => {
     if (!active || !e2eeManager) {

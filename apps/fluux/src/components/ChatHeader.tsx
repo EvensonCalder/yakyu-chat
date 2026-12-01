@@ -45,6 +45,8 @@ export interface ChatHeaderProps {
   onEnableEncryptionClick?: () => void
   /** Open the contact's Security details, where keys that wait for a decision are trusted or verified. */
   onReviewKeysClick?: () => void
+  /** Triggered when opening the header encryption shield popover to refresh peer keys on demand. */
+  onEncryptionPopoverOpen?: () => void
   /** Open the contact profile / management screen. 1:1 chats only. */
   onShowProfile?: () => void
   /** Whether the conversation is archived — selects the menu's Archive vs Unarchive item. 1:1 chats only. */
@@ -81,6 +83,7 @@ export function ChatHeader({
   onDisableEncryptionClick,
   onEnableEncryptionClick,
   onReviewKeysClick,
+  onEncryptionPopoverOpen,
   onShowProfile,
   isArchived,
   onArchive,
@@ -265,6 +268,7 @@ export function ChatHeader({
             onDisableClick={onDisableEncryptionClick}
             onEnableClick={onEnableEncryptionClick}
             onReviewKeysClick={onReviewKeysClick}
+            onPopoverOpen={onEncryptionPopoverOpen}
           />
         )}
 

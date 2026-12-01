@@ -239,16 +239,22 @@ function ChatLayoutContent() {
   // Detect render loops before they freeze the UI
   detectRenderLoop('ChatLayout')
 
-  // Preload lazy-loaded view chunks after initial paint so they're cached before navigation
+  // Preload the lightweight EmojiPicker + compact dataset right after first paint
+  // and cache the resolved component synchronously so first click skips Suspense throttling.
   useEffect(() => {
+    const emojiTimer = setTimeout(() => {
+      void import('./emoji/lazyEmojiPicker').then((m) => m.loadEmojiPicker(true))
+    }, 150)
     const timer = setTimeout(() => {
       void import('./SettingsView')
       void import('./AdminView')
       void import('./ContactProfileView')
       void import('./XmppConsole')
-      void import('./EmojiPicker').then((m) => m.preloadEmojiPicker())
     }, 2000)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(emojiTimer)
+      clearTimeout(timer)
+    }
   }, [])
 
   // Modal management from context

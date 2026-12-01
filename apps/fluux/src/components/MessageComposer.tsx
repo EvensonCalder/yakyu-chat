@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useId, Suspense, lazy, type ReactNode, type RefObject, type Ref, useImperativeHandle } from 'react'
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useId, type ReactNode, type RefObject, type Ref, useImperativeHandle } from 'react'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop, notifyUserInput } from '@/utils/renderLoopDetector'
 import { Send, Smile, Paperclip, Reply, X, Pencil, Loader2, Image, FileText, Trash2, BarChart3, Plus, Lock, Shield, ShieldCheck, ShieldAlert, Terminal } from 'lucide-react'
@@ -11,9 +11,8 @@ import { Tooltip } from './Tooltip'
 import { TextArea } from './ui/TextInput'
 import type { InputClass } from '../commands/types'
 
-// Lazy-load emoji picker — keeps ~150KB of emoji data out of the main bundle
-const emojiPickerImport = () => import('./EmojiPicker').then(m => ({ default: m.EmojiPicker }))
-const EmojiPicker = lazy(emojiPickerImport)
+// Lazy-load emoji picker — renders synchronously once preloaded (no 300ms Suspense throttle)
+import { LazyEmojiPicker as EmojiPicker, loadEmojiPicker as emojiPickerImport } from './emoji/lazyEmojiPicker'
 import type { FileAttachment } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
 import { mergeFailedDraft } from '@/utils/mergeFailedDraft'
@@ -1328,15 +1327,13 @@ export function MessageComposer({
             <Smile className="size-5" />
           </button>
 
-          {/* Emoji picker popup (lazy-loaded) */}
+          {/* Emoji picker popup (lazy-loaded, synchronous once preloaded) */}
           {showEmojiPicker && (
             <div className="absolute bottom-full end-0 mb-3.5 [@media(pointer:fine)]:mb-[18px] z-50">
-              <Suspense fallback={null}>
-                <EmojiPicker
-                  onSelect={handleEmojiSelect}
-                  onClose={() => setShowEmojiPicker(false)}
-                />
-              </Suspense>
+              <EmojiPicker
+                onSelect={handleEmojiSelect}
+                onClose={() => setShowEmojiPicker(false)}
+              />
             </div>
           )}
         </div>

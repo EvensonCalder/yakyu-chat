@@ -19,6 +19,7 @@ import type { StorageAdapter } from '../types/storage'
 import type {
   Contact,
   Room,
+  RoomMember,
   RoomOccupant,
   RoomMessage,
   ResourcePresence,
@@ -85,7 +86,13 @@ interface SerializedRoom {
   supportsMAM?: boolean
   supportsReactions?: boolean
   supportsHats?: boolean
+  supportsModeration?: boolean
   isIrcGateway?: boolean
+  isNonAnonymous?: boolean
+  isPrivate?: boolean
+  isMembersOnly?: boolean
+  affiliatedMembers?: RoomMember[]
+  nickToJidCache?: [string, string][]
   /**
    * Where the user has read to (#1081). A snapshot without it restores rooms
    * with no read position at all, and a pointerless room then counts from its
@@ -196,7 +203,15 @@ function serializeRoom(r: Room, window: RoomMessage[]): SerializedRoom {
     supportsMAM: r.supportsMAM,
     supportsReactions: r.supportsReactions,
     supportsHats: r.supportsHats,
+    supportsModeration: r.supportsModeration,
     isIrcGateway: r.isIrcGateway,
+    isNonAnonymous: r.isNonAnonymous,
+    isPrivate: r.isPrivate,
+    isMembersOnly: r.isMembersOnly,
+    affiliatedMembers: r.affiliatedMembers,
+    nickToJidCache: r.nickToJidCache && r.nickToJidCache.size > 0
+      ? Array.from(r.nickToJidCache.entries())
+      : undefined,
     readPointer: r.readPointer ? serializeReadPointer(r.readPointer) : undefined,
     messages: window.slice(-MAX_MESSAGES_PER_ROOM).map(serializeRoomMessage),
   }
@@ -206,6 +221,7 @@ function deserializeRoom(r: SerializedRoom): Room {
   return {
     ...r,
     occupants: new Map(r.occupants),
+    ...(r.nickToJidCache ? { nickToJidCache: new Map(r.nickToJidCache) } : {}),
     typingUsers: new Set<string>(),
     messages: (r.messages || []).map(deserializeRoomMessage),
     // Rebuilt rather than carried by the spread: the persisted `timestamp` is a

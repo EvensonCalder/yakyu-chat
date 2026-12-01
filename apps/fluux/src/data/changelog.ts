@@ -14,6 +14,33 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.16',
+    date: '2026-12-02',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Persist room encryption eligibility flags, affiliated member lists, and nick-to-JID caches across reloads, and reconcile incomplete rooms automatically on Stream Management resumption so upgraded sessions recover without re-logging in',
+          'Trigger on-demand server refreshes on key actions: clicking an avatar to enlarge refreshes the avatar, and opening a contact profile, chat, room, encryption shield, or member panel actively refreshes peer OpenPGP keys and room state',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Eliminate the 300ms first-open Suspense delay across all emoji picker entry points with a shared preloaded EmojiPicker wrapper',
+          'Ship a compact emoji dataset (~196 KB vs ~420 KB) with lazy search indexing, memoized virtualized rows, and macOS Apple Color Emoji / WebKit rendering optimizations for 6x faster first open and smooth 60fps scrolling',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Wait for connection readiness before querying room features and member lists in RoomView, and immediately sync room eligibility flags after saving room settings',
+          'Show accurate room/plugin unavailability titles and settings shortcuts instead of Certificate rejected in the room encryption shield popover',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.15',
     date: '2026-12-02',
     sections: [

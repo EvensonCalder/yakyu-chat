@@ -23,6 +23,8 @@ export interface EncryptionShieldProps {
   onOpenEncryptionSettings?: () => void
   /** Jump to Room settings (admins/owners) when the room does not meet OpenPGP requirements. */
   onOpenRoomSettings?: () => void
+  /** Triggered whenever the user opens the shield popover so live room/key state is re-checked on demand. */
+  onPopoverOpen?: () => void
   /** Inline error from an async room encryption toggle (e.g. room ineligible or storage failure). */
   toggleError?: string | null
   /** True while an async room encryption toggle is checking room eligibility/members. */
@@ -91,12 +93,20 @@ export function EncryptionShield({
   onReviewKeysClick,
   onOpenEncryptionSettings,
   onOpenRoomSettings,
+  onPopoverOpen,
   toggleError,
   toggling = false,
 }: EncryptionShieldProps) {
   const { t } = useTranslation()
   const isGroup = conversationType === 'groupchat'
   const [open, setOpen] = useState(false)
+  const togglePopover = () => {
+    setOpen((prev) => {
+      const next = !prev
+      if (next) onPopoverOpen?.()
+      return next
+    })
+  }
   const containerRef = useRef<HTMLDivElement>(null)
   const menu = useAnchoredMenu(open, { align: 'end' })
   const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
@@ -202,7 +212,7 @@ export function EncryptionShield({
             <button
               ref={menu.triggerRef}
               type="button"
-              onClick={() => setOpen((v) => !v)}
+              onClick={togglePopover}
               className={`${btnClass} ${colorClass} cursor-pointer`}
               aria-label={label}
               aria-expanded={open}
@@ -292,20 +302,30 @@ export function EncryptionShield({
 
   if (state.kind === 'rejected') {
     const distrusted = !isGroup && state.distrusted === true
+    const hasPluginDisabled = isGroup && state.reasons.some((r) => r.code === 'plugin-disabled')
+    const hasRoomIneligible = isGroup && state.reasons.some((r) => r.code === 'room-ineligible')
     const hasMemberProblem = isGroup && state.reasons.some((r) => !!r.peer)
-    const title = isGroup && hasMemberProblem
-      ? t('rooms.encryptionBlockedMembers', 'Some members cannot receive encrypted messages')
-      : t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTitle')
-    const tooltipLabel = isGroup && hasMemberProblem
-      ? t('rooms.encryptionBlockedMembers', 'Some members cannot receive encrypted messages')
-      : t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTooltip')
+    const title = hasPluginDisabled
+      ? t('rooms.encryptionUnavailablePluginTitle', 'OpenPGP encryption is off')
+      : hasRoomIneligible
+        ? t('rooms.encryptionUnavailableRoomTitle', 'Cannot enable OpenPGP in this room')
+        : isGroup && hasMemberProblem
+          ? t('rooms.encryptionBlockedMembers', 'Some members cannot receive encrypted messages')
+          : t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTitle')
+    const tooltipLabel = hasPluginDisabled
+      ? t('rooms.encryptionUnavailablePluginDisabledTooltip', 'OpenPGP encryption is disabled')
+      : hasRoomIneligible
+        ? t('rooms.encryptionUnavailableRoomTooltip', 'OpenPGP encryption unavailable in this room')
+        : isGroup && hasMemberProblem
+          ? t('rooms.encryptionBlockedMembers', 'Some members cannot receive encrypted messages')
+          : t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTooltip')
     return (
       <div ref={containerRef} className="relative inline-flex items-center">
         <Tooltip content={tooltipLabel} position="bottom" disabled={open}>
           <button
             ref={menu.triggerRef}
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={togglePopover}
             className={`${btnClass} ${trustVisual('rejected').colorClass} cursor-pointer`}
             aria-label={isGroup ? title : t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejected')}
             aria-expanded={open}
@@ -356,8 +376,32 @@ export function EncryptionShield({
                 <p role="alert" className="mt-1.5 text-xs text-fluux-error">{toggleError}</p>
               )}
             </div>
+            {hasPluginDisabled && onOpenEncryptionSettings && (
+              <div className="mt-2 border-t border-[color:var(--fluux-surface-divider)] pt-1">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
+                  onClick={() => { setOpen(false); onOpenEncryptionSettings() }}
+                >
+                  <Settings className="size-4 flex-shrink-0 text-fluux-muted" />
+                  {t('rooms.encryptionOpenSettings', 'Open Encryption Settings')}
+                </button>
+              </div>
+            )}
+            {hasRoomIneligible && onOpenRoomSettings && (
+              <div className="mt-2 border-t border-[color:var(--fluux-surface-divider)] pt-1">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
+                  onClick={() => { setOpen(false); onOpenRoomSettings() }}
+                >
+                  <Settings className="size-4 flex-shrink-0 text-fluux-muted" />
+                  {t('rooms.encryptionOpenRoomSettings', 'Open Room Settings')}
+                </button>
+              </div>
+            )}
             {isGroup && onDisableClick && (
-              <div className="mt-2 border-t border-fluux-border pt-1">
+              <div className="mt-2 border-t border-[color:var(--fluux-surface-divider)] pt-1">
                 <button
                   type="button"
                   disabled={toggling}
@@ -389,7 +433,7 @@ export function EncryptionShield({
           <button
             ref={menu.triggerRef}
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={togglePopover}
             className={`${btnClass} text-fluux-muted hover:text-fluux-text cursor-pointer`}
             aria-label={tooltipLabel}
             aria-expanded={open}
@@ -483,7 +527,7 @@ export function EncryptionShield({
           <button
             ref={menu.triggerRef}
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={togglePopover}
             className={`${btnClass} text-fluux-muted hover:text-fluux-text cursor-pointer`}
             aria-label={t('chat.encryption.plaintextForced')}
             aria-expanded={open}

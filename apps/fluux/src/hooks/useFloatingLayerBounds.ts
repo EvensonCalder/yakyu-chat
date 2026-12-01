@@ -7,15 +7,37 @@ export function useFloatingLayerBounds(ref: RefObject<HTMLElement | null>, activ
     if (!active || !element) return
     const translate = element.style.translate
     let restoreHeight = () => {}
+    let placing = false
+    let applied = false
     const place = () => {
-      restoreHeight()
-      element.style.translate = translate
+      if (placing) return
       const viewport = getFloatingViewport()
-      if (!viewport.top) return
-      restoreHeight = limitFloatingHeight(element, viewport, padding)
-      const box = element.getBoundingClientRect()
-      const y = Math.max(viewport.top + padding, Math.min(box.top, viewport.height - box.height - padding))
-      element.style.translate = `0 ${y - box.top}px`
+      if (!viewport.top) {
+        if (!applied) return
+        placing = true
+        try {
+          restoreHeight()
+          restoreHeight = () => {}
+          element.style.translate = translate
+          applied = false
+        } finally {
+          placing = false
+        }
+        return
+      }
+      placing = true
+      try {
+        restoreHeight()
+        element.style.translate = translate
+        restoreHeight = limitFloatingHeight(element, viewport, padding)
+        const box = element.getBoundingClientRect()
+        const y = Math.max(viewport.top + padding, Math.min(box.top, viewport.height - box.height - padding))
+        const delta = Math.round(y - box.top)
+        element.style.translate = delta === 0 ? translate : `0 ${delta}px`
+        applied = true
+      } finally {
+        placing = false
+      }
     }
     place()
     const observer = new ResizeObserver(place)

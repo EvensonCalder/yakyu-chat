@@ -1,5 +1,5 @@
 /** Touch actions and quick reactions anchored to the selected message. */
-import { useState, useRef, Suspense, lazy } from 'react'
+import { useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SmilePlus, Link2 } from 'lucide-react'
 import { TouchMenu } from '../ui/TouchMenu'
@@ -10,8 +10,7 @@ import { extractLinks } from '../../utils/messageStyles'
 import { copyToClipboard } from '@/utils/clipboard'
 import { MessageActionRows } from './MessageActionRows'
 
-// Lazy-load the emoji picker — only fetched when the user opens "more reactions".
-const EmojiPicker = lazy(() => import('../EmojiPicker').then((m) => ({ default: m.EmojiPicker })))
+import { LazyEmojiPicker as EmojiPicker } from '../emoji/lazyEmojiPicker'
 
 export interface MessageActionSheetProps {
   open: boolean
@@ -160,9 +159,7 @@ export function MessageActionSheet({
         </div>
       ) : showEmojiPicker ? (
         <div className="flex justify-center px-2 pb-2">
-          <Suspense fallback={null}>
-            <EmojiPicker closeOnEscape={false} dynamicWidth onSelect={react} onClose={() => setShowEmojiPicker(false)} />
-          </Suspense>
+          <EmojiPicker closeOnEscape={false} dynamicWidth onSelect={react} onClose={() => setShowEmojiPicker(false)} />
         </div>
       ) : (
         <>

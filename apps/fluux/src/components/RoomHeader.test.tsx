@@ -1325,5 +1325,38 @@ describe('RoomHeader', () => {
       fireEvent.click(screen.getByRole('button', { name: 'chat.encryption.encryptedTo' }))
       expect(screen.getByText('carol@example.com')).toBeInTheDocument()
     })
+
+    it('uses room-ineligible title (never Certificate rejected), shows Room Settings for admins, and fires onEncryptionPopoverOpen', () => {
+      const onPopoverOpen = vi.fn()
+      const adminRoom = createRoom({
+        nickname: 'admin',
+        occupants: new Map([['admin', { nick: 'admin', affiliation: 'owner', role: 'moderator' }]]),
+      })
+      render(
+        <RoomHeader
+          room={adminRoom}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{
+            kind: 'rejected',
+            reasons: [{ id: adminRoom.jid, code: 'room-ineligible', detail: '' }],
+          }}
+          onDisableEncryptionClick={vi.fn()}
+          onEncryptionPopoverOpen={onPopoverOpen}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'rooms.encryptionUnavailableRoomTitle' }))
+      expect(onPopoverOpen).toHaveBeenCalledTimes(1)
+      expect(screen.getByText('rooms.encryptionUnavailableRoomTitle')).toBeInTheDocument()
+      expect(screen.queryByText('chat.encryption.rejectedTitle')).not.toBeInTheDocument()
+      expect(screen.getByText('rooms.encryptionOpenRoomSettings')).toBeInTheDocument()
+    })
   })
 })

@@ -2,7 +2,7 @@
 // @hash sha256:2dffe59a30ebf975
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref sdk.e2ee.manager sha256:b2c31415704447bf : Reserve and publish the plugin on the owning manager.
+// @ref sdk.e2ee.manager sha256:91e9143479395c58 : Reserve and publish the plugin on the owning manager.
 // @ref app.openpgp.cached_unlock sha256:7cdd39f1c204c1a7 : Restore only the lease owned by this manager's account.
 // @ref openpgp.unlock_lease sha256:b5f56ed110305946 : Test the lock state of this account's lease.
 // Publish the plugin, its per-account registration state, and its local key state to the owning account.

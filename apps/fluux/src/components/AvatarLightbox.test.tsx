@@ -28,4 +28,10 @@ describe('AvatarLightbox Escape handling', () => {
       window.removeEventListener('keydown', windowKeydown)
     }
   })
+
+  it('triggers onRefresh on open so enlarged avatars fetch the latest image from the server', () => {
+    const onRefresh = vi.fn()
+    render(<AvatarLightbox identifier="alice@example.com" onRefresh={onRefresh} onClose={vi.fn()} />)
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+  })
 })

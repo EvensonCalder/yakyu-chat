@@ -389,43 +389,97 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     dismissRoomPartialNotice(ownBareJid, activeRoom.jid, missingKeyPeers)
     setPartialNoticeDismissedSig(missingKeySignature)
   }, [activeRoom, missingKeySignature, ownBareJid, missingKeyPeers])
-  // Ensure resumed sessions or rooms hydrated from older versions still populate
-  // room eligibility flags (isMembersOnly/isNonAnonymous) and affiliatedMembers
-  // so OpenPGP shield state and online/total member counts self-heal without a fresh login.
-  const memberQueriedRef = useRef<Set<string>>(new Set())
-  const featureQueriedRef = useRef<Set<string>>(new Set())
-  useEffect(() => {
-    if (!activeRoom?.joined || activeRoom.isQuickChat) return
-    if (activeRoom.affiliatedMembers === undefined && !memberQueriedRef.current.has(activeRoom.jid)) {
-      memberQueriedRef.current.add(activeRoom.jid)
-      void client.rooms?.queryRoomMembers?.(activeRoom.jid).catch(() => {})
-    }
-    if (
-      (activeRoom.isMembersOnly === undefined || activeRoom.isNonAnonymous === undefined) &&
-      !featureQueriedRef.current.has(activeRoom.jid)
-    ) {
-      featureQueriedRef.current.add(activeRoom.jid)
-      const targetRoomJid = activeRoom.jid
-      void client.rooms?.queryRoomFeatures?.(targetRoomJid).then((features) => {
-        if (!features) return
-        roomStore.getState().updateRoom(targetRoomJid, {
-          isMembersOnly: Boolean(features.isMembersOnly),
-          isNonAnonymous: Boolean(features.isNonAnonymous),
-          isPrivate: Boolean(features.isPrivate),
-          ...(features.isIrcGateway ? { isIrcGateway: true } : {}),
+  // Proactively sync room eligibility features (isMembersOnly/isNonAnonymous) and
+  // affiliatedMembers whenever the user opens a joined room while online.
+  // Never fires offline and never permanently locks out a room on transient errors.
+  const lastRoomSyncRef = useRef<Map<string, number>>(new Map())
+  const roomRequiresOpenPgpNow = activeRoom ? roomRequiresOpenPgp(ownBareJid, activeRoom.jid) : false
+  const roomEligibleNow = Boolean(
+    activeRoom?.joined &&
+    activeRoom.isMembersOnly === true &&
+    activeRoom.isNonAnonymous === true &&
+    !activeRoom.isIrcGateway,
+  )
+  const triggerRoomStateRefresh = useCallback((roomJid: string, force = false) => {
+    if (!thread.isConnected) return
+    const now = Date.now()
+    const last = lastRoomSyncRef.current.get(roomJid) ?? 0
+    if (!force && now - last < 60_000) return
+    lastRoomSyncRef.current.set(roomJid, now)
+    const refreshFeatures = client.rooms?.refreshRoomFeatures
+      ? client.rooms.refreshRoomFeatures(roomJid)
+      : client.rooms?.queryRoomFeatures?.(roomJid).then((features) => {
+          if (!features) return null
+          roomStore.getState().updateRoom(roomJid, {
+            isMembersOnly: Boolean(features.isMembersOnly),
+            isNonAnonymous: Boolean(features.isNonAnonymous),
+            isPrivate: Boolean(features.isPrivate),
+            ...(features.isIrcGateway ? { isIrcGateway: true } : {}),
+          })
+          return features
         })
-      }).catch(() => {})
-    }
+    void Promise.resolve(refreshFeatures).then((features) => {
+      if (!features) lastRoomSyncRef.current.delete(roomJid)
+    }).catch(() => {
+      lastRoomSyncRef.current.delete(roomJid)
+    })
+    void client.rooms?.queryRoomMembers?.(roomJid).catch(() => {
+      lastRoomSyncRef.current.delete(roomJid)
+    })
+  }, [thread.isConnected, client, roomStore])
+
+  useEffect(() => {
+    if (!thread.isConnected || !activeRoom?.joined || activeRoom.isQuickChat) return
+    const missingCriticalState =
+      activeRoom.affiliatedMembers === undefined ||
+      activeRoom.isMembersOnly === undefined ||
+      activeRoom.isNonAnonymous === undefined ||
+      (roomRequiresOpenPgpNow && !roomEligibleNow)
+    triggerRoomStateRefresh(activeRoom.jid, missingCriticalState)
   }, [
+    thread.isConnected,
     activeRoom?.jid,
     activeRoom?.joined,
     activeRoom?.isQuickChat,
     activeRoom?.affiliatedMembers,
     activeRoom?.isMembersOnly,
     activeRoom?.isNonAnonymous,
-    client,
-    roomStore,
+    roomRequiresOpenPgpNow,
+    roomEligibleNow,
+    triggerRoomStateRefresh,
   ])
+
+  const handleRoomEncryptionPopoverOpen = useCallback(() => {
+    if (!activeRoom || !thread.isConnected) return
+    triggerRoomStateRefresh(activeRoom.jid, true)
+    // Refresh peer OpenPGP keys for missing-key or blocking members when the user inspects the shield.
+    const peersToRefresh = new Set<string>()
+    if (roomEncryptionState.kind === 'encrypted') {
+      for (const peer of roomEncryptionState.missingKeyPeers ?? []) peersToRefresh.add(peer)
+    } else if (roomEncryptionState.kind === 'rejected') {
+      for (const r of roomEncryptionState.reasons) if (r.peer) peersToRefresh.add(r.peer)
+    } else if (roomEncryptionState.kind === 'unsupported') {
+      for (const peer of roomEncryptionState.decisionPeers ?? []) peersToRefresh.add(peer)
+    }
+    for (const peer of peersToRefresh) {
+      client.e2ee?.refreshPeerKeys?.(peer, { force: true })
+    }
+  }, [activeRoom, thread.isConnected, triggerRoomStateRefresh, roomEncryptionState, client])
+
+  const handleRefreshRoomAvatar = useCallback((isOutgoing: boolean, bareJid: string | undefined, roomJid: string, nick: string) => {
+    if (!thread.isConnected) return
+    if (isOutgoing) {
+      void client.profile?.fetchOwnAvatar?.().catch(() => {})
+      return
+    }
+    const occ = activeRoom?.jid === roomJid ? activeRoom.occupants.get(nick) : undefined
+    const resolvedJid = bareJid ?? occ?.jid
+    if (resolvedJid) {
+      void client.profile?.refreshContactAvatar?.(resolvedJid, { force: true }).catch(() => {})
+    } else if (roomJid && nick && occ?.avatarHash) {
+      void client.profile?.fetchOccupantAvatar?.(roomJid, nick, occ.avatarHash, occ.jid, occ.occupantId).catch(() => {})
+    }
+  }, [thread.isConnected, client, activeRoom])
 
   const [encryptionToggling, setEncryptionToggling] = useState(false)
   const [encryptionToggleError, setEncryptionToggleError] = useState<string | null>(null)
@@ -532,6 +586,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
             }
             onReviewKeysClick={onShowProfile ? handleReviewRoomMemberKeys : undefined}
             onOpenEncryptionSettings={onOpenEncryptionSettings}
+            onEncryptionPopoverOpen={handleRoomEncryptionPopoverOpen}
             encryptionToggleError={encryptionToggleError}
             encryptionToggling={encryptionToggling}
             onBulkModeration={canBulkModerate(activeRoom) ? () => {
@@ -612,6 +667,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
               gaps={activeHistoryState?.gaps}
               onCatchUpHistory={continueRoomCatchUp}
               isCatchingUp={activeHistoryState?.isLoading}
+              onRefreshAvatar={handleRefreshRoomAvatar}
               />
         }
         composer={
@@ -972,6 +1028,7 @@ export const RoomMessageList = memo(function RoomMessageList({
   gaps,
   onCatchUpHistory,
   isCatchingUp,
+  onRefreshAvatar,
 }: {
   messages: RoomMessage[]
   identityMessages?: readonly RoomMessage[]
@@ -1038,6 +1095,7 @@ export const RoomMessageList = memo(function RoomMessageList({
   gaps?: readonly GapInterval[]
   onCatchUpHistory?: (gapStart: number) => void
   isCatchingUp?: boolean
+  onRefreshAvatar?: (isOutgoing: boolean, bareJid: string | undefined, roomJid: string, nick: string) => void
 }) {
   const loadedMessageCount = suppliedLoadedMessageCount === undefined ? messages.length : suppliedLoadedMessageCount
   const sharingSnapshot = useCallback(() => peerReadMarkers?.isEnabledFor(room.jid) ?? false, [peerReadMarkers, room.jid])
@@ -1284,6 +1342,7 @@ export const RoomMessageList = memo(function RoomMessageList({
         setAffiliation={setAffiliation}
         highlightTerms={highlightTerms}
         isCurrentMatch={rowId === currentMatchId}
+        onRefreshAvatar={onRefreshAvatar}
       />
     )
   }
@@ -1422,6 +1481,7 @@ interface RoomMessageBubbleWrapperProps {
   highlightTerms?: string[]
   // Whether this message is the current find-on-page match
   isCurrentMatch?: boolean
+  onRefreshAvatar?: (isOutgoing: boolean, bareJid: string | undefined, roomJid: string, nick: string) => void
 }
 
 const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
@@ -1485,6 +1545,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
   isPollClosed,
   highlightTerms,
   isCurrentMatch,
+  onRefreshAvatar,
 }: RoomMessageBubbleWrapperProps) {
   const { t } = useTranslation()
   const addToast = useToastStore((s) => s.addToast)
@@ -1708,6 +1769,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
         senderRole={senderRole}
         senderAffiliation={senderAffiliation}
         senderOccupantJid={`${roomJid}/${message.nick}`}
+        onAvatarRefresh={onRefreshAvatar ? () => onRefreshAvatar(message.isOutgoing, senderBareJid, roomJid, message.nick) : undefined}
         nickExtras={nickExtras}
         readMarkerBadge={readMarkerBadge}
         myReactions={myReactions}

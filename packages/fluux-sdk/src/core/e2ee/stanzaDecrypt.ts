@@ -2,7 +2,7 @@
 // @hash sha256:8a9dbc877d205cfc
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref default sdk.e2ee.manager sha256:b2c31415704447bf
+// @ref default sdk.e2ee.manager sha256:91e9143479395c58
 // Project authenticated payload fields into live and archived messages, permanently rejecting reflected/stale envelopes, stripping outer payload children on claimed and unclaimed room OpenPGP stanzas, binding room envelopes to the room, and verifying signers against disclosed occupant addresses.
 
 import { createBadgeMessageKey } from '../../diagnostics/badgeIdentity'
