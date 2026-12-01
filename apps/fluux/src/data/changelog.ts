@@ -14,6 +14,31 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.14',
+    date: '2026-12-02',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Show online/total member counts in the left sidebar group list and top-right room members button',
+          'Align the bottom-left account card, icon rail, and chat composer onto one shared baseline',
+          'Match the account popover width flush to its card and standardize an 8px gap across floating menus',
+          'Refine the message hover toolbar, search filter bar and chips, native select dropdowns, and composer autocomplete popovers for Paper consistency',
+          'Center date separator pills vertically and restore balanced top padding in sidebar lists',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Improve emoji picker first-open and scroll performance by preloading data, removing sticky backdrop blur readbacks, and adding CSS containment',
+          'Localize OpenPGP and OMEMO verification notes inside per-message encryption tooltips',
+          'Fix uneven top focus outlines on image and file attachments',
+          'Enforce in-app changelog and CHANGELOG.md version sync in unit tests and release CI',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.9',
     date: '2026-12-01',
     sections: [

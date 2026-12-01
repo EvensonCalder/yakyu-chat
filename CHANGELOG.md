@@ -5,6 +5,22 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.14] - 2026-12-02
+
+### Changed
+
+- Display `online/total` room member counts in the left sidebar group list (`(online/total)`) and top-right room members toggle button (`online/total`), falling back to `online` when an affiliated member roster is unavailable.
+- Align the bottom-left account footer card, left icon rail bottom action, and chat composer card onto one horizontal baseline on desktop.
+- Match the desktop account menu popover width flush to its trigger card so it never overhangs across the sidebar divider, and standardize an `8px` breathing gap across anchored popovers and dropdown menus.
+- Polish the message hover toolbar (`MessageToolbar`), sidebar list top spacing, search/saved scope chips and filter bar, composer slash/mention/emoji autocomplete popovers (`inset-x-4`, padded rounded rows), date separator vertical centering, and native `<select>` styling across macOS WebKit.
+
+### Fixed
+
+- Speed up emoji picker initial open and scrolling by pre-initializing emoji data during idle, removing per-frame `backdrop-filter` readbacks on sticky headers, and applying CSS containment (`content-visibility: auto`) on category sections.
+- Localize SDK encryption verification notes (such as `Signature did not verify`) in per-message encryption tooltips across all supported locales.
+- Fix uneven top focus outlines on image and file attachments by moving top spacing from inner button padding (`pt-2`) to outer margin (`mt-2`).
+- Add automated unit test and release CI verification ensuring `apps/fluux/src/data/changelog.ts` and `CHANGELOG.md` stay in sync with `apps/fluux/package.json`.
+
 ## [0.19.0-yakyu.13] - 2026-12-02
 
 ### Added

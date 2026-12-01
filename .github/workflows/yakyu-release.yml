@@ -56,7 +56,7 @@ jobs:
           ref: ${{ steps.verify.outputs.commit }}
           path: release-source
           persist-credentials: false
-      - name: Check the app version
+      - name: Check the app version and changelogs
         shell: bash
         env:
           RELEASE_TAG: ${{ steps.verify.outputs.tag }}
@@ -64,6 +64,15 @@ jobs:
           app_version=$(jq -er .version release-source/apps/fluux/package.json)
           if [[ "v$app_version" != "$RELEASE_TAG" ]]; then
             echo "::error::Release tag $RELEASE_TAG does not match app version $app_version." >&2
+            exit 1
+          fi
+          top_in_app_version=$(sed -n "s/^[[:space:]]*version:[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" release-source/apps/fluux/src/data/changelog.ts | head -n 1)
+          if [[ "$top_in_app_version" != "$app_version" ]]; then
+            echo "::error::Top entry in apps/fluux/src/data/changelog.ts ($top_in_app_version) does not match app version $app_version." >&2
+            exit 1
+          fi
+          if ! grep -Fq "## [$app_version]" release-source/CHANGELOG.md; then
+            echo "::error::CHANGELOG.md is missing a section heading for ## [$app_version]." >&2
             exit 1
           fi
 
