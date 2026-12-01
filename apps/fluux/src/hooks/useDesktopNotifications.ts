@@ -206,7 +206,7 @@ export function useDesktopNotifications(background = false): void {
       // @hash sha256:44a83840a44a087c
       // @implements spec.account_runtime sha256:e1dcaf1748eefa02
       // @ref app.accounts.apns_recipient sha256:0d5ad9039eb449af : Distinguish missing legacy ownership from malformed ownership.
-      // @ref app.accounts.registry sha256:7bcf886b8f7ad81c : Route only to the runtime that owns the notification recipient.
+      // @ref app.accounts.registry sha256:01887c263abff542 : Route only to the runtime that owns the notification recipient.
       // @ref.ignore sdk.connection.sm_session : getState here reads the recipient's room store.
       // Resolve and classify a retained tap against the recipient's account.
       const takePushTap = () => {

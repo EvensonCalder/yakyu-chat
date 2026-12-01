@@ -256,6 +256,12 @@
         "requestsHeading": "Talbiet"
     },
     "rooms": {
+        "openPgpRequire": "Itlob OpenPGP għall-messaġġi tiegħi",
+        "openPgpDescription": "Japplika għal dan il-kont fuq dan l-apparat. Il-kamra trid tkun għall-membri biss u turi l-JIDs reali. Biex tibgħat, hemm bżonn ċwievet li jistgħu jintużaw għall-membri kollha, inklużi dawk offline.",
+        "openPgpEnableAccount": "L-ewwel attiva OpenPGP fis-settings tal-privatezza u s-sigurtà.",
+        "openPgpRoomUnavailable": "Il-kamra trid turi l-JIDs reali, tillimita d-dħul għall-membri u tippermetti lil dan il-kont jaqra l-listi kollha tal-membri.",
+        "openPgpAttachmentRequired": "Agħżel il-fajl mill-ġdid biex ittellgħu kriptat.",
+        "openPgpMembershipChanged": "Il-membri tal-kamra nbidlu waqt il-kriptaġġ. Erġa’ pprova ibgħat.",
         "moderationSpam": "Spam: aħbi mill-konversazzjoni",
         "moderationSpamHint": "Ir-raġuni Spam taħbi l-messaġġi kompletament fi Yakyu Chat. B’raġuni oħra jew mingħajr raġuni, jibqa’ avviż li l-messaġġ tneħħa.",
         "bulkModerationSender": "Neħħi diversi messaġġi minn {{nick}}…",

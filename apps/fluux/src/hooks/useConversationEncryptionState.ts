@@ -202,9 +202,8 @@ async function resolveState(manager: E2EEManager, peer: string, retry: () => voi
  * decision or the own key's lock changed. The manager probes and caches, so a
  * repeated question is cheap.
  *
- * `conversationType` is required because MUC rooms must always render
- * as `disabled`: group-chat E2EE isn't wired yet and silently-unencrypted
- * MUC would be misleading.
+ * This hook resolves individual peer keys. Rooms have a separate
+ * requirement that the room composer and share inbox supply.
  */
 export function useConversationEncryptionState(
   peerJid: string | null,

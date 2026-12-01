@@ -13,7 +13,7 @@ export const OPENPGP_DESCRIPTOR: E2EEProtocolDescriptor = {
     forwardSecrecy: false,
     postCompromiseSecurity: false,
     multiDevice: true,
-    groupChat: false,
+    groupChat: true,
     asynchronous: true,
     deniability: false,
   },

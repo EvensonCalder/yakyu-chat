@@ -254,6 +254,12 @@
         "requestsHeading": "Beiðnir"
     },
     "rooms": {
+        "openPgpRequire": "Krefjast OpenPGP fyrir skilaboðin mín",
+        "openPgpDescription": "Gildir um þennan reikning í þessu tæki. Spjallrásin verður að vera lokuð öðrum en meðlimum og sýna raunveruleg JID-vistföng. Notanlegir lyklar allra meðlima þurfa að vera tiltækir, líka þeirra sem eru ótengdir.",
+        "openPgpEnableAccount": "Virkjaðu fyrst OpenPGP í stillingum fyrir friðhelgi og öryggi.",
+        "openPgpRoomUnavailable": "Spjallrásin verður að sýna raunveruleg JID-vistföng, leyfa aðeins meðlimum aðgang og veita þessum reikningi aðgang að öllum meðlimalistum.",
+        "openPgpAttachmentRequired": "Veldu skrána aftur til að hlaða henni upp dulkóðaðri.",
+        "openPgpMembershipChanged": "Meðlimir spjallrásarinnar breyttust við dulkóðun. Reyndu aftur að senda.",
         "moderationSpam": "Ruslpóstur: fela í samtali",
         "moderationSpamHint": "Ástæðan Spam felur skilaboð alveg í Yakyu Chat. Með annarri ástæðu eða án ástæðu birtist áfram tilkynning um að skilaboðunum hafi verið eytt.",
         "bulkModerationSender": "Eyða mörgum skilaboðum frá {{nick}}…",

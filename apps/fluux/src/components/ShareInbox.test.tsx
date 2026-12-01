@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { setPlatformForTesting } from '@/platform'
+import { setRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { nativeShareInbox } from '@/utils/shareInbox'
 import { sharedPhoto } from '@/utils/nativePhoto'
 import { ShareInbox } from './ShareInbox'
@@ -15,6 +16,7 @@ vi.mock('@fluux/sdk', () => {
     roster: { getState: () => ({ contacts, accountJid: mocks.account, isLoaded: mocks.rosterLoaded }) },
   }
   return {
+    getBareJid: (jid: string) => jid.split('/')[0],
     useConnectionStatus: () => ({ jid: mocks.account, isConnected: true }),
     useChatActions: () => ({ sendMessage: mocks.send }),
     useSDKStores: () => ({
@@ -50,6 +52,7 @@ function inbox(): InboxAPI {
   return { list: vi.fn(async () => [...items]), file: vi.fn(async () => undefined), remove: vi.fn(async () => { items = [] }) }
 }
 beforeEach(() => {
+  localStorage.clear()
   mocks.send.mockReset().mockResolvedValue('message')
   mocks.upload.mockReset()
   mocks.toChat.mockReset()
@@ -72,8 +75,9 @@ describe('imported shares', () => {
     expect(mocks.upload).not.toHaveBeenCalled()
   })
 
-  it('uploads and publicly sends an imported file to the selected room', async () => {
+  it.each([false, true])('uses the selected room encryption policy when uploading an imported file (%s)', async (encrypt) => {
     rooms.set('room@example.com', { jid: 'room@example.com', name: 'Room', joined: true })
+    setRoomRequiresOpenPgp(mocks.account, 'room@example.com', encrypt)
     const api = inbox()
     vi.mocked(api.file).mockResolvedValue(new File(['x'], 'test.pdf'))
     const attachment = { url: 'https://upload.example/test.pdf' }
@@ -84,6 +88,7 @@ describe('imported shares', () => {
     await waitFor(() => expect(send).toBeEnabled())
     fireEvent.click(send)
     await waitFor(() => expect(api.remove).toHaveBeenCalledWith('shared-link'))
+    expect(mocks.upload).toHaveBeenCalledWith(expect.any(File), { encrypt })
     expect(mocks.send).toHaveBeenCalledWith('room@example.com', 'https://fluux.io', { attachment })
     expect(mocks.toRoom).toHaveBeenCalledWith('room@example.com')
   })

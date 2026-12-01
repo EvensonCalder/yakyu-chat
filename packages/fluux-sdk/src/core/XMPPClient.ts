@@ -46,7 +46,8 @@ import { createE2EEDiagnosticLogger } from './e2eeDiagnosticLogger'
 import { buildScopedStorageKey, createStorageScope, defaultStorageScope, type StorageScope } from '../utils/storageScope'
 import { clearLocallyPublishedDisplayed } from './localMdsPublishes'
 import { generateUUID } from '../utils/uuid'
-import { NS_CHATSTATES, NS_HINTS, NS_MUC_USER } from './namespaces'
+import { NS_CHAT_MARKERS, NS_CHATSTATES, NS_HINTS, NS_MUC_USER, NS_STANZA_ID } from './namespaces'
+import { E2EEEncryptionRequiredError } from './e2ee/E2EEManager'
 
 // @scope sdk.privacy.chat_states
 // @hash sha256:77a341afcce42469
@@ -290,6 +291,7 @@ export class XMPPClient {
   private streamManagementMaxSeconds?: number
   private privacyOptions?: PrivacyOptions
   private readonly shouldSendChatStates?: XMPPClientConfig['shouldSendChatStates']
+  private readonly requiresRoomOpenPgp?: XMPPClientConfig['requiresRoomOpenPgp']
   private readonly e2eePlugins?: readonly string[]
   private stateSnapshot?: StateSnapshot
   /**
@@ -566,6 +568,7 @@ export class XMPPClient {
     // Store privacy options for avatar fetching behavior
     this.privacyOptions = config.privacyOptions
     this.shouldSendChatStates = config.shouldSendChatStates
+    this.requiresRoomOpenPgp = config.requiresRoomOpenPgp
     this.e2eePlugins = config.e2eePlugins
 
     // Initialize presence actor with persistence
@@ -793,7 +796,7 @@ export class XMPPClient {
       getCurrentJid: () => this.currentJid,
       supportsPresencePreApproval: () => this.connection.supportsPresencePreApproval(),
       hasPendingPresenceRequest: (jid: string) => this.sdkStores.events.getState().subscriptionRequests.some(request => request.from === jid),
-      omitChatStates: (stanza: Element, jid: string) => this.omitChatStates(stanza, jid),
+      omitResumedMessage: (stanza: Element, jid: string) => this.blocksPlaintextRoomMessage(stanza, jid) || this.omitChatStates(stanza, jid),
       captureAccountScope: this.accountScope.capture,
       emit: <K extends keyof ClientEvents>(event: K, ...args: Parameters<ClientEvents[K]>) => this.emit(event, ...args),
       emitSDK: <K extends keyof SDKEvents>(event: K, payload: SDKEvents[K]) => this.emitSDK(event, payload),
@@ -807,6 +810,8 @@ export class XMPPClient {
       registerMAMCollector: (queryId: string, collector: (stanza: Element) => void) => this.registerMAMCollector(queryId, collector),
       privacyOptions: this.privacyOptions,
       getE2EEManager: () => this.e2ee,
+      requiresRoomOpenPgp: (roomJid: string) => this.roomRequiresOpenPgp(roomJid, this.currentJid),
+      queryRoomOpenPgpRecipients: (roomJid: string) => this.rooms.queryRoomOpenPgpRecipients(roomJid),
       recoverCorrection: (...args: Parameters<DeferredDecryptEngine['recoverCorrection']>) => this.deferredDecrypt?.recoverCorrection(...args),
       shouldAutoReconnect: this.shouldAutoReconnect,
       adoptChangedPassword: (accountJid: string, password: string) => this.connection.adoptChangedPassword(accountJid, password),
@@ -2220,7 +2225,31 @@ export class XMPPClient {
     return !!allowed && omitChatStates(stanza, jid, allowed)
   }
 
+  private roomRequiresOpenPgp(roomJid: string, jid: string | null): boolean {
+    return !!jid && this.requiresRoomOpenPgp?.(getBareJid(jid), roomJid) === true
+  }
+
+  // @scope sdk.encryption.room_send_guard
+  // @hash sha256:63ae6b2be2f136fd
+  // Reject unencrypted room content at the transport boundary, including queued writes after policy changes.
+  private blocksPlaintextRoomMessage(stanza: Element, jid: string): boolean {
+    if (stanza.name !== 'message' || stanza.attrs.type !== 'groupchat' ||
+        !this.roomRequiresOpenPgp(getBareJid(stanza.attrs.to ?? ''), jid) ||
+        stanza.getChild('openpgp', 'urn:xmpp:openpgp:0')) return false
+    return stanza.children.some(child => {
+      if (typeof child === 'string') return !!child.trim()
+      const namespace = child.getNS()
+      return namespace !== NS_CHATSTATES && namespace !== NS_HINTS &&
+        !(namespace === NS_CHAT_MARKERS && child.name === 'displayed') &&
+        !(namespace === NS_STANZA_ID && child.name === 'origin-id') &&
+        child.name !== 'subject'
+    })
+  }
+
   protected async sendStanza(stanza: Element, beforeWrite?: () => void): Promise<void> {
+    if (this.currentJid && this.blocksPlaintextRoomMessage(stanza, this.currentJid)) {
+      throw new E2EEEncryptionRequiredError({ kind: 'muc', room: getBareJid(stanza.attrs.to), participants: [] })
+    }
     if (this.currentJid && this.omitChatStates(stanza, this.currentJid)) return
     const write = beforeWrite ? this.beginStanzaSend(stanza, beforeWrite) : this.beginStanzaSend(stanza)
     try {

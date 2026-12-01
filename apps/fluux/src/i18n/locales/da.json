@@ -254,6 +254,12 @@
         "requestsHeading": "Anmodninger"
     },
     "rooms": {
+        "openPgpRequire": "Kræv OpenPGP til mine beskeder",
+        "openPgpDescription": "Gælder denne konto på denne enhed. Rummet skal kun være for medlemmer og vise deres rigtige JID. Afsendelse kræver brugbare nøgler til alle medlemmer, også dem der er offline.",
+        "openPgpEnableAccount": "Slå først OpenPGP til under Privatliv og sikkerhed.",
+        "openPgpRoomUnavailable": "Rummet skal vise rigtige JID’er, kun give medlemmer adgang og lade denne konto læse alle medlemslister.",
+        "openPgpAttachmentRequired": "Vælg filen igen for at uploade den krypteret.",
+        "openPgpMembershipChanged": "Rummets medlemmer ændrede sig under krypteringen. Prøv at sende igen.",
         "moderationSpam": "Spam: skjul i samtalen",
         "moderationSpamHint": "Årsagen Spam skjuler beskeder helt i Yakyu Chat. Ved andre årsager eller ingen årsag vises en meddelelse om, at beskeden er slettet.",
         "bulkModerationSender": "Slet flere beskeder fra {{nick}}…",

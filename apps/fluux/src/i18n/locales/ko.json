@@ -254,6 +254,12 @@
         "actionsMenu": "작업 더 보기"
     },
     "rooms": {
+        "openPgpRequire": "내 메시지에 OpenPGP 암호화 필수",
+        "openPgpDescription": "이 기기의 이 계정에 적용됩니다. 방은 멤버만 입장할 수 있고 실제 JID를 공개해야 합니다. 보내려면 오프라인 멤버를 포함한 모든 멤버의 사용 가능한 키가 필요합니다.",
+        "openPgpEnableAccount": "먼저 개인정보 보호 및 보안 설정에서 OpenPGP를 켜세요.",
+        "openPgpRoomUnavailable": "방은 실제 JID를 공개하고 멤버만 입장하도록 하며 이 계정이 모든 멤버 목록을 읽을 수 있게 해야 합니다.",
+        "openPgpAttachmentRequired": "암호화하여 업로드하려면 파일을 다시 선택하세요.",
+        "openPgpMembershipChanged": "암호화 중 방의 멤버가 변경되었습니다. 다시 보내세요.",
         "moderationSpam": "스팸: 대화에서 숨기기",
         "moderationSpamHint": "사유가 Spam이면 Yakyu Chat에서 메시지가 완전히 숨겨집니다. 다른 사유를 입력하거나 비워 두면 메시지가 삭제되었다는 안내가 남습니다.",
         "bulkModerationSender": "{{nick}}님의 메시지 여러 개 삭제…",

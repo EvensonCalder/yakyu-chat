@@ -403,6 +403,7 @@ export interface Room extends RoomEntity, RoomMetadata, RoomRuntime {}
  * @category MUC
  */
 export interface RoomFeatures {
+  isMembersOnly?: boolean
   /** Room supports MAM (XEP-0313) message archiving */
   supportsMAM: boolean
   /** Room provides stable occupant identity for reliable reactions */

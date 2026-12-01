@@ -254,6 +254,12 @@
         "requestsHeading": "Verzoeken"
     },
     "rooms": {
+        "openPgpRequire": "OpenPGP vereisen voor mijn berichten",
+        "openPgpDescription": "Geldt voor dit account op dit apparaat. De ruimte moet alleen toegankelijk zijn voor leden en echte JID’s tonen. Voor verzenden zijn bruikbare sleutels van alle leden nodig, ook van leden die offline zijn.",
+        "openPgpEnableAccount": "Schakel eerst OpenPGP in bij Privacy en beveiliging.",
+        "openPgpRoomUnavailable": "De ruimte moet echte JID’s tonen, alleen leden toelaten en dit account toegang geven tot alle ledenlijsten.",
+        "openPgpAttachmentRequired": "Selecteer het bestand opnieuw om het versleuteld te uploaden.",
+        "openPgpMembershipChanged": "De leden van de ruimte zijn tijdens het versleutelen gewijzigd. Probeer opnieuw te verzenden.",
         "moderationSpam": "Spam: verbergen in gesprek",
         "moderationSpamHint": "De reden Spam verbergt berichten volledig in Yakyu Chat. Bij een andere reden of zonder reden blijft een melding staan dat het bericht is verwijderd.",
         "bulkModerationSender": "Meerdere berichten van {{nick}} verwijderen…",

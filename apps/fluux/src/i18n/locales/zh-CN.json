@@ -254,6 +254,12 @@
         "requestsHeading": "请求"
     },
     "rooms": {
+        "openPgpRequire": "我的消息必须使用 OpenPGP 加密",
+        "openPgpDescription": "仅适用于此设备上的当前账号。房间须仅限成员加入，并向成员公开真实 JID。发送需要所有成员（包括离线成员）的可用密钥。",
+        "openPgpEnableAccount": "请先在「隐私与安全」中启用 OpenPGP。",
+        "openPgpRoomUnavailable": "房间须仅限成员加入、公开真实 JID，并允许此账号读取完整的成员权限列表。",
+        "openPgpAttachmentRequired": "请重新选择该文件，以上传加密后的文件。",
+        "openPgpMembershipChanged": "加密时房间成员发生了变化。请重新发送。",
         "moderationSpam": "垃圾消息：在对话中隐藏",
         "moderationSpamHint": "原因设为 Spam 时，Yakyu Chat 会完全隐藏消息。填写其他原因或留空时，会保留消息已删除的提示。",
         "bulkModerationSender": "删除 {{nick}} 的多条消息…",

@@ -623,7 +623,7 @@ export const MessageBubble = memo(function MessageBubble({
       type: message.type,
       timestamp: message.timestamp.getTime(),
       ...forwardSourceIds(message, message.type === 'groupchat' ? getBareJid(message.from) : undefined),
-      ...(directForward && message.securityContext && { fromEncrypted: true }),
+      ...(message.securityContext && { fromEncrypted: true }),
     } }),
   }) : undefined
   const canCopyBody = !!message.body && !message.isRetracted && !isUndecrypted && !message.unsupportedEncryption

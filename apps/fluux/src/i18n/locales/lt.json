@@ -254,6 +254,12 @@
         "requestsHeading": "Prašymai"
     },
     "rooms": {
+        "openPgpRequire": "Mano žinutėms reikalauti OpenPGP",
+        "openPgpDescription": "Taikoma šiai paskyrai šiame įrenginyje. Kambarys turi būti skirtas tik nariams ir rodyti tikruosius JID. Norint siųsti reikia visų narių, įskaitant neprisijungusius, tinkamų raktų.",
+        "openPgpEnableAccount": "Pirmiausia įjunkite OpenPGP privatumo ir saugumo nuostatose.",
+        "openPgpRoomUnavailable": "Kambarys turi rodyti tikruosius JID, leisti prisijungti tik nariams ir suteikti šiai paskyrai prieigą prie visų narių sąrašų.",
+        "openPgpAttachmentRequired": "Pasirinkite failą dar kartą, kad jis būtų įkeltas užšifruotas.",
+        "openPgpMembershipChanged": "Šifruojant pasikeitė kambario nariai. Bandykite siųsti dar kartą.",
         "moderationSpam": "Šlamštas: slėpti pokalbyje",
         "moderationSpamHint": "Priežastis Spam visiškai paslepia žinutes „Yakyu Chat“. Nurodžius kitą priežastį arba jos nenurodžius, lieka pranešimas apie pašalintą žinutę.",
         "bulkModerationSender": "Pašalinti kelias {{nick}} žinutes…",

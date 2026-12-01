@@ -3814,12 +3814,12 @@ describe('SequoiaPgpPlugin', () => {
       await expect(plugin.encrypt(handle, new Uint8Array())).rejects.toThrow(/no cached public key/)
     })
 
-    it('refuses to open a conversation for a MUC target', async () => {
+    it('uses a room target without treating the room as a public-key owner', async () => {
       const { ctx } = makeContext('me@example.com')
       await plugin.init(ctx)
       await expect(
         plugin.openConversation({ kind: 'muc', room: 'r@muc', participants: [] }),
-      ).rejects.toThrow(/MUC encryption/)
+      ).resolves.toMatchObject({ protocolId: 'openpgp', state: { room: 'r@muc', participants: [] } })
     })
 
     it('encrypts to every recipient public and verifies a signature from any', async () => {

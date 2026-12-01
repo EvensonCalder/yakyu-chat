@@ -1523,7 +1523,9 @@ export class MUC extends BaseModule {
 
       logInfo(`Room features: ${roomJid} MAM=${supportsMAM} reactions=${supportsReactions} hats=${supportsHats} nonAnon=${isNonAnonymous} private=${isPrivate} moderation=${supportsModeration} irc=${isIrcGateway}`)
 
-      return { supportsMAM, supportsReactions, supportsHats, isNonAnonymous, isPrivate, isIrcGateway, supportsModeration, name }
+      return { supportsMAM, supportsReactions, supportsHats, isNonAnonymous, isPrivate, isIrcGateway, supportsModeration, name,
+        ...(features.includes('muc_membersonly') && !features.includes('muc_open') && { isMembersOnly: true }),
+      }
     } catch (err) {
       // Room disco#info not available - that's fine, room may not exist yet
       // or may not support disco queries, or the query timed out
@@ -3033,7 +3035,8 @@ export class MUC extends BaseModule {
    */
   async queryAffiliationList(
     roomJid: string,
-    affiliation: RoomAffiliation
+    affiliation: RoomAffiliation,
+    requireComplete = false,
   ): Promise<Array<{ jid: string; nick?: string; affiliation: RoomAffiliation }>> {
     const iq = xml(
       'iq',
@@ -3042,13 +3045,19 @@ export class MUC extends BaseModule {
         xml('item', { affiliation })
       )
     )
-    const response = await this.deps.sendIQ(iq)
+    const response = requireComplete ? await this.deps.sendIQ(iq, DISCO_QUERY_TIMEOUT_MS) : await this.deps.sendIQ(iq)
     const query = response.getChild('query', NS_MUC_ADMIN)
+    if (requireComplete && (!query || response.attrs.from !== roomJid)) {
+      throw new Error('The room did not confirm its affiliation list')
+    }
     if (!query) return []
 
     const members: Array<{ jid: string; nick?: string; affiliation: RoomAffiliation }> = []
     for (const item of query.getChildren('item')) {
       const jid = item.attrs.jid
+      if (requireComplete && (!jid || !jid.includes('@') || item.attrs.affiliation !== affiliation)) {
+        throw new Error('The room returned an invalid affiliation list')
+      }
       if (!jid) continue
       members.push({
         jid: getBareJid(jid),
@@ -3057,6 +3066,32 @@ export class MUC extends BaseModule {
       })
     }
     return members
+  }
+
+  // @scope sdk.encryption.room_recipients
+  // @hash sha256:7ab8339c150710ba
+  // Read all eligible affiliations, including offline members, from a joined members-only room with disclosed addresses.
+  async queryRoomOpenPgpRecipients(roomJid: string): Promise<string[]> {
+    const request = this.captureQuery()
+    if (!this.deps.stores?.room.getRoom(roomJid)?.joined) throw new Error('Join the room before using OpenPGP')
+    const features = await this.queryRoomFeatures(roomJid)
+    request.assertCurrent()
+    if (!features?.isMembersOnly || !features.isNonAnonymous || features.isIrcGateway) {
+      throw new Error('OpenPGP requires a members-only room that exposes real JIDs')
+    }
+    const affiliations = await Promise.all((['owner', 'admin', 'member'] as const)
+      .map(affiliation => this.queryAffiliationList(roomJid, affiliation, true)))
+    request.assertCurrent()
+    this.deps.flushRoomOccupants?.(roomJid)
+    const room = this.deps.stores.room.getRoom(roomJid)
+    if (!room?.joined) throw new Error('The room was left during OpenPGP membership discovery')
+    const recipients = new Set(affiliations.flat().map(member => member.jid))
+    const ownJid = getBareJid(this.deps.getCurrentJid() ?? '')
+    if (!recipients.has(ownJid) || [...room.occupants.values()].some(occupant =>
+      !occupant.jid || !recipients.has(getBareJid(occupant.jid)))) {
+      throw new Error('The room’s OpenPGP recipient list is incomplete')
+    }
+    return [...recipients].sort()
   }
 
   // ---------------------------------------------------------------------------

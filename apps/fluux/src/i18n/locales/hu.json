@@ -254,6 +254,12 @@
         "requestsHeading": "Kérések"
     },
     "rooms": {
+        "openPgpRequire": "OpenPGP megkövetelése az üzeneteimhez",
+        "openPgpDescription": "Erre a fiókra érvényes ezen az eszközön. A szobába csak tagok léphetnek be, és a valódi JID-eknek láthatónak kell lenniük. A küldéshez minden tag használható kulcsa kell, a kapcsolat nélkülieké is.",
+        "openPgpEnableAccount": "Először kapcsold be az OpenPGP-t az adatvédelmi és biztonsági beállításokban.",
+        "openPgpRoomUnavailable": "A szobának meg kell jelenítenie a valódi JID-eket, csak tagokat engedhet be, és a fióknak olvasnia kell tudni az összes taglistát.",
+        "openPgpAttachmentRequired": "Válaszd ki újra a fájlt a titkosított feltöltéshez.",
+        "openPgpMembershipChanged": "A szoba tagsága megváltozott a titkosítás közben. Próbáld újra elküldeni.",
         "moderationSpam": "Spam: elrejtés a beszélgetésből",
         "moderationSpamHint": "A Spam indok teljesen elrejti az üzeneteket a Yakyu Chat. Más indok esetén vagy indok nélkül megmarad az üzenet törléséről szóló értesítés.",
         "bulkModerationSender": "{{nick}} több üzenetének törlése…",

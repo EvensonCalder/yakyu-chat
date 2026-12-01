@@ -255,6 +255,12 @@
         "requestsHeading": "Žiadosti"
     },
     "rooms": {
+        "openPgpRequire": "Vyžadovať OpenPGP pre moje správy",
+        "openPgpDescription": "Platí pre tento účet na tomto zariadení. Miestnosť musí byť iba pre členov a zobrazovať skutočné JID. Odoslanie vyžaduje použiteľné kľúče všetkých členov vrátane nepripojených.",
+        "openPgpEnableAccount": "Najprv zapnite OpenPGP v nastaveniach súkromia a zabezpečenia.",
+        "openPgpRoomUnavailable": "Miestnosť musí zobrazovať skutočné JID, povoľovať vstup iba členom a sprístupňovať tomuto účtu všetky zoznamy členov.",
+        "openPgpAttachmentRequired": "Vyberte súbor znova, aby sa nahral zašifrovaný.",
+        "openPgpMembershipChanged": "Počas šifrovania sa zmenili členovia miestnosti. Skúste správu odoslať znova.",
         "moderationSpam": "Spam: skryť z konverzácie",
         "moderationSpamHint": "Dôvod Spam správy vo Yakyu Chat úplne skryje. Pri inom dôvode alebo bez dôvodu zostane oznámenie o odstránenej správe.",
         "bulkModerationSender": "Odstrániť viacero správ od {{nick}}…",

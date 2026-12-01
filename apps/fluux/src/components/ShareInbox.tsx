@@ -14,6 +14,8 @@ import { ContactSelector } from './ContactSelector'
 import { MessageComposer } from './MessageComposer'
 import { donateIOSConversation } from '@/platform/ios/shareSuggestions'
 import { trackSend } from '@/utils/pendingSends'
+import { roomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
+import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 
 /**
  * Imports require recipient confirmation, including account-bound system suggestions.
@@ -82,7 +84,11 @@ function SharedItemDialog({ item, api, onRemoved }: {
   // A large photo is prepared from the import in place; only the representation chosen is loaded.
   const { pendingAttachment, stageShared, choosePhoto, clear } = usePendingAttachment(upload.maxFileSize)
   const file = pendingAttachment?.file
-  const encryption = useConversationEncryptionState(target?.jid ?? null, target?.type ?? 'chat')
+  const directEncryption = useConversationEncryptionState(target?.jid ?? null, target?.type ?? 'chat')
+  const encryptRoom = useRoomRequiresOpenPgp(account.current.scope.jid, target?.type === 'groupchat' ? target.jid : '')
+  const encryption: ConversationEncryptionState = target?.type === 'groupchat' && encryptRoom
+    ? { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'unknown' }
+    : directEncryption
   const current = useRef({ connectionStore, jid, isConnected, encryption, target })
   useEffect(() => {
     current.current = { connectionStore, jid, isConnected, encryption, target }
@@ -126,6 +132,10 @@ function SharedItemDialog({ item, api, onRemoved }: {
           if (target.type === 'groupchat') {
             const room = roomStore.getState().rooms.get(target.jid)
             if (!room?.joined || room.selfOccupant?.role === 'visitor') throw new Error('Room unavailable')
+            const accountJid = account.current.scope.jid
+            if (accountJid && roomRequiresOpenPgp(accountJid, target.jid) !== encryptRoom) {
+              throw new Error('Room encryption changed during sharing')
+            }
           }
         },
         upload: f => upload.uploadFile(f, { encrypt: encryption.kind === 'encrypted' }),

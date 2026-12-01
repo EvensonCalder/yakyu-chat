@@ -51,7 +51,7 @@ export function ForwardMessageModal({ link, quote, attachment, onClose }: Forwar
       chats.set(conversation.id, conversation.name || conversation.id)
     }
   }
-  // A message read from an encrypted chat never goes to a room: rooms have no encryption.
+  // Encrypted quotes use the direct forward path, where the SDK enforces encryption.
   const encryptedSource = !!quote?.fromEncrypted
   const joinedRooms = encryptedSource ? [] : Array.from(rooms.values()).filter(item => item.joined && item.selfOccupant?.role !== 'visitor')
   const validDestination = destination.startsWith('room:')

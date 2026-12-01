@@ -1,8 +1,8 @@
 // @scope.file sdk.encryption.inbound_stanza
-// @hash sha256:8e748e04f3e618f4
+// @hash sha256:39ba19a0b7e25434
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
-// @ref default sdk.e2ee.manager sha256:676025e801aae217
-// Project only supported decrypted payload fields into the stanza shared by live and archive parsers.
+// @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
+// Project authenticated payload fields into live and archived messages. Bind a room envelope to the room and verify the signer against the disclosed occupant address.
 
 import { createBadgeMessageKey } from '../../diagnostics/badgeIdentity'
 /**
@@ -32,9 +32,9 @@ import type { Element } from '@xmpp/client'
 import { elementToData } from './stanzaAdapter'
 import { parse as parsePayloadEnvelope } from './payloadEnvelope'
 import type { E2EEManager, SecurityContext } from './index'
-import { isE2EEPluginError } from './errors'
+import { E2EEPluginError, isE2EEPluginError } from './errors'
 import type { DecryptFailureReason, InboundDecryptContext, InboundSource } from './types'
-import { getBareJid, getDomain } from '../jid'
+import { getBareJid, getDomain, getResource } from '../jid'
 import { logInfo } from '../logger'
 import {
   NS_EME,
@@ -53,6 +53,8 @@ import {
   NS_RECEIPTS,
   NS_CHAT_MARKERS,
   NS_CHATSTATES,
+  NS_MUC_USER,
+  NS_MENTION_ALL,
 } from '../namespaces'
 
 /**
@@ -100,6 +102,7 @@ export function decryptFailureReasonFor(code: string | undefined): DecryptFailur
 // sender from the stanza envelope rather than from the payload.
 const ALLOWED_PAYLOAD_CHILDREN = new Set([
   `reference\0${NS_REFERENCE}`,
+  `mention-all\0${NS_MENTION_ALL}`,
   // A forwarded copy of one message; the parser reads only its plain body, sender and time.
   `forwarded\0${NS_FORWARD}`,
   `x\0${NS_OOB}`,
@@ -292,6 +295,13 @@ export async function decryptStanzaInPlace(
     return { attempted: false }
   }
 
+  const roomJid = stanza.attrs.type === 'groupchat' && claim.plugin.descriptor.id === 'openpgp'
+    ? senderPeer : undefined
+  const roomSigner = roomJid ? readRoomOpenPgpSigner(stanza, roomJid) : undefined
+  if (roomJid) {
+    stanza.children = stanza.children.filter(child =>
+      typeof child !== 'string' && (!isAllowedPayloadChild(child) || child.name === 'body') && child.name !== 'subject')
+  }
   report('decrypt-start', 'pending')
   options?.onDecryptStart?.()
 
@@ -327,13 +337,17 @@ export async function decryptStanzaInPlace(
 
   try {
     const messageId = stanza.attrs.id
-    const isSelfOutgoing = options?.isSelfOutgoing === true
+    if (roomJid && !roomSigner) {
+      throw new E2EEPluginError('permanent', 'signature-failed', 'The room did not establish the sender’s real JID')
+    }
+    const isSelfOutgoing = roomJid ? roomSigner === manager.getAccountJid() : options?.isSelfOutgoing === true
     const fromArchive = source === 'archive' && options?.archiveTimestamp != null
     const fromRetry = source === 'archive' && options?.archiveTimestamp == null
     const context: InboundDecryptContext | undefined =
-      messageId || isSelfOutgoing || fromArchive || fromRetry
+      messageId || isSelfOutgoing || fromArchive || fromRetry || roomJid
         ? {
             ...(messageId && { messageId }),
+            ...(roomJid && { roomJid }),
             ...(isSelfOutgoing && { isSelfOutgoing: true as const }),
             ...(fromArchive && {
               fromArchive: true as const,
@@ -342,7 +356,7 @@ export async function decryptStanzaInPlace(
             ...(fromRetry && { fromRetry: true as const }),
           }
         : undefined
-    const target = { kind: 'direct' as const, peer: senderPeer }
+    const target = { kind: 'direct' as const, peer: roomSigner || senderPeer }
     const result =
       source === 'archive'
         ? await manager.decryptArchive(claim.payload.stanzaElement, target, context)
@@ -383,7 +397,8 @@ export async function decryptStanzaInPlace(
     failureCode = isE2EEPluginError(err) ? err.code : undefined
     prerequisiteWaiting = isE2EEPluginError(err) && err.kind === 'transient' &&
       ['key-locked', 'timeout', 'server-unreachable', 'server-error', 'signature-not-yet-valid'].includes(err.code)
-    if (isE2EEPluginError(err) && (err.code === 'signature-failed' || err.code === 'signature-missing')) {
+    if (isE2EEPluginError(err) && (err.code === 'signature-failed' || err.code === 'signature-missing' ||
+        (roomJid && (err.code === 'envelope-reflection' || err.code === 'envelope-stale')))) {
       securityContext = {
         protocolId: claim.plugin.descriptor.id,
         trust: 'rejected',
@@ -593,6 +608,16 @@ export function deriveConversationContext(
     peer: isSelfOutgoing ? bareTo : bareFrom,
     isSelfOutgoing,
   }
+}
+
+export function readRoomOpenPgpSigner(stanza: Element, room: string): string | undefined {
+  const from = stanza.attrs.from ?? ''
+  if (stanza.attrs.type !== 'groupchat' || getBareJid(from) !== room || !getResource(from)) return undefined
+  const affiliations = stanza.getChildren('x', NS_MUC_USER)
+  if (affiliations.length !== 1) return undefined
+  const items = affiliations[0].getChildren('item')
+  const jid = items.length === 1 ? items[0].attrs.jid : undefined
+  return jid ? getBareJid(jid) : undefined
 }
 
 // ---------------------------------------------------------------------------

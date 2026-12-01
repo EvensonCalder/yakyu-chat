@@ -1,7 +1,7 @@
 // @scope.file app.accounts.registry
-// @hash sha256:7bcf886b8f7ad81c
+// @hash sha256:01887c263abff542
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.erasure sha256:5101b5af9613de5f : Erase explicit account data after retiring its client.
+// @ref app.accounts.erasure sha256:29e0efbd571c7535 : Erase explicit account data after retiring its client.
 // @ref app.startup.reconnect_intent sha256:7c669a9da3726feb : Record explicit sign-out before asynchronous cleanup.
 // @ref app.webpush.logout sha256:57792adf1d3c8830 : Revoke only the account's server-side Web Push registration.
 // @ref app.accounts.tab_claims sha256:50febe5a22fce82c : Coordinate one browser owner per JID, not one account per tab.
@@ -35,6 +35,7 @@ import { getResource } from '@/utils/xmppResource'
 import { accountJid, readAccountDirectory, writeAccountDirectory, type SavedAccount } from './accountDirectoryStorage'
 import { AccountTabClaims } from './AccountTabClaims'
 import { sendsChatStates } from './chatStatePreference'
+import { roomRequiresOpenPgp } from './roomOpenPgpPreference'
 
 export interface AccountRuntime {
   readonly id: number
@@ -49,6 +50,11 @@ export interface AccountRuntime {
 
 type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => boolean) => XMPPClient
 
+// @scope app.encryption.account_room_policy
+// @hash sha256:b419e1e2385de20c
+// @ref default app.encryption.room_preference sha256:1dd6b1bec5c82520
+// @ref default app.accounts.native_proxy sha256:23adbb9fe00498f2
+// Give each client its own account-bound room encryption policy.
 function createClient(account: { jid?: string }, shouldAutoReconnect: () => boolean): XMPPClient {
   return new XMPPClient({
     account,
@@ -61,6 +67,7 @@ function createClient(account: { jid?: string }, shouldAutoReconnect: () => bool
     e2eePlugins: E2EE_PLUGIN_IDS,
     shouldAutoReconnect,
     shouldSendChatStates: sendsChatStates,
+    requiresRoomOpenPgp: roomRequiresOpenPgp,
   })
 }
 

@@ -6,6 +6,7 @@ import { parseModerationSignal } from '../moderation'
 import { xml } from '@xmpp/client'
 import type { Element } from '@xmpp/client'
 import { BaseModule, type ModuleDependencies } from './BaseModule'
+import { E2EEPluginError } from '../e2ee/errors'
 import { getBareJid, getLocalPart, getResource, isQuickChatJid } from '../jid'
 import { generateUUID, generateStableMessageId } from '../../utils/uuid'
 import { toCodePointOffset } from '../../utils/xep0426'
@@ -158,6 +159,7 @@ import type { StanzaClaim } from '../stanzaRouting'
  * link previews, easter eggs) override them.
  */
 interface E2EEOutboundOptions {
+  room?: boolean
   /** Carry a `<body>` (the plaintextBody arg) inside the encrypted envelope. Default true. */
   encryptBody?: boolean
   /**
@@ -276,6 +278,18 @@ export class Chat extends BaseModule {
       return { handled: true }
     }
 
+    if (stanza.attrs.type === 'groupchat' && stanza.getChild('openpgp', 'urn:xmpp:openpgp:0') &&
+        !context.delayEl && !stanza.getChild('delay', NS_DELAY) && !stanza.getChild('x', NS_MUC_USER)) {
+      const from = stanza.attrs.from ?? ''
+      const roomJid = getBareJid(from)
+      this.deps.flushRoomOccupants?.(roomJid)
+      const room = this.deps.stores?.room.getRoom(roomJid)
+      const occupant = room?.joined ? room.occupants.get(getResource(from) ?? '') : undefined
+      const occupantId = stanza.getChild('occupant-id', NS_OCCUPANT_ID)?.attrs.id
+      if (occupant?.jid && (!occupantId || occupantId === occupant.occupantId)) {
+        stanza.children.push(xml('x', { xmlns: NS_MUC_USER }, xml('item', { jid: occupant.jid })))
+      }
+    }
     this.correctionReceipts.observe(stanza)
 
     // E2EE decrypt hook: if a registered plugin claims one of the stanza's
@@ -671,6 +685,11 @@ export class Chat extends BaseModule {
     return buildAesgcmUri({ httpsUrl, key: encryption.key, iv: encryption.iv })
   }
 
+  // @scope sdk.encryption.outbound_content
+  // @hash sha256:ed4b011c82f65eb8
+  // @ref sdk.encryption.room_recipients sha256:7ab8339c150710ba : Obtain the complete current affiliation set before sealing room content and recheck it before handing off to the writer.
+  // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
+  // Seal selected children before replacing the plaintext stanza body, and fail closed when a room requires OpenPGP.
   private async applyE2EEToOutboundChat(
     recipient: string,
     plaintextBody: string,
@@ -678,8 +697,15 @@ export class Chat extends BaseModule {
     protectedChildKeys?: ReadonlySet<string>,
     options?: E2EEOutboundOptions,
   ): Promise<MessageSecurityContext | undefined> {
+    const requiresRoomOpenPgp = options?.room && this.deps.requiresRoomOpenPgp?.(recipient)
+    if (options?.room && !requiresRoomOpenPgp) return undefined
+    const directTarget = { kind: 'direct' as const, peer: recipient }
+    const roomTarget = { kind: 'muc' as const, room: recipient, participants: [] as string[] }
     const manager = this.deps.getE2EEManager?.()
+    const queryRecipients = this.deps.queryRoomOpenPgpRecipients
+    if (requiresRoomOpenPgp && (!manager || !queryRecipients)) throw new E2EEEncryptionRequiredError(roomTarget)
     if (!manager) return undefined
+    const request = requiresRoomOpenPgp ? this.captureQuery() : undefined
 
     try {
       // Build the payload envelope: a `<payload xmlns='jabber:client'>`
@@ -709,7 +735,8 @@ export class Chat extends BaseModule {
           const el = c as Element
           const key = `${el.name}|${el.attrs?.xmlns ?? ''}`
           const keyForFallback = el.name === 'fallback' ? `${key}|${el.attrs?.for ?? ''}` : key
-          if (protectedChildKeys.has(key) || protectedChildKeys.has(keyForFallback)) {
+          if (protectedChildKeys.has(key) || protectedChildKeys.has(keyForFallback) ||
+              (requiresRoomOpenPgp && Chat.E2EE_ROOM_CHILD_KEYS.has(keyForFallback))) {
             protectedChildren.push(el)
             protectedIndices.push(i)
           }
@@ -719,16 +746,28 @@ export class Chat extends BaseModule {
       // empty envelope would encrypt nothing. Treat as "no encryption" so the
       // caller's plaintext stanza is sent untouched.
       if (protectedChildren.length === 0) {
-        await manager.assertPlaintextPermitted({ kind: 'direct', peer: recipient })
+        if (requiresRoomOpenPgp) throw new E2EEEncryptionRequiredError(roomTarget)
+        await manager.assertPlaintextPermitted(directTarget)
         return undefined
       }
       const plaintext = serializePayloadEnvelope(protectedChildren)
 
+      if (requiresRoomOpenPgp && queryRecipients) roomTarget.participants = await queryRecipients(recipient)
+      request?.assertCurrent()
       const result = await manager.encryptOutbound(
-        { kind: 'direct', peer: recipient },
+        requiresRoomOpenPgp ? roomTarget : directTarget,
         new TextEncoder().encode(plaintext),
+        ...(requiresRoomOpenPgp ? ['openpgp'] : []),
       )
       if (result) {
+        if (requiresRoomOpenPgp && queryRecipients) {
+          const current = await queryRecipients(recipient)
+          request?.assertCurrent()
+          if (current.length !== roomTarget.participants.length ||
+              current.some((jid, index) => jid !== roomTarget.participants[index])) {
+            throw new E2EEPluginError('transient', 'room-membership-changed', 'Room membership changed during encryption')
+          }
+        }
         // Commit: remove the now-encrypted children from the stanza root,
         // walking in reverse so earlier indices stay valid.
         for (let i = protectedIndices.length - 1; i >= 0; i--) {
@@ -795,7 +834,8 @@ export class Chat extends BaseModule {
       // No plugin matched — delegate the policy decision to the manager so
       // all rules (strict mode, verified-peer, forced-plaintext override)
       // live in one place.
-      await manager.assertPlaintextPermitted({ kind: 'direct', peer: recipient })
+      if (requiresRoomOpenPgp) throw new E2EEEncryptionRequiredError(roomTarget)
+      await manager.assertPlaintextPermitted(directTarget)
     } catch (err) {
       if (err instanceof E2EEEncryptionRequiredError) throw err
       // A plugin was selected (selectStrategy returned non-null) and a
@@ -926,6 +966,14 @@ export class Chat extends BaseModule {
       // A standalone forwarded copy holds the forwarded text, so it rides in the payload too.
       `forwarded|${NS_FORWARD}`,
     ])
+
+  private static readonly E2EE_ROOM_CHILD_KEYS = new Set([
+    `replace|${NS_CORRECTION}`,
+    `reply|${NS_REPLY}`,
+    `fallback|${NS_FALLBACK}|${NS_REPLY}`,
+    `fallback|${NS_FALLBACK}|${NS_OOB}`,
+    `mention-all|${NS_MENTION_ALL}`,
+  ])
 
   /** XEP-0444 reactions ride inside the envelope; the reacted-to id rides with them. */
   private static readonly E2EE_REACTION_KEYS: ReadonlySet<string> = new Set([
@@ -1077,25 +1125,17 @@ export class Chat extends BaseModule {
     // XEP-0359: Include origin-id for echo deduplication
     children.push(createOriginIdElement(id))
 
-    // E2EE hook: for 1:1 recipients, attempt to encrypt and rewrite the
-    // outgoing children. MUC encryption is a later phase. Pass the
-    // allowlist so XEP-0066 OOB + XEP-0446 file-metadata move inside the
-    // encrypted `<payload/>` when E2EE is active (XEP-0420 §9-aligned
-    // policy).
-    const outgoingSecurityContext =
-      type === 'chat'
-        ? await this.applyE2EEToOutboundChat(
-            recipient,
-            fullBody,
-            children,
-            Chat.E2EE_PROTECTED_CHILD_KEYS,
-          )
-        : undefined
+    const roomEncryption = type === 'groupchat' && this.deps.requiresRoomOpenPgp?.(recipient)
+    if (roomEncryption && attachment && (!attachment.encryption || (attachment.thumbnail && !attachment.thumbnail.encryption))) {
+      throw new E2EEPluginError('permanent', 'room-attachment-unencrypted', 'OpenPGP rooms require an encrypted file upload')
+    }
+    const outgoingSecurityContext = await this.applyE2EEToOutboundChat(
+      recipient, fullBody, children, Chat.E2EE_PROTECTED_CHILD_KEYS, { room: type === 'groupchat' },
+    )
 
     // Never let a quote decrypted from an encrypted message ride in a
-    // cleartext body. Only relevant for 1:1 chat (MUC has no E2EE) and only
-    // when the send actually went out unencrypted (no security context).
-    if (type === 'chat' && !outgoingSecurityContext && replyTo?.fallback?.fromEncrypted) {
+    // cleartext body when the send actually went out unencrypted (no security context).
+    if (!outgoingSecurityContext && replyTo?.fallback?.fromEncrypted) {
       this.stripEncryptedReplyQuoteFromCleartext(children, {
         fullBody,
         fallbackEnd,
@@ -1402,8 +1442,9 @@ export class Chat extends BaseModule {
     // here, blocking a silent plaintext downgrade. The E2EE path adds its own
     // <store> hint; the plaintext path adds one below so the bodiless reaction
     // is still archived in MAM.
-    if (type === 'chat' && peerCanEncrypt) {
+    if ((type === 'chat' && peerCanEncrypt) || (type === 'groupchat' && !isWhisper && this.deps.requiresRoomOpenPgp?.(recipient))) {
       await this.applyE2EEToOutboundChat(recipient, '', children, Chat.E2EE_REACTION_KEYS, {
+        room: type === 'groupchat',
         encryptBody: false,
         outerBody: 'remove',
         storeHint: 'store',
@@ -1609,16 +1650,17 @@ export class Chat extends BaseModule {
       children.push(xml('x', { xmlns: NS_MUC_USER }), xml('no-store', { xmlns: NS_HINTS }))
     }
 
-    // Encrypt the corrected body for 1:1 chats. Without this an edit on
-    // an encrypted conversation would push the plaintext correction to
-    // the server. E2EE peers handle <replace> natively. MUC encryption
-    // is a later phase.
-    const correctionSecurityContext = type === 'chat'
+    if (type === 'groupchat' && !isWhisper && this.deps.requiresRoomOpenPgp?.(recipient) &&
+        attachment && (!attachment.encryption || (attachment.thumbnail && !attachment.thumbnail.encryption))) {
+      throw new E2EEPluginError('permanent', 'room-attachment-unencrypted', 'OpenPGP rooms require an encrypted file upload')
+    }
+    const correctionSecurityContext = !isWhisper
       ? await this.applyE2EEToOutboundChat(
           recipient,
           bodyText,
           children,
           Chat.E2EE_PROTECTED_CHILD_KEYS,
+          { room: type === 'groupchat' },
         )
       : undefined
     // The comment of an encrypted-source forward sits beside its quote: an edit stays encrypted too.
@@ -1626,7 +1668,8 @@ export class Chat extends BaseModule {
     if (type === 'chat' && editedRow?.forwarded && (editedRow.forwarded.fromEncrypted || editedRow.securityContext) && !correctionSecurityContext) {
       throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
     }
-    if ((attachment?.encryption || (attachment && type === 'chat' && editedRow?.securityContext)) && !correctionSecurityContext) {
+    if ((attachment?.encryption || (attachment && editedRow?.securityContext) ||
+        (type === 'groupchat' && !isWhisper && editedRow?.securityContext?.protocolId)) && !correctionSecurityContext) {
       throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
     }
 
@@ -1714,8 +1757,9 @@ export class Chat extends BaseModule {
     // fallback and the <fallback for=NS_RETRACT> is dropped); on a mid-flight
     // plugin failure it throws, blocking a silent plaintext downgrade. The
     // plaintext path (no plugin reachable, permissive) keeps the notice.
-    if (type === 'chat') {
+    if (!isWhisper) {
       await this.applyE2EEToOutboundChat(recipient, '', children, Chat.E2EE_RETRACT_KEYS, {
+        room: type === 'groupchat',
         encryptBody: false,
         outerBody: 'fallback',
         storeHint: 'store',
@@ -1773,13 +1817,12 @@ export class Chat extends BaseModule {
 
     // Encrypt the animation for 1:1 chats. storeHint:'none' keeps the
     // <no-store> we built; a mid-flight plugin failure throws.
-    if (type === 'chat') {
-      await this.applyE2EEToOutboundChat(recipient, '', children, Chat.E2EE_EASTER_EGG_KEYS, {
-        encryptBody: false,
-        outerBody: 'remove',
-        storeHint: 'none',
-      })
-    }
+    await this.applyE2EEToOutboundChat(recipient, '', children, Chat.E2EE_EASTER_EGG_KEYS, {
+      room: type === 'groupchat',
+      encryptBody: false,
+      outerBody: 'remove',
+      storeHint: 'none',
+    })
 
     await this.deps.sendStanza(
       xml('message', { to: recipient, type, id: generateUUID() }, ...children),
@@ -1850,13 +1893,12 @@ export class Chat extends BaseModule {
     // don't leak to the server. storeHint:'none' keeps the <no-store> we built
     // (encrypted or not); a mid-flight plugin failure throws, blocking a
     // silent plaintext downgrade.
-    if (type === 'chat') {
-      await this.applyE2EEToOutboundChat(recipient, '', children, Chat.E2EE_FASTEN_KEYS, {
-        encryptBody: false,
-        outerBody: 'remove',
-        storeHint: 'none',
-      })
-    }
+    await this.applyE2EEToOutboundChat(recipient, '', children, Chat.E2EE_FASTEN_KEYS, {
+      room: type === 'groupchat',
+      encryptBody: false,
+      outerBody: 'remove',
+      storeHint: 'none',
+    })
 
     await this.deps.sendStanza(
       xml('message', { to: recipient, type, id: generateUUID() }, ...children),

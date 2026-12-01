@@ -16,6 +16,10 @@ export function encryptionSendErrorKey(err: unknown): string | null {
   }
   if (isE2EEPluginError(err)) {
     switch (err.code) {
+      case 'room-attachment-unencrypted':
+        return 'rooms.openPgpAttachmentRequired'
+      case 'room-membership-changed':
+        return 'rooms.openPgpMembershipChanged'
       case 'peer-keys-awaiting-decision':
         return 'chat.encryption.sendBlockedKeyChanged'
       case 'peer-keys-trust-pending':

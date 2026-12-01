@@ -2121,7 +2121,7 @@ export class Connection extends BaseModule {
       patchSmOutboundCount(xmppClient)
       patchSmResumeQueue(xmppClient, (session, h) => {
         if (this.xmpp === xmppClient) this.smPersistence.settleResumed(session, h)
-      }, stanza => this.deps.omitChatStates?.(stanza, options.jid) ?? false)
+      }, stanza => this.deps.omitResumedMessage?.(stanza, options.jid) ?? false)
     }
     patchIncomingUnparsableAddress(xmppClient)
 

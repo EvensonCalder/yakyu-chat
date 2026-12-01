@@ -2,9 +2,12 @@ import { useState, useRef, useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { Room, RoomReadMarkers } from '@fluux/sdk'
+import { useSDKStores } from '@fluux/sdk'
+import { useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { ModalShell } from './ModalShell'
 import { RoomAvatar } from './RoomAvatar'
 import { RoomReadSharing } from './RoomReadMarkers'
+import { RoomOpenPgpSetting } from './RoomOpenPgpSetting'
 import { renderTextWithLinks } from '@/utils/messageStyles'
 
 interface RoomInfoModalProps {
@@ -21,6 +24,8 @@ interface RoomInfoModalProps {
  * self-contained and testable.
  */
 export function RoomInfoModal({ room, peerReadMarkers, onClose }: RoomInfoModalProps) {
+  const { captureAccountScope } = useSDKStores()
+  const requiresOpenPgp = useRoomRequiresOpenPgp(captureAccountScope().jid, room.jid)
   return (
     <ModalShell
       title={room.name}
@@ -40,6 +45,7 @@ export function RoomInfoModal({ room, peerReadMarkers, onClose }: RoomInfoModalP
         </div>
 
         {peerReadMarkers && <RoomReadSharing markers={peerReadMarkers} roomJid={room.jid} />}
+        {(requiresOpenPgp || (room.joined && room.isNonAnonymous)) && <RoomOpenPgpSetting key={room.jid} roomJid={room.jid} />}
 
         {/* Topic — only when set */}
         {room.subject?.trim() && <RoomTopic subject={room.subject} />}

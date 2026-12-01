@@ -7,6 +7,7 @@ export default defineConfig({
   resolve: {
     // Resolve the SDK from source, like the app does, so the package tests need no SDK build.
     alias: [
+      { find: /^@fluux\/sdk\/core$/, replacement: resolve(sdk, 'core/index.ts') },
       { find: /^@fluux\/sdk\/xmpp$/, replacement: resolve(sdk, 'xmpp/index.ts') },
       { find: /^@fluux\/sdk$/, replacement: sdk },
     ],

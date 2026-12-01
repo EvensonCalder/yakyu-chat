@@ -36,6 +36,8 @@ export interface XMPPClientConfig {
   privacyOptions?: PrivacyOptions
   /** Check the current account's outbound XEP-0085 preference just before sending. */
   shouldSendChatStates?: (bareJid: string) => boolean
+  /** Require OpenPGP for outgoing content in the selected room. */
+  requiresRoomOpenPgp?: (accountJid: string, roomJid: string) => boolean
   /**
    * Storage adapter for session persistence.
    *

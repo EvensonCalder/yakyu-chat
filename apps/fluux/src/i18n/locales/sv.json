@@ -254,6 +254,12 @@
         "requestsHeading": "Förfrågningar"
     },
     "rooms": {
+        "openPgpRequire": "Kräv OpenPGP för mina meddelanden",
+        "openPgpDescription": "Gäller det här kontot på den här enheten. Rummet måste vara begränsat till medlemmar och visa deras riktiga JID:n. För att skicka krävs användbara nycklar för alla medlemmar, även de som är offline.",
+        "openPgpEnableAccount": "Aktivera först OpenPGP under Integritet och säkerhet.",
+        "openPgpRoomUnavailable": "Rummet måste visa riktiga JID:n, bara släppa in medlemmar och ge det här kontot tillgång till alla medlemslistor.",
+        "openPgpAttachmentRequired": "Välj filen igen för att ladda upp den krypterad.",
+        "openPgpMembershipChanged": "Rummets medlemmar ändrades under krypteringen. Försök att skicka igen.",
         "moderationSpam": "Skräppost: dölj i konversationen",
         "moderationSpamHint": "Orsaken Spam döljer meddelanden helt i Yakyu Chat. Med en annan orsak eller utan orsak finns en notis kvar om att meddelandet har tagits bort.",
         "bulkModerationSender": "Ta bort flera meddelanden från {{nick}}…",

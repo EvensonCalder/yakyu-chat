@@ -254,6 +254,12 @@
         "requestsHeading": "Iarratais"
     },
     "rooms": {
+        "openPgpRequire": "Éiligh OpenPGP do mo theachtaireachtaí",
+        "openPgpDescription": "Baineann sé leis an gcuntas seo ar an ngléas seo. Caithfidh an seomra a bheith do bhaill amháin agus na fíor-JIDanna a thaispeáint. Teastaíonn eochracha inúsáidte do gach ball, iad siúd as líne san áireamh.",
+        "openPgpEnableAccount": "Cumasaigh OpenPGP ar dtús faoi Phríobháideachas agus Slándáil.",
+        "openPgpRoomUnavailable": "Caithfidh an seomra fíor-JIDanna a thaispeáint, ligean do bhaill amháin dul isteach agus cead a thabhairt don chuntas seo gach liosta ball a léamh.",
+        "openPgpAttachmentRequired": "Roghnaigh an comhad arís chun é a uaslódáil criptithe.",
+        "openPgpMembershipChanged": "D’athraigh ballraíocht an tseomra le linn criptithe. Bain triail as é a sheoladh arís.",
         "moderationSpam": "Turscar: folaigh ón gcomhrá",
         "moderationSpamHint": "Folaíonn an chúis Spam teachtaireachtaí go hiomlán in Yakyu Chat. Le cúis eile nó gan chúis, fanann fógra go bhfuil an teachtaireacht bainte.",
         "bulkModerationSender": "Bain roinnt teachtaireachtaí ó {{nick}}…",

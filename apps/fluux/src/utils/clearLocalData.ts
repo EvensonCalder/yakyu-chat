@@ -25,6 +25,7 @@ import { removeAllWebPasskeys, removeWebPasskey } from '@/e2ee/webPasskey'
 import { endPushSession, type PushRegistrar } from '@/hooks/useNativePush'
 import { clearNotifiedEventMemory } from '@/utils/notifiedEventMemory'
 import { clearChatStatePreferences } from '@/accounts/chatStatePreference'
+import { clearRoomOpenPgpPreferences } from '@/accounts/roomOpenPgpPreference'
 
 /** localStorage keys containing user data (not app preferences) */
 const USER_DATA_KEYS = [
@@ -65,7 +66,7 @@ interface ClearLocalDataOptions {
 }
 
 // @scope app.accounts.erasure
-// @hash sha256:5101b5af9613de5f
+// @hash sha256:29e0efbd571c7535
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.openpgp.passkeys sha256:ee3180ac03516a83 : Revoke the erased account's browser enrollment.
 // @ref default app.privacy.erase_chat_state_preferences sha256:6c8a47def13d6eda
@@ -85,6 +86,7 @@ export async function clearAccountLocalData(jid: string): Promise<void> {
     clearAllMessages(jid).then(() => clearSearchIndex(jid)),
     clearCachedPassphrase(jid),
     clearChatStatePreferences(jid),
+    clearRoomOpenPgpPreferences(jid),
     typeof indexedDB === 'undefined' ? undefined : removeWebPasskey(jid),
   ])
   if (readMarkers.status === 'rejected' || !readMarkers.value || others.some((result) => result.status === 'rejected')) {
@@ -163,6 +165,7 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
     // 4. Clear app-specific localStorage user data keys
     USER_DATA_KEYS.forEach((key) => localStorage.removeItem(key))
     if (allAccounts || scopedJid) await clearChatStatePreferences(allAccounts ? undefined : scopedJid ?? undefined)
+    if (allAccounts || scopedJid) await clearRoomOpenPgpPreferences(allAccounts ? undefined : scopedJid ?? undefined)
     if (allAccounts) clearNotifiedEventMemory()
     else if (scopedJid) clearNotifiedEventMemory(scopedJid)
 

@@ -255,6 +255,12 @@
         "requestsHeading": "Pieprasījumi"
     },
     "rooms": {
+        "openPgpRequire": "Maniem ziņojumiem pieprasīt OpenPGP",
+        "openPgpDescription": "Attiecas uz šo kontu šajā ierīcē. Istabai jābūt pieejamai tikai dalībniekiem un jārāda īstie JID. Sūtīšanai vajadzīgas visu dalībnieku derīgas atslēgas, arī tiem, kuri nav tiešsaistē.",
+        "openPgpEnableAccount": "Vispirms ieslēdziet OpenPGP privātuma un drošības iestatījumos.",
+        "openPgpRoomUnavailable": "Istabai jārāda īstie JID, jāļauj pievienoties tikai dalībniekiem un jāļauj šim kontam lasīt visus dalībnieku sarakstus.",
+        "openPgpAttachmentRequired": "Izvēlieties failu vēlreiz, lai to augšupielādētu šifrētu.",
+        "openPgpMembershipChanged": "Šifrēšanas laikā istabas dalībnieki mainījās. Mēģiniet sūtīt vēlreiz.",
         "moderationSpam": "Surogātpasts: paslēpt sarunā",
         "moderationSpamHint": "Iemesls Spam pilnībā paslēpj ziņas Yakyu Chat. Ja norādīts cits iemesls vai tas nav norādīts, paliek paziņojums par izdzēsto ziņu.",
         "bulkModerationSender": "Dzēst vairākas {{nick}} ziņas…",

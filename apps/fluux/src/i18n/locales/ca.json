@@ -256,6 +256,12 @@
         "requestsHeading": "Sol·licituds"
     },
     "rooms": {
+        "openPgpRequire": "Exigeix OpenPGP per als meus missatges",
+        "openPgpDescription": "S’aplica a aquest compte en aquest dispositiu. La sala ha de ser només per a membres i mostrar els JID reals. Calen claus vàlides de tots els membres, inclosos els que estan desconnectats.",
+        "openPgpEnableAccount": "Primer activa OpenPGP a Privadesa i seguretat.",
+        "openPgpRoomUnavailable": "La sala ha de mostrar els JID reals, admetre només membres i permetre que aquest compte consulti totes les llistes de membres.",
+        "openPgpAttachmentRequired": "Torna a triar el fitxer per pujar-lo xifrat.",
+        "openPgpMembershipChanged": "Els membres de la sala han canviat durant el xifratge. Torna-ho a enviar.",
         "moderationSpam": "Correu brossa: amaga de la conversa",
         "moderationSpamHint": "El motiu Spam amaga completament els missatges a Yakyu Chat. Amb un altre motiu o sense motiu, es conserva un avís de missatge suprimit.",
         "bulkModerationSender": "Suprimeix diversos missatges de {{nick}}…",

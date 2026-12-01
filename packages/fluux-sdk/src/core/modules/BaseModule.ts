@@ -45,7 +45,7 @@ export interface ModuleDependencies {
   getCurrentJid: () => string | null
   supportsPresencePreApproval?: () => boolean
   hasPendingPresenceRequest?: (jid: string) => boolean
-  omitChatStates?: (stanza: Element, jid: string) => boolean
+  omitResumedMessage?: (stanza: Element, jid: string) => boolean
   emit: <K extends keyof ClientEvents>(
     event: K,
     ...args: Parameters<ClientEvents[K]>
@@ -94,6 +94,8 @@ export interface ModuleDependencies {
    * callbacks are ready for plugin registration.
    */
   getE2EEManager?: () => E2EEManager | null
+  requiresRoomOpenPgp?: (roomJid: string) => boolean
+  queryRoomOpenPgpRecipients?: (roomJid: string) => Promise<string[]>
   /** Bare-account observation must be confirmed before trusting or publishing On. */
   ensureRoomReadSubscription?: (node: string, current: () => boolean, newNode?: boolean, room?: string) => Promise<boolean>
   recoverCorrection?: DeferredDecryptEngine['recoverCorrection']

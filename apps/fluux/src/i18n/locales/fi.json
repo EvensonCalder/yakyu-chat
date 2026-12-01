@@ -254,6 +254,12 @@
         "requestsHeading": "Pyynnöt"
     },
     "rooms": {
+        "openPgpRequire": "Vaadi OpenPGP:tä viesteilleni",
+        "openPgpDescription": "Koskee tätä tiliä tällä laitteella. Huoneen on oltava vain jäsenille ja näytettävä todelliset JID-osoitteet. Lähetys edellyttää kaikkien jäsenten käyttökelpoisia avaimia, myös poissa olevien.",
+        "openPgpEnableAccount": "Ota ensin OpenPGP käyttöön tietosuoja- ja suojausasetuksissa.",
+        "openPgpRoomUnavailable": "Huoneen on näytettävä todelliset JID-osoitteet, sallittava pääsy vain jäsenille ja annettava tämän tilin lukea kaikki jäsenluettelot.",
+        "openPgpAttachmentRequired": "Valitse tiedosto uudelleen, jotta se voidaan ladata salattuna.",
+        "openPgpMembershipChanged": "Huoneen jäsenet vaihtuivat salauksen aikana. Yritä lähettää uudelleen.",
         "moderationSpam": "Roskaposti: piilota keskustelusta",
         "moderationSpamHint": "Syy Spam piilottaa viestit kokonaan Yakyu Chat. Muu syy tai syyn puuttuminen jättää näkyviin ilmoituksen viestin poistamisesta.",
         "bulkModerationSender": "Poista useita käyttäjän {{nick}} viestejä…",

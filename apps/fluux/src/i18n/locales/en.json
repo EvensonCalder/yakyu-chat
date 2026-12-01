@@ -254,6 +254,12 @@
         "actionsMenu": "More actions"
     },
     "rooms": {
+        "openPgpRequire": "Require OpenPGP for my messages",
+        "openPgpDescription": "Applies to this account on this device. The room must be members-only and disclose real JIDs. Sending requires usable keys for all members, including those who are offline.",
+        "openPgpEnableAccount": "Enable OpenPGP in Privacy & Security first.",
+        "openPgpRoomUnavailable": "This room must disclose real JIDs, restrict entry to members and allow this account to read all affiliation lists.",
+        "openPgpAttachmentRequired": "Choose the file again so it can be uploaded with encryption.",
+        "openPgpMembershipChanged": "The room’s membership changed during encryption. Try sending again.",
         "moderationSpam": "Spam: hide from conversation",
         "moderationSpamHint": "Spam hides messages completely in Yakyu Chat. Other reasons, or no reason, leave a “Message removed” notice.",
         "bulkModerationSender": "Remove multiple messages from {{nick}}…",

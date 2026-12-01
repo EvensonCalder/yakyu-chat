@@ -245,6 +245,8 @@ export interface DecryptResult {
  * Plugins that don't need any of these fields can ignore the parameter.
  */
 export interface InboundDecryptContext {
+  /** Bare room JID bound by signcrypt. The conversation peer is the real signer. */
+  roomJid?: BareJID
   /**
    * Stanza-level message id (`<message id="...">`). Plugins that buffer
    * decrypts for later re-verification key their entries on this so the

@@ -12,6 +12,7 @@ include = [
     "apps/fluux/src/accounts/AccountRuntimeRoot.tsx",
     "apps/fluux/src/accounts/AccountTabClaims.ts",
     "apps/fluux/src/accounts/chatStatePreference.ts",
+    "apps/fluux/src/accounts/roomOpenPgpPreference.ts",
     "apps/fluux/src/components/RoomReadMarkers.tsx",
     "apps/fluux/src/components/contact-profile/cards/PresencePrivacyCard.tsx",
     "apps/fluux/src/components/settings-components/WebOpenPgpUnlockSettings.tsx",
@@ -38,6 +39,8 @@ include = [
     "packages/fluux-sdk/src/core/e2ee/E2EEManager.ts",
     "packages/fluux-sdk/src/core/e2ee/stanzaDecrypt.ts",
     "packages/fluux-sdk/src/core/modules/Connection.ts",
+    "packages/fluux-sdk/src/core/modules/Chat.ts",
+    "packages/fluux-sdk/src/core/modules/MUC.ts",
     "packages/fluux-sdk/src/core/modules/Profile.ts",
     "packages/fluux-sdk/src/core/modules/Roster.ts",
     "packages/fluux-sdk/src/core/modules/StatelessFileSharing.ts",
@@ -59,6 +62,7 @@ include = [
     "packages/openpgp-plugin/src/webPassphraseStore.ts",
     "packages/openpgp-plugin/src/webPassphraseCache.ts",
     "packages/openpgp-plugin/src/WebOpenPGPPlugin.ts",
+    "packages/openpgp-plugin/src/OpenPGPPluginBase.ts",
 ]
 
 [validation]

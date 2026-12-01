@@ -255,6 +255,12 @@
         "requestsHeading": "Demandes"
     },
     "rooms": {
+        "openPgpRequire": "Exiger OpenPGP pour mes messages",
+        "openPgpDescription": "S’applique à ce compte sur cet appareil. Le salon doit être réservé aux membres et afficher leurs JID réels. L’envoi nécessite des clés utilisables pour tous les membres, y compris ceux qui sont hors ligne.",
+        "openPgpEnableAccount": "Activez d’abord OpenPGP dans Confidentialité et sécurité.",
+        "openPgpRoomUnavailable": "Le salon doit afficher les JID réels, être réservé aux membres et permettre à ce compte de consulter toutes les listes de membres.",
+        "openPgpAttachmentRequired": "Sélectionnez à nouveau le fichier pour l’envoyer chiffré.",
+        "openPgpMembershipChanged": "La liste des membres a changé pendant le chiffrement. Réessayez l’envoi.",
         "moderationSpam": "Spam : masquer dans la conversation",
         "moderationSpamHint": "Spam masque entièrement les messages dans Yakyu Chat. Un autre motif, ou aucun motif, laisse la mention « Message supprimé ».",
         "bulkModerationSender": "Supprimer plusieurs messages de {{nick}}…",

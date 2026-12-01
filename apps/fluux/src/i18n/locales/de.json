@@ -256,6 +256,12 @@
         "requestsHeading": "Anfragen"
     },
     "rooms": {
+        "openPgpRequire": "OpenPGP für meine Nachrichten verlangen",
+        "openPgpDescription": "Gilt für dieses Konto auf diesem Gerät. Der Raum muss auf Mitglieder beschränkt sein und echte JIDs anzeigen. Zum Senden sind nutzbare Schlüssel aller Mitglieder erforderlich, auch wenn sie offline sind.",
+        "openPgpEnableAccount": "Aktiviere OpenPGP zuerst unter Datenschutz und Sicherheit.",
+        "openPgpRoomUnavailable": "Der Raum muss echte JIDs anzeigen, den Zutritt auf Mitglieder beschränken und diesem Konto Zugriff auf alle Mitgliederlisten erlauben.",
+        "openPgpAttachmentRequired": "Wähle die Datei erneut aus, um sie verschlüsselt hochzuladen.",
+        "openPgpMembershipChanged": "Die Mitglieder des Raums haben sich während der Verschlüsselung geändert. Versuche erneut zu senden.",
         "moderationSpam": "Spam: im Gespräch ausblenden",
         "moderationSpamHint": "Der Grund Spam blendet Nachrichten in Yakyu Chat vollständig aus. Bei einem anderen oder keinem Grund bleibt ein Hinweis auf die entfernte Nachricht sichtbar.",
         "bulkModerationSender": "Mehrere Nachrichten von {{nick}} entfernen…",

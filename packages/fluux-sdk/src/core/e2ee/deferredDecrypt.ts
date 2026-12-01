@@ -22,7 +22,7 @@ import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
 import { xml, Element } from '@xmpp/client'
 import * as ltx from 'ltx'
 import type { E2EEManager } from '.'
-import { decryptStanzaInPlace, COULD_NOT_DECRYPT_BODY, MESSAGE_REJECTED_BODY } from './stanzaDecrypt'
+import { decryptStanzaInPlace, readRoomOpenPgpSigner, COULD_NOT_DECRYPT_BODY, MESSAGE_REJECTED_BODY } from './stanzaDecrypt'
 import { parseMessageContent, parseForwardedCopy, parseReactionsSignal, parseRetractionSignal, parseCorrectionSignal, applyCorrection, parseOgpFastening, isMessageSignal } from '../modules/messagingUtils'
 import { getBareJid, getDomain } from '../jid'
 import { logDebug, logInfo, logWarn } from '../logger'
@@ -356,11 +356,11 @@ export class DeferredDecryptEngine {
       // Rooms whose encrypted-payload badge may need reconciling once their
       // stashed messages settle this pass — see the recount loop below.
       const roomsToRecount = new Set<string>()
-      for (const { jid: roomJid, messages } of peer ? [] : roomBindings.getAllRoomMessages()) {
+      for (const { jid: roomJid, messages } of roomBindings.getAllRoomMessages()) {
         for (const msg of messages) {
           if (!msg.encryptedPayload || handledRoomKeys.has(JSON.stringify([roomJid, msg.stanzaId ?? msg.id, msg.from, msg.occupantId]))) continue
           const outcome = unlessShown(msg, await this.decryptSingle(
-            manager, msg.encryptedPayload, msg.from, roomJid, 'room', undefined, msg,
+            manager, msg.encryptedPayload, msg.from, roomJid, 'room', undefined, msg, peer,
           ))
           if (accountChanged()) return decryptedCount
           if (outcome.kind === 'decrypted') {
@@ -641,6 +641,7 @@ export class DeferredDecryptEngine {
     messageContext: 'chat' | 'room' = 'chat',
     archiveMessage?: StoredMessage,
     diagnosticMessage: Message | RoomMessage | undefined = archiveMessage,
+    roomSignerFilter?: string,
   ): Promise<RetryOutcome> {
     const scope = (this.deps.captureAccountScope ?? captureStorageScope)()
     const stores = this.deps.getStores()
@@ -657,6 +658,7 @@ export class DeferredDecryptEngine {
           ? parsedPayload
           : (xml('message', { from: senderJid }, parsedPayload) as Element)
       if (!stanza.attrs.from) stanza.attrs.from = senderJid
+      if (roomSignerFilter && readRoomOpenPgpSigner(stanza, peer) !== roomSignerFilter) return { kind: 'pending' }
       if (diagnosticMessage) badgeMessageKey(diagnosticMessage, stanza)
 
       // Detect self-outgoing (sent carbon or MAM self-replay): when the
@@ -670,7 +672,9 @@ export class DeferredDecryptEngine {
       // parse, and nothing below runs for it. The stash stays for a later pass.
       const pending = decryptStanzaInPlace(
         stanza, manager, peer, 'archive',
-        { isSelfOutgoing, entityKind: messageContext, accountScope: scope.jid, onDecryptStart: () => {
+        { isSelfOutgoing, entityKind: messageContext, accountScope: scope.jid,
+          archiveTimestamp: stanza.attrs.type === 'groupchat' ? diagnosticMessage?.timestamp : undefined,
+          onDecryptStart: () => {
           if (diagnosticMessage && scope.isCurrent()) endActivity = beginDecryptionActivity(peer, diagnosticMessage, scope)
         } },
       )

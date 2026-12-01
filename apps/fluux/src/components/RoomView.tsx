@@ -1,6 +1,8 @@
 import { iosHaptic } from '@/platform/ios/haptics'
 import { editableForward } from '../utils/forwardMessage'
 import { isSpamModerated } from '@/utils/spamModeration'
+import { isEncryptedSource } from '@/utils/replyEncryption'
+import { roomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { SpamModerationOption } from './SpamModerationOption'
 import { RoomReadBadge } from './RoomReadMarkers'
 import type { GapInterval, MessageRowRef, RoomReadMarkers } from '@fluux/sdk'
@@ -1741,6 +1743,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
 }: RoomMessageInputProps & { ref?: React.Ref<MessageComposerHandle> }) {
   const stores = useSDKStores()
   const { room: roomStore, captureAccountScope } = stores
+  const requiresOpenPgp = useRoomRequiresOpenPgp(captureAccountScope().jid, roomJid)
   detectRenderLoop('RoomMessageInput')
   const { t, i18n } = useTranslation()
   // Narrow, reference-stable subscriptions: the composer re-renders on entity
@@ -2082,10 +2085,13 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
       return true
     }
 
+    const encryptRoomMessage = !!scope.jid && roomRequiresOpenPgp(scope.jid, roomJid)
     // If there's a pending attachment, upload it first (privacy: only upload when user explicitly sends)
     let attachment: FileAttachment | null | undefined
     if (pendingAttachment && uploadFile) {
-      attachment = await uploadFile(pendingAttachment.file)
+      attachment = encryptRoomMessage
+        ? await uploadFile(pendingAttachment.file, { encrypt: true })
+        : await uploadFile(pendingAttachment.file)
       if (!attachment) {
         // Upload failed - don't send the message
         return false
@@ -2095,16 +2101,17 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
     if (!scope.isCurrent()) return false
     const sendReply = replyingTo ? await resolveRoomMessageSnapshot(replyingTo, { scope, roomStore }) : undefined
     if (!scope.isCurrent()) return false
+    if (scope.jid && roomRequiresOpenPgp(scope.jid, roomJid) !== encryptRoomMessage) return false
     const sendReplyIsSpam = !!sendReply && isSpamModerated(sendReply)
     // Include reply info if replying to a message
     // SDK resolves stanzaId vs id for the protocol reference (XEP-0461)
-    let replyTo: { id: string; stanzaId?: string; to: string; fallback?: { author: string; body: string } } | undefined
+    let replyTo: { id: string; stanzaId?: string; to: string; fallback?: { author: string; body: string; fromEncrypted?: boolean } } | undefined
     if (sendReply && !sendReplyIsSpam) {
       replyTo = {
         id: sendReply.id,
         stanzaId: sendReply.stanzaId,
         to: sendReply.from,
-        fallback: { author: sendReply.nick, body: replyingTo!.body }
+        fallback: { author: sendReply.nick, body: replyingTo!.body, ...(isEncryptedSource(sendReply) && { fromEncrypted: true }) }
       }
     }
 
@@ -2126,7 +2133,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
 
     // Whisper sends return early above, so a private URL never reaches link-preview generation (no room broadcast).
     // Process link preview in background (don't block on it)
-    if (processLinkPreview && sendText) {
+    if (processLinkPreview && sendText && !encryptRoomMessage) {
       processLinkPreview(messageId, sendText, roomJid, 'groupchat').catch(console.error)
     }
 
@@ -2379,7 +2386,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
         }}
         onSend={(sendText) => trackSend(handleSend(sendText))}
         onSendEasterEgg={(animation) => sendEasterEgg(roomJid, animation)}
-        onCreatePoll={() => setShowPollCreator(true)}
+        onCreatePoll={requiresOpenPgp ? undefined : () => setShowPollCreator(true)}
         onSendTypingState={handleTypingState}
         typingNotificationsEnabled={shouldSendTypingNotifications}
         renderInput={renderMentionInput}
@@ -2399,6 +2406,9 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
         onChoosePhoto={onChoosePhoto}
         disabled={!isConnected}
         sendDisabled={whisperCounterpartGone}
+        encryptionState={!whisperTarget && requiresOpenPgp
+          ? { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'unknown' }
+          : undefined}
         sendBadge={whisperTarget
           ? <Ear className={`absolute bottom-2 end-2 size-2.5 ${whisperCounterpartGone ? 'text-fluux-muted' : 'text-fluux-private'}`} />
           : undefined}

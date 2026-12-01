@@ -256,6 +256,12 @@
         "requestsHeading": "Taotlused"
     },
     "rooms": {
+        "openPgpRequire": "Nõua minu sõnumite jaoks OpenPGP-d",
+        "openPgpDescription": "Kehtib selle konto kohta selles seadmes. Jututuba peab olema ainult liikmetele ja näitama tegelikke JID-sid. Saatmiseks on vaja kõigi liikmete kasutatavaid võtmeid, ka võrguühenduseta liikmete omi.",
+        "openPgpEnableAccount": "Lülita esmalt privaatsuse ja turvalisuse seadetes OpenPGP sisse.",
+        "openPgpRoomUnavailable": "Jututuba peab näitama tegelikke JID-sid, lubama sisse ainult liikmeid ja andma sellele kontole ligipääsu kõigile liikmete loenditele.",
+        "openPgpAttachmentRequired": "Vali fail uuesti, et see krüpteeritult üles laadida.",
+        "openPgpMembershipChanged": "Jututoa liikmeskond muutus krüpteerimise ajal. Proovi uuesti saata.",
         "moderationSpam": "Rämpspost: peida vestlusest",
         "moderationSpamHint": "Põhjus Spam peidab sõnumid Yakyu Chat täielikult. Muu põhjuse korral või põhjuseta jääb alles teade sõnumi kustutamise kohta.",
         "bulkModerationSender": "Kustuta mitu kasutaja {{nick}} sõnumit…",

@@ -1,5 +1,5 @@
 // @scope.file sdk.e2ee.manager
-// @hash sha256:676025e801aae217
+// @hash sha256:90b1a3fdbe821231
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
 // Own plugin publication, teardown and dispatch for a single account session.
 
@@ -692,9 +692,11 @@ export class E2EEManager {
   async encryptOutbound(
     target: ConversationTarget,
     plaintext: Uint8Array,
+    requiredProtocol?: string,
   ): Promise<{ plugin: E2EEPlugin; payload: EncryptedPayload } | null> {
-    const plugin = await this.selectStrategy(target)
+    const plugin = requiredProtocol ? this.plugins.get(requiredProtocol) : await this.selectStrategy(target)
     if (!plugin) return null
+    if (target.kind === 'muc' && !plugin.descriptor.features.groupChat) return null
     const handle = await plugin.openConversation(target)
     try {
       const payload = await plugin.encrypt(handle, plaintext)

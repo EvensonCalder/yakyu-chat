@@ -462,6 +462,7 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   // a service that recovers mid-session heals without a restart.
   private readonly keysetRetryAfter = new Map<BareJID, number>()
   private readonly peerRefreshGenerations = new Map<BareJID, number>()
+  private readonly freshKeysetRequests = new Map<BareJID, Promise<PeerSupport>>()
   private readonly freshPeerRefreshGenerations = new Map<BareJID, number>()
 
   // Server work each reconnect re-runs (see `onReconnected`), one run at a
@@ -1457,6 +1458,7 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
       this.peerRefreshGenerations.set(peer, generation + 1)
     }
     this.freshThisSession.clear()
+    this.freshKeysetRequests.clear()
     this.keysetIncomplete.clear()
     this.everSupported.clear()
     this.keysetRetryAfter.clear()
@@ -3596,7 +3598,16 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     if (this.isCurrentPeerKeysetFresh(jid)) return 'ok'
     const retryAfter = this.keysetRetryAfter.get(jid)
     if (retryAfter !== undefined && this.now() < retryAfter) return 'incomplete' // backoff
-    await this.refetchAndCachePeerKey(jid)
+    let request = this.freshKeysetRequests.get(jid)
+    if (!request) {
+      request = this.refetchAndCachePeerKey(jid)
+      this.freshKeysetRequests.set(jid, request)
+    }
+    try {
+      await request
+    } finally {
+      if (this.freshKeysetRequests.get(jid) === request) this.freshKeysetRequests.delete(jid)
+    }
     return this.isCurrentPeerKeysetFresh(jid) ? 'ok' : 'incomplete'
   }
 
@@ -3605,16 +3616,16 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   // ---------------------------------------------------------------------------
 
   async openConversation(target: ConversationTarget): Promise<ConversationHandle> {
-    if (target.kind !== 'direct') {
-      throw new Error(`${this.pluginName()}: MUC encryption is not supported in this phase`)
-    }
-    return { protocolId: OPENPGP_DESCRIPTOR.id, state: { peer: target.peer } }
+    return { protocolId: OPENPGP_DESCRIPTOR.id, state: target }
   }
 
   async closeConversation(_handle: ConversationHandle): Promise<void> {
     // Stateless — no per-conversation resources to release.
   }
 
+  // @scope openpgp.room_signcrypt
+  // @hash sha256:bf14d902e530d556
+  // Bind signcrypt to the conversation address and include every authorized participant plus the sender's usable keys.
   async encrypt(handle: ConversationHandle, plaintext: Uint8Array): Promise<EncryptedPayload> {
     const ctx = this.requireCtx()
     if (this._ownKeyConflict) {
@@ -3624,10 +3635,48 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
         `${this.pluginName()}: own key conflict (${this._ownKeyConflict.kind}) must be resolved before encrypting`,
       )
     }
-    const peer = extractPeer(handle)
+    const target = handle.state as ConversationTarget
+    const peer = target.kind === 'muc' ? target.room : extractPeer(handle)
     const ownBareJid = getBareJid(ctx.account.jid)
     const isSelfChat = peer === ownBareJid
+    const participants = target.kind === 'muc'
+      ? [...new Set(target.participants)].filter(jid => jid !== ownBareJid)
+      : [peer]
+    const recipientKeys = await Promise.all(participants.map(jid => this.encryptionKeysForPeer(jid)))
+    let recipients = recipientKeys.flat()
 
+    if (!isSelfChat) {
+      const ownFresh = await this.ensureFreshKeyset(ownBareJid)
+      recipients.push(...this.getOwnAnnouncedPublics())
+      if (ownFresh === 'incomplete') {
+        if (target.kind === 'muc') {
+          throw new E2EEPluginError('transient', 'peer-keyset-incomplete', 'The sender’s OpenPGP key list is incomplete')
+        }
+        ctx.logger.warn(
+          `${this.pluginName()}: own keyset incomplete — message sent degraded; some sibling clients may not decrypt it`,
+        )
+      }
+    }
+    recipients = [...new Set(recipients)]
+
+    const envelope = wrapForSigncrypt({
+      payloadXml: new TextDecoder().decode(plaintext),
+      peerJid: getBareJid(peer),
+      timestamp: new Date(this.now()),
+    })
+    const ciphertext = await this.encryptToRecipients(ctx.account.jid, recipients, envelope)
+    return {
+      protocolId: OPENPGP_DESCRIPTOR.id,
+      stanzaElement: {
+        name: 'openpgp',
+        attrs: { xmlns: OX_NAMESPACE },
+        children: [base64EncodeOpenPgpBlock(ciphertext)],
+      },
+      fallbackBody: '[OpenPGP-encrypted message]',
+    }
+  }
+
+  private async encryptionKeysForPeer(peer: BareJID): Promise<string[]> {
     // Metadata freshness: the first send to a peer this session forces a
     // definitive metadata refresh. A transient failure fails closed with a
     // retryable `peer-keyset-incomplete` — never a silent plaintext downgrade.
@@ -3668,51 +3717,12 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
       throw new E2EEPluginError('permanent', code, `${this.pluginName()}: ${why}`)
     }
 
-    // Also fan out to our OWN announced siblings so every one of our devices can
-    // read this outgoing message. Self-chat needs no extra set — the peer IS our
-    // own keyset (the dedup below collapses the union).
-    let recipients = [...peerPublics]
-    if (!isSelfChat) {
-      const ownFresh = await this.ensureFreshKeyset(ownBareJid)
-      recipients.push(...this.getOwnAnnouncedPublics())
-      if (ownFresh === 'incomplete') {
-        // Degraded send: the local cert is always a recipient (appended in Rust),
-        // so the author + this device always decrypt; a sibling omitted here can
-        // never decrypt THIS archived message (future messages recover once the
-        // own keyset refreshes). Stage 1 emits a log-only diagnostic; the
-        // persistent account-level warning is an explicit Stage 2 trust-surface
-        // item, deliberately NOT built here.
-        ctx.logger.warn(
-          `${this.pluginName()}: own keyset incomplete — message sent degraded; some sibling clients may not decrypt it`,
-        )
-      }
-    }
-    recipients = [...new Set(recipients)] // dedup (matters when peer JID == own JID)
-
-    const payloadXml = new TextDecoder().decode(plaintext)
-    const envelope = wrapForSigncrypt({
-      payloadXml,
-      peerJid: getBareJid(peer),
-      timestamp: new Date(this.now()),
-    })
-    const ciphertext = await this.encryptToRecipients(
-      ctx.account.jid,
-      recipients,
-      envelope,
-    )
-
-    const stanzaElement: XMLElementData = {
-      name: 'openpgp',
-      attrs: { xmlns: OX_NAMESPACE },
-      children: [base64EncodeOpenPgpBlock(ciphertext)],
-    }
-    return {
-      protocolId: OPENPGP_DESCRIPTOR.id,
-      stanzaElement,
-      fallbackBody: '[OpenPGP-encrypted message]',
-    }
+    return peerPublics
   }
 
+  // @scope openpgp.verify_signcrypt
+  // @hash sha256:2749de39352fae58
+  // Verify group messages with the sender's real address and bind the signed addressee to the room, also for archive replays.
   async decrypt(
     handle: ConversationHandle,
     payload: EncryptedPayload,
@@ -3746,9 +3756,11 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     // inactive) for the peer, or the own-announced set for a self-outgoing
     // replay. `ownBundle` (the local cert) is always in the self-signature
     // verifier set even if own-PEP is incomplete — it is known without a fetch.
-    const senderPublics = isSelfOutgoing
-      ? this.getEligibleVerifierPublics(ownBareJid, eligibilityTime)
-      : this.getEligibleVerifierPublics(peer, eligibilityTime)
+    const signer = isSelfOutgoing ? ownBareJid : peer
+    if (context?.roomJid) {
+      await this.ensureFreshKeyset(signer)
+    }
+    const senderPublics = this.getEligibleVerifierPublics(signer, eligibilityTime)
     if (isSelfOutgoing && this.ownBundle) senderPublics.push(this.ownBundle.publicArmored)
 
     let output: DecryptOutput
@@ -3773,14 +3785,12 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     // we sent the message TO the conversation peer, so `<to/>` names the
     // peer; checking for our own JID would always fail. Invert the check
     // — addressees must contain the peer we opened the conversation with.
-    const expectedAddressee = isSelfOutgoing ? peer : ownBareJid
+    const expectedAddressee = context?.roomJid ?? (isSelfOutgoing ? peer : ownBareJid)
     if (!envelope.addressees.some((addr: string) => getBareJid(addr) === expectedAddressee)) {
       throw new E2EEPluginError(
         'permanent',
         'envelope-reflection',
-        isSelfOutgoing
-          ? `${this.pluginName()}: self-outgoing signcrypt <to/> does not address conversation peer ${peer}`
-          : `${this.pluginName()}: signcrypt <to/> does not address ${ownBareJid}`,
+        `${this.pluginName()}: signcrypt <to/> does not address ${expectedAddressee}`,
       )
     }
     // Timestamp skew check — three modes:
@@ -3846,6 +3856,9 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
       )
     }
     if (output.signatureStatus === 'missing-key') {
+      if (context?.roomJid) {
+        throw new E2EEPluginError('transient', 'peer-key-missing', 'The room sender’s signing key is unavailable')
+      }
       // The signer's cert is not among the keys we supplied — an uncached
       // device, INCLUDING (under distinct-key multi-client) an uncached OWN
       // sibling on a self-outgoing carbon. Refresh the relevant JID and stash

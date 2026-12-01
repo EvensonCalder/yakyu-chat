@@ -254,6 +254,12 @@
         "requestsHeading": "Zahtjevi"
     },
     "rooms": {
+        "openPgpRequire": "Zahtijevaj OpenPGP za moje poruke",
+        "openPgpDescription": "Vrijedi za ovaj račun na ovom uređaju. Soba mora biti dostupna samo članovima i prikazivati stvarne JID-ove. Za slanje su potrebni valjani ključevi svih članova, uključujući one izvan mreže.",
+        "openPgpEnableAccount": "Najprije uključi OpenPGP u postavkama privatnosti i sigurnosti.",
+        "openPgpRoomUnavailable": "Soba mora prikazivati stvarne JID-ove, dopustiti pristup samo članovima i ovom računu omogućiti čitanje svih popisa članova.",
+        "openPgpAttachmentRequired": "Ponovno odaberi datoteku da bi se prenijela šifrirana.",
+        "openPgpMembershipChanged": "Članovi sobe promijenili su se tijekom šifriranja. Pokušaj ponovno poslati.",
         "moderationSpam": "Neželjena poruka: sakrij iz razgovora",
         "moderationSpamHint": "Razlog Spam potpuno skriva poruke u Yakyu Chat. Uz drugi razlog ili bez razloga ostaje obavijest da je poruka uklonjena.",
         "bulkModerationSender": "Ukloni više poruka korisnika {{nick}}…",
