@@ -3,7 +3,7 @@
  * a row per method with its state, the limitations note, and a link to each method's screen.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { EncryptionSettings } from './EncryptionSettings'
 import { resolveEncryptionSubPage } from './encryptionPages'
 
@@ -32,19 +32,24 @@ beforeEach(() => {
 })
 
 describe('EncryptionSettings overview', () => {
-  it('explains how a chat picks its method and holds the limitations note', () => {
-    render(<EncryptionSettings />)
-    expect(screen.getByText('settings.encryption.overview.intro')).toBeTruthy()
-    expect(screen.getByText('settings.encryption.limitationBackend')).toBeTruthy()
-  })
+  it('discloses method selection and limitations via an InfoTooltip rather than an inline wall banner', async () => {
+    vi.useFakeTimers()
+    try {
+      render(<EncryptionSettings />)
+      expect(screen.queryByText('settings.encryption.overview.intro')).toBeNull()
+      expect(screen.queryByText('settings.encryption.limitationBackend')).toBeNull()
 
-  it('keeps the limitations note dismissed once closed', () => {
-    const { unmount } = render(<EncryptionSettings />)
-    fireEvent.click(screen.getByRole('button', { name: 'common.close' }))
-    expect(screen.queryByText('settings.encryption.limitationBackend')).toBeNull()
-    unmount()
-    render(<EncryptionSettings />)
-    expect(screen.queryByText('settings.encryption.limitationBackend')).toBeNull()
+      const info = screen.getByRole('button', { name: 'settings.encryption.limitationsTitle' })
+      fireEvent.focus(info)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200)
+      })
+      const tooltip = screen.getByRole('tooltip')
+      expect(tooltip).toHaveTextContent('settings.encryption.overview.intro')
+      expect(tooltip).toHaveTextContent('settings.encryption.limitationBackend')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it.each([

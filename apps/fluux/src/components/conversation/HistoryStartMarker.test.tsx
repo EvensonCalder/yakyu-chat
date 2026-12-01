@@ -25,8 +25,9 @@ describe('HistoryStartMarker', () => {
   it('should flank the label with a rule on each side', () => {
     const { container } = render(<HistoryStartMarker />)
 
-    const lines = container.querySelectorAll('.h-px.bg-fluux-hover')
+    const lines = container.querySelectorAll('.h-px')
     expect(lines).toHaveLength(2)
+    lines.forEach((line) => expect(line).toHaveClass('bg-[var(--fluux-surface-divider)]'))
   })
 
   it('should center the label between two symmetric rules', () => {
@@ -34,9 +35,9 @@ describe('HistoryStartMarker', () => {
 
     const wrapper = container.firstChild as HTMLElement
     const [first, second, third] = Array.from(wrapper.children)
-    expect(first).toHaveClass('flex-1', 'h-px', 'bg-fluux-hover')
+    expect(first).toHaveClass('flex-1', 'h-px', 'bg-[var(--fluux-surface-divider)]')
     expect(second).toHaveTextContent('Beginning of conversation')
-    expect(third).toHaveClass('flex-1', 'h-px', 'bg-fluux-hover')
+    expect(third).toHaveClass('flex-1', 'h-px', 'bg-[var(--fluux-surface-divider)]')
   })
 
   it('should render a clock icon', () => {
@@ -51,7 +52,7 @@ describe('HistoryStartMarker', () => {
     const { container } = render(<HistoryStartMarker />)
 
     const wrapper = container.firstChild as HTMLElement
-    expect(wrapper).toHaveClass('flex', 'items-center', 'gap-3', 'py-4', 'px-2')
+    expect(wrapper).toHaveClass('flex', 'items-center', 'gap-3', 'pt-4', 'pb-1', 'px-2')
   })
 
   it('should style the text correctly', () => {

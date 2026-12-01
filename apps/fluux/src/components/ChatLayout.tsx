@@ -167,7 +167,7 @@ function ViewLoadingFallback({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation()
   return (
     <div className="h-full flex flex-col bg-fluux-chat" data-testid="view-loading-fallback">
-      <div className="h-12 px-4 flex items-center border-b border-fluux-bg">
+      <div className="fluux-pane-header px-4 flex items-center">
         {onBack && (
           <button type="button" onClick={onBack} aria-label={t('common.back')}
             className="size-11 flex items-center justify-center rounded-lg text-fluux-muted hover:text-fluux-text hover:bg-fluux-hover">
@@ -1493,7 +1493,7 @@ function AdminEmptyState() {
   return (
     <div className="flex-1 flex flex-col bg-fluux-sidebar">
       {/* Header - no close button on root admin screen */}
-      <div className="flex items-center px-4 py-3 border-b border-fluux-bg">
+      <div className="fluux-pane-header flex items-center px-4">
         <div className="flex items-center gap-2">
           <Server className="size-5 text-fluux-muted" />
           <h2 className="type-view-title text-fluux-text">{t('admin.title')}</h2>

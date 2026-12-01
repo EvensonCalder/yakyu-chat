@@ -143,7 +143,7 @@ export function RoomHeader({
   })
 
   return (
-    <header className="@container relative aurora-horizon h-14 px-4 flex items-center border-b border-fluux-bg gap-2 md:gap-3" {...dragRegionProps}>
+    <header className="@container relative aurora-horizon fluux-pane-header px-4 flex items-center gap-2 md:gap-3" {...dragRegionProps}>
       {/* Back button - mobile only */}
       {onBack && (
         <button
@@ -262,7 +262,7 @@ export function RoomHeader({
           <button
             type="button"
             onClick={onToggleOccupants}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors tap-target
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md transition-colors tap-target
                        ${showOccupants ? 'lg:px-1.5 lg:@[16rem]:px-3' : ''}
                        ${showOccupants
                          ? 'bg-fluux-brand/20 text-fluux-brand-on-tint'
@@ -272,7 +272,7 @@ export function RoomHeader({
           >
             <Users className="size-4" />
             <span className="text-sm font-medium">{uniqueOccupantCount}</span>
-            <ChevronRight className={`size-4 transition-transform ${showOccupants ? 'lg:hidden lg:@[16rem]:block' : 'rotate-180'}`} />
+            <ChevronRight className={`size-4 transition-transform rtl-mirror ${showOccupants ? 'lg:hidden lg:@[16rem]:block' : 'rotate-180'}`} />
           </button>
         </Tooltip>
       </div>

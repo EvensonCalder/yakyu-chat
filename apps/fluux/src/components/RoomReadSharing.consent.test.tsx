@@ -35,9 +35,15 @@ it('shows the save warning when only the first consent birth write is refused', 
   const view = render(<I18nextProvider i18n={i18n}><RoomReadSharing markers={markers} roomJid={room} /></I18nextProvider>)
   try {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('switch', { name: en.readMarkers.shareInRoom }))
+    const toggle = screen.getByRole('switch', { name: en.readMarkers.shareInRoom })
+    expect(toggle).toHaveAccessibleDescription(`${en.readMarkers.metadata} ${en.readMarkers.offHidesReaders}`)
+    fireEvent.click(screen.getByRole('button', { name: en.readMarkers.sharingRequirements }))
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(toggle)
     expect(await screen.findByRole('alert')).toHaveTextContent(en.readMarkers.saveFailed)
-    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
     expect(sendIQ.mock.calls.filter(([iq]) => iq.getChild('pubsub', PUBSUB)?.getChild('publish', PUBSUB))).toHaveLength(0)
   } finally { view.unmount(); markers.cancelPending() }
 })

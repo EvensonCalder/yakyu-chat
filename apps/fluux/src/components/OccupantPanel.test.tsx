@@ -152,11 +152,14 @@ describe('OccupantPanel', () => {
         affiliation: (['owner', 'admin', 'member'] as const)[i % 3],
       }))
 
-    it('labels the section and shows each affiliation beside the existing badge', () => {
+    it('labels the section and shows each affiliation badge with tooltip', () => {
       render(<OccupantPanel room={createRoom({ affiliatedMembers: members(3) })} contactsByJid={new Map()} onClose={() => {}} />)
       expect(screen.getByRole('button', { name: 'Offline members 3', expanded: true })).toBeInTheDocument()
+      for (const title of ['rooms.affiliationOwner', 'rooms.affiliationAdmin', 'rooms.affiliationMember']) {
+        expect(screen.getByTitle(title)).toBeInTheDocument()
+      }
       for (const affiliation of ['owner', 'admin', 'member']) {
-        expect(screen.getByText(`rooms.${affiliation}`)).toBeInTheDocument()
+        expect(screen.queryByText(`rooms.${affiliation}`)).not.toBeInTheDocument()
       }
     })
 
@@ -228,7 +231,7 @@ describe('OccupantPanel', () => {
       )
 
       // Close button is in the header, find by the X icon
-      const closeButton = container.querySelector('.h-14 button')
+      const closeButton = container.querySelector('.fluux-pane-header button')
       expect(closeButton).toBeInTheDocument()
     })
 
@@ -243,7 +246,7 @@ describe('OccupantPanel', () => {
         />
       )
 
-      const closeButton = container.querySelector('.h-14 button')
+      const closeButton = container.querySelector('.fluux-pane-header button')
       fireEvent.click(closeButton!)
       expect(onClose).toHaveBeenCalledTimes(1)
     })
@@ -975,9 +978,10 @@ describe('OccupantPanel', () => {
   })
 
   describe('Section Header Chrome', () => {
-    it('renders a hairline section header with the count in the accent and no em-dash', () => {
+    it('omits the top hairline on the first section header, renders it on subsequent headers, and omits em-dashes', () => {
       const occupants = new Map<string, RoomOccupant>([
         ['mod@room', createOccupant({ nick: 'Moderator', role: 'moderator' })],
+        ['part@room', createOccupant({ nick: 'Participant', role: 'participant' })],
       ])
       const room = createRoom({ occupants })
 
@@ -989,9 +993,13 @@ describe('OccupantPanel', () => {
         />
       )
 
-      const header = getByText('rooms.moderators').closest('div')!
-      expect(header.className).toMatch(/border-t/)        // hairline rule
-      expect(header.textContent).not.toContain('—')        // no em-dash
+      const firstHeader = getByText('rooms.moderators').closest('div')!
+      expect(firstHeader.className).not.toMatch(/border-t/) // no double hairline below panel header
+      expect(firstHeader.textContent).not.toContain('—')    // no em-dash
+
+      const secondHeader = getByText('rooms.participants').closest('div')!
+      expect(secondHeader.className).toMatch(/border-t/)    // hairline rule between sections
+      expect(secondHeader.textContent).not.toContain('—')   // no em-dash
     })
 
     it('does not use hardcoded amber for the owner affiliation badge', () => {

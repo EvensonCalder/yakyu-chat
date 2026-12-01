@@ -200,7 +200,6 @@ const OccupantRow = memo(function OccupantRow({
           size="sm"
           presence={getPresenceFromShow(group.bestPresence)}
           presenceBorderColor="border-fluux-chat"
-          presenceHalo
           fallbackColor={isMe ? 'var(--fluux-bg-accent)' : identityColor}
           fallbackTextColor={isMe ? undefined : bestTextColor(identityColor!)}
           forceOffline={forceOffline}
@@ -209,11 +208,11 @@ const OccupantRow = memo(function OccupantRow({
         {/* Clip the docked nickname separately from its bounded edge markers so
             padding cannot hide the invisible-character warning. */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 lg:gap-0.5">
+          <div className="flex items-center gap-1.5">
             {isMe ? (
-              <span className="min-w-0 lg:min-w-[3rem] truncate lg:flex lg:items-baseline lg:overflow-visible text-sm font-semibold" style={{ color: nameColor }}>
+              <span className="min-w-0 lg:min-w-[3rem] flex items-baseline gap-1 overflow-hidden lg:overflow-visible text-sm font-semibold" style={{ color: nameColor }}>
                 <NickText nick={group.primaryNick} truncateAtDesktop />
-                <span className="text-fluux-muted font-normal lg:ms-1 lg:truncate"> {t('rooms.you')}</span>
+                <span className="text-fluux-muted font-normal truncate">{t('rooms.you')}</span>
               </span>
             ) : (
               <UserInfoPopover
@@ -570,14 +569,15 @@ export function OccupantPanel({
 
   // Render one flattened item. NOT memoized — it must close over the current handlers,
   // props and translations so the rows behave exactly as the un-virtualized version did.
-  const renderItem = (item: PanelItem): React.ReactNode => {
+  const renderItem = (item: PanelItem, index: number): React.ReactNode => {
+    const groupDividerClass = index > 0 ? 'mt-1 border-t border-[color:var(--fluux-surface-divider)]' : ''
     switch (item.type) {
       case 'role-header':
         return (
-          <div className="px-4 pt-3 pb-1 mt-1 border-t border-[color:var(--fluux-surface-divider)] flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-fluux-muted">
+          <div className={`px-4 py-2 min-h-8 touch:min-h-11 ${groupDividerClass} flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-fluux-muted`}>
             {getRoleIcon(item.role)}
             <span style={{ fontFamily: 'var(--fluux-font-display)' }}>{getRoleLabel(item.role)}</span>
-            <span className="text-fluux-brand">{item.count}</span>
+            <span className="text-fluux-muted font-medium tabular-nums">{item.count}</span>
           </div>
         )
       case 'occupant':
@@ -604,13 +604,13 @@ export function OccupantPanel({
             type="button"
             aria-expanded={offlineExpanded}
             onClick={() => setOfflineDisclosure({ roomJid: room.jid, expanded: !offlineExpanded })}
-            className="focus-ring-inset w-full min-h-11 px-4 py-2 mt-1 border-t border-[color:var(--fluux-surface-divider)] flex items-center gap-2 text-start text-[11px] font-semibold uppercase tracking-[0.09em] text-fluux-muted hover:bg-fluux-message-hover"
+            className={`focus-ring-inset w-full min-h-8 touch:min-h-11 px-4 py-2 ${groupDividerClass} flex items-center gap-2 text-start text-[11px] font-semibold uppercase tracking-[0.09em] text-fluux-muted hover:bg-fluux-message-hover`}
           >
             {offlineExpanded
               ? <ChevronDown aria-hidden="true" className="size-3 shrink-0" />
               : <ChevronRight aria-hidden="true" className="size-3 shrink-0 rtl-mirror" />}
             <span style={{ fontFamily: 'var(--fluux-font-display)' }}>{t('rooms.offlineMembers')}</span>
-            <span className="text-fluux-brand">{item.count}</span>
+            <span className="text-fluux-muted font-medium tabular-nums">{item.count}</span>
           </button>
         )
       case 'offline': {
@@ -638,7 +638,6 @@ export function OccupantPanel({
                     {displayName}
                   </span>
                   {getAffiliationBadge(member.affiliation, t)}
-                  <span className="shrink-0 text-[10px] text-fluux-muted">{t(`rooms.${member.affiliation}`)}</span>
                 </div>
                 <p className="text-xs text-fluux-muted truncate">{member.jid}</p>
               </div>
@@ -648,10 +647,10 @@ export function OccupantPanel({
       }
       case 'ignored-header':
         return (
-          <div className="px-4 pt-3 pb-1 mt-1 border-t border-[color:var(--fluux-surface-divider)] flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-fluux-muted">
+          <div className={`px-4 py-2 min-h-8 touch:min-h-11 ${groupDividerClass} flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.09em] text-fluux-muted`}>
             <EyeOff className="size-3" />
             <span style={{ fontFamily: 'var(--fluux-font-display)' }}>{t('rooms.ignoredUsers')}</span>
-            <span className="text-fluux-brand">{item.count}</span>
+            <span className="text-fluux-muted font-medium tabular-nums">{item.count}</span>
           </div>
         )
       case 'ignored': {
@@ -709,9 +708,9 @@ export function OccupantPanel({
   }
 
   return (
-    <div className={`${fullScreen ? 'w-full h-full' : 'w-64 lg:w-full border-s border-fluux-bg'} flex flex-col bg-fluux-chat`}>
+    <div className={`${fullScreen ? 'w-full h-full' : 'w-64 lg:w-full border-s border-[color:var(--fluux-surface-divider)]'} flex flex-col bg-fluux-chat`}>
       {/* Panel header */}
-      <div className="h-14 px-4 flex items-center justify-between border-b border-fluux-bg">
+      <div className="fluux-pane-header px-4 flex items-center justify-between">
         {fullScreen ? (
           <div className="flex items-center gap-2">
             <button
@@ -762,7 +761,7 @@ export function OccupantPanel({
                   transform: `translateY(${virtualRow.start}px)`,
                 }}
               >
-                {renderItem(items[virtualRow.index])}
+                {renderItem(items[virtualRow.index], virtualRow.index)}
               </div>
             ))}
           </div>

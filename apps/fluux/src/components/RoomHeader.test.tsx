@@ -1145,9 +1145,11 @@ describe('RoomHeader', () => {
       const toggle = screen.getByRole('switch', { name: 'Share my read position' })
       expect(toggle).toHaveAttribute('aria-checked', 'false')
 
-      // Opening eligibility disclosure does not close the submenu or change sharing
-      fireEvent.click(screen.getByText('Sharing requirements'))
-      expect(screen.getByText('Room eligibility rules')).toBeInTheDocument()
+      // Interacting with the info tooltip does not close the submenu or change sharing
+      const infoTrigger = screen.getByRole('button', { name: 'Sharing requirements' })
+      fireEvent.click(infoTrigger)
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Room eligibility rules')
+      expect(toggle).toBeInTheDocument()
       expect(toggle).toHaveAttribute('aria-checked', 'false')
 
       // Async save preserves focus and busy state without closing the submenu

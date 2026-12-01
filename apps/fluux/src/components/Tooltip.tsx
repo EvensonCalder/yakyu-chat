@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useCallback, useId, type ReactNode } from 
 import { getFloatingViewport, limitFloatingHeight } from '@/hooks/floatingViewport'
 import { createPortal } from 'react-dom'
 import { useIsMobileWeb } from '../hooks/useIsMobileWeb'
-import { dismissAllTooltips, onDismissAllTooltips } from '../utils/tooltipBus'
+import { areHoverTooltipsSuspended, dismissAllTooltips, onDismissAllTooltips } from '../utils/tooltipBus'
 
 export type TooltipPosition = 'top' | 'bottom' | 'left' | 'right'
 
@@ -26,6 +26,10 @@ interface TooltipProps {
   /** Trigger mode: 'hover' shows on hover/focus (default), 'click' shows on click/tap (works on mobile) */
   triggerMode?: 'hover' | 'click'
   triggerLabel?: string
+  /** Keep hover trigger active even while a menu suspends ambient header tooltips (e.g. InfoTooltip inside a menu). */
+  allowWhenSuspended?: boolean
+  /** In 'click' mode, also open on mouse hover/focus (desktop). */
+  openOnHover?: boolean
 }
 
 /**
@@ -59,6 +63,8 @@ export function Tooltip({
   showOnMobile = false,
   triggerMode = 'hover',
   triggerLabel,
+  allowWhenSuspended = false,
+  openOnHover = false,
 }: TooltipProps) {
   const contentId = useId()
   const isMobile = useIsMobileWeb()
@@ -70,14 +76,17 @@ export function Tooltip({
   const triggerRef = useRef<HTMLDivElement>(null)
   const tooltipRef = useRef<HTMLDivElement>(null)
   const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const hoverEnabled = triggerMode === 'hover' || (openOnHover && !isMobile)
 
   const showTooltip = () => {
     if (effectiveDisabled) return
+    if (!allowWhenSuspended && areHoverTooltipsSuspended()) return
     // Clear any existing timeout to prevent orphaned timeouts from firing
     if (timeoutRef.current) {
       clearTimeout(timeoutRef.current)
     }
     timeoutRef.current = setTimeout(() => {
+      if (!allowWhenSuspended && areHoverTooltipsSuspended()) return
       setIsVisible(true)
     }, delay)
   }
@@ -258,10 +267,10 @@ export function Tooltip({
     <>
       <div
         ref={triggerRef}
-        onMouseEnter={triggerMode === 'hover' ? showTooltip : undefined}
-        onMouseLeave={triggerMode === 'hover' ? hideTooltip : undefined}
-        onFocus={triggerMode === 'hover' ? showTooltip : undefined}
-        onBlur={triggerMode === 'hover' ? hideTooltip : undefined}
+        onMouseEnter={hoverEnabled ? showTooltip : undefined}
+        onMouseLeave={hoverEnabled ? hideTooltip : undefined}
+        onFocus={hoverEnabled ? showTooltip : undefined}
+        onBlur={hoverEnabled ? hideTooltip : undefined}
         {...(triggerMode === 'click'
           ? {
               role: 'button' as const,

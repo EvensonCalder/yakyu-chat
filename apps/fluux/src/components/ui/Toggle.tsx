@@ -38,8 +38,8 @@ export function Toggle({ checked, onChange, disabled = false, loading = false, p
       }`}
     >
       <span
-        className={`absolute top-0.5 start-0.5 size-4 rounded-full bg-white transition-transform ${
-          checked ? 'translate-x-4 rtl:-translate-x-4' : ''
+        className={`absolute top-0.5 start-0.5 size-4 rounded-full transition-transform ${
+          checked ? 'translate-x-4 rtl:-translate-x-4 bg-fluux-text-on-accent' : 'bg-fluux-text/80'
         }`}
       />
     </button>

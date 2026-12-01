@@ -5,16 +5,19 @@ XEP-0333 displayed markers. These are cumulative display positions, not delivery
 receipts and not proof that someone understood a message.
 
 <!-- @scope.begin spec.rooms.read_sharing_ui kind=spec -->
-<!-- @hash sha256:c04cb47cb29c42ac -->
-<!-- Explain room consent before interaction in the room's secondary menu and keep eligibility disclosure independent of the choice. -->
+<!-- @hash sha256:0e598e058c479348 -->
+<!-- Keep room consent independent of disclosure in the room's secondary menu: expose privacy, Off behavior, account-sync, and eligibility help via a non-toggling InfoTooltip beside the label while keeping privacy consequences associated with the switch via aria-describedby. -->
 ## Privacy and controls
 
 Sharing starts off. Enable **Share my read position** in the room's secondary
 (`...`) menu (matching direct chats, where the header avatar and title are not
-clickable). Privacy, Off and account-sync help stay visible; **Sharing requirements**
-opens the room and message eligibility rules without changing sharing. Saving
-keeps keyboard focus and shows the switch as busy without closing the submenu,
-and save failures surface inline in a `role="alert"` message.
+clickable). A compact `?` info tooltip beside the label discloses privacy, Off,
+account-sync, and room/message eligibility rules without changing sharing or
+closing the submenu, while an `sr-only` description associated via
+`aria-describedby` keeps privacy and Off consequences available to assistive
+technologies on the switch. Saving keeps keyboard focus and shows the switch as
+busy without closing the submenu, and save failures surface inline in a
+`role="alert"` message.
 This is the only consent needed for sharing and showing room positions.
 Each room choice is saved privately on the account's server and follows the
 account's updated clients. Enabling one room never enables another. There is no

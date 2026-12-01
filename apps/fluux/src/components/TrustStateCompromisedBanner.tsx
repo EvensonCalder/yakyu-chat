@@ -35,7 +35,7 @@ export function TrustStateCompromisedBanner() {
   if (status !== 'compromised') return null
 
   return (
-    <div className="rounded-lg border border-red-300 bg-red-50 p-4 dark:border-red-800 dark:bg-red-950/30">
+    <div className="rounded-lg border border-fluux-red/40 bg-fluux-red/10 p-4">
       <div className="flex items-start gap-3">
         <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-fluux-error" />
         <div className="flex-1 space-y-2">
@@ -71,7 +71,7 @@ export function TrustStateCompromisedBanner() {
           <div className="flex gap-2 pt-1">
             <button
               type="button"
-              className="rounded bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              className="rounded bg-fluux-red px-3 py-1 text-xs font-medium text-white hover:bg-fluux-red/90 disabled:opacity-50"
               onClick={handleReseal}
               disabled={busy}
             >

@@ -280,6 +280,9 @@
   --fluux-radius-l: 12px;
   --fluux-radius-xl: 16px;
 
+  /* Unified pane header height across sidebar, chat/room, members, and secondary views */
+  --fluux-header-height: 52px;
+
   /* ── Tier 2: Semantic ── */
 
   /* Backgrounds */
@@ -2141,10 +2144,12 @@ input[type="range"]::-moz-range-thumb {
   --fluux-aurora-4: hsl(calc(var(--fluux-accent-h) + 50), var(--fluux-accent-s), clamp(66%, calc(var(--fluux-accent-l) + 14%), 80%));
 }
 
-/* Compact 48px conversation header with consistent fine-pointer button alignment */
+/* Unified 52px pane header across sidebar, conversation, members, and secondary views */
+.fluux-pane-header,
 header.aurora-horizon {
-  height: 48px;
-  min-height: 48px;
+  height: var(--fluux-header-height);
+  min-height: var(--fluux-header-height);
+  border-bottom: 1px solid var(--fluux-surface-divider);
 }
 
 header.aurora-horizon .tap-target {

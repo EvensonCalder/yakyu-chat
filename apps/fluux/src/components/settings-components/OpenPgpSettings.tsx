@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Check, Lock, AlertTriangle, Trash2, CloudUpload, CloudDownload, RefreshCw, Info, ChevronDown, ChevronRight, FileDown, FileUp, ShieldCheck } from 'lucide-react'
+import { Copy, Check, Lock, AlertTriangle, Trash2, CloudUpload, CloudDownload, RefreshCw, ChevronDown, ChevronRight, FileDown, FileUp, ShieldCheck } from 'lucide-react'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { Toggle } from '@/components/ui/Toggle'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { SettingsDisclosure } from '@/components/ui/SettingsDisclosure'
@@ -186,8 +187,6 @@ export function OpenPgpSettings() {
     reason?: 'no-local-key' | 'local-key-unrecoverable'
   } | null>(null)
 
-  const [backupDescVisible, setBackupDescVisible] = useState(false)
-  const [rotateDescVisible, setRotateDescVisible] = useState(false)
   const [dangerZoneExpanded, setDangerZoneExpanded] = useState(false)
   const [showExportFileDialog, setShowExportFileDialog] = useState(false)
   const [showImportFileDialog, setShowImportFileDialog] = useState(false)
@@ -1036,17 +1035,16 @@ export function OpenPgpSettings() {
       <div className="space-y-6">
         {/* Toggle block */}
         <div className="space-y-3">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-start gap-2">
-                <Lock className="size-4 mt-0.5 text-fluux-muted flex-shrink-0" />
-                <label className="min-w-0 text-sm font-medium text-fluux-text">
-                    {t('settings.encryption.openpgpLabel')}
-                </label>
-              </div>
-              <p className="mt-1 text-xs text-fluux-muted leading-snug">
-                {t('settings.encryption.openpgpDescription')}
-              </p>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2 min-w-0">
+              <Lock className="size-4 text-fluux-muted flex-shrink-0" />
+              <label className="min-w-0 text-sm font-medium text-fluux-text">
+                {t('settings.encryption.openpgpLabel')}
+              </label>
+              <InfoTooltip
+                label={t('settings.encryption.openpgpLabel')}
+                content={t('settings.encryption.openpgpDescription')}
+              />
             </div>
             <Toggle
               checked={openpgpEnabled}
@@ -1187,21 +1185,11 @@ export function OpenPgpSettings() {
               <label className="type-section-title text-fluux-text">
                 {t('settings.encryption.backupLabel')}
               </label>
-              <button
-                type="button"
-                onClick={() => setBackupDescVisible((v) => !v)}
-                aria-label={t('settings.encryption.backupLabel')}
-                aria-expanded={backupDescVisible}
-                className="text-fluux-muted hover:text-fluux-text transition-colors"
-              >
-                <Info className="size-3.5" />
-              </button>
+              <InfoTooltip
+                label={t('settings.encryption.backupLabel')}
+                content={t('settings.encryption.backupDescription')}
+              />
             </div>
-            {backupDescVisible && (
-              <p className="text-xs text-fluux-muted leading-snug">
-                {t('settings.encryption.backupDescription')}
-              </p>
-            )}
             {(() => {
               // Visible states:
               //   checking  → pre-probe transient
@@ -1356,21 +1344,11 @@ export function OpenPgpSettings() {
                   <label className="text-sm font-medium text-fluux-text">
                     {t('settings.encryption.rotateLabel')}
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => setRotateDescVisible((v) => !v)}
-                    aria-label={t('settings.encryption.rotateLabel')}
-                    aria-expanded={rotateDescVisible}
-                    className="text-fluux-muted hover:text-fluux-text transition-colors"
-                  >
-                    <Info className="size-3.5" />
-                  </button>
+                  <InfoTooltip
+                    label={t('settings.encryption.rotateLabel')}
+                    content={t('settings.encryption.rotateDescription')}
+                  />
                 </div>
-                {rotateDescVisible && (
-                  <p className="text-xs text-fluux-muted leading-snug">
-                    {t('settings.encryption.rotateDescription')}
-                  </p>
-                )}
                 <button
                   type="button"
                   onClick={handleRotateRequest}
@@ -1414,10 +1392,7 @@ export function OpenPgpSettings() {
               </span>
             </button>
             {dangerZoneExpanded && (
-              <div className="space-y-2 mt-2">
-                <p className="text-xs text-fluux-muted leading-snug">
-                  {t('settings.encryption.deleteKeyDescription')}
-                </p>
+              <div className="flex items-center gap-2 mt-2">
                 <button
                   type="button"
                   onClick={() => setShowDeleteConfirm(true)}
@@ -1427,6 +1402,10 @@ export function OpenPgpSettings() {
                   <Trash2 className="size-3.5" />
                   {t('settings.encryption.deleteKey')}
                 </button>
+                <InfoTooltip
+                  label={`${t('settings.encryption.deleteKey')}: ${t('common.showDetails')}`}
+                  content={t('settings.encryption.deleteKeyDescription')}
+                />
               </div>
             )}
           </div>

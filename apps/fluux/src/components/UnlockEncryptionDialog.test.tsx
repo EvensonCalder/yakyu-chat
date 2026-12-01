@@ -158,13 +158,16 @@ describe('UnlockEncryptionDialog lock policy', () => {
     expect(saveCachedUnlock).not.toHaveBeenCalled()
   })
 
-  it('requires choosing trusted mode and shows the shared-profile warning', async () => {
+  it('requires choosing trusted mode and exposes the shared-profile warning via description and InfoTooltip', async () => {
     const unlock = vi.fn().mockResolvedValue({ recovered: false })
     const onClose = vi.fn()
     render(<UnlockEncryptionDialog client={makeClient(unlock)} onClose={onClose} />)
     fireEvent.change(await screen.findByPlaceholderText('settings.encryption.restorePassphrasePlaceholder'), { target: { value: 'my-passphrase' } })
-    fireEvent.click(screen.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.trusted' }))
-    expect(screen.getByText('settings.encryption.trustedBrowserHint')).toBeVisible()
+    const trustedRadio = screen.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.trusted' })
+    expect(trustedRadio).toHaveAccessibleDescription('settings.encryption.trustedBrowserHint')
+    fireEvent.focus(screen.getByRole('button', { name: 'settings.encryption.unlockPolicyOptions.trusted' }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('settings.encryption.trustedBrowserHint')
+    fireEvent.click(trustedRadio)
     fireEvent.click(screen.getByText('settings.encryption.unlockAction'))
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
     expect(unlock).toHaveBeenCalledWith('my-passphrase', null)

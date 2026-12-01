@@ -11,8 +11,8 @@ import { useRoomActions } from '@fluux/sdk'
 import { useAdminStore, useConnectionStore } from '@fluux/sdk/react'
 import { getLocalPart } from '@fluux/sdk'
 import { ModalShell } from './ModalShell'
-import { Loader2, AlertCircle, Lock, Globe, EyeOff, HelpCircle } from 'lucide-react'
-import { Tooltip } from './Tooltip'
+import { Loader2, AlertCircle, Lock, Globe, EyeOff } from 'lucide-react'
+import { InfoTooltip } from './ui/InfoTooltip'
 
 type RoomTemplate = 'private' | 'open' | 'unlisted'
 
@@ -174,24 +174,25 @@ export function CreateRoomModal({ onClose }: CreateRoomModalProps) {
               { key: 'open' as RoomTemplate, icon: Globe, label: t('rooms.templateOpen'), desc: t('rooms.templateOpenDesc'), help: t('rooms.templateOpenHelp') },
               { key: 'unlisted' as RoomTemplate, icon: EyeOff, label: t('rooms.templateUnlisted'), desc: t('rooms.templateUnlistedDesc'), help: t('rooms.templateUnlistedHelp') },
             ]).map(({ key, icon: Icon, label, desc, help }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setTemplate(key)}
-                disabled={creating}
-                className={`relative flex flex-col items-center gap-1.5 p-3 rounded-lg border text-center transition-colors disabled:opacity-50 ${
-                  template === key
-                    ? 'border-fluux-brand bg-fluux-brand/10 text-fluux-brand-on-tint'
-                    : 'border-fluux-border bg-fluux-bg text-fluux-muted hover:border-fluux-text hover:text-fluux-text'
-                }`}
-              >
-                <Tooltip content={help} position="top">
-                  <HelpCircle className="absolute top-1.5 end-1.5 size-3.5 text-fluux-muted cursor-help" />
-                </Tooltip>
-                <Icon className="size-5" />
-                <span className="text-sm font-medium">{label}</span>
-                <span className="text-xs leading-tight">{desc}</span>
-              </button>
+              <div key={key} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setTemplate(key)}
+                  disabled={creating}
+                  className={`w-full h-full flex flex-col items-center gap-1.5 p-3 rounded-lg border text-center transition-colors disabled:opacity-50 ${
+                    template === key
+                      ? 'border-fluux-brand bg-fluux-brand/10 text-fluux-brand-on-tint'
+                      : 'border-fluux-border bg-fluux-bg text-fluux-muted hover:border-fluux-text hover:text-fluux-text'
+                  }`}
+                >
+                  <Icon className="size-5" />
+                  <span className="text-sm font-medium">{label}</span>
+                  <span className="text-xs leading-tight">{desc}</span>
+                </button>
+                <div className="absolute top-1.5 end-1.5">
+                  <InfoTooltip label={`${label}: ${t('common.showDetails')}`} content={help} position="top" />
+                </div>
+              </div>
             ))}
           </div>
         </div>

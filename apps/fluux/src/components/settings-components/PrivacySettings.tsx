@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useConnection, useXMPPContext, RequestTimeoutError, type ArchivingDefault, type ArchivingPreferences } from '@fluux/sdk'
 import { chooseArchiving } from '@/utils/archivingOverride'
 import { useSettingsStore, type MediaAutoDownload } from '@/stores/settingsStore'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { Toggle } from '@/components/ui/Toggle'
 import { sendsChatStates, setSendsChatStates } from '@/accounts/chatStatePreference'
@@ -90,8 +91,20 @@ function ServerArchiveControl() {
   const disabled = !!state || !!error
   return (
     <div className="space-y-3 mb-6" aria-busy={loading || saving}>
-      <h3 id="server-archive-label" className="type-section-title text-fluux-text">{t('settings.archiveConversations')}</h3>
-      <p className="text-xs text-fluux-muted">{t('settings.archiveConversationsDescription')}</p>
+      <div className="flex items-center gap-1.5">
+        <h3 id="server-archive-label" className="type-section-title text-fluux-text">{t('settings.archiveConversations')}</h3>
+        <InfoTooltip
+          label={t('settings.archiveConversations')}
+          maxWidth="320px"
+          content={
+            <div className="space-y-1.5 text-xs leading-snug">
+              <p>{t('settings.archiveConversationsDescription')}</p>
+              <p>{t('settings.archiveConfirmed')}</p>
+              <p className="text-fluux-muted">{t('settings.archiveConcurrency')}</p>
+            </div>
+          }
+        />
+      </div>
       {prefs && (
         <>
           <div role="group" aria-labelledby="server-archive-label"
@@ -109,7 +122,6 @@ function ServerArchiveControl() {
               </button>
             ))}
           </div>
-          <p className="text-xs text-fluux-muted">{t('settings.archiveConfirmed')}</p>
           {(prefs.always.length > 0 || prefs.never.length > 0) && (
             <p className="text-xs text-fluux-muted">{t('settings.archiveExceptions', { always: prefs.always.length, never: prefs.never.length })}</p>
           )}
@@ -128,7 +140,6 @@ function ServerArchiveControl() {
           {t('settings.archiveRefresh')}
         </button>
       )}
-      <p className="text-xs text-fluux-muted">{t('settings.archiveConcurrency')}</p>
     </div>
   )
 }
@@ -151,16 +162,20 @@ function TypingPrivacySetting({ jid }: { jid: string }) {
   return (
     <div className="mb-6">
       <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0 space-y-1">
+        <div className="flex items-center gap-1.5 min-w-0">
           <label htmlFor="send-typing-indicators" className="type-section-title text-fluux-text">
             {t('settings.sendTypingIndicators')}
           </label>
-          <p id="send-typing-description" className="text-xs text-fluux-muted">
-            {t('settings.sendTypingIndicatorsDescription')}
-          </p>
+          <InfoTooltip
+            label={t('settings.sendTypingIndicators')}
+            content={t('settings.sendTypingIndicatorsDescription')}
+          />
         </div>
         <Toggle id="send-typing-indicators" aria-describedby="send-typing-description" checked={checked} onChange={change} />
       </div>
+      <span id="send-typing-description" className="sr-only">
+        {t('settings.sendTypingIndicatorsDescription')}
+      </span>
       {failed && <p role="alert" className="mt-2 text-xs text-fluux-error">{t('settings.sendTypingIndicatorsError')}</p>}
     </div>
   )
@@ -179,34 +194,47 @@ export function PrivacySettings() {
         {account && <TypingPrivacySetting key={account} jid={account} />}
         <ServerArchiveSetting />
         <div className="space-y-3">
-        <label id="media-auto-download-label" className="type-section-title text-fluux-text">{t('settings.mediaAutoDownload')}</label>
-        <div role="group" aria-labelledby="media-auto-download-label"
-          className="grid grid-cols-3 gap-1 rounded-lg border border-fluux-border bg-fluux-bg p-1">
-          {mediaOptions.map((option) => {
-            const isSelected = mediaAutoDownload === option.value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={isSelected}
-                onClick={() => setMediaAutoDownload(option.value)}
-                className={`min-w-0 rounded-md px-2 py-2 text-center text-sm font-medium leading-tight transition-colors
-                  ${isSelected
-                    ? 'bg-fluux-active text-fluux-text ring-1 ring-fluux-brand'
-                    : 'text-fluux-muted hover:bg-fluux-hover hover:text-fluux-text'
-                  }`}
-              >
-                {t(option.labelKey)}
-              </button>
-            )
-          })}
-        </div>
-        <p className="text-xs text-fluux-muted mt-2">
-          {t(mediaOptions.find((o) => o.value === mediaAutoDownload)?.descriptionKey || '')}
-        </p>
-        <p className="text-xs text-fluux-muted border-t border-fluux-border pt-3 mt-3">
-          {t('settings.mediaAutoDownloadStrangerNote')}
-        </p>
+          <div className="flex items-center gap-1.5">
+            <label id="media-auto-download-label" className="type-section-title text-fluux-text">{t('settings.mediaAutoDownload')}</label>
+            <InfoTooltip
+              label={t('settings.mediaAutoDownload')}
+              maxWidth="320px"
+              content={
+                <div className="space-y-1.5 text-xs leading-snug">
+                  {mediaOptions.map((option) => (
+                    <p key={option.value}>
+                      <span className="font-medium text-fluux-text">{t(option.labelKey)}: </span>
+                      {t(option.descriptionKey)}
+                    </p>
+                  ))}
+                  <p className="border-t border-fluux-border pt-1.5 text-fluux-muted">
+                    {t('settings.mediaAutoDownloadStrangerNote')}
+                  </p>
+                </div>
+              }
+            />
+          </div>
+          <div role="group" aria-labelledby="media-auto-download-label"
+            className="grid grid-cols-3 gap-1 rounded-lg border border-fluux-border bg-fluux-bg p-1">
+            {mediaOptions.map((option) => {
+              const isSelected = mediaAutoDownload === option.value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => setMediaAutoDownload(option.value)}
+                  className={`min-w-0 rounded-md px-2 py-2 text-center text-sm font-medium leading-tight transition-colors
+                    ${isSelected
+                      ? 'bg-fluux-active text-fluux-text ring-1 ring-fluux-brand'
+                      : 'text-fluux-muted hover:bg-fluux-hover hover:text-fluux-text'
+                    }`}
+                >
+                  {t(option.labelKey)}
+                </button>
+              )
+            })}
+          </div>
         </div>
       </SettingsSection>
     </section>

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MoreVertical, ChevronLeft, ChevronRight, Check, type LucideIcon } from 'lucide-react'
 import { TouchMenu } from '../ui/TouchMenu'
@@ -6,6 +6,7 @@ import { useHasHover } from '@/hooks/useHasHover'
 import { useAnchoredMenu, useClickOutside } from '@/hooks'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
+import { suspendHoverTooltips } from '@/utils/tooltipBus'
 import type { HeaderActionGroup, HeaderActionItem } from './headerOverflow'
 
 export type OverflowEntry =
@@ -52,7 +53,7 @@ const DEFAULT_TRIGGER =
   'inline-flex items-center justify-center p-1.5 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors tap-target'
 
 const ROW =
-  'w-full flex items-center gap-3 px-3 min-h-11 py-2.5 text-start text-sm transition-colors hover:bg-fluux-hover disabled:opacity-50 disabled:cursor-not-allowed'
+  'w-full flex items-center gap-3 px-3 min-h-9 py-2 touch:min-h-11 touch:py-2.5 text-start text-sm transition-colors hover:bg-fluux-hover disabled:opacity-50 disabled:cursor-not-allowed'
 
 /** Shared item row used by both the dropdown and the touch menu. */
 function ItemRow({ item, onPick }: { item: HeaderActionItem; onPick: () => void }) {
@@ -65,7 +66,7 @@ function ItemRow({ item, onPick }: { item: HeaderActionItem; onPick: () => void 
       onClick={onPick}
       className={`${ROW} ${item.danger ? 'text-fluux-error' : 'text-fluux-text'}`}
     >
-      <Icon className="size-4 flex-shrink-0 text-fluux-muted" />
+      <Icon className={`size-4 flex-shrink-0 ${item.danger ? 'text-fluux-error' : 'text-fluux-muted'}`} />
       <span className="flex-1">
         <span className="block">{item.label}</span>
         {item.description && (
@@ -90,6 +91,13 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
   useFocusTrap(menu.menuRef, { active: isOpen && hasHover, includeShadowRoots: true })
 
   useClickOutside(containerRef, () => setIsOpen(false), isOpen && hasHover)
+
+  // Dismiss any visible tooltip on open and suppress hover tooltips while this
+  // dropdown is open so header tooltips cannot float above menu rows.
+  useEffect(() => {
+    if (!isOpen) return
+    return suspendHoverTooltips()
+  }, [isOpen])
 
   const close = () => { setIsOpen(false); setMenuView('root'); setLastSubmenu(null) }
   const activeSubmenu = entries.find((e) => (e.kind === 'submenu' || e.kind === 'panel-submenu') && e.key === menuView)
@@ -149,7 +157,7 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
             role={isPanelSub ? 'dialog' : 'menu'}
             aria-label={isPanelSub ? subTitle : undefined}
             style={{ left: menu.position.x, top: menu.position.y }}
-            className={`fixed ${isPanelSub ? 'w-72' : 'w-64'} max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto fluux-popover rounded-lg z-50 py-1`}
+            className={`fixed ${isPanelSub ? 'w-72' : 'w-56'} max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto fluux-popover rounded-lg z-50 py-1`}
           >
             {inSub ? (
               <>
@@ -159,7 +167,7 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
                   role={isPanelSub ? undefined : 'menuitem'}
                   onClick={backToRoot}
                   aria-label={t('common.back')}
-                  className={`${ROW} text-fluux-muted mb-1 border-b border-fluux-border`}
+                  className={`${ROW} text-fluux-muted mb-1 border-b border-[color:var(--fluux-surface-divider)]`}
                 >
                   <ChevronLeft className="size-4 flex-shrink-0 rtl-mirror" />
                   <span className="flex-1 text-xs font-semibold">{subTitle}</span>
@@ -174,7 +182,7 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
               </>
             ) : entries.map((e) =>
               e.kind === 'action' ? (
-                <div key={e.key} className={[e.kebabClassName, e.separatorBefore && 'mt-1 border-t border-fluux-border pt-1'].filter(Boolean).join(' ') || undefined}>
+                <div key={e.key} className={[e.kebabClassName, e.separatorBefore && 'my-1 border-t border-[color:var(--fluux-surface-divider)] pt-1'].filter(Boolean).join(' ') || undefined}>
                   <ItemRow
                     item={{ key: e.key, label: e.label, icon: e.icon, danger: e.danger, disabled: e.disabled, onSelect: e.onSelect }}
                     onPick={() => { close(); e.onSelect() }}
@@ -225,7 +233,7 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
           <div role="menu" className="py-1">
             {entries.map((e) =>
               e.kind === 'action' ? (
-                <div key={e.key} className={e.separatorBefore ? 'mt-1 border-t border-fluux-border pt-1' : undefined}>
+                <div key={e.key} className={e.separatorBefore ? 'my-1 border-t border-[color:var(--fluux-surface-divider)] pt-1' : undefined}>
                   <ItemRow
                     item={{ key: e.key, label: e.label, icon: e.icon, danger: e.danger, disabled: e.disabled, onSelect: e.onSelect }}
                     onPick={() => { close(); e.onSelect() }}
@@ -241,7 +249,7 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
                 >
                   <e.icon className="size-4 flex-shrink-0 text-fluux-muted" />
                   <span className="flex-1">{e.label}</span>
-                  <ChevronRight className="size-4 text-fluux-muted" />
+                  <ChevronRight className="size-4 text-fluux-muted rtl-mirror" />
                 </button>
               ),
             )}

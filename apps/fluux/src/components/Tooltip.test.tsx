@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { Tooltip, SimpleTooltip } from './Tooltip'
+import { suspendHoverTooltips } from '../utils/tooltipBus'
 import { dismissAllTooltips } from '../utils/tooltipBus'
 
 describe('Tooltip', () => {
@@ -310,6 +311,47 @@ describe('Tooltip', () => {
       fireEvent.blur(trigger)
 
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('hover tooltip suspension', () => {
+    it('dismisses visible hover tooltips and suppresses new ones until resumed', async () => {
+      vi.useFakeTimers()
+      render(
+        <Tooltip content="Search in conversation" delay={0}>
+          <button type="button">Search</button>
+        </Tooltip>
+      )
+
+      const trigger = screen.getByText('Search').parentElement!
+      fireEvent.mouseEnter(trigger)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Search in conversation')
+
+      let resume!: () => void
+      act(() => {
+        resume = suspendHoverTooltips()
+      })
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+
+      // Hovering while suspended must not open the tooltip
+      fireEvent.mouseEnter(trigger)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+
+      // Resuming re-enables hover tooltips
+      act(() => {
+        resume()
+      })
+      fireEvent.mouseEnter(trigger)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Search in conversation')
     })
   })
 })

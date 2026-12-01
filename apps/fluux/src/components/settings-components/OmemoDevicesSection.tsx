@@ -14,6 +14,7 @@ import {
   type OwnDevice,
   type OwnDeviceLists,
 } from '@fluux/omemo-plugin/devices'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { useToastStore } from '@/stores/toastStore'
@@ -169,7 +170,12 @@ export function OmemoDevicesSection() {
     <>
       <SettingsSection
         title={t('settings.encryption.omemoDevices.title')}
-        description={t('settings.encryption.omemoDevices.description')}
+        titleExtra={
+          <InfoTooltip
+            label={t('settings.encryption.omemoDevices.title')}
+            content={t('settings.encryption.omemoDevices.description')}
+          />
+        }
       >
         {body}
       </SettingsSection>

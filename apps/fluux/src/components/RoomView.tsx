@@ -1038,7 +1038,7 @@ export const RoomMessageList = memo(function RoomMessageList({
 
   // Extra content: cached history warning banner when not joined
   const extraContent = membershipPhase === 'not-joined' && messages.length > 0 ? (
-    <div className="flex items-center gap-2 px-3 py-2 bg-amber-500/10 border border-amber-500/30 rounded-lg text-amber-700 dark:text-amber-400">
+    <div className="flex items-center gap-2 px-3 py-2 bg-fluux-yellow/10 border border-fluux-yellow/30 rounded-lg text-fluux-yellow">
       <AlertCircle className="size-4 flex-shrink-0" />
       <span className="text-sm">
         {t('rooms.cachedHistoryWarning', {

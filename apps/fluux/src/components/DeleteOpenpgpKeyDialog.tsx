@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2 } from 'lucide-react'
+import { InfoTooltip } from './ui/InfoTooltip'
 import { ModalOverlay } from './ModalOverlay'
 
 interface DeleteOpenpgpKeyDialogProps {
@@ -74,40 +75,40 @@ export function DeleteOpenpgpKeyDialog({
       dismissable={!isRunning}
     >
         <div className="px-5 pt-5 pb-3">
-          <h3 className="text-lg font-semibold text-fluux-text mb-1">
+          <h3 className="text-lg font-semibold text-fluux-text">
             {t('settings.encryption.deleteKeyConfirmTitle')}
           </h3>
-          <p className="text-sm text-fluux-muted">
-            {t('settings.encryption.deleteKeyConfirmMessage', {
-              fingerprint: formatFingerprint(fingerprint),
-            })}
-          </p>
         </div>
 
         <div className="flex-1 overflow-y-auto min-h-0 px-5">
           <div className="flex gap-2 p-3 mb-4 rounded-lg bg-yellow-500/10 text-xs text-fluux-muted leading-snug">
             <AlertTriangle className="size-4 text-fluux-yellow flex-shrink-0 mt-0.5" />
             <p className="font-medium text-fluux-text">
-              {t('settings.encryption.deleteKeyConsequences')}
+              {t('settings.encryption.deleteKeyConfirmMessage', {
+                fingerprint: formatFingerprint(fingerprint),
+              })}
             </p>
           </div>
 
           {backupExists && (
-            <label className="flex items-start gap-2 mb-4 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={deleteBackup}
-                disabled={isRunning}
-                onChange={(e) => setDeleteBackup(e.target.checked)}
-                className="mt-0.5 flex-shrink-0 cursor-pointer"
-              />
-              <span className="text-sm text-fluux-text leading-snug">
-                {t('settings.encryption.deleteKeyAlsoBackup')}
-                <span className="block text-xs text-fluux-muted mt-0.5">
-                  {t('settings.encryption.deleteKeyAlsoBackupHint')}
+            <div className="flex items-center gap-1.5 mb-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deleteBackup}
+                  disabled={isRunning}
+                  onChange={(e) => setDeleteBackup(e.target.checked)}
+                  className="flex-shrink-0 cursor-pointer"
+                />
+                <span className="text-sm text-fluux-text leading-snug">
+                  {t('settings.encryption.deleteKeyAlsoBackup')}
                 </span>
-              </span>
-            </label>
+              </label>
+              <InfoTooltip
+                label={t('settings.encryption.deleteKeyAlsoBackup')}
+                content={t('settings.encryption.deleteKeyAlsoBackupHint')}
+              />
+            </div>
           )}
 
           {error && (

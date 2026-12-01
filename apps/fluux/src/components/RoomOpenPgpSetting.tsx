@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useXMPPContext } from '@fluux/sdk'
 import { RoomOpenPgpStorageError, setRoomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
+import { InfoTooltip } from './ui/InfoTooltip'
 import { Toggle } from './ui/Toggle'
 
 export function RoomOpenPgpSetting({ roomJid }: { roomJid: string }) {
@@ -37,11 +38,17 @@ export function RoomOpenPgpSetting({ roomJid }: { roomJid: string }) {
   return (
     <section className="fluux-card space-y-2 p-4">
       <div className="flex items-center justify-between gap-4">
-        <label htmlFor={id} className="text-sm font-semibold text-fluux-text">{t('rooms.openPgpRequire')}</label>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <label htmlFor={id} className="text-sm font-semibold text-fluux-text">{t('rooms.openPgpRequire')}</label>
+          <InfoTooltip
+            label={t('rooms.openPgpRequire')}
+            content={t('rooms.openPgpDescription')}
+          />
+        </div>
         <Toggle id={id} aria-describedby={descriptionId} checked={enabled}
           disabled={!scope.jid} loading={checking} onChange={change} preserveFocusWhileLoading />
       </div>
-      <p id={descriptionId} className="text-xs text-fluux-muted">{t('rooms.openPgpDescription')}</p>
+      <span id={descriptionId} className="sr-only">{t('rooms.openPgpDescription')}</span>
       {error && (
         <p role="alert" className="text-xs text-fluux-error">
           {error === 'rooms.openPgpStorageError'

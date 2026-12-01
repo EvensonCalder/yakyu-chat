@@ -5,6 +5,7 @@ import { formatBytes } from '@/hooks'
 import { getMediaCacheSize, clearMediaCache } from '@/utils/mediaCache'
 import { rebuildSearchIndex } from '@fluux/sdk'
 import type { RebuildProgress } from '@fluux/sdk'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { SettingsDisclosure } from '@/components/ui/SettingsDisclosure'
 import { platform } from '@/platform'
@@ -72,7 +73,12 @@ export function StorageSettings() {
     <section className="w-full space-y-8">
       <SettingsSection
         title={t('settings.storage.mediaCache')}
-        description={t('settings.storage.mediaCacheDescription')}
+        titleExtra={
+          <InfoTooltip
+            label={t('settings.storage.mediaCache')}
+            content={t('settings.storage.mediaCacheDescription')}
+          />
+        }
       >
         <div className="flex flex-wrap items-center justify-between gap-4 p-4 fluux-card">
           <div className="space-y-1">
@@ -103,12 +109,16 @@ export function StorageSettings() {
 
       <SettingsDisclosure title={t('settings.storage.troubleshooting')} stayOpen={isRebuilding}>
         {/* Search index */}
-        <SettingsSection title={t('settings.storage.searchIndex', 'Search Index')}>
+        <SettingsSection
+          title={t('settings.storage.searchIndex', 'Search Index')}
+          titleExtra={
+            <InfoTooltip
+              label={t('settings.storage.searchIndex', 'Search Index')}
+              content={t('settings.storage.searchIndexDescription', 'The search index allows full-text search across your message history. Rebuild it if search results seem incomplete.')}
+            />
+          }
+        >
           <div className="space-y-4">
-            <p className="text-xs text-fluux-muted">
-              {t('settings.storage.searchIndexDescription', 'The search index allows full-text search across your message history. Rebuild it if search results seem incomplete.')}
-            </p>
-
             {/* Progress bar */}
             {isRebuilding && progress && progress.total > 0 && (
               <div className="space-y-1">
@@ -151,7 +161,12 @@ export function StorageSettings() {
         {platform().hasNativeLogFiles && (
           <SettingsSection
             title={t('settings.storage.logs')}
-            description={t('settings.storage.logsDescription')}
+            titleExtra={
+              <InfoTooltip
+                label={t('settings.storage.logs')}
+                content={t('settings.storage.logsDescription')}
+              />
+            }
           >
             <button
               type="button"

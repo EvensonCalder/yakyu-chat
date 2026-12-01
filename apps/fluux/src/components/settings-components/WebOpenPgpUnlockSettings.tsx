@@ -1,5 +1,5 @@
 // @scope.file app.openpgp.unlock_settings
-// @hash sha256:baaa208ff58266d0
+// @hash sha256:866317225eec8b6e
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
 // @ref openpgp.unlock_lease sha256:b5f56ed110305946 : Read and update only the selected account's live lease.
 // @ref openpgp.save_cached_lease sha256:aed3a8166e9048e4 : Bind the saved choice to the account and current lease.
@@ -11,6 +11,7 @@ import { Fingerprint, KeyRound, Loader2, Trash2 } from 'lucide-react'
 import { clearCachedPassphrase, saveCachedUnlock, WEB_UNLOCK_DURATION_MS, webPassphraseSession, type WebUnlockPolicy } from '@fluux/openpgp-plugin'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ModalOverlay } from '@/components/ModalOverlay'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { WebUnlockPolicyFields } from '@/components/WebUnlockPolicyFields'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { getEffectiveTimeFormat } from '@/utils/dateFormat'
@@ -196,9 +197,17 @@ function WebOpenPgpUnlockAccountSettings({
         {enabled && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
           <div className="min-w-0 flex-1 basis-36">
             <p className="text-sm font-medium text-fluux-text">{t('settings.encryption.autoLockLabel')}</p>
-            <p className="mt-1 text-sm text-fluux-muted">
-              {currentPolicy ? t(`settings.encryption.unlockPolicyOptions.${currentPolicy}`) : t('settings.encryption.statusLocked')}
-            </p>
+            <div className="mt-1 flex items-center gap-1.5 text-sm text-fluux-muted">
+              <span>
+                {currentPolicy ? t(`settings.encryption.unlockPolicyOptions.${currentPolicy}`) : t('settings.encryption.statusLocked')}
+              </span>
+              {currentPolicy === 'trusted' && (
+                <InfoTooltip
+                  label={t('settings.encryption.unlockPolicyOptions.trusted')}
+                  content={t('settings.encryption.trustedBrowserHint')}
+                />
+              )}
+            </div>
             {typeof expiresAt === 'number' && <p className="mt-1 text-xs text-fluux-muted">
               {t('settings.encryption.autoLockAt', {
                 time: new Intl.DateTimeFormat(i18n.language, {
@@ -207,9 +216,6 @@ function WebOpenPgpUnlockAccountSettings({
                   hour12: getEffectiveTimeFormat(timeFormat) === '12h',
                 }).format(expiresAt),
               })}
-            </p>}
-            {currentPolicy === 'trusted' && <p className="mt-1 text-xs text-fluux-muted">
-              {t('settings.encryption.trustedBrowserHint')}
             </p>}
           </div>
           {currentPolicy && fingerprint && <button type="button"
@@ -220,13 +226,21 @@ function WebOpenPgpUnlockAccountSettings({
         </div>}
         <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 ${enabled ? 'border-t border-fluux-border' : ''}`}>
           <div className="min-w-0 flex-1 basis-36">
-            <p className="flex items-center gap-2 text-sm font-medium text-fluux-text">
+            <div className="flex items-center gap-2 text-sm font-medium text-fluux-text">
               <KeyRound className="size-4 shrink-0 text-fluux-muted" aria-hidden="true" />
-              {t('settings.encryption.passkey.title')}
-            </p>
-            <p className="mt-1 text-xs text-fluux-muted">
-              {t(supported ? 'settings.encryption.passkey.description' : 'settings.encryption.passkey.unsupported')}
-            </p>
+              <span>{t('settings.encryption.passkey.title')}</span>
+              {supported && (
+                <InfoTooltip
+                  label={t('settings.encryption.passkey.title')}
+                  content={t('settings.encryption.passkey.description')}
+                />
+              )}
+            </div>
+            {!supported && (
+              <p className="mt-1 text-xs text-fluux-muted">
+                {t('settings.encryption.passkey.unsupported')}
+              </p>
+            )}
             {supported && enrolled === false && (expiresAt === undefined || !fingerprint) && (
               <p className="mt-1 text-xs text-fluux-muted">{t('settings.encryption.passkey.unlockFirst')}</p>
             )}

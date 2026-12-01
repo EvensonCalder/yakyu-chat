@@ -1,6 +1,6 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronRight, X } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { useRouteSync } from '@/hooks/useRouteSync'
 import { OpenPgpSettings } from './OpenPgpSettings'
@@ -39,14 +39,6 @@ function EncryptionOverview() {
   const { navigateToSettings } = useRouteSync()
   const openpgpStateKey = OPENPGP_STATE_KEYS[useOpenPgpOverviewState()]
   const deviceCount = useOwnOmemoDeviceCount()
-  const [limitationsDismissed, setLimitationsDismissed] = useState(
-    () => localStorage.getItem('enc-limitations-dismissed') === '1'
-  )
-
-  const dismissLimitations = () => {
-    localStorage.setItem('enc-limitations-dismissed', '1')
-    setLimitationsDismissed(true)
-  }
 
   const openpgpState = t(`settings.encryption.overview.${openpgpStateKey}`)
   const omemoState = deviceCount
@@ -71,7 +63,24 @@ function EncryptionOverview() {
 
   return (
     <section className="w-full">
-      <SettingsSection description={t('settings.encryption.overview.intro')}>
+      <SettingsSection
+        title={t('settings.categories.encryption')}
+        titleExtra={
+          <InfoTooltip
+            label={t('settings.encryption.limitationsTitle')}
+            maxWidth="320px"
+            content={
+              <div className="space-y-1.5 text-xs leading-snug">
+                <p>{t('settings.encryption.overview.intro')}</p>
+                <p className="border-t border-fluux-border pt-1.5 text-fluux-muted">
+                  <span className="font-medium text-fluux-text">{t('settings.encryption.limitationsTitle')}: </span>
+                  {t('settings.encryption.limitationBackend')}
+                </p>
+              </div>
+            }
+          />
+        }
+      >
         <ul className="space-y-2">
           {rows.map((row) => (
             <li key={row.page}>
@@ -90,23 +99,6 @@ function EncryptionOverview() {
             </li>
           ))}
         </ul>
-        {!limitationsDismissed && (
-          <div className="mt-4 flex gap-2 p-3 rounded-lg bg-fluux-yellow/10 text-xs text-fluux-muted leading-snug">
-            <AlertTriangle className="size-4 text-fluux-yellow flex-shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <p className="font-medium text-fluux-text">{t('settings.encryption.limitationsTitle')}</p>
-              <p className="mt-1">{t('settings.encryption.limitationBackend')}</p>
-            </div>
-            <button
-              type="button"
-              onClick={dismissLimitations}
-              aria-label={t('common.close')}
-              className="flex-shrink-0 p-0.5 text-fluux-muted hover:text-fluux-text rounded transition-colors tap-target"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        )}
       </SettingsSection>
     </section>
   )

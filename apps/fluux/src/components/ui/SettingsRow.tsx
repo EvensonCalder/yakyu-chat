@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 interface SettingsRowProps {
   label: string
   description?: string
+  /** Optional inline affordance (e.g. `<InfoTooltip>`) rendered beside the label. */
+  labelExtra?: ReactNode
   htmlFor?: string
   /**
    * When provided, the whole row becomes a full-width clickable button so the
@@ -22,6 +24,7 @@ interface SettingsRowProps {
 export function SettingsRow({
   label,
   description,
+  labelExtra,
   htmlFor,
   onClick,
   danger = false,
@@ -32,9 +35,18 @@ export function SettingsRow({
   const inner = (
     <>
       <div className="min-w-0">
-        <label htmlFor={htmlFor} className={`block text-sm ${danger ? 'text-fluux-error' : 'text-fluux-text'}`}>
-          {label}
-        </label>
+        {labelExtra ? (
+          <div className="flex items-center gap-1.5">
+            <label htmlFor={htmlFor} className={`block text-sm ${danger ? 'text-fluux-error' : 'text-fluux-text'}`}>
+              {label}
+            </label>
+            {labelExtra}
+          </div>
+        ) : (
+          <label htmlFor={htmlFor} className={`block text-sm ${danger ? 'text-fluux-error' : 'text-fluux-text'}`}>
+            {label}
+          </label>
+        )}
         {description && <p className="text-xs text-fluux-muted mt-0.5">{description}</p>}
       </div>
       {children != null && <div className="flex-shrink-0">{children}</div>}

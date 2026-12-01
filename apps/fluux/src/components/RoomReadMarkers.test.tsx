@@ -42,24 +42,44 @@ beforeAll(async () => {
 })
 
 describe('room read-marker controls', () => {
-  // Source: the accepted shorter-panel plan. This owns the help association and
-  // disclosure's initial/reset state; native keyboard behavior belongs to e2e.
-  it('keeps privacy and Off help on the switch while requirements start collapsed for each room', () => {
-    const markers = source(false)
-    const view = render(<RoomReadSharing markers={markers} roomJid={room} />)
-    const toggle = screen.getByRole('switch', { name: en.readMarkers.shareInRoom })
-    expect(toggle).toHaveAccessibleDescription(`${en.readMarkers.metadata} ${en.readMarkers.offHidesReaders}`)
-    for (const text of [en.readMarkers.metadata, en.readMarkers.offHidesReaders, en.readMarkers.sharedChoice]) {
-      expect(screen.getByText(text).closest('details')).toBeNull()
+  // Source: spec.rooms.read_sharing_ui. Privacy and Off help remain associated
+  // with the switch via aria-describedby while full privacy, sync, and eligibility
+  // copy is disclosed through a non-toggling InfoTooltip that resets across rooms.
+  it('associates privacy/Off help via aria-describedby and discloses details in a non-toggling InfoTooltip', async () => {
+    vi.useFakeTimers()
+    try {
+      const markers = source(false)
+      const view = render(<RoomReadSharing markers={markers} roomJid={room} />)
+      const toggle = screen.getByRole('switch', { name: en.readMarkers.shareInRoom })
+      expect(toggle).toHaveAccessibleDescription(`${en.readMarkers.metadata} ${en.readMarkers.offHidesReaders}`)
+      expect(view.container.querySelector('details')).toBeNull()
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+
+      const infoTrigger = screen.getByRole('button', { name: en.readMarkers.sharingRequirements })
+      fireEvent.click(infoTrigger)
+      expect(toggle).toHaveAttribute('aria-checked', 'false')
+
+      fireEvent.focus(infoTrigger)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200)
+      })
+      const tooltip = screen.getByRole('tooltip')
+      for (const text of [
+        en.readMarkers.metadata,
+        en.readMarkers.offHidesReaders,
+        en.readMarkers.sharedChoice,
+        en.readMarkers.roomDescription,
+      ]) {
+        expect(tooltip).toHaveTextContent(text)
+      }
+
+      // Switching rooms resets the tooltip disclosure cleanly.
+      view.rerender(<RoomReadSharing markers={markers} roomJid="other@conference.localhost" />)
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+      expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+    } finally {
+      vi.useRealTimers()
     }
-    const summary = screen.getByText(en.readMarkers.sharingRequirements)
-    const details = summary.closest('details')!
-    expect(details).not.toHaveAttribute('open')
-    expect(within(details).getByText(en.readMarkers.roomDescription)).toBeInTheDocument()
-    details.open = true
-    view.rerender(<RoomReadSharing markers={markers} roomJid="other@conference.localhost" />)
-    expect(screen.getByText(en.readMarkers.sharingRequirements).closest('details')).not.toHaveAttribute('open')
-    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
   })
 
   // Source: the approved one-switch contract. SDK tests own persistence and migration.

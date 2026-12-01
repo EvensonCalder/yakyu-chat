@@ -243,10 +243,10 @@ interface MenuButtonProps {
 }
 
 export function MenuButton({ onClick, icon, label, variant = 'default', className = '', buttonRef }: MenuButtonProps) {
-  const baseClasses = 'focus-ring-inset w-full px-3 py-2 touch:py-3 flex items-center gap-3 text-start transition-colors'
+  const baseClasses = 'focus-ring-inset w-full px-3 py-2 touch:py-3 flex items-center gap-3 text-start text-sm transition-colors'
   const variantClasses = variant === 'danger'
     ? 'text-fluux-error hover:bg-fluux-red hover:text-white'
-    : 'text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent'
+    : 'text-fluux-text hover:bg-fluux-hover'
 
   return (
     <button ref={buttonRef} type="button" onClick={onClick} className={`${baseClasses} ${variantClasses} ${className}`}>
@@ -257,5 +257,5 @@ export function MenuButton({ onClick, icon, label, variant = 'default', classNam
 }
 
 export function MenuDivider() {
-  return <div className="my-1 border-t border-fluux-hover" />
+  return <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" />
 }

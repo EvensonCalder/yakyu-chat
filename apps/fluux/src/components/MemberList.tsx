@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useRoster, type PresenceStatus } from '@fluux/sdk'
 import { useChatStore, useConnectionStore } from '@fluux/sdk/react'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
@@ -17,6 +18,7 @@ export function MemberList() {
 }
 
 function MemberListBody() {
+  const { t } = useTranslation()
   const { sortedContacts } = useRoster()
   const connectionStatus = useConnectionStore((s) => s.status)
   const forceOffline = connectionStatus !== 'online'
@@ -27,11 +29,11 @@ function MemberListBody() {
   const offline = sortedContacts.filter(c => (forceOffline ? 'offline' : c.presence) === 'offline')
 
   return (
-    <aside className="w-60 bg-fluux-sidebar border-l border-fluux-bg overflow-y-auto hidden lg:block">
+    <aside className="w-60 bg-fluux-sidebar border-s border-[color:var(--fluux-surface-divider)] overflow-y-auto hidden lg:block">
       <div className="p-4">
         {online.length > 0 && (
           <MemberGroup
-            title={`Online — ${online.length}`}
+            title={`${t('presence.online')} — ${online.length}`}
             members={online.map(c => ({
               jid: c.jid,
               name: c.name,
@@ -44,7 +46,7 @@ function MemberListBody() {
 
         {offline.length > 0 && (
           <MemberGroup
-            title={`Offline — ${offline.length}`}
+            title={`${t('presence.offline')} — ${offline.length}`}
             members={offline.map(c => ({
               jid: c.jid,
               name: c.name,

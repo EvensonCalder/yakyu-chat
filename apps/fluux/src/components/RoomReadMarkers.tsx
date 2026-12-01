@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { MessageRowRef, RoomReader, RoomReadMarkers } from '@fluux/sdk'
 import { Avatar } from './Avatar'
 import { ModalShell } from './ModalShell'
+import { InfoTooltip } from './ui/InfoTooltip'
 import { SettingsRow } from './ui/SettingsRow'
 import { Toggle } from './ui/Toggle'
 import { RowLayoutContext } from './conversation/rowLayoutContext'
@@ -11,9 +12,9 @@ import { RowLayoutContext } from './conversation/rowLayoutContext'
 type SharingPort = Pick<RoomReadMarkers, 'subscribe' | 'isEnabledFor' | 'setRoomEnabled' | 'sharingState' | 'watchConsent'>
 
 // @scope app.rooms.read_sharing
-// @hash sha256:361cb1093f3f7c89
-// @implements spec.rooms.read_sharing_ui sha256:c04cb47cb29c42ac
-// Keep disclosure separate from consent and associate visible privacy consequences with the active room's switch; supports compact rendering inside the room's secondary submenu.
+// @hash sha256:85d42c232f59e1ef
+// @implements spec.rooms.read_sharing_ui sha256:0e598e058c479348
+// Keep consent independent of disclosure: associate sr-only privacy/Off consequences with the room switch via aria-describedby, expose privacy, Off, account-sync, and eligibility rules through a non-toggling InfoTooltip beside the label, and surface save failures inline; supports compact rendering inside the room's secondary submenu.
 export function RoomReadSharing({ markers, roomJid, compact = false }: { markers: SharingPort; roomJid: string; compact?: boolean }) {
   const { t } = useTranslation()
   const read = useCallback(() => markers.isEnabledFor(roomJid), [markers, roomJid])
@@ -27,10 +28,29 @@ export function RoomReadSharing({ markers, roomJid, compact = false }: { markers
   const saving = remoteSaving || pending?.markers === markers && pending.room === roomJid
   useEffect(() => markers.watchConsent(roomJid), [markers, roomJid])
   const label = t('readMarkers.shareInRoom')
-  const id = useId()
+  const descriptionId = useId()
   const pad = compact ? 'px-3' : 'px-4'
+  const info = (
+    <InfoTooltip
+      key={roomJid}
+      label={t('readMarkers.sharingRequirements')}
+      maxWidth="320px"
+      trigger={compact ? 'click' : 'auto'}
+      content={
+        <div className="space-y-1.5 text-xs leading-snug">
+          <p>{t('readMarkers.metadata')}</p>
+          <p>{t('readMarkers.offHidesReaders')}</p>
+          <p>{t('readMarkers.sharedChoice')}</p>
+          <p className="border-t border-fluux-border pt-1.5 text-fluux-muted">
+            <span className="font-medium text-fluux-text">{t('readMarkers.sharingRequirements')}: </span>
+            {t('readMarkers.roomDescription')}
+          </p>
+        </div>
+      }
+    />
+  )
   const toggle = (
-    <Toggle checked={checked} aria-label={label} aria-describedby={`${id}-privacy ${id}-off`} loading={saving} preserveFocusWhileLoading
+    <Toggle checked={checked} aria-label={label} aria-describedby={descriptionId} loading={saving} preserveFocusWhileLoading
       onChange={async enabled => {
         if (pendingSave.current?.markers === markers && pendingSave.current.room === roomJid) return
         const choice = { markers, room: roomJid }
@@ -46,20 +66,19 @@ export function RoomReadSharing({ markers, roomJid, compact = false }: { markers
     <div className="space-y-2">
       {compact ? (
         <div className="flex items-center justify-between gap-3 px-3 py-1.5">
-          <span className="text-sm font-medium text-fluux-text">{label}</span>
+          <span className="inline-flex items-center gap-1.5 text-sm font-medium text-fluux-text">
+            {label}
+            {info}
+          </span>
           {toggle}
         </div>
       ) : (
-        <SettingsRow label={label}>{toggle}</SettingsRow>
+        <SettingsRow label={label} labelExtra={info}>{toggle}</SettingsRow>
       )}
+      <span id={descriptionId} className="sr-only">
+        {`${t('readMarkers.metadata')} ${t('readMarkers.offHidesReaders')}`}
+      </span>
       {error && <p role="alert" className={`${pad} text-xs text-fluux-error`}>{t(error === 'remote' ? 'readMarkers.syncFailed' : 'readMarkers.saveFailed')}</p>}
-      <p id={`${id}-privacy`} className={`${pad} text-xs text-fluux-muted`}>{t('readMarkers.metadata')}</p>
-      <p id={`${id}-off`} className={`${pad} text-xs text-fluux-muted`}>{t('readMarkers.offHidesReaders')}</p>
-      <p className={`${pad} text-xs text-fluux-muted`}>{t('readMarkers.sharedChoice')}</p>
-      <details key={roomJid} className={`${pad} text-xs text-fluux-muted`}>
-        <summary className="focus-ring rounded-sm cursor-pointer hover:text-fluux-text">{t('readMarkers.sharingRequirements')}</summary>
-        <p className="mt-2">{t('readMarkers.roomDescription')}</p>
-      </details>
     </div>
   )
 }

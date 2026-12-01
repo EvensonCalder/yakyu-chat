@@ -85,11 +85,11 @@ describe('RoomHeader connection step', () => {
     act(() => { vi.advanceTimersByTime(1) })
     expect(screen.getByTestId('connection-step').textContent).toContain('status.connecting')
     expect(screen.queryByText('Weekly sync')).toBeNull()
-    expect(container.querySelector('header')!.className).toContain('h-14')
+    expect(container.querySelector('header')!.className).toContain('fluux-pane-header')
 
     mockStatus = 'online'
     rerender(ui())
     expect(screen.getByText('Weekly sync')).toBeTruthy()
-    expect(container.querySelector('header')!.className).toContain('h-14')
+    expect(container.querySelector('header')!.className).toContain('fluux-pane-header')
   })
 })

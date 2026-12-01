@@ -1,9 +1,10 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Check, ChevronUp, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { PresenceStatus } from '@fluux/sdk'
 import { useClickOutside } from '@/hooks'
 import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
+import { suspendHoverTooltips } from '@/utils/tooltipBus'
 import { Avatar } from '../Avatar'
 
 export interface SignedInAccount {
@@ -40,6 +41,10 @@ export function AccountSwitcher({ accounts, activeJid, onSwitch, onAdd, onOpen }
 
   useClickOutside(wrapper, () => close(), open)
   useCloseOnEscape(() => close(true), open)
+  useEffect(() => {
+    if (!open) return
+    return suspendHoverTooltips()
+  }, [open])
 
   const menuItems = () => Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])
 
@@ -77,11 +82,12 @@ export function AccountSwitcher({ accounts, activeJid, onSwitch, onAdd, onOpen }
       <button
         ref={trigger}
         type="button"
+        title={t('accounts.switcher')}
         aria-label={t('accounts.switcher')}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        className="focus-ring flex h-12 w-11 items-center justify-center rounded-lg text-fluux-muted hover:bg-fluux-hover hover:text-fluux-text"
+        className="focus-ring flex h-12 w-10 items-center justify-center rounded-e-lg border-s border-[color:var(--fluux-surface-divider)] text-fluux-muted hover:bg-fluux-hover hover:text-fluux-text transition-colors"
         onClick={() => (open ? close() : show())}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
@@ -129,7 +135,7 @@ export function AccountSwitcher({ accounts, activeJid, onSwitch, onAdd, onOpen }
               )
             })}
           </div>
-          {accounts.length > 0 && <div className="my-1 border-t border-fluux-hover" role="separator" />}
+          {accounts.length > 0 && <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />}
           <button type="button" role="menuitem" tabIndex={-1} className={`${itemClass} shrink-0`} onClick={() => { close(true); onAdd() }}>
             <Plus className="size-4 shrink-0 text-fluux-muted" aria-hidden="true" />
             {t('accounts.add')}

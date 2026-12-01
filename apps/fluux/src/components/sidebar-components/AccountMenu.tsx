@@ -27,6 +27,7 @@ import { TextInput } from '../ui/TextInput'
 import { BottomSheet } from '../ui/BottomSheet'
 import { DEGRADED_STATUS_GRACE_MS, useConnectionStep } from '../ConnectionStep'
 import { PRESENCE_COLORS } from '@/constants/ui'
+import { suspendHoverTooltips } from '@/utils/tooltipBus'
 import { AccountSwitcher, type AccountSwitcherModel } from './AccountSwitcher'
 
 const ChangelogModal = lazy(() => import('../ChangelogModal').then((m) => ({ default: m.ChangelogModal })))
@@ -186,6 +187,10 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
   // Escape closes the menu when it is the overlay on top and goes no further (see useCloseOnEscape).
   // The phone sheet handles its own Escape.
   useCloseOnEscape(() => close(true), isOpen && !isMobile)
+  useEffect(() => {
+    if (!isOpen) return
+    return suspendHoverTooltips()
+  }, [isOpen])
 
   const getMenuEl = useCallback(
     () => (isMobile ? sheetBodyRef.current : menu.menuRef.current),
@@ -238,7 +243,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
   }
 
   const rowPad = isMobile ? 'py-3 min-h-11' : 'py-2'
-  const itemClass = `focus-ring-inset w-full px-3 ${rowPad} flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent focus-visible:bg-fluux-hover transition-colors disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-fluux-text`
+  const itemClass = `focus-ring-inset w-full px-3 ${rowPad} flex items-center gap-3 text-start text-sm text-fluux-text hover:bg-fluux-hover focus-visible:bg-fluux-hover transition-colors disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-fluux-text`
   const run = (fn: () => void) => () => {
     close()
     fn()
@@ -247,12 +252,12 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
   const menuBody = (
     <>
       <button type="button" role="menuitem" data-account-item onClick={run(() => setShowChangelog(true))} className={itemClass}>
-        <Sparkles className="size-4 flex-shrink-0" aria-hidden="true" />
+        <Sparkles className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
         <span className="truncate">{t('menu.whatsNew')}</span>
       </button>
       {!isMobile && (
         <button type="button" role="menuitem" data-account-item onClick={run(openShortcutHelp)} className={itemClass}>
-          <Keyboard className="size-4 flex-shrink-0" aria-hidden="true" />
+          <Keyboard className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
           <span className="truncate">{t('menu.keyboardShortcuts')}</span>
         </button>
       )}
@@ -265,29 +270,29 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
         onClick={() => close()}
         className={itemClass}
       >
-        <Bug className="size-4 flex-shrink-0" aria-hidden="true" />
+        <Bug className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
         <span className="truncate">{t('menu.reportIssue')}</span>
       </a>
       <button type="button" role="menuitem" data-account-item onClick={run(() => setShowAbout(true))} className={itemClass}>
-        <Info className="size-4 flex-shrink-0" aria-hidden="true" />
+        <Info className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
         <span className="truncate">{t('menu.about')}</span>
       </button>
 
-      <div className="my-1 border-t border-fluux-hover" role="separator" />
+      <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
 
       <button type="button" role="menuitem" data-account-item onClick={run(onOpenProfile)} className={itemClass}>
-        <User className="size-4 flex-shrink-0" aria-hidden="true" />
+        <User className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
         <span className="truncate">{t('sidebar.viewProfile')}</span>
       </button>
 
       {!isMobile && advancedMode && (
         <button type="button" role="menuitem" data-account-item onClick={run(toggleConsole)} className={itemClass}>
-          <Terminal className="size-4 flex-shrink-0" aria-hidden="true" />
+          <Terminal className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
           <span className="truncate">{consoleOpen ? t('menu.hideConsole') : t('menu.showConsole')}</span>
         </button>
       )}
 
-      <div className="my-1 border-t border-fluux-hover" role="separator" />
+      <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
 
       <div role="group" aria-label={presenceLabel}>
         {presenceOptions.map((option) => (
@@ -301,14 +306,16 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
             onClick={() => choosePresence(option.value)}
             className={itemClass}
           >
-            <span className={`size-2.5 rounded-full flex-shrink-0 ${option.color}`} aria-hidden="true" />
+            <span className="size-4 flex items-center justify-center flex-shrink-0" aria-hidden="true">
+              <span className={`size-2.5 rounded-full ${option.color}`} />
+            </span>
             <span className="flex-1 min-w-0 truncate">{t(option.labelKey)}</span>
             {presenceShow === option.value && <Check className="size-4 text-fluux-green flex-shrink-0" aria-hidden="true" />}
           </button>
         ))}
       </div>
 
-      <div className="my-1 border-t border-fluux-hover" role="separator" />
+      <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
 
       <form onSubmit={submitStatus} className="px-3 py-2">
         <label className="text-xs text-fluux-muted mb-1.5 block" htmlFor="account-status-input">
@@ -324,14 +331,14 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
           onChange={(e) => setStatusInput(e.target.value)}
           placeholder={t('presence.statusPlaceholder')}
           maxLength={100}
-          className="w-full min-w-0 px-2 py-1.5 text-sm bg-fluux-sidebar text-fluux-text rounded border border-fluux-hover placeholder:text-fluux-muted"
+          className="w-full min-w-0 px-2.5 py-1.5 text-sm bg-[var(--fluux-input-bg)] text-fluux-text rounded-md border border-[color:var(--fluux-input-border)] placeholder:text-fluux-muted"
         />
         <div className="flex gap-2 mt-2">
           <button
             type="submit"
             data-account-item
             disabled={!connected}
-            className={`flex-1 px-2 ${isMobile ? 'py-2.5' : 'py-1'} text-xs bg-fluux-brand text-fluux-text-on-accent rounded hover:bg-fluux-brand/80 transition-colors disabled:opacity-50`}
+            className={`flex-1 w-full px-2.5 ${isMobile ? 'py-2.5' : 'py-1.5'} text-sm font-medium bg-fluux-brand text-fluux-text-on-accent rounded-md hover:bg-fluux-brand-hover transition-colors disabled:opacity-50`}
           >
             {t('common.save')}
           </button>
@@ -341,7 +348,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
               data-account-item
               disabled={!connected}
               onClick={clearStatus}
-              className={`px-2 ${isMobile ? 'py-2.5' : 'py-1'} text-xs text-fluux-muted hover:text-fluux-text rounded hover:bg-fluux-hover transition-colors disabled:opacity-50`}
+              className={`px-2.5 ${isMobile ? 'py-2.5' : 'py-1.5'} text-sm text-fluux-muted hover:text-fluux-text rounded-md hover:bg-fluux-hover transition-colors disabled:opacity-50`}
             >
               {t('common.clear')}
             </button>
@@ -349,7 +356,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
         </div>
       </form>
 
-      <div className="my-1 border-t border-fluux-hover" role="separator" />
+      <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
 
       <button
         type="button"
@@ -359,7 +366,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
           setCleanLocalData(!(rememberAccount ?? localStorage.getItem('xmpp-remember-me') === 'true'))
           setShowLogoutConfirm(true)
         })}
-        className={`focus-ring-inset w-full px-3 ${rowPad} flex items-center gap-3 text-start text-fluux-error hover:bg-fluux-red hover:text-white focus-visible:bg-fluux-hover transition-colors`}
+        className={`focus-ring-inset w-full px-3 ${rowPad} flex items-center gap-3 text-start text-sm text-fluux-error hover:bg-fluux-red hover:text-white focus-visible:bg-fluux-hover transition-colors`}
       >
         <LogOut className="size-4 flex-shrink-0" aria-hidden="true" />
         <span className="truncate">{t('menu.logOut')}</span>
@@ -372,7 +379,10 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
 
   return (
     <>
-      <div className="relative flex items-center gap-1 min-w-0" ref={wrapperRef}>
+      <div
+        className="relative flex items-center min-w-0 rounded-lg bg-fluux-hover/40 border border-[color:var(--fluux-surface-divider)]"
+        ref={wrapperRef}
+      >
         <div className="min-w-0 flex-1">
           <Tooltip content={rowTooltip} position="top" disabled={isOpen} className="min-w-0 block">
             <button
@@ -383,7 +393,9 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
               aria-expanded={isOpen}
               data-testid="account-row"
               onClick={() => (isOpen ? close() : modalOpen('presenceMenu'))}
-              className="focus-ring flex h-12 w-full min-w-0 items-center gap-2.5 rounded-lg px-1.5 text-start hover:bg-fluux-hover transition-colors"
+              className={`focus-ring flex h-12 w-full min-w-0 items-center gap-2.5 px-2 text-start hover:bg-fluux-hover transition-colors ${
+                accountSwitcher || showCancel ? 'rounded-s-lg' : 'rounded-lg'
+              }`}
             >
               <Avatar
                 identifier={jid || ''}
@@ -408,7 +420,9 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
               type="button"
               onClick={() => client.cancelReconnect()}
               aria-label={t('status.cancelReconnection')}
-              className="focus-ring flex size-8 flex-shrink-0 items-center justify-center rounded text-fluux-muted hover:text-fluux-error hover:bg-fluux-hover"
+              className={`focus-ring flex h-12 w-9 flex-shrink-0 items-center justify-center border-s border-[color:var(--fluux-surface-divider)] text-fluux-muted hover:text-fluux-error hover:bg-fluux-hover transition-colors ${
+                accountSwitcher ? '' : 'rounded-e-lg'
+              }`}
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -424,7 +438,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
             aria-label={name}
             onKeyDown={handleMenuKeyDown}
             style={{ left: menu.position.x, top: menu.position.y }}
-            className="fixed w-64 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto fluux-popover rounded-lg py-1 z-50 outline-none"
+            className="fixed w-60 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto fluux-popover rounded-lg py-1 z-50 outline-none"
           >
             {menuBody}
           </div>

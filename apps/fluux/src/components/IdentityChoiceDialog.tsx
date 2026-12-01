@@ -338,7 +338,7 @@ export function IdentityChoiceDialog({
             <button
               type="button"
               onClick={handleConfirmReplace}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors"
+              className="flex items-center gap-1.5 px-4 py-2 text-sm text-white bg-fluux-red hover:bg-fluux-red/90 rounded-lg transition-colors"
             >
               {t('settings.encryption.identityChoice.replaceConfirmAction')}
             </button>

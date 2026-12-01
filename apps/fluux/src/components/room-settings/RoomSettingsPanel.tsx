@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useTranslation } from 'react-i18next'
 import type { DataForm, DataFormField, Room } from '@fluux/sdk'
 import { AlertCircle, Award, ChevronLeft, ChevronRight, Image, Shield, Trash2, Users } from 'lucide-react'
+import { InfoTooltip } from '../ui/InfoTooltip'
 import { TextInput, TextArea } from '../ui/TextInput'
 import { Toggle } from '../ui/Toggle'
 import { Select } from '../ui/Select'
@@ -120,6 +121,7 @@ function FieldRow({ placed, value, onChange, disabled }: {
   const id = `rs-${field.var}`
   const labelId = `${id}-label`
   const hint = field.desc || t(`dataFormHints.${field.var}`, { defaultValue: '' }) || undefined
+  const info = hint ? <InfoTooltip label={label} content={hint} /> : undefined
   const text = typeof value === 'string' ? value : ''
 
   switch (field.type) {
@@ -127,16 +129,16 @@ function FieldRow({ placed, value, onChange, disabled }: {
       return <p className="px-4 py-3 text-sm text-fluux-muted">{field.value || field.label}</p>
     case 'boolean':
       return (
-        <SettingsRow label={label} description={hint} htmlFor={id}>
+        <SettingsRow label={label} labelExtra={info} htmlFor={id}>
           <Toggle id={id} checked={isTrue(value)} onChange={v => onChange(v ? '1' : '0')} disabled={disabled} />
         </SettingsRow>
       )
     case 'list-single':
       return (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-          <div className="min-w-0 flex-1 basis-60">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1 basis-60">
             <p id={labelId} className="text-sm text-fluux-text">{label}</p>
-            {hint && <p className="text-xs text-fluux-muted mt-0.5">{hint}</p>}
+            {info}
           </div>
           <div className="flex-shrink-0 min-w-36">
             <Choice id={id} field={field} value={text} onChange={onChange} disabled={disabled} labelledBy={labelId} />
@@ -146,9 +148,9 @@ function FieldRow({ placed, value, onChange, disabled }: {
     case 'list-multi':
       return (
         <div className="px-4 py-3 space-y-2">
-          <div>
+          <div className="flex items-center gap-1.5">
             <p id={labelId} className="text-sm text-fluux-text">{label}</p>
-            {hint && <p className="text-xs text-fluux-muted mt-0.5">{hint}</p>}
+            {info}
           </div>
           <Chips field={field} value={Array.isArray(value) ? value : []} onChange={onChange} disabled={disabled} labelledBy={labelId} />
         </div>
@@ -157,7 +159,10 @@ function FieldRow({ placed, value, onChange, disabled }: {
       const multi = field.type === 'text-multi' || field.type === 'jid-multi'
       return (
         <div className="px-4 py-3 space-y-1.5">
-          <label htmlFor={id} className="block text-sm text-fluux-text">{label}</label>
+          <div className="flex items-center gap-1.5">
+            <label htmlFor={id} className="block text-sm text-fluux-text">{label}</label>
+            {info}
+          </div>
           {multi ? (
             <TextArea id={id} rows={3} value={Array.isArray(value) ? value.join('\n') : text}
               onChange={e => onChange(e.target.value.split('\n'))} disabled={disabled}
@@ -166,7 +171,6 @@ function FieldRow({ placed, value, onChange, disabled }: {
             <TextInput id={id} type={field.type === 'text-private' ? 'password' : 'text'} value={text}
               onChange={e => onChange(e.target.value)} disabled={disabled} required={field.required} className={inputClass} />
           )}
-          {hint && <p className="text-xs text-fluux-muted">{hint}</p>}
         </div>
       )
     }
@@ -257,10 +261,12 @@ export function RoomSettingsPanel({
             </div>
             <Group title={t('rooms.topic')}>
               <div className="px-4 py-3 space-y-1.5">
-                <label htmlFor="rs-subject" className="block text-sm text-fluux-text">{t('rooms.settings.currentTopic')}</label>
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="rs-subject" className="block text-sm text-fluux-text">{t('rooms.settings.currentTopic')}</label>
+                  <InfoTooltip label={t('rooms.settings.currentTopic')} content={t('rooms.settings.topicHint')} />
+                </div>
                 <TextArea id="rs-subject" rows={2} value={subject} onChange={e => onSubjectChange(e.target.value)} disabled={saving}
                   placeholder={t('rooms.settings.noTopic')} className={`${inputClass} resize-y`} />
-                <p className="text-xs text-fluux-muted">{t('rooms.settings.topicHint')}</p>
               </div>
             </Group>
             {renderServerGroups(id)}

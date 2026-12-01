@@ -31,8 +31,8 @@ export function ConfirmDialog({
   const { t } = useTranslation()
 
   const confirmColors = variant === 'warning'
-    ? 'bg-orange-500 hover:bg-orange-600'
-    : 'bg-red-500 hover:bg-red-600'
+    ? 'bg-fluux-yellow hover:bg-fluux-yellow/90 text-fluux-bg'
+    : 'bg-fluux-red hover:bg-fluux-red/90 text-white'
 
   return (
     <ModalOverlay onPanelKeyDown={onPanelKeyDown} panelProps={panelProps} onClose={onCancel} dismissable={!busy} panelClassName="p-4">
@@ -54,7 +54,7 @@ export function ConfirmDialog({
               type="button"
               onClick={onConfirm}
               disabled={busy}
-              className={`px-4 py-2 text-sm text-white ${confirmColors}
+              className={`px-4 py-2 text-sm font-medium ${confirmColors}
                          rounded-lg transition-colors`}
             >
               {confirmLabel}

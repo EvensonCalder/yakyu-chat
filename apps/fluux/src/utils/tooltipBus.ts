@@ -12,10 +12,34 @@
  */
 const DISMISS_TOOLTIPS_EVENT = 'fluux:dismiss-tooltips'
 
+let hoverSuspendCount = 0
+
 /** Ask every mounted Tooltip to hide itself (and cancel any pending show). */
 export function dismissAllTooltips(): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new Event(DISMISS_TOOLTIPS_EVENT))
+}
+
+/**
+ * Temporarily suppress hover tooltips while an overlay menu/popover is open
+ * so portaled tooltips (z-index 9999) cannot render on top of dropdown items.
+ * Ref-counted; immediately dismisses any visible or pending tooltip.
+ * Returns an idempotent cleanup function.
+ */
+export function suspendHoverTooltips(): () => void {
+  hoverSuspendCount += 1
+  dismissAllTooltips()
+  let released = false
+  return () => {
+    if (released) return
+    released = true
+    hoverSuspendCount = Math.max(0, hoverSuspendCount - 1)
+  }
+}
+
+/** Whether hover tooltips are currently suppressed by an open menu/popover. */
+export function areHoverTooltipsSuspended(): boolean {
+  return hoverSuspendCount > 0
 }
 
 /** Subscribe to the dismiss signal. Returns an unsubscribe function. */

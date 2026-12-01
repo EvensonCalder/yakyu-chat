@@ -2,10 +2,11 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useXMPPContext, type Contact } from '@fluux/sdk'
 import { useEventsStore } from '@fluux/sdk/react'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { Toggle } from '@/components/ui/Toggle'
 
 // @scope app.privacy.contact_presence
-// @hash sha256:cd555f17a9c9668d
+// @hash sha256:89ae0b31bc156fa5
 // @implements spec.activity_privacy sha256:b705b58a5f8c6954
 // @ref sdk.privacy.presence_sharing sha256:dd28c495723e7820 : Change the active account's server authorization and surface confirmation failures.
 // Render the current roster permission and let the user control only the contact's access to their own presence.
@@ -35,11 +36,17 @@ export function PresencePrivacyCard({ contact, connected }: { contact: Contact; 
   return (
     <section className="fluux-card space-y-2 p-4">
       <div className="flex items-center justify-between gap-4">
-        <label htmlFor={toggleId} className="text-sm font-semibold text-fluux-text">{t('contacts.sharePresence')}</label>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <label htmlFor={toggleId} className="text-sm font-semibold text-fluux-text">{t('contacts.sharePresence')}</label>
+          <InfoTooltip
+            label={t('contacts.sharePresence')}
+            content={t('contacts.sharePresenceDescription')}
+          />
+        </div>
         <Toggle id={toggleId} aria-describedby={descriptionId} checked={checked}
           onChange={change} disabled={!connected || (!checked && !canAuthorize)} loading={saving} preserveFocusWhileLoading />
       </div>
-      <p id={descriptionId} className="text-xs text-fluux-muted">{t('contacts.sharePresenceDescription')}</p>
+      <span id={descriptionId} className="sr-only">{t('contacts.sharePresenceDescription')}</span>
       {!connected && <p className="text-xs text-fluux-muted">{t('contacts.sharePresenceOffline')}</p>}
       {connected && !checked && !canAuthorize && <p className="text-xs text-fluux-muted">{t('contacts.sharePresenceNeedsRequest')}</p>}
       {contact.presencePreApproved && !subscribed && <p className="text-xs text-fluux-muted">{t('contacts.sharePresencePreApproved')}</p>}

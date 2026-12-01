@@ -89,15 +89,17 @@ export function EditBookmarkModal({
           </div>
           <button
             type="button"
+            role="switch"
+            aria-checked={autojoin}
             onClick={() => setAutojoin(!autojoin)}
             disabled={saving}
             className={`relative w-11 h-6 rounded-full transition-colors ${
-              autojoin ? 'bg-fluux-green' : 'bg-fluux-bg'
+              autojoin ? 'bg-fluux-brand' : 'bg-fluux-hover'
             } disabled:opacity-50`}
           >
             <span
-              className={`absolute top-1 start-1 size-4 bg-white rounded-full transition-transform ${
-                autojoin ? 'translate-x-5' : ''
+              className={`absolute top-1 start-1 size-4 rounded-full transition-transform ${
+                autojoin ? 'translate-x-5 rtl:-translate-x-5 bg-fluux-text-on-accent' : 'bg-fluux-text/80'
               }`}
             />
           </button>

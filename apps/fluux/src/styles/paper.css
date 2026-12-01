@@ -19,8 +19,11 @@
   --fluux-base-100: #ffffff;
   --fluux-accent-h: 0;
   --fluux-accent-s: 0%;
-  --fluux-accent-l: 92%;
+  --fluux-accent-l: 82%;
   --fluux-text-on-accent: #141414;
+  --fluux-text-self: #d4d4d8;
+  --fluux-text-faint: #71717a;
+  --fluux-text-encryption: #34d399;
   --fluux-bg-primary: #141414;
   --fluux-bg-secondary: #181818;
   --fluux-sidebar-bg: #181818;
@@ -68,6 +71,9 @@
   --fluux-accent-s: 0%;
   --fluux-accent-l: 13%;
   --fluux-text-on-accent: #ffffff;
+  --fluux-text-self: #27272a;
+  --fluux-text-faint: #71717a;
+  --fluux-text-encryption: #059669;
   --fluux-bg-primary: #f2f2f2;
   --fluux-bg-secondary: #f7f7f7;
   --fluux-sidebar-bg: #f7f7f7;
@@ -182,7 +188,6 @@
 /* Solid popovers & modals */
 :root[data-theme="paper"] .fluux-glass,
 :root[data-theme="paper"] .fluux-popover {
-  background-color: var(--fluux-modal-bg) !important;
   background-image: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -191,12 +196,20 @@
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.36) !important;
 }
 
+:root[data-theme="paper"] .fluux-glass {
+  background-color: var(--fluux-modal-bg) !important;
+}
+
+:root[data-theme="paper"] .fluux-popover {
+  background-color: var(--fluux-bg-float) !important;
+}
+
 :root.light[data-theme="paper"] .fluux-glass,
 :root.light[data-theme="paper"] .fluux-popover {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.09) !important;
 }
 
 :root[data-theme="paper"] header.aurora-horizon {
-  border-bottom: 1px solid var(--fluux-chat-header-border);
+  border-bottom: 1px solid var(--fluux-surface-divider);
   box-shadow: none;
 }

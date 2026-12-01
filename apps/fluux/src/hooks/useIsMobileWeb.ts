@@ -28,8 +28,10 @@ export function useIsMobileWeb(): boolean {
   useEffect(() => {
     // The desktop app is never mobile web, whatever its window size.
     if (platform().shell === 'desktop') return
+    if (typeof window.matchMedia !== 'function') return
 
     const mediaQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)
+    if (!mediaQuery) return
 
     const handleChange = (e: MediaQueryListEvent) => {
       setIsMobile(e.matches)
@@ -74,6 +76,7 @@ export function useIsSmallScreen(): boolean {
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
     const mediaQuery = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`)
+    if (!mediaQuery) return
     const handleChange = (e: MediaQueryListEvent) => setSmall(e.matches)
     mediaQuery.addEventListener('change', handleChange)
     return () => mediaQuery.removeEventListener('change', handleChange)

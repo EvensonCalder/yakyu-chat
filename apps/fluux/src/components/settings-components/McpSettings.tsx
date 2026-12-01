@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { useMcpBridgeStore } from '@/stores/mcpBridgeStore'
 import { copyToClipboard } from '@/utils/clipboard'
@@ -32,7 +33,15 @@ export function McpSettings() {
 
   return (
     <section className="w-full">
-      <SettingsSection description={t('settings.mcp.description')}>
+      <SettingsSection
+        title={t('settings.mcp.title')}
+        titleExtra={
+          <InfoTooltip
+            label={t('settings.mcp.title')}
+            content={t('settings.mcp.description')}
+          />
+        }
+      >
         <button
           type="button"
           onClick={() => setEnabled(!enabled)}
@@ -48,8 +57,13 @@ export function McpSettings() {
               <>
                 <p>{t('settings.mcp.statusRunning', { port: serverInfo.port })}</p>
                 <p className="font-mono text-xs mt-1 break-all">{`http://127.0.0.1:${serverInfo.port}/mcp`}</p>
-                <p className="font-mono text-xs break-all">{serverInfo.token}</p>
-                <p className="text-xs mt-1">{t('settings.mcp.tokenNote')}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="font-mono text-xs break-all">{serverInfo.token}</p>
+                  <InfoTooltip
+                    label={`${t('settings.mcp.resetToken')}: ${t('common.showDetails')}`}
+                    content={t('settings.mcp.tokenNote')}
+                  />
+                </div>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"

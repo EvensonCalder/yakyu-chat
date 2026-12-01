@@ -144,12 +144,24 @@ describe('StorageSettings', () => {
     })
   })
 
-  it('should show section header and description', async () => {
-    render(<StorageSettings />)
+  it('should show section header and disclose description in InfoTooltip', async () => {
+    vi.useFakeTimers()
+    try {
+      render(<StorageSettings />)
 
-    expect(screen.getByText('Media Cache')).toBeInTheDocument()
-    expect(screen.getByText('Downloaded images and media are cached locally.')).toBeInTheDocument()
-    expect(screen.getByText('Cache size')).toBeInTheDocument()
+      expect(screen.getByText('Media Cache')).toBeInTheDocument()
+      expect(screen.queryByText('Downloaded images and media are cached locally.')).not.toBeInTheDocument()
+      expect(screen.getByText('Cache size')).toBeInTheDocument()
+
+      const info = screen.getByRole('button', { name: 'Media Cache' })
+      fireEvent.focus(info)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(200)
+      })
+      expect(screen.getByRole('tooltip')).toHaveTextContent('Downloaded images and media are cached locally.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps troubleshooting tools out of the main cache controls', async () => {

@@ -27,10 +27,15 @@ export const paperTheme: ThemeDefinition = {
       '--fluux-base-90': '#efefef',
       '--fluux-base-100': '#ffffff',
 
-      // Monochrome ink accent (off-white pill with dark ink text)
+      // Monochrome ink accent (calm off-white pill with dark ink text, >11:1 AAA)
       '--fluux-accent-h': '0',
       '--fluux-accent-s': '0%',
-      '--fluux-accent-l': '92%',
+      '--fluux-accent-l': '82%',
+
+      // Neutral semantic text & encryption tokens (avoid Aurora periwinkle leakage)
+      '--fluux-text-self': '#d4d4d8',
+      '--fluux-text-faint': '#71717a',
+      '--fluux-text-encryption': '#34d399',
 
       // Crisp 1px structural borders (clears hairline visibility contrast check)
       '--fluux-border-color': 'rgba(255, 255, 255, 0.16)',
@@ -64,6 +69,11 @@ export const paperTheme: ThemeDefinition = {
       '--fluux-accent-s': '0%',
       '--fluux-accent-l': '13%',
 
+      // Neutral semantic text & encryption tokens (avoid Aurora periwinkle leakage)
+      '--fluux-text-self': '#27272a',
+      '--fluux-text-faint': '#71717a',
+      '--fluux-text-encryption': '#059669',
+
       // Crisp 1px hairlines clearing light-mode contrast guard (>= 1.5:1)
       '--fluux-border-color': 'rgba(0, 0, 0, 0.22)',
       '--fluux-glass-border': 'rgba(0, 0, 0, 0.18)',
@@ -78,7 +88,7 @@ export const paperTheme: ThemeDefinition = {
     },
   },
   swatches: {
-    dark: ['#141414', '#181818', '#1f1f1f', '#ebebeb'],
+    dark: ['#141414', '#181818', '#1f1f1f', '#d1d1d1'],
     light: ['#f2f2f2', '#f7f7f7', '#ffffff', '#212121'],
   },
 }
