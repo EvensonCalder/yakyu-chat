@@ -172,7 +172,7 @@ test('two accounts receive on the same page and only the selected account suppli
   }
 })
 
-async function setUpOpenPgp(page: Page, policy: 'day' | 'trusted'): Promise<void> {
+async function setUpOpenPgp(page: Page, policy: 'day' | 'trusted'): Promise<string> {
   await page.evaluate(() => { location.hash = '/settings/encryption/openpgp' })
   const toggle = page.getByRole('switch', { name: 'OpenPGP end-to-end encryption' })
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
@@ -185,6 +185,23 @@ async function setUpOpenPgp(page: Page, policy: 'day' | 'trusted'): Promise<void
   if (policy === 'trusted') await dialog.getByRole('radio', { name: 'Keep unlocked in this browser' }).check()
   await dialog.getByRole('button', { name: 'Set up', exact: true }).click()
   await expect(dialog).toBeHidden()
+  await expect(page.getByText('Your key is ready and published.')).toBeVisible()
+  return passphrase
+}
+
+async function changeAutoLock(page: Page, policy: 'day' | 'session' | 'trusted', passphrase?: string): Promise<void> {
+  await page.getByRole('button', { name: 'Change auto-lock' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Change auto-lock' })
+  const labels = {
+    day: 'After 24 hours',
+    session: 'When I close the app, or after 24 hours',
+    trusted: 'Keep unlocked in this browser',
+  }
+  await dialog.getByRole('radio', { name: labels[policy], exact: true }).check()
+  if (passphrase) await dialog.locator('input[type="password"]').fill(passphrase)
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText(labels[policy], { exact: true })).toBeVisible()
   await expect(page.getByText('Your key is ready and published.')).toBeVisible()
 }
 
@@ -227,10 +244,11 @@ function archiveContains(page: Page, jid: string, text: string): Promise<boolean
   }), { jid, text })
 }
 
-test('two OpenPGP accounts restore their own keys and exchange encrypted messages with the receiver in the background', async ({ page }) => {
+test('two OpenPGP accounts restore their own keys and exchange encrypted messages with the receiver in the background', async ({ page }, testInfo) => {
   test.skip(!cryptoFixture, 'FLUUX_ACCOUNT_PGP_FIXTURE must use fresh throwaway accounts with PEP')
   const { ws, admin, member } = cryptoFixture!
   await Promise.all([seedRoster(ws, admin, member), seedRoster(ws, member, admin)])
+  await page.emulateMedia({ colorScheme: 'dark' })
   const sent: string[] = []
   page.on('websocket', (socket) => {
     if (socket.url() !== ws) return
@@ -243,11 +261,29 @@ test('two OpenPGP accounts restore their own keys and exchange encrypted message
   await switcher(page).click()
   await page.getByRole('menuitem', { name: 'Add account' }).click()
   await signIn(page, member, ws)
-  await setUpOpenPgp(page, 'trusted')
+  const passphrase = await setUpOpenPgp(page, 'trusted')
+  const screenshots = process.env.FLUUX_LIVE_EVIDENCE
+  if (screenshots) {
+    await page.getByRole('button', { name: 'Change auto-lock' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Change auto-lock' })
+    await expect(dialog.getByRole('radio', { name: 'Keep unlocked in this browser' })).toBeChecked()
+    await expect(dialog).toHaveCSS('opacity', '1')
+    await page.screenshot({ path: `${screenshots}/auto-lock-${testInfo.project.name}.png` })
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+  }
+  await changeAutoLock(page, 'day')
+  const deadlineLabel = await page.getByText(/^Locks at /).textContent()
   await page.reload()
   await expect(accountRow(page)).toBeVisible()
   await expect(page.getByText('Your key is ready and published.')).toBeVisible()
+  await expect(page.getByText('After 24 hours', { exact: true })).toBeVisible()
+  await expect(page.getByText(/^Locks at /)).toHaveText(deadlineLabel!)
   await expect(page.getByRole('dialog', { name: 'Unlock End-to-End Encryption' })).toHaveCount(0)
+  await changeAutoLock(page, 'trusted', passphrase)
+  await page.reload()
+  await expect(page.getByText('Your key is ready and published.')).toBeVisible()
+  await expect(page.getByText('Keep unlocked in this browser', { exact: true })).toBeVisible()
 
   const sendEncrypted = async (jid: string, text: string) => {
     const offset = sent.length
@@ -272,4 +308,10 @@ test('two OpenPGP accounts restore their own keys and exchange encrypted message
   await expect.poll(() => archiveContains(page, member.jid, adminText)).toBe(true)
   await selectAccount(page, member.jid)
   await expect(chatRow(page, adminText)).toBeVisible()
+
+  await page.evaluate(() => { location.hash = '/settings/encryption/openpgp' })
+  await changeAutoLock(page, 'session')
+  await page.reload()
+  await expect(accountRow(page)).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Unlock End-to-End Encryption' })).toBeVisible()
 })

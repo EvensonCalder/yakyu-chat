@@ -487,6 +487,18 @@ describe('resolveWebEncryptedMediaUrl (web Cache API, scheme safety)', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('revalidates the HTTP cache once if fetching ciphertext fails', async () => {
+    const enc = await encryptFile(new Uint8Array([1, 2, 3, 4]))
+    const url = 'https://upload.example.com/old-cors-response.bin'
+    fetchSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(new Blob([enc.ciphertext.slice()])))
+
+    const blobUrl = await resolveWebEncryptedMediaUrl(url, { cipher: 'aes-256-gcm', key: enc.key, iv: enc.iv })
+
+    expect(blobUrl).toMatch(/^blob:/)
+    expect(fetchSpy.mock.calls).toEqual([[url], [url, { cache: 'reload' }]])
+  })
+
   it('shares in-flight work for matching encryption parameters only', async () => {
     const { ciphertext, key, iv } = await encryptFile(new Uint8Array([10, 20, 30, 40]))
     fetchSpy.mockImplementation(async () => new Response(new Blob([ciphertext.slice()])))

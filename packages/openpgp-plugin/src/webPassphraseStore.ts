@@ -1,5 +1,5 @@
 // @scope.file openpgp.unlock_lease
-// @hash sha256:89b93c19720b9f81
+// @hash sha256:71b812c58d1281bd
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // Maintain separate, independently expiring in-memory unlock leases.
 
@@ -10,8 +10,14 @@ export interface WebUnlockLease {
   expiresAt: number | null
 }
 
+export type WebUnlockPolicy = 'day' | 'session' | 'trusted'
+
+interface LiveWebUnlockLease extends WebUnlockLease {
+  remembered: boolean
+}
+
 function createSession() {
-  let lease: WebUnlockLease | null = null
+  let lease: LiveWebUnlockLease | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
   const notify = () => {
@@ -40,11 +46,19 @@ function createSession() {
         clear()
         return null
       }
-      lease = { passphrase, expiresAt }
+      lease = { passphrase, expiresAt, remembered: false }
       const current = lease
       expire()
       notify()
       return current
+    },
+    updatePolicy(expected: LiveWebUnlockLease, expiresAt: number | null, remembered: boolean): boolean {
+      if (activeLease() !== expected || (expiresAt !== null && expiresAt <= Date.now())) return false
+      expected.expiresAt = expiresAt
+      expected.remembered = remembered
+      expire()
+      notify()
+      return true
     },
     subscribe(listener: () => void) {
       listeners.add(listener)

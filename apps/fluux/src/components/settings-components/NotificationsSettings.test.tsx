@@ -15,7 +15,8 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 // Mutable mock state — `mock`-prefixed so vitest permits referencing them
 // inside the hoisted vi.mock factories.
 let mockWebPushSupported = false
-let mockConnection = { webPushStatus: 'unavailable', webPushEnabled: false, isConnected: false }
+let mockConnection: { webPushStatus: string; webPushEnabled: boolean; isConnected: boolean; serverInfo?: { features: string[] } } =
+  { webPushStatus: 'unavailable', webPushEnabled: false, isConnected: false }
 let mockIsMac = true
 let mockPermState = 'granted'
 let mockBadges = 'enabled'
@@ -65,7 +66,8 @@ vi.mock('@/hooks/useNotificationPermission', () => ({
   requestNotificationPermission: vi.fn().mockResolvedValue(true),
 }))
 
-vi.mock('@/hooks/useWebPush', () => ({
+vi.mock('@/hooks/useWebPush', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/hooks/useWebPush')>()),
   get isWebPushSupported() { return mockWebPushSupported },
   requestWebPushRegistration: vi.fn(),
 }))
@@ -505,6 +507,22 @@ describe('NotificationsSettings — hierarchy', () => {
     expect(screen.queryByText('settings.notificationDenied')).toBeNull()
     expect(screen.queryByText(LINK)).toBeNull()
     expect(screen.getByText('settings.webPush_registered')).toBeVisible()
+  })
+
+  it.each([
+    [undefined, 'settings.webPush_unconfirmed'],
+    [{ features: ['urn:xmpp:push:0'] }, 'settings.webPush_notAdvertised'],
+    [{ features: ['p1:push:webpush'] }, 'settings.webPush_noService'],
+  ] as const)('explains unavailable browser Web Push using server discovery (%j)', async (server, label) => {
+    mockConnection = {
+      webPushStatus: 'unavailable',
+      webPushEnabled: true,
+      isConnected: true,
+      serverInfo: server && { features: [...server.features] },
+    }
+    render(<NotificationsSettings />)
+    expect(await screen.findByText(label)).toBeVisible()
+    expect(screen.getByText('settings.notificationEnabled')).toBeVisible()
   })
 
   it.each([

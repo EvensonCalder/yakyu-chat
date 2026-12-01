@@ -7,7 +7,7 @@
  * Extracted from the App connect handler so the branch logic is unit-testable
  * without rendering the whole app.
  */
-import { loadCachedUnlock, clearCachedPassphrase } from '@fluux/openpgp-plugin'
+import { loadCachedUnlock, clearCachedPassphrase, webPassphraseSession } from '@fluux/openpgp-plugin'
 import { isE2EEPluginError } from '@fluux/sdk'
 
 const retryableServerErrors = new Set(['timeout', 'server-unreachable', 'server-error'])
@@ -36,9 +36,10 @@ export async function attemptCachedUnlockOrPrompt({
 }
 
 // @scope app.openpgp.cached_unlock
-// @hash sha256:bb74312a47f2a5d1
+// @hash sha256:29e6933a9bce34e4
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref openpgp.cached_lease sha256:2a1ee05dfd7779e9 : Read the authenticated lease for the exact JID without renewing it.
+// @ref openpgp.unlock_lease sha256:71b812c58d1281bd : Reflect the restored lease's persistence in settings.
 // Unlock existing local material without extending the account's lease.
 export async function tryCachedUnlock(
   accountJid: string,
@@ -50,6 +51,11 @@ export async function tryCachedUnlock(
   if (!plugin?.unlock) return false
   try {
     await plugin.unlock(cached.passphrase, cached.expiresAt, true)
+    const session = webPassphraseSession(accountJid)
+    const lease = session.get()
+    if (lease?.passphrase === cached.passphrase && lease.expiresAt === cached.expiresAt) {
+      session.updatePolicy(lease, cached.expiresAt, true)
+    }
     return true
   } catch (error) {
     const retryableServerFailure = isE2EEPluginError(error)

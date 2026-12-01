@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
+import { webPassphraseSession } from './webPassphraseStore'
 import {
   cachePassphrase,
   loadCachedPassphrase,
@@ -57,6 +58,15 @@ describe('webPassphraseCache', () => {
     } finally {
       clock.mockRestore()
     }
+  })
+
+  it('does not commit a trusted unlock after the live lease is cleared', async () => {
+    const session = webPassphraseSession(JID)
+    const lease = session.set(PASSPHRASE)
+    const save = saveCachedUnlock(JID, { passphrase: PASSPHRASE, expiresAt: null }, () => session.get() === lease)
+    session.clear()
+    await expect(save).resolves.toBe(false)
+    expect(await loadCachedUnlock(JID)).toBeNull()
   })
 
   it('clearCachedPassphrase removes one account', async () => {

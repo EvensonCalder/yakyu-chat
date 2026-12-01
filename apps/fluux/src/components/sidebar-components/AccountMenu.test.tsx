@@ -265,14 +265,18 @@ describe('AccountMenu row and menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
-  it('logs out only after confirming', () => {
+  it.each([true, false])('preselects account-cache cleanup based on remember-account: %s', (rememberAccount) => {
     const onLogout = vi.fn()
-    render(<AccountMenu onLogout={onLogout} onOpenProfile={vi.fn()} />)
+    render(<AccountMenu onLogout={onLogout} onOpenProfile={vi.fn()} rememberAccount={rememberAccount} />)
     fireEvent.click(row())
     fireEvent.click(screen.getByRole('menuitem', { name: 'menu.logOut' }))
+    const cleanup = screen.getByRole('checkbox', { name: 'menu.cleanLocalData' })
+    if (rememberAccount) expect(cleanup).not.toBeChecked()
+    else expect(cleanup).toBeChecked()
+    fireEvent.click(cleanup)
     expect(onLogout).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'menu.disconnect' }))
-    expect(onLogout).toHaveBeenCalledTimes(1)
+    expect(onLogout).toHaveBeenCalledExactlyOnceWith(rememberAccount)
   })
 
   it('opens as a bottom sheet on a phone, without console and shortcut entries', () => {

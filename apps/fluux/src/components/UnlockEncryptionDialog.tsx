@@ -8,12 +8,14 @@ import { KeyPickerRequiredError, NoRecoveryAvailableError } from '@fluux/openpgp
 import type { KeyBundle, BackupProbeResult, BackupContext, KeyInstallOptions } from '@fluux/openpgp-plugin'
 import { platform } from '@/platform'
 import { ModalOverlay } from './ModalOverlay'
+import { WebUnlockPolicyFields } from './WebUnlockPolicyFields'
 import { getWebPasskey, isWebPasskeyRevisionCurrent, supportsWebPasskey, unlockWebPasskeyWithRevision, WebPasskeyError } from '@/e2ee/webPasskey'
 import {
   clearCachedPassphrase,
   saveCachedUnlock,
   WEB_UNLOCK_DURATION_MS,
   webPassphraseSession,
+  type WebUnlockPolicy,
 } from '@fluux/openpgp-plugin'
 
 interface UnlockEncryptionDialogProps {
@@ -49,7 +51,7 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
 
   const [passphrase, setPassphrase] = useState('')
   const [confirmPassphrase, setConfirmPassphrase] = useState('')
-  const [unlockPolicy, setUnlockPolicy] = useState<'day' | 'session' | 'trusted'>('day')
+  const [unlockPolicy, setUnlockPolicy] = useState<WebUnlockPolicy>('day')
   const fullJid = client.getJid?.()
   const accountJid = fullJid ? getBareJid(fullJid) : null
   type DialogMode = 'unlock' | 'restore' | 'setup'
@@ -199,14 +201,19 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
       }
       if (!stillCurrent()) return
       if (canRemember && accountJid) {
+        const session = webPassphraseSession(accountJid)
+        const lease = session.get()
+        if (!lease) return
+        const stillUnlocked = () => stillCurrent() && session.get() === lease
         const stored = unlockPolicy === 'session'
           ? await clearCachedPassphrase(accountJid)
-          : await saveCachedUnlock(accountJid, { passphrase, expiresAt })
-        if (!stillCurrent()) return
+          : await saveCachedUnlock(accountJid, { passphrase, expiresAt }, stillUnlocked)
+        if (!stillUnlocked()) return
         if (!stored) {
-          webPassphraseSession(accountJid).clear()
+          session.clear()
           throw new Error(t('settings.encryption.unlockStorageFailed'))
         }
+        session.updatePolicy(lease, expiresAt, unlockPolicy !== 'session')
       }
       if (result?.recovered) {
         setRecovered(true)
@@ -363,20 +370,9 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
           )}
 
           {canRemember && (
-            <fieldset disabled={isWorking} className="mb-3 space-y-1.5">
-              <legend className="mb-1 text-sm font-medium text-fluux-text">{t('settings.encryption.unlockPolicy')}</legend>
-              {(['day', 'session', 'trusted'] as const).map((policy) => (
-                <label key={policy} className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm text-fluux-text transition-colors ${
-                  unlockPolicy === policy ? 'border-fluux-brand bg-fluux-brand/10' : 'border-fluux-border bg-fluux-bg hover:border-fluux-active'
-                }`}>
-                  <input type="radio" name="unlock-policy" checked={unlockPolicy === policy} onChange={() => setUnlockPolicy(policy)} className="accent-fluux-brand" />
-                  {t(`settings.encryption.unlockPolicyOptions.${policy}`)}
-                </label>
-              ))}
-              <p className="text-xs text-fluux-muted" role="status">
-                {t(unlockPolicy === 'trusted' ? 'settings.encryption.trustedBrowserHint' : 'settings.encryption.autoLockHint')}
-              </p>
-            </fieldset>
+            <div className="mb-3">
+              <WebUnlockPolicyFields value={unlockPolicy} onChange={setUnlockPolicy} disabled={isWorking} />
+            </div>
           )}
 
           {recovered && (

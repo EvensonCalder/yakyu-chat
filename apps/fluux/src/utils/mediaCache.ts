@@ -433,12 +433,20 @@ export async function resolveWebEncryptedMediaUrl(
   return resolveEncrypted(await createEncryptedMediaRequest(url, encryption, accountScope), doResolveWebEncrypted)
 }
 
+// @scope app.media.fetch_encrypted_web
+// @hash sha256:5a56f6784372c25c
+// @implements spec.encrypted_media sha256:b42e1b21e2aa922c
+// @ref app.media.opfs_stream sha256:5607ee72bcb1aeb2 : Hand large ciphertext streams to the authenticated disk pipeline.
+// Retry stale HTTP responses while enforcing browser CORS and authenticating ciphertext.
 async function doResolveWebEncrypted(request: EncryptedMediaRequest): Promise<string> {
   const { url, encryption, cacheId } = request
   const peeked = await peekWebDecrypted(cacheId)
   if (peeked) return peeked
 
-  const response = await fetch(url)
+  const response = await fetch(url).catch((error: unknown) => {
+    if (!(error instanceof TypeError)) throw error
+    return fetch(url, { cache: 'reload' })
+  })
   if (!response.ok) {
     throw new Error(`Fetch failed: ${response.status} ${response.statusText}`)
   }

@@ -62,14 +62,16 @@ async function readRecord(jid: string): Promise<CacheRecord | null> {
   }
 }
 
-async function writeRecord(record: CacheRecord): Promise<void> {
+async function writeRecord(record: CacheRecord, isCurrent: () => boolean): Promise<boolean> {
   const db = await openDb()
   try {
-    await new Promise<void>((resolve, reject) => {
+    if (!isCurrent()) return false
+    return await new Promise<boolean>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite')
       tx.objectStore(STORE_NAME).put(record)
-      tx.oncomplete = () => resolve()
+      tx.oncomplete = () => resolve(true)
       tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error)
     })
   } finally {
     db.close()
@@ -100,10 +102,14 @@ export async function cachePassphrase(
 }
 
 // @scope openpgp.save_cached_lease
-// @hash sha256:5e96e64610a215a0
+// @hash sha256:aed3a8166e9048e4
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
 // Bind the stored passphrase to its account and explicit expiry policy.
-export async function saveCachedUnlock(jid: string, { passphrase, expiresAt }: WebUnlockLease): Promise<boolean> {
+export async function saveCachedUnlock(
+  jid: string,
+  { passphrase, expiresAt }: WebUnlockLease,
+  isCurrent: () => boolean = () => true,
+): Promise<boolean> {
   if (expiresAt !== null && !Number.isFinite(expiresAt)) return false
   try {
     const wrapKey = await crypto.subtle.generateKey(
@@ -117,8 +123,7 @@ export async function saveCachedUnlock(jid: string, { passphrase, expiresAt }: W
       wrapKey,
       new TextEncoder().encode(passphrase),
     )
-    await writeRecord({ jid, wrapKey, iv, ciphertext, expiresAt, version: 2 })
-    return true
+    return await writeRecord({ jid, wrapKey, iv, ciphertext, expiresAt, version: 2 }, isCurrent)
   } catch (err) {
     console.warn('[Fluux] webPassphraseCache: cache failed', err)
     return false

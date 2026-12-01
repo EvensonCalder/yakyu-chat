@@ -9,6 +9,16 @@ const { getWebPasskey, enrollWebPasskey, removeWebPasskey, supportsWebPasskey } 
   removeWebPasskey: vi.fn(),
   supportsWebPasskey: vi.fn(),
 }))
+const { saveCachedUnlock, clearCachedPassphrase } = vi.hoisted(() => ({
+  saveCachedUnlock: vi.fn(),
+  clearCachedPassphrase: vi.fn(),
+}))
+
+vi.mock('@fluux/openpgp-plugin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@fluux/openpgp-plugin')>()),
+  saveCachedUnlock,
+  clearCachedPassphrase,
+}))
 
 vi.mock('@/e2ee/webPasskey', () => ({
   getWebPasskey, enrollWebPasskey, removeWebPasskey, supportsWebPasskey, WebPasskeyError: Error,
@@ -24,6 +34,7 @@ const passphrase = ['fixture', 'pgp', 'phrase'].join('-')
 const session = webPassphraseSession(accountJid)
 const add = 'settings.encryption.passkey.add'
 const remove = 'settings.encryption.passkey.remove'
+const change = 'settings.encryption.changeAutoLock'
 
 function Settings({ account = accountJid, enabled = true, keyFingerprint = fingerprint }: { account?: string; enabled?: boolean; keyFingerprint?: string }) {
   return <WebOpenPgpUnlockSettings accountJid={account} enabled={enabled} fingerprint={keyFingerprint} canEnroll={() => true}
@@ -32,6 +43,8 @@ function Settings({ account = accountJid, enabled = true, keyFingerprint = finge
 
 beforeEach(() => {
   session.clear()
+  saveCachedUnlock.mockReset().mockResolvedValue(true)
+  clearCachedPassphrase.mockReset().mockResolvedValue(true)
   getWebPasskey.mockReset().mockResolvedValue(false)
   enrollWebPasskey.mockReset().mockResolvedValue(undefined)
   removeWebPasskey.mockReset().mockResolvedValue(undefined)
@@ -39,6 +52,67 @@ beforeEach(() => {
 })
 
 describe('WebOpenPgpUnlockSettings', () => {
+  it('changes a trusted unlock to a timed unlock without locking the key', async () => {
+    const lease = session.set(passphrase, null)
+    render(<Settings />)
+    fireEvent.click(screen.getByRole('button', { name: change }))
+    const dialog = within(screen.getByRole('dialog', { name: change }))
+    expect(dialog.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.trusted' })).toBeChecked()
+    fireEvent.click(dialog.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.day' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'common.save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(session.get()).toBe(lease)
+    expect(lease?.expiresAt).toBeGreaterThan(Date.now())
+    expect(lease?.remembered).toBe(true)
+    expect(saveCachedUnlock).toHaveBeenCalledExactlyOnceWith(accountJid, { passphrase, expiresAt: lease?.expiresAt }, expect.any(Function))
+
+    fireEvent.click(screen.getByRole('button', { name: change }))
+    const updated = within(screen.getByRole('dialog', { name: change }))
+    expect(updated.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.day' })).toBeChecked()
+    const deadline = lease?.expiresAt
+    fireEvent.click(updated.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.session' }))
+    fireEvent.click(updated.getByRole('button', { name: 'common.save' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(session.get()).toBe(lease)
+    expect(lease?.expiresAt).toBe(deadline)
+    expect(lease?.remembered).toBe(false)
+    expect(clearCachedPassphrase).toHaveBeenCalledExactlyOnceWith(accountJid)
+  })
+
+  it('requires the local passphrase before making a session unlock persistent', async () => {
+    const lease = session.set(passphrase)
+    const deadline = lease?.expiresAt
+    render(<Settings />)
+    fireEvent.click(screen.getByRole('button', { name: change }))
+    const dialog = within(screen.getByRole('dialog', { name: change }))
+    fireEvent.click(dialog.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.day' }))
+    const submit = dialog.getByRole('button', { name: 'common.save' })
+    const input = dialog.getByLabelText('settings.encryption.restorePassphraseLabel')
+    expect(submit).toBeDisabled()
+    fireEvent.change(input, { target: { value: 'incorrect-passphrase' } })
+    fireEvent.click(submit)
+    expect(dialog.getByRole('alert')).toHaveTextContent('settings.encryption.unlockPolicyWrongPassphrase')
+    expect(saveCachedUnlock).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: passphrase } })
+    fireEvent.click(submit)
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(session.get()?.expiresAt).toBe(deadline)
+    expect(session.get()?.remembered).toBe(true)
+  })
+
+  it('preserves the existing policy if storage rejects a change', async () => {
+    const lease = session.set(passphrase, null)
+    saveCachedUnlock.mockResolvedValue(false)
+    render(<Settings />)
+    fireEvent.click(screen.getByRole('button', { name: change }))
+    const dialog = within(screen.getByRole('dialog', { name: change }))
+    fireEvent.click(dialog.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.day' }))
+    fireEvent.click(dialog.getByRole('button', { name: 'common.save' }))
+    expect(await dialog.findByRole('alert')).toHaveTextContent('settings.encryption.unlockStorageFailed')
+    expect(session.get()).toBe(lease)
+    expect(lease?.expiresAt).toBeNull()
+  })
+
   it('requires an unlocked key and the correct passphrase for enrollment', async () => {
     render(<Settings />)
     expect(await screen.findByRole('button', { name: add })).toBeDisabled()

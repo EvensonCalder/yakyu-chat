@@ -3,6 +3,7 @@ import { ChevronRight, Key } from 'lucide-react'
 import { useConnection } from '@fluux/sdk'
 import { platform } from '@/platform'
 import { useRouteSync } from '@/hooks/useRouteSync'
+import { webPushUnavailableLabel } from '@/hooks/useWebPush'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { SettingsGroup } from '@/components/ui/SettingsGroup'
 import { SettingsRow } from '@/components/ui/SettingsRow'
@@ -14,7 +15,7 @@ interface AccountSectionProps {
 export function AccountSection({ onChangePassword }: AccountSectionProps) {
   const { t } = useTranslation()
   const { navigateToSettings } = useRouteSync()
-  const { isConnected, connectionMethod, authMechanism, webPushStatus, supportsPasswordChange } =
+  const { isConnected, connectionMethod, authMechanism, webPushStatus, supportsPasswordChange, serverInfo } =
     useConnection()
 
   const showWebPush = platform().usesWebPush && isConnected
@@ -48,7 +49,7 @@ export function AccountSection({ onChangePassword }: AccountSectionProps) {
             <SettingsRow
               label={t('settings.notifications')}
               onClick={() => navigateToSettings('notifications')}
-              description={t(`profile.webPush_${webPushStatus}`)}
+              description={t(webPushStatus === 'unavailable' ? webPushUnavailableLabel(serverInfo) : `profile.webPush_${webPushStatus}`)}
             >
               <div className="flex items-center gap-2">
                 <span

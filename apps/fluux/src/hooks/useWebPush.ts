@@ -1,7 +1,8 @@
 import { useEffect, useRef, useCallback } from 'react'
 import { connectionStore as standaloneConnectionStore, useSDKStores, useXMPPContext } from '@fluux/sdk'
-import type { WebPushService } from '@fluux/sdk'
+import type { ServerInfo, WebPushService } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
+import { NS_P1_PUSH_WEBPUSH } from '@fluux/sdk/xmpp'
 import { platform } from '@/platform'
 
 /**
@@ -13,6 +14,13 @@ export const isWebPushSupported =
   platform().usesWebPush &&
   'serviceWorker' in navigator &&
   'PushManager' in window
+
+export function webPushUnavailableLabel(serverInfo: ServerInfo | null | undefined): string {
+  if (!serverInfo) return 'settings.webPush_unconfirmed'
+  return serverInfo.features.includes(NS_P1_PUSH_WEBPUSH)
+    ? 'settings.webPush_noService'
+    : 'settings.webPush_notAdvertised'
+}
 
 type WebPushClient = Pick<XMPPClient, 'push'>
 const endingSessions = new WeakSet<XMPPClient['push']>()

@@ -151,6 +151,43 @@ describe('SessionLifecycleEngine', () => {
     expect(engine.isSmResumed()).toBe(true)
   })
 
+  it('rediscovers VAPID services when a reloaded page resumes with cached server features', async () => {
+    localStorageMock.setItem('fluux:cache-marker:me@example.com/web', '123')
+    stores.connection.getServerInfo.mockReturnValue({
+      domain: 'example.com', features: ['p1:push:webpush'], identities: [],
+    })
+
+    await engine.handleConnectionSuccess(true, undefined, 500)
+
+    expect(modules.push.queryServices).toHaveBeenCalledTimes(1)
+    expect(modules.discovery.fetchServerInfo).not.toHaveBeenCalled()
+    expect(modules.roster.fetchRoster).not.toHaveBeenCalled()
+  })
+
+  it('fetches missing server features before checking VAPID services on resume', async () => {
+    localStorageMock.setItem('fluux:cache-marker:me@example.com/web', '123')
+    modules.discovery.fetchServerInfo.mockImplementation(async () => {
+      stores.connection.getServerInfo.mockReturnValue({
+        domain: 'example.com', features: ['p1:push:webpush'], identities: [],
+      })
+    })
+
+    await engine.handleConnectionSuccess(true, undefined, 500)
+
+    expect(modules.discovery.fetchServerInfo).toHaveBeenCalledTimes(1)
+    expect(modules.push.queryServices).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves existing browser push discovery on an in-process resume', async () => {
+    localStorageMock.setItem('fluux:cache-marker:me@example.com/web', '123')
+    stores.connection.getWebPushServices.mockReturnValue([{ vapidKey: 'test-key', appId: 'test-app' }])
+
+    await engine.handleConnectionSuccess(true, undefined, 500)
+
+    expect(modules.discovery.fetchServerInfo).not.toHaveBeenCalled()
+    expect(modules.push.queryServices).not.toHaveBeenCalled()
+  })
+
   it('increments the session generation on each connection so a stale run can bail', async () => {
     await engine.handleConnectionSuccess(false)
     await engine.handleConnectionSuccess(false)

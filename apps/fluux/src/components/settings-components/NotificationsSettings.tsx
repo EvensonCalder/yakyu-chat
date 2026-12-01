@@ -7,7 +7,7 @@ import {
   refreshNotificationPermission,
   requestNotificationPermission,
 } from '@/hooks/useNotificationPermission'
-import { disableWebPushRegistration, isWebPushSupported, requestWebPushRegistration } from '@/hooks/useWebPush'
+import { disableWebPushRegistration, isWebPushSupported, requestWebPushRegistration, webPushUnavailableLabel } from '@/hooks/useWebPush'
 import { NotificationSoundSetting } from '@/platform/ios/NotificationSoundSetting'
 import { NotificationPreviewSetting } from '@/platform/ios/NotificationPreviewSetting'
 import { IosNotificationsCard } from './IosNotificationsCard'
@@ -121,7 +121,7 @@ export function NotificationsSettings() {
   const desktopBuild = platform().shell === 'desktop'
   const { client } = useXMPPContext()
   const { connection: connectionStore } = useSDKStores()
-  const { webPushStatus, webPushEnabled, pushStatus, isConnected, jid } = useConnection()
+  const { webPushStatus, webPushEnabled, pushStatus, isConnected, jid, serverInfo } = useConnection()
   const [permission, setPermission] = useState<PermissionSnapshot>({ status: 'checking' })
   const notificationStatus = permission.status
   const permissionRead = useRef(0)
@@ -394,7 +394,7 @@ export function NotificationsSettings() {
               }`} />
               <div>
                 <p className="text-xs text-fluux-muted">
-                  {t(`settings.webPush_${webPushStatus}`)}
+                  {t(webPushStatus === 'unavailable' ? webPushUnavailableLabel(serverInfo) : `settings.webPush_${webPushStatus}`)}
                 </p>
                 {webPushError && (
                   <p role="status" className="mt-1 text-xs text-fluux-red">

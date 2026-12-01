@@ -256,6 +256,11 @@ export class SessionLifecycleEngine {
     // a cheap no-op for in-process resumes whose store is still intact.
     stores?.room.hydratePreviewsFromCache().catch(() => {})
 
+    if (stores?.connection.getWebPushEnabled() && stores.connection.getWebPushServices().length === 0) {
+      void this.queryWebPushServices(gen, !stores.connection.getServerInfo?.())
+        .catch((error) => logWarn(`Web Push discovery failed: ${error}`))
+    }
+
     const SM_SHORT_DISCONNECT_MS = 120_000
     const isShortDisconnect = disconnectDurationMs != null
       && disconnectDurationMs < SM_SHORT_DISCONNECT_MS
@@ -319,6 +324,15 @@ export class SessionLifecycleEngine {
       })
     }
     return gen
+  }
+
+  private async queryWebPushServices(gen: number, fetchServerInfo = false): Promise<void> {
+    if (fetchServerInfo) await this.deps.discovery.fetchServerInfo()
+    if (this.isSessionStale(gen)) return
+    const connection = this.deps.getStores()?.connection
+    if (connection?.getWebPushEnabled() && connection.getServerInfo?.()?.features.includes(NS_P1_PUSH_WEBPUSH)) {
+      await this.deps.push.queryServices()
+    }
   }
 
   /**
@@ -439,16 +453,7 @@ export class SessionLifecycleEngine {
     // session setup chain. These must not be blocked by slow IQ responses (roster,
     // bookmarks, conversation sync) or the overall session setup timeout.
     this.deps.discovery.fetchServerInfo().then(() => {
-      const serverInfo = this.deps.getStores()?.connection.getServerInfo?.()
-      const hasWebPush = serverInfo?.features.includes(NS_P1_PUSH_WEBPUSH)
-      const pushEnabled = this.deps.getStores()?.connection.getWebPushEnabled?.() ?? true
-      console.log('[WebPush] Server disco: p1:push:webpush feature =', hasWebPush,
-        '| pushEnabled =', pushEnabled, '| All features:', serverInfo?.features)
-      if (hasWebPush && pushEnabled) {
-        this.deps.push.queryServices().catch((err) => {
-          console.warn('[WebPush] queryServices failed:', err)
-        })
-      }
+      void this.queryWebPushServices(gen).catch((error) => logWarn(`Web Push discovery failed: ${error}`))
     }).catch(() => {}).finally(() => {
       // Preparation can recover an unavailable discovery without treating it as synchronized state.
       if (!this.isSessionStale(gen)) this.deps.emitFreshSessionDiscoverySettled(gen)

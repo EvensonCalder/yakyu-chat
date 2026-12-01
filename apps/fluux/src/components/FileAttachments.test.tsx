@@ -110,7 +110,7 @@ describe('FileAttachments', () => {
       expect(screen.queryByRole('img')).not.toBeInTheDocument()
     })
 
-    it('should show unavailable message when proxy fetch fails', () => {
+    it('reports an image load failure when proxy fetch fails', () => {
       useAttachmentUrlSpy.mockReturnValue({
         url: null,
         isLoading: false,
@@ -119,16 +119,16 @@ describe('FileAttachments', () => {
 
       render(<ImageAttachment attachment={imageAttachment} />)
 
-      expect(screen.getByText('chat.imageUnavailable')).toBeInTheDocument()
+      expect(screen.getByText('chat.imageLoadFailed')).toBeInTheDocument()
     })
 
-    it('should show unavailable message when image fails to load (onError)', () => {
+    it('reports an image load failure when the media element fails to decode', () => {
       render(<ImageAttachment attachment={imageAttachment} />)
 
       const img = screen.getByRole('img')
       fireEvent.error(img)
 
-      expect(screen.getByText('chat.imageUnavailable')).toBeInTheDocument()
+      expect(screen.getByText('chat.imageLoadFailed')).toBeInTheDocument()
     })
 
     it('should not render for non-image attachments', () => {

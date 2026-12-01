@@ -171,10 +171,10 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
       >
         <ImageOff className="size-6 flex-shrink-0" />
         <p className="text-sm font-medium truncate max-w-full">
-          {attachment.name || t('chat.imageUnavailable')}
+          {attachment.name || t('chat.attachment')}
         </p>
         <p className="text-xs">
-          {t('chat.imageUnavailable')}
+          {t('chat.imageLoadFailed')}
           {attachment.size ? ` • ${formatBytes(attachment.size)}` : ''}
         </p>
         {downloadBusy

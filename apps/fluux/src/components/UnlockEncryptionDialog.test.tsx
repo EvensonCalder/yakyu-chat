@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { webPassphraseSession } from '@fluux/openpgp-plugin'
 import { UnlockEncryptionDialog } from './UnlockEncryptionDialog'
 
 const saveCachedUnlock = vi.fn()
@@ -28,19 +29,24 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'en' } }),
 }))
 
-function makeClient(unlock: ReturnType<typeof vi.fn>) {
+function makeClient(unlock: (passphrase: string, expiresAt: number | null) => unknown, pluginOptions = {}) {
   return {
     getJid: () => 'alice@example.com/web',
     e2ee: {
       getPlugin: () => ({
         // no hasNoLocalKey => dialog resolves to 'unlock' mode
-        unlock,
+        unlock: async (passphrase: string, expiresAt: number | null) => {
+          webPassphraseSession('alice@example.com').set(passphrase, expiresAt)
+          return unlock(passphrase, expiresAt)
+        },
+        ...pluginOptions,
       }),
     },
   } as unknown as Parameters<typeof UnlockEncryptionDialog>[0]['client']
 }
 
 beforeEach(() => {
+  webPassphraseSession('alice@example.com').clear()
   saveCachedUnlock.mockReset().mockResolvedValue(true)
   clearCachedPassphrase.mockReset().mockResolvedValue(true)
   getWebPasskey.mockReset().mockResolvedValue(false)
@@ -56,8 +62,7 @@ describe('UnlockEncryptionDialog passkeys', () => {
     const unlock = vi.fn().mockResolvedValue({ recovered: false })
     const unlockWithPasskey = vi.fn().mockResolvedValue(undefined)
     const plugin = { unlock, unlockWithPasskey, getLocalFingerprint: vi.fn().mockResolvedValue(fingerprint) }
-    const client = makeClient(unlock)
-    Object.assign(client, { e2ee: { getPlugin: () => plugin } })
+    const client = makeClient(unlock, { unlockWithPasskey, getLocalFingerprint: plugin.getLocalFingerprint })
     supportsWebPasskey.mockReturnValue(true)
     getWebPasskey.mockResolvedValue(true)
     return { client, plugin }
@@ -134,7 +139,8 @@ describe('UnlockEncryptionDialog lock policy', () => {
     const deadline = unlock.mock.calls[0][1] as number
     expect(deadline).toBeGreaterThanOrEqual(earliestDeadline)
     expect(deadline).toBeLessThanOrEqual(Date.now() + 24 * 60 * 60 * 1000)
-    expect(saveCachedUnlock).toHaveBeenCalledWith('alice@example.com', { passphrase: 'my-passphrase', expiresAt: deadline })
+    expect(saveCachedUnlock).toHaveBeenCalledWith('alice@example.com', { passphrase: 'my-passphrase', expiresAt: deadline }, expect.any(Function))
+    expect(webPassphraseSession('alice@example.com').get()?.remembered).toBe(true)
     expect(clearCachedPassphrase).not.toHaveBeenCalled()
   })
 
@@ -162,7 +168,7 @@ describe('UnlockEncryptionDialog lock policy', () => {
     fireEvent.click(screen.getByText('settings.encryption.unlockAction'))
     await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
     expect(unlock).toHaveBeenCalledWith('my-passphrase', null)
-    expect(saveCachedUnlock).toHaveBeenCalledWith('alice@example.com', { passphrase: 'my-passphrase', expiresAt: null })
+    expect(saveCachedUnlock).toHaveBeenCalledWith('alice@example.com', { passphrase: 'my-passphrase', expiresAt: null }, expect.any(Function))
   })
 
   it('does not save an unlock result after the active account changes', async () => {
