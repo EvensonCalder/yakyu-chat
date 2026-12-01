@@ -407,7 +407,7 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
         </div>
 
         {/* User panel: one account row; the menu holds presence, status, profile and the general items */}
-        <div className="px-2 pt-2 pb-safe-2 bg-fluux-sidebar border-t border-fluux-bg">
+        <div className="sidebar-account-footer px-2 pt-2 pb-safe-2 bg-fluux-sidebar border-t border-[color:var(--fluux-surface-divider)]">
           <AccountMenu
             zoneRef={accountRef}
             accountSwitcher={accountSwitcher}

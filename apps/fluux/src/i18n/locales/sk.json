@@ -845,6 +845,15 @@
                     "introduced": "predstavený",
                     "untrusted": "neoverené",
                     "rejected": "ZAMIETNUTÉ: neplatný podpis"
+                },
+                "notes": {
+                    "signatureDidNotVerify": "Signature did not verify",
+                    "signatureDidNotVerifyAgainstSenderKey": "Signature did not verify against sender key",
+                    "senderKeyNotCached": "Sender key not cached — signature not checked",
+                    "signerNotEligible": "Signature verified but signer is not in the eligible key set",
+                    "reverificationFailed": "Re-verification failed",
+                    "sessionFailed": "Session could not be established",
+                    "staleIdentityKey": "Sent with an identity key that is no longer the device's current one"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Zašifrované kľúčom, ktorý toto zariadenie nemá",

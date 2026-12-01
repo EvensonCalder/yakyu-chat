@@ -842,6 +842,15 @@
                     "introduced": "eingeführt",
                     "untrusted": "nicht verifiziert",
                     "rejected": "ABGELEHNT: ungültige Signatur"
+                },
+                "notes": {
+                    "signatureDidNotVerify": "Signatur konnte nicht verifiziert werden",
+                    "signatureDidNotVerifyAgainstSenderKey": "Signatur stimmt nicht mit dem Schlüssel des Absenders überein",
+                    "senderKeyNotCached": "Absenderschlüssel nicht zwischengespeichert — Signatur nicht geprüft",
+                    "signerNotEligible": "Signatur verifiziert, aber der Unterzeichner ist nicht im zulässigen Schlüsselsatz",
+                    "reverificationFailed": "Erneute Verifizierung fehlgeschlagen",
+                    "sessionFailed": "Sitzung konnte nicht hergestellt werden",
+                    "staleIdentityKey": "Mit einem Identitätsschlüssel gesendet, der nicht mehr aktuell ist"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Mit einem Schlüssel verschlüsselt, den dieses Gerät nicht hat",

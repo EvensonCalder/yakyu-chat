@@ -145,18 +145,26 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
-  const menu = useAnchoredMenu(isOpen && !isMobile, { direction: 'up' })
+  const menu = useAnchoredMenu(isOpen && !isMobile, { direction: 'up', matchWidth: true })
   const rowRef = useRef<HTMLButtonElement | null>(null)
 
-  // The row is both the menu's anchor and the account Tab zone.
+  const setWrapper = useCallback(
+    (el: HTMLDivElement | null) => {
+      wrapperRef.current = el
+      // Anchor and match width against the full footer card (including switcher/cancel slot)
+      // so the popover aligns flush with the card edges and never overhangs into the chat pane.
+      ;(menu.triggerRef as React.MutableRefObject<HTMLElement | null>).current = el
+    },
+    [menu.triggerRef],
+  )
+
+  // The row is the account Tab zone and focus-return target.
   const setTrigger = useCallback(
     (el: HTMLButtonElement | null) => {
       rowRef.current = el
-      // The anchored-menu hook measures its trigger through this ref object.
-      ;(menu.triggerRef as React.MutableRefObject<HTMLElement | null>).current = el
       if (zoneRef) zoneRef.current = el
     },
-    [menu.triggerRef, zoneRef],
+    [zoneRef],
   )
 
   const name = ownNickname || (jid ? getLocalPart(jid) : '')
@@ -381,7 +389,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
     <>
       <div
         className="relative flex items-center min-w-0 rounded-lg bg-fluux-hover/40 border border-[color:var(--fluux-surface-divider)]"
-        ref={wrapperRef}
+        ref={setWrapper}
       >
         <div className="min-w-0 flex-1">
           <Tooltip content={rowTooltip} position="top" disabled={isOpen} className="min-w-0 block">
@@ -437,8 +445,12 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
             role="menu"
             aria-label={name}
             onKeyDown={handleMenuKeyDown}
-            style={{ left: menu.position.x, top: menu.position.y }}
-            className="fixed w-60 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto fluux-popover rounded-lg py-1 z-50 outline-none"
+            style={{
+              left: menu.position.x,
+              top: menu.position.y,
+              width: menu.width ? `${menu.width}px` : undefined,
+            }}
+            className="fixed min-w-[180px] max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto fluux-popover rounded-lg py-1 z-50 outline-none"
           >
             {menuBody}
           </div>

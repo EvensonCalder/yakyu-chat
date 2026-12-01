@@ -4,7 +4,7 @@ import { anchorMenuToTrigger } from './useAnchoredMenu'
 // A roomy viewport where nothing needs clamping unless the test forces it.
 const VIEWPORT = { width: 1000, height: 800 }
 const MENU = { width: 200, height: 150 }
-const GAP = 4
+const GAP = 8
 const PADDING = 8
 
 describe('anchorMenuToTrigger', () => {
@@ -71,12 +71,12 @@ describe('anchorMenuToTrigger with a caption', () => {
 
   it('flips an upward menu whose apparent space belongs to the caption', () => {
     expect(anchorMenuToTrigger({ left: 20, top: 170, bottom: 200 }, { width: 200, height: 120 }, viewport, 'up'))
-      .toEqual({ x: 20, y: 204 })
+      .toEqual({ x: 20, y: 208 })
   })
 
   it('flips above a low trigger when it fits below the caption', () => {
     expect(anchorMenuToTrigger({ left: 20, top: 500, bottom: 540 }, { width: 200, height: 120 }, viewport))
-      .toEqual({ x: 20, y: 376 })
+      .toEqual({ x: 20, y: 372 })
   })
 
   it('preserves zero-caption geometry in both directions', () => {

@@ -840,6 +840,15 @@
                     "introduced": "geïntroduceerd",
                     "untrusted": "niet geverifieerd",
                     "rejected": "GEWEIGERD: ongeldige handtekening"
+                },
+                "notes": {
+                    "signatureDidNotVerify": "Signature did not verify",
+                    "signatureDidNotVerifyAgainstSenderKey": "Signature did not verify against sender key",
+                    "senderKeyNotCached": "Sender key not cached — signature not checked",
+                    "signerNotEligible": "Signature verified but signer is not in the eligible key set",
+                    "reverificationFailed": "Re-verification failed",
+                    "sessionFailed": "Session could not be established",
+                    "staleIdentityKey": "Sent with an identity key that is no longer the device's current one"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Versleuteld met een sleutel die dit apparaat niet heeft",

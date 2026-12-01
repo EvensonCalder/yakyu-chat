@@ -19,7 +19,7 @@ import { ContactSelector } from './ContactSelector'
 import { buildRoomContactSuggestions } from '@/utils/roomSuggestions'
 import { useToastStore } from '@/stores/toastStore'
 import { getHatCommandErrorMessage } from '@/utils/hatCommandErrorMessage'
-import { Loader2, Search, X, Plus, Trash2 } from 'lucide-react'
+import { Loader2, Search, X, Plus, Trash2, ChevronDown } from 'lucide-react'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -551,23 +551,26 @@ export function RoomHatsModal({ room, onClose }: RoomHatsModalProps) {
                 caseInsensitiveRosterMerge
               />
             </div>
-            <select
-              id="assign-hat-select"
-              name="hat"
-              aria-label={t('rooms.selectHat')}
-              value={assignUri}
-              onChange={(e) => setAssignUri(e.target.value)}
-              className="px-2 py-1.5 text-sm bg-fluux-hover/50 rounded-lg border border-transparent
-                         text-fluux-text"
-            >
-              {hats.length === 0 ? (
-                <option value="">{t('rooms.noHats')}</option>
-              ) : (
-                hats.map(h => (
-                  <option key={h.uri} value={h.uri}>{h.title}</option>
-                ))
-              )}
-            </select>
+            <div className="relative flex-shrink-0">
+              <select
+                id="assign-hat-select"
+                name="hat"
+                aria-label={t('rooms.selectHat')}
+                value={assignUri}
+                onChange={(e) => setAssignUri(e.target.value)}
+                className="appearance-none ps-2.5 pe-7 py-1.5 text-sm bg-[var(--fluux-input-bg)] rounded-lg border border-[color:var(--fluux-input-border)]
+                           text-fluux-text cursor-pointer"
+              >
+                {hats.length === 0 ? (
+                  <option value="">{t('rooms.noHats')}</option>
+                ) : (
+                  hats.map(h => (
+                    <option key={h.uri} value={h.uri}>{h.title}</option>
+                  ))
+                )}
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 size-3.5 text-fluux-muted" />
+            </div>
             <button
               type="button"
               onClick={() => void handleAssign()}

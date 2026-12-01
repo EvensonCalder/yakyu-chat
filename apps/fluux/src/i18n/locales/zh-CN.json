@@ -840,6 +840,15 @@
                     "introduced": "已介绍",
                     "untrusted": "未验证",
                     "rejected": "已拒绝：签名无效"
+                },
+                "notes": {
+                    "signatureDidNotVerify": "签名验证未通过",
+                    "signatureDidNotVerifyAgainstSenderKey": "签名与发件人密钥不匹配",
+                    "senderKeyNotCached": "未缓存发件人密钥，未检查签名",
+                    "signerNotEligible": "签名已验证，但签名者不在允许的密钥集合中",
+                    "reverificationFailed": "重新验证失败",
+                    "sessionFailed": "无法建立加密会话",
+                    "staleIdentityKey": "发送所使用的身份密钥已不是该设备当前的密钥"
                 }
             },
             "couldNotDecryptKeyUnavailable": "使用本设备没有的密钥加密",

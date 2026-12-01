@@ -844,6 +844,15 @@
                     "introduced": "presentado",
                     "untrusted": "sin verificar",
                     "rejected": "RECHAZADO: firma no válida"
+                },
+                "notes": {
+                    "signatureDidNotVerify": "La firma no se pudo verificar",
+                    "signatureDidNotVerifyAgainstSenderKey": "La firma no coincide con la clave del remitente",
+                    "senderKeyNotCached": "Clave del remitente no almacenada en caché — firma no comprobada",
+                    "signerNotEligible": "Firma verificada, pero el firmante no está en el conjunto de claves elegibles",
+                    "reverificationFailed": "Error al volver a verificar",
+                    "sessionFailed": "No se pudo establecer la sesión",
+                    "staleIdentityKey": "Enviado con una clave de identidad que ya no es la actual del dispositivo"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Cifrado con una clave que este dispositivo no tiene",

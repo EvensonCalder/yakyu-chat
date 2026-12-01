@@ -9,7 +9,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NotifyLevel, Room, RoomReadMarkers } from '@fluux/sdk'
-import { getUniqueOccupantCount, useSavedCountInConversation } from '@fluux/sdk'
+import { useSavedCountInConversation } from '@fluux/sdk'
+import { formatRoomMemberCount, getRoomMemberCounts } from '@/utils/roomCounts'
 import { RoomAvatar } from './RoomAvatar'
 import { Tooltip } from './Tooltip'
 import { ConnectionStepSlot } from './ConnectionStep'
@@ -120,8 +121,8 @@ export function RoomHeader({
   const isAdmin = selfOccupant?.affiliation === 'admin'
   const canManageRoom = isOwner || isAdmin
 
-  // Count unique users by bare JID (multiple connections from same user count as one)
-  const uniqueOccupantCount = getUniqueOccupantCount(room.occupants.values())
+  // Count unique online occupants and (when fetched) total affiliated members
+  const memberCounts = getRoomMemberCounts(room)
 
   const mode = notifyModeOf(room)
   const NotifyIcon = notifyIconOf(mode)
@@ -271,7 +272,9 @@ export function RoomHeader({
             aria-label={showOccupants ? t('rooms.hideMembers') : t('rooms.showMembers')}
           >
             <Users className="size-4" />
-            <span className="text-sm font-medium">{uniqueOccupantCount}</span>
+            <span className="text-sm font-medium tabular-nums" data-testid="room-header-member-count">
+              {formatRoomMemberCount(memberCounts)}
+            </span>
             <ChevronRight className={`size-4 transition-transform rtl-mirror ${showOccupants ? 'lg:hidden lg:@[16rem]:block' : 'rotate-180'}`} />
           </button>
         </Tooltip>

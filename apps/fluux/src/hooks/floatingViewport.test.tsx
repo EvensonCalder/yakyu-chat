@@ -108,7 +108,7 @@ describe('floating viewport bounds', () => {
     })
     render(<AnchoredSubmenu />)
     const menu = screen.getByRole('menu')
-    expect(menu.style.top).toBe('66px')
+    expect(menu.style.top).toBe('70px')
     fireEvent.click(screen.getByRole('button', { name: 'Open submenu' }))
     expect(menu.style.top).toBe('32px')
     expect(menu.getBoundingClientRect().bottom).toBe(592)

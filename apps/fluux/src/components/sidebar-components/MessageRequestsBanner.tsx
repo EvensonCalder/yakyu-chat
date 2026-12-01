@@ -39,7 +39,7 @@ export function MessageRequestsBanner() {
   }
 
   return (
-    <div className="mb-3">
+    <div className="px-2 pt-2 mb-1">
       <h3 className="text-xs font-semibold text-fluux-muted uppercase px-2 mb-2">
         {t('conversations.messageRequestsHeading')} · {jids.length}
       </h3>

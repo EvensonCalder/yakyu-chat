@@ -257,14 +257,14 @@ export function SearchView() {
             aria-expanded={suggestionsOpen}
             aria-controls={suggestionsOpen ? 'search-suggestions' : undefined}
             aria-activedescendant={suggestionsOpen && inPrefixHighlight >= 0 ? `search-suggestion-${inPrefixHighlight}` : undefined}
-            className="w-full ps-8 pe-8 py-1.5 text-sm bg-fluux-bg border border-fluux-border rounded-md
-                       text-fluux-text placeholder-fluux-muted"
+            className="no-focus-ring w-full ps-8 pe-8 py-2 text-sm bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] focus:border-[color:var(--fluux-border-color-strong)] rounded-lg
+                       text-fluux-text placeholder-fluux-muted transition-colors"
           />
           {query && (
             <button
               type="button"
               onClick={clearSearch}
-              className="absolute end-2 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-fluux-hover text-fluux-muted tap-target"
+              className="absolute end-2 top-1/2 -translate-y-1/2 p-0.5 rounded-md hover:bg-fluux-hover text-fluux-muted tap-target"
               aria-label={t('common.clear')}
             >
               <X className="size-3.5" />
@@ -274,7 +274,7 @@ export function SearchView() {
           {/* in: and operator autocomplete dropdown */}
           {suggestionsOpen && (
             <div id="search-suggestions" role="listbox" aria-label={t('search.operators.label')}
-              className="absolute inset-x-0 top-full mt-1 fluux-popover rounded-md z-50 max-h-48 overflow-y-auto">
+              className="absolute inset-x-0 top-full mt-2 p-1 fluux-popover rounded-lg z-50 max-h-48 overflow-y-auto">
               {!isInPrefixActive && operatorOptions.map((option, i) => (
                 <button
                   type="button"
@@ -285,7 +285,7 @@ export function SearchView() {
                   tabIndex={-1}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => acceptSuggestion(i)}
-                  className={`w-full px-3 py-1.5 text-start text-sm flex items-center gap-2 transition-colors
+                  className={`w-full px-2.5 py-1.5 rounded-md text-start text-sm flex items-center gap-2 transition-colors
                     ${i === inPrefixHighlight ? 'bg-fluux-hover text-fluux-text' : 'text-fluux-muted hover:bg-fluux-hover hover:text-fluux-text'}`}
                 >
                   <span className="font-mono text-fluux-text flex-shrink-0 max-w-[45%] truncate">{option.insert}</span>
@@ -301,7 +301,7 @@ export function SearchView() {
                   aria-selected={i === inPrefixHighlight}
                   tabIndex={-1}
                   onClick={() => selectInPrefixSuggestion(s)}
-                  className={`w-full px-3 py-1.5 text-start text-sm flex items-center gap-2 transition-colors
+                  className={`w-full px-2.5 py-1.5 rounded-md text-start text-sm flex items-center gap-2 transition-colors
                     ${i === inPrefixHighlight ? 'bg-fluux-hover text-fluux-text' : 'text-fluux-muted hover:bg-fluux-hover hover:text-fluux-text'}`}
                 >
                   <Avatar identifier={s.id} name={s.name} size="xs" />
@@ -318,59 +318,69 @@ export function SearchView() {
         </div>
       </div>
 
-      {/* Scope and filter chips: each removes its scope or operator */}
-      {(searchScope || chips.length > 0) && (
-        <ul className="flex flex-wrap items-center gap-1 px-3 pb-1" aria-label={t('search.chip.list')}>
-          {searchScope && (
-            <li className="flex items-center gap-0.5 min-w-0 max-w-full text-xs bg-fluux-hover rounded ps-2 text-fluux-muted">
-              <span className="truncate">{t('search.scopeLabel', { name: getConversationName(searchScope, stores) })}</span>
-              <button
-                type="button"
-                onClick={() => setSearchScope(null)}
-                className="p-0.5 rounded hover:bg-fluux-hover-strong text-fluux-muted flex-shrink-0 tap-target"
-                aria-label={t('search.clearScope')}
-                title={t('search.clearScope')}
-              >
-                <X className="size-3" />
-              </button>
-            </li>
-          )}
-          {chips.map((filter, index) => {
-            const label = filterChipLabel(filter, t, currentLang)
-            const Icon = chipIcon(filter)
-            return (
-              <li key={`${index}-${filter.raw}`}
-                className={`flex items-center gap-1 min-w-0 max-w-full text-xs rounded ps-2 ${filter.valid
-                  ? 'bg-fluux-brand/15 text-fluux-text' : 'bg-fluux-red/20 text-fluux-error'}`}
-                title={filter.valid ? undefined : t('search.chip.invalid', { filter: filter.raw })}
-              >
-                <Icon className="size-3 flex-shrink-0" aria-hidden />
-                <span className="truncate">{label}</span>
-                {!filter.valid && <span>{t('search.chip.invalid', { filter: filter.raw })}</span>}
+      {/* Filter trigger + active scope/operator chips unified in one clean bar */}
+      <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={filtersOpen}
+          onClick={() => setFiltersOpen(true)}
+          className={`inline-flex items-center gap-1.5 h-7 px-2.5 text-xs font-medium rounded-lg border transition-colors ${
+            chips.length > 0
+              ? 'bg-fluux-hover border-[color:var(--fluux-input-border)] text-fluux-text'
+              : 'bg-fluux-hover/50 border-[color:var(--fluux-surface-divider)] text-fluux-muted hover:text-fluux-text hover:bg-fluux-hover'
+          }`}
+        >
+          <Filter className="size-3.5 flex-shrink-0" aria-hidden />
+          {t('search.panel.title')}
+        </button>
+
+        {(searchScope || chips.length > 0) && (
+          <ul className="contents" aria-label={t('search.chip.list')}>
+            {searchScope && (
+              <li className="inline-flex items-center gap-1.5 min-w-0 max-w-full h-7 px-2.5 text-xs font-medium rounded-lg bg-fluux-hover/60 border border-[color:var(--fluux-surface-divider)] text-fluux-text">
+                <span className="truncate">{t('search.scopeLabel', { name: getConversationName(searchScope, stores) })}</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (index < parsedInput.filters.length) replaceQuery(removeSearchFilter(query, filter))
-                    else setPickedFilters(pickedFilters.filter((_, pickedIndex) => pickedIndex !== index - parsedInput.filters.length))
-                    inputRef.current?.focus()
-                  }}
-                  className="p-0.5 rounded hover:bg-fluux-hover-strong flex-shrink-0 tap-target"
-                  aria-label={t('search.chip.remove', { label })}
-                  title={t('search.chip.remove', { label })}
+                  onClick={() => setSearchScope(null)}
+                  className="p-0.5 -me-0.5 rounded-md hover:bg-fluux-hover-strong text-fluux-muted hover:text-fluux-text transition-colors flex-shrink-0 tap-target"
+                  aria-label={t('search.clearScope')}
+                  title={t('search.clearScope')}
                 >
-                  <X className="size-3" />
+                  <X className="size-3.5" />
                 </button>
               </li>
-            )
-          })}
-        </ul>
-      )}
-
-      <div className="px-3 pb-2">
-        <button type="button" aria-haspopup="dialog" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-md bg-fluux-hover text-fluux-text hover:bg-fluux-hover-strong">
-          <Filter className="size-3.5" aria-hidden />{t('search.panel.title')}
-        </button>
+            )}
+            {chips.map((filter, index) => {
+              const label = filterChipLabel(filter, t, currentLang)
+              const Icon = chipIcon(filter)
+              return (
+                <li key={`${index}-${filter.raw}`}
+                  className={`inline-flex items-center gap-1.5 min-w-0 max-w-full h-7 px-2.5 text-xs font-medium rounded-lg border ${filter.valid
+                    ? 'bg-fluux-brand/15 border-fluux-brand/30 text-fluux-text' : 'bg-fluux-red/15 border-fluux-red/30 text-fluux-error'}`}
+                  title={filter.valid ? undefined : t('search.chip.invalid', { filter: filter.raw })}
+                >
+                  <Icon className="size-3.5 flex-shrink-0" aria-hidden />
+                  <span className="truncate">{label}</span>
+                  {!filter.valid && <span>{t('search.chip.invalid', { filter: filter.raw })}</span>}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (index < parsedInput.filters.length) replaceQuery(removeSearchFilter(query, filter))
+                      else setPickedFilters(pickedFilters.filter((_, pickedIndex) => pickedIndex !== index - parsedInput.filters.length))
+                      inputRef.current?.focus()
+                    }}
+                    className="p-0.5 -me-0.5 rounded-md hover:bg-fluux-hover-strong transition-colors flex-shrink-0 tap-target"
+                    aria-label={t('search.chip.remove', { label })}
+                    title={t('search.chip.remove', { label })}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </div>
       {filtersOpen && <SearchFilterPanel filters={chips.map(filter => filter.raw)} senders={senderOptions(searchScope, stores)}
         onApply={next => { setPickedFilters(next); search(parsedInput.text) }} onClose={() => { setFiltersOpen(false); inputRef.current?.focus() }} />}

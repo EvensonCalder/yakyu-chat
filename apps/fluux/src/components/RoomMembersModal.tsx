@@ -346,19 +346,22 @@ export function RoomMembersModal({ room, onClose }: RoomMembersModalProps) {
                 caseInsensitiveRosterMerge
               />
             </div>
-            <select
-              id="add-member-affiliation"
-              name="affiliation"
-              aria-label={t('rooms.affiliationRole')}
-              value={addingAffiliation}
-              onChange={(e) => setAddingAffiliation(e.target.value as RoomAffiliation)}
-              className="px-2 py-1.5 text-sm bg-fluux-hover/50 rounded-lg border border-transparent
-                         text-fluux-text"
-            >
-              {canAddAffiliations.map(aff => (
-                <option key={aff} value={aff}>{getAffiliationLabel(aff, t)}</option>
-              ))}
-            </select>
+            <div className="relative flex-shrink-0">
+              <select
+                id="add-member-affiliation"
+                name="affiliation"
+                aria-label={t('rooms.affiliationRole')}
+                value={addingAffiliation}
+                onChange={(e) => setAddingAffiliation(e.target.value as RoomAffiliation)}
+                className="appearance-none ps-2.5 pe-7 py-1.5 text-sm bg-[var(--fluux-input-bg)] rounded-lg border border-[color:var(--fluux-input-border)]
+                           text-fluux-text cursor-pointer"
+              >
+                {canAddAffiliations.map(aff => (
+                  <option key={aff} value={aff}>{getAffiliationLabel(aff, t)}</option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 size-3.5 text-fluux-muted" />
+            </div>
             <button
               type="button"
               onClick={handleAddMember}
@@ -441,7 +444,7 @@ function AffiliationDropdown({
         <ChevronDown className="size-3" />
       </button>
       {isOpen && (
-        <div className="absolute end-0 top-full mt-1 fluux-popover rounded-lg py-1 z-50 min-w-36">
+        <div className="absolute end-0 top-full mt-2 fluux-popover rounded-lg py-1 z-50 min-w-36">
           {availableAffiliations.map(aff => (
             <button
               type="button"

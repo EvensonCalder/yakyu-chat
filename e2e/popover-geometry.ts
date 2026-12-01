@@ -102,7 +102,7 @@ const EPSILON = 1
 const BODY_PADDING_PX = 16
 
 /** Gap the popover keeps below its input. Must match MENU_TRIGGER_GAP in useAnchoredMenu. */
-const TRIGGER_GAP_PX = 4
+const TRIGGER_GAP_PX = 8
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

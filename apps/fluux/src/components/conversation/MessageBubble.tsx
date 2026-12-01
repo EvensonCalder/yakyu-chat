@@ -1172,6 +1172,16 @@ function TrustBadge({ securityContext, displayTrust }: {
  * verify" (alarming) from "sender key not cached — signature not
  * checked" (benign, resolves after the peer is probed).
  */
+const ENCRYPTION_NOTE_KEYS: Record<string, string> = {
+  'Signature did not verify': 'chat.encryption.tooltip.notes.signatureDidNotVerify',
+  'Signature did not verify against sender key': 'chat.encryption.tooltip.notes.signatureDidNotVerifyAgainstSenderKey',
+  'Sender key not cached — signature not checked': 'chat.encryption.tooltip.notes.senderKeyNotCached',
+  'Signature verified but signer is not in the eligible key set': 'chat.encryption.tooltip.notes.signerNotEligible',
+  'Re-verification failed': 'chat.encryption.tooltip.notes.reverificationFailed',
+  'session could not be established': 'chat.encryption.tooltip.notes.sessionFailed',
+  "sent with an identity key that is no longer the device's current one": 'chat.encryption.tooltip.notes.staleIdentityKey',
+}
+
 function formatSecurityTooltip(
   t: (key: string, opts?: Record<string, unknown>) => string,
   ctx: NonNullable<BaseMessage['securityContext']>,
@@ -1183,7 +1193,13 @@ function formatSecurityTooltip(
   const trust = t(`chat.encryption.tooltip.trust.${ctx.trust}`)
   const head = `${header} · ${protocol} · ${trust}`
   if (!ctx.notes || ctx.notes.length === 0) return head
-  return [head, ...ctx.notes].join('\n')
+  const translatedNotes = ctx.notes.map((note) => {
+    const key = ENCRYPTION_NOTE_KEYS[note]
+    if (!key) return note
+    const translated = t(key, { defaultValue: note })
+    return translated === key ? note : translated
+  })
+  return [head, ...translatedNotes].join('\n')
 }
 
 /**

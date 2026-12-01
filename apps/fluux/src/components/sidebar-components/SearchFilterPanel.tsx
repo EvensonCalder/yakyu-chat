@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { localDayBounds, localDayValue, parseSearchFilters, type HasValue } from '@fluux/sdk'
 import { ModalShell } from '../ModalShell'
@@ -14,7 +15,7 @@ interface Props {
 }
 
 const CONTENT_OPTIONS = ['image', 'link', 'file', 'poll'] as const
-const fieldClass = 'w-full min-w-0 px-3 py-2 bg-fluux-bg text-fluux-text border border-fluux-border rounded text-sm'
+const fieldClass = 'w-full min-w-0 px-3 py-2 bg-[var(--fluux-input-bg)] text-fluux-text border border-[color:var(--fluux-input-border)] rounded-lg text-sm'
 
 export function SearchFilterPanel({ filters, senders, onApply, onClose }: Props) {
   const { t, i18n } = useTranslation()
@@ -59,11 +60,14 @@ export function SearchFilterPanel({ filters, senders, onApply, onClose }: Props)
         onChange={value => { if (searchSenderKey(value) !== searchSenderKey(from)) { setFrom(value); setEdited(previous => ({ ...previous, from: true })) } }} />
       <div className="space-y-1">
         <label htmlFor="search-filter-date" className="block text-sm font-medium text-fluux-text">{t('search.panel.date')}</label>
-        <select id="search-filter-date" className={fieldClass} value={date} onChange={event => { setDate(event.target.value); setEdited(previous => ({ ...previous, date: true })) }}>
-          <option value="">{t('search.panel.anyTime')}</option>
-          {['today', 'yesterday', 'thisMonth', 'thisYear'].map(preset => <option key={preset} value={preset}>{t(`search.dates.${preset}`)}</option>)}
-          <option value="custom">{t('search.panel.custom')}</option>
-        </select>
+        <div className="relative">
+          <select id="search-filter-date" className={`${fieldClass} appearance-none pe-9 cursor-pointer`} value={date} onChange={event => { setDate(event.target.value); setEdited(previous => ({ ...previous, date: true })) }}>
+            <option value="">{t('search.panel.anyTime')}</option>
+            {['today', 'yesterday', 'thisMonth', 'thisYear'].map(preset => <option key={preset} value={preset}>{t(`search.dates.${preset}`)}</option>)}
+            <option value="custom">{t('search.panel.custom')}</option>
+          </select>
+          <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 size-4 text-fluux-muted" />
+        </div>
         {date === 'custom' && <div className="space-y-2 pt-2">
           <label className="block text-xs text-fluux-muted" htmlFor="search-filter-start">{t('search.panel.start')}</label>
           <TextInput id="search-filter-start" type="date" value={start} onChange={event => { setStart(event.target.value); setEdited(previous => ({ ...previous, date: true })) }} className={fieldClass} />

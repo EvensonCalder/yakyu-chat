@@ -246,6 +246,7 @@ function ChatLayoutContent() {
       void import('./AdminView')
       void import('./ContactProfileView')
       void import('./XmppConsole')
+      void import('./EmojiPicker').then((m) => m.preloadEmojiPicker())
     }, 2000)
     return () => clearTimeout(timer)
   }, [])

@@ -105,7 +105,7 @@ export function AccountSwitcher({ accounts, activeJid, onSwitch, onAdd, onOpen }
           role="menu"
           aria-label={t('accounts.switcher')}
           onKeyDown={handleMenuKey}
-          className="absolute bottom-full end-0 z-50 mb-1 flex max-h-[min(24rem,65dvh)] w-full min-w-0 flex-col overflow-hidden rounded-lg p-1 fluux-popover"
+          className="absolute bottom-full end-0 z-50 mb-2 flex max-h-[min(24rem,65dvh)] w-full min-w-0 flex-col overflow-hidden rounded-lg p-1 fluux-popover"
         >
           <div role="group" aria-label={t('accounts.signedIn')} className="min-h-0 overflow-y-auto overscroll-contain">
             {accounts.map((account) => {

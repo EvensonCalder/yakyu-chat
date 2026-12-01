@@ -14,7 +14,7 @@ export function SettingsSidebar({ activeCategory, onCategoryChange }: SettingsSi
   const sections = getGroupedVisibleCategories()
 
   return (
-    <nav className="py-2">
+    <nav className="px-2 py-2">
       {sections.map((section) => (
         <div key={section.group} className="mt-4 first:mt-0">
           {section.labelKey && (

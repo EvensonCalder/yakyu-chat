@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Server, Plus, ArrowLeft, Menu } from 'lucide-react'
+import { Server, Plus, ArrowLeft, Menu, ChevronDown } from 'lucide-react'
 import { useAdmin, useXMPP, useSDKStores, getBareJid, getLocalPart, type AdminCategory, type AdminUser, type AdminRoom } from '@fluux/sdk'
 import { useAdminStore, useConnectionStore } from '@fluux/sdk/react'
 import { useModalInput } from '@/hooks'
@@ -393,20 +393,23 @@ export function AdminView({ activeCategory, onBack }: AdminViewProps) {
               <label htmlFor="admin-vhost-select" className="block text-sm text-fluux-muted mb-1">
                 {t('admin.userList.virtualHost')}
               </label>
-              <select
-                id="admin-vhost-select"
-                name="vhost"
-                value={selectedVhost || ''}
-                onChange={(e) => handleVhostChange(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-fluux-bg border border-fluux-hover rounded-lg
-                           text-fluux-text"
-              >
-                {vhosts.map((vhost) => (
-                  <option key={vhost} value={vhost}>
-                    {vhost}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  id="admin-vhost-select"
+                  name="vhost"
+                  value={selectedVhost || ''}
+                  onChange={(e) => handleVhostChange(e.target.value)}
+                  className="w-full appearance-none px-3 py-2 pe-9 text-sm bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] rounded-lg
+                             text-fluux-text cursor-pointer"
+                >
+                  {vhosts.map((vhost) => (
+                    <option key={vhost} value={vhost}>
+                      {vhost}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 size-4 text-fluux-muted" />
+              </div>
             </div>
           )}
           {usersTruncated && (

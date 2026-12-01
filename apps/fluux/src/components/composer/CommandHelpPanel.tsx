@@ -15,7 +15,7 @@ export function CommandHelpPanel({ commands, onClose }: CommandHelpPanelProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   useFloatingLayerBounds(panelRef)
   return (
-    <div ref={panelRef} className="absolute bottom-full inset-x-0 mb-1 max-h-64 overflow-y-auto fluux-popover rounded-lg z-30 p-2">
+    <div ref={panelRef} className="absolute bottom-full inset-x-4 mb-2 max-h-64 overflow-y-auto fluux-popover rounded-lg z-30 p-2.5">
       <div className="flex items-center justify-between px-1 pb-1">
         <span className="text-sm font-semibold text-fluux-text">{t('commands.help.title')}</span>
         <button

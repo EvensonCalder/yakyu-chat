@@ -8,7 +8,6 @@ import {
   subscribeDecryptionActivity,
   isMessageDecrypting,
   isPreviewableMessage,
-  getUniqueOccupantCount,
   type Conversation,
 } from '@fluux/sdk'
 import { useWebKeyLocked } from '@/hooks/useWebKeyLocked'
@@ -23,6 +22,7 @@ import { Tooltip } from '../Tooltip'
 import { useSidebarZone, ContactTooltipContent } from './types'
 import { formatConversationTime } from '@/utils/dateFormat'
 import { useDayChange } from '@/hooks/useDayChange'
+import { formatRoomMemberCount, getRoomMemberCounts } from '@/utils/roomCounts'
 import { AvatarUnreadBadge } from './AvatarUnreadBadge'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useConversationFileDrop } from '@/hooks/useConversationFileDrop'
@@ -100,7 +100,7 @@ export function ConversationList() {
       {conversationIds.length === 0 ? (
         <ListEmpty icon={MessageCircle} title={t('conversations.noConversations')} />
       ) : (
-        <div ref={listRef} className="px-2 space-y-0.5" {...getContainerProps()}>
+        <div ref={listRef} className="px-2 py-2 space-y-0.5" {...getContainerProps()}>
           {conversationIds.map((id, index) => (
             <ConversationItem
               key={id}
@@ -271,7 +271,8 @@ export const ConversationItem = memo(function ConversationItem({
 
   if (!conversation) return null
   const isGroupChat = conversation.type === 'groupchat'
-  const onlineCount = isGroupChat && room?.joined ? getUniqueOccupantCount(room.occupants.values()) : 0
+  const memberCounts = isGroupChat && room?.joined ? getRoomMemberCounts(room) : null
+  const showMemberCount = !!memberCounts && (memberCounts.online > 0 || (memberCounts.total ?? 0) > 0)
   const avatarSize = densityMode === 'compact' ? 'sm' : 'md'
   const hasPreview = !!conversation.lastMessage && isPreviewableMessage(conversation.lastMessage)
   // Fit the name and empty preview's time within the existing compact avatar height.
@@ -376,9 +377,9 @@ export const ConversationItem = memo(function ConversationItem({
         <div className="sidebar-row-content flex-1 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <p dir="auto" className={`truncate ${compactTimestampOnly ? 'leading-5' : ''} ${conversation.unreadCount > 0 ? 'font-semibold text-fluux-text' : 'font-medium'}`}>{conversation.name}</p>
-            {onlineCount > 0 && (
-              <span className="shrink-0 text-xs text-fluux-muted font-normal" data-testid="room-online-count">
-                ({onlineCount})
+            {showMemberCount && memberCounts && (
+              <span className="shrink-0 text-xs text-fluux-muted font-normal tabular-nums" data-testid="room-online-count">
+                ({formatRoomMemberCount(memberCounts)})
               </span>
             )}
           </div>

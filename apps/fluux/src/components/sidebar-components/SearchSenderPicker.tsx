@@ -21,7 +21,7 @@ const countLabels = (options: readonly SenderOption[]) => {
 }
 // Fixed-width UTF-16 units preserve even malformed saved text without URI encoding errors.
 const optionId = (prefix: string, value: string) => `${prefix}-option-${value.split('').map(unit => unit.charCodeAt(0).toString(16).padStart(4, '0')).join('')}`
-const fieldClass = 'w-full min-w-0 px-3 py-2 bg-fluux-bg text-fluux-text border border-fluux-border rounded text-sm'
+const fieldClass = 'w-full min-w-0 px-3 py-2 bg-[var(--fluux-input-bg)] text-fluux-text border border-[color:var(--fluux-input-border)] rounded-lg text-sm'
 
 export function SearchSenderPicker({ value, summary, senders, onChange }: Props) {
   const { t, i18n } = useTranslation()

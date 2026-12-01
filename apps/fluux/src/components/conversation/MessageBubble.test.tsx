@@ -451,8 +451,8 @@ describe('MessageBubble', () => {
       const props = createDefaultProps({ isSelected: true })
       const { container } = render(<MessageBubble {...props} />)
 
-      // Check that the content div has selection styling
-      const contentDiv = container.querySelector('.bg-fluux-hover')
+      // Check that the content div carries the selection attribute
+      const contentDiv = container.querySelector('[data-msg-selected]')
       expect(contentDiv).toBeInTheDocument()
     })
 

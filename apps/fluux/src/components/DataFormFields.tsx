@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DataForm, DataFormField } from '@fluux/sdk'
-import { HelpCircle } from 'lucide-react'
+import { HelpCircle, ChevronDown } from 'lucide-react'
 import { TextInput, TextArea } from './ui/TextInput'
 import { Tooltip } from './Tooltip'
 
@@ -126,22 +126,25 @@ export function FormField({ field, value, onChange, disabled }: FormFieldProps) 
 
       case 'list-single':
         return (
-          <select
-            id={fieldId}
-            name={field.var}
-            value={(value as string) || ''}
-            onChange={e => onChange(field.var, e.target.value)}
-            disabled={disabled}
-            required={isRequired}
-            className="w-full px-3 py-2 text-sm bg-fluux-bg border border-fluux-border rounded-lg text-fluux-text disabled:opacity-50"
-          >
-            <option value="">{t('admin.selectOption')}</option>
-            {field.options?.map(opt => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label || opt.value}
-              </option>
-            ))}
-          </select>
+          <div className="relative">
+            <select
+              id={fieldId}
+              name={field.var}
+              value={(value as string) || ''}
+              onChange={e => onChange(field.var, e.target.value)}
+              disabled={disabled}
+              required={isRequired}
+              className="w-full appearance-none px-3 py-2 pe-9 text-sm bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] rounded-lg text-fluux-text cursor-pointer disabled:opacity-50"
+            >
+              <option value="">{t('admin.selectOption')}</option>
+              {field.options?.map(opt => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label || opt.value}
+                </option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 size-4 text-fluux-muted" />
+          </div>
         )
 
       case 'list-multi':

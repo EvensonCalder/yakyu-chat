@@ -191,22 +191,36 @@
   background-image: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  border: 1px solid var(--fluux-modal-border) !important;
-  border-radius: 10px !important;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.36) !important;
 }
 
 :root[data-theme="paper"] .fluux-glass {
   background-color: var(--fluux-modal-bg) !important;
+  border: 1px solid var(--fluux-modal-border) !important;
+  border-radius: 10px !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.36) !important;
 }
 
 :root[data-theme="paper"] .fluux-popover {
   background-color: var(--fluux-bg-float) !important;
+  border: 1px solid var(--fluux-input-border) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.30) !important;
 }
 
-:root.light[data-theme="paper"] .fluux-glass,
+:root[data-theme="paper"] [data-message-toolbar] > .fluux-popover {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24) !important;
+}
+
+:root.light[data-theme="paper"] .fluux-glass {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.10) !important;
+}
+
 :root.light[data-theme="paper"] .fluux-popover {
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.09) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08) !important;
+}
+
+:root.light[data-theme="paper"] [data-message-toolbar] > .fluux-popover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08) !important;
 }
 
 :root[data-theme="paper"] header.aurora-horizon {

@@ -840,6 +840,15 @@
                     "introduced": "소개됨",
                     "untrusted": "미확인",
                     "rejected": "거부됨: 잘못된 서명"
+                },
+                "notes": {
+                    "signatureDidNotVerify": "서명을 확인할 수 없습니다",
+                    "signatureDidNotVerifyAgainstSenderKey": "발신자 키로 서명을 확인할 수 없습니다",
+                    "senderKeyNotCached": "발신자 키가 캐시되지 않아 서명을 확인하지 못했습니다",
+                    "signerNotEligible": "서명은 확인되었으나 서명자가 허용된 키 목록에 없습니다",
+                    "reverificationFailed": "재검증에 실패했습니다",
+                    "sessionFailed": "암호화 세션을 설정할 수 없습니다",
+                    "staleIdentityKey": "기기의 현재 신원 키가 아닌 이전 키로 전송되었습니다"
                 }
             },
             "couldNotDecryptKeyUnavailable": "이 기기에 없는 키로 암호화됨",

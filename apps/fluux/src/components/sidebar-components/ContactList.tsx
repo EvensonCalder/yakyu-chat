@@ -196,9 +196,9 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
             }
           }}
           placeholder={t('contacts.searchContacts')}
-          className="w-full px-3 py-2 bg-fluux-bg text-fluux-text text-sm rounded
-                     border border-transparent
-                     placeholder:text-fluux-muted"
+          className="no-focus-ring w-full px-3 py-2 bg-[var(--fluux-input-bg)] text-fluux-text text-sm rounded-lg
+                     border border-[color:var(--fluux-input-border)] focus:border-[color:var(--fluux-border-color-strong)]
+                     placeholder:text-fluux-muted transition-colors"
         />
       </div>
 

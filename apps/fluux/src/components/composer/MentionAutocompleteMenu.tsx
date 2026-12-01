@@ -48,8 +48,8 @@ export function MentionAutocompleteMenu({
   return (
     <div
       ref={menuRef}
-      className="absolute bottom-full inset-x-0 mb-1 max-h-48 overflow-y-auto
-                 fluux-popover rounded-lg z-30"
+      className="absolute bottom-full inset-x-4 mb-2 max-h-48 overflow-y-auto
+                 fluux-popover rounded-lg p-1 z-30"
     >
       <SuggestionLimitHint shown={matches.length} total={totalMatches} />
       <div id={id} role="listbox" aria-label={t('rooms.mentionSuggestions')}>
@@ -64,7 +64,7 @@ export function MentionAutocompleteMenu({
             tabIndex={-1}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onSelect(idx)}
-            className={`w-full px-3 py-2 text-start text-sm flex items-center gap-2 transition-colors
+            className={`w-full px-2.5 py-2 rounded-md text-start text-sm flex items-center gap-2 transition-colors
                        ${idx === selectedIndex
                          ? 'bg-fluux-brand text-fluux-text-on-accent'
                          : 'hover:bg-fluux-hover text-fluux-text'}`}

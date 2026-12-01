@@ -178,19 +178,21 @@ export function SavedView({ problems, onOpen }: {
     )
   }
   return (
-    <div className="flex flex-col gap-0.5" data-testid="saved-list" aria-label={t('saved.title')}>
+    <div className="flex flex-col gap-0.5 px-2 py-2" data-testid="saved-list" aria-label={t('saved.title')}>
       {narrowed && (
-        <div className="flex items-center gap-1 px-2 pb-1" data-testid="saved-scope">
-          <span className="text-xs bg-fluux-hover rounded px-2 py-0.5 text-fluux-muted truncate">{t('saved.scopeLabel', { name: scopeName })}</span>
-          <button
-            type="button"
-            onClick={() => setScope(null)}
-            className="p-0.5 rounded hover:bg-fluux-hover text-fluux-muted flex-shrink-0 tap-target"
-            aria-label={t('saved.clearScope')}
-            title={t('saved.clearScope')}
-          >
-            <X className="size-3" />
-          </button>
+        <div className="flex items-center px-1 pb-1.5" data-testid="saved-scope">
+          <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full h-7 px-2.5 text-xs font-medium rounded-lg bg-fluux-hover/60 border border-[color:var(--fluux-surface-divider)] text-fluux-text">
+            <span className="truncate">{t('saved.scopeLabel', { name: scopeName })}</span>
+            <button
+              type="button"
+              onClick={() => setScope(null)}
+              className="p-0.5 -me-0.5 rounded-md hover:bg-fluux-hover-strong text-fluux-muted hover:text-fluux-text transition-colors flex-shrink-0 tap-target"
+              aria-label={t('saved.clearScope')}
+              title={t('saved.clearScope')}
+            >
+              <X className="size-3.5" />
+            </button>
+          </span>
         </div>
       )}
       {narrowed && (

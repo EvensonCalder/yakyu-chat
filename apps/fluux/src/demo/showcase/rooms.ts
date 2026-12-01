@@ -1,4 +1,4 @@
-import type { RoomMessage, RoomOccupant } from '@fluux/sdk'
+import type { RoomMember, RoomMessage, RoomOccupant } from '@fluux/sdk'
 import type { DemoRoomData } from '@fluux/sdk/demo'
 import { daysAgo, hoursAgo, minutesAgo } from '@fluux/sdk/demo'
 import { SELF_JID } from '../constants'
@@ -18,13 +18,27 @@ function mention(body: string, nick: string, roomJid: string) {
   return { begin, end: begin + nick.length + 1, type: 'mention' as const, uri: `xmpp:${roomJid}/${nick}` }
 }
 
-function room(jid: string, name: string, occupants: RoomOccupant[], messages: RoomMessage[], unread = 0, mentions = 0): DemoRoomData {
+function room(
+  jid: string,
+  name: string,
+  occupants: RoomOccupant[],
+  messages: RoomMessage[],
+  unread = 0,
+  mentions = 0,
+  offlineMembers: RoomMember[] = [],
+): DemoRoomData {
+  const affiliatedMembers: RoomMember[] = [
+    ...occupants
+      .filter((o): o is RoomOccupant & { jid: string } => !!o.jid)
+      .map((o) => ({ jid: o.jid, nick: o.nick, affiliation: o.affiliation ?? 'member' as const })),
+    ...offlineMembers,
+  ]
   return {
     room: {
       jid, name, nickname: ME, joined: true, isBookmarked: true, autojoin: true,
       supportsMAM: true, supportsReactions: true, supportsModeration: true,
       unreadCount: unread, mentionsCount: mentions,
-      typingUsers: new Set(), occupants: new Map(), lastMessage: messages.at(-1),
+      typingUsers: new Set(), occupants: new Map(), affiliatedMembers, lastMessage: messages.at(-1),
     },
     occupants,
     messages,
@@ -76,6 +90,9 @@ function launchRoom(): DemoRoomData {
     }),
     m('7', 'self', 'Let\'s surprise the team with a cake at 9 🎂', minutesAgo(9), { isPrivate: true, whisperWith: 'Emma' }),
     m('8', 'Emma', 'Love it. My lips are sealed 🤫', minutesAgo(8), { isPrivate: true, whisperWith: 'Emma' }),
+  ], 0, 0, [
+    { jid: 'maya@fluux.chat', nick: 'Maya', affiliation: 'member' },
+    { jid: 'noah@fluux.chat', nick: 'Noah', affiliation: 'member' },
   ])
 }
 
@@ -89,7 +106,9 @@ function designRoom(): DemoRoomData {
   ], [
     m('1', 'Olivia', 'Badges are printed and look lovely', hoursAgo(5)),
     m('2', 'Emma', 'New icon set is in the shared folder ✨', minutesAgo(30)),
-  ], 3)
+  ], 3, 0, [
+    { jid: 'maya@fluux.chat', nick: 'Maya', affiliation: 'member' },
+  ])
 }
 
 function communityRoom(): DemoRoomData {
@@ -102,6 +121,9 @@ function communityRoom(): DemoRoomData {
   ], [
     m('1', 'Olivia', 'Who is coming to the launch on Thursday? 🙋', daysAgo(1)),
     m('2', 'James', 'Registered! See you there', hoursAgo(4)),
+  ], 0, 0, [
+    { jid: 'liam@fluux.chat', nick: 'Liam', affiliation: 'member' },
+    { jid: 'sophia@fluux.chat', nick: 'Sophia', affiliation: 'member' },
   ])
 }
 

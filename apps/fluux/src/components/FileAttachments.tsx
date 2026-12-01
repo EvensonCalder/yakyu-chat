@@ -195,7 +195,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
               setDownloadBusy(false)
             }
           }}
-          className="block pt-2 group/file w-full text-start disabled:opacity-70"
+          className="block mt-2 rounded-lg group/file w-full text-start disabled:opacity-70"
           style={{ maxWidth: `${maxWidthPx}px` }}
           aria-label={t(saveActionLabelKey())}
           tabIndex={-1}
@@ -209,7 +209,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
         href={attachment.url}
         target="_blank"
         rel="noopener noreferrer"
-        className="block pt-2 group/file"
+        className="block mt-2 rounded-lg group/file"
         style={{ maxWidth: `${maxWidthPx}px` }}
         tabIndex={-1}
       >
@@ -233,7 +233,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
           // Inside a message the bubble's menu carries the image items.
           if (!e.currentTarget.closest('[data-message-id]')) imageMenu.handleContextMenu(e)
         }}
-        className={`block ${reserveBox ? 'w-full ' : ''}pt-2 rounded-lg overflow-hidden hover:opacity-90 transition-opacity cursor-pointer text-start`}
+        className={`block ${reserveBox ? 'w-full ' : ''}mt-2 rounded-lg overflow-hidden hover:opacity-90 transition-opacity cursor-pointer text-start`}
         style={{ maxWidth: `${maxWidthPx}px` }}
         tabIndex={-1}
       >
@@ -247,7 +247,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
             alt={attachment.name || t('chat.imageAttachment')}
             width={width}
             height={height}
-            className="max-w-full rounded-lg object-contain"
+            className="block max-w-full rounded-lg object-contain"
             style={{
               aspectRatio: aspectRatio,
               maxHeight: '300px',

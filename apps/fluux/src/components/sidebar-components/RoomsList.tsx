@@ -8,7 +8,6 @@ import {
   useRoomActions,
   useSDKStores,
   roomActivityTone,
-  getUniqueOccupantCount,
 } from '@fluux/sdk'
 import { useChatStore, useRoomStore, useIgnoreStore } from '@fluux/sdk/react'
 import { formatLocalizedPreview } from '@/utils/messagePreviewText'
@@ -16,6 +15,7 @@ import { shouldReplaceOnSelect } from '@/utils/navigationHistory'
 import { visibleRoomTypingNicks } from '@/utils/roomTyping'
 import { roomTooltip } from '@/utils/roomTooltip'
 import { formatUnreadCount } from '@/utils/formatUnreadCount'
+import { formatRoomMemberCount, getRoomMemberCounts } from '@/utils/roomCounts'
 import { AvatarUnreadBadge } from './AvatarUnreadBadge'
 import { RoomAvatar } from '../RoomAvatar'
 import { EditBookmarkModal } from '../EditBookmarkModal'
@@ -346,7 +346,8 @@ export const RoomItem = memo(function RoomItem({
 
   if (!room) return null
 
-  const onlineCount = room.joined ? getUniqueOccupantCount(room.occupants.values()) : 0
+  const memberCounts = room.joined ? getRoomMemberCounts(room) : null
+  const showMemberCount = !!memberCounts && (memberCounts.online > 0 || (memberCounts.total ?? 0) > 0)
   const avatarBox = densityMode === 'compact' ? 'size-8' : 'size-10'
 
   // Get last message for preview (uses pre-computed lastMessage from metadata for better performance)
@@ -451,9 +452,9 @@ export const RoomItem = memo(function RoomItem({
         <div className="sidebar-row-content flex-1 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
             <p dir="auto" className={`truncate ${room.unreadCount > 0 ? 'font-semibold text-fluux-text' : 'font-medium'}`}>{room.name}</p>
-            {onlineCount > 0 && (
-              <span className="shrink-0 text-xs text-fluux-muted font-normal" data-testid="room-online-count">
-                ({onlineCount})
+            {showMemberCount && memberCounts && (
+              <span className="shrink-0 text-xs text-fluux-muted font-normal tabular-nums" data-testid="room-online-count">
+                ({formatRoomMemberCount(memberCounts)})
               </span>
             )}
             {room.mentionsCount > 0 && (

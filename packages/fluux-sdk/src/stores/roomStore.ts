@@ -1783,12 +1783,15 @@ function createRoomState(
         lastMessage: resident.length > 0 ? findLastNonIgnoredMessage(resident, room.jid, room.nickToJidCache) : undefined,
         lastInteractedAt: room.lastInteractedAt,
       }
+      const existingRuntime = state.roomRuntime.get(room.jid)
       const runtime: RoomRuntime = {
         occupants: room.occupants,
         nickToJidCache: room.nickToJidCache,
         occupantIdToJidCache: room.occupantIdToJidCache,
         occupantIdToNick,
+        nickToAvatarCache: room.nickToAvatarCache ?? existingRuntime?.nickToAvatarCache,
         occupantIdToAvatarCache: room.occupantIdToAvatarCache,
+        affiliatedMembers: room.affiliatedMembers ?? existingRuntime?.affiliatedMembers,
         selfOccupant: room.selfOccupant,
       }
 
@@ -1799,6 +1802,7 @@ function createRoomState(
       newRooms.set(room.jid, {
         ...room,
         ...(occupantIdToNick && { occupantIdToNick }),
+        ...(runtime.affiliatedMembers && { affiliatedMembers: runtime.affiliatedMembers }),
         readPointer: meta.readPointer,
         historyFloor: meta.historyFloor,
       })

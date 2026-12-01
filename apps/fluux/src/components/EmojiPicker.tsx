@@ -5,7 +5,9 @@ import { useHasHover } from '@/hooks'
 import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
 import { useSettingsStore, type ThemeMode } from '@/stores/settingsStore'
 import data from '@emoji-mart/data'
-import { Picker } from 'emoji-mart'
+import * as EmojiMart from 'emoji-mart'
+
+const { Picker } = EmojiMart
 
 interface EmojiPickerProps {
   onSelect: (emoji: string) => void
@@ -18,6 +20,49 @@ interface EmojiPickerProps {
   closeOnEscape?: boolean
 }
 
+let dataWarmed = false
+
+/**
+ * Remove expensive per-frame backdrop-filter readbacks on emoji-mart's sticky
+ * headers (a major scroll bottleneck in macOS WKWebView) and enable
+ * content-visibility/containment so off-screen categories skip layout/paint.
+ */
+const SHADOW_PERF_CSS = `
+.sticky {
+  background-color: rgb(var(--em-rgb-background)) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.scroll {
+  contain: layout style paint;
+  will-change: scroll-position;
+}
+.category {
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+`
+
+function optimizePickerShadow(element: HTMLElement) {
+  const shadow = element.shadowRoot
+  if (!shadow || shadow.querySelector('style[data-yakyu-emoji-perf]')) return
+  const style = document.createElement('style')
+  style.setAttribute('data-yakyu-emoji-perf', '')
+  style.textContent = SHADOW_PERF_CSS
+  shadow.appendChild(style)
+}
+
+/** Pre-initialize emoji-mart's dataset during idle time so the first open does not stall. */
+export function preloadEmojiPicker(): void {
+  if (dataWarmed) return
+  dataWarmed = true
+  const initFn = (EmojiMart as unknown as { init?: (opts: { data: unknown }) => Promise<void> }).init
+  if (typeof initFn === 'function') {
+    void initFn({ data })
+  }
+}
+
 function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
   if (mode === 'system') {
     return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
@@ -27,7 +72,7 @@ function resolveTheme(mode: ThemeMode): 'light' | 'dark' {
 
 export function EmojiPicker({ onSelect, onClose, dynamicWidth = false, maxHeight, closeOnEscape = true }: EmojiPickerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const pickerRef = useRef<InstanceType<typeof Picker> | null>(null)
+  const pickerRef = useRef<HTMLElement | null>(null)
   useFloatingLayerBounds(containerRef, !dynamicWidth)
   const { i18n } = useTranslation()
   const themeMode = useSettingsStore((s) => s.themeMode)
@@ -52,7 +97,11 @@ export function EmojiPicker({ onSelect, onClose, dynamicWidth = false, maxHeight
   useEffect(() => {
     if (!containerRef.current) return
 
-    // emoji-mart Picker is a web component — mount it imperatively
+    const container = containerRef.current
+    // emoji-mart Picker is a web component — mount it imperatively.
+    // Note: do NOT pool/reattach across unmounts because emoji-mart's
+    // disconnectedCallback marks the custom element permanently disconnected
+    // and unregisters its internal component.
     const picker = new Picker({
       data,
       theme,
@@ -67,19 +116,18 @@ export function EmojiPicker({ onSelect, onClose, dynamicWidth = false, maxHeight
       autoFocus: hasHover,
     })
 
-    pickerRef.current = picker
-    const container = containerRef.current
     const element = picker as unknown as HTMLElement
+    pickerRef.current = element
     if (dynamicWidth) element.style.width = '100%'
     if (maxHeight !== undefined) {
       element.style.minHeight = '0'
       element.style.maxHeight = `${maxHeight}px`
     }
-    container.appendChild(picker as unknown as Node)
+    container.appendChild(element)
+    optimizePickerShadow(element)
 
     return () => {
       pickerRef.current = null
-      // Clean up: remove the picker element
       container.replaceChildren()
     }
     // Re-create picker only when theme, locale, hover capability or explicit size changes —
