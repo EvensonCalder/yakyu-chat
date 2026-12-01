@@ -196,7 +196,7 @@ describe('AdminView breadcrumb', () => {
   it('renders a clickable home crumb wired to the stats overview at the users list level', () => {
     render(<AdminView activeCategory="users" onBack={vi.fn()} />)
 
-    const nav = screen.getByLabelText('breadcrumb')
+    const nav = screen.getByLabelText('admin.breadcrumb')
     // Home crumb is a clickable button labelled with t('admin.title') ("Administration").
     const home = within(nav).getByRole('button', { name: 'admin.title' })
     // The category crumb is present alongside it.
@@ -213,7 +213,7 @@ describe('AdminView breadcrumb', () => {
     // Drill into a user (selectedUser is local state set by clicking the row).
     fireEvent.click(screen.getByText('alice@example.com'))
 
-    const nav = screen.getByLabelText('breadcrumb')
+    const nav = screen.getByLabelText('admin.breadcrumb')
     // All three crumbs are present: home, category, and the leaf JID.
     expect(within(nav).getByRole('button', { name: 'admin.title' })).toBeInTheDocument()
     expect(within(nav).getByRole('button', { name: 'admin.categories.users' })).toBeInTheDocument()
@@ -223,9 +223,9 @@ describe('AdminView breadcrumb', () => {
   it('renders the breadcrumb header, never a standalone getTitle() heading', () => {
     render(<AdminView activeCategory="users" onBack={vi.fn()} />)
 
-    // The header is the <nav aria-label="breadcrumb">, proving the old
+    // The header is the <nav aria-label="admin.breadcrumb">, proving the old
     // icon+<h2>{getTitle()}</h2> header was replaced.
-    expect(screen.getByLabelText('breadcrumb')).toBeInTheDocument()
+    expect(screen.getByLabelText('admin.breadcrumb')).toBeInTheDocument()
     // admin.userView.title ("User") must NOT appear as a header — it is only a
     // fallback crumb label for other categories, never the users-list header.
     expect(screen.queryByText('admin.userView.title')).not.toBeInTheDocument()

@@ -32,7 +32,7 @@ export function Toggle({ checked, onChange, disabled = false, loading = false, p
       aria-busy={loading || undefined}
       onClick={() => !inactive && onChange(!checked)}
       className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${
-        checked ? 'bg-fluux-brand' : 'bg-fluux-hover'
+        checked ? 'bg-fluux-brand' : 'bg-fluux-hover ring-1 ring-inset ring-[color:var(--fluux-surface-divider)]'
       } ${inactive ? 'opacity-50' : ''} ${
         loading ? 'cursor-wait' : inactive ? 'cursor-not-allowed' : 'cursor-pointer'
       }`}

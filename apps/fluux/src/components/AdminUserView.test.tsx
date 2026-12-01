@@ -153,7 +153,7 @@ describe('AdminUserView', () => {
       fireEvent.click(screen.getByRole('button', { name: /end sessions/i }))
       const confirmButton = screen
         .getAllByRole('button')
-        .find(btn => btn.textContent === 'End sessions' && btn.className.includes('bg-orange-500'))
+        .find(btn => btn.textContent === 'End sessions' && btn.className.includes('bg-fluux-yellow'))
       expect(confirmButton).toBeDefined()
       fireEvent.click(confirmButton!)
       expect(mockOnEndSessions).toHaveBeenCalledWith('testuser@example.com')
@@ -174,7 +174,7 @@ describe('AdminUserView', () => {
       fireEvent.click(screen.getByRole('button', { name: /delete user/i }))
       const confirmButton = screen
         .getAllByRole('button')
-        .find(btn => btn.textContent === 'Delete user' && btn.className.includes('bg-red-500'))
+        .find(btn => btn.textContent === 'Delete user' && btn.className.includes('bg-fluux-red'))
       expect(confirmButton).toBeDefined()
       fireEvent.click(confirmButton!)
       expect(mockOnDeleteUser).toHaveBeenCalledWith('testuser@example.com')
@@ -197,7 +197,7 @@ describe('AdminUserView', () => {
       fireEvent.click(screen.getByRole('button', { name: /ban account/i }))
       const confirmButton = screen
         .getAllByRole('button')
-        .find(btn => btn.textContent === 'Ban Account' && btn.className.includes('bg-red-500'))
+        .find(btn => btn.textContent === 'Ban Account' && btn.className.includes('bg-fluux-red'))
       expect(confirmButton).toBeDefined()
       fireEvent.click(confirmButton!)
       expect(mockOnBanAccount).toHaveBeenCalledWith('testuser@example.com')

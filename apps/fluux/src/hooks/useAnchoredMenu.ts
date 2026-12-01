@@ -5,11 +5,15 @@ import { getFloatingViewport, limitFloatingHeight, type FloatingViewport } from 
 /** Vertical side the menu opens toward, relative to its trigger. */
 export type MenuDirection = 'down' | 'up'
 
+/** Horizontal edge alignment relative to the trigger. */
+export type MenuAlign = 'start' | 'end'
+
 /** Gap (px) between the trigger and the menu. */
 const MENU_TRIGGER_GAP = 4
 
 interface TriggerRect {
   left: number
+  right?: number
   top: number
   bottom: number
 }
@@ -22,8 +26,8 @@ interface Size {
 /**
  * Position a `menu`-sized box next to `trigger`, clamped inside `viewport`.
  *
- * Horizontally the menu is left-aligned to the trigger and shifted left if it
- * would overflow the right edge — never past the left edge. Vertically it opens
+ * Horizontally the menu is left-aligned (`start`) or right-aligned (`end`) to
+ * the trigger and shifted to stay inside the viewport. Vertically it opens
  * toward `direction`, flips to the other side when there isn't room, and pins
  * inside the viewport as a last resort. Pure function — unit testable.
  */
@@ -34,9 +38,12 @@ export function anchorMenuToTrigger(
   direction: MenuDirection = 'down',
   gap: number = MENU_TRIGGER_GAP,
   padding: number = MENU_VIEWPORT_PADDING,
+  align: MenuAlign = 'start',
 ): MenuPoint {
-  // Horizontal: left-align to the trigger, clamp within the viewport.
-  let x = trigger.left
+  // Horizontal: align to start or end edge of trigger, clamp within the viewport.
+  let x = align === 'end' && trigger.right !== undefined
+    ? trigger.right - menu.width
+    : trigger.left
   if (x + menu.width > viewport.width - padding) {
     x = viewport.width - menu.width - padding
   }
@@ -63,6 +70,8 @@ export function anchorMenuToTrigger(
 export interface UseAnchoredMenuOptions {
   /** Side the menu opens toward (defaults to `'down'`). */
   direction?: MenuDirection
+  /** Horizontal edge alignment relative to the trigger (defaults to `'start'`). */
+  align?: MenuAlign
 }
 
 /**
@@ -82,7 +91,7 @@ export interface UseAnchoredMenuOptions {
  */
 export function useAnchoredMenu(
   isOpen: boolean,
-  { direction = 'down' }: UseAnchoredMenuOptions = {},
+  { direction = 'down', align = 'start' }: UseAnchoredMenuOptions = {},
 ) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -101,7 +110,7 @@ export function useAnchoredMenu(
       restoreHeight = limitFloatingHeight(menuElement, viewport)
       const trigger = triggerElement.getBoundingClientRect()
       const menu = menuElement.getBoundingClientRect()
-      const next = anchorMenuToTrigger(trigger, menu, viewport, direction)
+      const next = anchorMenuToTrigger(trigger, menu, viewport, direction, undefined, undefined, align)
       if (next.x !== position.x || next.y !== position.y) setPosition(next)
     }
     placeRef.current = place
@@ -116,7 +125,7 @@ export function useAnchoredMenu(
       window.removeEventListener('resize', place)
       restoreHeight()
     }
-  }, [isOpen, position.x, position.y, direction])
+  }, [isOpen, position.x, position.y, direction, align])
 
   // A render can change the menu's size, as when a submenu replaces its parent
   // list. Measure in that commit: the resize observer reports only after the

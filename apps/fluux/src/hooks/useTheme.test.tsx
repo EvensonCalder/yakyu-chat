@@ -29,7 +29,7 @@ describe('useTheme accent reset regression', () => {
     expect(document.documentElement.dataset.theme).toBe('paper')
     expect(rootStyle.getPropertyValue('--fluux-accent-h')).toBe('0')
     expect(rootStyle.getPropertyValue('--fluux-accent-s')).toBe('0%')
-    expect(rootStyle.getPropertyValue('--fluux-accent-l')).toBe('92%')
+    expect(rootStyle.getPropertyValue('--fluux-accent-l')).toBe('82%')
 
     // Apply a colored accent preset
     act(() => {
@@ -41,12 +41,12 @@ describe('useTheme accent reset regression', () => {
     })
     expect(rootStyle.getPropertyValue('--fluux-accent-h')).toBe('254')
 
-    // Click reset (clearAccentPreset): MUST restore Paper's 0 / 0% / 92%, NOT empty (Aurora purple)
+    // Click reset (clearAccentPreset): MUST restore Paper's 0 / 0% / 82%, NOT empty (Aurora purple)
     act(() => {
       useThemeStore.getState().clearAccentPreset()
     })
     expect(rootStyle.getPropertyValue('--fluux-accent-h')).toBe('0')
     expect(rootStyle.getPropertyValue('--fluux-accent-s')).toBe('0%')
-    expect(rootStyle.getPropertyValue('--fluux-accent-l')).toBe('92%')
+    expect(rootStyle.getPropertyValue('--fluux-accent-l')).toBe('82%')
   })
 })

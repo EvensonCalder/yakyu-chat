@@ -35,8 +35,18 @@ describe('encryptionSendErrorKey', () => {
       .toBe('chat.encryption.sendBlockedKeyConflict')
   })
 
-  it('maps any other plugin error to the generic encryption-failed message', () => {
+  it('maps peer-key-missing to the dedicated missing-key message', () => {
     expect(encryptionSendErrorKey(new E2EEPluginError('transient', 'peer-key-missing', 'probe')))
+      .toBe('chat.encryption.sendBlockedKeyMissing')
+  })
+
+  it('maps peer-keyset-incomplete to the incomplete-keyset message', () => {
+    expect(encryptionSendErrorKey(new E2EEPluginError('transient', 'peer-keyset-incomplete', 'probe')))
+      .toBe('chat.encryption.sendBlockedKeysetIncomplete')
+  })
+
+  it('maps any other plugin error to the generic encryption-failed message', () => {
+    expect(encryptionSendErrorKey(new E2EEPluginError('transient', 'timeout', 'probe')))
       .toBe('chat.encryption.sendBlockedGeneric')
   })
 

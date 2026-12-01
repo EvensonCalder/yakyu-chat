@@ -6,6 +6,7 @@ import { waitsOnlyForTrustData, type ConversationEncryptionState, type Encryptio
 import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
 import { trustVisual } from '@/e2ee/trustVisual'
 import { encryptionLabel } from '@/e2ee/encryptionLabel'
+import { suspendHoverTooltips } from '@/utils/tooltipBus'
 import { Tooltip } from '../Tooltip'
 
 export interface EncryptionShieldProps {
@@ -91,18 +92,22 @@ export function EncryptionShield({
   const isGroup = conversationType === 'groupchat'
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
-  const menu = useAnchoredMenu(open)
+  const menu = useAnchoredMenu(open, { align: 'end' })
   const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
 
   useEffect(() => {
     if (!open) return
+    const resumeTooltips = suspendHoverTooltips()
     function handleOutsideClick(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setOpen(false)
       }
     }
     document.addEventListener('mousedown', handleOutsideClick)
-    return () => document.removeEventListener('mousedown', handleOutsideClick)
+    return () => {
+      resumeTooltips()
+      document.removeEventListener('mousedown', handleOutsideClick)
+    }
   }, [open])
 
   const triggerEnable = async () => {
@@ -233,11 +238,11 @@ export function EncryptionShield({
                 <p role="alert" className="px-3 py-1.5 text-xs text-fluux-error">{toggleError}</p>
               )}
               {onDisableClick && (
-                <div className="mt-1 border-t border-fluux-border pt-1">
+                <div className="mt-1 border-t border-[color:var(--fluux-surface-divider)] pt-1">
                   <button
                     type="button"
                     disabled={toggling}
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
                     onClick={() => { void triggerDisable() }}
                   >
                     <ShieldOff className="size-4 flex-shrink-0 text-fluux-muted" />
@@ -350,7 +355,7 @@ export function EncryptionShield({
                 <button
                   type="button"
                   disabled={toggling}
-                  className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
                   onClick={() => { void triggerDisable() }}
                 >
                   <ShieldOff className="size-4 flex-shrink-0 text-fluux-muted" />
@@ -395,7 +400,7 @@ export function EncryptionShield({
               <button
                 type="button"
                 disabled={toggling}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-60"
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-60"
                 onClick={() => { void triggerEnable() }}
               >
                 {toggling
@@ -471,14 +476,14 @@ export function EncryptionShield({
           className="fixed w-60 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden"
         >
           {isGroup && (
-            <div className="px-3 py-2 text-xs text-fluux-muted border-b border-fluux-border">
+            <div className="px-3 py-2 text-xs text-fluux-muted border-b border-[color:var(--fluux-surface-divider)]">
               {groupSummary ?? (state.kind === 'encrypted' ? encryptionLabel(t, state) : '')}
             </div>
           )}
           {!isGroup && onVerifyClick && (
             <button
               type="button"
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
               onClick={() => { setOpen(false); onVerifyClick() }}
             >
               <ShieldCheck className={`size-4 flex-shrink-0 ${verified ? 'text-fluux-encryption' : 'text-fluux-muted'}`} />
@@ -491,7 +496,7 @@ export function EncryptionShield({
             <button
               type="button"
               disabled={toggling}
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
               onClick={() => { void triggerDisable() }}
             >
               <ShieldOff className="size-4 flex-shrink-0 text-fluux-muted" />

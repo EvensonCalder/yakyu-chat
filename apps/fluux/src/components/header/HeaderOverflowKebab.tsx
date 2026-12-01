@@ -86,7 +86,7 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
   const submenuTriggerRef = useRef<HTMLButtonElement>(null)
   const hasHover = useHasHover()
   const containerRef = useRef<HTMLDivElement>(null)
-  const menu = useAnchoredMenu(isOpen && hasHover)
+  const menu = useAnchoredMenu(isOpen && hasHover, { align: 'end' })
   // Responsive menu rows can be hidden; opening focus must skip them too.
   useFocusTrap(menu.menuRef, { active: isOpen && hasHover, includeShadowRoots: true })
 

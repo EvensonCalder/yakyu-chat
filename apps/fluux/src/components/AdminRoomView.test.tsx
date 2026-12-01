@@ -203,11 +203,10 @@ describe('AdminRoomView', () => {
       fireEvent.click(screen.getByText('Destroy Room'))
 
       // Find and click the confirm button in the dialog
-      // The dialog button has bg-red-500 class (solid red), the main one has bg-red-500/10 (light red)
       const allButtons = screen.getAllByRole('button')
       const confirmButton = allButtons.find(btn =>
         btn.textContent === 'Destroy Room' &&
-        btn.className.includes('bg-red-500 ')
+        btn.className.includes('bg-fluux-red ')
       )
       expect(confirmButton).toBeDefined()
       fireEvent.click(confirmButton!)

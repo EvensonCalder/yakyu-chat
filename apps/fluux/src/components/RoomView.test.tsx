@@ -201,6 +201,8 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
     ...(message.stanzaId ? { stanzaId: message.stanzaId, unconfirmed: false } : {}),
   }),
   useReferencedMessage: () => undefined,
+  useXMPPContext: () => ({ client: { rooms: {}, e2ee: undefined } }),
+  useConnectionStatus: () => ({ status: 'online', jid: 'me@example.com' }),
   useRoomMessageSnapshots: (_roomJid: string, messages: RoomMessage[]) => messages,
   RoomJoinError,
   // Viewport-evidence generation plumbing. A fixed
@@ -381,6 +383,7 @@ vi.mock('@fluux/sdk/react', () => ({
   useContactTime: () => null, useLastActivity: vi.fn(),
   useRoomStore: (selector?: (state: Record<string, unknown>) => unknown) => {
     const state = {
+      getRoom: (jid: string) => (mockActiveRoom?.jid === jid ? mockActiveRoom : undefined),
       getVotedPollIds: () => new Set(),
       getDismissedPollIds: () => new Set(),
     }
@@ -519,6 +522,7 @@ vi.mock('@/utils/presence', () => ({
 vi.mock('@/utils/dateFormat', () => ({
   formatDateHeader: () => 'Today',
   formatTime: () => '10:00',
+  getDateLocale: () => undefined,
   getEffectiveTimeFormat: () => '24h',
 }))
 

@@ -17,6 +17,7 @@ vi.mock('@fluux/sdk', () => ({
   roomStore: { getState: () => ({ activeRoomJid: null }) },
   roomActivityTone: () => 'neutral',
   generateConsistentColorHexSync: () => '#123456',
+  getUniqueOccupantCount: (occupants: Iterable<unknown>) => Array.from(occupants).length,
 }))
 
 vi.mock('@fluux/sdk/react', () => ({
