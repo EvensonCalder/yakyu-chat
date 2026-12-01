@@ -5,6 +5,12 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.12] - 2026-12-01
+
+### Fixed
+
+- Show the room OpenPGP control for every joined room even when cached room details still describe a previously semi-anonymous configuration.
+
 ## [0.19.0-yakyu.11] - 2026-12-01
 
 ### Added
