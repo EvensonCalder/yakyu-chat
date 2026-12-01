@@ -66,6 +66,20 @@ import UniformTypeIdentifiers
             delivered = true
         }
         precondition(delivered)
+
+        content.userInfo.removeValue(forKey: "to")
+        let legacy = NotificationService()
+        reads = 0
+        legacy.loadNames = {
+            reads += 1
+            return SharedNames(account: reads == 1 ? "old@example.com" : "next@example.com")
+        }
+        delivered = false
+        legacy.didReceive(UNNotificationRequest(identifier: "legacy-switch", content: content, trigger: nil)) { result in
+            precondition(result.userInfo.isEmpty && result.body != "Private message", "An ownerless push must not survive a mirror owner change")
+            delivered = true
+        }
+        precondition(delivered)
     }
 
     static func stalledMirrorCleanup() throws {
@@ -331,6 +345,17 @@ import UniformTypeIdentifiers
         precondition(NotificationPresentation.conversation(of: ["__EXTRA__": ["navTarget": "Alice@Example.com"]]) == "alice@example.com")
         precondition(NotificationPresentation.conversation(of: ["from": "Alice@Example.com/phone"]) == "alice@example.com")
         precondition(NotificationPresentation.conversation(of: ["from": "team@conference.example.com/Bob"]) == "team@conference.example.com")
+        let target = "alice@example.com"
+        let account = "work@example.com"
+        let mirror = "home@example.com"
+        func matches(_ info: [AnyHashable: Any]) -> Bool {
+            NotificationPresentation.matchesDismissal(info, target: target, account: account, mirrorAccount: mirror)
+        }
+        precondition(matches(["from": target, "to": account + "/phone"]))
+        precondition(!matches(["from": target, "to": mirror]))
+        precondition(!matches(["from": target]))
+        precondition(matches(["__EXTRA__": ["navTarget": target, "accountId": account]]))
+        precondition(!matches(["__EXTRA__": ["navTarget": target, "accountId": mirror]]))
         for userInfo: [AnyHashable: Any] in [[:], ["from": "example.com"], ["from": ""], ["from": 42], ["to": "me@example.com"]] {
             precondition(NotificationPresentation.conversation(of: userInfo) == nil, "\(userInfo)")
         }

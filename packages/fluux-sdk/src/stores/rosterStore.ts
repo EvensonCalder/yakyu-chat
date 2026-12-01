@@ -28,14 +28,6 @@ function calculateContactColors(jid: string): { colorLight: string; colorDark: s
 const EMPTY_CONTACT_ARRAY: Contact[] = []
 const EMPTY_CONTACT_ENTRIES: string[] = []
 
-// Selector memoization caches.
-// sortedContacts() and onlineContacts() are called on every Zustand subscription check.
-// Cache by contacts Map reference to avoid redundant O(n log n) sorts.
-let _cachedSortedContacts: Contact[] = EMPTY_CONTACT_ARRAY
-let _cachedSortedContactsSource: Map<string, Contact> | null = null
-let _cachedOnlineContacts: Contact[] = EMPTY_CONTACT_ARRAY
-let _cachedOnlineContactsSource: Map<string, Contact> | null = null
-
 /**
  * Roster state interface for the contact list (buddy list).
  *
@@ -203,7 +195,11 @@ function sidebarGroup(contact: Contact): string {
   return contact.presenceError ? 'errored' : contact.presence === 'offline' ? 'offline' : 'online'
 }
 
-export const rosterStore = createStore<RosterState>()(containSubscriberErrors((set, get) => {
+export const createRosterStore = () => createStore<RosterState>()(containSubscriberErrors((set, get) => {
+  let _cachedSortedContacts: Contact[] = EMPTY_CONTACT_ARRAY
+  let _cachedSortedContactsSource: Map<string, Contact> | null = null
+  let _cachedOnlineContacts: Contact[] = EMPTY_CONTACT_ARRAY
+  let _cachedOnlineContactsSource: Map<string, Contact> | null = null
   // Pending contacts are immutable replacements, not mutations of published snapshots.
   // Protocol consumers read these through getContact before the UI snapshot is published.
   const pending = new Map<string, Contact>()
@@ -456,4 +452,5 @@ export const rosterStore = createStore<RosterState>()(containSubscriberErrors((s
   }
 }))
 
+export const rosterStore = createRosterStore()
 export type { RosterState }

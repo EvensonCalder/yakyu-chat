@@ -50,8 +50,21 @@ vi.mock('@/utils/featureFlags', () => ({ isFeatureEnabled: () => false }))
 
 vi.mock('@fluux/sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@fluux/sdk')>()
+  const chat = {
+    getState: () => ({ triggerAnimation: h.triggerAnimation, setTargetMessageId: h.setTargetMessageId }),
+    subscribe: () => () => {},
+  }
+  const room = {
+    getState: () => ({
+      triggerAnimation: h.triggerAnimation, setTargetMessageId: h.setTargetMessageId,
+      activeRoom: () => h.roomObject, activeMessages: () => (h.room as { activeMessages: unknown[] }).activeMessages,
+      messages: new Map(), getRoom: () => h.roomObject, getDraft: () => '', setDraft: () => {}, clearDraft: () => {}, clearFirstNewMessageId: () => {}, dismissPoll: () => {},
+    }),
+    subscribe: () => () => {},
+  }
   return {
     ...actual,
+    useSDKStores: () => ({ ...actual.useSDKStores(), chat, room }),
     useChatActive: () => h.chat,
     useRoomActive: () => h.room,
     useContactIdentities: () => new Map(),
@@ -67,27 +80,11 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
     useRoomManagement: () => ({ setRoomNotifyLevel: vi.fn(), setRoomAvatar: vi.fn(), clearRoomAvatar: vi.fn(), submitRoomConfig: vi.fn(), setSubject: vi.fn(), destroyRoom: vi.fn() }),
     useRoomActions: () => ({ joinRoom: vi.fn(), joinResult: vi.fn(), getRoomInfo: vi.fn(), acknowledgeNonAnonymousRoom: vi.fn(), isNonAnonymousRoomAcknowledged: () => false }),
     useRoomEntity: () => (h.roomObject ? { name: 'Room', nickname: 'Me' } : undefined),
-    chatStore: {
-      getState: () => ({ triggerAnimation: h.triggerAnimation, setTargetMessageId: h.setTargetMessageId }),
-      subscribe: () => () => {},
-    },
     getStorageScopeJid: () => 'me@example.com',
     currentViewportGeneration: () => 7,
     reportViewport: (...args: unknown[]) => h.reportViewport?.(...args),
   }
 })
-
-vi.mock('@fluux/sdk/stores', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@fluux/sdk/stores')>()),
-  roomStore: {
-    getState: () => ({
-      triggerAnimation: h.triggerAnimation, setTargetMessageId: h.setTargetMessageId,
-      activeRoom: () => h.roomObject, activeMessages: () => (h.room as { activeMessages: unknown[] }).activeMessages,
-      messages: new Map(), getRoom: () => h.roomObject, getDraft: () => '', setDraft: () => {}, clearDraft: () => {}, clearFirstNewMessageId: () => {}, dismissPoll: () => {},
-    }),
-    subscribe: () => () => {},
-  },
-}))
 
 vi.mock('@fluux/sdk/react', () => ({
   useChatStore: (selector: (s: unknown) => unknown) => selector({ interiorPlacementVersions: h.emptyMap }),

@@ -11,11 +11,18 @@ const openRoomLink = vi.fn()
 const addToast = vi.fn()
 const account = { jid: 'romeo@montague.example/phone' }
 
-vi.mock('@fluux/sdk', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@fluux/sdk')>()),
-  connectionStore: { getState: () => ({ jid: account.jid }), subscribe: () => () => {} },
-  findLatestCopy: (...args: unknown[]) => findLatestCopy(...args),
-  useXMPPContext: () => ({ client: { messages: { locateChatMessage: locateChat, fetchContextAround } } }),
+vi.mock('@fluux/sdk', async (importOriginal) => {
+  const sdk = await importOriginal<typeof import('@fluux/sdk')>()
+  const stores = { connection: { getState: () => ({ jid: account.jid }), subscribe: () => () => {} }, room: sdk.roomStore }
+  return {
+    ...sdk,
+    useSDKStores: () => stores,
+    findLatestCopy: (...args: unknown[]) => findLatestCopy(...args),
+    useXMPPContext: () => ({ client: { messages: { locateChatMessage: locateChat, fetchContextAround } } }),
+  }
+})
+vi.mock('@fluux/sdk/react', () => ({
+  useConnectionStore: (select: (state: typeof account) => unknown) => select(account),
 }))
 vi.mock('./useNavigateToTarget', () => ({ useNavigateToTarget: () => ({ navigateToConversation, navigateToRoom }) }))
 vi.mock('./useRoomMessageLink', () => ({ useRoomMessageLink: () => openRoomLink }))
@@ -115,6 +122,7 @@ describe('useSavedOpener', () => {
     findLatestCopy.mockResolvedValue({ id: 'rm1', stanzaId: 'cached-sid', roomJid: ROOM })
     const { result } = renderHook(() => useSavedOpener())
     await act(() => result.current.open(roomEntry()))
+    expect(findLatestCopy).toHaveBeenCalledWith(roomEntry(), account.jid, 'romeo@montague.example')
     expect(openRoomLink).toHaveBeenCalledWith({ roomJid: ROOM, stanzaId: 'cached-sid' }, expect.any(Function), expect.any(Function))
   })
 

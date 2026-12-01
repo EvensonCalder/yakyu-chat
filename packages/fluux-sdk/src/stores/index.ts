@@ -44,7 +44,7 @@ export type { ConnectionState } from './connectionStore'
 export { cacheMigrationStore } from './cacheMigrationStore'
 export type { CacheMigrationProgress, CacheMigrationState } from './cacheMigrationStore'
 
-export { chatStore } from './chatStore'
+export { chatStore, clearChatStoreLocalData } from './chatStore'
 export type { ChatState } from './chatStore'
 export { chatSelectors } from './chatSelectors'
 
@@ -61,7 +61,7 @@ export type { EventsState } from './eventsStore'
 // pulls in core/types/client.ts, which would put this barrel back inside a cycle.
 export type { SubscriptionRequest, StrangerMessage, RoomInvitation } from '../core/types/events'
 
-export { roomStore } from './roomStore'
+export { roomStore, clearRoomStoreLocalData } from './roomStore'
 export type { RoomState } from './roomStore'
 export { roomSelectors, roomActivityTone } from './roomSelectors'
 export type { RoomActivityTone } from './roomSelectors'
@@ -72,7 +72,7 @@ export type { AdminState, AdminCommand, AdminSession, DataForm, DataFormField, A
 export { blockingStore } from './blockingStore'
 export type { BlockingState } from './blockingStore'
 
-export { ignoreStore, isMessageFromIgnoredUser, isReplyToIgnoredUser } from './ignoreStore'
+export { ignoreStore, clearIgnoreStoreLocalData, isMessageFromIgnoredUser, isReplyToIgnoredUser } from './ignoreStore'
 export type { IgnoreState, IgnoredUser } from './ignoreStore'
 
 export { savedStore, findSavedEntry, selectSavedInConversation, clearSavedLocalData } from './savedStore'

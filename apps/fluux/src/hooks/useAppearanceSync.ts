@@ -36,7 +36,7 @@ function snapshotsEqual(a: AppearanceSnapshot, b: AppearanceSnapshot): boolean {
  * something else than on other devices: it stays local, and saves carry the
  * stored value unchanged.
  */
-export function useAppearanceSync() {
+export function useAppearanceSync(enabled = true) {
   const status = useConnectionStore((s) => s.status)
   const { client } = useXMPP()
 
@@ -58,13 +58,23 @@ export function useAppearanceSync() {
   const storedFontSizeRef = useRef<number | undefined>(undefined)
   const syncsFontSize = !platform().followsSystemTextSize
   const syncedFontSize = syncsFontSize ? fontSize : storedFontSizeRef.current
+  const hydrationEpoch = useRef(0)
+
+  useEffect(() => () => {
+    hydrationEpoch.current++
+    hasLoadedRef.current = false
+    lastSavedRef.current = null
+    storedFontSizeRef.current = undefined
+  }, [client, enabled])
 
   // Fetch settings on connect
   useEffect(() => {
-    if (status !== 'online' || hasLoadedRef.current) return
+    if (!enabled || status !== 'online' || hasLoadedRef.current) return
     hasLoadedRef.current = true
+    const epoch = hydrationEpoch.current
 
     client.profile.fetchAppearance().then((settings) => {
+      if (epoch !== hydrationEpoch.current) return
       storedFontSizeRef.current = settings?.fontSize
       const localFontSize = syncsFontSize ? fontSize : settings?.fontSize
       if (settings?.mode) {
@@ -138,14 +148,15 @@ export function useAppearanceSync() {
         lastSavedRef.current = { mode: themeMode, themeId: activeThemeId, fontSize: localFontSize, accentPreset }
       }
     }).catch(() => {
+      if (epoch !== hydrationEpoch.current) return
       // Ignore errors - local storage is authoritative
       lastSavedRef.current = { mode: themeMode, themeId: activeThemeId, fontSize: syncsFontSize ? fontSize : undefined, accentPreset }
     })
-  }, [status, client, syncsFontSize, setThemeMode, setFontSize, setActiveTheme, setAccentPreset, clearAccentPreset, themeMode, activeThemeId, fontSize, accentPreset])
+  }, [enabled, status, client, syncsFontSize, setThemeMode, setFontSize, setActiveTheme, setAccentPreset, clearAccentPreset, themeMode, activeThemeId, fontSize, accentPreset])
 
   // Save settings when changed (debounced)
   useEffect(() => {
-    if (status !== 'online') return
+    if (!enabled || status !== 'online') return
     if (lastSavedRef.current === null) return // Wait for initial load
 
     const current: AppearanceSnapshot = { mode: themeMode, themeId: activeThemeId, fontSize: syncedFontSize, accentPreset }
@@ -164,11 +175,12 @@ export function useAppearanceSync() {
     }, 1000) // Debounce to avoid rapid saves
 
     return () => clearTimeout(timeout)
-  }, [status, client, themeMode, activeThemeId, syncedFontSize, accentPreset])
+  }, [enabled, status, client, themeMode, activeThemeId, syncedFontSize, accentPreset])
 
   // Reset on disconnect
   useEffect(() => {
     if (status === 'disconnected') {
+      hydrationEpoch.current++
       hasLoadedRef.current = false
       lastSavedRef.current = null
       storedFontSizeRef.current = undefined

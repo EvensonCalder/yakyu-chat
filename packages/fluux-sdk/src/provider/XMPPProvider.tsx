@@ -6,6 +6,8 @@ import type { ProxyAdapter } from '../core/types/proxy'
 import { sessionStorageAdapter } from '../utils/sessionStorageAdapter'
 import { setupDebugUtils } from '../utils/debugUtils'
 import { PresenceContext } from './PresenceContext'
+import { SDKStoresContext } from './SDKStoresContext'
+import { defaultStores } from '../stores/sdkStores'
 import { setSearchClient } from '../stores/searchStore'
 
 /**
@@ -235,23 +237,20 @@ export function XMPPProvider({
     return setupDebugUtils(client)
   }, [])
 
-  // Memoize context value to prevent unnecessary re-renders of all consumers
-  // when parent re-renders. The client instance is stable (stored in ref).
-  const xmppContextValue = useMemo(
-    () => ({ client: clientRef.current! }),
-    [] // Empty deps - client is created once and never changes
-  )
+  return <XMPPAccountProvider client={clientRef.current!}>{children}</XMPPAccountProvider>
+}
 
-  // Presence actor is now owned by XMPPClient
-  const presenceContextValue = useMemo(
-    () => ({ presenceActor: clientRef.current!.presenceActor }),
-    [] // Empty deps - client and its actor are created once and never change
-  )
+/** Bind React hooks to a client whose connection and lifecycle are managed by the caller. */
+export function XMPPAccountProvider({ client, children }: { client: XMPPClient; children: ReactNode }) {
+  const xmppContextValue = useMemo(() => ({ client }), [client])
+  const presenceContextValue = useMemo(() => ({ presenceActor: client.presenceActor }), [client])
 
   return (
     <XMPPContext.Provider value={xmppContextValue}>
       <PresenceContext.Provider value={presenceContextValue}>
-        {children}
+        <SDKStoresContext.Provider value={client.sdkStores ?? defaultStores}>
+          {children}
+        </SDKStoresContext.Provider>
       </PresenceContext.Provider>
     </XMPPContext.Provider>
   )

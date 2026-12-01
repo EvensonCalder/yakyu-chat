@@ -3,13 +3,13 @@ import { badgeMessageKey } from '../diagnostics/badgeIdentity'
 import { reactionUpdate } from '../utils/reactions'
 import { isUnconfirmedDelivery, UNCONFIRMED_DELIVERY_ERROR } from '../utils/xmppError'
 import { handoffMessageUpdate, messageUpdateFields } from './shared/messageUpdateHandoff'
-import { clearMessageIngressVersions } from './shared/messageIngress'
-import { createStore } from 'zustand/vanilla'
+import { clearMessageIngressVersions, getMessageIngressVersion, recordMessageIngress } from './shared/messageIngress'
+import { createStore, type StoreApi } from 'zustand/vanilla'
 import { persist, subscribeWithSelector } from 'zustand/middleware'
 import type { Message, ChatMessageTarget, Conversation, ConversationEntity, ConversationMetadata, HistoryQueryState, PageInfo } from '../core/types'
 import type { ReadStateGeneration } from '../core/types/readStateGeneration'
 import { isNoLocalStore, resolveCorrectionUpdates, correctionContent, sameCorrection, type StoredMessage } from '../core/types/message-internal'
-import { setTypingTimeout, clearTypingTimeout, clearAllTypingTimeouts } from './typingTimeout'
+import { createTypingTimeouts } from './typingTimeout'
 import {
   CHAT_SCOPE,
   chatMessageAuthor,
@@ -63,7 +63,7 @@ import {
 import * as notifState from './shared/notificationState'
 import { markerDebugLog } from '../utils/markerDebug'
 import { connectionStore } from './connectionStore'
-import { buildScopedStorageKey, captureStorageScope, getStorageScopeJid } from '../utils/storageScope'
+import { buildScopedStorageKey, defaultStorageScope, type StorageScope } from '../utils/storageScope'
 import { logUnreadRaises } from './shared/unreadLog'
 import { resolveCoverageBottom } from './shared/mamCoverage'
 import { createArchiveMerge, type ArchiveMergeOptions } from './archiveMerge'
@@ -78,7 +78,7 @@ import { createCacheLoaders, type CacheLoaderAdapter } from './shared/cacheLoade
 import { lastMessageTimestamp, clearCoverageEntry, clearGapAnchor } from './shared/keyedMapEdits'
 import { backfillArchiveIds, sortMessagesByTimestamp } from './shared/messageArrayUtils'
 import { archiveMoment, revivesArchivedConversation } from './shared/archiveRevival'
-import { noteSavedCopyChanged } from './savedStore'
+import { savedStore } from './savedStore'
 
 const STORAGE_KEY_BASE = 'xmpp-chat-storage'
 
@@ -113,20 +113,40 @@ function conversationIdsByActivity(
   return entries.map((e) => e[0])
 }
 
-// Monotonic token so a slow cache read from a superseded activateConversation
-// call can't overwrite a newer activation when it finally resolves
-let activationToken = 0
-
-function getScopedStorageKey(jid?: string | null): string {
+function getScopedStorageKey(jid: string | null): string {
   return buildScopedStorageKey(STORAGE_KEY_BASE, jid)
 }
 
-function captureChatCacheRead(conversationId: string): () => boolean {
-  const scope = captureStorageScope()
-  const epoch = chatCacheEpoch
-  const entityEpoch = currentChatEntityEpoch(conversationId)
-  return () => scope.isCurrent() && epoch === chatCacheEpoch && entityEpoch === currentChatEntityEpoch(conversationId)
+export function clearChatStoreLocalData(jid: string): void {
+  const key = getScopedStorageKey(jid)
+  cancelDurableMaps(key)
+  localStorage.removeItem(key)
 }
+
+type ChatStorageScope = Pick<StorageScope, 'getJid' | 'capture'>
+
+function createChatStorage(scope: ChatStorageScope | undefined) {
+  const storage = scope ?? defaultStorageScope
+  const scopeArgs = (jid: string | null): [] | [string | null] => scope ? [jid] : []
+  const canPersist = (jid: string | null) => !scope || jid !== null
+  return {
+    getJid: () => storage.getJid(),
+    capture: () => storage.capture(),
+    explicit: scope !== undefined,
+    canPersist,
+    scopeArgs,
+    storageKey: (jid = storage.getJid()) => canPersist(jid) ? getScopedStorageKey(jid) : undefined,
+    saveRows: (rows: Message[], jid = storage.getJid()) => !canPersist(jid)
+      ? Promise.resolve(false)
+      : scope ? messageCache.saveMessagesForScope('chat', jid, rows) : messageCache.saveMessages('chat', rows),
+    saveRow: (row: Message, jid: string | null) => !canPersist(jid)
+      ? Promise.resolve(false)
+      : scope ? messageCache.saveMessageWithResultForScope('chat', jid, row) : messageCache.saveMessageWithResult('chat', row),
+    handoffScope: (jid: string | null) => scope ? { kind: 'chat' as const, accountScope: jid } : 'chat' as const,
+  }
+}
+
+type ChatStorage = ReturnType<typeof createChatStorage>
 
 function backfillChatPreviewIdentity(preview: Message | undefined, messages: readonly Message[]): Message | undefined {
   if (!preview || preview.stanzaId && preview.originId) return preview
@@ -155,12 +175,12 @@ function clearArchiveMoment(draft: ConversationMapsDraft, id: string): void {
  * cannot live in one of them: whichever delivers a message first makes the
  * others see a duplicate or an unchanged preview.
  */
-function reviveArchivedConversation(conversationId: string, messages: readonly Message[]): void {
+function reviveArchivedConversation(get: StoreApi<ChatState>['getState'], set: StoreApi<ChatState>['setState'], conversationId: string, messages: readonly Message[]): void {
   // Checked before set(): every set() through the persist middleware schedules a write.
-  const current = chatStore.getState()
+  const current = get()
   if (!current.archivedConversations.has(conversationId)) return
   if (!revivesArchivedConversation(current.conversationMeta.get(conversationId), messages)) return
-  chatStore.setState((state) => {
+  set((state) => {
     const archivedConversations = new Set(state.archivedConversations)
     archivedConversations.delete(conversationId)
     const draft = draftConversationMaps(state)
@@ -266,8 +286,6 @@ function withResidentMessageUpdate(
 
 type DeliveryFacts = Pick<Message, 'stanzaId' | 'deliveryError' | 'isRetracted'>
 
-/** Marks in progress. A newer delivery update that reaches the row, such as Retry or a server's error, cancels its mark. */
-const queuedDeliveryMarks = new Map<string, object>()
 const deliveryMarkKey = (scope: string | null, conversationId: string, messageId: string) =>
   JSON.stringify([scope, conversationId, messageId])
 
@@ -276,10 +294,10 @@ function deliveryAlreadySettled(row: DeliveryFacts): boolean {
   return !!row.stanzaId || !!row.isRetracted || (!!row.deliveryError && !isUnconfirmedDelivery(row.deliveryError))
 }
 
-function reconcileCachedChatRows(resident: Message[], cached: Message[]): Message[] {
+function reconcileCachedChatRows(resident: Message[], cached: Message[], scopeJid: string | null): Message[] {
   const config = chatTimelineConfig()
   const { messages } = backfillArchiveIds(resident, cached, config.getKeys, config.sameMessage, config.getMergeCandidates, config.mergeIdentity)
-  return reconcileCachedCorrections(messages, cached, getStorageScopeJid())
+  return reconcileCachedCorrections(messages, cached, scopeJid)
 }
 
 /**
@@ -292,16 +310,18 @@ function reconcileCachedChatRows(resident: Message[], cached: Message[]): Messag
 function mergeCachedChatMessages(
   state: ChatState,
   conversationId: string,
-  cachedMessages: Message[]
+  cachedMessages: Message[],
+  persistRetraction: PersistCachedRetraction,
+  scopeJid: string | null,
 ): Partial<Pick<ChatState, 'messages' | 'conversationEntities' | 'conversationMeta' | 'conversations' | 'pendingRetractions'>> | null {
   const existingMessages = state.messages.get(conversationId) || []
 
   const { merged } = timeline.latestSlice(
-    reconcileCachedChatRows(existingMessages, cachedMessages),
+    reconcileCachedChatRows(existingMessages, cachedMessages, scopeJid),
     cachedMessages,
     chatTimelineConfig()
   )
-  return commitCachedChatMessages(state, conversationId, merged)
+  return commitCachedChatMessages(state, conversationId, merged, persistRetraction, scopeJid)
 }
 
 /**
@@ -314,24 +334,27 @@ function mergeCachedChatAround(
   cachedMessages: Message[],
   anchorRow: MessageRowRef,
   contextBefore: number,
-  tailTruncated = false
+  tailTruncated: boolean,
+  persistRetraction: PersistCachedRetraction,
+  scopeJid: string | null,
 ): Partial<ChatState> | null {
   const { merged, newestEvicted } = timeline.aroundSlice(
-    reconcileCachedChatRows(withoutRowsPastSlice(state.messages.get(conversationId) || [], cachedMessages, tailTruncated), cachedMessages),
+    reconcileCachedChatRows(withoutRowsPastSlice(state.messages.get(conversationId) || [], cachedMessages, tailTruncated), cachedMessages, scopeJid),
     cachedMessages,
     (messages) => findMessageRowIndex(messages, anchorRow),
     contextBefore,
     chatTimelineConfig()
   )
-  const update = commitCachedChatMessages(state, conversationId, merged)
+  const update = commitCachedChatMessages(state, conversationId, merged, persistRetraction, scopeJid)
   if (!newestEvicted && !tailTruncated) return update
   return { ...update, ...withChatMessageWindow(state, conversationId, { atLiveEdge: false }) }
 }
 
-function commitCachedChatMessages(state: ChatState, conversationId: string, merged: Message[]) {
+function commitCachedChatMessages(state: ChatState, conversationId: string, merged: Message[], persistRetraction: PersistCachedRetraction, scopeJid: string | null) {
   // XEP-0424: a retraction recorded while this conversation was unloaded applies
   // here, the moment its target becomes resident.
-  const resolved = resolvePendingRetractions(state, conversationId, merged)
+  const resolved = resolvePendingRetractions(state, conversationId, merged, (message, retractedAt) =>
+    persistRetraction(conversationId, message, { retractedAt }, scopeJid))
   const trimmed = resolved.messages
 
   const window = withChatMessageWindow(state, conversationId, { messages: trimmed })
@@ -341,7 +364,7 @@ function commitCachedChatMessages(state: ChatState, conversationId: string, merg
   // whose stored preview is a stuck placeholder heals it here.
   const meta = state.conversationMeta.get(conversationId)
   const previous = meta?.lastMessage
-  const reconciled = previous ? reconcileCachedCorrections([previous], trimmed, getStorageScopeJid())[0] : previous
+  const reconciled = previous ? reconcileCachedCorrections([previous], trimmed, scopeJid)[0] : previous
   const current = backfillChatPreviewIdentity(reconciled, trimmed)
   const { lastMessage } = derivePreviewAfterMerge(current, trimmed, findLastPreviewableMessage)
   const changed = lastMessage !== previous
@@ -365,28 +388,44 @@ function reachChatLiveEdge(state: ChatState, id: string, update: Partial<ChatSta
 }
 
 /** Plugs the conversation window into the shared cache loaders (see shared/cacheLoaders.ts). */
-const chatCacheLoaderAdapter: CacheLoaderAdapter<Message, ChatState> = {
-  kind: 'chat',
-  captureRead: captureChatCacheRead,
-  residentOf: (state, id) => state.messages.get(id) || EMPTY_MESSAGE_ARRAY,
-  timelineConfig: chatTimelineConfig,
-  reconcileAround: reconcileCachedChatRows,
-  reconcilePage: (resident, cached) => reconcileCachedCorrections(resident, cached, getStorageScopeJid()),
-  mergeLatest: mergeCachedChatMessages,
-  mergeAround: mergeCachedChatAround,
-  commit: (state, id, merged, edge) => {
-    const update = commitCachedChatMessages(state, id, merged)
-    if (edge === undefined) return update
-    if (edge === false) return { ...update, ...withChatMessageWindow(state, id, { atLiveEdge: false }) }
-    return reachChatLiveEdge(state, id, update)
-  },
-  reachLiveEdge: reachChatLiveEdge,
-  parked: (state, id) => timeline.isParkedOffLiveEdge(state.messages.get(id) ?? [], state.windowAtLiveEdge.get(id) !== false),
-  failure: (operation, error) => {
-    const what = { latest: 'messages', around: 'messages around anchor', older: 'older messages', newer: 'newer messages' }[operation]
-    console.warn(`Failed to load ${what} from cache:`, error)
-  },
+function createChatCacheLoaderAdapter(
+  storage: ChatStorage,
+  captureRead: CacheLoaderAdapter<Message, ChatState>['captureRead'],
+  persistRetraction: PersistCachedRetraction,
+): CacheLoaderAdapter<Message, ChatState> {
+  return {
+    kind: 'chat',
+    getScopeJid: storage.explicit ? storage.getJid : undefined,
+    captureRead,
+    residentOf: (state, id) => state.messages.get(id) || EMPTY_MESSAGE_ARRAY,
+    timelineConfig: chatTimelineConfig,
+    reconcileAround: (resident, cached) => reconcileCachedChatRows(resident, cached, storage.getJid()),
+    reconcilePage: (resident, cached) => reconcileCachedCorrections(resident, cached, storage.getJid()),
+    mergeLatest: (state, id, cached) => mergeCachedChatMessages(state, id, cached, persistRetraction, storage.getJid()),
+    mergeAround: (state, id, slice, anchor, before, truncated) =>
+      mergeCachedChatAround(state, id, slice, anchor, before, truncated, persistRetraction, storage.getJid()),
+    commit: (state, id, merged, edge) => {
+      const update = commitCachedChatMessages(state, id, merged, persistRetraction, storage.getJid())
+      if (edge === undefined) return update
+      if (edge === false) return { ...update, ...withChatMessageWindow(state, id, { atLiveEdge: false }) }
+      return reachChatLiveEdge(state, id, update)
+    },
+    reachLiveEdge: reachChatLiveEdge,
+    parked: (state, id) => timeline.isParkedOffLiveEdge(state.messages.get(id) ?? [], state.windowAtLiveEdge.get(id) !== false),
+    failure: (operation, error) => {
+      const what = { latest: 'messages', around: 'messages around anchor', older: 'older messages', newer: 'newer messages' }[operation]
+      console.warn(`Failed to load ${what} from cache:`, error)
+    },
+  }
 }
+
+type PersistCachedRetraction = (
+  conversationId: string,
+  message: Message,
+  updates?: Partial<Message>,
+  scopeJid?: string | null,
+  reference?: string,
+) => Promise<void>
 
 /**
  * Replay a conversation's pending retractions against a slice of its messages.
@@ -394,15 +433,15 @@ const chatCacheLoaderAdapter: CacheLoaderAdapter<Message, ChatState> = {
  * Returns the patched slice plus the new `pendingRetractions` map when anything
  * resolved (`undefined` when nothing did, so callers can skip the state write).
  * Tombstones are written through to the durable cache — the record is dropped
- * once resolved, so the tombstone has to outlive it. `persist: false` is for a
- * message not yet in the cache: its own save writes the tombstone, and a
+ * once resolved, so the tombstone has to outlive it. Omit `persistRetraction`
+ * for a message not yet in the cache: its own save writes the tombstone, and a
  * concurrent update would race that save.
  */
 function resolvePendingRetractions(
   state: ChatState,
   conversationId: string,
   slice: Message[],
-  options: { persist?: boolean } = {}
+  persistRetraction?: (message: Message, retractedAt: Date) => void,
 ): { messages: Message[]; pendingRetractions?: ChatState['pendingRetractions'] } {
   const pending = state.pendingRetractions.get(conversationId)
   if (!pending || pending.length === 0) return { messages: slice }
@@ -414,10 +453,8 @@ function resolvePendingRetractions(
   )
   if (remaining.length === pending.length) return { messages }
 
-  if (options.persist !== false) {
-    for (const { message, retractedAt } of resolved) {
-      void retractChatMessageInStorage(conversationId, message, { retractedAt })
-    }
+  if (persistRetraction) {
+    for (const { message, retractedAt } of resolved) persistRetraction(message, retractedAt)
   }
 
   const nextPending = new Map(state.pendingRetractions)
@@ -803,14 +840,12 @@ interface ChatState {
    */
   recenterToLatest: (conversationId: string) => Promise<boolean>
   setTargetMessageId: (id: string | MessageRowRef | null) => void
+  getMessageIngressVersion: (conversationId: string | null) => number
+  recordMessageIngress: (conversationId: string) => void
   switchAccount: (jid: string | null) => void
   reset: () => void
 }
 
-// Serializes this store's archive-page writes; see shared/archiveSaveChain.ts.
-const conversationArchiveSaves = createArchiveSaveChain()
-
-const chatEntityEpoch = new Map<string, number>()
 function chatReadView(state: ChatState, conversationId: string): ReadStateView | undefined {
   // `conversations` is a compat map rebuilt from the entity maps on commit, and
   // the persist middleware can restore it without `conversationMeta`: either
@@ -836,140 +871,246 @@ function chatReadView(state: ChatState, conversationId: string): ReadStateView |
  * The rows that order a marker against the read pointer. An exact pointer orders by position and
  * needs only the marker; a floor needs its own named row too, read from the cache when it holds it.
  */
-async function withFloorPointerRow(conversationId: string, marker: Message): Promise<Message[]> {
-  const pointer = chatStore.getState().conversationMeta.get(conversationId)?.readPointer
+async function withFloorPointerRow(
+  conversationId: string, marker: Message, pointer: ReadPointer | undefined, cacheArgs: [] | [string | null],
+): Promise<Message[]> {
   if (pointer?.order.role !== 'floor') return [marker]
-  const pointerRow = await messageCache.getMessage('chat', conversationId, pointer.identity.messageId)
+  const pointerRow = await messageCache.getMessage('chat', conversationId, pointer.identity.messageId, undefined, ...cacheArgs)
   return sortMessagesByTimestamp(pointerRow && pointerRow.id !== marker.id ? [marker, pointerRow] : [marker], 'chat')
 }
 
 /** Cached rows read when resolving a 1:1 read position to publish (#1175). */
 const PUBLISH_CACHE_LOOKBACK = 50
 
-export const chatReadTracker = createReadTracker('chat', {
-  storage: {
-    read: (conversationId) => chatReadView(chatStore.getState(), conversationId),
-    update: (conversationId, change) => chatStore.setState((state) => {
-      const view = chatReadView(state, conversationId)
-      if (!view) return state
-      const patch = change(view)
-      if (!patch) return state
-      const next: Partial<ChatState> = {}
-      const read = readFieldsOf(patch)
-      if (read) {
-        const { mentionsCount: _mentions, ...conversationRead } = read
-        const draft = draftConversationMaps(state)
-        draft.setMeta(conversationId, {
-          ...(draft.getMeta(conversationId) ?? { unreadCount: 0, readPointer: undefined }),
-          ...conversationRead,
-        })
-        Object.assign(next, draft.commit())
+function createChatReadTracker(
+  store: () => StoreApi<ChatState>,
+  archiveSaves: ReturnType<typeof createArchiveSaveChain>,
+  captureCacheRead: (conversationId: string) => () => boolean,
+  storage: ChatStorage,
+  connection: typeof connectionStore,
+) {
+  const get = () => store().getState()
+  return createReadTracker('chat', {
+    getScopeJid: storage.explicit ? storage.getJid : undefined,
+    getConnectionState: connection.getState,
+    storage: {
+      read: (conversationId) => chatReadView(get(), conversationId),
+      update: (conversationId, change) => store().setState((state) => {
+        const view = chatReadView(state, conversationId)
+        if (!view) return state
+        const patch = change(view)
+        if (!patch) return state
+        const next: Partial<ChatState> = {}
+        const read = readFieldsOf(patch)
+        if (read) {
+          const { mentionsCount: _mentions, ...conversationRead } = read
+          const draft = draftConversationMaps(state)
+          draft.setMeta(conversationId, {
+            ...(draft.getMeta(conversationId) ?? { unreadCount: 0, readPointer: undefined }),
+            ...conversationRead,
+          })
+          Object.assign(next, draft.commit())
+        }
+        if (patch.divider !== undefined) {
+          next.firstNewMessageMarkers = withDivider(state.firstNewMessageMarkers, conversationId, patch.divider)
+        }
+        if (patch.becomesActive) next.activeConversationId = conversationId
+        return next
+      }),
+    },
+    recount: (conversationId, options) => {
+      const state = get()
+      void (options ? state.recomputeUnreadForConversation(conversationId, options) : state.recomputeUnreadForConversation(conversationId))
+    },
+    loadStashedMarkerRows: async (conversationId, stanzaId) => {
+      const scope = storage.capture()
+      if (!storage.canPersist(scope.jid)) return null
+      const cacheArgs = storage.scopeArgs(scope.jid)
+      const marker = await messageCache.getMessageByStanzaId('chat', conversationId, stanzaId, ...cacheArgs)
+      return marker && scope.isCurrent()
+        ? withFloorPointerRow(conversationId, marker, get().conversationMeta.get(conversationId)?.readPointer, cacheArgs)
+        : null
+    },
+    captureCacheRead,
+    loadPublishCandidates: async (conversationId, pointer) => {
+      const jid = storage.getJid()
+      if (!storage.canPersist(jid) || !messageCache.isMessageCacheAvailable()) return null
+      // `before` is exclusive, so probe one millisecond past the pointer to include the row sitting
+      // exactly on it; it also forces the backwards cursor, so `limit` yields the NEWEST rows. `after`
+      // pins the range inside this conversation — without it the cursor walks every lower-sorting
+      // conversation's rows when this one has nothing to return.
+      return messageCache.getMessages('chat', conversationId, {
+        after: new Date(0),
+        before: new Date(pointer.order.timestamp + 1),
+        limit: PUBLISH_CACHE_LOOKBACK,
+      }, ...storage.scopeArgs(jid))
+    },
+    historyCaughtUp: (conversationId) =>
+      isCaughtUpForCounting(mamState.getMAMQueryState(get().mamQueryStates, conversationId)),
+    coverageRecord: (conversationId) => get().conversationCoverage.get(conversationId),
+    resolveCoverageBottom: (conversationId, record) => {
+      const jid = storage.getJid()
+      return storage.canPersist(jid)
+        ? resolveCoverageBottom(conversationId, record, false, ...storage.scopeArgs(jid))
+        : Promise.resolve('missing')
+    },
+    invalidateCoverage: (conversationId, record) => {
+      // Guarded on the same bottomId, so a record a concurrent merge already moved on is kept.
+      get().clearConversationCoverage(conversationId, record.bottomId)
+    },
+    countUnreadFromArchive: (conversationId, range) => {
+      const jid = storage.getJid()
+      return storage.canPersist(jid)
+        ? messageCache.countUnreadInArchive('chat', conversationId, range, ...storage.scopeArgs(jid))
+        : Promise.resolve(null)
+    },
+    archiveReadyForCounting: (conversationId) => {
+      const mam = mamState.getMAMQueryState(get().mamQueryStates, conversationId)
+      return !archiveSaves.has(conversationId) && isCaughtUpForCounting(mam)
+    },
+  })
+}
+
+function createChatArchiveMerge(
+  store: () => StoreApi<ChatState>,
+  saves: ReturnType<typeof createArchiveSaveChain>,
+  readTracker: ReturnType<typeof createReadTracker>,
+  captureEntity: (conversationId: string) => () => boolean,
+  storage: ChatStorage,
+) {
+  const noteTransition = (conversationId: string, transition: Parameters<typeof noteCoverageTransition>[2]) => {
+    const key = storage.storageKey()
+    if (key) noteCoverageTransition(key, conversationId, transition)
+  }
+  return createArchiveMerge<Message>('chat', {
+    captureEntity,
+    getScopeJid: storage.explicit ? storage.getJid : undefined,
+    applyDeferred: (conversationId, change, guards, transition) => store().setState((state) => {
+      // A later merge may have moved the gap or the record on; only the exact value this merge
+      // computed from may be transitioned, and reference equality is what proves it. A lost race
+      // leaves a lagging cursor, never a skipping one.
+      const out: Partial<ChatState> = {}
+      if ('gaps' in change && state.conversationGaps.get(conversationId) === guards.gap) {
+        const next = new Map(state.conversationGaps)
+        if (change.gaps) next.set(conversationId, change.gaps)
+        else next.delete(conversationId)
+        out.conversationGaps = next
       }
-      if (patch.divider !== undefined) {
-        next.firstNewMessageMarkers = withDivider(state.firstNewMessageMarkers, conversationId, patch.divider)
+      if (change.coverage && state.conversationCoverage.get(conversationId) === guards.coverage) {
+        out.conversationCoverage = new Map(state.conversationCoverage).set(conversationId, change.coverage)
+        // This is the write that first carries the new record.
+        noteTransition(conversationId, transition)
       }
-      if (patch.becomesActive) next.activeConversationId = conversationId
-      return next
+      return Object.keys(out).length > 0 ? out : state
     }),
-  },
-  recount: (conversationId, options) => {
-    const store = chatStore.getState()
-    void (options ? store.recomputeUnreadForConversation(conversationId, options) : store.recomputeUnreadForConversation(conversationId))
-  },
-  loadStashedMarkerRows: async (conversationId, stanzaId) => {
-    const marker = await messageCache.getMessageByStanzaId('chat', conversationId, stanzaId)
-    return marker ? withFloorPointerRow(conversationId, marker) : null
-  },
-  captureCacheRead: captureChatCacheRead,
-  loadPublishCandidates: async (conversationId, pointer) => {
-    if (!messageCache.isMessageCacheAvailable()) return null
-    // `before` is exclusive, so probe one millisecond past the pointer to include the row sitting
-    // exactly on it; it also forces the backwards cursor, so `limit` yields the NEWEST rows. `after`
-    // pins the range inside this conversation — without it the cursor walks every lower-sorting
-    // conversation's rows when this one has nothing to return.
-    return messageCache.getMessages('chat', conversationId, {
-      after: new Date(0),
-      before: new Date(pointer.order.timestamp + 1),
-      limit: PUBLISH_CACHE_LOOKBACK,
-    })
-  },
-  historyCaughtUp: (conversationId) =>
-    isCaughtUpForCounting(mamState.getMAMQueryState(chatStore.getState().mamQueryStates, conversationId)),
-  coverageRecord: (conversationId) => chatStore.getState().conversationCoverage.get(conversationId),
-  resolveCoverageBottom: (conversationId, record) => resolveCoverageBottom(conversationId, record, false),
-  invalidateCoverage: (conversationId, record) => {
-    // Guarded on the same bottomId, so a record a concurrent merge already moved on is kept.
-    chatStore.getState().clearConversationCoverage(conversationId, record.bottomId)
-  },
-  countUnreadFromArchive: (conversationId, range) => messageCache.countUnreadInArchive('chat', conversationId, range),
-  archiveReadyForCounting: (conversationId) => {
-    const mam = mamState.getMAMQueryState(chatStore.getState().mamQueryStates, conversationId)
-    return !conversationArchiveSaves.has(conversationId) && isCaughtUpForCounting(mam)
-  },
-})
-
-const chatArchiveMerge = createArchiveMerge<Message>('chat', {
-  // The cache and the entity, not the account scope: a deferred commit is guarded exactly as the
-  // merge that computed it was.
-  captureEntity: (conversationId) => {
-    const cacheEpoch = chatCacheEpoch
-    const entityEpoch = currentChatEntityEpoch(conversationId)
-    return () => chatCacheEpoch === cacheEpoch && currentChatEntityEpoch(conversationId) === entityEpoch
-  },
-  applyDeferred: (conversationId, change, guards, transition) => chatStore.setState((state) => {
-    // A later merge may have moved the gap or the record on; only the exact value this merge
-    // computed from may be transitioned, and reference equality is what proves it. A lost race
-    // leaves a lagging cursor, never a skipping one.
-    const out: Partial<ChatState> = {}
-    if ('gaps' in change && state.conversationGaps.get(conversationId) === guards.gap) {
-      const next = new Map(state.conversationGaps)
-      if (change.gaps) next.set(conversationId, change.gaps)
-      else next.delete(conversationId)
-      out.conversationGaps = next
-    }
-    if (change.coverage && state.conversationCoverage.get(conversationId) === guards.coverage) {
-      out.conversationCoverage = new Map(state.conversationCoverage).set(conversationId, change.coverage)
-      // This is the write that first carries the new record.
-      noteCoverageTransition(getScopedStorageKey(), conversationId, transition)
-    }
-    return Object.keys(out).length > 0 ? out : state
-  }),
-  // A chat's gaps and coverage ride the store's persisted blob, so only the transition is noted.
-  noteApplied: (conversationId, applied) => {
-    if (applied.coverage) noteCoverageTransition(getScopedStorageKey(), conversationId, applied.transition)
-  },
-  replayRetractions: (conversationId, page) => {
-    const replay = resolvePendingRetractions(chatStore.getState(), conversationId, page, { persist: false })
-    if (replay.pendingRetractions) chatStore.setState({ pendingRetractions: replay.pendingRetractions })
-    return replay.messages
-  },
-  lastHeldTimestamp: (conversationId) => chatStore.getState().getConversationLastTimestamp(conversationId),
-  saveRows: (rows) => messageCache.saveMessages('chat', rows),
-  saves: conversationArchiveSaves,
-  readTracker: chatReadTracker,
-  pendingRemoteMarker: (conversationId) =>
-    chatReadView(chatStore.getState(), conversationId)?.pendingRemoteMarker,
-  coverageOf: (conversationId) => chatStore.getState().conversationCoverage.get(conversationId),
-})
-
-function currentChatEntityEpoch(conversationId: string): number {
-  return chatEntityEpoch.get(conversationId) ?? 0
+    // A chat's gaps and coverage ride the store's persisted blob, so only the transition is noted.
+    noteApplied: (conversationId, applied) => {
+      if (applied.coverage) noteTransition(conversationId, applied.transition)
+    },
+    replayRetractions: (conversationId, page) => {
+      const replay = resolvePendingRetractions(store().getState(), conversationId, page)
+      if (replay.pendingRetractions) store().setState({ pendingRetractions: replay.pendingRetractions })
+      return replay.messages
+    },
+    lastHeldTimestamp: (conversationId) => store().getState().getConversationLastTimestamp(conversationId),
+    saveRows: storage.saveRows,
+    saves,
+    readTracker,
+    pendingRemoteMarker: (conversationId) =>
+      chatReadView(store().getState(), conversationId)?.pendingRemoteMarker,
+    coverageOf: (conversationId) => store().getState().conversationCoverage.get(conversationId),
+  })
 }
 
-/**
- * This store's half of `readStateGeneration`, which is what consumers call. Kept
- * here because both counters are module scope, bumped by this store's own teardown.
- */
+function createChatRuntime(store: () => StoreApi<ChatState>, storage: ChatStorage, connection: typeof connectionStore) {
+  const archiveSaves = createArchiveSaveChain()
+  const entityEpochs = new Map<string, number>()
+  const typing = createTypingTimeouts()
+  const ingressVersions = new Map<string, number>()
+  let ingressSequence = 0
+  /** Marks in progress. A retry or a server error on the row can cancel its mark. */
+  const queuedDeliveryMarks = new Map<string, object>()
+  let cacheEpoch = 0
+  let activationToken = 0
+
+  const entityEpoch = (conversationId: string) => entityEpochs.get(conversationId) ?? 0
+  const readStateGeneration = (conversationId: string): ReadStateGeneration =>
+    ({ store: cacheEpoch, entity: entityEpoch(conversationId) })
+
+  const captureEntity = (conversationId: string) => {
+    const scope = storage.capture()
+    const generation = readStateGeneration(conversationId)
+    return () => scope.isCurrent() && generation.store === cacheEpoch && generation.entity === entityEpoch(conversationId)
+  }
+
+  const captureCacheRead = (conversationId: string) => {
+    const canRead = storage.canPersist(storage.getJid())
+    const isCurrent = captureEntity(conversationId)
+    return () => canRead && isCurrent()
+  }
+
+  const readTracker = createChatReadTracker(store, archiveSaves, captureCacheRead, storage, connection)
+  const archiveMerge = createChatArchiveMerge(store, archiveSaves, readTracker, captureEntity, storage)
+
+  const clearIngress = (conversationId?: string) => {
+    if (!storage.explicit) clearMessageIngressVersions('chat', conversationId)
+    else if (conversationId === undefined) ingressVersions.clear()
+    else ingressVersions.delete(conversationId)
+  }
+
+  const ingress = {
+    getVersion: (conversationId: string | null) => !storage.explicit
+      ? getMessageIngressVersion('chat', conversationId)
+      : conversationId ? ingressVersions.get(conversationId) ?? 0 : 0,
+    record: (conversationId: string) => {
+      if (storage.explicit) ingressVersions.set(conversationId, ++ingressSequence)
+      else recordMessageIngress('chat', conversationId)
+    },
+  }
+
+  function resetArchiveSaves(): void {
+    archiveSaves.clear()
+    cacheEpoch++
+  }
+
+  return {
+    readStateGeneration,
+    captureEntity,
+    captureCacheRead,
+    readTracker,
+    archiveMerge,
+    queuedDeliveryMarks,
+    typing,
+    ingress,
+    beginActivation: () => ++activationToken,
+    isActivationCurrent: (token: number) => token === activationToken,
+    cacheEpoch: () => cacheEpoch,
+    resetArchiveSaves,
+    invalidateEntity(conversationId: string) {
+      clearIngress(conversationId)
+      entityEpochs.set(conversationId, entityEpoch(conversationId) + 1)
+      archiveSaves.cancel(conversationId)
+      readTracker.forgetEntity(conversationId)
+    },
+    reset() {
+      clearIngress()
+      typing.clearAllTypingTimeouts()
+      queuedDeliveryMarks.clear()
+      resetArchiveSaves()
+      entityEpochs.clear()
+      activationToken++
+    },
+  }
+}
+
+/** The singleton chat store's half of `readStateGeneration`. */
 export function chatReadStateGeneration(conversationId: string): ReadStateGeneration {
-  return { store: chatCacheEpoch, entity: currentChatEntityEpoch(conversationId) }
+  return chatRuntime.readStateGeneration(conversationId)
 }
-
-let chatCacheEpoch = 0
 
 /** Test-only: drop all per-conversation archive-save chain entries. */
 export function _resetChatArchiveSavesForTesting(): void {
-  conversationArchiveSaves.clear()
-  chatCacheEpoch++
+  chatRuntime.resetArchiveSaves()
 }
 
 /**
@@ -1030,12 +1171,14 @@ type PersistedConversation = Conversation & PersistedReadState
  * into the new account's conversation. Keying by storage key makes that
  * impossible: a lookup under the new account's key simply misses.
  */
-const unmigratedLegacyReadState = new Map<string, Map<string, LegacyReadState>>()
+type UnmigratedLegacyReadState = Map<string, Map<string, LegacyReadState>>
 
-function invalidateChatEntity(conversationId: string): void {
-  chatEntityEpoch.set(conversationId, currentChatEntityEpoch(conversationId) + 1)
-  conversationArchiveSaves.cancel(conversationId)
-  chatReadTracker.forgetEntity(conversationId)
+interface ChatHydration {
+  storage: ChatStorage
+  cacheEpoch: () => number
+  unmigratedLegacyReadState: UnmigratedLegacyReadState
+  applyMigratedReadPointer: (conversationId: string, pointer: ReadPointer) => void
+  recomputeUnreadForConversation: (conversationId: string) => Promise<void>
 }
 
 // Serialization types for localStorage
@@ -1091,9 +1234,7 @@ function withUnmigratedReadState<T extends { readPointer?: ReadPointer }>(
 }
 
 // Serialize Maps to arrays for JSON storage
-function serializeState(state: Pick<ChatState, 'conversationEntities' | 'conversationMeta' | 'messages' | 'archivedConversations' | 'drafts'> & { conversationGaps?: GapMap; conversationCoverage?: Map<string, CoverageRecord>; pendingRetractions?: Map<string, PendingRetraction[]> }, storageKey: string): PersistedState {
-  // Un-migrated legacy read state belonging to THIS blob (see the map's doc).
-  const legacy = unmigratedLegacyReadState.get(storageKey)
+function serializeState(state: Pick<ChatState, 'conversationEntities' | 'conversationMeta' | 'messages' | 'archivedConversations' | 'drafts'> & { conversationGaps?: GapMap; conversationCoverage?: Map<string, CoverageRecord>; pendingRetractions?: Map<string, PendingRetraction[]> }, legacy: Map<string, LegacyReadState> | undefined): PersistedState {
   return {
     // Serialize separated maps. The `conversations` compat map is
     // deliberately NOT written: `deserializeState` rebuilds it from these two
@@ -1125,7 +1266,8 @@ function serializeState(state: Pick<ChatState, 'conversationEntities' | 'convers
  */
 export async function migrateReadPointer(
   conversationId: string,
-  legacy: LegacyReadState
+  legacy: LegacyReadState,
+  ...cacheArgs: [] | [string | null]
 ): Promise<ReadPointer | undefined> {
   const { lastSeenMessageId, lastReadAt } = legacy
 
@@ -1141,7 +1283,7 @@ export async function migrateReadPointer(
     // is" is earned: the row's own archive id may ride along, and this pointer
     // mints `addressable` when the cached row carries one. Contrast the
     // timestamp-resolved branch below, which cannot make that claim.
-    const cached = await messageCache.getMessage('chat', conversationId, lastSeenMessageId)
+    const cached = await messageCache.getMessage('chat', conversationId, lastSeenMessageId, undefined, ...cacheArgs)
     if (cached) return makeReadPointer(cached, 'chat')
     return undefined
   }
@@ -1163,7 +1305,7 @@ export async function migrateReadPointer(
       after: new Date(0),
       before: new Date(lastReadAt.getTime() + 1),
       limit: 1,
-    })
+    }, ...cacheArgs)
     if (!newest) return undefined
 
     // Deliberately WITHOUT the row's archive id, so this pointer mints `local`.
@@ -1192,24 +1334,6 @@ export async function migrateReadPointer(
 }
 
 /**
- * Fill `readPointer` into a conversation that was restored without one.
- *
- * Forward-only via {@link advance}: if the user opened the conversation and read
- * on before the backfill resolved, their newer position wins and this is a
- * no-op. The migrated candidate is derived from legacy fields captured at
- * rehydrate, so it is at or behind the true position by construction — it can
- * only ever fill a gap, never push the pointer past something unread.
- *
- * `conversationMeta` and `conversations` are written in ONE `setState` (see
- * shared/conversationMaps), so the conversation is never observable holding a
- * pointer in one map and not the other. Until this lands it simply looks
- * un-migrated, which is a valid state.
- */
-function applyMigratedReadPointer(conversationId: string, migrated: ReadPointer): void {
-  chatReadTracker.applyMigratedPointer(conversationId, migrated)
-}
-
-/**
  * Post-rehydrate backfill: give every restored conversation a `readPointer`.
  *
  * `deserializeState` is synchronous and the migration needs the message cache,
@@ -1229,7 +1353,7 @@ function applyMigratedReadPointer(conversationId: string, migrated: ReadPointer)
  * The scope jid is captured up front: an account switch mid-pass must not write
  * the previous account's positions into the new account's conversations.
  *
- * The same `pending` map is registered as {@link unmigratedLegacyReadState} for
+ * The same `pending` map is registered in {@link UnmigratedLegacyReadState} for
  * `storageKey`, so `serializeState` keeps writing the legacy values back until
  * this pass (or the user's own reading) produces a pointer. Registration happens
  * synchronously, BEFORE the pass yields: `switchAccount` calls `set()` inside the
@@ -1240,7 +1364,8 @@ function applyMigratedReadPointer(conversationId: string, migrated: ReadPointer)
 function scheduleReadPointerBackfill(
   conversationMeta: Map<string, ConversationMetadata>,
   legacyReadState: Map<string, LegacyReadState>,
-  storageKey: string
+  storageKey: string,
+  { storage, cacheEpoch, unmigratedLegacyReadState, applyMigratedReadPointer }: ChatHydration,
 ): void {
   const pending = new Map<string, LegacyReadState>()
   for (const [id, meta] of conversationMeta) {
@@ -1259,7 +1384,9 @@ function scheduleReadPointerBackfill(
   }
   unmigratedLegacyReadState.set(storageKey, pending)
 
-  const scopeAtSchedule = getStorageScopeJid()
+  const scope = storage.capture()
+  const epoch = cacheEpoch()
+  const stillCurrent = () => scope.isCurrent() && cacheEpoch() === epoch && unmigratedLegacyReadState.get(storageKey) === pending
   void (async () => {
     // Yield a full task before touching the store. `deserializeState` runs from
     // INSIDE the persist middleware's `getItem`, so the restored state has not
@@ -1279,8 +1406,9 @@ function scheduleReadPointerBackfill(
       // for every conversation still queued, and the migration deletes the legacy
       // fields — a skipped conversation loses its read position for good.
       try {
-        const migrated = await migrateReadPointer(conversationId, legacy)
-        if (getStorageScopeJid() !== scopeAtSchedule) return
+        if (!stillCurrent()) return
+        const migrated = await migrateReadPointer(conversationId, legacy, ...storage.scopeArgs(scope.jid))
+        if (!stillCurrent()) return
         // A conversation whose legacy position can NEVER resolve (lastReadAt
         // predates every cached message, or a lastSeenMessageId the cache never
         // holds) stays in `pending` permanently, and serializeState keeps
@@ -1343,16 +1471,22 @@ function scheduleReadPointerBackfill(
  * this yields a task first. An account switch mid-pass must not recompute
  * into the new account's conversations.
  */
-function scheduleColdStartRecounts(conversationMeta: Map<string, ConversationMetadata>, storageKey: string): void {
+function scheduleColdStartRecounts(
+  conversationMeta: Map<string, ConversationMetadata>,
+  storageKey: string,
+  { storage, cacheEpoch, recomputeUnreadForConversation }: ChatHydration,
+): void {
   const ids = Array.from(conversationMeta.keys())
   if (ids.length === 0) return
 
+  const scope = storage.capture()
+  const epoch = cacheEpoch()
   void (async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     for (const conversationId of ids) {
-      if (getScopedStorageKey() !== storageKey) return
+      if (!scope.isCurrent() || cacheEpoch() !== epoch || storage.storageKey() !== storageKey) return
       try {
-        await chatStore.getState().recomputeUnreadForConversation(conversationId)
+        await recomputeUnreadForConversation(conversationId)
       } catch (error) {
         // Isolated per conversation: one failure must not cancel the recount
         // for every conversation still queued.
@@ -1369,7 +1503,7 @@ function scheduleColdStartRecounts(conversationMeta: Map<string, ConversationMet
 // always the key it was read from: the pre-scope migration below reads the
 // unscoped blob and writes the scoped one. The un-migrated legacy read state is
 // registered under the write key so `serializeState` can find it again.
-function deserializeState(persisted: PersistedState, storageKey: string): Pick<ChatState, 'conversationEntities' | 'conversationMeta' | 'conversations' | 'messages' | 'activeConversationId' | 'archivedConversations' | 'drafts' | 'conversationGaps' | 'conversationCoverage' | 'pendingRetractions'> {
+function deserializeState(persisted: PersistedState, storageKey: string, hydration: ChatHydration): Pick<ChatState, 'conversationEntities' | 'conversationMeta' | 'conversations' | 'messages' | 'activeConversationId' | 'archivedConversations' | 'drafts' | 'conversationGaps' | 'conversationCoverage' | 'pendingRetractions'> {
   // Helper to restore Date objects in lastMessage
   const restoreLastMessage = (lastMessage?: Message): Message | undefined => {
     if (!lastMessage) return undefined
@@ -1489,12 +1623,12 @@ function deserializeState(persisted: PersistedState, storageKey: string): Pick<C
   // Give every restored conversation a readPointer (fire-and-forget; #1081).
   // Runs after the restored maps land, since the resolution needs the async
   // message cache and this function is synchronous.
-  scheduleReadPointerBackfill(conversationMeta, legacyReadState, storageKey)
+  scheduleReadPointerBackfill(conversationMeta, legacyReadState, storageKey, hydration)
 
   // Recount trigger (cold-start rehydrate): reconcile every restored
   // conversation's badge against the archive once this session's MAM catch-up
   // proves coverage (see scheduleColdStartRecounts's doc).
-  scheduleColdStartRecounts(conversationMeta, storageKey)
+  scheduleColdStartRecounts(conversationMeta, storageKey, hydration)
 
   // Migrate old localStorage messages to IndexedDB (one-time migration)
   if (persisted.messages && persisted.messages.length > 0) {
@@ -1509,7 +1643,7 @@ function deserializeState(persisted: PersistedState, storageKey: string): Pick<C
     }
     if (allMessages.length > 0) {
       // Save to IndexedDB asynchronously (fire-and-forget migration)
-      void messageCache.saveMessages('chat', allMessages).then(() => {
+      void hydration.storage.saveRows(allMessages).then(() => {
         console.log(`Migrated ${allMessages.length} messages from localStorage to IndexedDB`)
       })
     }
@@ -1603,7 +1737,7 @@ function createEmptyChatState(): Pick<ChatState, 'conversationEntities' | 'conve
  * Legacy versions stored chat data under a single unscoped key. For safety, we only migrate
  * conversation lists (active + archived classification) and intentionally skip drafts/messages.
  */
-function migrateLegacyConversationListsToScoped(jid: string | null): Pick<ChatState, 'conversationEntities' | 'conversationMeta' | 'conversations' | 'messages' | 'activeConversationId' | 'archivedConversations' | 'typingStates' | 'activeAnimation' | 'drafts' | 'mamQueryStates' | 'conversationGaps' | 'conversationCoverage' | 'pendingRetractions' | 'targetMessageId' | 'firstNewMessageMarkers' | 'firstNewMessageCounts' | 'windowAtLiveEdge' | 'lastArrivedMessage' | 'interiorPlacementVersions'> | null {
+function migrateLegacyConversationListsToScoped(jid: string | null, hydration: ChatHydration): ReturnType<typeof createEmptyChatState> | null {
   if (!jid) return null
 
   const legacyKey = getLegacyStorageKey()
@@ -1617,7 +1751,7 @@ function migrateLegacyConversationListsToScoped(jid: string | null): Pick<ChatSt
     const parsed = JSON.parse(legacyRaw)
     // Read from the unscoped key, but the state lands under the scoped one — so
     // that is where its un-migrated legacy read state has to be registered.
-    const restored = deserializeState(parsed.state, scopedStorageKey)
+    const restored = deserializeState(parsed.state, scopedStorageKey, hydration)
     const migrated = createEmptyChatState()
 
     migrated.conversationEntities = restored.conversationEntities
@@ -1633,7 +1767,7 @@ function migrateLegacyConversationListsToScoped(jid: string | null): Pick<ChatSt
       messages: migrated.messages,
       archivedConversations: migrated.archivedConversations,
       drafts: migrated.drafts,
-    }, scopedStorageKey)
+    }, hydration.unmigratedLegacyReadState.get(scopedStorageKey))
 
     // Persist migrated conversation lists to scoped storage and clear the legacy key.
     localStorage.setItem(scopedStorageKey, JSON.stringify({ state: serialized }))
@@ -1680,18 +1814,18 @@ function removePersistedPendingRetraction(
   }
 }
 
-function loadScopedChatState(jid: string | null): Pick<ChatState, 'conversationEntities' | 'conversationMeta' | 'conversations' | 'messages' | 'activeConversationId' | 'archivedConversations' | 'typingStates' | 'activeAnimation' | 'drafts' | 'mamQueryStates' | 'conversationGaps' | 'conversationCoverage' | 'pendingRetractions' | 'targetMessageId' | 'firstNewMessageMarkers' | 'firstNewMessageCounts' | 'windowAtLiveEdge' | 'lastArrivedMessage' | 'interiorPlacementVersions'> {
+function loadScopedChatState(jid: string | null, hydration: ChatHydration): ReturnType<typeof createEmptyChatState> {
   const baseState = createEmptyChatState()
-  const scopedStorageKey = getScopedStorageKey(jid)
+  const scopedStorageKey = hydration.storage.storageKey(jid)
+  if (!scopedStorageKey) return baseState
 
   try {
     const str = localStorage.getItem(scopedStorageKey)
     if (!str) {
-      const migrated = migrateLegacyConversationListsToScoped(jid)
-      return migrated ?? baseState
+      return (!hydration.storage.explicit && migrateLegacyConversationListsToScoped(jid, hydration)) || baseState
     }
     const parsed = JSON.parse(str)
-    const restored = deserializeState(parsed.state, scopedStorageKey)
+    const restored = deserializeState(parsed.state, scopedStorageKey, hydration)
     return {
       ...baseState,
       conversationEntities: restored.conversationEntities,
@@ -1723,11 +1857,43 @@ function loadScopedChatState(jid: string | null): Pick<ChatState, 'conversationE
   }
 }
 
-export const chatStore = createStore<ChatState>()(
-  subscribeWithSelector(
-    persist(
+export function createChatStore(owner: {
+  connection: typeof connectionStore
+  saved: typeof savedStore
+  storage?: Pick<StorageScope, 'getJid' | 'capture'>
+}) {
+  const storage = createChatStorage(owner.storage)
+  const runtime = createChatRuntime((): StoreApi<ChatState> => store, storage, owner.connection)
+  const { archiveMerge: chatArchiveMerge, captureCacheRead: captureChatCacheRead, queuedDeliveryMarks, readTracker: chatReadTracker } = runtime
+  const { setTypingTimeout, clearTypingTimeout, clearAllTypingTimeouts } = runtime.typing
+  let lastStorageKey: string | undefined
+  const flushOwnedPersistence = () => {
+    if (lastStorageKey) {
+      flushKey(lastStorageKey)
+      cancelDurableMaps(lastStorageKey)
+    }
+  }
+  const unmigratedLegacyReadState: UnmigratedLegacyReadState = new Map()
+  const hydration: ChatHydration = {
+    storage,
+    cacheEpoch: runtime.cacheEpoch,
+    unmigratedLegacyReadState,
+    applyMigratedReadPointer: (conversationId, pointer) => chatReadTracker.applyMigratedPointer(conversationId, pointer),
+    recomputeUnreadForConversation: (conversationId) => store.getState().recomputeUnreadForConversation(conversationId),
+  }
+  const redactCopy = (isCurrent: () => boolean): ReturnType<typeof savedStore.getState>['redactCopy'] =>
+    (probe) => { if (isCurrent()) owner.saved.getState().redactCopy(probe) }
+  const persistRetraction: PersistCachedRetraction = (id, message, updates, jid = storage.getJid(), reference) =>
+    storage.canPersist(jid)
+      ? retractChatMessageInStorage(id, message, updates, jid, reference, redactCopy(runtime.captureEntity(id)))
+      : Promise.resolve()
+  const cacheLoaderAdapter = createChatCacheLoaderAdapter(storage, captureChatCacheRead, persistRetraction)
+
+  const store = createStore<ChatState>()(subscribeWithSelector(persist(
     (set, get) => ({
       ...createEmptyChatState(),
+      getMessageIngressVersion: runtime.ingress.getVersion,
+      recordMessageIngress: runtime.ingress.record,
 
       activeConversation: () => {
         const { activeConversationId, conversations } = get()
@@ -1766,7 +1932,7 @@ export const chatStore = createStore<ChatState>()(
       },
 
       setActiveConversation: (id) => {
-  const prevId = get().activeConversationId
+        const prevId = get().activeConversationId
         // Skip if already the active conversation (prevents duplicate side effects).
         if (id === prevId) return
         // Only the active conversation keeps its messages resident; the durable copy stays in
@@ -1782,7 +1948,8 @@ export const chatStore = createStore<ChatState>()(
       },
 
       activateConversation: async (id) => {
-        const token = ++activationToken
+        const token = runtime.beginActivation()
+        const isCurrent = id ? runtime.captureEntity(id) : () => true
         set({ activationTarget: id })
         if (id) {
           // Signal the hydration window so the UI can hold a neutral surface
@@ -1791,7 +1958,7 @@ export const chatStore = createStore<ChatState>()(
           await get().loadMessagesFromCache(id, { limit: 100 })
           // A newer activation started while the cache read was in flight: it owns
           // the pending flag now, so bail without clearing it.
-          if (token !== activationToken) return
+          if (!runtime.isActivationCurrent(token) || !isCurrent()) return
           // XEP-0490: fold any pending remote read position into readPointer
           // BEFORE setActiveConversation derives the new-message divider. The fresh
           // session MDS seed runs before messages load, so the marker is stashed as
@@ -1846,7 +2013,7 @@ export const chatStore = createStore<ChatState>()(
             const loaded = get().messages.get(id) ?? []
             if (findMessageRowIndex(loaded, pointerRow) === -1) {
               await get().loadMessagesAroundFromCache(id, pointerRow)
-              if (token !== activationToken) return
+              if (!runtime.isActivationCurrent(token)) return
               // Retry against the post-load slice: it may now contain both the
               // local pointer and remote marker needed for archive-index ordering.
               foldOnce('around slice')
@@ -1901,17 +2068,19 @@ export const chatStore = createStore<ChatState>()(
       },
 
       deleteConversation: (id) => {
-        clearMessageIngressVersions('chat', id)
-        // Delete messages from IndexedDB asynchronously
-        void messageCache.deleteConversationMessages('chat', id)
-        // The search index keeps its own copy of every body: drop it too, or
-        // search keeps finding the deleted conversation's text.
-        void searchIndex.removeConversation('chat', id)
-          .catch(error => logWarn(`Failed to purge search index for conversation: ${String(error)}`))
+        const jid = storage.getJid()
+        if (storage.canPersist(jid)) {
+          // Delete messages from IndexedDB asynchronously
+          void messageCache.deleteConversationMessages('chat', id, ...storage.scopeArgs(jid))
+          // The search index keeps its own copy of every body: drop it too, or
+          // search keeps finding the deleted conversation's text.
+          void searchIndex.removeConversation('chat', id, ...storage.scopeArgs(jid))
+            .catch(error => logWarn(`Failed to purge search index for conversation: ${String(error)}`))
+        }
         // The durable cursors describe messages that no longer exist: drop
         // them with the cache, and invalidate in-flight deferred commits so
         // one can't resurrect an entry for the deleted conversation.
-        invalidateChatEntity(id)
+        runtime.invalidateEntity(id)
 
         set((state) => {
           // Remove from all three conversation maps
@@ -1947,11 +2116,12 @@ export const chatStore = createStore<ChatState>()(
       },
 
       addMessage: (incoming, { isLiveArrival = true } = {}) => {
+        const jid = storage.getJid()
         // XEP-0424: a retraction can outrun its target (live retraction against a
         // non-resident message, out-of-order delivery). Tombstone BEFORE the
         // append so the cache write below persists the tombstone — patching
         // afterwards would race saveMessage.
-        const arrival = resolvePendingRetractions(get(), incoming.conversationId, [incoming], { persist: false })
+        const arrival = resolvePendingRetractions(get(), incoming.conversationId, [incoming])
         const msg = arrival.messages[0]
         if (arrival.pendingRetractions) set({ pendingRetractions: arrival.pendingRetractions })
 
@@ -1963,7 +2133,7 @@ export const chatStore = createStore<ChatState>()(
           msg,
           {
             isActive: get().activeConversationId === msg.conversationId,
-            windowVisible: connectionStore.getState().windowVisible,
+            windowVisible: owner.connection.getState().windowVisible,
           },
           { diagnosticKey: badgeMessageKey(incoming) },
         )
@@ -1989,9 +2159,9 @@ export const chatStore = createStore<ChatState>()(
           if (append.kind === 'duplicate-unchanged') return state
           if (append.kind === 'duplicate-backfilled') {
             // Persist the backfilled archive ids so pagination cursors survive a reload.
-            for (const p of append.patched) {
+            for (const p of storage.canPersist(jid) ? append.patched : []) {
               if (isSelfChatMessage(p)) {
-                if (!isNoLocalStore(p)) void messageCache.saveMessageWithResult('chat', p)
+                if (!isNoLocalStore(p)) void storage.saveRow(p, jid)
                 continue
               }
               void messageCache.updateMessage(
@@ -1999,7 +2169,7 @@ export const chatStore = createStore<ChatState>()(
                 p.id,
                 { stanzaId: p.stanzaId!, ...(p.originId ? { originId: p.originId } : {}) },
                 p.from,
-                undefined,
+                storage.explicit ? jid : undefined,
                 p
               )
             }
@@ -2039,7 +2209,7 @@ export const chatStore = createStore<ChatState>()(
             const isActive = state.activeConversationId === msg.conversationId
             const read = chatReadTracker.arrivalCounts(arrivalNote, msg, {
               isActive,
-              windowVisible: connectionStore.getState().windowVisible,
+              windowVisible: owner.connection.getState().windowVisible,
             })
             if (!read) return state
             const { unreadCount } = read
@@ -2082,14 +2252,14 @@ export const chatStore = createStore<ChatState>()(
 
           return { ...window, lastArrivedMessage: newArrived, ...interiorPlacementPatch }
         })
-        reviveArchivedConversation(msg.conversationId, [msg])
+        reviveArchivedConversation(get, set, msg.conversationId, [msg])
 
-        const durableWrite = acceptedMessage && !isNoLocalStore(msg)
-          ? messageCache.saveMessageWithResult('chat', msg)
+        const durableWrite = acceptedMessage && !isNoLocalStore(msg) && storage.canPersist(jid)
+          ? storage.saveRow(msg, jid)
           : undefined
         chatReadTracker.endArrival(arrivalNote, { accepted: acceptedMessage, durableWrite })
         if (durableWrite) {
-          searchIndex.indexMessage(msg).catch((e) => console.warn('[searchIndex] indexMessage failed:', e))
+          searchIndex.indexMessage(msg, ...storage.scopeArgs(jid)).catch((e) => console.warn('[searchIndex] indexMessage failed:', e))
         }
       },
 
@@ -2132,7 +2302,8 @@ export const chatStore = createStore<ChatState>()(
 
       placeRemoteDisplayedRow: async (conversationId, stanzaId, row) => {
         const stillCurrent = captureChatCacheRead(conversationId)
-        const rows = await withFloorPointerRow(conversationId, row)
+        if (!stillCurrent()) return
+        const rows = await withFloorPointerRow(conversationId, row, get().conversationMeta.get(conversationId)?.readPointer, storage.scopeArgs(storage.getJid()))
         if (stillCurrent()) chatReadTracker.applyRemoteDisplayed(conversationId, stanzaId, rows, true)
       },
 
@@ -2140,7 +2311,8 @@ export const chatStore = createStore<ChatState>()(
         const record = get().conversationCoverage.get(conversationId)
         if (!record) return false
         const stillCurrent = captureChatCacheRead(conversationId)
-        if (await messageCache.resolveArchivePosition(conversationId, record.bottomId, false)) return true
+        if (!stillCurrent()) return false
+        if (await messageCache.resolveArchivePosition(conversationId, record.bottomId, false, ...storage.scopeArgs(storage.getJid()))) return stillCurrent()
         if (stillCurrent()) get().clearConversationCoverage(conversationId, record.bottomId)
         return false
       },
@@ -2226,10 +2398,11 @@ export const chatStore = createStore<ChatState>()(
 
       setTyping: (conversationId, jid, isTyping) => {
         if (isTyping) {
+          const isCurrent = runtime.captureEntity(conversationId)
           // Set auto-clear timeout in case "paused" is missed
           setTypingTimeout(conversationId, jid, () => {
             // Auto-clear this user's typing state after timeout
-            get().setTyping(conversationId, jid, false)
+            if (isCurrent()) get().setTyping(conversationId, jid, false)
           })
         } else {
           // Clear the timeout when explicitly stopping
@@ -2264,17 +2437,20 @@ export const chatStore = createStore<ChatState>()(
       updateReactions: (conversationId, target, reactorJid, emojis, timestamp = Date.now()) => {
         const messageId = typeof target === 'string' ? target : canonicalReference(target)
         const isCurrent = captureChatCacheRead(conversationId)
+        const jid = storage.getJid()
+        const cacheArgs = storage.scopeArgs(jid)
         const residentTarget = get().getMessage(conversationId, target)
         const persistReactions = (persist: () => Promise<unknown>) => {
-          void handoffMessageUpdate('chat', conversationId, isCurrent, {
+          if (!isCurrent()) return
+          void handoffMessageUpdate(storage.handoffScope(jid), conversationId, isCurrent, {
             persist,
             fields: ['reactions'],
             matchesTarget: message => !!residentTarget && matchesCorrectionTarget(message, residentTarget),
             applyResident: async (_result, isLatest) => {
               const before = get().getMessage(conversationId, target)?.reactions
               const cached = (typeof target === 'string'
-                ? await messageCache.getMessageByReference('chat', conversationId, target)
-                : await messageCache.getMessage('chat', conversationId, target.id, target))
+                ? await messageCache.getMessageByReference('chat', conversationId, target, ...cacheArgs)
+                : await messageCache.getMessage('chat', conversationId, target.id, target, ...cacheArgs))
               if (!cached || !isCurrent() || !isLatest(cached, 'reactions')) return
               set(state => {
                 const rows = state.messages.get(conversationId) ?? []
@@ -2297,7 +2473,7 @@ export const chatStore = createStore<ChatState>()(
             // durable cache so the correct state loads when the conversation
             // is reactivated, instead of silently dropping the reaction.
             logInfo(`Reaction for message ${messageId} not in memory — updating in cache`)
-            persistReactions(() => messageCache.updateMessageReactions('chat', conversationId, messageId, reactorJid, emojis, typeof target === 'string' ? undefined : target, timestamp))
+            persistReactions(() => messageCache.updateMessageReactions('chat', conversationId, messageId, reactorJid, emojis, typeof target === 'string' ? undefined : target, timestamp, ...cacheArgs))
             return state
           }
 
@@ -2309,7 +2485,7 @@ export const chatStore = createStore<ChatState>()(
             // sliding window evicted it). Update the durable cache so the
             // reaction survives instead of being silently dropped.
             logInfo(`Reaction for message ${messageId} not in resident window — updating in cache`)
-            persistReactions(() => messageCache.updateMessageReactions('chat', conversationId, messageId, reactorJid, emojis, typeof target === 'string' ? undefined : target, timestamp))
+            persistReactions(() => messageCache.updateMessageReactions('chat', conversationId, messageId, reactorJid, emojis, typeof target === 'string' ? undefined : target, timestamp, ...cacheArgs))
             return state
           }
 
@@ -2318,7 +2494,7 @@ export const chatStore = createStore<ChatState>()(
 
           // Update in IndexedDB asynchronously
           persistReactions(() => messageCache.updateMessageReactions(
-            'chat', conversationId, messageId, reactorJid, emojis, message, timestamp
+            'chat', conversationId, messageId, reactorJid, emojis, message, timestamp, ...cacheArgs
           ))
 
           const updatedConvMessages = [...convMessages]
@@ -2329,17 +2505,18 @@ export const chatStore = createStore<ChatState>()(
       },
 
       updateMessage: (conversationId, selectedTarget, updates, retractionReference, correctionActor, onCorrectionMissing, onCorrectionResolved) => {
+        const scope = storage.capture()
+        const isCurrent = captureChatCacheRead(conversationId)
+        const cacheArgs = storage.scopeArgs(scope.jid)
         const applyResidentUpdate = (target: StoredMessage, patch: Partial<StoredMessage>, accountScope: string | null) =>
           set(state => withResidentMessageUpdate(state, conversationId, target, patch, accountScope))
-        if (!correctionActor && Object.keys(updates).length === 1 && 'linkPreview' in updates) {
-          const scope = captureStorageScope()
-          const isCurrent = captureChatCacheRead(conversationId)
-          void handoffMessageUpdate('chat', conversationId, isCurrent, async () => {
+        if (isCurrent() && !correctionActor && Object.keys(updates).length === 1 && 'linkPreview' in updates) {
+          void handoffMessageUpdate(storage.handoffScope(scope.jid), conversationId, isCurrent, async () => {
             const rows = get().messages.get(conversationId) ?? []
             const target = rows[findChatMessageIndex(rows, selectedTarget)] ?? (
               typeof selectedTarget === 'string'
-                ? await messageCache.getMessageByReference('chat', conversationId, selectedTarget)
-                : await messageCache.getMessage('chat', conversationId, selectedTarget.id, selectedTarget)
+                ? await messageCache.getMessageByReference('chat', conversationId, selectedTarget, ...cacheArgs)
+                : await messageCache.getMessage('chat', conversationId, selectedTarget.id, selectedTarget, ...cacheArgs)
             )
             if (!target || !isCurrent()) return null
             return target
@@ -2359,16 +2536,14 @@ export const chatStore = createStore<ChatState>()(
           const preview = reconcileChatPreview(current.conversationMeta.get(conversationId)?.lastMessage, message, scope)
           if (preview) draft.patchMeta(conversationId, { lastMessage: preview })
           if (!updated) return draft.commit()
-          const replay = resolvePendingRetractions(current, conversationId, [updated], { persist: false })
+          const replay = resolvePendingRetractions(current, conversationId, [updated])
           const completed = replay.messages[0]
           const window = withChatMessageWindow(current, conversationId, { messages: rows.map((row, i) => i === index ? completed : row) })
           if (preview) draft.patchMeta(conversationId, { lastMessage: reconcileChatPreview(preview, completed, scope) ?? preview })
           return { ...window, ...draft.commit(), ...(replay.pendingRetractions && { pendingRetractions: replay.pendingRetractions }) }
         })
         const persistCorrection = (pendingUpdates: Partial<StoredMessage>, targetId = messageId) => {
-          if (!correctionActor) return
-          const scope = captureStorageScope()
-          const isCurrent = captureChatCacheRead(conversationId)
+          if (!correctionActor || !isCurrent()) return
           const fallback = () => {
             if (!isCurrent() || !onCorrectionMissing) return
             const current = get().messages.get(conversationId) ?? []
@@ -2380,7 +2555,7 @@ export const chatStore = createStore<ChatState>()(
           void messageCache.applyCorrection('chat', conversationId, targetId, pendingUpdates, correctionActor, scope.jid, typeof selectedTarget === 'string' ? undefined : selectedTarget)
             .then(message => {
               if (message) {
-                noteSavedCopyChanged()
+                if (isCurrent()) owner.saved.getState().noteCopyChanged()
                 if (isCurrent()) reconcileStoredMessage(message, scope.jid)
                 void searchIndex.updateMessage(message, scope.jid).catch(error => logWarn(`Failed to index correction: ${String(error)}`))
                 if (isCurrent()) onCorrectionResolved?.(message, isCurrent)
@@ -2420,16 +2595,14 @@ export const chatStore = createStore<ChatState>()(
             if (correctionActor && resolveMessageReference(convMessages, messageId, 'archive-first')?.authoritative) return state
             if (correctionActor) {
               persistCorrection(updates)
-            } else if (typeof selectedTarget !== 'string') {
-              const scope = captureStorageScope()
-              const isCurrent = captureChatCacheRead(conversationId)
-              void messageCache.getMessage('chat', conversationId, selectedTarget.id, selectedTarget).then(async target => {
+            } else if (typeof selectedTarget !== 'string' && isCurrent()) {
+              void messageCache.getMessage('chat', conversationId, selectedTarget.id, selectedTarget, ...cacheArgs).then(async target => {
                 if (!target || !isCurrent()) return
                 if ('deliveryError' in updates) queuedDeliveryMarks.delete(deliveryMarkKey(scope.jid, conversationId, target.id))
-                if (updates.isRetracted) await retractChatMessageInStorage(conversationId, target, updates, scope.jid)
+                if (updates.isRetracted) await persistRetraction(conversationId, target, updates, scope.jid)
                 else await messageCache.updateMessage('chat', conversationId, target.id, updates, target.from, scope.jid, target)
                 if (!isCurrent()) return
-                const updated = await messageCache.getMessage('chat', conversationId, target.id, target)
+                const updated = await messageCache.getMessage('chat', conversationId, target.id, target, ...cacheArgs)
                 if (updated && isCurrent()) {
                   reconcileStoredMessage(updated, scope.jid)
                   if (updates.body !== undefined) await searchIndex.updateMessage(updated, scope.jid)
@@ -2441,10 +2614,10 @@ export const chatStore = createStore<ChatState>()(
           const applicable = resolveCorrectionUpdates(target, {
             ...updates,
             ...(updates.isEdited && { originalBody: target.originalBody ?? target.body }),
-          }, getStorageScopeJid())
+          }, scope.jid)
           if (!applicable) return state
           // Only an update that reached a row replaces a queued mark.
-          if ('deliveryError' in updates) queuedDeliveryMarks.delete(deliveryMarkKey(getStorageScopeJid(), conversationId, target.id))
+          if ('deliveryError' in updates) queuedDeliveryMarks.delete(deliveryMarkKey(scope.jid, conversationId, target.id))
           updates = applicable
 
           const updatedConvMessages = [...convMessages]
@@ -2455,7 +2628,7 @@ export const chatStore = createStore<ChatState>()(
               ? { retractedAt: target.retractedAt }
               : {}),
           }
-          const replay = resolvePendingRetractions(state, conversationId, [updatedMessage], { persist: false })
+          const replay = resolvePendingRetractions(state, conversationId, [updatedMessage])
           updatedMessage = replay.messages[0]
           if (updatedMessage.isRetracted) updates = { ...updates, isRetracted: true, retractedAt: updatedMessage.retractedAt }
           // A forwarded copy holds the forwarded text: a deletion removes it from the resident row too.
@@ -2472,17 +2645,16 @@ export const chatStore = createStore<ChatState>()(
             // The whole durable side of a retraction — cache row and search
             // document — is the storage sink's, so the resident path and the
             // not-resident path cannot drift.
-            void retractChatMessageInStorage(
+            void persistRetraction(
               conversationId,
               updatedMessage,
               updates,
-              getStorageScopeJid(),
+              scope.jid,
               retractionReference ?? messageId
             )
           } else if (correctionActor) {
             persistCorrection({ ...correctionPayload, ...(updates.isEdited && { ...correctionContent(updatedMessage), correctionAlternatives: updatedMessage.correctionAlternatives }), liveCorrection: liveCorrection && sameCorrection(correctionPayload, updatedMessage) }, messageReferences(target, 'archive-first')[0])
-          } else {
-            const scope = captureStorageScope()
+          } else if (isCurrent()) {
             const reindex = updates.body !== undefined
             const persist = () => messageCache.updateMessage(
               'chat', conversationId,
@@ -2492,13 +2664,12 @@ export const chatStore = createStore<ChatState>()(
               scope.jid,
               target,
             ).then(() => {
-              if (reindex && scope.isCurrent()) return searchIndex.updateMessage({ ...updatedMessage, ...(contentRecovery && { contentRecovery }) }, scope.jid)
+              if (reindex && isCurrent()) return searchIndex.updateMessage({ ...updatedMessage, ...(contentRecovery && { contentRecovery }) }, scope.jid)
             }).catch(error => logWarn(`Failed to index message update: ${String(error)}`))
             if (contentRecovery || correctionPayload.body !== undefined || 'attachment' in correctionPayload || 'encryptedPayload' in correctionPayload || correctionPayload.isEdited || correctionPayload.correctionRevision || correctionPayload.correctionStanzaIds) {
               void persist()
             } else {
-              const isCurrent = captureChatCacheRead(conversationId)
-              void handoffMessageUpdate('chat', conversationId, isCurrent, {
+              void handoffMessageUpdate(storage.handoffScope(scope.jid), conversationId, isCurrent, {
                 persist,
                 fields: Object.keys(updates),
                 matchesTarget: candidate => matchesCorrectionTarget(candidate, updatedMessage),
@@ -2522,7 +2693,7 @@ export const chatStore = createStore<ChatState>()(
 
           const isLastMessage = messageIndex !== -1 && messageIndex === updatedConvMessages.length - 1
           const preview = correctionActor || updates.isEdited || updates.isRetracted || updates.correctionRevision || updates.correctionStanzaIds || contentRecovery
-            ? reconcileChatPreview(existingPreview ?? (isLastMessage ? target : undefined), { ...updatedMessage, ...(contentRecovery && { contentRecovery }) }, getStorageScopeJid())
+            ? reconcileChatPreview(existingPreview ?? (isLastMessage ? target : undefined), { ...updatedMessage, ...(contentRecovery && { contentRecovery }) }, scope.jid)
             : existingPreview
               ? matchesCorrectionTarget(existingPreview, updatedMessage) ? { ...existingPreview, ...updates } : undefined
               : isLastMessage ? updatedMessage : undefined
@@ -2541,8 +2712,9 @@ export const chatStore = createStore<ChatState>()(
 
       markUnconfirmedDelivery: async (conversationId, messageId) => {
         const target = { id: messageId, stanzaId: undefined, originId: messageId }
-        const scope = captureStorageScope()
+        const scope = storage.capture()
         const isCurrent = captureChatCacheRead(conversationId)
+        if (!isCurrent()) return false
         const key = deliveryMarkKey(scope.jid, conversationId, messageId)
         const mark = {}
         queuedDeliveryMarks.set(key, mark)
@@ -2563,7 +2735,7 @@ export const chatStore = createStore<ChatState>()(
         let copy: Message | undefined
         let outcome: messageCache.GuardedMessageUpdate | undefined
         try {
-          await handoffMessageUpdate('chat', conversationId, isCurrent, async () => {
+          await handoffMessageUpdate(storage.handoffScope(scope.jid), conversationId, isCurrent, async () => {
             const copies = displayed()
             if (copies.some(row => row.stanzaId || row.isRetracted)) { outcome = 'declined'; return null }
             shownError = copies.find(deliveryAlreadySettled)?.deliveryError
@@ -2598,6 +2770,7 @@ export const chatStore = createStore<ChatState>()(
       },
 
       clearMessageStanzaId: (conversationId, stanzaId) => {
+        const jid = storage.getJid()
         set((state) => {
           const convMessages = state.messages.get(conversationId)
           if (!convMessages) return state
@@ -2610,12 +2783,12 @@ export const chatStore = createStore<ChatState>()(
           updatedConvMessages[messageIndex] = updatedMessage
           const window = withChatMessageWindow(state, conversationId, { messages: updatedConvMessages })
 
-          void messageCache.updateMessage(
+          if (storage.canPersist(jid)) void messageCache.updateMessage(
             'chat', conversationId,
             convMessages[messageIndex].id,
             { stanzaId: undefined },
             convMessages[messageIndex].from,
-            undefined,
+            storage.explicit ? jid : undefined,
             convMessages[messageIndex]
           )
 
@@ -2638,7 +2811,9 @@ export const chatStore = createStore<ChatState>()(
       },
 
       recordPendingRetraction: (conversationId, targetId, actorJid) => {
-        const storageScopeAtStart = getStorageScopeJid()
+        const scope = storage.capture()
+        const isCurrent = captureChatCacheRead(conversationId)
+        const storageKey = storage.storageKey(scope.jid)
         const record: PendingRetraction = { targetId, actorJid, retractedAt: Date.now() }
         const resident = get().messages.get(conversationId)
         const resolution = resident
@@ -2676,16 +2851,17 @@ export const chatStore = createStore<ChatState>()(
         // is where its identity is still canonical. Resolve and tombstone it
         // there now, instead of leaving the body readable until something
         // happens to reload the message.
-        void retractUnresidentChatTarget(conversationId, record, storageScopeAtStart).then((outcome) => {
+        if (!storageKey || !isCurrent()) return
+        void retractUnresidentChatTarget(conversationId, record, scope.jid, redactCopy(isCurrent)).then((outcome) => {
           if (outcome === 'pending') return
-          if (getStorageScopeJid() !== storageScopeAtStart) {
+          if (!isCurrent()) {
             // The account switched during the probe, so the live state is another
             // account's. The settled record is removed from the starting
             // account's blob directly: a record left there would be replayed on
             // the next switch back, where a lower-tier match by the same author
             // could consume it.
-            if (storageScopeAtStart !== null) {
-              removePersistedPendingRetraction(getScopedStorageKey(storageScopeAtStart), conversationId, record)
+            if (scope.jid !== null && storage.getJid() !== scope.jid) {
+              removePersistedPendingRetraction(storageKey, conversationId, record)
             }
             return
           }
@@ -2698,7 +2874,7 @@ export const chatStore = createStore<ChatState>()(
             else nextPending.set(conversationId, remaining)
             return { pendingRetractions: nextPending }
           })
-          flushKey(getScopedStorageKey(storageScopeAtStart))
+          flushKey(storageKey)
         })
 
         // A pending retraction is a durable EVENT, not a lagging mirror: it
@@ -2711,7 +2887,7 @@ export const chatStore = createStore<ChatState>()(
         // `set`), so the blob is either already on disk via the leading edge
         // or sitting in the pending thunk. This lands the second case and
         // costs nothing in the first.
-        flushKey(getScopedStorageKey(storageScopeAtStart))
+        flushKey(storageKey)
       },
 
       getMessage: (conversationId, messageId) => {
@@ -2726,6 +2902,8 @@ export const chatStore = createStore<ChatState>()(
       },
 
       removeMessage: (conversationId, messageId) => {
+        const scope = storage.capture()
+        const cacheArgs = storage.scopeArgs(scope.jid)
         const isCurrent = captureChatCacheRead(conversationId)
         let recountNeeded = false
         set((state) => {
@@ -2740,7 +2918,7 @@ export const chatStore = createStore<ChatState>()(
             : preview && findChatMessageIndex([preview], messageId) !== -1 ? preview : undefined
           if (!removed) return state
           const contentRecovery = typeof messageId === 'string' ? undefined : (messageId as StoredMessage).contentRecovery
-          if (contentRecovery && !resolveCorrectionUpdates(removed, { contentRecovery }, getStorageScopeJid())) return state
+          if (contentRecovery && !resolveCorrectionUpdates(removed, { contentRecovery }, scope.jid)) return state
           const updatedConvMessages = convMessages.filter((_, i) => i !== messageIndex)
           const window = messageIndex !== -1
             ? withChatMessageWindow(state, conversationId, { messages: updatedConvMessages })
@@ -2748,10 +2926,10 @@ export const chatStore = createStore<ChatState>()(
 
           // Mirror updateMessage: keep the search index and durable cache in
           // sync, using the message's real id (not the lookup id).
-          void searchIndex.removeMessage(removed)
-          const deletion = contentRecovery
-            ? messageCache.deleteMessageForRecovery(conversationId, removed, getStorageScopeJid())
-            : messageCache.deleteMessage('chat', conversationId, removed.id, removed.from, undefined, removed)
+          if (isCurrent()) void searchIndex.removeMessage(removed, ...cacheArgs)
+          const deletion = !isCurrent() ? undefined : contentRecovery
+            ? messageCache.deleteMessageForRecovery(conversationId, removed, scope.jid)
+            : messageCache.deleteMessage('chat', conversationId, removed.id, removed.from, storage.explicit ? scope.jid : undefined, removed)
 
           // This may be dropping a noted `noLocalStore` message (a
           // bodiless placeholder never resolves to noLocalStore in practice,
@@ -2770,13 +2948,13 @@ export const chatStore = createStore<ChatState>()(
 
           if (wasLastMessage) {
             const lastMessage = findLastPreviewableMessage(updatedConvMessages)
-            void deletion.then(async () => {
+            void deletion?.then(async () => {
               if (!isCurrent()) return
               const cached = await messageCache.getMessages('chat', conversationId, {
                 limit: 1,
                 latest: true,
                 filter: message => isPreviewableMessage(message) && !sameChatMessage(message, removed),
-              }).then(messages => refreshCachedCorrections(messages, isCurrent))
+              }, ...cacheArgs).then(messages => refreshCachedCorrections(messages, isCurrent, scope.jid))
               if (!isCurrent()) return
               const candidate = cached[0]
               if (!candidate) return
@@ -2971,7 +3149,7 @@ export const chatStore = createStore<ChatState>()(
           return { mamQueryStates: newStates, ...window, conversationGaps: gapsAfterMerge, conversationCoverage: coverageAfterMerge }
         })
 
-        reviveArchivedConversation(conversationId, mamMessages)
+        reviveArchivedConversation(get, set, conversationId, mamMessages)
 
         run.settled({ merged: mergedForMarker, recount: shouldRecountAfterMerge })
       },
@@ -3016,20 +3194,20 @@ export const chatStore = createStore<ChatState>()(
           draft.patchMeta(conversationId, { lastMessage })
           return draft.commit()
         })
-        reviveArchivedConversation(conversationId, [lastMessage])
+        reviveArchivedConversation(get, set, conversationId, [lastMessage])
       },
 
       resolveCorrectionReferences: async (conversationId, targetId, actor) => {
-        const scope = captureStorageScope()
-        const epoch = chatCacheEpoch
+        const scope = storage.capture()
+        const isCurrent = captureChatCacheRead(conversationId)
         const resolution = resolveMessageReference(get().messages.get(conversationId) ?? [], targetId, 'archive-first')
         const candidates = resolution?.candidates.filter(({ message }) => chatMessageAuthor(message, actor)) ?? []
         const target = candidates[0]?.message
         if (target) return candidates.length === 1 ? correctionReferences(target) : null
-        if (resolution?.authoritative) return null
+        if (resolution?.authoritative || !isCurrent()) return null
         const references = await messageCache.getCorrectionReferences('chat', conversationId, targetId, actor, scope.jid)
         scope.assertCurrent()
-        if (epoch !== chatCacheEpoch) throw new DOMException('Correction lookup cancelled', 'AbortError')
+        if (!isCurrent()) throw new DOMException('Correction lookup cancelled', 'AbortError')
         return references
       },
 
@@ -3039,22 +3217,28 @@ export const chatStore = createStore<ChatState>()(
           const gaps = setGapList(state.conversationGaps, conversationId, transition(getGapList(state.conversationGaps, conversationId)))
           return gaps === state.conversationGaps ? state : { conversationGaps: gaps }
         }),
-        () => messageCache.saveMessages('chat', messages),
+        () => storage.saveRows(messages),
+        storage.explicit ? storage.capture() : undefined,
       ),
 
       reconcileHistoryMessages: async (messages) => {
-        const scope = captureStorageScope()
-        const conversations = new Set(messages.map(message => message.conversationId))
-        const reconciled = await messageCache.reconcileHistoryMessages('chat', messages, () => {
+        const scope = storage.capture()
+        const epoch = runtime.cacheEpoch()
+        const assertCurrent = () => {
           scope.assertCurrent()
+          if (epoch !== runtime.cacheEpoch()) throw new DOMException('History reconciliation cancelled', 'AbortError')
+        }
+        const conversations = new Set(messages.map(message => message.conversationId))
+        const reconciled = storage.canPersist(scope.jid) ? await messageCache.reconcileHistoryMessages('chat', messages, () => {
+          assertCurrent()
           return Array.from(conversations, id => get().messages.get(id) ?? []).flat()
-        }, scope.jid)
-        scope.assertCurrent()
+        }, scope.jid) : messages
+        assertCurrent()
         const state = get()
         const reconciledByConversation = new Map<string, Message[]>()
         for (const id of conversations) {
           const page = reconciled.filter(message => message.conversationId === id)
-          reconciledByConversation.set(id, resolvePendingRetractions(state, id, page, { persist: false }).messages)
+          reconciledByConversation.set(id, resolvePendingRetractions(state, id, page).messages)
         }
         const offsets = new Map<string, number>()
         return reconciled.map(message => {
@@ -3075,7 +3259,7 @@ export const chatStore = createStore<ChatState>()(
           // Use the same target selection as resident updates to preserve twin identity.
           if (findChatMessageIndex([existing], messageId) === -1) return state
 
-          const applicable = resolveCorrectionUpdates(existing, updates, getStorageScopeJid())
+          const applicable = resolveCorrectionUpdates(existing, updates, storage.getJid())
           if (!applicable) return state
           const updated = { ...existing, ...applicable }
 
@@ -3087,52 +3271,54 @@ export const chatStore = createStore<ChatState>()(
 
       // Load messages from IndexedDB cache for a conversation
       // For initial load (no 'before'), loads the LATEST 100 messages to show most recent first
-      ...createCacheLoaders(chatCacheLoaderAdapter, set, get),
+      ...createCacheLoaders(cacheLoaderAdapter, set, get),
 
       switchAccount: (jid) => {
-        clearMessageIngressVersions('chat')
+        if (storage.explicit && jid !== storage.getJid()) return
         // The outgoing account's pending blob must land before we load the
         // incoming one: a fast A -> B -> A would otherwise reload A from a
         // blob that predates its last mutations, and that stale load becomes
         // the live state.
-        flushThrottledStorage()
-        // Free after the flush above: every window is closed, so the next
-        // write's force-flush finds no pending thunk.
-        forgetAllDurableMapBaselines()
-        clearAllTypingTimeouts()
+        if (storage.explicit) {
+          flushOwnedPersistence()
+          lastStorageKey = storage.storageKey(jid)
+        } else {
+          flushThrottledStorage()
+          forgetAllDurableMapBaselines()
+        }
         // In-flight archive-save gates belong to the previous account; their
         // deferred commits must not land in the new account's maps.
-        conversationArchiveSaves.clear()
-        chatCacheEpoch++
-        chatEntityEpoch.clear()
+        runtime.reset()
         chatReadTracker.resetForAccountSwitch()
-        set(loadScopedChatState(jid))
+        set(loadScopedChatState(jid, hydration))
       },
 
       reset: () => {
-        clearMessageIngressVersions('chat')
-        clearAllTypingTimeouts()
-        conversationArchiveSaves.clear()
-        chatCacheEpoch++
-        chatEntityEpoch.clear()
+        runtime.reset()
         chatReadTracker.resetForLogout()
+        const jid = storage.getJid()
+        const scopedStorageKey = storage.storageKey(jid)
+        if (!scopedStorageKey) {
+          set(createEmptyChatState())
+          return
+        }
         // Logout discards the blob, so there is nothing left to carry legacy
         // read state forward into.
-        unmigratedLegacyReadState.delete(getScopedStorageKey())
+        unmigratedLegacyReadState.delete(scopedStorageKey)
         // The throttle's contract: cancel BEFORE any raw removeItem. Today the
         // trailing `set(createEmptyChatState())` below happens to replace any
         // pending thunk with an empty-state one, so nothing leaks — but that is
         // coincidence, not design. Without this, moving or dropping that `set`
         // turns logout into silent data resurrection.
-        cancelDurableMaps(getScopedStorageKey())
+        cancelDurableMaps(scopedStorageKey)
         // Clear persisted data on logout
         try {
-          localStorage.removeItem(getScopedStorageKey())
+          localStorage.removeItem(scopedStorageKey)
         } catch {
           // Ignore storage errors
         }
         // Clear IndexedDB messages asynchronously
-        void messageCache.clearAllMessages()
+        void messageCache.clearAllMessages(...storage.scopeArgs(jid))
         set(createEmptyChatState())
       },
     }),
@@ -3140,12 +3326,14 @@ export const chatStore = createStore<ChatState>()(
       name: STORAGE_KEY_BASE,
       storage: {
         getItem: () => {
-          const scopedStorageKey = getScopedStorageKey()
+          const scopedStorageKey = storage.storageKey()
+          if (!scopedStorageKey) return null
+          lastStorageKey = scopedStorageKey
           try {
             const str = localStorage.getItem(scopedStorageKey)
             if (!str) return null
             const parsed = JSON.parse(str)
-            return { state: deserializeState(parsed.state, scopedStorageKey) }
+            return { state: deserializeState(parsed.state, scopedStorageKey, hydration) }
           } catch {
             // Corrupted data, clear and start fresh
             localStorage.removeItem(scopedStorageKey)
@@ -3156,7 +3344,9 @@ export const chatStore = createStore<ChatState>()(
           // Resolved HERE, not inside the thunk: a trailing write that fires
           // after a switchAccount must land under the key that was current
           // when this state was produced.
-          const scopedStorageKey = getScopedStorageKey()
+          const scopedStorageKey = storage.storageKey()
+          if (!scopedStorageKey || (storage.explicit && lastStorageKey && scopedStorageKey !== lastStorageKey)) return
+          lastStorageKey = scopedStorageKey
           const state = value.state as ChatState
           // Lazy — a coalesced write never pays for serializeState at all.
           // Error absorption lives in the throttle's `write`.
@@ -3171,11 +3361,12 @@ export const chatStore = createStore<ChatState>()(
           scheduleDurableMaps(
             scopedStorageKey,
             { gaps: state.conversationGaps, coverage: state.conversationCoverage },
-            () => JSON.stringify({ state: serializeState(state, scopedStorageKey) })
+            () => JSON.stringify({ state: serializeState(state, unmigratedLegacyReadState.get(scopedStorageKey)) })
           )
         },
         removeItem: () => {
-          const scopedStorageKey = getScopedStorageKey()
+          const scopedStorageKey = storage.storageKey()
+          if (!scopedStorageKey) return
           // Before the removal: a write scheduled moments ago would otherwise
           // fire afterwards and resurrect the blob. The structural baseline
           // describes that cancelled write, so it goes with it.
@@ -3214,36 +3405,54 @@ export const chatStore = createStore<ChatState>()(
         // so the tombstone lands even if the app restarts first
         pendingRetractions: state.pendingRetractions,
       }),
-    }
+    },
+  )))
+  subscribeChatStore(store, chatReadTracker)
+  return {
+    store,
+    runtime: {
+      ...runtime,
+      dispose() {
+        runtime.reset()
+        chatReadTracker.dispose()
+        flushOwnedPersistence()
+      },
+    },
+  }
+}
+
+function subscribeChatStore(store: StoreApi<ChatState>, readTracker: ReturnType<typeof createReadTracker>): void {
+  store.subscribe((state, previous) => {
+    if (state.firstNewMessageMarkers === previous.firstNewMessageMarkers
+      && state.messages === previous.messages
+      && state.lastArrivedMessage === previous.lastArrivedMessage) return
+    const counts = notifState.nextDividerCounts(
+      state.firstNewMessageCounts,
+      { markers: state.firstNewMessageMarkers, messages: state.messages, lastArrivedMessage: state.lastArrivedMessage },
+      { markers: previous.firstNewMessageMarkers, messages: previous.messages, lastArrivedMessage: previous.lastArrivedMessage },
+      'chat',
     )
-  )
-)
+    if (counts !== state.firstNewMessageCounts) store.setState({ firstNewMessageCounts: counts })
+  })
 
-chatStore.subscribe((state, previous) => {
-  if (state.firstNewMessageMarkers === previous.firstNewMessageMarkers
-    && state.messages === previous.messages
-    && state.lastArrivedMessage === previous.lastArrivedMessage) return
-  const counts = notifState.nextDividerCounts(
-    state.firstNewMessageCounts,
-    { markers: state.firstNewMessageMarkers, messages: state.messages, lastArrivedMessage: state.lastArrivedMessage },
-    { markers: previous.firstNewMessageMarkers, messages: previous.messages, lastArrivedMessage: previous.lastArrivedMessage },
-    'chat',
-  )
-  if (counts !== state.firstNewMessageCounts) chatStore.setState({ firstNewMessageCounts: counts })
-})
+  // A remote read marker no loaded slice could place waits for messages; their arrival is the only
+  // thing that can make it placeable.
+  store.subscribe((state, previous) => {
+    const conversationId = state.activeConversationId
+    if (!conversationId) return
+    if (state.messages.get(conversationId) === previous.messages.get(conversationId)) return
+    readTracker.retryRemoteDivider(conversationId)
+  })
 
-// A remote read marker no loaded slice could place waits for messages; their arrival is the only
-// thing that can make it placeable.
-chatStore.subscribe((state, previous) => {
-  const conversationId = state.activeConversationId
-  if (!conversationId) return
-  if (state.messages.get(conversationId) === previous.messages.get(conversationId)) return
-  chatReadTracker.retryRemoteDivider(conversationId)
-})
+  // Names the cause of a badge on a conversation the reader is not viewing (see shared/unreadLog).
+  store.subscribe((state, previous) => {
+    logUnreadRaises(state.conversationMeta, previous.conversationMeta, state.activeConversationId)
+  })
+}
 
-// Names the cause of a badge on a conversation the reader is not viewing (see shared/unreadLog).
-chatStore.subscribe((state, previous) => {
-  logUnreadRaises(state.conversationMeta, previous.conversationMeta, state.activeConversationId)
-})
+const { store: chatStore, runtime: chatRuntime } = createChatStore({ connection: connectionStore, saved: savedStore })
+const chatReadTracker = chatRuntime.readTracker
+
+export { chatStore, chatReadTracker }
 
 export type { ChatState }

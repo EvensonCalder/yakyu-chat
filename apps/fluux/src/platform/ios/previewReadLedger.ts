@@ -26,7 +26,9 @@ export function setPreviewLedgerSession(value: Session): void {
 }
 export function clearPreviewLedgerSession(): void { session = undefined; pendingReads = []; lifetime = {} }
 const enabled = () => platform().usesNativePush && platform().os === 'ios'
-const owner = () => connectionStore.getState().jid?.split('/')[0]
+type LedgerStores = { chat: typeof chatStore; connection: typeof connectionStore }
+let activeStores: LedgerStores | undefined
+const owner = (stores = activeStores) => (stores?.connection ?? connectionStore).getState().jid?.split('/')[0]
 
 export function messageLedgerIdentity(message: Pick<Message, 'id' | 'ownArchiveId' | 'ownArchiveBy'>, account: string) {
   if (!message.ownArchiveId || message.ownArchiveBy !== account) return undefined
@@ -54,7 +56,7 @@ async function recordRead(evidence: ReadEvidence, bound: Session): Promise<void>
   const { event, resident } = evidence
   const cached = event.messageOnly ? [] : await getMessages('chat', event.conversationId, {
     before: new Date(event.pointer.order.timestamp + 1), limit: 4096,
-  })
+  }, ...(activeStores ? [bound.account] as const : []))
   const readCached = cached.filter(message => !isAhead(makeReadPointer(message, 'chat'), event.pointer))
   const unique = new Map<string, ReadMessage>(readCached.map(message => [message.id, message]))
   for (const message of resident) {
@@ -64,8 +66,9 @@ async function recordRead(evidence: ReadEvidence, bound: Session): Promise<void>
   await merge([...unique.values()], event.conversationId, true, false, bound)
 }
 /** Union exact locally-read IDs; a cache/window import never replaces notification history. */
-export function startIOSReadLedger(): () => void {
+export function startIOSReadLedger(stores?: LedgerStores): () => void {
   if (!enabled()) return () => {}
+  activeStores = stores
   const discardRetired = () => {
     const settings = useIOSPreviewSettingsStore.getState()
     if ((session && owner() !== session.account) || pendingReads.some(({ event }) => event.account !== owner() || settings.account !== event.account || !settings.enabled)) {
@@ -78,7 +81,7 @@ export function startIOSReadLedger(): () => void {
     const settings = useIOSPreviewSettingsStore.getState()
     if (event.kind !== 'chat' || event.account !== owner() || event.pointer.order.role !== 'exact') return
     if (bound ? event.account !== bound.account : settings.account !== event.account || !settings.enabled) return
-    const resident = (chatStore.getState().messages.get(event.conversationId) ?? []).filter(message => event.messageOnly
+    const resident = ((stores?.chat ?? chatStore).getState().messages.get(event.conversationId) ?? []).filter(message => event.messageOnly
       ? message.id === event.pointer.identity.messageId
       : !isAhead(makeReadPointer(message, 'chat'), event.pointer)).map(({ id, ownArchiveId, ownArchiveBy, isOutgoing }) => ({ id, ownArchiveId, ownArchiveBy, isOutgoing }))
     const evidence = { event, resident }
@@ -92,34 +95,44 @@ export function startIOSReadLedger(): () => void {
       if (lifetime === capturedLifetime) await recordRead(evidence, bound)
     })
   }, 'chat')
-  const unsubscribeAccount = connectionStore.subscribe(discardRetired)
+  const unsubscribeAccount = (stores?.connection ?? connectionStore).subscribe(discardRetired)
   const unsubscribeSettings = useIOSPreviewSettingsStore.subscribe(discardRetired)
-  return () => { stop(); unsubscribeAccount(); unsubscribeSettings() }
+  return () => {
+    stop()
+    unsubscribeAccount()
+    unsubscribeSettings()
+    if (activeStores === stores) {
+      clearPreviewLedgerSession()
+      activeStores = undefined
+    }
+  }
 }
-function residentMessage(conversation: string, messageId: string, selected?: MessageRowRef): Message | undefined {
-  const state = chatStore.getState()
+function residentMessage(conversation: string, messageId: string, selected?: MessageRowRef, stores = activeStores): Message | undefined {
+  const state = (stores?.chat ?? chatStore).getState()
   const ref = selected ?? { id: messageId }
   const messages = state.messages.get(conversation) ?? []
   const resident = messages[findMessageRowIndex(messages, ref)]
   const preview = state.conversationMeta?.get(conversation)?.lastMessage
   return resident ?? (preview && findMessageRowIndex([preview], ref) === 0 ? preview : undefined)
 }
-export function isIOSNotificationCurrent(conversation: string, messageId: string, account: string, selected?: MessageRowRef): boolean {
-  return owner() === account && !residentMessage(conversation, messageId, selected)?.isRetracted
+export function isIOSNotificationCurrent(conversation: string, messageId: string, account: string, selected?: MessageRowRef, stores = activeStores): boolean {
+  return owner(stores) === account && !residentMessage(conversation, messageId, selected, stores)?.isRetracted
 }
 /** Reserve an app notification before OS submission to share at-most-once claims with the NSE. */
-export async function reserveIOSNotification(conversation: string, messageId: string, account: string, requestId: string, selected?: MessageRowRef): Promise<boolean> {
+export async function reserveIOSNotification(conversation: string, messageId: string, account: string, requestId: string, selected?: MessageRowRef, stores = activeStores): Promise<boolean> {
   const bound = session
   if (!enabled()) return true
-  const current = () => isIOSNotificationCurrent(conversation, messageId, account, selected)
+  const current = () => isIOSNotificationCurrent(conversation, messageId, account, selected, stores)
   if (!current()) return false
+  if (stores !== activeStores) return true
   if (!bound) {
     const settings = useIOSPreviewSettingsStore.getState()
     // An opted-in startup must wait for its shared claim capability before OS submission.
     return settings.account !== account || !settings.enabled
   }
   if (bound.account !== account || owner() !== account) return false
-  let message = residentMessage(conversation, messageId, selected) ?? await getMessage('chat', conversation, messageId, selected)
+  const cacheArgs: [] | [string] = stores ? [account] : []
+  let message = residentMessage(conversation, messageId, selected) ?? await getMessage('chat', conversation, messageId, selected, ...cacheArgs)
   message = residentMessage(conversation, messageId, selected) ?? message
   if (!message || message.isRetracted || session !== bound || !current()) return false
   const identity = messageLedgerIdentity(message, account)
@@ -131,6 +144,6 @@ export async function reserveIOSNotification(conversation: string, messageId: st
     deltas: [{ ...identity, account, epoch: bound.epoch, conversation, read: false, notified: true }],
   })
   if (!result.allowed || session !== bound || !current()) return false
-  const latest = residentMessage(conversation, messageId, selected) ?? await getMessage('chat', conversation, messageId, selected)
+  const latest = residentMessage(conversation, messageId, selected) ?? await getMessage('chat', conversation, messageId, selected, ...cacheArgs)
   return !!latest && !latest.isRetracted && session === bound && current()
 }

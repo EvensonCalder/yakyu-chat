@@ -7,6 +7,7 @@
 export interface SettledReadEvent {
   kind: 'chat' | 'room'
   conversationId: string
+  accountJid?: string | null
 }
 const listeners = new Set<(event: SettledReadEvent) => void>()
 

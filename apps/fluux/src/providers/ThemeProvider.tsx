@@ -2,6 +2,7 @@ import { type ReactNode } from 'react'
 import { useTheme } from '@/hooks/useTheme'
 import { useAppearanceSync } from '@/hooks/useAppearanceSync'
 import { useDensity } from '@/hooks/useDensity'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 
 interface ThemeProviderProps {
   children: ReactNode
@@ -14,7 +15,7 @@ interface ThemeProviderProps {
  */
 export function ThemeProvider({ children }: ThemeProviderProps) {
   useTheme()
-  useAppearanceSync()
+  useAppearanceSync(useAccountRuntime() === null)
   useDensity()
   return <>{children}</>
 }

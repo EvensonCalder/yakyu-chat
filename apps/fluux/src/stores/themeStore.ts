@@ -48,7 +48,9 @@ function loadPersistedState(): PersistedThemeState {
       let activeThemeId: string = parsed.activeThemeId || DEFAULT_THEME_ID
       let accentPreset: AccentPreset | null = parsed.accentPreset ?? null
       const migrated = localStorage.getItem(PAPER_MIGRATED_KEY) === '1'
-      if (!migrated && (activeThemeId === 'fluux' || activeThemeId === 'aurora' || !getBuiltinTheme(activeThemeId) && !(Array.isArray(parsed.customThemes) && parsed.customThemes.some((t: ThemeDefinition) => t.id === activeThemeId)))) {
+      const customThemes: ThemeDefinition[] = Array.isArray(parsed.customThemes) ? parsed.customThemes : []
+      if ((!migrated && activeThemeId === 'fluux') ||
+          (!getBuiltinTheme(activeThemeId) && !customThemes.some((theme) => theme?.id === activeThemeId))) {
         activeThemeId = DEFAULT_THEME_ID
         accentPreset = null
         localStorage.setItem(PAPER_MIGRATED_KEY, '1')
@@ -58,7 +60,7 @@ function loadPersistedState(): PersistedThemeState {
       }
       return {
         activeThemeId,
-        customThemes: Array.isArray(parsed.customThemes) ? parsed.customThemes : [],
+        customThemes,
         snippets: Array.isArray(parsed.snippets) ? parsed.snippets : [],
         accentPreset,
       }
@@ -161,7 +163,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
 
     getActiveTheme: () => {
       const { activeThemeId, customThemes } = get()
-      return getBuiltinTheme(activeThemeId) ?? customThemes.find((t) => t.id === activeThemeId)
+      return getBuiltinTheme(activeThemeId) ?? customThemes.find((t) => t.id === activeThemeId) ?? getBuiltinTheme(DEFAULT_THEME_ID)
     },
 
     getAllThemes: () => {

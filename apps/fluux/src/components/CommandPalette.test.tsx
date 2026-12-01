@@ -47,7 +47,9 @@ const mockSearchFn = vi.fn()
 
 vi.mock('@fluux/sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@fluux/sdk')>()
+  const stores = { search: { getState: () => ({ search: mockSearchFn }) } }
   return {
+    useSDKStores: () => stores,
     useChat: () => ({
       conversations: mockConversations,
       archivedConversations: mockArchivedConversations,
@@ -70,7 +72,6 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
       return nameMatch || usernameMatch
     },
     formatMessagePreview: (msg: { body?: string }) => msg?.body || '',
-    searchStore: { getState: () => ({ search: mockSearchFn }) },
     // Entity rows now render <Avatar>, which derives its fallback color from this.
     generateConsistentColorHexSync: () => '#888888',
     roomActivityTone: actual.roomActivityTone,

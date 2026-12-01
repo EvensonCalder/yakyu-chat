@@ -27,6 +27,10 @@ export function isShortcutURL(uri: string): boolean {
   return shortcutURL(uri) !== null
 }
 
+export function shortcutURLAccount(uri: string): string | null {
+  return shortcutURL(uri)?.searchParams.get('account') ?? null
+}
+
 /** Whether a link is one of the app's conversation shortcuts and names a room. */
 export function isRoomShortcutURL(uri: string): boolean {
   return shortcutURL(uri)?.searchParams.get('kind') === 'groupchat'

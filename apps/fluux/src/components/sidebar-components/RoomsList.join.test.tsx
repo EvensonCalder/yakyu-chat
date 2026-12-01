@@ -20,17 +20,20 @@ const h = vi.hoisted(() => ({
 
 vi.mock('@fluux/sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@fluux/sdk')>()
-  return {
-    ...actual,
-    roomActivityTone: () => 'neutral',
-    generateConsistentColorHexSync: () => '#123456',
-    roomStore: {
+  const stores = {
+    room: {
       getState: () => ({
         activeRoomJid: null,
         getRoom: () => h.room,
         activateRoom: h.activateRoom,
       }),
     },
+  }
+  return {
+    ...actual,
+    roomActivityTone: () => 'neutral',
+    generateConsistentColorHexSync: () => '#123456',
+    useSDKStores: () => stores,
     useRoomActions: () => ({
       joinRoom: h.joinRoom,
       joinResult: h.joinResult,

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { consoleStore } from '../stores/consoleStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { useConsoleStore } from '../react/storeHooks'
 
 /**
@@ -67,25 +67,26 @@ import { useConsoleStore } from '../react/storeHooks'
  * @category Hooks
  */
 export function useConsole() {
+  const { console: consoleStore } = useSDKStores()
   const isOpen = useConsoleStore((s) => s.isOpen)
   const height = useConsoleStore((s) => s.height)
   const entries = useConsoleStore((s) => s.entries)
 
   const toggle = useCallback(() => {
     consoleStore.getState().toggle()
-  }, [])
+  }, [consoleStore])
 
   const setOpen = useCallback((open: boolean) => {
     consoleStore.getState().setOpen(open)
-  }, [])
+  }, [consoleStore])
 
   const setHeight = useCallback((height: number) => {
     consoleStore.getState().setHeight(height)
-  }, [])
+  }, [consoleStore])
 
   const clearEntries = useCallback(() => {
     consoleStore.getState().clearEntries()
-  }, [])
+  }, [consoleStore])
 
   // Memoize actions object to prevent re-renders when only state changes
   const actions = useMemo(

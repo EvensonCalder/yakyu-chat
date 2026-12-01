@@ -91,7 +91,7 @@ const {
     mockClientNudgeReconnect: vi.fn(),
     mockClientVerifyConnectionHealth: vi.fn().mockResolvedValue(undefined),
     mockClientHandleKeepaliveTick: vi.fn(),
-    mockGetReconnectIntent: vi.fn(() => 'active' as 'active' | 'logged-out'),
+    mockGetReconnectIntent: vi.fn((_jid?: string | null) => 'active' as 'active' | 'logged-out'),
     mockConnectionStatus: { current: 'online' },
     tauriListeners: listeners,
     tauriIpc: ipc,
@@ -155,16 +155,15 @@ vi.mock('@fluux/sdk', () => ({
     connect: mockPresenceConnect,
     disconnect: mockPresenceDisconnect,
   }),
-  consoleStore: {
-    getState: () => ({
-      addEvent: vi.fn(),
-    }),
-  },
+  useSDKStores: () => ({ console: { getState: () => ({ addEvent: vi.fn() }) } }),
 }))
 
 vi.mock('@/utils/reconnectIntent', () => ({
-  getReconnectIntent: () => mockGetReconnectIntent(),
+  getReconnectIntent: (jid?: string | null) => mockGetReconnectIntent(jid),
 }))
+
+const runtimeContext = vi.hoisted(() => ({ value: null as unknown }))
+vi.mock('@/accounts/AccountRuntimeContext', () => ({ useAccountRuntime: () => runtimeContext.value }))
 
 // Import after mocks are set up
 import { setPlatformForTesting } from '@/platform'
@@ -191,6 +190,7 @@ describe('usePlatformState', () => {
     vi.clearAllMocks()
     vi.useFakeTimers()
     mockConnectionStatus.current = 'online'
+    runtimeContext.value = null
     tauriListeners.clear()
     // Default to web mode (isTauri() === false): the activity/idle tests rely
     // on it. Tauri-mode describe blocks call installTauriIpc() to flip it on.
@@ -811,6 +811,36 @@ describe('usePlatformState', () => {
       renderHook(() => usePlatformState())
       await fireKeepalive({ displayActive: true, sleptMs: 30_000 })
       expect(mockClientHandleKeepaliveTick).not.toHaveBeenCalled()
+    })
+
+    it('keeps an eligible background client alive when the foreground account opts out', async () => {
+      const active = {
+        jid: 'alice@example.test',
+        client: {
+          sdkStores: { connection: { getState: () => ({ status: 'online' }) } },
+          setClientState: vi.fn(), handleKeepaliveTick: vi.fn(),
+        },
+      }
+      const background = {
+        jid: 'bob@example.test',
+        client: {
+          sdkStores: { connection: { getState: () => ({ status: 'reconnecting' }) } },
+          setClientState: vi.fn(), handleKeepaliveTick: vi.fn(),
+        },
+      }
+      runtimeContext.value = {
+        registry: {
+          getSnapshot: () => ({ active, accounts: [active, background] }),
+          backgroundClients: () => [background.client],
+        },
+      }
+      mockGetReconnectIntent.mockImplementation(jid => jid === active.jid ? 'logged-out' : 'active')
+      renderHook(() => usePlatformState())
+      await fireKeepalive({ displayActive: true, sleptMs: 30_000 })
+      expect(mockGetReconnectIntent).toHaveBeenCalledWith(active.jid)
+      expect(mockGetReconnectIntent).toHaveBeenCalledWith(background.jid)
+      expect(active.client.handleKeepaliveTick).not.toHaveBeenCalled()
+      expect(background.client.handleKeepaliveTick).toHaveBeenCalledExactlyOnceWith(true, 30_000)
     })
 
     it('treats a legacy () payload as display-active (fail-open)', async () => {

@@ -152,6 +152,7 @@ export interface EntityContext {
 
 /** Options for message-received notification handling. */
 export interface MessageReceivedOptions {
+  accountJid?: string | null
   /** Whether to increment unreadCount (default: true for incoming non-delayed) */
   incrementUnread?: boolean
   /** Whether to increment mentionsCount (rooms only) */
@@ -222,7 +223,7 @@ export function onMessageReceived(
     return {
       unreadCount: 0,
       mentionsCount: 0,
-      readPointer: advance(state.readPointer, makeReadPointer(msg, kind)),
+      readPointer: advance(state.readPointer, makeReadPointer(msg, kind, options?.accountJid)),
       firstNewMessageRow: msg.isOutgoing ? undefined : state.firstNewMessageRow,
     }
   }
@@ -571,7 +572,7 @@ export function onMarkAsRead(
   state: EntityNotificationState,
   messages: Array<PointerSource>,
   kind: 'chat' | 'room',
-  options: { windowAtLiveEdge: boolean; viewportAtLiveEdge: boolean }
+  options: { windowAtLiveEdge: boolean; viewportAtLiveEdge: boolean; accountJid?: string | null }
 ): EntityNotificationState {
   const newest =
     options.windowAtLiveEdge && options.viewportAtLiveEdge
@@ -579,7 +580,7 @@ export function onMarkAsRead(
       : undefined
   let readPointer = state.readPointer
   if (newest) {
-    const candidate = makeReadPointer(newest, kind)
+    const candidate = makeReadPointer(newest, kind, options.accountJid)
     readPointer = state.readPointer
       && mayAdvanceTo(candidate.order, state.readPointer.order)
       && hasFloorResolutionEvidence(state.readPointer, messages, messages.length - 1, kind)
@@ -684,7 +685,7 @@ export function onMessageSeen(
   row: MessageRowRef,
   messages: Array<PointerSource>,
   kind: 'chat' | 'room',
-  options?: { atLiveEdge?: boolean }
+  options?: { atLiveEdge?: boolean; accountJid?: string | null }
 ): EntityNotificationState {
   const newIdx = findMessageRowIndex(messages, row)
   // Unresolvable target — see the note above. Checked before everything else so
@@ -692,7 +693,7 @@ export function onMessageSeen(
   if (newIdx === -1) return state
   const advanced = (): EntityNotificationState => ({
     ...state,
-    readPointer: makeReadPointer(messages[newIdx], kind),
+    readPointer: makeReadPointer(messages[newIdx], kind, options?.accountJid),
   })
 
   // No read position yet: any resolvable message is an advancement.

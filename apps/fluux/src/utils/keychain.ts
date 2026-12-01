@@ -6,6 +6,7 @@
 // Note: invoke is imported dynamically inside functions to avoid loading Tauri APIs in web mode
 
 import { platform } from '@/platform'
+import { getBareJid } from '@fluux/sdk'
 
 export interface StoredCredentials {
   jid: string
@@ -22,6 +23,7 @@ export interface DeleteCredentialsOptions {
   force?: boolean
   /** Only explicit macOS logout gets time to answer old-item authorization. */
   purpose?: 'logout'
+  jid?: string
 }
 
 // Flag to track if credentials exist without triggering keychain prompt
@@ -57,8 +59,16 @@ function isKeychainUnavailable(error: unknown): boolean {
  * Check if credentials might be saved (without triggering keychain prompt)
  * This allows showing the login form immediately on first run
  */
-export function hasSavedCredentials(): boolean {
-  return localStorage.getItem(STORAGE_KEY_HAS_CREDENTIALS) === 'true'
+function credentialsKey(jid?: string): string {
+  return jid ? `${STORAGE_KEY_HAS_CREDENTIALS}:${getBareJid(jid)}` : STORAGE_KEY_HAS_CREDENTIALS
+}
+
+export function markAccountCredentialsSaved(jid: string): void {
+  localStorage.setItem(credentialsKey(jid), 'true')
+}
+
+export function hasSavedCredentials(jid?: string): boolean {
+  return localStorage.getItem(credentialsKey(jid)) === 'true'
 }
 
 // The latest keychain save, settled either way (see credentialSaveSettled).
@@ -83,9 +93,10 @@ export async function credentialSaveSettled(): Promise<void> {
 export function saveCredentials(
   jid: string,
   password: string,
-  server: string | null
+  server: string | null,
+  accountScoped = false,
 ): Promise<void> {
-  const save = writeCredentials(jid, password, server)
+  const save = latestSave.then(() => writeCredentials(jid, password, server, accountScoped))
   latestSave = save.catch(() => {})
   return save
 }
@@ -93,7 +104,8 @@ export function saveCredentials(
 async function writeCredentials(
   jid: string,
   password: string,
-  server: string | null
+  server: string | null,
+  accountScoped: boolean,
 ): Promise<void> {
   if (!platform().nativeKeychain) {
     console.warn('Keychain storage is only available in the native apps')
@@ -104,7 +116,8 @@ async function writeCredentials(
   const { invoke } = await import('@tauri-apps/api/core')
   await invoke('save_credentials', { jid, password, server })
   // Set flag so we know to check keychain on next launch
-  localStorage.setItem(STORAGE_KEY_HAS_CREDENTIALS, 'true')
+  if (accountScoped) markAccountCredentialsSaved(jid)
+  else localStorage.setItem(STORAGE_KEY_HAS_CREDENTIALS, 'true')
   keychainUnavailableThisLaunch = false
   console.log('[Fluux] Keychain: credentials saved')
 }
@@ -117,15 +130,15 @@ async function writeCredentials(
  * startup and the login form no longer read it, so nothing tries it; the next
  * successful save replaces it.
  */
-export function forgetStaleSavedCredentials(): void {
-  localStorage.removeItem(STORAGE_KEY_HAS_CREDENTIALS)
+export function forgetStaleSavedCredentials(jid?: string): void {
+  localStorage.removeItem(credentialsKey(jid))
 }
 
 /**
  * Get credentials from the OS keychain (native apps only)
  * Returns null if no credentials are stored or if no keychain is available
  */
-export async function getCredentials(): Promise<StoredCredentials | null> {
+export async function getCredentials(jid?: string): Promise<StoredCredentials | null> {
   if (!platform().nativeKeychain) {
     return null
   }
@@ -137,11 +150,16 @@ export async function getCredentials(): Promise<StoredCredentials | null> {
   try {
     console.log('[Fluux] Keychain: loading credentials')
     const { invoke } = await import('@tauri-apps/api/core')
-    const result = await invoke<StoredCredentials | null>('get_credentials')
+    const result = jid
+      ? await invoke<StoredCredentials | null>('get_credentials', { jid: getBareJid(jid) })
+      : await invoke<StoredCredentials | null>('get_credentials')
     // If credentials were expected but not found, clear the flag to stay in sync
     if (result === null) {
       console.log('[Fluux] Keychain: no credentials found, clearing flag')
-      localStorage.removeItem(STORAGE_KEY_HAS_CREDENTIALS)
+      forgetStaleSavedCredentials(jid)
+    } else if (jid && getBareJid(result.jid) !== getBareJid(jid)) {
+      console.warn('[Fluux] Keychain: ignoring credentials for a different account')
+      return null
     } else {
       console.log('[Fluux] Keychain: credentials loaded')
     }
@@ -156,7 +174,7 @@ export async function getCredentials(): Promise<StoredCredentials | null> {
     }
     console.error('[Fluux] Keychain: failed to get credentials:', error)
     // Clear flag on error to prevent repeated failed attempts
-    localStorage.removeItem(STORAGE_KEY_HAS_CREDENTIALS)
+    forgetStaleSavedCredentials(jid)
     return null
   }
 }
@@ -167,7 +185,8 @@ export async function getCredentials(): Promise<StoredCredentials | null> {
  * avoiding unnecessary macOS auth dialogs.
  */
 export async function deleteCredentials(options: DeleteCredentialsOptions = {}): Promise<void> {
-  const { force = false, purpose } = options
+  const { force = false, purpose, jid } = options
+  if (jid) await credentialSaveSettled()
   const host = platform()
   const timeoutMs = purpose === 'logout' && host.shell === 'desktop' && host.os === 'macos'
     ? MACOS_LOGOUT_AUTHORIZATION_TIMEOUT_MS
@@ -175,10 +194,10 @@ export async function deleteCredentials(options: DeleteCredentialsOptions = {}):
   // If no credentials were saved, skip the keychain call to avoid unnecessary
   // macOS auth dialogs. Clear the local flag in this skip path to recover from
   // stale local state.
-  const hadCredentials = localStorage.getItem(STORAGE_KEY_HAS_CREDENTIALS) === 'true'
+  const hadCredentials = hasSavedCredentials(jid)
 
   if (!host.nativeKeychain || (!hadCredentials && !force)) {
-    localStorage.removeItem(STORAGE_KEY_HAS_CREDENTIALS)
+    forgetStaleSavedCredentials(jid)
     console.log('[Fluux] Keychain: delete skipped (no credentials flag, not Tauri, or not forced)')
     return
   }
@@ -187,7 +206,9 @@ export async function deleteCredentials(options: DeleteCredentialsOptions = {}):
     console.log('[Fluux] Keychain: deleting credentials')
     const { invoke } = await import('@tauri-apps/api/core')
 
-    const erase = force ? invoke('delete_credentials', { force: true }) : invoke('delete_credentials')
+    const erase = jid
+      ? invoke('delete_credentials', { jid: getBareJid(jid), ...(force ? { force: true } : {}) })
+      : force ? invoke('delete_credentials', { force: true }) : invoke('delete_credentials')
     const deleteOp = erase.then(
       () => ({ ok: true as const }),
       (error) => ({ ok: false as const, error })
@@ -215,6 +236,6 @@ export async function deleteCredentials(options: DeleteCredentialsOptions = {}):
   } finally {
     // Clear the local flag even when native keychain access fails/times out.
     // This prevents the app from repeatedly waiting on a broken keychain backend.
-    localStorage.removeItem(STORAGE_KEY_HAS_CREDENTIALS)
+    forgetStaleSavedCredentials(jid)
   }
 }

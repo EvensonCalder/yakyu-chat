@@ -207,7 +207,9 @@ export function resolveRoomReadPointerOrder(
  * room and account scope. A message with no
  * archive id mints `local`, which is honest rather than degraded-by-omission.
  */
-export function makeReadPointer(message: PointerSource, kind: 'chat' | 'room'): ReadPointer {
+export function makeReadPointer(
+  message: PointerSource, kind: 'chat' | 'room', accountJid = getStorageScopeJid(),
+): ReadPointer {
   const occupant = message.occupantId ? { occupantId: message.occupantId } : {}
   const unconfirmed = kind === 'room'
     ? messageRowRef(message).unconfirmed ?? (message.stanzaId ? true : undefined) : undefined
@@ -218,7 +220,7 @@ export function makeReadPointer(message: PointerSource, kind: 'chat' | 'room'): 
     order: exactPosition(message, kind),
     identity: message.stanzaId
       ? { state: 'addressable', ...localIdentity, archiveId: message.stanzaId,
-        ...(roomStanzaId ? { archiveScope: { roomJid: message.roomJid!, accountJid: getStorageScopeJid() } } : {}) }
+        ...(roomStanzaId ? { archiveScope: { roomJid: message.roomJid!, accountJid } } : {}) }
       : { state: 'local', ...localIdentity },
   }
 }

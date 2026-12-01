@@ -24,7 +24,7 @@ function normalizeSessionJid(jid: string | null | undefined): string | null {
   return bareJid.length > 0 ? bareJid : null
 }
 
-function setActiveSessionJid(jid: string | null | undefined): string | null {
+export function setActiveSessionJid(jid: string | null | undefined): string | null {
   const normalized = normalizeSessionJid(jid)
   if (normalized) {
     sessionStorage.setItem(ACTIVE_SESSION_JID_KEY, normalized)
@@ -41,7 +41,8 @@ function resolveSessionScopeJid(jid?: string | null): string | null {
   const connectedJid = normalizeSessionJid(connectionStore.getState().jid)
   if (connectedJid) return connectedJid
 
-  return normalizeSessionJid(sessionStorage.getItem(ACTIVE_SESSION_JID_KEY))
+  const activeJid = normalizeSessionJid(sessionStorage.getItem(ACTIVE_SESSION_JID_KEY))
+  return activeJid
 }
 
 function getScopedSessionKey(baseKey: string, jid?: string | null): string {
@@ -76,7 +77,6 @@ function clearScopedSessionItems(jid?: string | null): void {
     } else {
       sessionStorage.removeItem(baseKey)
     }
-    sessionStorage.removeItem(baseKey)
   })
 }
 
@@ -100,6 +100,7 @@ export interface SessionData {
   jid: string
   password: string
   server: string
+  resource?: string
   // Note: SM state is now managed by SDK's storage adapter
 }
 
@@ -131,6 +132,10 @@ export function saveSession(jid: string, password: string, server: string): void
   setScopedSessionItem(SESSION_KEY, JSON.stringify(data), scopeJid)
 }
 
+export function saveAccountSession(session: SessionData): void {
+  setScopedSessionItem(SESSION_KEY, JSON.stringify(session), session.jid)
+}
+
 /**
  * Puts a password the server has just accepted into this tab's saved session,
  * so a reload signs in with it instead of the old one. Does nothing when the
@@ -157,6 +162,7 @@ export function updateSessionPassword(jid: string, password: string): void {
  */
 interface ClearSessionOptions {
   allAccounts?: boolean
+  jid?: string
 }
 
 export function clearSession(options: ClearSessionOptions = {}): void {
@@ -165,8 +171,14 @@ export function clearSession(options: ClearSessionOptions = {}): void {
     return
   }
 
-  clearScopedSessionItems()
-  setActiveSessionJid(null)
+  clearScopedSessionItems(options.jid)
+  if (options.jid === undefined) {
+    for (const key of SCOPED_SESSION_KEYS) sessionStorage.removeItem(key)
+  }
+  const activeJid = normalizeSessionJid(sessionStorage.getItem(ACTIVE_SESSION_JID_KEY))
+  if (options.jid === undefined || normalizeSessionJid(options.jid) === activeJid) {
+    setActiveSessionJid(null)
+  }
   // Note: Presence is now managed by XState machine with its own persistence
   // in XMPPProvider (key: 'fluux:presence-machine')
 }
@@ -340,7 +352,9 @@ export function getSession(jid?: string | null): SessionData | null {
     const stored = getScopedSessionItem(SESSION_KEY, jid)
     if (!stored) return null
     const parsed = JSON.parse(stored) as SessionData
-    setActiveSessionJid(parsed.jid)
+    if (!normalizeSessionJid(parsed.jid) || typeof parsed.password !== 'string' || typeof parsed.server !== 'string') return null
+    if (jid && normalizeSessionJid(parsed.jid) !== normalizeSessionJid(jid)) return null
+    if (jid === undefined && !resolveSessionScopeJid()) setActiveSessionJid(parsed.jid)
     return parsed
   } catch {
     return null

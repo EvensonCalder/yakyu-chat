@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { isKeyLocked, subscribeKeyLockState } from '@fluux/openpgp-plugin'
+import { getBareJid } from '@fluux/sdk'
+import { useConnectionStore } from '@fluux/sdk/react'
+import { webPassphraseSession } from '@fluux/openpgp-plugin'
 import { platform } from '@/platform'
 
 /**
@@ -13,10 +15,12 @@ import { platform } from '@/platform'
  * `SequoiaPgpPlugin` which manages key material in the Rust process and
  * doesn't go through the web passphrase store.
  */
-export function useWebKeyLocked(): boolean {
+export function useWebKeyLocked(accountJid?: string | null): boolean {
+  const connectedJid = useConnectionStore((state) => state.jid ? getBareJid(state.jid) : null)
+  const session = webPassphraseSession(accountJid === undefined ? connectedJid : accountJid)
   const locked = useSyncExternalStore(
-    subscribeKeyLockState,
-    isKeyLocked,
+    session.subscribe,
+    () => session.get() === null,
     // SSR fallback: assume locked so we never render an interactive
     // "unlocked" state during hydration without confirmation.
     () => true,

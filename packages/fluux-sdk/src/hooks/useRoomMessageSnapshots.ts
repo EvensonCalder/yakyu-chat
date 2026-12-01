@@ -1,22 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { RoomMessage } from '../core/types'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { useConnectionStore, useRoomStore } from '../react/storeHooks'
 import { createRoomMessageSnapshotSelector, reconcileRoomMessageSnapshots, resolveRoomMessageSnapshot } from '../utils/roomMessageSnapshots'
-import { captureStorageScope } from '../utils/storageScope'
+import type { StorageScope } from '../utils/storageScope'
+import { canReadAccountCache } from './shared/canReadAccountCache'
 
 const selectMessages = (messages: RoomMessage[]) => messages
 
 export function useRoomMessageSnapshots(roomJid: string | undefined, inputMessages: RoomMessage[]): RoomMessage[] {
+  const { room: roomStore, captureAccountScope } = useSDKStores()
   // Array allocation by a consumer does not change the ordered message snapshots.
   const messages = useShallow(selectMessages)(inputMessages)
-  const account = useConnectionStore(state => state.jid)
-  const lookup = useMemo(() => ({ roomJid, messages, account }), [roomJid, messages, account])
+  const account = useConnectionStore(() => captureAccountScope().jid)
+  const lookup = useMemo(() => ({ roomJid, messages, account, roomStore, captureAccountScope }),
+    [roomJid, messages, account, roomStore, captureAccountScope])
   const selector = useMemo(() => createRoomMessageSnapshotSelector(lookup.messages, lookup.roomJid), [lookup])
   const observed = useRoomStore(useShallow(selector))
   const [cached, setCached] = useState<{
     lookup: typeof lookup
-    scope: ReturnType<typeof captureStorageScope>
+    scope: ReturnType<StorageScope['capture']>
     messages: RoomMessage[]
   }>()
   const source = cached?.lookup === lookup && cached.scope.isCurrent() ? cached.messages : messages
@@ -24,7 +28,7 @@ export function useRoomMessageSnapshots(roomJid: string | undefined, inputMessag
 
   useEffect(() => {
     if (messages.length === 0) return
-    const scope = captureStorageScope()
+    const scope = lookup.captureAccountScope()
     setCached(previous => {
       const current = previous?.lookup === lookup && previous.scope.isCurrent() ? previous.messages : messages
       const next = reconcileRoomMessageSnapshots(current, observed)
@@ -34,10 +38,11 @@ export function useRoomMessageSnapshots(roomJid: string | undefined, inputMessag
 
   useEffect(() => {
     if (messages.length === 0) return
-    const scope = captureStorageScope()
+    const scope = lookup.captureAccountScope()
+    if (!canReadAccountCache(lookup.captureAccountScope, scope.jid)) return
     let cancelled = false
     void Promise.all(messages.map(message => !roomJid || message.roomJid === roomJid
-      ? resolveRoomMessageSnapshot(message) : message)).then(next => {
+      ? resolveRoomMessageSnapshot(message, { scope, roomStore: lookup.roomStore }) : message)).then(next => {
       if (!cancelled && scope.isCurrent()) setCached(previous => ({ lookup, scope,
         messages: reconcileRoomMessageSnapshots(previous?.lookup === lookup ? previous.messages : messages, next),
       }))

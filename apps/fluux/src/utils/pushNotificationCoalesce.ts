@@ -16,6 +16,7 @@ export interface PushPayloadData {
   body?: string
   from?: string
   type?: string
+  accountId?: string
   /** True means body is an encrypted fallback, never a readable preview. */
   encrypted?: boolean
 }
@@ -36,7 +37,7 @@ export interface BuiltPushNotificationOptions {
   tag: string
   renotify?: boolean
   /** `from`/`type` feed resolveNotificationTarget on click; `count` feeds coalescing. */
-  data: { from?: string; type?: string; count: number }
+  data: { from?: string; type?: string; count: number; accountId?: string }
 }
 
 export interface BuiltPushNotification {
@@ -66,7 +67,7 @@ function pushBody(payload: PushPayloadData): string {
  */
 export function pushNotificationTag(payload: PushPayloadData): string {
   if (!payload.from) return 'default'
-  return webTag(payload.type === 'room' ? 'room' : 'conversation', payload.from)
+  return webTag(payload.type === 'room' ? 'room' : 'conversation', payload.from, payload.accountId)
 }
 
 /**
@@ -90,7 +91,7 @@ export function buildPushNotification(
       badge: './icon-192.png',
       tag: pushNotificationTag(payload),
       ...(ctx.isAndroid ? { renotify: true } : {}),
-      data: { from: payload.from, type: payload.type, count },
+      data: { from: payload.from, type: payload.type, count, ...(payload.accountId && { accountId: payload.accountId }) },
     },
   }
 }

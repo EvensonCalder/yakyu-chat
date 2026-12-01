@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { type Conversation, type Message, type Room } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
-import { listConversations, getHistory, sendMessageTool, MCP_TOOL_NAMES, __resetSendRateLimitForTests } from './mcpTools'
+import { listConversations as listScoped, getHistory as getScopedHistory, sendMessageTool as sendScoped, MCP_TOOL_NAMES, __resetSendRateLimitForTests } from './mcpTools'
 
 // Override the SDK mock to provide setState on stores
 const mockChatState = {
@@ -36,6 +36,11 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
 
 // Import after the mock is set up
 import { chatStore, roomStore } from '@fluux/sdk'
+const sdkStores = { chat: chatStore, room: roomStore }
+const listConversations = () => listScoped(sdkStores)
+const getHistory = (...args: [string, number?, string?]) => getScopedHistory(sdkStores, ...args)
+const sendMessageTool = (client: XMPPClient, conversationId: string, body: string) =>
+  sendScoped({ ...client, sdkStores } as XMPPClient, conversationId, body)
 
 function makeMessage(overrides: Partial<Message> = {}): Message {
   return {

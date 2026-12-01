@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Sem conversas arquivadas"
     },
+    "accounts": {
+        "switcher": "Mudar de conta",
+        "signedIn": "Contas com sessão iniciada",
+        "add": "Adicionar conta"
+    },
     "presence": {
         "online": "Online",
         "away": "Ausente",
@@ -1304,6 +1309,36 @@
             "unlockSetupAction": "Configurar",
             "unlockSkip": "Ignorar, enviar sem criptografia",
             "rememberPassphrase": "Guardar a minha frase-passe neste dispositivo durante 24 horas",
+            "unlockPolicy": "Quando bloquear o OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Após 24 horas",
+                "session": "Ao fechar a aplicação ou após 24 horas",
+                "trusted": "Manter o OpenPGP desbloqueado neste navegador"
+            },
+            "autoLockHint": "O OpenPGP bloqueia 24 horas depois de ser desbloqueado, mesmo que a aplicação continue aberta. As mensagens podem continuar a chegar mesmo com o OpenPGP bloqueado.",
+            "trustedBrowserHint": "Qualquer pessoa que utilize este perfil do navegador pode desbloquear a chave desta conta sem introduzir a sua frase-passe. Escolha esta opção apenas num perfil que controle.",
+            "unlockStorageFailed": "Não foi possível guardar a opção de desbloqueio. Verifique se este navegador permite guardar dados de sites e tente novamente.",
+            "lockAndForgetUnlock": "Bloquear agora e apagar os dados de desbloqueio guardados",
+            "forgetUnlockFailed": "O OpenPGP está bloqueado aqui, mas o navegador não conseguiu apagar os dados de desbloqueio guardados. Limpe os dados deste site para os remover.",
+            "lockAndUnlock": "Bloqueio e desbloqueio",
+            "autoLockLabel": "Bloqueio automático",
+            "autoLockAt": "Bloqueia às {{time}}",
+            "passkey": {
+                "title": "Chave de acesso",
+                "description": "Utilize uma chave de acesso para desbloquear o OpenPGP desta conta neste navegador.",
+                "add": "Adicionar chave de acesso",
+                "enrollBody": "Introduza a frase-passe desta chave OpenPGP e confirme a sua identidade junto do fornecedor da chave de acesso.",
+                "active": "Chave de acesso para este navegador",
+                "remove": "Remover chave de acesso",
+                "removeTitle": "Remover a chave de acesso?",
+                "removeBody": "Esta chave de acesso deixará de desbloquear o OpenPGP aqui. A sua frase-passe continuará a funcionar. Pode eliminar a chave de acesso em separado no navegador ou no gestor de palavras-passe.",
+                "unlock": "Desbloquear com uma chave de acesso",
+                "unsupported": "O desbloqueio com uma chave de acesso requer um navegador e um fornecedor de chaves de acesso compatíveis com WebAuthn PRF.",
+                "unlockFirst": "Desbloqueie o OpenPGP com a sua frase-passe antes de adicionar uma chave de acesso.",
+                "wrongPassphrase": "Esta frase-passe não corresponde à chave OpenPGP desbloqueada.",
+                "failed": "Não foi possível concluir a operação com a chave de acesso. Tente novamente ou utilize a sua frase-passe.",
+                "storageFailed": "Não foi possível aceder ao registo da chave de acesso neste navegador."
+            },
             "rememberPassphraseHint": "Armazenada de forma cifrada. Qualquer pessoa com acesso a este dispositivo pode usá-la até expirar.",
             "unlockPassphraseMismatch": "As frases-passe não coincidem",
             "unlockPassphraseTooShort": "A frase-passe deve ter pelo menos 8 caracteres",

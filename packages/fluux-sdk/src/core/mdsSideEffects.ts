@@ -32,9 +32,7 @@ import type { SideEffectHost } from './sideEffectHost'
 import type { DisplayedMarker, DisplayedMarkerFetchResult } from './modules/Mds'
 import type { SideEffectsOptions } from './chatSideEffects'
 import type { RoomMessage } from './types/room'
-import { chatReadTracker, chatStore } from '../stores/chatStore'
-import { connectionStore } from '../stores/connectionStore'
-import { roomReadTracker, roomStore } from '../stores/roomStore'
+import { defaultStores } from '../stores/sdkStores'
 import {
   conversationKind,
   conversationMessages,
@@ -71,6 +69,8 @@ export function setupMdsSideEffects(
   options: SideEffectsOptions = {}
 ): () => void {
   const { debug: _debug = false } = options
+  const { chat: chatStore, room: roomStore, connection: connectionStore, chatReadTracker, roomReadTracker } = options.stores ?? defaultStores
+  const getScopeJid = options.scope?.getJid ?? getStorageScopeJid
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
   // Publishing is disabled until the fresh-session seed completes, so the seed
@@ -380,7 +380,7 @@ export function setupMdsSideEffects(
 
     // Captured BEFORE the await, compared after it.
     const epoch = sessionEpoch
-    const scope = getStorageScopeJid()
+    const scope = getScopeJid()
     const owner = ownBareJid()
     const wasRoom = isRoom(jid)
 
@@ -393,7 +393,7 @@ export function setupMdsSideEffects(
     if (connectionStore.getState().status !== 'online') return
     // Account: the storage scope the cache was read under, and the JID we would
     // publish as. Either changing means this value belongs to another account.
-    if (getStorageScopeJid() !== scope || ownBareJid() !== owner) return
+    if (getScopeJid() !== scope || ownBareJid() !== owner) return
     // Classification: a bookmark landing mid-flight moves the entity to the room
     // stores and changes the XEP-0359 `by` we would publish under.
     if (isRoom(jid) !== wasRoom) return

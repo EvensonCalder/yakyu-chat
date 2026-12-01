@@ -61,7 +61,7 @@ export class CorrectionReceipts {
   nextOrder(): CorrectionReceiveOrder {
     if (!this.receiveSession?.isCurrent()) {
       this.pendingReceives.clear()
-      const scope = captureStorageScope()
+      const scope = (this.deps.captureAccountScope ?? captureStorageScope)()
       const jid = this.deps.getCurrentJid()
       const manager = this.deps.getE2EEManager?.()
       this.receiveSession = {

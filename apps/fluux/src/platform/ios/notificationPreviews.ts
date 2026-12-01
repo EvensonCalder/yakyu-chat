@@ -1,4 +1,3 @@
-import { connectionStore } from '@fluux/sdk'
 import i18n from 'i18next'
 import { setPreviewLedgerSession, clearPreviewLedgerSession, startIOSReadLedger } from './previewReadLedger'
 import type { XMPPClient } from '@fluux/sdk/core'
@@ -151,6 +150,7 @@ export async function setIOSNotificationPreviews(enabled: boolean, password?: st
 /** One guarded entry point owns provisioning for the current app session. */
 export function startIOSNotificationPreviews(client: XMPPClient): () => void {
   if (!platform().usesNativePush || platform().os !== 'ios') return () => {}
+  const { connection: connectionStore } = client.sdkStores
   type PreviewPlugin = { getOwnFingerprint?: () => string | null; notificationVerifierSnapshot?: (account: string) => PreviewState['peers'] | null }
   const state = (): PreviewState => {
     const account = connectionStore.getState().jid?.split('/')[0] ?? null
@@ -164,7 +164,7 @@ export function startIOSNotificationPreviews(client: XMPPClient): () => void {
   const controller = createPreviewController({ state, write, prepare: async (account) => {
     const { invoke } = await import('@tauri-apps/api/core')
     const session = getSession(account)
-    const found = session?.jid.split('/')[0] === account && session.password ? session : await getCredentials()
+    const found = session?.jid.split('/')[0] === account && session.password ? session : await getCredentials(account)
     const credentials = found?.jid.split('/')[0] === account ? found : null
     const material = await invoke<Record<string, unknown>>('ios_notification_preview_material', {
       accountJid: account, server: credentials?.server || account.split('@')[1],
@@ -195,7 +195,7 @@ export function startIOSNotificationPreviews(client: XMPPClient): () => void {
       schedule()
     }
   }
-  const stopReadLedger = startIOSReadLedger()
+  const stopReadLedger = startIOSReadLedger(client.sdkStores)
   updateAccount()
   // The snapshot holds the keys that receive messages: refresh when a contact's
   // keys, a key decision or the trust-state verdict changes.

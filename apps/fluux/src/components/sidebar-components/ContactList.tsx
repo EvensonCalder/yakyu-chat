@@ -3,7 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { useContextMenu, useTypeToFocus, useListKeyboardNav } from '@/hooks'
-import { useContactIdentities, useRosterActions, useAdminPermissions, useEvents, useBlocking, rosterStore, matchNameOrJid, type Contact } from '@fluux/sdk'
+import { useContactIdentities, useRosterActions, useAdminPermissions, useEvents, useBlocking, useSDKStores, matchNameOrJid, type Contact } from '@fluux/sdk'
 import { useConnectionStore, useRosterStore } from '@fluux/sdk/react'
 import { SubscriptionRequestItem } from './SubscriptionRequestItem'
 import { Avatar } from '../Avatar'
@@ -32,6 +32,7 @@ type ListRow =
   | { kind: 'contact'; key: string; jid: string; group: 'online' | 'offline' | 'errored'; lastInGroup: boolean }
 
 export function ContactList({ onStartChat, onSelectContact, onManageUser, activeContactJid }: ContactListProps) {
+  const { roster: rosterStore } = useSDKStores()
   detectRenderLoop('ContactList')
   const { t } = useTranslation()
   // Subscribe to the group-encoded, sidebar-ordered contact entries (presence-stable
@@ -86,8 +87,8 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
 
   // Mount-scoped handlers keep row props stable. Publish the latest actions
   // after commit, so an abandoned render cannot change a visible row's actions.
-  const latestRef = useRef({ onSelectContact, onStartChat, removeContact, onManageUser })
-  useLayoutEffect(() => { latestRef.current = { onSelectContact, onStartChat, removeContact, onManageUser } })
+  const latestRef = useRef({ onSelectContact, onStartChat, removeContact, onManageUser, rosterStore })
+  useLayoutEffect(() => { latestRef.current = { onSelectContact, onStartChat, removeContact, onManageUser, rosterStore } })
   const [rowHandlers] = useState(() => ({
     onSelect: (contact: Contact) => latestRef.current.onSelectContact?.(contact),
     onStartChat: (contact: Contact) => latestRef.current.onStartChat?.(contact),
@@ -99,7 +100,7 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
 
   // Keyboard navigation works over the flat jid list; onSelect resolves jid -> contact.
   const [selectByJid] = useState(() => (jid: string) => {
-    const contact = rosterStore.getState().contacts.get(jid)
+    const contact = latestRef.current.rosterStore.getState().contacts.get(jid)
     if (contact) rowHandlers.onSelect(contact)
   })
   const { selectedIndex, isKeyboardNav, getItemProps, getContainerProps } = useListKeyboardNav<string>({

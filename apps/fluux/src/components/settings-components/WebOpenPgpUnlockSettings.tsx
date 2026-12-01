@@ -1,0 +1,251 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Fingerprint, KeyRound, Loader2, Trash2 } from 'lucide-react'
+import { webPassphraseSession } from '@fluux/openpgp-plugin'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { ModalOverlay } from '@/components/ModalOverlay'
+import {
+  enrollWebPasskey,
+  getWebPasskey,
+  removeWebPasskey,
+  supportsWebPasskey,
+  WebPasskeyError,
+} from '@/e2ee/webPasskey'
+
+interface WebOpenPgpUnlockSettingsProps {
+  accountJid: string
+  enabled: boolean
+  fingerprint: string | null
+  canEnroll: (fingerprint: string) => boolean
+  onLockAndForget: () => void
+}
+
+export function WebOpenPgpUnlockSettings(props: WebOpenPgpUnlockSettingsProps) {
+  return <WebOpenPgpUnlockAccountSettings key={props.accountJid} {...props} />
+}
+
+function WebOpenPgpUnlockAccountSettings({
+  accountJid,
+  enabled,
+  fingerprint,
+  canEnroll,
+  onLockAndForget,
+}: WebOpenPgpUnlockSettingsProps) {
+  const { t, i18n } = useTranslation()
+  const session = webPassphraseSession(accountJid)
+  const expiresAt = useSyncExternalStore(
+    session.subscribe,
+    () => session.get()?.expiresAt,
+    () => undefined,
+  )
+  const supported = supportsWebPasskey()
+  const [enrolled, setEnrolled] = useState<boolean | null>(null)
+  const [refresh, setRefresh] = useState(0)
+  const [dialog, setDialog] = useState<'enroll' | 'remove' | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [passphrase, setPassphrase] = useState('')
+  const operation = useRef<{ controller: AbortController; action: 'enroll' | 'remove' } | null>(null)
+  const titleId = useId()
+  const descriptionId = useId()
+  const inputId = useId()
+
+  useEffect(() => {
+    let read: AbortController | null = null
+    const load = () => {
+      read?.abort()
+      const current = new AbortController()
+      read = current
+      void getWebPasskey(accountJid, current.signal).then((registered) => {
+        if (!current.signal.aborted) setEnrolled(registered)
+      }).catch(() => {
+        if (!current.signal.aborted && supported) setError(t('settings.encryption.passkey.storageFailed'))
+      })
+    }
+    load()
+    window.addEventListener('focus', load)
+    return () => {
+      read?.abort()
+      window.removeEventListener('focus', load)
+    }
+  }, [accountJid, refresh, supported, t])
+
+  useLayoutEffect(() => () => operation.current?.controller.abort(), [])
+
+  useLayoutEffect(() => () => {
+    const pending = operation.current
+    if (pending?.action === 'enroll') pending.controller.abort()
+  }, [enabled, fingerprint])
+
+  useEffect(() => {
+    if (dialog !== 'enroll') return
+    if (enabled && expiresAt !== undefined && fingerprint) return
+    operation.current?.controller.abort()
+    setDialog(null)
+    setPassphrase('')
+    setBusy(false)
+  }, [dialog, enabled, expiresAt, fingerprint])
+
+  const dismiss = () => {
+    setDialog(null)
+    setPassphrase('')
+    setError('')
+  }
+
+  const run = async (action: 'enroll' | 'remove') => {
+    if (operation.current && !operation.current.controller.signal.aborted) return
+    const lease = session.get()
+    if (action === 'enroll') {
+      if (!enabled || !lease || !fingerprint || !canEnroll(fingerprint)) return
+      if (passphrase !== lease.passphrase) {
+        setError(t('settings.encryption.passkey.wrongPassphrase'))
+        return
+      }
+    }
+    const current = new AbortController()
+    operation.current = { controller: current, action }
+    setBusy(true)
+    setError('')
+    try {
+      if (action === 'enroll' && fingerprint && lease) {
+        setPassphrase('')
+        const abortIfChanged = session.subscribe(() => {
+          if (session.get() !== lease) current.abort()
+        })
+        try {
+          await enrollWebPasskey({ accountJid, fingerprint, passphrase: lease.passphrase, signal: current.signal })
+        } finally {
+          abortIfChanged()
+        }
+      } else {
+        await removeWebPasskey(accountJid)
+      }
+      if (current.signal.aborted) return
+      setEnrolled(action === 'enroll')
+      dismiss()
+    } catch (failure) {
+      if (current.signal.aborted) return
+      const message = failure instanceof WebPasskeyError && failure.code === 'unsupported'
+        ? 'unsupported'
+        : 'failed'
+      setError(t(`settings.encryption.passkey.${message}`))
+    } finally {
+      if (operation.current?.controller === current) {
+        operation.current = null
+        if (!current.signal.aborted || action === 'enroll') {
+          setRefresh((value) => value + 1)
+          setBusy(false)
+        }
+      }
+    }
+  }
+
+  const lockStatus = expiresAt === undefined
+    ? t('settings.encryption.statusLocked')
+    : expiresAt === null
+      ? t('settings.encryption.unlockPolicyOptions.trusted')
+      : t('settings.encryption.autoLockAt', {
+        time: new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' }).format(expiresAt),
+      })
+
+  if (!enabled && !enrolled) return null
+
+  return (
+    <section className="space-y-3" aria-labelledby={titleId}>
+      <h3 id={titleId} className="type-section-title text-fluux-text">
+        {t('settings.encryption.lockAndUnlock')}
+      </h3>
+      <div className="fluux-card px-3">
+        {enabled && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+          <div className="min-w-0 flex-1 basis-36">
+            <p className="text-sm font-medium text-fluux-text">{t('settings.encryption.autoLockLabel')}</p>
+            <p className="mt-1 text-xs text-fluux-muted">
+              {t(expiresAt === null ? 'settings.encryption.trustedBrowserHint' : 'settings.encryption.autoLockHint')}
+            </p>
+          </div>
+          <span className="text-sm text-fluux-text">{lockStatus}</span>
+        </div>}
+        <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3 ${enabled ? 'border-t border-fluux-border' : ''}`}>
+          <div className="min-w-0 flex-1 basis-36">
+            <p className="flex items-center gap-2 text-sm font-medium text-fluux-text">
+              <KeyRound className="size-4 shrink-0 text-fluux-muted" aria-hidden="true" />
+              {t('settings.encryption.passkey.title')}
+            </p>
+            <p className="mt-1 text-xs text-fluux-muted">
+              {t(supported ? 'settings.encryption.passkey.description' : 'settings.encryption.passkey.unsupported')}
+            </p>
+            {supported && enrolled === false && (expiresAt === undefined || !fingerprint) && (
+              <p className="mt-1 text-xs text-fluux-muted">{t('settings.encryption.passkey.unlockFirst')}</p>
+            )}
+          </div>
+          {supported && enrolled === false && (
+            <button type="button" className="focus-ring rounded-lg bg-fluux-hover px-3 py-2 text-sm text-fluux-text hover:bg-fluux-active disabled:opacity-50"
+              disabled={expiresAt === undefined || !fingerprint}
+              onClick={() => { setError(''); setDialog('enroll') }}>
+              {t('settings.encryption.passkey.add')}
+            </button>
+          )}
+        </div>
+      </div>
+      {enrolled && (
+        <div className="fluux-card flex flex-wrap items-center justify-between gap-2 p-3">
+          <div className="flex items-center gap-2 text-sm text-fluux-text">
+            <Fingerprint className="size-4 shrink-0 text-fluux-muted" aria-hidden="true" />
+            {t('settings.encryption.passkey.active')}
+          </div>
+          <button type="button" className="focus-ring inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-fluux-error hover:bg-fluux-hover"
+            onClick={() => { setError(''); setDialog('remove') }}>
+            <Trash2 className="size-4 shrink-0" aria-hidden="true" />
+            {t('settings.encryption.passkey.remove')}
+          </button>
+        </div>
+      )}
+      {!dialog && error && <p role="alert" className="text-xs text-fluux-error">{error}</p>}
+      {enabled && expiresAt !== undefined && (
+        <button type="button" className="focus-ring rounded-lg bg-fluux-hover px-3 py-2 text-sm text-fluux-text hover:bg-fluux-active"
+          onClick={onLockAndForget}>
+          {t('settings.encryption.lockAndForgetUnlock')}
+        </button>
+      )}
+      {dialog === 'enroll' && (
+        <ModalOverlay onClose={dismiss} dismissable={!busy} panelClassName="p-4"
+          panelProps={{ role: 'dialog', 'aria-modal': true, 'aria-labelledby': `${titleId}-enroll`, 'aria-describedby': descriptionId, 'aria-busy': busy }}>
+          {({ close }) => (
+            <form onSubmit={(event) => { event.preventDefault(); void run('enroll') }} className="space-y-3">
+              <h3 id={`${titleId}-enroll`} className="text-lg font-semibold text-fluux-text">{t('settings.encryption.passkey.add')}</h3>
+              <p id={descriptionId} className="text-sm text-fluux-muted">{t('settings.encryption.passkey.enrollBody')}</p>
+              <label htmlFor={inputId} className="block text-sm text-fluux-text">{t('settings.encryption.restorePassphraseLabel')}</label>
+              <input id={inputId} type="password" autoComplete="current-password" value={passphrase} disabled={busy}
+                onChange={(event) => { setPassphrase(event.target.value); setError('') }}
+                className="focus-ring w-full rounded-lg border border-fluux-border bg-fluux-bg px-3 py-2 text-fluux-text" />
+              {error && <p role="alert" className="text-xs text-fluux-error">{error}</p>}
+              <div className="flex flex-wrap justify-end gap-2">
+                <button type="button" onClick={close} disabled={busy}
+                  className="focus-ring rounded-lg bg-fluux-hover px-4 py-2 text-sm text-fluux-text hover:bg-fluux-active disabled:opacity-50">
+                  {t('common.cancel')}
+                </button>
+                <button type="submit" disabled={busy || !passphrase}
+                  className="focus-ring flex items-center gap-2 rounded-lg bg-fluux-brand px-4 py-2 text-sm text-fluux-text-on-accent hover:opacity-90 disabled:opacity-50">
+                  {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+                  {t('settings.encryption.passkey.add')}
+                </button>
+              </div>
+            </form>
+          )}
+        </ModalOverlay>
+      )}
+      {dialog === 'remove' && (
+        <ConfirmDialog
+          panelProps={{ role: 'alertdialog', 'aria-modal': true, 'aria-label': t('settings.encryption.passkey.removeTitle'), 'aria-describedby': descriptionId }}
+          descriptionId={descriptionId}
+          title={t('settings.encryption.passkey.removeTitle')}
+          message={error || t('settings.encryption.passkey.removeBody')}
+          confirmLabel={t('settings.encryption.passkey.remove')}
+          busy={busy}
+          onCancel={dismiss}
+          onConfirm={() => { void run('remove') }}
+        />
+      )}
+    </section>
+  )
+}

@@ -10,12 +10,13 @@ import { markShuttingDown } from '@/utils/appShutdown'
  *
  * No-op in non-Tauri environments (web browsers).
  */
-export function useTauriCloseHandler(): void {
+export function useTauriCloseHandler(disconnectAll?: () => Promise<void>): void {
   const { client } = useXMPPContext()
 
   useEffect(() => {
     let unlistenShutdown: (() => void) | null = null
     let isClosing = false
+    let disposed = false
 
     const setup = async () => {
       try {
@@ -25,7 +26,7 @@ export function useTauriCloseHandler(): void {
         const disconnectBestEffort = async () => {
           try {
             await Promise.race([
-              client.disconnect(),
+              disconnectAll ? disconnectAll() : client.disconnect(),
               new Promise<void>((resolve) => {
                 setTimeout(resolve, 2000)
               }),
@@ -40,8 +41,8 @@ export function useTauriCloseHandler(): void {
           platform.includes('mac') || platform.includes('win') || platform.includes('linux')
         if (!isDesktopPlatform) return
 
-        unlistenShutdown = await listen('graceful-shutdown', async () => {
-          if (isClosing) return
+        const stop = await listen('graceful-shutdown', async () => {
+          if (disposed || isClosing) return
           isClosing = true
 
           // Mark shutdown BEFORE disconnecting. `disconnect()` synchronously
@@ -59,9 +60,11 @@ export function useTauriCloseHandler(): void {
           flushPersistentStorage()
 
           await disconnectBestEffort()
-          await invoke('stop_xmpp_proxy').catch(() => {})
+          await invoke('stop_all_xmpp_proxies').catch(() => {})
           await invoke('exit_app').catch(() => {})
         })
+        if (disposed) stop()
+        else unlistenShutdown = stop
       } catch {
         // Not in Tauri environment, ignore
       }
@@ -70,7 +73,8 @@ export function useTauriCloseHandler(): void {
     void setup()
 
     return () => {
+      disposed = true
       unlistenShutdown?.()
     }
-  }, [client])
+  }, [client, disconnectAll])
 }

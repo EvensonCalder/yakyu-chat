@@ -1,14 +1,10 @@
 import { createStore } from 'zustand/vanilla'
-import { persist } from 'zustand/middleware'
+import { persist, type PersistStorage } from 'zustand/middleware'
 import { getResource } from '../core/jid'
 import { buildScopedStorageKey } from '../utils/storageScope'
 
 const STORAGE_KEY_BASE = 'fluux-ignored-users'
 const EMPTY_IGNORED_ARRAY: IgnoredUser[] = []
-
-function getScopedStorageKey(): string {
-  return buildScopedStorageKey(STORAGE_KEY_BASE)
-}
 
 /**
  * Persisted payload for a scope with nothing stored. `persist` keeps the
@@ -58,9 +54,59 @@ interface IgnoreState {
   reset: () => void
 }
 
-export const ignoreStore = createStore<IgnoreState>()(
+function createIgnoreStorage(scope?: string | (() => string | null)): PersistStorage<IgnoreState> {
+  const fixedKey = typeof scope === 'string' ? buildScopedStorageKey(STORAGE_KEY_BASE, scope) : undefined
+  if (fixedKey === STORAGE_KEY_BASE) throw new Error('Ignore store account scope must not be empty')
+  const getScopedStorageKey = () => {
+    if (typeof scope !== 'function') return fixedKey ?? buildScopedStorageKey(STORAGE_KEY_BASE)
+    const jid = scope()
+    return jid ? buildScopedStorageKey(STORAGE_KEY_BASE, jid) : null
+  }
+
+  return {
+    getItem: () => {
+      const scopedKey = getScopedStorageKey()
+      if (!scopedKey) return emptyPersistedIgnoreState()
+      try {
+        let str = localStorage.getItem(scopedKey)
+        // Migration: copy from base key if scoped key is empty
+        if (scope === undefined && !str && scopedKey !== STORAGE_KEY_BASE) {
+          const legacy = localStorage.getItem(STORAGE_KEY_BASE)
+          if (legacy) {
+            localStorage.setItem(scopedKey, legacy)
+            localStorage.removeItem(STORAGE_KEY_BASE)
+            str = legacy
+          }
+        }
+        if (!str) return emptyPersistedIgnoreState()
+        return JSON.parse(str)
+      } catch {
+        localStorage.removeItem(scopedKey)
+        return emptyPersistedIgnoreState()
+      }
+    },
+    setItem: (_, value) => {
+      try {
+        const key = getScopedStorageKey()
+        if (key) localStorage.setItem(key, JSON.stringify(value))
+      } catch {
+        // Storage quota exceeded or other error, continue without persistence
+      }
+    },
+    removeItem: () => {
+      try {
+        const key = getScopedStorageKey()
+        if (key) localStorage.removeItem(key)
+      } catch {
+        // Ignore storage errors
+      }
+    },
+  }
+}
+
+export const createIgnoreStore = (scope?: string | (() => string | null)) => createStore<IgnoreState>()(
   persist(
-    (set, get) => ({
+    (set, get, api) => ({
       ignoredUsers: {},
 
       addIgnored: (roomJid, user) => {
@@ -115,59 +161,26 @@ export const ignoreStore = createStore<IgnoreState>()(
       },
 
       rehydrate: () => {
-        ignoreStore.persist.rehydrate()
+        api.persist.rehydrate()
       },
 
       reset: () => {
         set({ ignoredUsers: {} })
-        try {
-          localStorage.removeItem(getScopedStorageKey())
-        } catch {
-          // Ignore storage errors
-        }
+        api.persist.clearStorage()
       },
     }),
     {
       name: STORAGE_KEY_BASE,
-      storage: {
-        getItem: () => {
-          const scopedKey = getScopedStorageKey()
-          try {
-            let str = localStorage.getItem(scopedKey)
-            // Migration: copy from base key if scoped key is empty
-            if (!str && scopedKey !== STORAGE_KEY_BASE) {
-              const legacy = localStorage.getItem(STORAGE_KEY_BASE)
-              if (legacy) {
-                localStorage.setItem(scopedKey, legacy)
-                localStorage.removeItem(STORAGE_KEY_BASE)
-                str = legacy
-              }
-            }
-            if (!str) return emptyPersistedIgnoreState()
-            return JSON.parse(str)
-          } catch {
-            localStorage.removeItem(scopedKey)
-            return emptyPersistedIgnoreState()
-          }
-        },
-        setItem: (_, value) => {
-          try {
-            localStorage.setItem(getScopedStorageKey(), JSON.stringify(value))
-          } catch {
-            // Storage quota exceeded or other error, continue without persistence
-          }
-        },
-        removeItem: () => {
-          try {
-            localStorage.removeItem(getScopedStorageKey())
-          } catch {
-            // Ignore storage errors
-          }
-        },
-      },
+      storage: createIgnoreStorage(scope),
     }
   )
 )
+
+export const ignoreStore = createIgnoreStore()
+
+export function clearIgnoreStoreLocalData(jid: string): void {
+  localStorage.removeItem(buildScopedStorageKey(STORAGE_KEY_BASE, jid))
+}
 
 /**
  * Check whether a room message was sent by an ignored user.

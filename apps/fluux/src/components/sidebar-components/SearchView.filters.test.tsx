@@ -23,9 +23,10 @@ const search = vi.hoisted(() => ({ language: 'en', query: '', scope: null as str
 vi.mock('@fluux/sdk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@fluux/sdk')>()
   const { useState } = await import('react')
+  const room = { getState: () => ({ ...actual.roomStore.getState(), rooms: search.rooms }) }
   return {
     ...actual,
-    roomStore: { getState: () => ({ ...actual.roomStore.getState(), rooms: search.rooms }) },
+    useSDKStores: () => ({ ...actual.useSDKStores(), room }),
     useSearch: () => {
       const [query, setQuery] = useState(search.query)
       const [pickedFilters, setPickedFilters] = useState<string[]>([])

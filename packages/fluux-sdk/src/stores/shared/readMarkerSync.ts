@@ -95,19 +95,20 @@ function resolveAdvance<T extends NotificationMessage & { stanzaId?: string }>(
   currentFirstNewMessageRow: MessageRowRef | undefined,
   kind: 'chat' | 'room',
   cacheAnswer: boolean,
+  accountJid?: string | null,
 ): ReadPointer | 'no-advance' | 'undecidable' {
-  if (!current) return makeReadPointer(match, kind)
+  if (!current) return makeReadPointer(match, kind, accountJid)
 
   if (current.order.role === 'exact') {
     // The ADVANCE question — never overtake at a shared millisecond (#1173).
     const ahead = mayAdvanceTo(exactPosition(match, kind), current.order)
-    return ahead ? makeReadPointer(match, kind) : 'no-advance'
+    return ahead ? makeReadPointer(match, kind, accountJid) : 'no-advance'
   }
 
   if (findMessageRowIndex(messages, pointerRowRef(current)) === -1) {
     // A marker at or before the floor would move the counted boundary back, so it stays undecided.
     return cacheAnswer && mayAdvanceTo(exactPosition(match, kind), current.order)
-      ? makeReadPointer(match, kind)
+      ? makeReadPointer(match, kind, accountJid)
       : 'undecidable'
   }
 
@@ -120,7 +121,8 @@ function resolveAdvance<T extends NotificationMessage & { stanzaId?: string }>(
     },
     messageRowRef(match),
     messages,
-    kind
+    kind,
+    { accountJid },
   )
   const next = updated.readPointer
   return next && !sameMessageRow(pointerRowRef(next), pointerRowRef(current)) ? next : 'no-advance'
@@ -135,6 +137,7 @@ export function resolveRemoteDisplayed<T extends NotificationMessage & { stanzaI
   options: {
     isActive: boolean
     roomJid?: string
+    accountJid?: string | null
     /**
      * `messages` is the message cache's answer for the marker: the marker's row and, for a floor
      * pointer, the floor's own row whenever the cache holds it. A floor row missing from it is not
@@ -155,11 +158,11 @@ export function resolveRemoteDisplayed<T extends NotificationMessage & { stanzaI
     getRoomModerationId({ ...message, roomJid: message.roomJid, from: message.from }) === stanzaId)
   if (!match) return stash()
 
-  const outcome = resolveAdvance(meta.readPointer, match, messages, meta, currentFirstNewMessageRow, kind, options.cacheAnswer ?? false)
+  const outcome = resolveAdvance(meta.readPointer, match, messages, meta, currentFirstNewMessageRow, kind, options.cacheAnswer ?? false, options.accountJid)
   if (outcome === 'undecidable') return stash()
   if (outcome === 'no-advance') {
     if (options.isActive && currentFirstNewMessageRow !== undefined) {
-      return { kind: 'resolved-active', markerPointer: makeReadPointer(match, kind) }
+      return { kind: 'resolved-active', markerPointer: makeReadPointer(match, kind, options.accountJid) }
     }
     return meta.pendingRemoteDisplayedStanzaId === stanzaId
       ? { kind: 'clear-pending' }

@@ -8,13 +8,24 @@ import { ShareInbox } from './ShareInbox'
 import type { ShareInbox as InboxAPI } from '@/utils/shareInbox'
 
 const mocks = vi.hoisted(() => ({ send: vi.fn(), upload: vi.fn(), toChat: vi.fn(), toRoom: vi.fn(), account: 'me@example.com', rosterLoaded: true, encryption: { kind: 'disabled' } as Record<string, unknown> }))
-vi.mock('@fluux/sdk', () => ({
-  getStorageScopeJid: () => mocks.account,
-  useConnectionStatus: () => ({ jid: mocks.account, isConnected: true }),
-  useChatActions: () => ({ sendMessage: mocks.send }),
-  roomStore: { getState: () => ({ rooms }) },
-  rosterStore: { getState: () => ({ contacts, accountJid: mocks.account, isLoaded: mocks.rosterLoaded }) },
-}))
+vi.mock('@fluux/sdk', () => {
+  const stores = {
+    connection: { getState: () => ({ jid: mocks.account }) },
+    room: { getState: () => ({ rooms }) },
+    roster: { getState: () => ({ contacts, accountJid: mocks.account, isLoaded: mocks.rosterLoaded }) },
+  }
+  return {
+    useConnectionStatus: () => ({ jid: mocks.account, isConnected: true }),
+    useChatActions: () => ({ sendMessage: mocks.send }),
+    useSDKStores: () => ({
+      ...stores,
+      captureAccountScope: () => {
+        const jid = mocks.account
+        return { jid, isCurrent: () => mocks.account === jid }
+      },
+    }),
+  }
+})
 let rooms = new Map()
 const contacts = new Map([['friend@example.com', { name: 'Friend Name' }]])
 vi.mock('@fluux/sdk/react', () => ({ useRoomStore: (select: (s: unknown) => unknown) => select({ rooms }), useRosterStore: (select: (s: unknown) => unknown) => select({ contacts, accountJid: mocks.account, isLoaded: mocks.rosterLoaded }) }))

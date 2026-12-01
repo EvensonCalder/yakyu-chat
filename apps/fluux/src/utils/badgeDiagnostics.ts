@@ -1,4 +1,4 @@
-import { subscribeDiagnostics, chatStore, roomStore, connectionStore, getStorageScopeJid, generateUUID, readStateGeneration, resolveNotifyLevel, hasBadgeActivity, type RecountDeferralReason } from '@fluux/sdk'
+import { chatStore, connectionStore, generateUUID, getStorageScopeJid, hasBadgeActivity, readStateGeneration, resolveNotifyLevel, roomStore, subscribeDiagnostics, type RecountDeferralReason, type useSDKStores } from '@fluux/sdk'
 
 export const BADGE_DIAGNOSTICS_KEY = 'fluux:badge-diagnostics:v1'
 export const BADGE_DIAGNOSTICS_LIMITS = { events: 1000, bytes: 1024 * 1024, ageMs: 7 * 24 * 60 * 60 * 1000 } as const
@@ -145,35 +145,57 @@ function scheduleSweep(): void {
   if (delay !== undefined) expiryTimer = setTimeout(() => { current().sweep(); scheduleSweep() }, delay)
 }
 /** Start before React renders; no debug switch, server request or account access. */
-export function startBadgeDiagnostics(): () => void {
-  try { return installBadgeDiagnostics() } catch { return () => {} }
+export function startBadgeDiagnostics(observeStandalone = true): () => void {
+  try { return installBadgeDiagnostics(observeStandalone) } catch { return () => {} }
 }
 
-function installBadgeDiagnostics(): () => void {
+function installBadgeDiagnostics(observeStandalone: boolean): () => void {
   if (stop) return stop
   current().sweep()
-  let chatScope = getStorageScopeJid()
-  let chatEpoch = readStateGeneration('chat', '').store
-  const subscriptions = [
-    subscribeDiagnostics(event => {
-      if (event.kind === 'badge-decision') recordBadgeDiagnostic(event)
-      else if (event.kind === 'unread-recount') recordBadgeDiagnostic({ phase: 'recount', status: event.verdict.status === 'deferred' ? 'pending' : 'observed', entityKind: event.entityKind, entityId: event.entityId,
+  const unsubscribe = subscribeDiagnostics(event => {
+    if (event.kind === 'badge-decision') recordBadgeDiagnostic(event)
+    else if (event.kind === 'unread-recount') recordBadgeDiagnostic({ phase: 'recount', status: event.verdict.status === 'deferred' ? 'pending' : 'observed', entityKind: event.entityKind, entityId: event.entityId,
         ...(event.verdict.status === 'deferred' ? { recountReason: event.verdict.reason }
           : { unreadBefore: event.verdict.previousCount, unreadAfter: event.verdict.count }) })
-    }, { kinds: ['badge-decision', 'unread-recount'] }),
-    chatStore.subscribe((state, previous) => {
-      const scope = getStorageScopeJid()
+  }, { kinds: ['badge-decision', 'unread-recount'] })
+  const stopStandalone = observeStandalone ? observeBadgeDiagnosticStores({
+    chat: chatStore, room: roomStore, connection: connectionStore,
+    captureAccountScope: () => ({ jid: getStorageScopeJid() }),
+    chatReadStateGeneration: (id) => readStateGeneration('chat', id),
+    roomReadStateGeneration: (id) => readStateGeneration('room', id),
+  }) : undefined
+  stop = () => { unsubscribe(); stopStandalone?.(); clearTimeout(expiryTimer); stop = undefined }
+  scheduleSweep()
+  return stop
+}
+
+type BadgeDiagnosticStores = Pick<ReturnType<typeof useSDKStores>, 'chat' | 'room' | 'connection' | 'chatReadStateGeneration' | 'roomReadStateGeneration'> & {
+  captureAccountScope: () => { jid: string | null }
+}
+
+export function observeBadgeDiagnosticStores(stores: BadgeDiagnosticStores): () => void {
+  const scope = () => stores.captureAccountScope().jid ?? ''
+  let chatScope = scope()
+  let roomScope = chatScope
+  let chatEpoch = stores.chatReadStateGeneration('').store
+  let roomEpoch = stores.roomReadStateGeneration('').store
+  const subscriptions = [
+    stores.chat.subscribe((state, previous) => {
+      const accountScope = scope()
       // The store epoch also catches a reload of the same account after reset.
-      const epoch = readStateGeneration('chat', '').store
-      if (scope !== chatScope || epoch !== chatEpoch) { chatScope = scope; chatEpoch = epoch; return }
+      const epoch = stores.chatReadStateGeneration('').store
+      if (accountScope !== chatScope || epoch !== chatEpoch) { chatScope = accountScope; chatEpoch = epoch; return }
       for (const [id, entity] of state.conversations) {
         const before = previous.conversations.get(id)
         if (before?.unreadCount === entity.unreadCount && before?.readPointer === entity.readPointer) continue
-        recordBadgeDiagnostic({ phase: 'read-state', status: 'changed', entityKind: 'chat', entityId: id,
+        recordBadgeDiagnostic({ phase: 'read-state', status: 'changed', accountScope, entityKind: 'chat', entityId: id,
           unreadBefore: before?.unreadCount, unreadAfter: entity.unreadCount, pointerChanged: before?.readPointer !== entity.readPointer })
       }
     }),
-    roomStore.subscribe((state, previous) => {
+    stores.room.subscribe((state, previous) => {
+      const accountScope = scope()
+      const epoch = stores.roomReadStateGeneration('').store
+      if (accountScope !== roomScope || epoch !== roomEpoch) { roomScope = accountScope; roomEpoch = epoch; return }
       for (const [id, entity] of state.roomMeta) {
         const before = previous.roomMeta.get(id)
         const joined = state.roomEntities.get(id)?.joined === true
@@ -183,19 +205,17 @@ function installBadgeDiagnostics(): () => void {
           && before?.mentionsCount === entity.mentionsCount
           && resolveNotifyLevel(before) === level
           && (previous.roomEntities.get(id)?.joined === true) === joined) continue
-        recordBadgeDiagnostic({ phase: 'read-state', status: 'changed', entityKind: 'room', entityId: id,
+        recordBadgeDiagnostic({ phase: 'read-state', status: 'changed', accountScope, entityKind: 'room', entityId: id,
           unreadBefore: before?.unreadCount, unreadAfter: entity.unreadCount, pointerChanged: before?.readPointer !== entity.readPointer,
           mentionsBefore: before?.mentionsCount, mentionsAfter: entity.mentionsCount, joined, notifyAll,
           badgeIncluded: joined && hasBadgeActivity(entity) })
       }
     }),
-    connectionStore.subscribe((state, before) => {
-      if (state.windowVisible !== before.windowVisible) recordBadgeDiagnostic({ phase: 'visibility', status: 'changed', visible: state.windowVisible })
+    stores.connection.subscribe((state, before) => {
+      if (state.windowVisible !== before.windowVisible) recordBadgeDiagnostic({ phase: 'visibility', status: 'changed', accountScope: scope(), visible: state.windowVisible })
     }),
   ]
-  stop = () => { subscriptions.forEach(off => off()); clearTimeout(expiryTimer); stop = undefined }
-  scheduleSweep()
-  return stop
+  return () => subscriptions.forEach(off => off())
 }
 
 /** Full local-data wipe: discard memory and its timer before removing durable history. */

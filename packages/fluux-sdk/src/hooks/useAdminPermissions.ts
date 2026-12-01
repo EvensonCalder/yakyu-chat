@@ -1,8 +1,12 @@
 import { useCallback } from 'react'
-import { adminStore } from '../stores/adminStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { useAdminStore } from '../react/storeHooks'
 import { USER_COMMANDS } from './adminCommands'
 
+// @scope sdk.accounts.admin_permissions
+// @hash sha256:6b91e3c44c9475f1
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// Read administrative authority from the selected account and its allowed server domains.
 /**
  * Focused subscription for admin permission checks.
  *
@@ -18,6 +22,7 @@ import { USER_COMMANDS } from './adminCommands'
  * @category Hooks
  */
 export function useAdminPermissions() {
+  const { admin: adminStore } = useSDKStores()
   const isAdmin = useAdminStore((s) => s.isAdmin)
   // Boolean reduction — Zustand only re-renders when the value flips, even
   // though the selector re-runs on every commands change.
@@ -26,12 +31,12 @@ export function useAdminPermissions() {
   )
   const canManageUser = useCallback((userJid: string): boolean => {
     const store = adminStore.getState()
+    if (!store.isAdmin) return false
     const domain = userJid.split('@')[1]?.split('/')[0]
     if (!domain) return false
     const adminVhosts = store.vhosts
-    if (adminVhosts.length === 0) return store.isAdmin
-    return adminVhosts.includes(domain)
-  }, [])
+    return adminVhosts.length === 0 || adminVhosts.includes(domain)
+  }, [adminStore])
 
   return { isAdmin, hasUserCommands, canManageUser }
 }

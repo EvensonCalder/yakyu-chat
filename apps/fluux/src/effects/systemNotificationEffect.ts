@@ -22,10 +22,10 @@ function toToastType(notificationType: string): ToastType {
  * Routes eventsStore.systemNotifications to toasts (transient) / status line (persistent).
  * Returns a cleanup function that unsubscribes from the store.
  */
-export function startSystemNotificationEffect(): () => void {
+export function startSystemNotificationEffect(store = eventsStore): () => void {
   const seen = new Set<string>()
   const handle = () => {
-    const { systemNotifications, removeSystemNotification } = eventsStore.getState()
+    const { systemNotifications, removeSystemNotification } = store.getState()
     for (const n of systemNotifications) {
       if (seen.has(n.id)) continue
       seen.add(n.id)
@@ -35,5 +35,5 @@ export function startSystemNotificationEffect(): () => void {
     }
   }
   handle() // process any already-present notifications
-  return eventsStore.subscribe(handle)
+  return store.subscribe(handle)
 }

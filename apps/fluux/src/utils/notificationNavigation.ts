@@ -45,7 +45,7 @@ function toNavType(type: string | undefined): NavType {
  */
 export function webTag(navType: NavType, navTarget: string, accountId?: string | null): string {
   const tag = navType === 'conversation' ? navTarget : `${navType}-${navTarget}`
-  return accountId && navType !== 'conversation' && navType !== 'room'
+  return accountId
     ? `${tag}:account:${encodeURIComponent(accountId)}`
     : tag
 }
@@ -54,20 +54,34 @@ export function webTag(navType: NavType, navTarget: string, accountId?: string |
 export const NOTIFICATION_NAVIGATE = 'notification-navigate' as const
 export const NOTIFICATION_CLIENT_ACCOUNT = 'notification-client-account' as const
 
+export function captureNotificationLaunch(): { accountId?: string; path: string } | null {
+  const url = new URL(window.location.href)
+  const path = url.searchParams.get('notification-path')
+  if (!path) return null
+  const accountId = url.searchParams.get('notification-account')
+  url.searchParams.delete('notification-path')
+  url.searchParams.delete('notification-account')
+  window.history.replaceState(window.history.state, '', url)
+  if (!/^\/(?:messages|rooms|contacts)(?:\/[^/\\?#]+)?$/.test(path)) return null
+  return { path, ...(accountId && { accountId }) }
+}
+
 /** Message posted from the service worker to a focused client to route it. */
 export interface NotificationNavigateMessage {
   type: typeof NOTIFICATION_NAVIGATE
   navType: NavType
   target: string
+  accountId?: string
 }
 
 export interface NotificationClientAccountMessage {
   type: typeof NOTIFICATION_CLIENT_ACCOUNT
   accountId: string | null
+  accountCount?: number
 }
 
-export function notificationClientAccountMessage(accountId: string | null): NotificationClientAccountMessage {
-  return { type: NOTIFICATION_CLIENT_ACCOUNT, accountId }
+export function notificationClientAccountMessage(accountId: string | null, accountCount?: number): NotificationClientAccountMessage {
+  return { type: NOTIFICATION_CLIENT_ACCOUNT, accountId, ...(accountCount !== undefined && { accountCount }) }
 }
 
 export function selectNotificationClient<T extends { id: string; url: string }>(
@@ -134,8 +148,9 @@ function hashPathFor(navType: NavType, target: string): string {
 /** Build the SW->client message for a resolved target. */
 export function notificationNavigateMessage(
   target: NotificationTarget,
+  accountId?: string,
 ): NotificationNavigateMessage {
-  return { type: NOTIFICATION_NAVIGATE, navType: target.navType, target: target.target }
+  return { type: NOTIFICATION_NAVIGATE, navType: target.navType, target: target.target, ...(accountId && { accountId }) }
 }
 
 /**

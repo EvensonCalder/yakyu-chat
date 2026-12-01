@@ -10,8 +10,8 @@
  * - Auto-select first item when switching to content views
  */
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { chatStore, roomStore, searchStore, type Contact } from '@fluux/sdk'
-import { useChatStore, useRoomStore } from '@fluux/sdk/react'
+import { getBareJid, useSDKStores, type Contact } from '@fluux/sdk'
+import { useChatStore, useConnectionStore, useRoomStore } from '@fluux/sdk/react'
 import { useRouteSync, type NavigateOptions, type SettingsNavigateOptions } from './useRouteSync'
 import { isSmallScreen } from './useIsMobileWeb'
 import type { SidebarView } from '@/components/sidebar-components/types'
@@ -57,6 +57,9 @@ export interface ViewNavigationResult {
  * @param selectedContact - Currently selected contact in contacts view
  */
 export function useViewNavigation(selectedContact: Contact | null): ViewNavigationResult {
+  const stores = useSDKStores()
+  const { chat: chatStore, room: roomStore, search: searchStore } = stores
+  const account = useConnectionStore(state => getBareJid(state.jid ?? ''))
   // NOTE: Use direct store subscriptions instead of useChat()/useRoom() hooks.
   // Those hooks subscribe to activeMessages which changes frequently during MAM loading,
   // causing unnecessary re-renders of components using this hook (e.g., ChatLayout).
@@ -81,18 +84,20 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
   } = useRouteSync()
 
   // Per-tab memory state
-  const [lastMessagesConversation, setLastMessagesConversation] = useState<string | null>(null)
-  const [lastRoomsRoom, setLastRoomsRoom] = useState<string | null>(null)
-  const [lastDirectoryContact, setLastDirectoryContact] = useState<Contact | null>(null)
+  const [memory, setMemory] = useState<{ stores: typeof stores; account: string; values: PerTabMemory }>()
+  const { lastMessagesConversation, lastRoomsRoom, lastDirectoryContact } = memory?.stores === stores && memory.account === account
+    ? memory.values
+    : { lastMessagesConversation: null, lastRoomsRoom: null, lastDirectoryContact: null }
 
   // Track previous sidebarView to detect view changes
-  const prevSidebarViewRef = useRef<SidebarView | null>(null)
+  const previousView = useRef<{ stores: typeof stores; account: string; view: SidebarView } | null>(null)
 
   // Sync conflicting state when sidebarView changes (e.g., browser back/forward)
   // Only clear state if it's actually set to avoid unnecessary async operations
   useEffect(() => {
-    const prevView = prevSidebarViewRef.current
-    prevSidebarViewRef.current = sidebarView
+    const previous = previousView.current
+    const prevView = previous?.stores === stores && previous.account === account ? previous.view : null
+    previousView.current = { stores, account, view: sidebarView }
 
     // Skip on initial render or same view
     if (prevView === null || prevView === sidebarView) return
@@ -136,7 +141,7 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
         }
         break
     }
-  }, [sidebarView, setActiveConversation, setActiveRoom])
+  }, [stores, account, chatStore, roomStore, searchStore, sidebarView, setActiveConversation, setActiveRoom])
 
   /**
    * Navigate to a view with per-tab memory and side effects.
@@ -156,18 +161,21 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
     const currentRoomJid = roomStore.getState().activeRoomJid
 
     if (sidebarView !== newView) {
+      const remember = (values: Partial<PerTabMemory>) => setMemory({
+        stores, account, values: { lastMessagesConversation, lastRoomsRoom, lastDirectoryContact, ...values },
+      })
       if (sidebarView === 'messages' && currentConversationId) {
-        setLastMessagesConversation(currentConversationId)
+        remember({ lastMessagesConversation: currentConversationId })
         // Mark conversation as read and clear new message marker when leaving messages tab
         chatStore.getState().markAsRead(currentConversationId)
         chatStore.getState().clearFirstNewMessageId(currentConversationId)
       } else if (sidebarView === 'rooms' && currentRoomJid) {
-        setLastRoomsRoom(currentRoomJid)
+        remember({ lastRoomsRoom: currentRoomJid })
         // Mark room as read and clear new message marker when leaving rooms tab
         roomStore.getState().markAsRead(currentRoomJid)
         roomStore.getState().clearFirstNewMessageId(currentRoomJid)
       } else if (sidebarView === 'contacts' && selectedContact) {
-        setLastDirectoryContact(selectedContact)
+        remember({ lastDirectoryContact: selectedContact })
       } else if (sidebarView === 'search') {
         searchStore.getState().setPreviewResult(null)
       }
@@ -254,7 +262,8 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
         navigateToSaved()
         break
     }
-  }, [sidebarView, activeJid, selectedContact, lastMessagesConversation, lastRoomsRoom, lastDirectoryContact,
+  }, [stores, account, chatStore, roomStore, searchStore,
+      sidebarView, activeJid, selectedContact, lastMessagesConversation, lastRoomsRoom, lastDirectoryContact,
       setActiveConversation, setActiveRoom, activateConversation, activateRoom,
       navigateToMessages, navigateToRooms, navigateToContacts,
       navigateToAdmin, navigateToSettings, navigateToSearch, navigateToSaved])

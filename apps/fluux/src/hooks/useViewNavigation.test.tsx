@@ -60,6 +60,7 @@ const {
   }
   return mocks
 })
+const stores = { chat: { getState: mockChatStoreState }, room: { getState: mockRoomStoreState }, search: { getState: () => ({ setPreviewResult: vi.fn() }) } }
 
 // Mock isSmallScreen function
 vi.mock('./useIsMobileWeb', () => ({
@@ -68,6 +69,8 @@ vi.mock('./useIsMobileWeb', () => ({
 
 // Mock SDK hooks and stores
 vi.mock('@fluux/sdk', () => ({
+  getBareJid: (jid: string) => jid.split('/')[0],
+  useSDKStores: () => stores,
   useChat: () => ({
     setActiveConversation: mockSetActiveConversation,
   }),

@@ -13,7 +13,7 @@
 import { StrictMode } from 'react'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { E2EEPluginError } from '@fluux/sdk'
 import { OpenPgpSettings } from './OpenPgpSettings'
@@ -21,7 +21,7 @@ import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 import { useToastStore } from '@/stores/toastStore'
 import fixtureMeta from '../../../../../packages/openpgp-plugin/src/fixtures/sequoia_meta.json'
 import migrationMeta from '../../../../../packages/openpgp-plugin/src/fixtures/migration_meta.json'
-import { withPassphraseFormatHeader } from '@fluux/openpgp-plugin'
+import { webPassphraseSession, withPassphraseFormatHeader } from '@fluux/openpgp-plugin'
 
 const ALICE_FP = fixtureMeta.aliceFingerprint
 const BOB_FP = fixtureMeta.bobFingerprint
@@ -34,6 +34,7 @@ let mockStatus = 'online'
 // tests (which never reach a registered plugin); a stub for the import tests.
 let mockPlugin: Record<string, unknown> | null = null
 const mockClient = {
+  getJid: () => 'me@example.com/laptop',
   server: { checkPepSupport: mockCheckPepSupport },
   e2ee: { getDiagnosticLogger: () => ({ info: vi.fn() }), getAccountJid: () => 'me@example.com', getPlugin: (name: string) => (name === 'openpgp' ? mockPlugin : null) },
 }
@@ -78,6 +79,10 @@ async function openKeyManagement() {
 function toggleButton(): HTMLElement {
   return screen.getByRole('switch', { name: 'settings.encryption.openpgpLabel' })
 }
+
+const webSession = webPassphraseSession('me@example.com')
+beforeEach(() => { webSession.set(['fixture', 'web', 'passphrase'].join('-')) })
+afterEach(() => { webSession.clear() })
 
 describe('OpenPgpSettings PEP support', () => {
   beforeEach(() => {
@@ -163,6 +168,16 @@ describe('OpenPgpSettings PEP support', () => {
   })
 
   describe('reactive registration failure', () => {
+    it('shows a locked key even when its fingerprint is still known', async () => {
+      mockPlugin = { getOwnFingerprint: () => ALICE_FP }
+      useEncryptionSettingsStore.setState({ openpgpEnabled: true })
+      webSession.clear()
+      render(<OpenPgpSettings />)
+
+      expect(await screen.findAllByText('settings.encryption.statusLocked')).not.toHaveLength(0)
+      expect(screen.queryByText('settings.encryption.statusReady')).not.toBeInTheDocument()
+    })
+
     it('surfaces pep-unsupported immediately with a specific message', async () => {
       useEncryptionSettingsStore.setState({
         openpgpEnabled: true,

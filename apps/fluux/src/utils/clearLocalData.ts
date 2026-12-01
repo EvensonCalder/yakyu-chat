@@ -15,12 +15,13 @@ import {
   clearSearchIndex,
   clearUserAgentIdentity,
 } from '@fluux/sdk'
-import { clearAllAvatarData } from '@fluux/sdk/cache'
-import { ignoreStore } from '@fluux/sdk/stores'
+import { clearAllAvatarData, clearAllMessages } from '@fluux/sdk/cache'
+import { clearChatStoreLocalData, clearIgnoreStoreLocalData, clearRoomStoreLocalData, ignoreStore } from '@fluux/sdk/stores'
 import { clearSession, getSession } from '@/utils/sessionStorage'
 import { deleteCredentials } from '@/utils/keychain'
 import { clearMediaCache } from '@/utils/mediaCache'
 import { clearCachedPassphrase, clearAllCachedPassphrases } from '@fluux/openpgp-plugin'
+import { removeAllWebPasskeys, removeWebPasskey } from '@/e2ee/webPasskey'
 import { endPushSession, type PushRegistrar } from '@/hooks/useNativePush'
 import { clearNotifiedEventMemory } from '@/utils/notifiedEventMemory'
 
@@ -60,6 +61,32 @@ interface ClearLocalDataOptions {
    * Use for CLI --clear-storage and explicit full wipes only.
    */
   allAccounts?: boolean
+}
+
+// @scope app.accounts.erasure
+// @hash sha256:f671678d7a74a833
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// @ref app.openpgp.passkeys sha256:ee3180ac03516a83 : Revoke the erased account's browser enrollment.
+// Remove the retired account's data from explicit storage namespaces.
+export async function clearAccountLocalData(jid: string): Promise<void> {
+  clearScopedFluuxSessionStorageKeys(jid)
+  sessionStorage.removeItem(`fluux:presence-machine:${jid}`)
+  sessionStorage.removeItem(`xmpp-account-route:${jid}`)
+  clearSession({ jid })
+  clearChatStoreLocalData(jid)
+  clearRoomStoreLocalData(jid)
+  clearIgnoreStoreLocalData(jid)
+  clearSavedLocalData(jid, false)
+  clearNotifiedEventMemory(jid)
+  const [readMarkers, ...others] = await Promise.allSettled([
+    clearRoomReadMarkersLocalData(jid),
+    clearAllMessages(jid).then(() => clearSearchIndex(jid)),
+    clearCachedPassphrase(jid),
+    typeof indexedDB === 'undefined' ? undefined : removeWebPasskey(jid),
+  ])
+  if (readMarkers.status === 'rejected' || !readMarkers.value || others.some((result) => result.status === 'rejected')) {
+    console.warn('[Fluux] Could not clear all account-local data')
+  }
 }
 
 /**
@@ -149,6 +176,10 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
       await clearAllCachedPassphrases()
     } else if (scopedJid) {
       await clearCachedPassphrase(scopedJid)
+    }
+    if (typeof indexedDB !== 'undefined') {
+      const removePasskeys = allAccounts ? removeAllWebPasskeys() : scopedJid ? removeWebPasskey(scopedJid) : null
+      await removePasskeys?.catch((error) => console.warn('[Fluux] Could not remove OpenPGP passkey registrations', error))
     }
     console.log('[Fluux] clearLocalData: complete')
   } finally {

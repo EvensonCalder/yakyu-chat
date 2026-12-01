@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CornerUpRight, MessageSquare, Users } from 'lucide-react'
-import { buildRoomMessageLink, chatStore, connectionStore, findForwardedOrigin, forwardedCopyMatchesMessage, forwardedCopyRoomLink, getBareJid, type BaseMessage, type ForwardedCopy, type RoomMessage } from '@fluux/sdk'
+import { buildRoomMessageLink, useSDKStores, findForwardedOrigin, forwardedCopyMatchesMessage, forwardedCopyRoomLink, getBareJid, type BaseMessage, type ForwardedCopy, type RoomMessage } from '@fluux/sdk'
 import { useRoomStore, useRosterStore } from '@fluux/sdk/react'
 import { getConsistentTextColor } from '../Avatar'
 import { useNavigateToTarget } from '@/hooks/useNavigateToTarget'
@@ -55,6 +55,7 @@ function CopyCardView({ message, formatTime, isDarkMode, onMediaLoad, isOwnMessa
   // Everything shown comes from the room's message, never from the copy's claimed sender or kind.
   const copy: ForwardedCopy = real ? { author: real.nick, from: real.from, type: 'groupchat', text: real.body, timestamp: real.timestamp.getTime() } : claimed
   const { t, i18n } = useTranslation()
+  const { chat: chatStore, connection: connectionStore } = useSDKStores()
   const dayKey = useDayChange()
   const { navigateToConversation } = useNavigateToTarget()
   const addToast = useToastStore(state => state.addToast)
@@ -78,15 +79,19 @@ function CopyCardView({ message, formatTime, isDarkMode, onMediaLoad, isOwnMessa
       : `${formatDateHeader(day, t, i18n.language.split('-')[0])} ${formatTime(when)}`
   }, [timestamp, dayKey, formatTime, t, i18n.language])
 
-  const mounted = useRef(true)
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  const currentLookupScope = useRef<symbol | null>(null)
+  useEffect(() => {
+    currentLookupScope.current = Symbol()
+    return () => { currentLookupScope.current = null }
+  }, [connectionStore, chatStore])
 
   const open = useCallback(async () => {
     // A drag that selected text is not a click on the card.
     if (window.getSelection()?.toString()) return
     const account = connectionStore.getState().jid ?? ''
+    const lookupScope = currentLookupScope.current
     // A lookup that finishes after the card left or the account changed does nothing.
-    const stale = () => !mounted.current || (connectionStore.getState().jid ?? '') !== account
+    const stale = () => !lookupScope || currentLookupScope.current !== lookupScope || (connectionStore.getState().jid ?? '') !== account
     let origin = null
     try {
       origin = await findForwardedOrigin(message, account, [...chatStore.getState().conversations.keys()])
@@ -98,7 +103,7 @@ function CopyCardView({ message, formatTime, isDarkMode, onMediaLoad, isOwnMessa
     if (!origin) addToast('info', t('chat.forwardedOriginNotFound'))
     else if (origin.kind === 'room') routeDeepLink(buildRoomMessageLink(origin.roomJid, origin.stanzaId))
     else navigateToConversation(origin.conversationId, origin.row)
-  }, [message, addToast, t, navigateToConversation])
+  }, [message, addToast, t, navigateToConversation, connectionStore, chatStore])
 
   // The forwarded file is the forwarding message's own attachment; it is drawn in the quote it belongs to.
   // Clicks on it belong to the preview (open, play), not to opening the original.

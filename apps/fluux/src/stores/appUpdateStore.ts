@@ -16,7 +16,7 @@ import { useCallback } from 'react'
  * prioritizes web defensively.
  *
  * The action closures are registered by their platform owners
- * (`registerServiceWorker` for web, `App` for desktop) rather than living here,
+ * (`registerServiceWorker` for web, `DesktopUpdateProvider` for desktop) rather than living here,
  * so this store stays free of platform imports.
  */
 export interface AppUpdateState {

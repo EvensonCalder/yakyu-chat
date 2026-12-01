@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { findMessageRowIndex, type MessageRowRef } from '@fluux/sdk'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { decideArrivalJump, useArrivalJumpStore } from '@/stores/arrivalJumpStore'
 import { messageRowId } from './messageRowIdentity'
 
@@ -50,7 +51,8 @@ export function useArrivalJump({
   enabled: boolean
 }): void {
   const jump = useArrivalJumpStore((s) => s.jump)
-  const pending = enabled && jump?.conversationId === conversationId
+  const accountId = useAccountRuntime()?.runtime.jid
+  const pending = enabled && jump?.conversationId === conversationId && jump.accountId === accountId
   const targetRowId = useMemo(
     () => (pending ? arrivalTargetRowId(messages, firstNewRowId, readPointerRow) : undefined),
     [pending, messages, firstNewRowId, readPointerRow],
@@ -61,6 +63,7 @@ export function useArrivalJump({
     const verdict = decideArrivalJump({
       jump,
       conversationId,
+      accountId,
       targetRowId,
       isCatchingUp,
       lastUserInputAt: lastUserInputAt(),
@@ -70,5 +73,5 @@ export function useArrivalJump({
     if (verdict !== 'jump' || !targetRowId) return
     if (targetRowId === firstNewRowId) scrollToMarker()
     else requestMessageTarget(targetRowId)
-  }, [pending, jump, conversationId, targetRowId, firstNewRowId, isCatchingUp, lastUserInputAt, scrollToMarker, requestMessageTarget])
+  }, [pending, jump, conversationId, accountId, targetRowId, firstNewRowId, isCatchingUp, lastUserInputAt, scrollToMarker, requestMessageTarget])
 }

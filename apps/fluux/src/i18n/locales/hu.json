@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Nincsenek archivált beszélgetések"
     },
+    "accounts": {
+        "switcher": "Fiókváltás",
+        "signedIn": "Fiókok, amelyekbe be vagy jelentkezve",
+        "add": "Fiók hozzáadása"
+    },
     "presence": {
         "online": "Elérhető",
         "away": "Nincs a gépnél",
@@ -1300,6 +1305,36 @@
             "unlockSetupAction": "Beállítás",
             "unlockSkip": "Kihagyás, küldés titkosítás nélkül",
             "rememberPassphrase": "Jelszó tárolása ezen az eszközön 24 órára",
+            "unlockPolicy": "Mikor zárolódjon az OpenPGP?",
+            "unlockPolicyOptions": {
+                "day": "24 óra elteltével",
+                "session": "Az alkalmazás bezárásakor vagy 24 óra elteltével",
+                "trusted": "Maradjon feloldva ebben a böngészőben"
+            },
+            "autoLockHint": "Az OpenPGP a feloldástól számított 24 óra elteltével zárolódik, akkor is, ha az alkalmazás nyitva marad. Az üzenetek zárolás közben is megérkezhetnek.",
+            "trustedBrowserHint": "Bárki, aki ezt a böngészőprofilt használja, a jelszavad nélkül is feloldhatja a fiók kulcsát. Csak olyan profilban válaszd ezt a lehetőséget, amelyet te felügyelsz.",
+            "unlockStorageFailed": "A feloldási beállítást nem sikerült menteni. Ellenőrizd, hogy a böngésző engedélyezi-e a webhelyadatok tárolását, majd próbáld újra.",
+            "lockAndForgetUnlock": "Zárolás most és a mentett feloldási adatok törlése",
+            "forgetUnlockFailed": "Az OpenPGP itt zárolva van, de a böngésző nem tudta eltávolítani a mentett feloldási adatokat. Az eltávolításukhoz töröld ennek a webhelynek az adatait.",
+            "lockAndUnlock": "Zárolás és feloldás",
+            "autoLockLabel": "Automatikus zárolás",
+            "autoLockAt": "{{time}}-kor zárolódik",
+            "passkey": {
+                "title": "Hozzáférési kulcs",
+                "description": "Hozzáférési kulccsal is feloldhatod a fiókhoz tartozó OpenPGP-t ebben a böngészőben.",
+                "add": "Hozzáférési kulcs hozzáadása",
+                "enrollBody": "Add meg az OpenPGP-kulcshoz tartozó jelszót, majd igazold a személyazonosságodat a hozzáférési kulcs szolgáltatójánál.",
+                "active": "Hozzáférési kulcs ehhez a böngészőhöz",
+                "remove": "Hozzáférési kulcs eltávolítása",
+                "removeTitle": "Eltávolítod a hozzáférési kulcsot?",
+                "removeBody": "Ezzel a hozzáférési kulccsal itt többé nem oldhatod fel az OpenPGP-t. A jelszavad továbbra is működik. A hozzáférési kulcsot külön törölheted a böngésződből vagy a jelszókezelődből.",
+                "unlock": "Feloldás hozzáférési kulccsal",
+                "unsupported": "A hozzáférési kulccsal történő feloldáshoz a böngészőnek és a hozzáférési kulcs szolgáltatójának is támogatnia kell a WebAuthn PRF-et.",
+                "unlockFirst": "A hozzáférési kulcs hozzáadása előtt oldd fel az OpenPGP-t a jelszavaddal.",
+                "wrongPassphrase": "Ez a jelszó nem egyezik a feloldott OpenPGP-kulcshoz tartozó jelszóval.",
+                "failed": "A hozzáférési kulccsal végzett művelet nem fejeződött be. Próbáld újra, vagy használd a jelszavadat.",
+                "storageFailed": "Ebben a böngészőben nem sikerült elérni a hozzáférési kulcs regisztrációs adatait."
+            },
             "rememberPassphraseHint": "Titkosítva tárolva. Bárki, aki hozzáfér ehhez az eszközhöz, használhatja, amíg le nem jár.",
             "unlockPassphraseMismatch": "A jelszavak nem egyeznek",
             "unlockPassphraseTooShort": "A jelszónak legalább 8 karakterből kell állnia",

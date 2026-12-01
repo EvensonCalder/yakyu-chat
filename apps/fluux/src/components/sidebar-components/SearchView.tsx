@@ -4,7 +4,7 @@ import { isSpamModerated } from '@/utils/spamModeration'
 import { useRef, useEffect, useCallback, useState, useMemo, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { useSearch, useRoomMessageSnapshots, chatStore, roomStore, getLocalPart, setSearchLocale, parseSearchFilters, roomSenderValue, removeSearchFilter, hasTokenFilters } from '@fluux/sdk'
+import { useSearch, useRoomMessageSnapshots, useSDKStores, getLocalPart, setSearchLocale, parseSearchFilters, roomSenderValue, removeSearchFilter, hasTokenFilters } from '@fluux/sdk'
 import { useRoomStore, useRosterStore } from '@fluux/sdk/react'
 import type { SearchResult, SearchResultContext, SearchFilterType, RoomMessage, SearchFilterToken } from '@fluux/sdk'
 import { Avatar } from '../Avatar'
@@ -46,7 +46,7 @@ function chipIcon(filter: SearchFilterToken) {
  * Who `from:` can name: in a room scope its occupants by nick, otherwise the
  * one-to-one conversations by JID and the occupants of every joined room.
  */
-function senderOptions(scope: string | null): SenderOption[] {
+function senderOptions(scope: string | null, { chat, room: rooms }: Pick<ReturnType<typeof useSDKStores>, 'chat' | 'room'>): SenderOption[] {
   const options: SenderOption[] = []
   const seen = new Set<string>()
   const add = (value: string, label: string) => {
@@ -54,13 +54,14 @@ function senderOptions(scope: string | null): SenderOption[] {
     seen.add(value.toLowerCase())
     options.push({ value, label })
   }
-  for (const [jid, room] of roomStore.getState().rooms) {
+  const roomEntities = rooms.getState().rooms
+  for (const [jid, room] of roomEntities) {
     if (scope && scope !== jid) continue
     // The reader is from:me, not their own nick
     for (const occupant of room.occupants?.values() ?? []) if (occupant.nick !== room.nickname) add(roomSenderValue(jid, occupant.occupantId ?? '', occupant.nick), scope ? occupant.nick : `${occupant.nick} · ${room.name || jid}`)
   }
-  if (!scope || !roomStore.getState().rooms.has(scope)) {
-    for (const [jid, entity] of chatStore.getState().conversationEntities) {
+  if (!scope || !roomEntities.has(scope)) {
+    for (const [jid, entity] of chat.getState().conversationEntities) {
       if (!scope || scope === jid) add(jid, entity.name || jid)
     }
   }
@@ -71,14 +72,16 @@ function translateSearchError(t: TFunction, message: string): string {
   return t(SEARCH_ERROR_KEYS.get(message) ?? 'search.errors.failed')
 }
 
-function getConversationName(conversationId: string): string {
-  const room = roomStore.getState().rooms.get(conversationId)
+function getConversationName(conversationId: string, stores: Pick<ReturnType<typeof useSDKStores>, 'chat' | 'room'>): string {
+  const room = stores.room.getState().rooms.get(conversationId)
   if (room) return room.name || conversationId
-  const entity = chatStore.getState().conversationEntities.get(conversationId)
+  const entity = stores.chat.getState().conversationEntities.get(conversationId)
   return entity?.name || conversationId
 }
 
 export function SearchView() {
+  const stores = useSDKStores()
+  const { chat, room } = stores
   detectRenderLoop('SearchView')
   const { t, i18n } = useTranslation()
   const {
@@ -159,12 +162,12 @@ export function SearchView() {
     (combinedInput.after !== undefined && combinedInput.before !== undefined && combinedInput.after >= combinedInput.before)
   const operatorOptions = useMemo(
     () => (filtersOpen || dismissedFor === query ? [] : operatorSuggestions(query, new Date(),
-      /\bfrom:\S*$/i.test(query) ? senderOptions(searchScope) : [])),
-    [query, filtersOpen, dismissedFor, searchScope],
+      /\bfrom:\S*$/i.test(query) ? senderOptions(searchScope, { chat, room }) : [])),
+    [query, filtersOpen, dismissedFor, searchScope, chat, room],
   )
   // Dates only narrow a search: alone they leave nothing to look for
   const needsWords = hasQuery && !isInPrefixActive && !combinedInput.text && !hasTokenFilters(combinedInput)
-  const archiveNeedsWords = hasQuery && !combinedInput.text && (!searchScope || roomStore.getState().rooms.has(searchScope))
+  const archiveNeedsWords = hasQuery && !combinedInput.text && (!searchScope || stores.room.getState().rooms.has(searchScope))
   const suggestionCount = isInPrefixActive ? inPrefixSuggestions.length : operatorOptions.length
   const suggestionsOpen = suggestionCount > 0 && dismissedFor !== query && !filtersOpen
 
@@ -320,7 +323,7 @@ export function SearchView() {
         <ul className="flex flex-wrap items-center gap-1 px-3 pb-1" aria-label={t('search.chip.list')}>
           {searchScope && (
             <li className="flex items-center gap-0.5 min-w-0 max-w-full text-xs bg-fluux-hover rounded ps-2 text-fluux-muted">
-              <span className="truncate">{t('search.scopeLabel', { name: getConversationName(searchScope) })}</span>
+              <span className="truncate">{t('search.scopeLabel', { name: getConversationName(searchScope, stores) })}</span>
               <button
                 type="button"
                 onClick={() => setSearchScope(null)}
@@ -369,7 +372,7 @@ export function SearchView() {
           <Filter className="size-3.5" aria-hidden />{t('search.panel.title')}
         </button>
       </div>
-      {filtersOpen && <SearchFilterPanel filters={chips.map(filter => filter.raw)} senders={senderOptions(searchScope)}
+      {filtersOpen && <SearchFilterPanel filters={chips.map(filter => filter.raw)} senders={senderOptions(searchScope, stores)}
         onApply={next => { setPickedFilters(next); search(parsedInput.text) }} onClose={() => { setFiltersOpen(false); inputRef.current?.focus() }} />}
 
       {/* Type filter pills */}

@@ -36,7 +36,6 @@ import {
   ignoreStore as ignoreStoreInstance,
 } from '../stores/ignoreStore'
 import { findLastNonIgnoredMessage } from '../stores/shared/lastMessageUtils'
-import { recordMessageIngress } from '../stores/shared/messageIngress'
 import { isMarkerDebugEnabled, markerDebugLog } from '../utils/markerDebug'
 import { getBareJid, getLocalPart } from '../core/jid'
 
@@ -103,6 +102,7 @@ export type UnsubscribeBindings = () => void
 export function createStoreBindings(
   client: SDKEventSource,
   getStores: () => StoreRefs,
+  ignore: typeof ignoreStoreInstance = ignoreStoreInstance,
 ): UnsubscribeBindings & {
   flushOccupants: (roomJid?: string) => void
   waitForOccupants: (roomJid: string) => Promise<void>
@@ -236,7 +236,7 @@ export function createStoreBindings(
 
   on('chat:message', ({ message, isLiveArrival }) => {
     const stores = getStores()
-    recordMessageIngress('chat', message.conversationId)
+    stores.chat.recordMessageIngress(message.conversationId)
     stores.chat.addMessage(message, { isLiveArrival })
   })
 
@@ -527,7 +527,7 @@ export function createStoreBindings(
       isMessageFromIgnoredUser(ignoredUsers, message, nickToJidCache) ||
       isReplyToIgnoredUser(ignoredUsers, message.replyTo, nickToJidCache)
     stores.room.addMessage(roomJid, message, {
-      onAccepted: () => recordMessageIngress('room', roomJid),
+      onAccepted: () => stores.room.recordMessageIngress(roomJid),
       isLiveArrival,
       incrementUnread: incrementUnread && !doNotNotify,
       incrementMentions: incrementMentions && !doNotNotify,
@@ -545,7 +545,7 @@ export function createStoreBindings(
       isReplyToIgnoredUser(ignoredUsers, message.replyTo, nickToJidCache)
     // Whispers are locally durable: addMessage persists + indexes them like any message.
     stores.room.addMessage(roomJid, message, {
-      onAccepted: () => recordMessageIngress('room', roomJid),
+      onAccepted: () => stores.room.recordMessageIngress(roomJid),
       isLiveArrival: true,
       incrementUnread: !!incrementUnread && !doNotNotify,
       incrementMentions: !!incrementMentions && !doNotNotify,
@@ -832,12 +832,8 @@ export function createStoreBindings(
   })
 
   // Recalculate room lastMessage previews when users are un-ignored.
-  // NOTE: this subscribes to the module-global ignore singleton, not the injected
-  // bundle. Harmless in single-account (the singleton IS client.stores.ignore), but a
-  // known direct-global consumer to thread through the bundle for multi-account — see
-  // docs/MULTI_ACCOUNT.md §3.1 for why getStores().ignore is NOT the fix.
-  let prevIgnoredUsers = ignoreStoreInstance.getState().ignoredUsers
-  const unsubIgnore = ignoreStoreInstance.subscribe((state) => {
+  let prevIgnoredUsers = ignore.getState().ignoredUsers
+  const unsubIgnore = ignore.subscribe((state) => {
     const curr = state.ignoredUsers
     if (curr === prevIgnoredUsers) return
     const prev = prevIgnoredUsers

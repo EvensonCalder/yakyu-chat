@@ -5,7 +5,7 @@ import { clearLocalData, clearAutoReconnectCredentials } from '@/utils/clearLoca
 import { endPushSession, type PushRegistrar } from '@/hooks/useNativePush'
 import { markLoggedOut } from '@/utils/reconnectIntent'
 import { clearQueuedDeepLinks } from '@/utils/deepLinkRouter'
-import { clearCachedPassphrase } from '@fluux/openpgp-plugin'
+import { clearCachedPassphrase, webPassphraseSession } from '@fluux/openpgp-plugin'
 import { platform } from '@/platform'
 
 const LOGOUT_DISCONNECT_TIMEOUT_MS = 2500
@@ -16,10 +16,12 @@ export interface PerformLogoutDeps {
   disconnect: (options?: { invalidateFastToken?: boolean }) => Promise<void>
   /** Push module belonging to the account being logged out. */
   push?: PushRegistrar
+  stopWebPush?: () => Promise<void>
   /** Capture the account before disconnect and session removal so cleanup stays scoped. */
   jid: string | null
   /** When true, wipe all local account data; otherwise keep messages/cache. */
   shouldCleanLocalData: boolean
+  accountScoped?: boolean
 }
 
 /**
@@ -36,28 +38,39 @@ export interface PerformLogoutDeps {
  * trap the user in ChatLayout: the reactive `disconnected` status (set by
  * `disconnect()`) routes to LoginScreen regardless of cleanup progress.
  */
-export async function performLogout({ disconnect, push, jid, shouldCleanLocalData }: PerformLogoutDeps): Promise<void> {
+export async function performLogout({ disconnect, push, stopWebPush, jid, shouldCleanLocalData, accountScoped = false }: PerformLogoutDeps): Promise<void> {
+  const scopedJid = accountScoped && jid ? getBareJid(jid) : undefined
   // 1. Record logout intent FIRST — see module docstring. Must precede any await.
-  markLoggedOut()
+  markLoggedOut(scopedJid)
+  if (scopedJid) {
+    clearSession({ jid: scopedJid })
+  }
   // Navigation links still waiting for this account must not replay for the next one.
   clearQueuedDeepLinks()
-  await endPushSession(push)
   // Forget any 24h-cached web passphrase: a deliberate logout should not leave
   // the key unlockable without re-entry. Best-effort; never blocks logout. On
   // desktop there is no record, so this is a harmless no-op.
-  if (jid) void clearCachedPassphrase(getBareJid(jid))
+  if (jid) {
+    const accountJid = getBareJid(jid)
+    webPassphraseSession(accountJid).clear()
+    void clearCachedPassphrase(accountJid)
+  }
+  await Promise.all([endPushSession(push, scopedJid), stopWebPush?.()])
 
   // 2. Always attempt disconnect first. Request FAST token invalidation
   //    (XEP-0484 §6) so the server drops any stored token instead of leaving
   //    it usable until expiry.
+  const disconnected = disconnect({ invalidateFastToken: true })
+    .then(() => 'done' as const)
+    .catch(() => 'error' as const)
+  if (scopedJid) clearAutoReconnectCredentials(scopedJid)
+  let disconnectTimer: ReturnType<typeof setTimeout> | undefined
   const disconnectSettled = await Promise.race([
-    disconnect({ invalidateFastToken: true })
-      .then(() => 'done' as const)
-      .catch(() => 'error' as const),
+    disconnected,
     new Promise<'timeout'>((resolve) => {
-      setTimeout(() => resolve('timeout'), LOGOUT_DISCONNECT_TIMEOUT_MS)
+      disconnectTimer = setTimeout(() => resolve('timeout'), LOGOUT_DISCONNECT_TIMEOUT_MS)
     }),
-  ])
+  ]).finally(() => clearTimeout(disconnectTimer))
   if (disconnectSettled === 'timeout') {
     console.warn(
       `[Fluux] Logout: disconnect timed out after ${LOGOUT_DISCONNECT_TIMEOUT_MS}ms, continuing cleanup`
@@ -68,6 +81,11 @@ export async function performLogout({ disconnect, push, jid, shouldCleanLocalDat
 
   // 3. Clear persisted session immediately so the UI can leave ChatLayout even
   //    if OS keychain or storage cleanup stalls on this platform.
+  if (scopedJid) {
+    clearAutoReconnectCredentials(scopedJid)
+    await deleteCredentials({ jid: scopedJid, purpose: 'logout' }).catch(() => {})
+    return
+  }
   clearSession()
 
   if (shouldCleanLocalData) {

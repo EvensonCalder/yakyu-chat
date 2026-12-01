@@ -11,8 +11,7 @@
 import type { SideEffectHost } from './sideEffectHost'
 import type { SyncedConversation } from './modules/ConversationSync'
 import type { SideEffectsOptions } from './chatSideEffects'
-import { chatStore } from '../stores/chatStore'
-import { connectionStore } from '../stores/connectionStore'
+import { defaultStores } from '../stores/sdkStores'
 import { shallow } from 'zustand/shallow'
 import { logInfo, logWarn } from './logger'
 
@@ -40,6 +39,7 @@ export function setupConversationSyncSideEffects(
   options: SideEffectsOptions = {}
 ): () => void {
   const { debug: _debug = false } = options
+  const { chat: chatStore, connection: connectionStore } = options.stores ?? defaultStores
 
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
   let baseline: { snapshot: string } | undefined

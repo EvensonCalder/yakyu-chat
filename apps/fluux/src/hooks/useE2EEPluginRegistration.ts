@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { getBareJid, type E2EEManager } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { registerE2EEPlugins } from '@/e2ee/registerPlugins'
 import { isOpenpgpEnabled } from '@/stores/encryptionSettingsStore'
 
@@ -9,6 +10,7 @@ export function useE2EEPluginRegistration(
   client: XMPPClient,
   onRegistered: (manager: E2EEManager) => Promise<void>,
 ): void {
+  const hasRuntimeRegistry = useAccountRuntime() !== null
   const subscribe = useCallback(
     (onChange: () => void) => client.subscribe('e2ee:manager-ready', onChange),
     [client],
@@ -24,8 +26,9 @@ export function useE2EEPluginRegistration(
     let running = false
     let retryEligible = false
     let accountCurrent = true
+    const account = hasRuntimeRegistry ? manager.getAccountJid() : undefined
     const isCurrent = () => !disposed && accountCurrent
-      && client.e2ee === manager && isOpenpgpEnabled()
+      && client.e2ee === manager && isOpenpgpEnabled(account)
     const register = async () => {
       running = true
       try {
@@ -51,5 +54,5 @@ export function useE2EEPluginRegistration(
       disposed = true
       unsubscribe()
     }
-  }, [client, manager, onRegistered])
+  }, [client, hasRuntimeRegistry, manager, onRegistered])
 }

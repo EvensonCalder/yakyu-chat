@@ -1,6 +1,6 @@
 import { recordBadgeDiagnostic } from '@/utils/badgeDiagnostics'
-import { useEffect } from 'react'
-import { connectionStore, chatStore, roomStore } from '@fluux/sdk'
+import { useLayoutEffect } from 'react'
+import { getBareJid, useSDKStores } from '@fluux/sdk'
 import { dismissNotification } from '@/utils/dismissNotification'
 import { refreshCurrentDay } from '@/stores/currentDayStore'
 import { isViewportAtBottom } from '@/utils/viewportAtBottom'
@@ -19,20 +19,22 @@ import { isViewportAtBottom } from '@/utils/viewportAtBottom'
  * to avoid causing re-renders.
  */
 export function useWindowVisibility(): void {
-  useEffect(() => {
+  const { chat: chatStore, room: roomStore, connection: connectionStore } = useSDKStores()
+  useLayoutEffect(() => {
     const handleFocusChange = () => {
       // Coming back to the window may be the first render opportunity since the day
       // rolled over; re-read it here so relative labels ("Today" / "Yesterday") are
       // not left frozen at last night's answer. A no-op when the day is unchanged.
       refreshCurrentDay()
 
-      const wasFocused = connectionStore.getState().windowVisible
+      const { jid, windowVisible: wasFocused } = connectionStore.getState()
+      const accountScope = getBareJid(jid ?? '')
       // ⌘H hides the page without a blur: hasFocus() stays true, so a hidden
       // page must also count as not-in-front or its messages are marked read
       // and its notifications suppressed.
       const isFocused = document.hasFocus() && document.visibilityState === 'visible'
 
-      recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', visible: isFocused,
+      recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', visible: isFocused, accountScope,
         focused: document.hasFocus(), pageVisible: document.visibilityState === 'visible' })
 
       // Update store directly without going through React state
@@ -54,7 +56,7 @@ export function useWindowVisibility(): void {
         const activeConversationId = chatStore.getState().activeConversationId
         if (activeConversationId) {
           const atEdge = isViewportAtBottom('conversation', activeConversationId)
-          recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', entityKind: 'chat', entityId: activeConversationId, active: true, visible: isFocused, viewportAtEdge: atEdge })
+          recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', entityKind: 'chat', entityId: activeConversationId, active: true, visible: isFocused, viewportAtEdge: atEdge, accountScope })
           if (atEdge) {
             chatStore.getState().markAsRead(activeConversationId)
           }
@@ -63,7 +65,7 @@ export function useWindowVisibility(): void {
         const activeRoomJid = roomStore.getState().activeRoomJid
         if (activeRoomJid) {
           const atEdge = isViewportAtBottom('room', activeRoomJid)
-          recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', entityKind: 'room', entityId: activeRoomJid, active: true, visible: isFocused, viewportAtEdge: atEdge })
+          recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', entityKind: 'room', entityId: activeRoomJid, active: true, visible: isFocused, viewportAtEdge: atEdge, accountScope })
           if (atEdge) {
             roomStore.getState().markAsRead(activeRoomJid)
           }
@@ -86,6 +88,7 @@ export function useWindowVisibility(): void {
       document.removeEventListener('visibilitychange', handleFocusChange)
       window.removeEventListener('focus', handleFocusChange)
       window.removeEventListener('blur', handleFocusChange)
+      connectionStore.getState().setWindowVisible(false)
     }
-  }, [])
+  }, [chatStore, roomStore, connectionStore])
 }

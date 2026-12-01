@@ -166,13 +166,18 @@ self.addEventListener('notificationclick', (event) => {
         (clientId) => clientAccounts.get(clientId),
       )
       if (client) {
-        if (target && canNavigate) {
-          client.postMessage(notificationNavigateMessage(target))
-          void client.navigate(deepLink).catch(() => {})
+        if (target) {
+          client.postMessage(notificationNavigateMessage(target, accountId))
+          if (!accountId && canNavigate && !multiAccountClients.has(client.id)) {
+            void client.navigate(deepLink).catch(() => {})
+          }
         }
         return client.focus()
       }
-      return self.clients.openWindow(canNavigate ? deepLink : './')
+      if (!target) return self.clients.openWindow('./')
+      const parameters = new URLSearchParams({ 'notification-path': target.hashPath.slice(1) })
+      if (accountId) parameters.set('notification-account', accountId)
+      return self.clients.openWindow(`./?${parameters}`)
     })
   )
 })
@@ -189,8 +194,10 @@ self.addEventListener('notificationclick', (event) => {
 //
 // A first install still activates immediately (there is no active worker to wait
 // behind), so offline precaching works on first visit without any prompt.
+const multiAccountClients = new Set<string>()
+
 self.addEventListener('message', (event) => {
-  const data = event.data as { type?: string; accountId?: unknown }
+  const data = event.data as { type?: string; accountId?: unknown; accountCount?: number }
   if (
     data?.type === NOTIFICATION_CLIENT_ACCOUNT
     && (typeof data.accountId === 'string' || data.accountId === null)
@@ -199,6 +206,8 @@ self.addEventListener('message', (event) => {
   ) {
     if (typeof data.accountId === 'string') clientAccounts.set(event.source.id, data.accountId)
     else clientAccounts.delete(event.source.id)
+    if ((data.accountCount ?? 0) > 1) multiAccountClients.add(event.source.id)
+    else multiAccountClients.delete(event.source.id)
     return
   }
   if (data?.type === 'SKIP_WAITING') {

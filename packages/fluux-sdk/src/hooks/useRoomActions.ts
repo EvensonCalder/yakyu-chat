@@ -1,8 +1,8 @@
 import { isSpamModerated } from '../utils/moderation'
 import type { MessageRowRef } from '../utils/messageIdentity'
 import { useCallback, useMemo } from 'react'
-import { roomStore, roomReadStateGeneration } from '../stores/roomStore'
 import { useXMPPContext } from '../provider'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import type {
   ChatStateNotification,
   FileAttachment,
@@ -51,6 +51,7 @@ type RoomSendMessageOptions = Omit<SendMessageOptions, 'replyTo'> & {
  */
 export function useRoomActions() {
   const { client } = useXMPPContext()
+  const { room: roomStore, connection: connectionStore, captureAccountScope, roomReadStateGeneration } = useSDKStores()
 
   // Focused action slices (each subscribes to nothing).
   const polls = usePolls()
@@ -94,12 +95,12 @@ export function useRoomActions() {
   /** Record that the user accepted joining a room that exposes their real JID. */
   const acknowledgeNonAnonymousRoom = useCallback((roomJid: string) => {
     roomStore.getState().acknowledgeNonAnonymousRoom(roomJid)
-  }, [])
+  }, [roomStore])
 
   /** Whether the user has already acknowledged this room's real-JID exposure. */
   const isNonAnonymousRoomAcknowledged = useCallback((roomJid: string) => {
     return roomStore.getState().isNonAnonymousRoomAcknowledged(roomJid)
-  }, [])
+  }, [roomStore])
 
   const createQuickChat = useCallback(
     async (nickname: string, topic?: string, invitees?: string[]): Promise<string> => {
@@ -117,25 +118,25 @@ export function useRoomActions() {
 
   const getRoom = useCallback(
     (roomJid: string) => roomStore.getState().rooms.get(roomJid),
-    []
+    [roomStore]
   )
 
   // Hydrates the message cache before marking active (see roomStore.activateRoom)
   const setActiveRoom = useCallback(async (roomJid: string | null) => {
     await roomStore.getState().activateRoom(roomJid)
-  }, [])
+  }, [roomStore])
 
   const markAsRead = useCallback((roomJid: string) => {
     roomStore.getState().markAsRead(roomJid)
-  }, [])
+  }, [roomStore])
 
   const markReadToNewest = useCallback((roomJid: string) => {
     roomStore.getState().markReadToNewest(roomJid)
-  }, [])
+  }, [roomStore])
 
   const markAllRoomsRead = useCallback(() => {
     roomStore.getState().markAllRoomsRead()
-  }, [])
+  }, [roomStore])
 
   const sendMessage = useCallback(
     async (
@@ -194,44 +195,43 @@ export function useRoomActions() {
 
   const clearAnimation = useCallback(() => {
     roomStore.getState().clearAnimation()
-  }, [])
+  }, [roomStore])
 
   const setDraft = useCallback((roomJid: string, text: string) => {
     roomStore.getState().setDraft(roomJid, text)
-  }, [])
+  }, [roomStore])
 
   const getDraft = useCallback((roomJid: string) => {
     return roomStore.getState().getDraft(roomJid)
-  }, [])
+  }, [roomStore])
 
   const clearDraft = useCallback((roomJid: string) => {
     roomStore.getState().clearDraft(roomJid)
-  }, [])
+  }, [roomStore])
 
   const clearFirstNewMessageId = useCallback((roomJid: string) => {
     roomStore.getState().clearFirstNewMessageId(roomJid)
-  }, [])
+  }, [roomStore])
 
   const resyncDividerToReadPointer = useCallback((roomJid: string) => {
     roomStore.getState().resyncDividerToReadPointer(roomJid)
-  }, [])
+  }, [roomStore])
 
   const advanceReadPointer = useCallback((roomJid: string, row: MessageRowRef) => {
     roomStore.getState().advanceReadPointer(roomJid, row)
-  }, [])
+  }, [roomStore])
 
   const fetchOlderHistory = useMemo(
     () =>
       createFetchOlderHistory({
+        getConnectionStatus: () => connectionStore.getState().status,
+        captureScope: captureAccountScope,
         getActiveId: () => roomStore.getState().activeRoomJid,
         isValidTarget: (id) => {
           const room = roomStore.getState().rooms.get(id)
           return !!room && !room.isQuickChat
         },
-        getTargetGeneration: id => {
-          const { store, entity } = roomReadStateGeneration(id)
-          return `${store}:${entity}`
-        },
+        getTargetGeneration: roomReadStateGeneration,
         getMAMState: (id) => roomStore.getState().getRoomMAMQueryState(id),
         setMAMLoading: (id, loading) => roomStore.getState().setRoomMAMLoading(id, loading),
         loadFromCache: (id, limit) => roomStore.getState().loadOlderMessagesFromCache(id, limit),
@@ -244,7 +244,7 @@ export function useRoomActions() {
         },
         errorLogPrefix: 'Failed to fetch older room history',
       }),
-    [client]
+    [client, connectionStore, roomStore, captureAccountScope, roomReadStateGeneration]
   )
 
   return useMemo(

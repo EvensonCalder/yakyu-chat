@@ -3,7 +3,8 @@ import 'fake-indexeddb/auto'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { clearAllMessages, saveMessages, updateMessage } from '@fluux/sdk/cache'
-import { roomStore, rosterStore, setSearchClient } from '@fluux/sdk/stores'
+import { roomStore, rosterStore } from '@fluux/sdk/stores'
+import * as sdk from '@fluux/sdk'
 import { useSearch, messageRowRef, getResource, type Message, type SearchResult } from '@fluux/sdk'
 import { useRoomStore } from '@fluux/sdk/react'
 import { roomMessageFixture } from '@/test-utils/roomMessages'
@@ -14,12 +15,16 @@ const navigation = vi.hoisted(() => ({ navigateToRoom: vi.fn(), navigateToConver
 vi.mock('@/hooks/useNavigateToTarget', () => ({ useNavigateToTarget: () => navigation }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
 
+function setContextClient(client?: { messages: Record<string, unknown> }) {
+  vi.spyOn(sdk, 'useXMPPContext').mockReturnValue({ client: (client ?? { messages: {} }) as unknown as ReturnType<typeof sdk.useXMPPContext>['client'] })
+}
+
 beforeEach(async () => {
   await clearAllMessages()
   roomStore.setState({ messages: new Map(), pendingRetractions: new Map() })
   navigation.navigateToRoom.mockClear()
   navigation.navigateToConversation.mockClear()
-  setSearchClient(null)
+  setContextClient()
 })
 
 afterEach(() => vi.restoreAllMocks())
@@ -36,9 +41,9 @@ it.each(['local', 'mam'] as const)('preserves an uncached anonymous reactor in a
     id: 'anonymous-history', body: 'Historical anonymous reaction', timestamp: new Date(2000), isOutgoing: false,
     stanzaId: undefined, originId: undefined, occupantId: undefined, reactions: { '🔥': [nick] } })
   if (source === 'local') await saveMessages('room', [message])
-  else setSearchClient({ messages: {
+  else setContextClient({ messages: {
     fetchContextAround: vi.fn().mockResolvedValue({ messages: [message] }), catchUpTo: vi.fn().mockResolvedValue(undefined),
-  } } as never)
+  } })
   const state = vi.mocked(useSearch).getMockImplementation()!()
   vi.mocked(useSearch).mockReturnValue({ ...state, query: '', previewResult: {
     indexId: message.id, messageId: message.id, isRoom: true, conversationId: roomJid, conversationName: 'Historical room',
@@ -139,7 +144,7 @@ it.each((['stanzaId', 'originId'] as const).flatMap(tier =>
     id: 'shared', stanzaId: undefined, originId: undefined, [tier]: 'first', body: 'Earlier chat twin', timestamp: new Date(1000), isOutgoing: false }
   const second = { ...first, [tier]: 'second', body: 'Later chat twin', timestamp: new Date(2000) }
   if (source === 'local') await saveMessages('chat', [first, second])
-  else setSearchClient({ messages: {
+  else setContextClient({ messages: {
     fetchContextAround: vi.fn().mockResolvedValue({ messages: [first, second, first] }), catchUpTo: vi.fn().mockResolvedValue(undefined),
   } } as never)
   const selected = [first, second][target]
@@ -187,7 +192,7 @@ it.each(identityChanges.flatMap(change => (['local', 'mam'] as const).map(source
       stanzaId: current.stanzaId ? 'other-archive' : undefined, originId: current.originId ? 'other-origin' : undefined,
       body: 'Earlier unrelated twin', timestamp: new Date(1000) } : undefined
     if (twin) await saveMessages('chat', [twin])
-    if (source === 'mam') setSearchClient({ messages: {
+    if (source === 'mam') setContextClient({ messages: {
       fetchContextAround: vi.fn().mockResolvedValue({ messages: twin ? [twin, current] : [current] }),
       catchUpTo: vi.fn().mockResolvedValue(undefined),
     } } as never)
@@ -228,7 +233,7 @@ it.each(['local', 'mam'] as const)('keeps both room first deliveries in a %s pre
     timestamp: new Date(1000), receivedAt: new Date(1000), isOutgoing: false, isDelayed: false })
   const second = { ...first, body: 'Second room delivery', timestamp: new Date(2000), receivedAt: new Date(2000) }
   if (source === 'local') await saveMessages('room', [first, second])
-  else setSearchClient({ messages: {
+  else setContextClient({ messages: {
     fetchContextAround: vi.fn().mockResolvedValue({ messages: [first, second] }), catchUpTo: vi.fn().mockResolvedValue(undefined),
   } } as never)
   const previewResult: SearchResult = { indexId: 'selected', messageId: second.id, isRoom: true,

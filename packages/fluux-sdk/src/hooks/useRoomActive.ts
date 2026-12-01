@@ -1,16 +1,15 @@
 import { isSpamModerated } from '../utils/moderation'
 import { rowRefOfPointer } from '../stores/shared/readPointer'
-import { getMessageIngressVersion } from '../stores/shared/messageIngress'
 import type { MessageRowRef } from '../utils/messageIdentity'
 import { useCallback, useMemo } from 'react'
-import { roomStore, roomReadStateGeneration } from '../stores/roomStore'
 import { roomSelectors } from '../stores/roomSelectors'
 import { useRoomStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { logWarn } from '../core/logger'
-import { connectionStore } from '../stores/connectionStore'
 import type { Room, RoomMessage, ChatStateNotification, FileAttachment, HistoryQueryState, RoomFeatures, SendMessageOptions, ReplyTarget } from '../core/types'
 import { createFetchOlderHistory, createContinueCatchUp, pickOldestArchiveId } from './shared'
+import { captureHistoryTarget } from './shared/captureHistoryTarget'
 import { getGapList } from '../stores/shared/mamGap'
 import { usePolls } from './usePolls'
 import { useRoomModeration } from './useRoomModeration'
@@ -53,6 +52,7 @@ type RoomSendMessageOptions = Omit<SendMessageOptions, 'replyTo'> & {
  */
 export function useRoomActive() {
   const { client } = useXMPPContext()
+  const { room: roomStore, connection: connectionStore, captureAccountScope, roomReadStateGeneration } = useSDKStores()
 
   // Slice actions sourced from the focused hooks (each subscribes to no store,
   // so they add no re-render triggers).
@@ -72,7 +72,7 @@ export function useRoomActive() {
   // --- Active room state (focused selectors) ---
 
   const activeRoomJid = useRoomStore((s) => s.activeRoomJid)
-  const activeMessageIngressVersion = useRoomStore((s) => getMessageIngressVersion('room', s.activeRoomJid))
+  const activeMessageIngressVersion = useRoomStore((s) => s.getMessageIngressVersion(s.activeRoomJid))
 
   // Use focused selectors from separated entity/meta/runtime maps to avoid
   // re-renders when unrelated rooms change. Each Map.get() returns the same
@@ -241,10 +241,10 @@ export function useRoomActive() {
   )
   const acknowledgeNonAnonymousRoom = useCallback((roomJid: string) => {
     roomStore.getState().acknowledgeNonAnonymousRoom(roomJid)
-  }, [])
+  }, [roomStore])
   const isNonAnonymousRoomAcknowledged = useCallback(
     (roomJid: string) => roomStore.getState().isNonAnonymousRoomAcknowledged(roomJid),
-    []
+    [roomStore]
   )
 
   const sendMessage = useCallback(
@@ -311,23 +311,23 @@ export function useRoomActive() {
 
   const clearAnimation = useCallback(() => {
     roomStore.getState().clearAnimation()
-  }, [])
+  }, [roomStore])
 
   const clearTargetMessageId = useCallback(() => {
     roomStore.getState().setTargetMessageId(null)
-  }, [])
+  }, [roomStore])
 
   const setDraft = useCallback((roomJid: string, text: string) => {
     roomStore.getState().setDraft(roomJid, text)
-  }, [])
+  }, [roomStore])
 
   const getDraft = useCallback((roomJid: string) => {
     return roomStore.getState().getDraft(roomJid)
-  }, [])
+  }, [roomStore])
 
   const clearDraft = useCallback((roomJid: string) => {
     roomStore.getState().clearDraft(roomJid)
-  }, [])
+  }, [roomStore])
 
   /**
    * Fetch older room history (pagination) - for lazy loading on scroll up.
@@ -335,15 +335,14 @@ export function useRoomActive() {
   const fetchOlderHistory = useMemo(
     () =>
       createFetchOlderHistory({
+        getConnectionStatus: () => connectionStore.getState().status,
+        captureScope: captureAccountScope,
         getActiveId: () => roomStore.getState().activeRoomJid,
         isValidTarget: (id) => {
           const room = roomStore.getState().rooms.get(id)
           return !!room && !room.isQuickChat
         },
-        getTargetGeneration: id => {
-          const { store, entity } = roomReadStateGeneration(id)
-          return `${store}:${entity}`
-        },
+        getTargetGeneration: roomReadStateGeneration,
         getMAMState: (id) => roomStore.getState().getRoomMAMQueryState(id),
         setMAMLoading: (id, loading) => roomStore.getState().setRoomMAMLoading(id, loading),
         loadFromCache: (id, limit) => roomStore.getState().loadOlderMessagesFromCache(id, limit),
@@ -356,7 +355,7 @@ export function useRoomActive() {
         },
         errorLogPrefix: 'Failed to fetch older room history',
       }),
-    [client]
+    [client, connectionStore, roomStore, captureAccountScope, roomReadStateGeneration]
   )
 
   /**
@@ -367,6 +366,9 @@ export function useRoomActive() {
   const continueRoomCatchUp = useMemo(
     () =>
       createContinueCatchUp({
+        getConnectionStatus: () => connectionStore.getState().status,
+        captureScope: captureAccountScope,
+        getTargetGeneration: roomReadStateGeneration,
         getActiveId: () => roomStore.getState().activeRoomJid,
         getMAMState: (id) => roomStore.getState().getRoomMAMQueryState(id),
         setMAMLoading: (id, loading) => roomStore.getState().setRoomMAMLoading(id, loading),
@@ -378,7 +380,7 @@ export function useRoomActive() {
           await client.messages.queryRoomMAM({ roomJid: id, ...options })
         },
       }),
-    [client]
+    [client, connectionStore, roomStore, captureAccountScope, roomReadStateGeneration]
   )
 
   // Hydrate the resident array with the cache slice CONTAINING a specific message, used by scroll
@@ -390,7 +392,7 @@ export function useRoomActive() {
       if (!id) return Promise.resolve([])
       return roomStore.getState().loadMessagesAroundFromCache(id, anchorRow, undefined, signal)
     },
-    []
+    [roomStore]
   )
 
   // Sliding window: load the next-newer cache slice for the active room and append it (evicting
@@ -399,21 +401,23 @@ export function useRoomActive() {
     const id = roomStore.getState().activeRoomJid
     if (!id) return Promise.resolve([])
     return roomStore.getState().loadNewerMessagesFromCache(id)
-  }, [])
+  }, [roomStore])
 
   // Sliding window: reset the resident window to the newest slice (jump-to-latest affordance).
   // Without a readable cache, the newest messages are only in the archive.
   const recenterToLatest = useCallback(async () => {
     const id = roomStore.getState().activeRoomJid
     if (!id) return
+    const ownsTarget = captureHistoryTarget(id, captureAccountScope, roomReadStateGeneration)
     const fromCache = await roomStore.getState().recenterToLatest(id)
-    if (fromCache || connectionStore.getState().status !== 'online') return
+    if (fromCache || !ownsTarget() || connectionStore.getState().status !== 'online' ||
+      roomStore.getState().activeRoomJid !== id) return
     try {
       await client.messages.queryRoomMAM({ roomJid: id })
     } catch (error) {
       logWarn(`Room: fetching the latest messages without a cache failed: ${String(error)}`)
     }
-  }, [client])
+  }, [client, connectionStore, roomStore, captureAccountScope, roomReadStateGeneration])
 
   // --- Return ---
 

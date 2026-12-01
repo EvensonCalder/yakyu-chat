@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Arhiveeritud vestlusi pole"
     },
+    "accounts": {
+        "switcher": "Vaheta kontot",
+        "signedIn": "Kontod, kuhu oled sisse loginud",
+        "add": "Lisa konto"
+    },
     "presence": {
         "online": "Võrgus",
         "away": "Eemal",
@@ -1302,6 +1307,36 @@
             "unlockSetupAction": "Seadista",
             "unlockSkip": "Jäta vahele, saada ilma krüpteerimiseta",
             "rememberPassphrase": "Salvesta parool sellele seadmele 24 tunniks",
+            "unlockPolicy": "Millal OpenPGP lukustada",
+            "unlockPolicyOptions": {
+                "day": "24 tunni pärast",
+                "session": "Rakenduse sulgemisel või 24 tunni pärast",
+                "trusted": "Hoia OpenPGP selles brauseris lukustamata"
+            },
+            "autoLockHint": "OpenPGP lukustub 24 tundi pärast avamist ka siis, kui rakendus jääb avatuks. Sõnumid võivad saabuda ka siis, kui OpenPGP on lukus.",
+            "trustedBrowserHint": "Igaüks, kes kasutab seda brauseriprofiili, saab selle konto võtme sinu paroolita avada. Vali see suvand ainult profiilis, mis on sinu kontrolli all.",
+            "unlockStorageFailed": "Lukustuse avamise valikut ei õnnestunud salvestada. Kontrolli, kas brauser lubab saidiandmeid salvestada, ja proovi uuesti.",
+            "lockAndForgetUnlock": "Lukusta kohe ja kustuta salvestatud avamisandmed",
+            "forgetUnlockFailed": "OpenPGP on siin lukus, kuid brauser ei suutnud salvestatud avamisandmeid kustutada. Nende eemaldamiseks kustuta selle saidi andmed.",
+            "lockAndUnlock": "Lukustamine ja avamine",
+            "autoLockLabel": "Automaatne lukustamine",
+            "autoLockAt": "Lukustub kell {{time}}",
+            "passkey": {
+                "title": "Pääsuvõti",
+                "description": "Kasuta pääsuvõtit, et avada selle konto OpenPGP selles brauseris.",
+                "add": "Lisa pääsuvõti",
+                "enrollBody": "Sisesta selle OpenPGP võtme parool ja kinnita seejärel oma isik pääsuvõtme pakkuja kaudu.",
+                "active": "Selle brauseri pääsuvõti",
+                "remove": "Eemalda pääsuvõti",
+                "removeTitle": "Kas eemaldada pääsuvõti?",
+                "removeBody": "Selle pääsuvõtmega ei saa siin enam OpenPGP-d avada. Sinu parool töötab edasi. Pääsuvõtme saad eraldi kustutada brauseris või paroolihalduris.",
+                "unlock": "Ava pääsuvõtmega",
+                "unsupported": "Pääsuvõtmega avamiseks peavad nii brauser kui ka pääsuvõtme pakkuja toetama WebAuthn PRF-i.",
+                "unlockFirst": "Enne pääsuvõtme lisamist ava OpenPGP oma parooliga.",
+                "wrongPassphrase": "See parool ei vasta avatud OpenPGP võtmele.",
+                "failed": "Pääsuvõtmega toimingut ei saanud lõpule viia. Proovi uuesti või kasuta oma parooli.",
+                "storageFailed": "Selles brauseris ei õnnestunud pääsuvõtme registreerimisandmetele juurde pääseda."
+            },
             "rememberPassphraseHint": "Salvestatud krüpteeritult. Igaüks, kellel on juurdepääs sellele seadmele, saab seda kasutada kuni aegumiseni.",
             "unlockPassphraseMismatch": "Paroolid ei ühti",
             "unlockPassphraseTooShort": "Parool peab olema vähemalt 8 märki pikk",

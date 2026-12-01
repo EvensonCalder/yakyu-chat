@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Ingen arkiverte samtaler"
     },
+    "accounts": {
+        "switcher": "Bytt konto",
+        "signedIn": "Kontoer du er logget på",
+        "add": "Legg til konto"
+    },
     "presence": {
         "online": "Pålogget",
         "away": "Borte",
@@ -1300,6 +1305,36 @@
             "unlockSetupAction": "Konfigurer",
             "unlockSkip": "Hopp over, send uten kryptering",
             "rememberPassphrase": "Lagre passfrasen min på denne enheten i 24 timer",
+            "unlockPolicy": "Når skal OpenPGP låses?",
+            "unlockPolicyOptions": {
+                "day": "Etter 24 timer",
+                "session": "Når jeg lukker appen, eller etter 24 timer",
+                "trusted": "Hold OpenPGP ulåst i denne nettleseren"
+            },
+            "autoLockHint": "OpenPGP låses 24 timer etter at du låste det opp, selv om appen forblir åpen. Du kan fortsatt motta meldinger mens det er låst.",
+            "trustedBrowserHint": "Alle som bruker denne nettleserprofilen, kan låse opp nøkkelen til denne kontoen uten passfrasen din. Velg dette bare i en profil du selv kontrollerer.",
+            "unlockStorageFailed": "Kunne ikke lagre valget for opplåsing. Sjekk at nettleseren tillater lagring av nettstedsdata, og prøv igjen.",
+            "lockAndForgetUnlock": "Lås nå og slett lagrede opplåsingsdata",
+            "forgetUnlockFailed": "OpenPGP er låst her, men nettleseren kunne ikke slette de lagrede opplåsingsdataene. Slett nettstedsdataene for å fjerne dem.",
+            "lockAndUnlock": "Låsing og opplåsing",
+            "autoLockLabel": "Automatisk låsing",
+            "autoLockAt": "Låses kl. {{time}}",
+            "passkey": {
+                "title": "Tilgangsnøkkel",
+                "description": "Bruk en tilgangsnøkkel til å låse opp OpenPGP for denne kontoen i denne nettleseren.",
+                "add": "Legg til tilgangsnøkkel",
+                "enrollBody": "Skriv inn passfrasen til denne OpenPGP-nøkkelen, og bekreft deretter identiteten din hos leverandøren av tilgangsnøkkelen.",
+                "active": "Tilgangsnøkkel for denne nettleseren",
+                "remove": "Fjern tilgangsnøkkel",
+                "removeTitle": "Vil du fjerne tilgangsnøkkelen?",
+                "removeBody": "Denne tilgangsnøkkelen kan ikke lenger låse opp OpenPGP her. Passfrasen din fungerer fortsatt. Du kan slette tilgangsnøkkelen separat i nettleseren eller passordbehandleren.",
+                "unlock": "Lås opp med en tilgangsnøkkel",
+                "unsupported": "Opplåsing med en tilgangsnøkkel krever at både nettleseren og leverandøren av tilgangsnøkkelen støtter WebAuthn PRF.",
+                "unlockFirst": "Lås opp OpenPGP med passfrasen før du legger til en tilgangsnøkkel.",
+                "wrongPassphrase": "Denne passfrasen samsvarer ikke med OpenPGP-nøkkelen som er låst opp.",
+                "failed": "Kunne ikke fullføre handlingen med tilgangsnøkkelen. Prøv igjen eller bruk passfrasen din.",
+                "storageFailed": "Kunne ikke få tilgang til registreringen av tilgangsnøkkelen i denne nettleseren."
+            },
             "rememberPassphraseHint": "Lagret kryptert. Alle med tilgang til denne enheten kan bruke den inntil den utløper.",
             "unlockPassphraseMismatch": "Passfrasene stemmer ikke overens",
             "unlockPassphraseTooShort": "Passfrasen må være minst 8 tegn",

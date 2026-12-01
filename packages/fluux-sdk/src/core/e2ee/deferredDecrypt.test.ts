@@ -75,6 +75,10 @@ describe('DeferredDecryptEngine', () => {
   let cache: DeferredDecryptCache
   let engine: DeferredDecryptEngine
 
+  afterEach(async () => {
+    await searchIndex.drainSearchIndex('deferred-decrypt@example.com')
+  })
+
   beforeEach(async () => {
     globalThis.indexedDB = new IDBFactory()
     _resetStorageScopeForTesting()

@@ -98,6 +98,7 @@ export interface MergeReadTracker<M> {
 }
 
 export interface ArchiveMergePorts<M extends Message | RoomMessage> {
+  getScopeJid?: () => string | null
   /**
    * Whether the entity and the cache are still the ones the merge read. A deferred commit that
    * lands after a teardown must not resurrect its cursors. The account scope is checked
@@ -175,6 +176,7 @@ export function createArchiveMerge<M extends Message | RoomMessage>(
   kind: ArchiveMergeKind,
   ports: ArchiveMergePorts<M>,
 ) {
+  const getScopeJid = ports.getScopeJid ?? getStorageScopeJid
   function planDurableCommit(entityId: string, transitions: DurableTransitions): DurableCommitPlan {
     const { gaps, coverage, gatedOnDurableWrite } = transitions
     const deferGap = gaps.next !== gaps.current && gatedOnDurableWrite
@@ -243,9 +245,9 @@ export function createArchiveMerge<M extends Message | RoomMessage>(
       const { isFetchLatest = false, preserveGapMarker = false, extras } = options
       ports.readTracker.noteUnreadInputsChanged(entityId)
 
-      const scopeAtMerge = getStorageScopeJid()
+      const scopeAtMerge = getScopeJid()
       const entityUnchanged = ports.captureEntity(entityId)
-      const stillCurrent = () => entityUnchanged() && getStorageScopeJid() === scopeAtMerge
+      const stillCurrent = () => entityUnchanged() && getScopeJid() === scopeAtMerge
 
       const fetched = ports.replayRetractions(entityId, archivePage)
       const fallbackHeldTs = ports.lastHeldTimestamp(entityId)
@@ -424,7 +426,8 @@ export function createArchiveMerge<M extends Message | RoomMessage>(
 
           const resume = async () => {
             if (!stillCurrent()) return
-            if (direction === 'forward' && complete && !preserveGapMarker && !extras?.walkCarriedModifications) {
+            if (!(ports.getScopeJid && scopeAtMerge === null) &&
+                direction === 'forward' && complete && !preserveGapMarker && !extras?.walkCarriedModifications) {
               const record = ports.coverageOf(entityId)
               const inputsUnchanged = ports.readTracker.captureUnreadInputs(entityId)
               const repaired = await recoverCoverageForCounting(
@@ -432,6 +435,7 @@ export function createArchiveMerge<M extends Message | RoomMessage>(
                 record,
                 [extras?.initialAfter, extras?.walkOldestId ?? walkExtentBottomId(fetched)],
                 kind === 'room',
+                ports.getScopeJid ? scopeAtMerge : undefined,
               )
               if (!stillCurrent() || !inputsUnchanged()) return
               if (repaired && ports.coverageOf(entityId) === record) {

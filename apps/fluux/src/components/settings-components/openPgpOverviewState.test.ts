@@ -32,6 +32,7 @@ describe('openPgpOverviewState', () => {
 
   it('is locked when the key waits for the session passphrase', () => {
     expect(state({ fingerprint: null, locked: true, backupStatus: null })).toBe('locked')
+    expect(state({ locked: true })).toBe('locked')
   })
 
   it('needs attention for a warning, with or without a ready key', () => {

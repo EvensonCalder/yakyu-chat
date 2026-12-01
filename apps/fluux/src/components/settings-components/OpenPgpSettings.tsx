@@ -4,15 +4,20 @@ import { Copy, Check, Lock, AlertTriangle, Trash2, CloudUpload, CloudDownload, R
 import { Toggle } from '@/components/ui/Toggle'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { SettingsDisclosure } from '@/components/ui/SettingsDisclosure'
+import { WebOpenPgpUnlockSettings } from './WebOpenPgpUnlockSettings'
 import { useConnection, useXMPPContext, getBareJid, isE2EEPluginError } from '@fluux/sdk'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
+import { getSecurityAccount } from '@/accounts/securityAccount'
 import { registerE2EEPlugins, unregisterE2EEPlugins } from '@/e2ee/registerPlugins'
 import {
   deleteOwnKey,
   type OwnKeyDeletionPlugin,
   parseArmorPassphraseFormat,
   isKeyLocked,
+  webPassphraseSession,
+  clearCachedPassphrase,
 } from '@fluux/openpgp-plugin'
+import { useWebKeyLocked } from '@/hooks/useWebKeyLocked'
 import { useToastStore } from '@/stores/toastStore'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { DeleteOpenpgpKeyDialog } from '@/components/DeleteOpenpgpKeyDialog'
@@ -35,6 +40,7 @@ import {
   SecretKeyBackupProbeError,
 } from '@fluux/openpgp-plugin'
 import { platform } from '@/platform'
+import { removeWebPasskey } from '@/e2ee/webPasskey'
 
 type PluginStatus =
   | 'recovery-needed'
@@ -111,10 +117,19 @@ export function OpenPgpSettings() {
   const { status, jid } = useConnection()
   const { client } = useXMPPContext()
   const openpgpEnabled = useEncryptionSettingsStore((s) => s.openpgpEnabled)
-  const setOpenpgpEnabled = useEncryptionSettingsStore((s) => s.setOpenpgpEnabled)
+  const setOpenpgpPreference = useEncryptionSettingsStore((s) => s.setOpenpgpEnabled)
   const pluginRegisteredAt = useEncryptionSettingsStore((s) => s.pluginRegisteredAt)
   const registrationError = useEncryptionSettingsStore((s) => s.registrationError)
   const addToast = useToastStore((s) => s.addToast)
+  const accountJid = jid ? getBareJid(jid) : null
+  const settingsAccount = getSecurityAccount() === undefined ? undefined : accountJid
+  const setOpenpgpEnabled = useCallback((enabled: boolean) => {
+    if (settingsAccount !== undefined && !settingsAccount) return
+    setOpenpgpPreference(enabled, settingsAccount)
+  }, [setOpenpgpPreference, settingsAccount])
+  const isForegroundAccount = useCallback(() =>
+    settingsAccount === undefined || getSecurityAccount() === settingsAccount, [settingsAccount])
+  const isWebKeyLocked = useWebKeyLocked(accountJid)
 
   const [recoveryManager, setRecoveryManager] = useState<E2EEManager | null>(null)
   // FLM-304: the standalone keychain retry is asking macOS; the restore entry
@@ -190,19 +205,19 @@ export function OpenPgpSettings() {
   // it outranks the web "locked" state, whose unlock flow needs a
   // registered plugin to act on.
   const webLocked =
-    platform().keyNeedsSessionPassphrase && openpgpEnabled && isKeyLocked() && !registrationError
+    platform().keyNeedsSessionPassphrase && openpgpEnabled && isWebKeyLocked && !registrationError
   const pluginStatus: PluginStatus = !openpgpEnabled
     ? 'disabled'
     : !online
       ? 'waiting-online'
-      : fingerprint
-        ? 'ready'
-        : recoveryNeeded
-          ? 'recovery-needed'
-          : registrationError
-            ? 'registration-failed'
-            : webLocked
-              ? 'locked'
+      : recoveryNeeded
+        ? 'recovery-needed'
+        : registrationError
+          ? 'registration-failed'
+          : webLocked
+            ? 'locked'
+            : fingerprint
+              ? 'ready'
               : generationFailed
                 ? 'generation-failed'
                 : 'generating'
@@ -378,12 +393,13 @@ export function OpenPgpSettings() {
 
   // The retried keychain read unlocked the existing key: same follow-up as a restore.
   const handleKeychainUnlocked = useCallback((unlockedFingerprint: string) => {
+    if (!isForegroundAccount()) return
     setFingerprint(unlockedFingerprint)
     setRecoveryNeeded(false)
     setGenerationFailed(false)
     useEncryptionSettingsStore.getState().notifyPluginRegistered()
     addToast('success', t('settings.encryption.keychainRetry.success'))
-  }, [addToast, t])
+  }, [addToast, t, isForegroundAccount])
 
   // The retry inside the identity choice unlocked the key. Only the choice
   // that asked closes; a newer one opened meanwhile stays.
@@ -436,7 +452,7 @@ export function OpenPgpSettings() {
         // `needs-identity-decision` so registration succeeds in either
         // state.
         await registerE2EEPlugins(client)
-        if (client.e2ee !== manager) return
+        if (client.e2ee !== manager || !isForegroundAccount()) return
         if (!bareJid) {
           if (isKeyLocked()) openWebUnlockDialog()
           return
@@ -450,6 +466,7 @@ export function OpenPgpSettings() {
           : false
         if (hasNoLocal) {
           const state = await probeRemoteIdentityState(pepReaderFor(client), bareJid)
+          if (client.e2ee !== manager || !isForegroundAccount()) return
           if (state.hasServerIdentity) {
             setPendingIdentityChoice({
               accountJid: bareJid,
@@ -458,7 +475,7 @@ export function OpenPgpSettings() {
             return
           }
         }
-        if (isKeyLocked()) {
+        if (client.e2ee === manager && isForegroundAccount() && isKeyLocked(bareJid)) {
           openWebUnlockDialog()
         }
         return
@@ -546,7 +563,7 @@ export function OpenPgpSettings() {
     } finally {
       setIsToggling(false)
     }
-  }, [openpgpEnabled, online, client, jid, setOpenpgpEnabled, addToast, t, openWebUnlockDialog])
+  }, [openpgpEnabled, online, client, jid, setOpenpgpEnabled, addToast, t, openWebUnlockDialog, isForegroundAccount])
 
   // --- Identity choice dialog handlers (silent-fork prevention) ---
   // Each handler resolves the `pendingIdentityChoice` state with one of
@@ -909,6 +926,15 @@ export function OpenPgpSettings() {
           deleteBackup,
           unregister: () => unregisterE2EEPlugins(client),
         })
+        if (platform().keyNeedsSessionPassphrase && accountJid) {
+          const [clearRemembered] = await Promise.all([
+            clearCachedPassphrase(accountJid),
+            removeWebPasskey(accountJid).catch(() => {
+              addToast('error', t('settings.encryption.passkey.storageFailed'))
+            }),
+          ])
+          if (!clearRemembered) addToast('error', t('settings.encryption.forgetUnlockFailed'))
+        }
         setOpenpgpEnabled(false)
         setFingerprint(null)
         setShowDeleteConfirm(false)
@@ -921,7 +947,7 @@ export function OpenPgpSettings() {
         setIsDeleting(false)
       }
     },
-    [client, setOpenpgpEnabled, addToast, t],
+    [accountJid, client, setOpenpgpEnabled, addToast, t],
   )
 
   const handleExportFileConfirm = useCallback(
@@ -1063,6 +1089,26 @@ export function OpenPgpSettings() {
               {t('settings.encryption.unlockAction')}
             </button>
           </div>
+        )}
+
+        {platform().keyNeedsSessionPassphrase && accountJid && (
+          <WebOpenPgpUnlockSettings
+            accountJid={accountJid}
+            enabled={openpgpEnabled}
+            fingerprint={registrationError ? null : fingerprint}
+            canEnroll={(expectedFingerprint) => {
+              const currentJid = client.getJid()
+              if (!isForegroundAccount() || !currentJid || getBareJid(currentJid) !== accountJid) return false
+              const plugin = client.e2ee?.getPlugin('openpgp') as { getOwnFingerprint?: () => string | null } | undefined
+              return plugin?.getOwnFingerprint?.() === expectedFingerprint
+            }}
+            onLockAndForget={() => {
+              webPassphraseSession(accountJid).clear()
+              void clearCachedPassphrase(accountJid).then((cleared) => {
+                if (!cleared) addToast('error', t('settings.encryption.forgetUnlockFailed'))
+              })
+            }}
+          />
         )}
 
         {openpgpEnabled && (

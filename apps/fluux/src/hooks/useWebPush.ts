@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback } from 'react'
-import { connectionStore } from '@fluux/sdk'
-import { useXMPPContext } from '@fluux/sdk'
+import { connectionStore as standaloneConnectionStore, useSDKStores, useXMPPContext } from '@fluux/sdk'
 import type { WebPushService } from '@fluux/sdk'
+import type { XMPPClient } from '@fluux/sdk/core'
 import { platform } from '@/platform'
 
 /**
@@ -13,6 +13,56 @@ export const isWebPushSupported =
   platform().usesWebPush &&
   'serviceWorker' in navigator &&
   'PushManager' in window
+
+type WebPushClient = Pick<XMPPClient, 'push'>
+const endingSessions = new WeakSet<XMPPClient['push']>()
+const registrations = new WeakMap<XMPPClient['push'], Promise<string | null>>()
+const PUSH_LOGOUT_TIMEOUT_MS = 2500
+
+function usesVapidKey(subscription: PushSubscription, vapidKeyBytes: Uint8Array): boolean {
+  const existingKey = subscription.options?.applicationServerKey
+  if (!existingKey) return false
+  const bytes = new Uint8Array(existingKey)
+  return bytes.length === vapidKeyBytes.length && bytes.every((byte, index) => byte === vapidKeyBytes[index])
+}
+
+export async function disableWebPushRegistration(client: WebPushClient, service: WebPushService): Promise<boolean> {
+  const worker = await navigator.serviceWorker.getRegistration()
+  const subscription = await worker?.pushManager.getSubscription()
+  if (!subscription || !usesVapidKey(subscription, urlBase64ToUint8Array(service.vapidKey))) return false
+  const json = subscription.toJSON()
+  if (!json.keys?.p256dh || !json.keys.auth) return false
+  const notificationId = `${json.endpoint ?? subscription.endpoint}#${json.keys.p256dh}#${json.keys.auth}`
+  await client.push.disableSubscription(service.appId, 'webpush', notificationId)
+  return true
+}
+
+// @scope app.webpush.logout
+// @hash sha256:57792adf1d3c8830
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// @ref.ignore sdk.connection.sm_session : getState here reads a Zustand store, not the SM session.
+// Revoke one account's registration without unsubscribing the shared browser endpoint.
+export async function endWebPushSession(client: Pick<XMPPClient, 'push' | 'sdkStores'>): Promise<void> {
+  if (!isWebPushSupported) return
+  endingSessions.add(client.push)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const disable = async () => {
+    await registrations.get(client.push)
+    const state = client.sdkStores.connection.getState()
+    if (!state.webPushEnabled || !state.webPushServices[0]) return
+    await disableWebPushRegistration(client, state.webPushServices[0])
+  }
+  try {
+    await Promise.race([
+      disable(),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, PUSH_LOGOUT_TIMEOUT_MS) }),
+    ])
+  } catch (error) {
+    console.warn('[WebPush] Could not disable the departing account’s registration:', error)
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /**
  * Perform the actual push registration with the browser and XMPP server.
@@ -41,8 +91,18 @@ async function ensureServiceWorkerReady(timeoutMs = 45_000): Promise<ServiceWork
   }
 }
 
-async function registerPush(
-  client: any,
+function registerPush(client: WebPushClient, service: WebPushService, skipIfNoPermission: boolean): Promise<string | null> {
+  if (endingSessions.has(client.push)) return Promise.resolve(null)
+  const existing = registrations.get(client.push)
+  if (existing) return existing
+  const pending = configurePushRegistration(client, service, skipIfNoPermission)
+    .finally(() => registrations.delete(client.push))
+  registrations.set(client.push, pending)
+  return pending
+}
+
+async function configurePushRegistration(
+  client: WebPushClient,
   service: WebPushService,
   skipIfNoPermission: boolean
 ): Promise<string | null> {
@@ -70,14 +130,18 @@ async function registerPush(
     let subscription = await swReg.pushManager.getSubscription()
     console.log('[WebPush] Existing subscription:', subscription ? 'yes' : 'no')
 
+    const vapidKeyBytes = urlBase64ToUint8Array(service.vapidKey)
+    if (subscription && !usesVapidKey(subscription, vapidKeyBytes)) {
+      return 'The browser already has a push subscription for another server'
+    }
+    if (endingSessions.has(client.push)) return null
     if (!subscription) {
-      const vapidKeyBytes = urlBase64ToUint8Array(service.vapidKey)
       console.log('[WebPush] Subscribing with VAPID key length:', vapidKeyBytes.length)
       subscription = await swReg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: vapidKeyBytes.buffer as ArrayBuffer,
       })
-      console.log('[WebPush] New subscription created, endpoint:', subscription.endpoint)
+      console.log('[WebPush] New subscription created')
     }
 
     const json = subscription.toJSON()
@@ -89,7 +153,8 @@ async function registerPush(
       return 'Browser push subscription missing encryption keys'
     }
 
-    console.log('[WebPush] Registering with XMPP server, endpoint:', endpoint)
+    if (endingSessions.has(client.push)) return null
+    console.log('[WebPush] Registering with XMPP server')
     await client.push.registerSubscription(endpoint, p256dh, auth, service.appId)
     console.log('[WebPush] Registration complete!')
     return null
@@ -109,6 +174,7 @@ async function registerPush(
  */
 export function useWebPush(): void {
   const { client } = useXMPPContext()
+  const { connection: connectionStore } = useSDKStores()
   const registering = useRef(false)
 
   const tryRegister = useCallback(async (service: WebPushService, skipIfNoPermission: boolean) => {
@@ -148,7 +214,7 @@ export function useWebPush(): void {
     tryAutoRegister(webPushStatus, webPushServices, webPushEnabled)
 
     return unsub
-  }, [client, tryRegister])
+  }, [connectionStore, tryRegister])
 }
 
 /**
@@ -157,8 +223,9 @@ export function useWebPush(): void {
  *
  * @param client - The XMPP client instance from useXMPPContext()
  */
-export async function requestWebPushRegistration(client: any): Promise<string | null> {
+export async function requestWebPushRegistration(client: Pick<XMPPClient, 'push'> & Partial<Pick<XMPPClient, 'sdkStores'>>): Promise<string | null> {
   if (!isWebPushSupported) return 'Web Push is not supported in this browser'
+  const connectionStore = client.sdkStores?.connection ?? standaloneConnectionStore
   const { webPushServices } = connectionStore.getState()
   if (webPushServices.length === 0) return 'No Web Push service available'
   return registerPush(client, webPushServices[0], false)

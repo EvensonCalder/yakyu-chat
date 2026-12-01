@@ -8,7 +8,7 @@
  *
  * Uses React Router for navigation instead of callback handlers.
  */
-import { roomStore, type MessageRowRef } from '@fluux/sdk'
+import { useSDKStores, type MessageRowRef } from '@fluux/sdk'
 import { useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { useChatStore, useRoomStore } from '@fluux/sdk/react'
@@ -21,6 +21,7 @@ import { isSmallScreen } from './useIsMobileWeb'
  */
 export function useNavigateToTarget() {
   const navigate = useNavigate()
+  const { room: roomStore, captureAccountScope } = useSDKStores()
   // NOTE: Use direct store subscriptions instead of useChat()/useRoom() hooks.
   // Those hooks subscribe to conversations/rooms which change during MAM loading,
   // causing unnecessary re-renders. We only need the activation actions here.
@@ -60,7 +61,7 @@ export function useNavigateToTarget() {
     void navigateRef.current(`/messages/${encodeURIComponent(conversationId)}`)
     // Also set active conversation in state
     void activateConversationRef.current(conversationId)
-    void dismissNotification('conversation', conversationId)
+    void dismissNotification('conversation', conversationId, { accountId: captureAccountScope().jid })
   }
 
   /**
@@ -113,7 +114,7 @@ export function useNavigateToTarget() {
     void navigateRef.current(`/rooms/${encodeURIComponent(roomJid)}`)
     // Also set active room in state
     void activateRoomRef.current(roomJid)
-    void dismissNotification('room', roomJid)
+    void dismissNotification('room', roomJid, { accountId: captureAccountScope().jid })
   }
 
   return {

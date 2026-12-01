@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
-import { chatStore } from '@fluux/sdk'
+import { chatStore, roomStore } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { useMcpBridge, resetMcpToken, __resetServerOpQueueForTests } from './useMcpBridge'
 import { useMcpBridgeStore } from '@/stores/mcpBridgeStore'
@@ -12,6 +12,10 @@ setPlatformForTesting({ shell: 'desktop', os: 'macos' })
 const invokeMock = vi.fn()
 const listenMock = vi.fn()
 const unlistenMock = vi.fn()
+const createClient = () => ({
+  sdkStores: { chat: chatStore, room: roomStore },
+  chat: { sendMessage: vi.fn() },
+}) as unknown as XMPPClient
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invokeMock(...args) }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: (...args: unknown[]) => listenMock(...args) }))
@@ -41,7 +45,7 @@ describe('useMcpBridge', () => {
   })
 
   it('starts the MCP server and subscribes to tool-call events when enabled', async () => {
-    const client = { chat: { sendMessage: vi.fn() } } as unknown as XMPPClient
+    const client = createClient()
 
     renderHook(() => useMcpBridge(client))
 
@@ -56,7 +60,7 @@ describe('useMcpBridge', () => {
 
   it('passes the remembered port as the preferred port on the next start', async () => {
     useMcpBridgeStore.setState({ preferredPort: 9999 })
-    const client = { chat: { sendMessage: vi.fn() } } as unknown as XMPPClient
+    const client = createClient()
 
     renderHook(() => useMcpBridge(client))
 
@@ -68,7 +72,7 @@ describe('useMcpBridge', () => {
   })
 
   it('dispatches a list_conversations tool call and responds via mcp_respond', async () => {
-    const client = { chat: { sendMessage: vi.fn() } } as unknown as XMPPClient
+    const client = createClient()
     renderHook(() => useMcpBridge(client))
     await waitFor(() => expect(listenMock).toHaveBeenCalled())
 
@@ -82,7 +86,7 @@ describe('useMcpBridge', () => {
   })
 
   it('responds with an error payload when a tool call throws', async () => {
-    const client = { chat: { sendMessage: vi.fn() } } as unknown as XMPPClient
+    const client = createClient()
     renderHook(() => useMcpBridge(client))
     await waitFor(() => expect(listenMock).toHaveBeenCalled())
 
@@ -101,7 +105,7 @@ describe('useMcpBridge', () => {
 
   it('stops the server when disabled', async () => {
     useMcpBridgeStore.setState({ enabled: false })
-    const client = { chat: { sendMessage: vi.fn() } } as unknown as XMPPClient
+    const client = createClient()
 
     renderHook(() => useMcpBridge(client))
 
@@ -112,7 +116,7 @@ describe('useMcpBridge', () => {
   })
 
   it('does not let a stop overtake an in-flight start (disable-during-startup race)', async () => {
-    const client = { chat: { sendMessage: vi.fn() } } as unknown as XMPPClient
+    const client = createClient()
 
     // Control exactly when mcp_start_server resolves.
     let resolveStart: (info: { port: number; token: string }) => void = () => {}
@@ -146,7 +150,7 @@ describe('useMcpBridge', () => {
   })
 
   it('does not report a tool error when responding fails after a successful dispatch', async () => {
-    const client = { chat: { sendMessage: vi.fn() } } as unknown as XMPPClient
+    const client = createClient()
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === 'mcp_start_server') return Promise.resolve({ port: 4123, token: 'secret' })
       if (cmd === 'mcp_respond') return Promise.reject(new Error('IPC hiccup'))
@@ -172,7 +176,7 @@ describe('useMcpBridge', () => {
   })
 
   it('calls the unlisten function even when unmounted before listen() resolves', async () => {
-    const client = { chat: { sendMessage: vi.fn() } } as unknown as XMPPClient
+    const client = createClient()
 
     // Control exactly when listen() resolves, so we can unmount while it's in flight
     // (i.e. after invoke('mcp_start_server') has resolved but before listen() has).

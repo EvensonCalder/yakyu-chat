@@ -25,9 +25,11 @@
  * the hole fully instead of silently stopping mid-gap.
  */
 
-import { connectionStore } from '../../stores/connectionStore'
 import { catchUpSeed } from '../../stores/shared/messageTimeline'
-import type { HistoryQueryState } from '../../core/types'
+import type { ConnectionStatus, HistoryQueryState } from '../../core/types'
+import type { ReadStateGeneration } from '../../core/types/readStateGeneration'
+import type { StorageScope } from '../../utils/storageScope'
+import { captureHistoryTarget } from './captureHistoryTarget'
 import { findNewestGap, type GapList } from '../../stores/shared/mamGap'
 import {
   selectCatchUpQuery,
@@ -40,6 +42,10 @@ import {
  * Dependencies required to create the continueCatchUp callback.
  */
 export interface ContinueCatchUpDeps {
+  getConnectionStatus: () => ConnectionStatus
+  captureScope: StorageScope['capture']
+  getTargetGeneration: (id: string) => ReadStateGeneration
+
   /**
    * Get the active conversation/room ID from the store.
    */
@@ -100,21 +106,23 @@ export interface ContinueCatchUpDeps {
  * @returns The continueCatchUp callback function
  */
 export function createContinueCatchUp(deps: ContinueCatchUpDeps): (gapStart?: number) => Promise<void> {
-  const { getActiveId, getMAMState, setMAMLoading, loadFromCache, getMessages, isAtLiveEdge, getGaps, queryMAM } = deps
+  const { getConnectionStatus, captureScope, getTargetGeneration, getActiveId, getMAMState, setMAMLoading, loadFromCache, getMessages, isAtLiveEdge, getGaps, queryMAM } = deps
 
   return async (gapStart?: number): Promise<void> => {
     const id = getActiveId()
     if (!id) return
 
     // Guard: don't attempt a MAM query when the socket is not online.
-    if (connectionStore.getState().status !== 'online') return
+    if (getConnectionStatus() !== 'online') return
 
     if (getMAMState(id).isLoading) return
 
+    const ownsTarget = captureHistoryTarget(id, captureScope, getTargetGeneration)
     setMAMLoading(id, true)
 
     try {
       const latestCached = await loadFromCache(id, MAM_CACHE_LOAD_LIMIT)
+      if (!ownsTarget() || getConnectionStatus() !== 'online' || getActiveId() !== id) return
       const gaps = getGaps(id)
       const gap = gapStart === undefined ? findNewestGap(gaps) : gaps.find((g) => g.start === gapStart)
       if (gapStart !== undefined && !gap) return
@@ -140,7 +148,7 @@ export function createContinueCatchUp(deps: ContinueCatchUpDeps): (gapStart?: nu
       // On the success path the query's own finally already emitted
       // isLoading:false; this idempotent backstop covers the no-query and error
       // paths.
-      setMAMLoading(id, false)
+      if (ownsTarget()) setMAMLoading(id, false)
     }
   }
 }

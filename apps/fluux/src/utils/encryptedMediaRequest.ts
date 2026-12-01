@@ -1,9 +1,9 @@
 // @scope.file app.media.encrypted_request
-// @hash sha256:517009a7f71f220d
+// @hash sha256:3a49a0f4a7f6e5ff
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // Derive one account-scoped plaintext cache identity from a stable encryption snapshot.
 
-import { getStorageScopeJid, type FileEncryption } from '@fluux/sdk'
+import type { FileEncryption } from '@fluux/sdk'
 
 export interface EncryptedMediaRequest {
   readonly url: string
@@ -14,7 +14,7 @@ export interface EncryptedMediaRequest {
 export async function createEncryptedMediaRequest(
   url: string,
   { cipher, key: sourceKey, iv: sourceIv }: FileEncryption,
-  accountScope = getStorageScopeJid(),
+  accountScope: string | null = null,
 ): Promise<EncryptedMediaRequest> {
   const key = new Uint8Array(sourceKey)
   const iv = new Uint8Array(sourceIv)

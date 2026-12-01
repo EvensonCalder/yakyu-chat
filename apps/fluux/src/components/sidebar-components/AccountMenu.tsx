@@ -27,6 +27,7 @@ import { TextInput } from '../ui/TextInput'
 import { BottomSheet } from '../ui/BottomSheet'
 import { DEGRADED_STATUS_GRACE_MS, useConnectionStep } from '../ConnectionStep'
 import { PRESENCE_COLORS } from '@/constants/ui'
+import { AccountSwitcher, type AccountSwitcherModel } from './AccountSwitcher'
 
 const ChangelogModal = lazy(() => import('../ChangelogModal').then((m) => ({ default: m.ChangelogModal })))
 
@@ -46,6 +47,9 @@ interface AccountMenuProps {
   onOpenProfile: () => void
   /** Tab-cycling zone ref (the account row is the fourth keyboard area). */
   zoneRef?: React.MutableRefObject<HTMLElement | null>
+  accountSwitcher?: AccountSwitcherModel
+  allowCleanLocalData?: boolean
+  rememberAccount?: boolean
 }
 
 type StatusTone = 'busy' | 'error' | 'muted'
@@ -115,7 +119,7 @@ function AccountStatusLine({ text, tone }: { text: string; tone: StatusTone }) {
   )
 }
 
-export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuProps) {
+export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher, allowCleanLocalData = true, rememberAccount }: AccountMenuProps) {
   const { t } = useTranslation()
   const isOpen = useModalStore((s) => s.presenceMenu)
   const modalOpen = useModalStore((s) => s.open)
@@ -136,7 +140,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuPro
   const [showAbout, setShowAbout] = useState(false)
   const [showChangelog, setShowChangelog] = useState(false)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
-  const [cleanLocalData, setCleanLocalData] = useState(() => localStorage.getItem('xmpp-remember-me') !== 'true')
+  const [cleanLocalData, setCleanLocalData] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
@@ -351,7 +355,10 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuPro
         type="button"
         role="menuitem"
         data-account-item
-        onClick={run(() => setShowLogoutConfirm(true))}
+        onClick={run(() => {
+          setCleanLocalData(!(rememberAccount ?? localStorage.getItem('xmpp-remember-me') === 'true'))
+          setShowLogoutConfirm(true)
+        })}
         className={`focus-ring-inset w-full px-3 ${rowPad} flex items-center gap-3 text-start text-fluux-error hover:bg-fluux-red hover:text-white focus-visible:bg-fluux-hover transition-colors`}
       >
         <LogOut className="size-4 flex-shrink-0" aria-hidden="true" />
@@ -390,7 +397,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuPro
                 <span className="truncate text-sm font-medium leading-5 text-fluux-text">{name}</span>
                 <AccountStatusLine text={line.text} tone={line.tone} />
               </span>
-              <ChevronsUpDown className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
+              {!accountSwitcher && <ChevronsUpDown className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />}
             </button>
           </Tooltip>
         </div>
@@ -407,6 +414,8 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuPro
             </button>
           </Tooltip>
         )}
+
+        {accountSwitcher && <AccountSwitcher {...accountSwitcher} onOpen={() => close()} />}
 
         {isOpen && !isMobile && (
           <div
@@ -442,7 +451,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuPro
               <LogOut className="size-12 mx-auto mb-4 text-fluux-muted" />
               <h3 className="text-lg font-semibold text-fluux-text mb-2">{t('menu.logOut')}</h3>
               <p className="text-fluux-muted text-sm mb-4">{t('menu.logoutConfirm')}</p>
-              <label className="flex items-center gap-2 text-sm text-fluux-text cursor-pointer mb-6">
+              {allowCleanLocalData && <label className="flex items-center gap-2 text-sm text-fluux-text cursor-pointer mb-6">
                 <input
                   type="checkbox"
                   checked={cleanLocalData}
@@ -451,7 +460,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuPro
                              checked:bg-fluux-brand checked:border-fluux-brand"
                 />
                 {t('menu.cleanLocalData')}
-              </label>
+              </label>}
               <div className="flex gap-3">
                 <button
                   type="button"
@@ -464,7 +473,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef }: AccountMenuPro
                   type="button"
                   onClick={() => {
                     setShowLogoutConfirm(false)
-                    void onLogout(cleanLocalData)
+                    void onLogout(allowCleanLocalData && cleanLocalData)
                   }}
                   className="flex-1 px-4 py-2 text-white bg-fluux-red rounded hover:bg-fluux-red/80 transition-colors"
                 >

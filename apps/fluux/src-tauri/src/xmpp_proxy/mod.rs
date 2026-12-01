@@ -2,6 +2,11 @@ pub(crate) mod commands;
 pub(crate) mod dns;
 mod framing;
 mod happy_eyeballs;
+mod ownership;
+
+pub(crate) use ownership::page_lifecycle;
+#[cfg(target_os = "macos")]
+pub(crate) use ownership::{page_generation, retire_for_page_reload};
 
 use dns::{
     parse_server_input, resolve_xmpp_server, to_ascii_host, ConnectionMode, ParsedServer,
@@ -14,21 +19,21 @@ use framing::{
 
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
-use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 use tauri::Emitter;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex, RwLock};
+use tokio::sync::Mutex;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio_rustls::rustls::pki_types::ServerName;
 use tokio_rustls::rustls::ClientConfig;
 #[cfg(not(target_os = "ios"))]
 use tokio_rustls::rustls::RootCertStore;
 use tokio_rustls::TlsConnector;
-use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::{accept_hdr_async, tungstenite::Message};
@@ -422,8 +427,14 @@ impl Drop for ConnectionGuard {
 /// DNS/SRV resolution happens per WebSocket connection, not at proxy start.
 #[derive(Debug, Clone, Serialize)]
 pub struct ProxyStartResult {
-    /// Local WebSocket URL to connect to (e.g., "ws://127.0.0.1:12345")
+    /// Local WebSocket URL, including the listener's session path.
     pub url: String,
+}
+
+#[derive(Clone)]
+struct ProxyEventTarget {
+    app: tauri::AppHandle,
+    owner_id: String,
 }
 
 /// XMPP WebSocket-to-TCP proxy state.
@@ -431,13 +442,11 @@ pub struct ProxyStartResult {
 /// The proxy is always-on: it binds a local WebSocket listener once and keeps it
 /// running. Each incoming WebSocket connection independently resolves DNS/SRV and
 /// creates its own TCP/TLS connection to the XMPP server.
-pub struct XmppProxy {
+struct XmppProxy {
     /// Server input string this proxy was started for (for idempotent reuse)
     server_input: String,
-    /// Full local WebSocket URL (e.g., "ws://127.0.0.1:12345")
+    /// Full local WebSocket URL including the session path
     ws_url: String,
-    /// Local WebSocket server address
-    local_addr: Option<SocketAddr>,
     /// Background task handle
     task: Option<JoinHandle<()>>,
     /// Shutdown signal
@@ -445,25 +454,25 @@ pub struct XmppProxy {
     /// Active connection counter (for diagnostics/logging)
     active_connections: Arc<AtomicUsize>,
     /// Tauri app handle for emitting events to the frontend
-    app_handle: Option<tauri::AppHandle>,
+    event_target: Option<ProxyEventTarget>,
 }
 
 impl XmppProxy {
-    pub fn new() -> Self {
+    fn new(event_target: Option<ProxyEventTarget>) -> Self {
         Self {
             server_input: String::new(),
             ws_url: String::new(),
-            local_addr: None,
             task: None,
             shutdown_tx: None,
             active_connections: Arc::new(AtomicUsize::new(0)),
-            app_handle: None,
+            event_target,
         }
     }
 
-    /// Set the Tauri app handle for emitting events to the frontend.
-    pub fn set_app_handle(&mut self, handle: tauri::AppHandle) {
-        self.app_handle = Some(handle);
+    fn is_running_for(&self, server: &str) -> bool {
+        self.server_input == server
+            && self.shutdown_tx.is_some()
+            && self.task.as_ref().is_some_and(|task| !task.is_finished())
     }
 
     /// Start the proxy server.
@@ -475,11 +484,12 @@ impl XmppProxy {
     /// - `tls://host:port` or `tcp://host:port` — explicit endpoint, skip SRV
     /// - `host:port` — explicit endpoint, mode inferred from port (5223=TLS, else STARTTLS)
     /// - `domain` — SRV resolution with fallback to domain:5222 STARTTLS
-    pub async fn start(&mut self, server: String) -> Result<ProxyStartResult, String> {
-        if self.local_addr.is_some() {
+    async fn start(&mut self, server: String) -> Result<ProxyStartResult, String> {
+        if self.task.is_some() {
             return Err("Proxy already running".to_string());
         }
 
+        let session_path = new_session_path()?;
         info!(server = %server, "Starting proxy (DNS resolution deferred to per-connection)");
 
         // Bind to loopback on a random port (IPv4 first; see LOOPBACK_BIND_ORDER).
@@ -509,8 +519,7 @@ impl XmppProxy {
             .local_addr()
             .map_err(|e| format!("Failed to get local address: {}", e))?;
 
-        self.local_addr = Some(local_addr);
-        let ws_url = format!("ws://{}:{}", loopback_host, local_addr.port());
+        let ws_url = format!("ws://{}:{}{}", loopback_host, local_addr.port(), session_path);
         self.ws_url = ws_url.clone();
         self.server_input = server.clone();
 
@@ -520,11 +529,12 @@ impl XmppProxy {
 
         // Clone connection counter for the background task
         let active_connections = self.active_connections.clone();
-        let app_handle = self.app_handle.clone();
+        let event_target = self.event_target.clone();
 
         // Spawn background task to handle connections.
         // Each connection independently resolves DNS/SRV using the server string.
         let server_for_task = Arc::new(server);
+        let session_path = Arc::new(session_path);
         let mut shutdown_rx = shutdown_tx.subscribe();
         let task = tokio::spawn(async move {
             // The listener owns every document connection, including setup.
@@ -532,26 +542,28 @@ impl XmppProxy {
             let mut connections = JoinSet::new();
             loop {
                 tokio::select! {
+                    _ = shutdown_rx.recv() => {
+                        info!("Shutting down");
+                        break;
+                    }
                     Ok((stream, addr)) = listener.accept() => {
                         info!(addr = %addr, "New WebSocket connection");
                         let server_str = server_for_task.clone();
                         let shutdown = shutdown_tx.subscribe();
                         let conn_counter = active_connections.clone();
-                        let handle = app_handle.clone();
+                        let event_target = event_target.clone();
+                        let session_path = session_path.clone();
 
                         connections.spawn(async move {
-                            if let Err(e) = handle_connection(stream, &server_str, shutdown, conn_counter, handle).await {
+                            if let Err(e) = handle_connection(stream, &server_str, &session_path, shutdown, conn_counter, event_target).await {
                                 error!(error = %e, "Connection error");
                             }
                         });
                     }
                     _ = connections.join_next(), if !connections.is_empty() => {}
-                    _ = shutdown_rx.recv() => {
-                        info!("Shutting down");
-                        break;
-                    }
                 }
             }
+            drop(listener);
             connections.abort_all();
             while connections.join_next().await.is_some() {}
         });
@@ -562,29 +574,39 @@ impl XmppProxy {
     }
 
     /// Stop the proxy server
-    pub async fn stop(&mut self) -> Result<(), String> {
+    async fn stop(&mut self) -> Result<(), String> {
         if let Some(shutdown_tx) = self.shutdown_tx.take() {
             let _ = shutdown_tx.send(());
         }
 
-        if let Some(mut task) = self.task.take() {
-            match tokio::time::timeout(std::time::Duration::from_secs(2), &mut task).await {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => {
-                    self.local_addr = None;
-                    return Err(format!("Proxy retirement failed: {error}"));
-                }
-                Err(_) => {
-                    task.abort();
-                    let _ = task.await;
-                    self.local_addr = None;
-                    return Err("Proxy retirement timed out".to_owned());
-                }
-            }
+        if let Some(task) = self.task.as_mut() {
+            let joined = tokio::time::timeout(std::time::Duration::from_secs(2), task)
+                .await
+                .map_err(|_| "Proxy retirement timed out".to_owned())?;
+            self.task = None;
+            joined.map_err(|error| format!("Proxy retirement failed: {error}"))?;
         }
-        self.local_addr = None;
         Ok(())
     }
+}
+
+impl Drop for XmppProxy {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+    }
+}
+
+fn new_session_path() -> Result<String, String> {
+    crate::tls::init_crypto_provider();
+    let mut random = [0_u8; 16];
+    rustls::crypto::CryptoProvider::get_default()
+        .expect("Fluux installed its TLS provider")
+        .secure_random
+        .fill(&mut random)
+        .map_err(|_| "Could not generate proxy session".to_owned())?;
+    Ok(format!("/{:032x}", u128::from_be_bytes(random)))
 }
 
 /// Handle a single WebSocket <-> XMPP server connection.
@@ -594,9 +616,10 @@ impl XmppProxy {
 async fn handle_connection(
     ws_stream: tokio::net::TcpStream,
     server_input: &str,
+    session_path: &str,
     mut shutdown: tokio::sync::broadcast::Receiver<()>,
     active_connections: Arc<AtomicUsize>,
-    app_handle: Option<tauri::AppHandle>,
+    event_target: Option<ProxyEventTarget>,
 ) -> Result<(), String> {
     let conn_id = NEXT_PROXY_CONNECTION_ID.fetch_add(1, Ordering::Relaxed);
     let connection_started = Instant::now();
@@ -611,6 +634,11 @@ async fn handle_connection(
     // header back when the client sends one.
     #[allow(clippy::result_large_err)]
     let mut ws = accept_hdr_async(ws_stream, |req: &Request, mut resp: Response| {
+        if req.uri().path_and_query().map(|target| target.as_str()) != Some(session_path) {
+            let mut response = ErrorResponse::new(None);
+            *response.status_mut() = StatusCode::NOT_FOUND;
+            return Err(response);
+        }
         if let Some(protocol) = req.headers().get("Sec-WebSocket-Protocol") {
             resp.headers_mut()
                 .insert("Sec-WebSocket-Protocol", protocol.clone());
@@ -747,7 +775,7 @@ async fn handle_connection(
         ws,
         tls_stream,
         shutdown,
-        app_handle,
+        event_target,
         pending_ws_texts,
         conn_id,
     )
@@ -1179,7 +1207,7 @@ async fn bridge_websocket_tls<S>(
     ws: tokio_tungstenite::WebSocketStream<tokio::net::TcpStream>,
     tls_stream: S,
     mut shutdown: tokio::sync::broadcast::Receiver<()>,
-    app_handle: Option<tauri::AppHandle>,
+    event_target: Option<ProxyEventTarget>,
     pending_ws_texts: Vec<String>,
     conn_id: u64,
 ) -> Result<(), String>
@@ -1188,6 +1216,7 @@ where
 {
     #[derive(Debug, Clone, Serialize)]
     struct ProxyConnectionClosedEvent {
+        owner_id: String,
         conn_id: u64,
         reason: String,
         /// Upstream stream-error condition (e.g. "host-unknown"), when the server
@@ -1422,10 +1451,11 @@ where
         end_reason,
         BridgeEndReason::Shutdown | BridgeEndReason::WebSocketClosedByClient
     ) {
-        if let Some(ref handle) = app_handle {
-            let _ = handle.emit(
+        if let Some(target) = event_target {
+            let _ = target.app.emit(
                 "proxy-connection-closed",
                 ProxyConnectionClosedEvent {
+                    owner_id: target.owner_id,
                     conn_id,
                     reason: end_reason_label.clone(),
                     stream_error: captured_stream_error.clone(),
@@ -1445,128 +1475,13 @@ where
     Ok(())
 }
 
-/// Global proxy singleton
-static PROXY: RwLock<Option<XmppProxy>> = RwLock::const_new(None);
-#[cfg(any(target_os = "macos", test))]
-#[derive(Default)]
-struct PageRetirement {
-    pending: bool,
-    document_started: bool,
-    transports_closed: bool,
-}
-#[cfg(any(target_os = "macos", test))]
-impl PageRetirement {
-    fn begin(&mut self) {
-        *self = Self {
-            pending: true,
-            ..Self::default()
-        };
-    }
-    fn document_started(&mut self) {
-        self.document_started = true;
-        if self.transports_closed {
-            self.pending = false;
-        }
-    }
-    fn transports_closed(&mut self) {
-        self.transports_closed = true;
-        if self.document_started {
-            self.pending = false;
-        }
-    }
-}
-#[cfg(any(target_os = "macos", test))]
-static PAGE_RETIRING: std::sync::Mutex<PageRetirement> = std::sync::Mutex::new(PageRetirement {
-    pending: false,
-    document_started: false,
-    transports_closed: false,
-});
-
-/// Only a new document AND joined transport retirement release reconnects.
-#[cfg(any(target_os = "macos", test))]
-pub fn page_started() {
-    PAGE_RETIRING.lock().unwrap().document_started();
-}
-
-/// Start the XMPP proxy (exposed to Tauri commands).
-///
-/// Idempotent: if a proxy is already running for the same server, returns
-/// the existing WebSocket URL without restarting. If the server changed
-/// (or on page reload), stops the old proxy and starts a new one.
-///
-/// The `server` parameter supports: `tls://host:port`, `tcp://host:port`, `host:port`, or bare `domain`.
-pub async fn start_proxy(
-    server: String,
-    app_handle: Option<tauri::AppHandle>,
-) -> Result<ProxyStartResult, String> {
-    // Initialize crypto provider before any TLS operations
-    crate::tls::init_crypto_provider();
-
-    let mut proxy_guard = PROXY.write().await;
-    #[cfg(any(target_os = "macos", test))]
-    if PAGE_RETIRING.lock().unwrap().pending {
-        return Err("Page connection is retiring for startup recovery".to_owned());
-    }
-
-    // If proxy is already running for the same server, reuse it
-    if let Some(ref existing) = *proxy_guard {
-        if existing.server_input == server && existing.local_addr.is_some() {
-            info!(server = %server, url = %existing.ws_url, "Proxy already running for this server, reusing");
-            return Ok(ProxyStartResult {
-                url: existing.ws_url.clone(),
-            });
-        }
-    }
-
-    // Different server or stale proxy: stop the old one and start fresh.
-    // Also handles WebView reload where the Rust process stays alive but
-    // the old proxy's WebSocket client is gone.
-    if let Some(mut old_proxy) = proxy_guard.take() {
-        info!("Stopping existing proxy before starting new one");
-        old_proxy.stop().await.ok();
-    }
-
-    let mut proxy = XmppProxy::new();
-    if let Some(handle) = app_handle {
-        proxy.set_app_handle(handle);
-    }
-    let result = proxy.start(server).await?;
-    *proxy_guard = Some(proxy);
-
-    Ok(result)
-}
-
-/// Retire all document-owned connections before a startup fallback reload.
-/// This uses the same stop owner as normal shutdown, with no JS dependency.
-#[cfg(any(target_os = "macos", test))]
-pub async fn retire_for_page_reload() -> Result<(), String> {
-    let mut proxy_guard = PROXY.write().await;
-    // Under the same lock as start_proxy: no old-page reconnect may race the
-    // retirement barrier before the new document starts.
-    PAGE_RETIRING.lock().unwrap().begin();
-    if let Some(mut proxy) = proxy_guard.take() {
-        proxy.stop().await?;
-    }
-    PAGE_RETIRING.lock().unwrap().transports_closed();
-    Ok(())
-}
-
-/// Stop the XMPP proxy (exposed to Tauri commands)
-pub async fn stop_proxy() -> Result<(), String> {
-    let mut proxy_guard = PROXY.write().await;
-
-    if let Some(mut proxy) = proxy_guard.take() {
-        proxy.stop().await?;
-    }
-
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use futures_util::{SinkExt, StreamExt};
     use tokio::io::AsyncReadExt;
+
+    const TEST_SESSION_PATH: &str = "/test-session";
 
     // Note: DNS/parsing tests are in dns.rs, framing/stanza tests are in framing.rs.
 
@@ -1611,7 +1526,7 @@ mod tests {
     /// binds successfully. Regression guard for the `[::1]`-first bind order.
     #[tokio::test]
     async fn test_start_advertises_ipv4_loopback_url() {
-        let mut proxy = XmppProxy::new();
+        let mut proxy = XmppProxy::new(None);
         let result = proxy
             .start("tcp://example.org:5222".to_string())
             .await
@@ -1776,6 +1691,7 @@ mod tests {
             handle_connection(
                 ws_stream,
                 &server_input,
+                TEST_SESSION_PATH,
                 shutdown_tx.subscribe(),
                 active_for_handler,
                 None,
@@ -1783,7 +1699,7 @@ mod tests {
             .await
         });
 
-        let ws_url = format!("ws://{}", ws_addr);
+        let ws_url = format!("ws://{ws_addr}{TEST_SESSION_PATH}");
         let (mut ws_client, _) = tokio_tungstenite::connect_async(ws_url)
             .await
             .expect("connect ws client");
@@ -1819,37 +1735,6 @@ mod tests {
             0,
             "connection guard should decrement active connection count on early exit"
         );
-    }
-
-    // FLM-403 F12/F29: an allowed external reload during native retirement cannot
-    // release reconnects before the old transport owner finishes its join.
-    #[test]
-    fn new_document_before_transport_join_does_not_release_reconnects() {
-        let mut retirement = PageRetirement::default();
-        retirement.begin();
-        retirement.document_started();
-        assert!(retirement.pending);
-        retirement.transports_closed();
-        assert!(!retirement.pending);
-        retirement.begin();
-        retirement.transports_closed();
-        assert!(retirement.pending);
-        retirement.document_started();
-        assert!(!retirement.pending);
-    }
-
-    // FLM-403 F29: the fallback blocks old-page reconnects until a new document exists.
-    #[tokio::test]
-    async fn page_retirement_blocks_old_page_proxy_starts_until_document_start() {
-        retire_for_page_reload().await.unwrap();
-        assert!(start_proxy("tcp://127.0.0.1:9".into(), None)
-            .await
-            .unwrap_err()
-            .contains("retiring"));
-        page_started();
-        let started = start_proxy("tcp://127.0.0.1:9".into(), None).await.unwrap();
-        assert!(started.url.starts_with("ws://127.0.0.1:"));
-        stop_proxy().await.unwrap();
     }
 
     // FLM-403 F29: document-owned loopback closure must drop BOTH server
@@ -1918,7 +1803,7 @@ mod tests {
     #[tokio::test]
     async fn native_proxy_retirement_joins_old_server_before_replacement() {
         let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let mut proxy = XmppProxy::new();
+        let mut proxy = XmppProxy::new(None);
         let started = proxy
             .start(format!("tcp://{}", server.local_addr().unwrap()))
             .await
@@ -2019,6 +1904,7 @@ mod tests {
             let _ = handle_connection(
                 ws_stream,
                 &server_input,
+                TEST_SESSION_PATH,
                 shutdown_tx.subscribe(),
                 active_for_handler,
                 None,
@@ -2026,7 +1912,7 @@ mod tests {
             .await;
         });
 
-        let ws_url = format!("ws://{}", ws_addr);
+        let ws_url = format!("ws://{ws_addr}{TEST_SESSION_PATH}");
         let (mut ws_client, _) = tokio_tungstenite::connect_async(ws_url)
             .await
             .expect("connect ws client");
@@ -2167,6 +2053,7 @@ mod tests {
             let _ = handle_connection(
                 ws_stream,
                 &server_input,
+                TEST_SESSION_PATH,
                 shutdown_tx.subscribe(),
                 active_for_handler,
                 None,
@@ -2174,7 +2061,7 @@ mod tests {
             .await;
         });
 
-        let ws_url = format!("ws://{}", ws_addr);
+        let ws_url = format!("ws://{ws_addr}{TEST_SESSION_PATH}");
         let (mut ws_client, _) = tokio_tungstenite::connect_async(ws_url)
             .await
             .expect("connect ws client");

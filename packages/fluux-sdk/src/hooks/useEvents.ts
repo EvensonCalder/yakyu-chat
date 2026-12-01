@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { connectionStore } from '../stores/connectionStore'
-import { chatStore } from '../stores/chatStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { useEventsStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
 import { getLocalPart } from '../core/jid'
@@ -92,6 +91,7 @@ import type { Conversation } from '../core'
  */
 export function useEvents() {
   const { client } = useXMPPContext()
+  const { chat: chatStore, connection: connectionStore } = useSDKStores()
   const subscriptionRequests = useEventsStore((s) => s.subscriptionRequests)
   const strangerMessages = useEventsStore((s) => s.strangerMessages)
   const mucInvitations = useEventsStore((s) => s.mucInvitations)
@@ -157,7 +157,7 @@ export function useEvents() {
       // Remove from stranger messages
       removeStrangerMessages(jid)
     },
-    [client, strangerMessages, removeStrangerMessages]
+    [client, chatStore, strangerMessages, removeStrangerMessages]
   )
 
   // Ignore stranger: just remove their messages from events
@@ -214,7 +214,7 @@ export function useEvents() {
       // Remove from invitations
       removeMucInvitation(roomJid)
     },
-    [client, mucInvitations, removeMucInvitation]
+    [client, connectionStore, mucInvitations, removeMucInvitation]
   )
 
   // Decline MUC invitation: just remove it

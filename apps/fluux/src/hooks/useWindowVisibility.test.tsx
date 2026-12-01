@@ -14,9 +14,12 @@ const { setWindowVisible, markConvRead, markRoomRead, dismissNotification } = vi
 }))
 
 vi.mock('@fluux/sdk', () => ({
-  connectionStore: { getState: () => ({ windowVisible: state.windowVisible, setWindowVisible }) },
-  chatStore: { getState: () => ({ activeConversationId: state.activeConversationId, markAsRead: markConvRead }) },
-  roomStore: { getState: () => ({ activeRoomJid: state.activeRoomJid, markAsRead: markRoomRead }) },
+  getBareJid: (jid: string) => jid.split('/')[0],
+  useSDKStores: () => ({
+    connection: { getState: () => ({ jid: null, windowVisible: state.windowVisible, setWindowVisible }) },
+    chat: { getState: () => ({ activeConversationId: state.activeConversationId, markAsRead: markConvRead }) },
+    room: { getState: () => ({ activeRoomJid: state.activeRoomJid, markAsRead: markRoomRead }) },
+  }),
 }))
 vi.mock('@/utils/dismissNotification', () => ({ dismissNotification }))
 

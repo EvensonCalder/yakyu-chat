@@ -3,6 +3,9 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import App from './App'
 
+vi.mock('./hooks/useWrapIdentityAliases', () => ({ useWrapIdentityAliases: vi.fn() }))
+vi.mock('./effects/systemNotificationEffect', () => ({ startSystemNotificationEffect: () => () => {} }))
+
 // Stub the Tauri IPC modules so the real `@tauri-apps/api/{core,event}` are
 // never instantiated in this worker. `usePlatformState` is mocked away below,
 // so nothing here calls them — but a sibling file (usePlatformState.test.tsx)
@@ -43,6 +46,7 @@ vi.mock('@fluux/sdk', () => ({
   useXMPPContext: () => ({
     client: {
       disconnect: vi.fn().mockResolvedValue(undefined),
+      sdkStores: {},
     },
   }),
   hasFastToken: vi.fn(() => false),

@@ -1,5 +1,24 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { blockingStore } from './blockingStore'
+import { blockingStore, createBlockingStore } from './blockingStore'
+
+describe('createBlockingStore', () => {
+  it('keeps blocked JIDs and resets scoped to the owning account', () => {
+    const first = createBlockingStore()
+    const second = createBlockingStore()
+    const peer = 'spam@example.com'
+
+    expect(first.getState().blockedJids).not.toBe(second.getState().blockedJids)
+    first.getState().addBlockedJids([peer])
+    expect(first.getState().isBlocked(peer)).toBe(true)
+    expect(second.getState().isBlocked(peer)).toBe(false)
+
+    second.getState().setBlocklist([peer])
+    first.getState().reset()
+
+    expect(first.getState().getBlockedJids()).toEqual([])
+    expect(second.getState().getBlockedJids()).toEqual([peer])
+  })
+})
 
 describe('blockingStore', () => {
   beforeEach(() => {

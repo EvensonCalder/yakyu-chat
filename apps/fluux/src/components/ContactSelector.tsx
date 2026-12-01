@@ -4,7 +4,7 @@ import { TextInput } from './ui/TextInput'
 import { SuggestionLimitHint } from './ui/SuggestionLimitHint'
 import { suggestionMatchRank } from '@/utils/suggestionMatchRank'
 import { useTranslation } from 'react-i18next'
-import { useRoster, matchNameOrJid, chatStore } from '@fluux/sdk'
+import { useRoster, matchNameOrJid, useSDKStores } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
 import { X } from 'lucide-react'
 import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS, MAX_SUGGESTIONS } from '@/constants/ui'
@@ -98,6 +98,7 @@ export function ContactSelector({
   const { t } = useTranslation()
   const { contacts } = useRoster()
   const connectionStatus = useConnectionStore((s) => s.status)
+  const { chat: chatStore } = useSDKStores()
   const forceOffline = connectionStatus !== 'online'
   const [search, setSearch] = useState('')
   // The highlight is kept by address, not by position: the list can gain or lose an

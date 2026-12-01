@@ -61,8 +61,32 @@ export const USER_PAGE_SIZE = 1500
  * @category Modules
  */
 export class Admin extends BaseModule {
-  private discoveredNodes: Set<string> | null = null
-  private inFlightServerStats: Promise<ServerStats> | null = null
+  private discovery: { isCurrent: () => boolean; nodes: Set<string> } | null = null
+  private inFlightServerStats: { isCurrent: () => boolean; result: Promise<ServerStats> } | null = null
+
+  private captureRequest() {
+    const scope = this.captureAccountScope()
+    const jid = this.deps.getCurrentJid()
+    const transport = this.deps.getXmpp()
+    const isCurrent = () => scope.isCurrent()
+      && jid === this.deps.getCurrentJid()
+      && transport === this.deps.getXmpp()
+    const assertCurrent = () => {
+      if (!isCurrent()) throw new DOMException('Admin request cancelled', 'AbortError')
+    }
+    return {
+      isCurrent,
+      assertCurrent,
+      sendIQ: async (iq: Element) => {
+        assertCurrent()
+        try {
+          return await this.deps.sendIQ(iq)
+        } finally {
+          assertCurrent()
+        }
+      },
+    }
+  }
 
   handle(_stanza: Element): boolean | void {
     // Admin commands are request-response via IQ, handled via sendIQ promises
@@ -70,7 +94,8 @@ export class Admin extends BaseModule {
   }
 
   private isCommandAdvertised(node: string): boolean {
-    return this.discoveredNodes === null || this.discoveredNodes.size === 0 || this.discoveredNodes.has(node)
+    const discovery = this.discovery
+    return !discovery?.isCurrent() || discovery.nodes.size === 0 || discovery.nodes.has(node)
   }
 
   // ============================================================================
@@ -88,6 +113,7 @@ export class Admin extends BaseModule {
     const domain = getDomain(currentJid)
     if (!domain) return
 
+    const request = this.captureRequest()
     this.deps.emitSDK('admin:discovering', { isDiscovering: true })
 
     try {
@@ -97,7 +123,8 @@ export class Admin extends BaseModule {
         xml('query', { xmlns: NS_DISCO_ITEMS, node: NS_COMMANDS })
       )
 
-      const result = await this.deps.sendIQ(iq)
+      const result = await request.sendIQ(iq)
+      if (!request.isCurrent()) return
       const query = result.getChild('query', NS_DISCO_ITEMS)
       const items = query?.getChildren('item') || []
 
@@ -127,22 +154,25 @@ export class Admin extends BaseModule {
       // (Prosody) gate the whole admin# namespace behind the admin ACL at disco
       // time, making it the reliable, portable discriminator.
       const isAdmin = adminCommands.some((cmd) => cmd.node.startsWith(`${NS_ADMIN}#`))
-      this.discoveredNodes = new Set(adminCommands.map((cmd) => cmd.node))
+      this.discovery = { isCurrent: request.isCurrent, nodes: new Set(adminCommands.map((cmd) => cmd.node)) }
       this.deps.emitSDK('admin:is-admin', { isAdmin })
+      if (!request.isCurrent()) return
       this.deps.emitSDK('admin:commands', { commands: adminCommands })
 
-      if (isAdmin) {
+      if (isAdmin && request.isCurrent()) {
         this.deps.emitSDK('console:event', {
           message: `Admin access: ${adminCommands.length} commands available`,
           category: 'connection',
         })
       }
     } catch (_err) {
+      if (!request.isCurrent()) return
+      this.discovery = null
       // No admin commands available - user is not an admin
       this.deps.emitSDK('admin:is-admin', { isAdmin: false })
-      this.deps.emitSDK('admin:commands', { commands: [] })
+      if (request.isCurrent()) this.deps.emitSDK('admin:commands', { commands: [] })
     } finally {
-      this.deps.emitSDK('admin:discovering', { isDiscovering: false })
+      if (request.isCurrent()) this.deps.emitSDK('admin:discovering', { isDiscovering: false })
     }
   }
 
@@ -206,6 +236,7 @@ export class Admin extends BaseModule {
     const domain = getDomain(currentJid)
     if (!domain) throw new Error('Invalid JID')
 
+    const request = this.captureRequest()
     this.deps.emitSDK('admin:executing', { isExecuting: true })
 
     try {
@@ -240,7 +271,8 @@ export class Admin extends BaseModule {
         xml('command', commandAttrs, ...commandChildren)
       )
 
-      const result = await this.deps.sendIQ(iq)
+      const result = await request.sendIQ(iq)
+      request.assertCurrent()
       const command = result.getChild('command', NS_COMMANDS)
 
       if (!command) {
@@ -284,6 +316,7 @@ export class Admin extends BaseModule {
       this.deps.emitSDK('admin:session', { session })
       return session
     } catch (err) {
+      request.assertCurrent()
       const errorMessage = err instanceof Error ? err.message : 'Command failed'
       const errorSession: AdminSession = {
         sessionId: sessionId || '',
@@ -294,7 +327,7 @@ export class Admin extends BaseModule {
       this.deps.emitSDK('admin:session', { session: errorSession })
       throw err
     } finally {
-      this.deps.emitSDK('admin:executing', { isExecuting: false })
+      if (request.isCurrent()) this.deps.emitSDK('admin:executing', { isExecuting: false })
     }
   }
 
@@ -302,6 +335,7 @@ export class Admin extends BaseModule {
    * Cancel the current admin command session.
    */
   async cancelAdminCommand(): Promise<void> {
+    const request = this.captureRequest()
     const session = this.deps.stores?.admin.getCurrentSession?.()
     if (!session || session.status !== 'executing') {
       this.deps.emitSDK('admin:session', { session: null })
@@ -313,7 +347,7 @@ export class Admin extends BaseModule {
     } catch {
       // Ignore cancel errors
     }
-    this.deps.emitSDK('admin:session', { session: null })
+    if (request.isCurrent()) this.deps.emitSDK('admin:session', { session: null })
   }
 
   // ============================================================================
@@ -329,20 +363,21 @@ export class Admin extends BaseModule {
    * NOTE: _vhost is reserved for future per-vhost scoping (not yet wired).
    */
   async fetchServerStats(_vhost?: string): Promise<ServerStats> {
-    if (this.inFlightServerStats) {
-      return this.inFlightServerStats
+    if (this.inFlightServerStats?.isCurrent()) {
+      return this.inFlightServerStats.result
     }
 
-    const run = this.collectServerStats().finally(() => {
-      if (this.inFlightServerStats === run) {
+    const request = this.captureRequest()
+    const run = this.collectServerStats(request).finally(() => {
+      if (this.inFlightServerStats?.result === run) {
         this.inFlightServerStats = null
       }
     })
-    this.inFlightServerStats = run
+    this.inFlightServerStats = { isCurrent: request.isCurrent, result: run }
     return run
   }
 
-  private async collectServerStats(): Promise<ServerStats> {
+  private async collectServerStats(request: ReturnType<Admin['captureRequest']>): Promise<ServerStats> {
     const stats: ServerStats = { fetchedAt: Date.now() }
 
     const regUsersPromise = this.isCommandAdvertised(`${NS_ADMIN}#get-registered-users-num`)
@@ -397,6 +432,7 @@ export class Admin extends BaseModule {
       versionPromise,
       vhostsPromise,
     ])
+    if (!request.isCurrent()) return stats
 
     if (registeredUsers !== undefined) stats.registeredUsers = registeredUsers
     if (onlineSessions !== undefined) stats.onlineSessions = onlineSessions
@@ -421,6 +457,7 @@ export class Admin extends BaseModule {
    * server domain (supported by Prosody mod_uptime and other XMPP servers).
    */
   private async fetchUptimeSeconds(): Promise<number | null> {
+    const request = this.captureRequest()
     if (this.isCommandAdvertised('api-commands/stats')) {
       try {
         const form = await this.executeApiCommand('stats', { name: 'uptimeseconds' })
@@ -435,7 +472,7 @@ export class Admin extends BaseModule {
         }
       } catch { /* fall through to XEP-0012 */ }
     }
-    return this.fetchDomainLastActivitySeconds()
+    return request.isCurrent() ? this.fetchDomainLastActivitySeconds() : null
   }
 
   /** Read server uptime via standard XEP-0012 (`jabber:iq:last`) on the domain. */
@@ -443,13 +480,15 @@ export class Admin extends BaseModule {
     const currentJid = this.deps.getCurrentJid()
     const domain = currentJid ? getDomain(currentJid) : null
     if (!domain) return null
+    const request = this.captureRequest()
     try {
       const iq = xml(
         'iq',
         { type: 'get', to: domain, id: `uptime_${generateUUID()}` },
         xml('query', { xmlns: NS_LAST })
       )
-      const result = await this.deps.sendIQ(iq)
+      const result = await request.sendIQ(iq)
+      if (!request.isCurrent()) return null
       const query = result.getChild('query', NS_LAST)
       const raw = query?.attrs?.seconds
       const n = raw != null ? parseInt(String(raw), 10) : NaN
@@ -471,13 +510,15 @@ export class Admin extends BaseModule {
     const currentJid = this.deps.getCurrentJid()
     const domain = currentJid ? getDomain(currentJid) : null
     if (!domain) return null
+    const request = this.captureRequest()
     try {
       const iq = xml(
         'iq',
         { type: 'get', to: domain, id: `ver_${generateUUID()}` },
         xml('query', { xmlns: NS_VERSION })
       )
-      const result = await this.deps.sendIQ(iq)
+      const result = await request.sendIQ(iq)
+      if (!request.isCurrent()) return null
       const query = result.getChild('query', NS_VERSION)
       if (!query) return null
       const name = query.getChild('name')?.text() || ''
@@ -496,6 +537,7 @@ export class Admin extends BaseModule {
   private async executeSimpleCommand(commandName: string): Promise<DataForm | null> {
     const currentJid = this.deps.getCurrentJid()
     if (!currentJid) return null
+    const request = this.captureRequest()
 
     const node = `${NS_ADMIN}#${commandName}`
     const domain = getDomain(currentJid)
@@ -507,7 +549,8 @@ export class Admin extends BaseModule {
         xml('command', { xmlns: NS_COMMANDS, node, action: 'execute' })
       )
 
-      const result = await this.deps.sendIQ(iq)
+      const result = await request.sendIQ(iq)
+      if (!request.isCurrent()) return null
       const command = result.getChild('command', NS_COMMANDS)
 
       if (!command) return null
@@ -552,6 +595,7 @@ export class Admin extends BaseModule {
   ): Promise<DataForm | null> {
     const currentJid = this.deps.getCurrentJid()
     if (!currentJid) return null
+    const request = this.captureRequest()
 
     const domain = getDomain(currentJid)
 
@@ -565,7 +609,8 @@ export class Admin extends BaseModule {
         xml('command', { xmlns: NS_COMMANDS, node, action: 'execute' })
       )
 
-      const result = await this.deps.sendIQ(iq)
+      const result = await request.sendIQ(iq)
+      if (!request.isCurrent()) return null
       const command = result.getChild('command', NS_COMMANDS)
 
       if (!command) return null
@@ -614,7 +659,8 @@ export class Admin extends BaseModule {
           )
         )
 
-        const completeResult = await this.deps.sendIQ(completeIq)
+        const completeResult = await request.sendIQ(completeIq)
+        if (!request.isCurrent()) return null
         const completeCommand = completeResult.getChild('command', NS_COMMANDS)
         const resultFormEl = completeCommand?.getChild('x', NS_DATA_FORMS)
 
@@ -636,13 +682,14 @@ export class Admin extends BaseModule {
    * @param lang - Optional UI locale to request a localized result (xml:lang)
    */
   async fetchUserLastLogin(jid: string, lang?: string): Promise<string | null> {
+    const request = this.captureRequest()
     try {
       const form = await this.executeTwoStepCommand(
         `${NS_ADMIN}#get-user-lastlogin`,
         { accountjid: jid },
         lang
       )
-      if (!form) return null
+      if (!request.isCurrent() || !form) return null
       return getFormFieldValue(form, 'lastlogin') ?? null
     } catch {
       return null
@@ -659,8 +706,9 @@ export class Admin extends BaseModule {
    * data for this account", not "the server lacks the feature".
    */
   async fetchUserLastLoginActivity(jid: string, lang?: string): Promise<LastActivityResult> {
+    const request = this.captureRequest()
     const raw = await this.fetchUserLastLogin(jid, lang)
-    if (raw == null) return { seconds: null, unsupported: false, raw: null }
+    if (!request.isCurrent() || raw == null) return { seconds: null, unsupported: false, raw: null }
     const ms = parseAdminLastLoginTimestamp(raw)
     if (ms == null) return { seconds: null, unsupported: false, raw }
     const seconds = Math.max(0, Math.floor((Date.now() - ms) / 1000))
@@ -681,6 +729,7 @@ export class Admin extends BaseModule {
 
     const currentDomain = getDomain(currentJid)
     if (!currentDomain) return []
+    const request = this.captureRequest()
 
     // Start with current domain
     const vhosts: string[] = [currentDomain]
@@ -693,7 +742,8 @@ export class Admin extends BaseModule {
         xml('query', { xmlns: NS_DISCO_ITEMS })
       )
 
-      const result = await this.deps.sendIQ(itemsIq)
+      const result = await request.sendIQ(itemsIq)
+      request.assertCurrent()
       const query = result.getChild('query', NS_DISCO_ITEMS)
       const items = query?.getChildren('item') || []
 
@@ -717,7 +767,8 @@ export class Admin extends BaseModule {
               { type: 'get', to: jid, id: `admin_check_${generateUUID()}` },
               xml('query', { xmlns: NS_DISCO_ITEMS, node: NS_COMMANDS })
             )
-            const adminResult = await this.deps.sendIQ(adminIq)
+            const adminResult = await request.sendIQ(adminIq)
+            request.assertCurrent()
             const adminQuery = adminResult.getChild('query', NS_DISCO_ITEMS)
             const adminItems = adminQuery?.getChildren('item') || []
 
@@ -731,6 +782,7 @@ export class Admin extends BaseModule {
               vhosts.push(jid)
             }
           } catch {
+            request.assertCurrent()
             // Can't query this domain, skip it
           }
         }
@@ -739,10 +791,11 @@ export class Admin extends BaseModule {
       // disco#items not available, return just current domain
     }
 
-    // Emit vhosts event
+    request.assertCurrent()
     this.deps.emitSDK('admin:vhosts', { vhosts })
 
     // Auto-select current domain if no vhost selected
+    request.assertCurrent()
     if (!this.deps.stores?.admin.selectedVhost && vhosts.length > 0) {
       this.deps.emitSDK('admin:selected-vhost', { vhost: vhosts[0] })
     }
@@ -765,6 +818,7 @@ export class Admin extends BaseModule {
   }> {
     const currentJid = this.deps.getCurrentJid()
     if (!currentJid) throw new Error('Not connected')
+    const request = this.captureRequest()
 
     const node = `${NS_ADMIN}#get-registered-users-list`
     const domain = vhost || getDomain(currentJid)
@@ -776,7 +830,8 @@ export class Admin extends BaseModule {
       xml('command', { xmlns: NS_COMMANDS, node, action: 'execute' })
     )
 
-    const executeResult = await this.deps.sendIQ(executeIq)
+    const executeResult = await request.sendIQ(executeIq)
+    request.assertCurrent()
     let command = executeResult.getChild('command', NS_COMMANDS)
 
     if (!command) {
@@ -806,7 +861,8 @@ export class Admin extends BaseModule {
         }, ...completeChildren)
       )
 
-      const completeResult = await this.deps.sendIQ(completeIq)
+      const completeResult = await request.sendIQ(completeIq)
+      request.assertCurrent()
       command = completeResult.getChild('command', NS_COMMANDS)
 
       if (!command) {
@@ -853,6 +909,7 @@ export class Admin extends BaseModule {
    * @returns the accumulated users and whether the directory was truncated at the cap.
    */
   async fetchAllUsers(vhost?: string): Promise<{ users: AdminUser[]; truncated: boolean }> {
+    const request = this.captureRequest()
     const all: AdminUser[] = []
     let after: string | undefined
     let truncated = false
@@ -864,6 +921,7 @@ export class Admin extends BaseModule {
         max: USER_PAGE_SIZE,
         ...(after ? { after } : {}),
       })
+      request.assertCurrent()
       all.push(...users)
 
       if (all.length >= MAX_USERS) {
@@ -889,6 +947,7 @@ export class Admin extends BaseModule {
   async fetchOnlineUserJids(vhost?: string): Promise<Set<string>> {
     const currentJid = this.deps.getCurrentJid()
     if (!currentJid) return new Set()
+    const request = this.captureRequest()
 
     const node = `${NS_ADMIN}#get-online-users-list`
     const domain = vhost || getDomain(currentJid)
@@ -899,7 +958,8 @@ export class Admin extends BaseModule {
         { type: 'set', to: domain, id: `online_${generateUUID()}` },
         xml('command', { xmlns: NS_COMMANDS, node, action: 'execute' })
       )
-      const executeResult = await this.deps.sendIQ(executeIq)
+      const executeResult = await request.sendIQ(executeIq)
+      if (!request.isCurrent()) return new Set()
       let command = executeResult.getChild('command', NS_COMMANDS)
       if (!command) return new Set()
 
@@ -912,7 +972,8 @@ export class Admin extends BaseModule {
             xml('x', { xmlns: NS_DATA_FORMS, type: 'submit' })
           )
         )
-        const completeResult = await this.deps.sendIQ(completeIq)
+        const completeResult = await request.sendIQ(completeIq)
+        if (!request.isCurrent()) return new Set()
         command = completeResult.getChild('command', NS_COMMANDS)
         if (!command) return new Set()
       }
@@ -936,12 +997,14 @@ export class Admin extends BaseModule {
    * works for any account in the admin directory.
    */
   async fetchLastActivity(jid: string): Promise<LastActivityResult> {
+    const request = this.captureRequest()
     const bare = getBareJid(jid)
     try {
       const iq = xml('iq', { type: 'get', to: bare, id: `last_${generateUUID()}` },
         xml('query', { xmlns: NS_LAST })
       )
-      const result = await this.deps.sendIQ(iq)
+      const result = await request.sendIQ(iq)
+      request.assertCurrent()
       const query = result.getChild('query', NS_LAST)
       const secondsStr = query?.attrs?.seconds
       if (secondsStr === undefined) return { seconds: null, unsupported: false }
@@ -964,6 +1027,7 @@ export class Admin extends BaseModule {
   async discoverMucService(): Promise<string | null> {
     const currentJid = this.deps.getCurrentJid()
     if (!currentJid) return null
+    const request = this.captureRequest()
 
     const domain = getDomain(currentJid)
 
@@ -975,7 +1039,8 @@ export class Admin extends BaseModule {
         xml('query', { xmlns: NS_DISCO_ITEMS })
       )
 
-      const itemsResult = await this.deps.sendIQ(itemsIq)
+      const itemsResult = await request.sendIQ(itemsIq)
+      if (!request.isCurrent()) return null
       const query = itemsResult.getChild('query', NS_DISCO_ITEMS)
       const items = query?.getChildren('item') || []
 
@@ -992,7 +1057,8 @@ export class Admin extends BaseModule {
             xml('query', { xmlns: NS_DISCO_INFO })
           )
 
-          const infoResult = await this.deps.sendIQ(infoIq)
+          const infoResult = await request.sendIQ(infoIq)
+          if (!request.isCurrent()) return null
           const infoQuery = infoResult.getChild('query', NS_DISCO_INFO)
           const identities = infoQuery?.getChildren('identity') || []
 
@@ -1004,6 +1070,7 @@ export class Admin extends BaseModule {
             }
           }
         } catch {
+          if (!request.isCurrent()) return null
           // Skip services we can't query
         }
       }
@@ -1025,6 +1092,7 @@ export class Admin extends BaseModule {
   }> {
     const currentJid = this.deps.getCurrentJid()
     if (!currentJid) throw new Error('Not connected')
+    const request = this.captureRequest()
 
     // Use provided MUC service JID, or get auto-discovered one
     let mucJid: string | null | undefined = mucServiceJid
@@ -1035,6 +1103,7 @@ export class Admin extends BaseModule {
       }
     }
 
+    request.assertCurrent()
     if (!mucJid) {
       throw new Error('MUC service not available')
     }
@@ -1051,7 +1120,8 @@ export class Admin extends BaseModule {
       xml('query', { xmlns: NS_DISCO_ITEMS }, ...queryChildren)
     )
 
-    const result = await this.deps.sendIQ(iq)
+    const result = await request.sendIQ(iq)
+    request.assertCurrent()
     const query = result.getChild('query', NS_DISCO_ITEMS)
 
     if (!query) {
@@ -1086,11 +1156,13 @@ export class Admin extends BaseModule {
    * @param roomJid - The room JID to get options for
    */
   async fetchRoomOptions(roomJid: string): Promise<DataForm> {
+    const request = this.captureRequest()
     const iq = xml('iq', { type: 'get', to: roomJid, id: `room_config_${generateUUID()}` },
       xml('query', { xmlns: NS_MUC_OWNER })
     )
 
-    const result = await this.deps.sendIQ(iq)
+    const result = await request.sendIQ(iq)
+    request.assertCurrent()
     const query = result.getChild('query', NS_MUC_OWNER)
     const formEl = query?.getChild('x', NS_DATA_FORMS)
 

@@ -3,6 +3,7 @@ import { logWarn } from '../../core/logger'
 import type { Message, RoomMessage } from '../../core/types'
 
 type Kind = 'chat' | 'room'
+type OperationScope = Kind | { kind: Kind; accountScope: string | null }
 const operations = new Map<string, Promise<void>>()
 type Row = Message | RoomMessage
 interface ResidentUpdate {
@@ -28,9 +29,14 @@ export function messageUpdateFields<T extends object>(message: T, updates: Parti
 }
 
 /** Order opted-in updates with complete cache hydration, including its store commit. */
-export function withMessageCacheOperation<T>(kind: Kind, entityId: string, action: () => Promise<T>): Promise<T> {
-  const key = JSON.stringify([captureStorageScope().jid, kind, entityId])
-  return enqueueMessageCacheOperation(key, action)
+function operationKey(scope: OperationScope, entityId: string): string {
+  return typeof scope === 'string'
+    ? JSON.stringify([captureStorageScope().jid, scope, entityId])
+    : JSON.stringify([scope.accountScope, scope.kind, entityId])
+}
+
+export function withMessageCacheOperation<T>(scope: OperationScope, entityId: string, action: () => Promise<T>): Promise<T> {
+  return enqueueMessageCacheOperation(operationKey(scope, entityId), action)
 }
 
 function enqueueMessageCacheOperation<T>(key: string, action: () => Promise<T>): Promise<T> {
@@ -44,13 +50,13 @@ function enqueueMessageCacheOperation<T>(key: string, action: () => Promise<T>):
 
 /** Reconcile durable updates after preceding cache hydration has committed its resident rows. */
 export function handoffMessageUpdate<T>(
-  kind: Kind,
+  scope: OperationScope,
   entityId: string,
   isCurrent: () => boolean,
   update: ImmediateMessageUpdate<T>,
 ): Promise<void>
 export function handoffMessageUpdate<T>(
-  kind: Kind,
+  scope: OperationScope,
   entityId: string,
   isCurrent: () => boolean,
   resolveTarget: () => Promise<T | null>,
@@ -58,7 +64,7 @@ export function handoffMessageUpdate<T>(
   applyResident: (message: T) => void,
 ): Promise<void>
 export function handoffMessageUpdate<T>(
-  kind: Kind,
+  scope: OperationScope,
   entityId: string,
   isCurrent: () => boolean,
   resolveTarget: (() => Promise<T | null>) | ImmediateMessageUpdate<T>,
@@ -69,7 +75,7 @@ export function handoffMessageUpdate<T>(
     // Live store mutations and their durable writes start synchronously. Only
     // reconciliation waits for the preceding hydration's resident commit.
     const update = resolveTarget
-    const key = JSON.stringify([captureStorageScope().jid, kind, entityId])
+    const key = operationKey(scope, entityId)
     const pending = residentUpdates.get(key) ?? new Set<ResidentUpdate>()
     const accepted: ResidentUpdate = { fields: update.fields ?? [], matchesTarget: update.matchesTarget ?? (() => false) }
     pending.add(accepted)
@@ -95,7 +101,7 @@ export function handoffMessageUpdate<T>(
       if (!pending.size && residentUpdates.get(key) === pending) residentUpdates.delete(key)
     })
   }
-  return withMessageCacheOperation(kind, entityId, async () => {
+  return withMessageCacheOperation(scope, entityId, async () => {
     if (!isCurrent()) return
     const message = await resolveTarget()
     if (!message || !isCurrent()) return

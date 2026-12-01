@@ -4,22 +4,30 @@ import { resetPlatformDetection } from '@/platform'
 import { getVisibleCategories } from '@/components/settings-components/types'
 import { useAutoUpdate } from './useAutoUpdate'
 
-const { check, install, relaunch } = vi.hoisted(() => ({
-  check: vi.fn(), install: vi.fn(), relaunch: vi.fn(),
+const { check, install, relaunch, checkYakyuRelease, openInBrowser } = vi.hoisted(() => ({
+  check: vi.fn(), install: vi.fn(), relaunch: vi.fn(), checkYakyuRelease: vi.fn(), openInBrowser: vi.fn(),
 }))
 vi.mock('@tauri-apps/plugin-updater', () => ({ check }))
 vi.mock('@tauri-apps/plugin-process', () => ({ relaunch }))
+vi.mock('./yakyuReleases', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./yakyuReleases')>(),
+  checkYakyuRelease,
+}))
+vi.mock('@/utils/openInBrowser', () => ({ openInBrowser }))
 
 // #1386: released communication-enabled builds keep the updater and Updates settings.
 describe('communication-enabled updater', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.stubGlobal('__TAURI_INTERNALS__', {})
+    vi.stubGlobal('__APP_VERSION__', '0.19.0-yakyu.7')
     vi.stubGlobal('__TAURI_OS_PLUGIN_INTERNALS__', { platform: 'macos' })
     vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' })
-    check.mockReset().mockResolvedValue({ version: '0.18.0', body: 'Fluux Messenger 0.18.0', downloadAndInstall: install })
+    check.mockReset().mockResolvedValue({ version: '0.19.0-yakyu.8', body: 'Yakyu Chat', downloadAndInstall: install })
     install.mockReset().mockResolvedValue(undefined)
     relaunch.mockReset().mockResolvedValue(undefined)
+    checkYakyuRelease.mockReset()
+    openInBrowser.mockReset().mockResolvedValue(undefined)
     resetPlatformDetection()
   })
   afterEach(() => {
@@ -43,5 +51,64 @@ describe('communication-enabled updater', () => {
     expect(install).toHaveBeenCalledOnce()
     await act(async () => { await result.current.relaunchApp() })
     expect(relaunch).toHaveBeenCalledOnce()
+  })
+
+  it('offers the official release page when the native manifest is unavailable', async () => {
+    check.mockRejectedValue('Could not fetch a valid release JSON from the remote')
+    const releaseUrl = 'https://github.com/EvensonCalder/yakyu-chat/releases/tag/v0.19.0-yakyu.7'
+    checkYakyuRelease.mockResolvedValue({ status: 'available', version: '0.19.0-yakyu.7', releaseUrl })
+    const { result } = renderHook(() => useAutoUpdate())
+    await act(async () => { await result.current.checkForUpdate() })
+    expect(result.current).toMatchObject({ available: true, checked: true, checking: false, error: null, releaseUrl })
+    await act(async () => { await result.current.downloadAndInstall() })
+    expect(install).not.toHaveBeenCalled()
+    await act(async () => { await result.current.openReleasePage() })
+    expect(openInBrowser).toHaveBeenCalledExactlyOnceWith(releaseUrl)
+  })
+
+  it('clears a stale signed update when a recheck finds the installed fork is current', async () => {
+    const { result } = renderHook(() => useAutoUpdate())
+    await act(async () => { await result.current.checkForUpdate() })
+    expect(result.current.available).toBe(true)
+    check.mockRejectedValue('Could not fetch a valid release JSON from the remote')
+    checkYakyuRelease.mockResolvedValue({ status: 'up-to-date' })
+    await act(async () => { await result.current.checkForUpdate() })
+    expect(result.current).toMatchObject({ available: false, checked: true, checking: false, error: null, version: null, releaseUrl: null })
+    await act(async () => { await result.current.downloadAndInstall() })
+    expect(install).not.toHaveBeenCalled()
+  })
+
+  it('checks Yakyu releases when the native base version comparison reports no update', async () => {
+    check.mockResolvedValue(null)
+    checkYakyuRelease.mockResolvedValue({ status: 'up-to-date' })
+    const { result } = renderHook(() => useAutoUpdate())
+    await act(async () => { await result.current.checkForUpdate() })
+    expect(result.current).toMatchObject({ checked: true, available: false, error: null })
+    expect(checkYakyuRelease).toHaveBeenCalledWith('0.19.0-yakyu.7')
+  })
+
+  it('does not install a signed update older than the actual fork version', async () => {
+    check.mockResolvedValue({ version: '0.19.0-yakyu.6', downloadAndInstall: install })
+    checkYakyuRelease.mockResolvedValue({ status: 'up-to-date' })
+    const { result } = renderHook(() => useAutoUpdate())
+    await act(async () => { await result.current.checkForUpdate() })
+    expect(result.current).toMatchObject({ checked: true, available: false, error: null })
+    await act(async () => { await result.current.downloadAndInstall() })
+    expect(install).not.toHaveBeenCalled()
+  })
+
+  it('offers a restart only after signed installation succeeds', async () => {
+    install.mockImplementation(async (onProgress) => {
+      onProgress({ event: 'Finished' })
+      throw new Error('Signature verification failed')
+    })
+    const { result } = renderHook(() => useAutoUpdate())
+    await act(async () => { await result.current.checkForUpdate() })
+    await act(async () => { await result.current.downloadAndInstall() })
+    expect(result.current).toMatchObject({
+      downloaded: false,
+      downloading: false,
+      error: 'Signature verification failed',
+    })
   })
 })

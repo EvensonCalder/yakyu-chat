@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Aucune conversation archivée"
     },
+    "accounts": {
+        "switcher": "Changer de compte",
+        "signedIn": "Comptes connectés",
+        "add": "Ajouter un compte"
+    },
     "presence": {
         "online": "En ligne",
         "away": "Absent",
@@ -1335,6 +1340,36 @@
             "unlockSetupAction": "Configurer",
             "unlockSkip": "Ignorer, envoyer sans chiffrement",
             "rememberPassphrase": "Conserver ma phrase de passe sur cet appareil pendant 24 heures",
+            "unlockPolicy": "Quand verrouiller OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Au bout de 24 heures",
+                "session": "À la fermeture de l’application ou au bout de 24 heures",
+                "trusted": "Garder OpenPGP déverrouillé dans ce navigateur"
+            },
+            "autoLockHint": "OpenPGP se verrouille 24 heures après son déverrouillage, même si l’application reste ouverte. Vous pouvez continuer à recevoir des messages pendant le verrouillage.",
+            "trustedBrowserHint": "Toute personne utilisant ce profil de navigateur peut déverrouiller la clé de ce compte sans votre phrase de passe. Choisissez cette option uniquement dans un profil que vous contrôlez.",
+            "unlockStorageFailed": "Impossible d’enregistrer l’option de déverrouillage. Vérifiez que ce navigateur autorise le stockage des données de site, puis réessayez.",
+            "lockAndForgetUnlock": "Verrouiller maintenant et effacer les données de déverrouillage enregistrées",
+            "forgetUnlockFailed": "OpenPGP est verrouillé ici, mais le navigateur n’a pas pu effacer les données de déverrouillage enregistrées. Supprimez les données de ce site pour les effacer.",
+            "lockAndUnlock": "Verrouillage et déverrouillage",
+            "autoLockLabel": "Verrouillage automatique",
+            "autoLockAt": "Se verrouille à {{time}}",
+            "passkey": {
+                "title": "Clé d’accès",
+                "description": "Utilisez une clé d’accès pour déverrouiller OpenPGP pour ce compte dans ce navigateur.",
+                "add": "Ajouter une clé d’accès",
+                "enrollBody": "Saisissez la phrase de passe de cette clé OpenPGP, puis vérifiez votre identité auprès du fournisseur de votre clé d’accès.",
+                "active": "Clé d’accès pour ce navigateur",
+                "remove": "Retirer la clé d’accès",
+                "removeTitle": "Retirer la clé d’accès ?",
+                "removeBody": "Cette clé d’accès ne permettra plus de déverrouiller OpenPGP ici. Votre phrase de passe reste valable. Vous pouvez supprimer la clé d’accès séparément dans votre navigateur ou votre gestionnaire de mots de passe.",
+                "unlock": "Déverrouiller avec une clé d’accès",
+                "unsupported": "Le déverrouillage avec une clé d’accès nécessite un navigateur et un fournisseur de clés d’accès compatibles avec WebAuthn PRF.",
+                "unlockFirst": "Déverrouillez OpenPGP avec votre phrase de passe avant d’ajouter une clé d’accès.",
+                "wrongPassphrase": "Cette phrase de passe ne correspond pas à la clé OpenPGP déverrouillée.",
+                "failed": "Impossible de terminer l’opération avec la clé d’accès. Réessayez ou utilisez votre phrase de passe.",
+                "storageFailed": "Impossible d’accéder à l’enregistrement de la clé d’accès dans ce navigateur."
+            },
             "rememberPassphraseHint": "Stockée de façon chiffrée. Toute personne ayant accès à cet appareil pourrait l'utiliser jusqu'à son expiration.",
             "unlockPassphraseMismatch": "Les phrases de passe ne correspondent pas",
             "unlockPassphraseTooShort": "La phrase de passe doit comporter au moins 8 caractères",

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo, useImperativeHandle, type RefObject } from 'react'
 import type { GapInterval, Message, MessageRowRef, RoomMessage, ViewportEvidenceKey } from '@fluux/sdk'
-import { currentViewportGeneration, getStorageScopeJid, reportViewport } from '@fluux/sdk'
+import { currentViewportGeneration, getBareJid, reportViewport, useSDKStores } from '@fluux/sdk'
 import { useFileUpload, useLinkPreview, useTypeToFocus, useMode, useMessageSelection, useDragAndDrop } from '@/hooks'
 import { useConnectionStore } from '@fluux/sdk/react'
 import { useFindOnPage, type FindOnPageHandle } from '@/hooks/useFindOnPage'
@@ -66,6 +66,15 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
   } = source
 
   const isConnected = useConnectionStore((s) => s.status) === 'online'
+  const accountScope = useConnectionStore((s) => getBareJid(s.jid ?? ''))
+  const { chat, room } = useSDKStores()
+  const store = kind === 'chat' ? chat : room
+  const latestThread = useRef({ store, accountScope, id })
+  latestThread.current = { store, accountScope, id }
+  const ownsThread = useCallback(() => {
+    const latest = latestThread.current
+    return latest.store === store && latest.accountScope === accountScope && latest.id === id
+  }, [store, accountScope, id])
   const { uploadFile, isUploading, progress, isSupported, error: uploadError, clearError: clearUploadError, maxFileSize } = useFileUpload()
   const { processMessageForLinkPreview } = useLinkPreview()
   const { resolvedMode } = useMode()
@@ -96,10 +105,10 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
   const handleSearchInConversation = id && onSearchInConversation ? () => onSearchInConversation(id) : undefined
   const handleShowSaved = id && onShowSavedInConversation ? () => onShowSavedInConversation(id) : undefined
   // Bind an open lookup to the conversation that started it, not the next render's id.
-  const [dateDialog, setDateDialog] = useState<{ conversationId: string; day?: string } | null>(null)
+  const [dateDialog, setDateDialog] = useState<{ store: typeof store; accountScope: string; conversationId: string; day?: string } | null>(null)
   const openJumpToDateAt = useCallback((day?: string) => {
-    if (id) setDateDialog({ conversationId: id, day })
-  }, [id])
+    if (id && ownsThread()) setDateDialog({ store, accountScope, conversationId: id, day })
+  }, [id, store, accountScope, ownsThread])
   const handleJumpToDate = id ? () => openJumpToDateAt() : undefined
   const closeJumpToDate = useCallback(() => setDateDialog(null), [])
 
@@ -196,7 +205,7 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
     // Releases the preview URL and any photo preparation of the previous conversation
     clearPendingAttachment()
     clearSelection()
-  }, [id, clearSelection, clearPendingAttachment, setReplyingTo, setEditingMessage])
+  }, [id, store, accountScope, clearSelection, clearPendingAttachment, setReplyingTo, setEditingMessage])
 
   // A dropped file is staged for preview only: nothing uploads before Send (privacy protection)
   const hasConversation = Boolean(id)
@@ -215,8 +224,8 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
   // The read pointer follows the viewport. The observer reports a ROW HANDLE; decoding it keeps
   // the occupant attached across the SDK boundary instead of collapsing to a client id.
   const handleMessageSeen = useCallback((rowId: string) => {
-    if (id) advanceReadPointer(id, messageRowRefFromRowId(rowId))
-  }, [id, advanceReadPointer])
+    if (id && ownsThread()) advanceReadPointer(id, messageRowRefFromRowId(rowId))
+  }, [id, advanceReadPointer, ownsThread])
 
   // The on-arrival read-pointer advance waits for a real viewport-at-live-edge signal. The SDK's
   // activation is the sole caller of beginViewportGeneration: this view only reads the current
@@ -224,18 +233,18 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
   // identity per conversation; the generation is an activation value, read on EVERY render so a
   // same-conversation reactivation is picked up instead of echoing a stale token forever.
   const viewportEvidenceKey: ViewportEvidenceKey | null = useMemo(
-    () => (id ? { kind, entityId: id, accountScope: getStorageScopeJid() ?? '' } : null),
-    [kind, id],
+    () => (id && accountScope ? { kind, entityId: id, accountScope } : null),
+    [kind, id, accountScope],
   )
   const viewportGeneration = viewportEvidenceKey ? currentViewportGeneration(viewportEvidenceKey) : 0
   // Never read the generation INSIDE this callback: closing over this render's token is what
   // makes a delayed callback from a previous activation carry the old, correctly rejected one.
   const reportLiveEdge = useCallback(
     (atEdge: boolean) => {
-      if (!viewportEvidenceKey) return
+      if (!viewportEvidenceKey || !ownsThread()) return
       reportViewport(viewportEvidenceKey, viewportGeneration, atEdge ? 'at-edge' : 'away')
     },
-    [viewportEvidenceKey, viewportGeneration],
+    [ownsThread, viewportEvidenceKey, viewportGeneration],
   )
 
   const handleSeeReaction = useCallback((messageId: string) => setTargetMessageId(messageId), [setTargetMessageId])
@@ -247,10 +256,10 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
     if (!recenterToLatest) return
     const handle = listHandleRef.current
     const scrollToBottom = () => {
-      if (handle && listHandleRef.current === handle) handle.scrollToBottom()
+      if (ownsThread() && handle && listHandleRef.current === handle) handle.scrollToBottom()
     }
     void Promise.resolve(recenterToLatest()).then(scrollToBottom).catch(scrollToBottom)
-  }, [listHandleRef, recenterToLatest])
+  }, [listHandleRef, recenterToLatest, ownsThread])
 
   return {
     id,
@@ -323,7 +332,7 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
       onMouseLeave: handleMouseLeave,
       onSeeReaction: handleSeeReaction,
       onReplayEasterEgg: handleReplayEasterEgg,
-      jumpToDate: dateDialog && dateDialog.conversationId === id
+      jumpToDate: dateDialog && dateDialog.store === store && dateDialog.accountScope === accountScope && dateDialog.conversationId === id
         ? { kind, conversationId: id, initialDay: dateDialog.day, readLoaded: readAllMessages, gaps: historyGaps, archiveAvailable, windowAtLiveEdge, onRecenterToLatest: recenterAndScrollToLatest, onLand: setTargetMessageId, onClose: closeJumpToDate }
         : null,
       activeAnimation,

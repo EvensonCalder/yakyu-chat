@@ -90,6 +90,16 @@ enum NotificationPresentation {
         return (userInfo["from"] as? String).flatMap(bareJid)?.lowercased()
     }
 
+    static func matchesDismissal(_ userInfo: [AnyHashable: Any], target: String, account: String?, mirrorAccount: String?) -> Bool {
+        guard conversation(of: userInfo) == target else { return false }
+        guard let account else { return true }
+        if let extra = userInfo["__EXTRA__"] as? [String: Any] {
+            return extra["accountId"] as? String == account
+        }
+        guard let recipient = userInfo["to"] else { return account == mirrorAccount }
+        return (recipient as? String).flatMap(bareJid) == account
+    }
+
     static func bareJid(_ from: String) -> String? {
         let bare = String(from.prefix { $0 != "/" })
         let parts = bare.split(separator: "@", omittingEmptySubsequences: false)

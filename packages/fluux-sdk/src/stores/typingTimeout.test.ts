@@ -3,16 +3,17 @@ import {
   setTypingTimeout,
   clearTypingTimeout,
   clearAllTypingTimeouts,
+  createTypingTimeouts,
   TYPING_TIMEOUT_MS,
 } from './typingTimeout'
 
 describe('typingTimeout', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    clearAllTypingTimeouts()
   })
 
   afterEach(() => {
+    clearAllTypingTimeouts()
     vi.useRealTimers()
   })
 
@@ -121,6 +122,93 @@ describe('typingTimeout', () => {
       expect(callback1).not.toHaveBeenCalled()
       expect(callback2).not.toHaveBeenCalled()
       expect(callback3).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('createTypingTimeouts', () => {
+    it('should expire identical keys independently across stores', () => {
+      const firstStore = createTypingTimeouts()
+      const secondStore = createTypingTimeouts()
+      const firstCallback = vi.fn()
+      const secondCallback = vi.fn()
+
+      firstStore.setTypingTimeout('conv1', 'user@example.com', firstCallback)
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS / 2)
+      secondStore.setTypingTimeout('conv1', 'user@example.com', secondCallback)
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS / 2)
+
+      expect(firstCallback).toHaveBeenCalledTimes(1)
+      expect(secondCallback).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS / 2)
+      expect(secondCallback).toHaveBeenCalledTimes(1)
+    })
+
+    it('should clear an identical key only in the owning store', () => {
+      const firstStore = createTypingTimeouts()
+      const secondStore = createTypingTimeouts()
+      const firstCallback = vi.fn()
+      const secondCallback = vi.fn()
+
+      firstStore.setTypingTimeout('conv1', 'user@example.com', firstCallback)
+      secondStore.setTypingTimeout('conv1', 'user@example.com', secondCallback)
+      firstStore.clearTypingTimeout('conv1', 'user@example.com')
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS)
+
+      expect(firstCallback).not.toHaveBeenCalled()
+      expect(secondCallback).toHaveBeenCalledTimes(1)
+    })
+
+    it('should bulk-clear only the owning store and allow new timers', () => {
+      const firstStore = createTypingTimeouts()
+      const secondStore = createTypingTimeouts()
+      const clearedCallback = vi.fn()
+      const restartedCallback = vi.fn()
+      const secondCallback = vi.fn()
+      const sharedCallback = vi.fn()
+
+      firstStore.setTypingTimeout('conv1', 'user@example.com', clearedCallback)
+      firstStore.setTypingTimeout('conv2', 'user@example.com', clearedCallback)
+      secondStore.setTypingTimeout('conv1', 'user@example.com', secondCallback)
+      setTypingTimeout('conv1', 'user@example.com', sharedCallback)
+
+      firstStore.clearAllTypingTimeouts()
+      firstStore.setTypingTimeout('conv1', 'user@example.com', restartedCallback)
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS)
+
+      expect(clearedCallback).not.toHaveBeenCalled()
+      expect(restartedCallback).toHaveBeenCalledTimes(1)
+      expect(secondCallback).toHaveBeenCalledTimes(1)
+      expect(sharedCallback).toHaveBeenCalledTimes(1)
+    })
+
+    it('should distinguish identifier pairs containing colons', () => {
+      const timeouts = createTypingTimeouts()
+      const firstCallback = vi.fn()
+      const secondCallback = vi.fn()
+
+      timeouts.setTypingTimeout('room@example.com', 'team:alice', firstCallback)
+      timeouts.setTypingTimeout('room@example.com:team', 'alice', secondCallback)
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS)
+
+      expect(firstCallback).toHaveBeenCalledTimes(1)
+      expect(secondCallback).toHaveBeenCalledTimes(1)
+    })
+
+    it('should allow clearing a timer scheduled by an expiry callback', () => {
+      const timeouts = createTypingTimeouts()
+      const nextCallback = vi.fn()
+
+      timeouts.setTypingTimeout('conv1', 'user@example.com', () => {
+        timeouts.setTypingTimeout('conv1', 'user@example.com', nextCallback)
+      })
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS)
+      expect(vi.getTimerCount()).toBe(1)
+
+      timeouts.clearAllTypingTimeouts()
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS)
+
+      expect(nextCallback).not.toHaveBeenCalled()
     })
   })
 

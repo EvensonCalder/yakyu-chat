@@ -8,7 +8,6 @@ import type { MAM } from './MAM'
 import { getBareJid, getLocalPart, getResource, getDomain } from '../jid'
 import { stripNickWhitespace } from '../nick'
 import { generateUUID } from '../../utils/uuid'
-import { getStorageScopeJid } from '../../utils/storageScope'
 import { generateQuickChatSlug } from '../wordlist'
 import { hasStableOccupantIdentity, isNonAnonymousRoom, isPrivateRoom } from '../roomCapabilities'
 import { buildForeignExtensions, parseBookmarkItem } from '../bookmarkItem'
@@ -312,7 +311,7 @@ export class MUC extends BaseModule {
   private membersForbiddenRooms = new Set<string>()
 
   private membersForbiddenKey(roomJid: string): string {
-    return JSON.stringify([getStorageScopeJid(), roomJid])
+    return JSON.stringify([this.captureAccountScope().jid, roomJid])
   }
 
   /**

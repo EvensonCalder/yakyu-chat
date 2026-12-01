@@ -1,12 +1,24 @@
 [versions]
 annotation_spec = "0.1"
 data_spec = "0.1"
-cli = "0.1.4"
+cli = "0.1.5"
 
 [project]
 name = "yakyu-chat"
 include = [
     "docs/yakyu/engineering/architecture-contracts.md",
+    "apps/fluux/src/accounts/AccountRuntimeRegistry.ts",
+    "apps/fluux/src/accounts/AccountRuntimeRoot.tsx",
+    "apps/fluux/src/accounts/AccountTabClaims.ts",
+    "apps/fluux/src/e2ee/registerPlugins.ts",
+    "apps/fluux/src/e2ee/silentRestore.ts",
+    "apps/fluux/src/e2ee/webPasskey.ts",
+    "apps/fluux/src/hooks/useDesktopNotifications.ts",
+    "apps/fluux/src/hooks/useWebPush.ts",
+    "apps/fluux/src/providers/DesktopUpdateProvider.tsx",
+    "apps/fluux/src/utils/clearLocalData.ts",
+    "apps/fluux/src/utils/pushTapTarget.ts",
+    "apps/fluux/src/utils/tauriProxyAdapter.ts",
     "apps/fluux/src/utils/reconnectIntent.ts",
     "apps/fluux/src/utils/encryptedMediaRequest.ts",
     "apps/fluux/src/utils/opfsMediaStream.ts",
@@ -15,6 +27,7 @@ include = [
     "apps/fluux/src-tauri/src/macos_secrets/revision.rs",
     "apps/fluux/src-tauri/src/streaming_gcm.rs",
     "packages/fluux-sdk/src/core/connectionMachine.ts",
+    "packages/fluux-sdk/src/core/XMPPClient.ts",
     "packages/fluux-sdk/src/core/e2ee/E2EEManager.ts",
     "packages/fluux-sdk/src/core/e2ee/stanzaDecrypt.ts",
     "packages/fluux-sdk/src/core/modules/Connection.ts",
@@ -24,12 +37,18 @@ include = [
     "packages/fluux-sdk/src/core/modules/connectionUtils.ts",
     "packages/fluux-sdk/src/core/modules/smPersistence.ts",
     "packages/fluux-sdk/src/core/modules/smResumptionPolicy.ts",
+    "packages/fluux-sdk/src/hooks/useAdminPermissions.ts",
     "packages/fluux-sdk/src/stores/shared/cacheLoaders.ts",
     "packages/fluux-sdk/src/stores/shared/messageArrayUtils.ts",
     "packages/fluux-sdk/src/stores/shared/messageTimeline.ts",
+    "packages/fluux-sdk/src/stores/sdkStores.ts",
     "packages/fluux-sdk/src/utils/messageIdentity.ts",
     "packages/fluux-sdk/src/utils/avatarState.ts",
     "packages/fluux-sdk/src/utils/roomStanzaId.ts",
+    "packages/fluux-sdk/src/utils/storageScope.ts",
+    "packages/openpgp-plugin/src/webPassphraseStore.ts",
+    "packages/openpgp-plugin/src/webPassphraseCache.ts",
+    "packages/openpgp-plugin/src/WebOpenPGPPlugin.ts",
 ]
 
 [validation]

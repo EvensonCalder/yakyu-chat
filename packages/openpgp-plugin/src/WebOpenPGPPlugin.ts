@@ -28,11 +28,6 @@ import { OpenPGPPluginBase } from './OpenPGPPluginBase'
 import {
   accountUserId,
   keyExportFilename,
-  clearSessionPassphrase,
-  isKeyLocked,
-  subscribeKeyLockState,
-  getSessionPassphrase,
-  setSessionPassphrase,
   USE_V6_KEYS,
   prepareBackupPassphrase,
   detectArmorKind,
@@ -44,8 +39,15 @@ import {
   type KeyBundle,
   type RestoreResult,
 } from './index'
+import { WEB_UNLOCK_DURATION_MS, webPassphraseSession, type WebUnlockLease } from './webPassphraseStore'
 
 const PRIVATE_KEY_STORAGE_KEY = 'private-key'
+
+interface PasskeyUnlockGuard {
+  fingerprint: string
+  signal: AbortSignal
+  isCurrent?: () => Promise<boolean>
+}
 
 /**
  * Clock-skew tolerance applied when verifying a signature's *creation time*.
@@ -119,15 +121,21 @@ function triggerBrowserDownload(content: string, filename: string): void {
 }
 
 export class WebOpenPGPPlugin extends OpenPGPPluginBase {
+  private readonly session: ReturnType<typeof webPassphraseSession>
+  private readonly scopedAccountJid: string | undefined
+  private cachedUnlockLease: WebUnlockLease | null = null
+  private passkeyUnlock: (PasskeyUnlockGuard & { lease: WebUnlockLease }) | null = null
+
+  constructor(accountJid?: string) {
+    super()
+    this.scopedAccountJid = accountJid
+    this.session = webPassphraseSession(accountJid)
+  }
   /** In-memory decrypted private key. Cleared on shutdown / page reload. */
   private ownPrivateKey: PrivateKey | null = null
 
   /** Transient cache of parsed keys from backupImportAll, keyed by fingerprint. */
   private pendingImportKeys: Map<string, PrivateKey> = new Map()
-
-  constructor() {
-    super()
-  }
 
   protected pluginName(): string {
     return 'WebOpenPGPPlugin'
@@ -138,17 +146,14 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   // ---------------------------------------------------------------------------
 
   protected async ensureKeyMaterial(accountJid: string): Promise<KeyBundle> {
-    const passphrase = getSessionPassphrase()
-    if (!passphrase) {
-      throw new E2EEPluginError(
-        'transient',
-        'key-locked',
-        'WebOpenPGPPlugin: key is locked — enter passphrase to unlock',
-      )
-    }
+    const lease = this.session.get()
+    if (!lease) throw this.keyLockedError()
+    const { passphrase } = lease
+    const passkeyUnlock = this.passkeyUnlock?.lease === lease ? this.passkeyUnlock : null
+    passkeyUnlock?.signal.throwIfAborted()
 
     // Return already-decrypted key from session cache.
-    if (this.ownPrivateKey && this.ownBundle) {
+    if (!passkeyUnlock && this.ownPrivateKey && this.ownBundle) {
       return this.ownBundle
     }
 
@@ -159,6 +164,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     if (storedBytes) {
       const armoredKey = new TextDecoder().decode(storedBytes)
       const encryptedKey = await readPrivateKey({ armoredKey })
+      if (passkeyUnlock && encryptedKey.getFingerprint() !== passkeyUnlock.fingerprint) throw this.keyLockedError()
       let decrypted: PrivateKey
       try {
         decrypted = await decryptKey({ privateKey: encryptedKey, passphrase })
@@ -182,6 +188,9 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       // Outside the catch on purpose: a heal failure must never be reported
       // as a wrong passphrase.
       const privateKey = await this.clearKeyExpiration(decrypted, accountJid, passphrase)
+      if (passkeyUnlock?.isCurrent && !await passkeyUnlock.isCurrent()) throw this.keyLockedError()
+      this.assertUnlockLease(lease)
+      passkeyUnlock?.signal.throwIfAborted()
       this.ownPrivateKey = privateKey
       return this.bundleFromKey(privateKey)
     }
@@ -191,10 +200,11 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     // {@link OpenPGPPluginBase.assertSilentGenerationAllowed} for the
     // full rationale. Bypassable via `_allowSilentRegenerate` set by
     // `retireAndGenerateIdentity`.
+    if (this.cachedUnlockLease === lease) throw this.keyLockedError()
     await this.assertSilentGenerationAllowed(accountJid)
 
     // Truly fresh account, OR explicit retire+regenerate. Safe to generate.
-    return this.generateAndStoreKey(accountJid, passphrase, ctx.storage)
+    return this.generateAndStoreKey(accountJid, lease, ctx.storage)
   }
 
   protected async encryptToRecipients(
@@ -202,7 +212,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     recipientPublics: string[],
     plaintext: string,
   ): Promise<string> {
-    await this.requireUnlocked()
+    this.requireUnlocked()
     const { createMessage, readKey, encrypt } = await import('openpgp')
     // Read EVERY recipient key up front. A malformed one throws here (parity
     // with Rust's hard error) rather than silently encrypting to a subset —
@@ -211,13 +221,15 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     const recipientKeys = await Promise.all(
       recipientPublics.map((armored) => readKey({ armoredKey: armored })),
     )
-    const senderPublicKey = this.ownPrivateKey!.toPublic()
     const message = await createMessage({ text: plaintext })
+    const privateKey = this.requireUnlocked()
+    const senderPublicKey = privateKey.toPublic()
     const encrypted = await encrypt({
       message,
       encryptionKeys: [...recipientKeys, senderPublicKey],
-      signingKeys: this.ownPrivateKey!,
+      signingKeys: privateKey,
     })
+    if (this.requireUnlocked() !== privateKey) throw this.keyLockedError()
     return encrypted as string
   }
 
@@ -226,7 +238,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     ciphertext: string,
     senderPublics: string[],
   ): Promise<DecryptOutput> {
-    await this.requireUnlocked()
+    this.requireUnlocked()
     const { readMessage, decrypt, readKey } = await import('openpgp')
 
     const message = await readMessage({ armoredMessage: ciphertext })
@@ -234,9 +246,10 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       senderPublics.map((armored) => readKey({ armoredKey: armored })),
     )
 
+    const privateKey = this.requireUnlocked()
     const { data: plaintext, signatures } = await decrypt({
       message,
-      decryptionKeys: this.ownPrivateKey!,
+      decryptionKeys: privateKey,
       // Verify against now + skew tolerance so a sender whose clock runs
       // slightly ahead doesn't trip openpgp.js's zero-tolerance "creation
       // time is in the future" rejection. See SIGNATURE_CLOCK_SKEW_TOLERANCE_MS.
@@ -244,6 +257,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       ...(verificationKeys.length > 0 && { verificationKeys }),
     })
 
+    if (this.requireUnlocked() !== privateKey) throw this.keyLockedError()
     let signatureStatus: DecryptOutput['signatureStatus'] = 'none'
     let signerFingerprint: string | null = null
     let signatureNotYetValid = false
@@ -298,6 +312,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       }
     }
 
+    if (this.requireUnlocked() !== privateKey) throw this.keyLockedError()
     return {
       plaintext: plaintext as string,
       signatureVerified: signatureStatus === 'verified',
@@ -349,14 +364,15 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   }
 
   protected async backupEncrypt(_accountJid: string, passphrase: string): Promise<string> {
-    await this.requireUnlocked()
     const { createMessage, encrypt } = await import('openpgp')
     // Wrap binary TSK packets (not armored text) to match Sequoia's format.
-    const tskBinary = this.ownPrivateKey!.write() as Uint8Array
+    const privateKey = this.requireUnlocked()
+    const tskBinary = privateKey.write() as Uint8Array
     const message = await createMessage({ binary: tskBinary })
     // #1021: the passphrase is used verbatim (trim only) so the code shown
     // to the user unlocks this backup in Gajim and other XEP-0373 clients.
     const encrypted = await encrypt({ message, passwords: [prepareBackupPassphrase(passphrase)] })
+    if (this.requireUnlocked() !== privateKey) throw this.keyLockedError()
     return encrypted as string
   }
 
@@ -396,8 +412,9 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(encrypted.armor()))
 
     // Accept the backup passphrase as the session passphrase for this session
-    setSessionPassphrase(passphrase)
+    if (this.ctx !== ctx) throw this.keyLockedError()
     this.ownPrivateKey = privateKey
+    this.session.set(passphrase)
 
     return this.bundleFromKey(privateKey)
   }
@@ -585,8 +602,9 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     const ctx = this.requireCtx()
     await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(encrypted.armor()))
 
-    setSessionPassphrase(passphrase)
+    if (this.ctx !== ctx) throw this.keyLockedError()
     this.ownPrivateKey = privateKey
+    this.session.set(passphrase)
     this.pendingImportKeys.clear()
 
     return this.bundleFromKey(privateKey)
@@ -597,6 +615,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     await ctx.storage.delete(PRIVATE_KEY_STORAGE_KEY).catch(() => {})
     this.ownPrivateKey = null
     this.pendingImportKeys.clear()
+    if (this.scopedAccountJid) this.session.clear()
   }
 
   // ---------------------------------------------------------------------------
@@ -653,14 +672,28 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
 
   /** True while no session passphrase is set, so the own key cannot be used. */
   isLocked(): boolean {
-    return isKeyLocked()
+    return this.session.get() === null
   }
 
   private unsubscribeKeyLockState: (() => void) | null = null
 
   async init(ctx: PluginContext): Promise<void> {
+    if (this.scopedAccountJid && this.scopedAccountJid !== ctx.account.jid) throw new Error('OpenPGP session account mismatch')
     this.unsubscribeKeyLockState?.()
-    this.unsubscribeKeyLockState = subscribeKeyLockState(() => ctx.reportLocalKeyStateChanged?.())
+    this.unsubscribeKeyLockState = this.session.subscribe(() => {
+      if (this.scopedAccountJid && this.isLocked()) this.ownPrivateKey = null
+      ctx.reportLocalKeyStateChanged?.()
+    })
+    if (this.scopedAccountJid && typeof window !== 'undefined') {
+      const unsubscribe = this.unsubscribeKeyLockState
+      window.addEventListener('pageshow', this.session.expire)
+      document.addEventListener('visibilitychange', this.session.expire)
+      this.unsubscribeKeyLockState = () => {
+        unsubscribe()
+        window.removeEventListener('pageshow', this.session.expire)
+        document.removeEventListener('visibilitychange', this.session.expire)
+      }
+    }
     await super.init(ctx)
   }
 
@@ -668,6 +701,8 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     this.unsubscribeKeyLockState?.()
     this.unsubscribeKeyLockState = null
     this.ownPrivateKey = null
+    this.pendingImportKeys.clear()
+    if (this.scopedAccountJid) this.session.clear()
     await super.shutdown()
   }
 
@@ -683,17 +718,62 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
    * could not be decrypted but a server backup was successfully restored,
    * returns `{ recovered: true }`. Throws on unrecoverable failures.
    */
-  async unlock(passphrase: string): Promise<{ recovered: boolean }> {
-    setSessionPassphrase(passphrase)
+  async unlock(
+    passphrase: string,
+    expiresAt: number | null = Date.now() + WEB_UNLOCK_DURATION_MS,
+    localOnly = false,
+  ): Promise<{ recovered: boolean }> {
+    return this.unlockPrivateKey(passphrase, expiresAt, localOnly)
+  }
+
+  // @scope openpgp.passkey_local_unlock
+  // @hash sha256:b637bd6ee9f93863
+  // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+  // Use a passkey only to open the existing local key under a timed lease.
+  async unlockWithPasskey(passphrase: string, guard: PasskeyUnlockGuard): Promise<void> {
+    await this.unlockPrivateKey(passphrase, Date.now() + WEB_UNLOCK_DURATION_MS, true, guard)
+  }
+
+  async getLocalFingerprint(): Promise<string | null> {
+    const bytes = await this.requireCtx().storage.get(PRIVATE_KEY_STORAGE_KEY)
+    if (!bytes) return null
+    const { readPrivateKey } = await import('openpgp')
+    const key = await readPrivateKey({ armoredKey: new TextDecoder().decode(bytes) })
+    return key.getFingerprint()
+  }
+
+  private async unlockPrivateKey(
+    passphrase: string,
+    expiresAt: number | null,
+    localOnly: boolean,
+    passkey?: PasskeyUnlockGuard,
+  ): Promise<{ recovered: boolean }> {
+    passkey?.signal.throwIfAborted()
+    const ctx = this.requireCtx()
+    if (this.scopedAccountJid && this.session.get()?.passphrase !== passphrase) this.ownPrivateKey = null
+    const lease = this.session.set(passphrase, expiresAt)
+    if (!lease) throw this.keyLockedError()
+    if (localOnly) this.cachedUnlockLease = lease
+    const abortUnlock = () => {
+      if (this.session.get() === lease) this.session.clear()
+    }
+    if (passkey) {
+      this.passkeyUnlock = { lease, ...passkey }
+      passkey.signal.addEventListener('abort', abortUnlock, { once: true })
+    }
     try {
       // Happy path: decrypt the local key and publish/subscribe.
       await this.ensureIdentity()
+      if (passkey?.isCurrent && !await passkey.isCurrent()) throw this.keyLockedError()
+      this.assertUnlockLease(lease)
+      passkey?.signal.throwIfAborted()
+      if (this.passkeyUnlock?.lease === lease) this.passkeyUnlock = null
       this.activateSubscriptions()
       // The local key is now decrypted into memory — re-run deferred decrypts
       // so messages stashed while locked are recovered. (The recovery branch
       // below routes through restoreSecretKey → doInstallKey, which already
       // notifies, so only this happy path needs an explicit call.)
-      this.requireCtx().notifyKeyUnlocked?.()
+      ctx.notifyKeyUnlocked?.()
       // The key is usable now — re-run the trust-state seal check so a deferred
       // `awaiting-key` verdict resolves to `sealed`. `init()` returns early
       // (no subscriptions) when the key was locked, so `activateSubscriptions()`
@@ -702,8 +782,8 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       void this.verifyTrustStateOnInit()
       return { recovered: false }
     } catch (err) {
-      if (!isRecoverableLocalFailure(err)) {
-        clearSessionPassphrase()
+      if (localOnly || !isRecoverableLocalFailure(err) || this.session.get() !== lease) {
+        if (this.session.get() === lease) this.session.clear()
         throw err
       }
       // The local copy is missing or won't open with this passphrase. The
@@ -713,17 +793,22 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       try {
         result = await this.restoreSecretKey(passphrase)
       } catch (recoverErr) {
-        clearSessionPassphrase()
+        if (this.session.get() === lease) this.session.clear()
         throw classifyRecoveryFailure(err, recoverErr)
       }
       if ('needsPicker' in result) {
-        clearSessionPassphrase()
+        if (this.session.get() === lease) this.session.clear()
         throw new KeyPickerRequiredError(result.candidates, result.backupContext)
       }
       // restoreSecretKey installed + published the recovered key and set the
       // session passphrase. Report recovery.
       // restoreSecretKey() -> doInstallKey() already re-verifies the trust state.
+      if (this.scopedAccountJid && !this.session.set(passphrase, expiresAt)) throw this.keyLockedError()
       return { recovered: true }
+    } finally {
+      if (this.cachedUnlockLease === lease) this.cachedUnlockLease = null
+      if (this.passkeyUnlock?.lease === lease) this.passkeyUnlock = null
+      passkey?.signal.removeEventListener('abort', abortUnlock)
     }
   }
 
@@ -740,7 +825,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
 
   private async generateAndStoreKey(
     accountJid: string,
-    passphrase: string,
+    lease: WebUnlockLease,
     storage: { put(key: string, value: Uint8Array): Promise<void> },
   ): Promise<KeyBundle> {
     const { generateKey, encryptKey } = await import('openpgp')
@@ -754,8 +839,10 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       keyExpirationTime: 0,
       format: 'object',
     })
-    const encrypted = await encryptKey({ privateKey, passphrase })
+    const encrypted = await encryptKey({ privateKey, passphrase: lease.passphrase })
+    this.assertUnlockLease(lease)
     await storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(encrypted.armor()))
+    this.assertUnlockLease(lease)
     this.ownPrivateKey = privateKey
     return this.bundleFromKey(privateKey)
   }
@@ -825,13 +912,19 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     }
   }
 
-  private async requireUnlocked(): Promise<void> {
-    if (!this.ownPrivateKey) {
-      throw new E2EEPluginError(
-        'transient',
-        'key-locked',
-        'WebOpenPGPPlugin: no private key in memory — unlock with passphrase first',
-      )
+  private keyLockedError(): E2EEPluginError {
+    return new E2EEPluginError('transient', 'key-locked', 'WebOpenPGPPlugin: unlock the private key first')
+  }
+
+  private assertUnlockLease(lease: WebUnlockLease): void {
+    if (this.session.get() !== lease) throw this.keyLockedError()
+  }
+
+  private requireUnlocked(): PrivateKey {
+    this.session.expire()
+    if (this.isLocked() || !this.ownPrivateKey || this.passkeyUnlock?.lease === this.session.get()) {
+      throw this.keyLockedError()
     }
+    return this.ownPrivateKey
   }
 }

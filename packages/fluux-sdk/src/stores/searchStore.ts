@@ -12,7 +12,7 @@
  */
 
 import { captureStorageScope } from '../utils/storageScope'
-import { createStore } from 'zustand/vanilla'
+import { createStore, type StoreApi } from 'zustand/vanilla'
 import * as searchIndex from '../utils/searchIndex'
 import { parseSearchQuery } from '../utils/searchIndex'
 import { filterToken, parseRoomSender, matchesFilterTokens, parseSearchFilters, type ParsedSearchInput } from '../utils/searchFilters'
@@ -21,7 +21,7 @@ import { chatStore } from './chatStore'
 import { roomStore } from './roomStore'
 import { connectionStore } from './connectionStore'
 import { areRetractedInCache, getMessages } from '../utils/messageCache'
-import type { XMPPClient } from '../core/XMPPClient'
+import type { HistoryPagingSearchOptions, HistoryResult, HistorySearchOptions, RoomHistoryResult, RoomHistorySearchOptions } from '../core/types/pagination'
 import type { Message, RoomMessage } from '../core/types'
 import { moderationMetadata, roomRetractionAuthorized } from '../utils/moderation'
 import { roomStanzaIdsMergeable } from '../utils/roomStanzaId'
@@ -201,31 +201,43 @@ export interface SearchState {
   selectInPrefixSuggestion: (suggestion: InPrefixSuggestion) => void
 }
 
-// --- Module-level state ---
-
-/** Debounce timer for search input */
-let debounceTimer: ReturnType<typeof setTimeout> | null = null
 const DEBOUNCE_MS = 300
+let standaloneClient: SearchClient | null = null
 
-/** Client reference for MAM queries (set by provider, not in store state) */
-let clientRef: XMPPClient | null = null
+interface SearchClient {
+  messages: {
+    searchMessages(options: HistorySearchOptions): Promise<HistoryResult>
+    searchRoomMessages(options: RoomHistorySearchOptions): Promise<RoomHistoryResult>
+    searchConversationHistory(options: HistoryPagingSearchOptions, signal?: AbortSignal): Promise<HistoryResult>
+  }
+}
 
-/** Generation counter for cancelling stale MAM searches */
-let mamSearchGeneration = 0
+const standaloneStores = { chat: chatStore, room: roomStore, connection: connectionStore }
 
-/** RSM cursor for MAM pagination */
-let mamRsmCursor: string | undefined
+type SearchSources = {
+  chat: Pick<typeof chatStore, 'getState'>
+  room: Pick<typeof roomStore, 'getState'>
+  connection: Pick<typeof connectionStore, 'getState'>
+}
 
-/** AbortController for paging search */
-let pagingAbortController: AbortController | null = null
+type ContextReadOptions = { before?: Date; after?: Date; limit: number }
+type ContextReader = {
+  chat: (conversationId: string, options: ContextReadOptions) => Promise<Message[]>
+  room: (conversationId: string, options: ContextReadOptions) => Promise<RoomMessage[]>
+}
+type AccountScope = ReturnType<typeof captureStorageScope>
+type ScopeArgs = [scopeJid?: string | null]
 
-function supersedeArchiveSearch(): number {
-  const controller = pagingAbortController
-  pagingAbortController = null
-  // Invalidate before aborting: abort listeners may observe or replace the active search.
-  const generation = ++mamSearchGeneration
-  controller?.abort()
-  return generation
+export interface SearchStoreOptions {
+  /** Capture this client's storage scope. A pending client has a null JID. */
+  captureScope: () => AccountScope
+  client: SearchClient
+  stores: SearchSources
+}
+
+export type AccountSearchStore = StoreApi<SearchState> & {
+  refreshScope: () => void
+  dispose: () => void
 }
 
 /** Locale numeric dates in the query are read in (`05/03/2024`); the runtime's when unset. */
@@ -249,23 +261,13 @@ function invalidInput(input: ParsedSearchInput): boolean {
     (input.after !== undefined && input.before !== undefined && input.after >= input.before)
 }
 
-function searchSnapshot() {
-  const state = searchStore.getState()
-  const account = captureStorageScope()
-  const generation = mamSearchGeneration
-  return () => account.isCurrent() && generation === mamSearchGeneration &&
-    searchStore.getState().query === state.query && searchStore.getState().pickedFilters === state.pickedFilters &&
-    searchStore.getState().searchScope === state.searchScope &&
-    searchStore.getState().searchFilter === state.searchFilter
-}
-
 /**
  * The tokens `from:<name>` stands for. In a one-to-one chat: the contact whose
  * JID, local part or name it is. In a room: the nick, plus the occupant ids
  * (XEP-0421) that nick has now among the occupants, which also find the
  * person's messages sent under an earlier nick.
  */
-export function senderFilterTokens(name: string, scope: string | null): string[] {
+export function senderFilterTokens(name: string, scope: string | null, stores: SearchSources = standaloneStores): string[] {
   const selected = parseRoomSender(name)
   if (selected) return scope && scope !== selected.room ? ['\u0001unresolved-sender'] : [
     ...(selected.occupant ? [filterToken.occupant(selected.occupant, selected.room)] : []), filterToken.nick(selected.nick, selected.room),
@@ -273,13 +275,13 @@ export function senderFilterTokens(name: string, scope: string | null): string[]
   const lower = name.toLowerCase()
   const tokens = new Set<string>()
   if (name.includes('@')) tokens.add(filterToken.from(name))
-  for (const [jid, entity] of chatStore.getState().conversationEntities) {
+  for (const [jid, entity] of stores.chat.getState().conversationEntities) {
     if (scope && scope !== jid) continue
     if (jid.toLowerCase() === lower || jid.split('@')[0].toLowerCase() === lower || entity.name?.toLowerCase() === lower) {
       tokens.add(filterToken.from(jid))
     }
   }
-  for (const [jid, room] of roomStore.getState().rooms) {
+  for (const [jid, room] of stores.room.getState().rooms) {
     if (scope && scope !== jid) continue
     tokens.add(filterToken.nick(name, jid))
     for (const occupant of room.occupants?.values() ?? []) {
@@ -290,11 +292,11 @@ export function senderFilterTokens(name: string, scope: string | null): string[]
 }
 
 /** One group of filter tokens per `from:`, `is:mine` and `has:`; a message needs a token of each. */
-function filterGroupsFor(input: ParsedSearchInput, scope: string | null): string[][] {
+function filterGroupsFor(input: ParsedSearchInput, scope: string | null, stores: SearchSources): string[][] {
   return [
     ...(input.mine ? [[filterToken.mine]] : []),
     ...input.has.map((value) => [filterToken.has(value)]),
-    ...input.from.map((name) => senderFilterTokens(name, scope)),
+    ...input.from.map((name) => senderFilterTokens(name, scope, stores)),
   ]
 }
 
@@ -316,32 +318,32 @@ function archiveSpan(input: ParsedSearchInput): { start?: string; end?: string }
  * Set the XMPPClient reference used for MAM search queries.
  * Called by XMPPProvider on client creation.
  */
-export function setSearchClient(client: XMPPClient | null): void {
-  clientRef = client
+export function setSearchClient(client: SearchClient | null): void {
+  standaloneClient = client
 }
 
 /**
  * Get the XMPPClient reference for MAM operations.
  * Used by SearchContextView for context fetching and catch-up.
  */
-export function getSearchClient(): XMPPClient | null {
-  return clientRef
+export function getSearchClient(): SearchClient | null {
+  return standaloneClient
 }
 
 /**
  * Resolve a display name for a conversation or room.
  */
-function getConversationName(conversationId: string, isRoom: boolean): string {
+function getConversationName(stores: SearchSources, conversationId: string, isRoom: boolean): string {
   if (isRoom) {
-    const room = roomStore.getState().rooms.get(conversationId)
+    const room = stores.room.getState().rooms.get(conversationId)
     return room?.name || conversationId
   }
-  const entity = chatStore.getState().conversationEntities.get(conversationId)
+  const entity = stores.chat.getState().conversationEntities.get(conversationId)
   return entity?.name || conversationId
 }
 
-function findResidentChatMessage(msg: Message): Message | undefined {
-  const residents = chatStore.getState().messages.get(msg.conversationId) ?? []
+function findResidentChatMessage(state: ReturnType<SearchSources['chat']['getState']>, msg: Message): Message | undefined {
+  const residents = state.messages.get(msg.conversationId) ?? []
   const probes = identityProbes<Message>(msg, 'archive-first')
   const strongProbes = probes.filter(({ tier }) => tier !== 'fallback')
   for (const probe of strongProbes) {
@@ -358,9 +360,8 @@ function findResidentChatMessage(msg: Message): Message | undefined {
     : undefined
 }
 
-function isChatRetracted(msg: Message, resident?: Message): boolean {
-  const state = chatStore.getState()
-  const current = resident ?? findResidentChatMessage(msg) ?? msg
+function isChatRetracted(state: ReturnType<SearchSources['chat']['getState']>, msg: Message, resident?: Message): boolean {
+  const current = resident ?? findResidentChatMessage(state, msg) ?? msg
   if (current.isRetracted) return true
   const pending = state.pendingRetractions.get(msg.conversationId) ?? []
   return applyPendingRetractions(
@@ -378,14 +379,13 @@ function selectRoomSearchTarget<T extends RoomIdentityFields>(incoming: RoomIden
   return selected.find(candidate => !!incoming.occupantId && candidate.occupantId === incoming.occupantId) ?? selected[0]
 }
 
-function findResidentRoomMessage(msg: RoomMessage, roomJid: string): RoomMessage | undefined {
-  return selectRoomSearchTarget(msg, (roomStore.getState().messages.get(roomJid) ?? [])
+function findResidentRoomMessage(state: ReturnType<SearchSources['room']['getState']>, msg: RoomMessage, roomJid: string): RoomMessage | undefined {
+  return selectRoomSearchTarget(msg, (state.messages.get(roomJid) ?? [])
     .filter(candidate => candidate.from === msg.from))
 }
 
-function isRoomRetracted(msg: RoomMessage, roomJid: string, resident?: RoomMessage): boolean {
-  const state = roomStore.getState()
-  const current = resident ?? findResidentRoomMessage(msg, roomJid) ?? msg
+function isRoomRetracted(state: ReturnType<SearchSources['room']['getState']>, msg: RoomMessage, roomJid: string, resident?: RoomMessage): boolean {
+  const current = resident ?? findResidentRoomMessage(state, msg, roomJid) ?? msg
   if (current.isRetracted) return true
   const pending = state.pendingRetractions.get(roomJid) ?? []
   return applyPendingRetractions(
@@ -399,29 +399,33 @@ type SearchMessageCandidate =
   | { kind: 'chat'; message: Message }
   | { kind: 'room'; message: RoomMessage; roomJid: string }
 
-async function classifyRetractedCandidates(candidates: SearchMessageCandidate[]): Promise<boolean[]> {
+async function classifyRetractedCandidates(
+  stores: SearchSources, candidates: SearchMessageCandidate[], ...scope: ScopeArgs
+): Promise<boolean[]> {
   const verdicts: Array<boolean | undefined> = new Array(candidates.length)
   const nonresident: Array<{ position: number; candidate: SearchMessageCandidate }> = []
 
   candidates.forEach((candidate, position) => {
     if (candidate.kind === 'room') {
-      const resident = findResidentRoomMessage(candidate.message, candidate.roomJid)
-      if (resident) verdicts[position] = isRoomRetracted(candidate.message, candidate.roomJid, resident)
+      const state = stores.room.getState()
+      const resident = findResidentRoomMessage(state, candidate.message, candidate.roomJid)
+      if (resident) verdicts[position] = isRoomRetracted(state, candidate.message, candidate.roomJid, resident)
       else nonresident.push({ position, candidate })
     } else {
-      const resident = findResidentChatMessage(candidate.message)
-      if (resident) verdicts[position] = isChatRetracted(candidate.message, resident)
+      const state = stores.chat.getState()
+      const resident = findResidentChatMessage(state, candidate.message)
+      if (resident) verdicts[position] = isChatRetracted(state, candidate.message, resident)
       else nonresident.push({ position, candidate })
     }
   })
 
   if (nonresident.length > 0) {
-    const cached = await areRetractedInCache(nonresident.map(({ candidate }) => candidate.message))
+    const cached = await areRetractedInCache(nonresident.map(({ candidate }) => candidate.message), ...scope)
     nonresident.forEach(({ position, candidate }, index) => {
       verdicts[position] = cached[index] || (
         candidate.kind === 'room'
-          ? isRoomRetracted(candidate.message, candidate.roomJid)
-          : isChatRetracted(candidate.message)
+          ? isRoomRetracted(stores.room.getState(), candidate.message, candidate.roomJid)
+          : isChatRetracted(stores.chat.getState(), candidate.message)
       )
     })
   }
@@ -471,15 +475,15 @@ function indexResultToCandidate(result: searchIndex.SearchIndexResult): SearchMe
 /**
  * Convert a Message to a SearchResult.
  */
-function messageToSearchResult(msg: Message, query: string, phrases?: string[]): SearchResult | null {
-  if (isChatRetracted(msg)) return null
+function messageToSearchResult(stores: SearchSources, msg: Message, query: string, phrases?: string[]): SearchResult | null {
+  if (isChatRetracted(stores.chat.getState(), msg)) return null
   return {
     indexId: `mam:chat:${JSON.stringify([msg.conversationId, canonicalKey(CHAT_SCOPE, msg)])}`,
     messageId: msg.id,
     stanzaId: msg.stanzaId,
     originId: msg.originId,
     conversationId: msg.conversationId,
-    conversationName: getConversationName(msg.conversationId, false),
+    conversationName: getConversationName(stores, msg.conversationId, false),
     isRoom: false,
     from: msg.from,
     timestamp: msg.timestamp.getTime(),
@@ -495,8 +499,8 @@ function messageToSearchResult(msg: Message, query: string, phrases?: string[]):
 /**
  * Convert a RoomMessage to a SearchResult.
  */
-function roomMessageToSearchResult(msg: RoomMessage, roomJid: string, query: string, phrases?: string[]): SearchResult | null {
-  if (isRoomRetracted(msg, roomJid)) return null
+function roomMessageToSearchResult(stores: SearchSources, msg: RoomMessage, roomJid: string, query: string, phrases?: string[]): SearchResult | null {
+  if (isRoomRetracted(stores.room.getState(), msg, roomJid)) return null
   return {
     indexId: `mam:room:${JSON.stringify([roomJid, msg.id, msg.occupantId ?? msg.from, msg.stanzaId ?? null])}`,
     messageId: msg.id,
@@ -504,7 +508,7 @@ function roomMessageToSearchResult(msg: RoomMessage, roomJid: string, query: str
     originId: msg.originId,
     occupantId: msg.occupantId,
     conversationId: roomJid,
-    conversationName: getConversationName(roomJid, true),
+    conversationName: getConversationName(stores, roomJid, true),
     isRoom: true,
     from: msg.from,
     nick: msg.nick,
@@ -520,28 +524,32 @@ function roomMessageToSearchResult(msg: RoomMessage, roomJid: string, query: str
 }
 
 async function messagesToSearchResults(
+  stores: SearchSources,
   messages: Message[],
   query: string,
-  phrases?: string[]
+  phrases: string[] | undefined,
+  scope: ScopeArgs,
 ): Promise<SearchResult[]> {
-  const retracted = await classifyRetractedCandidates(messages.map(message => ({ kind: 'chat' as const, message })))
+  const retracted = await classifyRetractedCandidates(stores, messages.map(message => ({ kind: 'chat' as const, message })), ...scope)
   return messages.flatMap((message, index) => {
     if (retracted[index]) return []
-    const result = messageToSearchResult(message, query, phrases)
+    const result = messageToSearchResult(stores, message, query, phrases)
     return result ? [result] : []
   })
 }
 
 async function roomMessagesToSearchResults(
+  stores: SearchSources,
   messages: RoomMessage[],
   roomJid: string,
   query: string,
-  phrases?: string[]
+  phrases: string[] | undefined,
+  scope: ScopeArgs,
 ): Promise<SearchResult[]> {
-  const retracted = await classifyRetractedCandidates(messages.map(message => ({ kind: 'room' as const, message, roomJid })))
+  const retracted = await classifyRetractedCandidates(stores, messages.map(message => ({ kind: 'room' as const, message, roomJid })), ...scope)
   return messages.flatMap((message, index) => {
     if (retracted[index]) return []
-    const result = roomMessageToSearchResult(message, roomJid, query, phrases)
+    const result = roomMessageToSearchResult(stores, message, roomJid, query, phrases)
     return result ? [result] : []
   })
 }
@@ -600,8 +608,7 @@ function sameChatSearchResultMessage(result: SearchResult, message: Message): bo
     sameLogicalMessage(CHAT_SCOPE, searchResultIdentity(result), message)
 }
 
-function roomContextMessage(message: RoomMessage, roomJid: string): ContextMessage {
-  const state = roomStore.getState()
+function roomContextMessage(state: ReturnType<SearchSources['room']['getState']>, message: RoomMessage, roomJid: string): ContextMessage {
   const [resolved] = reconcileRoomMessageSnapshots([message], state.messages.get(roomJid), state.pendingRetractions.get(roomJid))
   return {
     roomMessage: resolved,
@@ -615,11 +622,10 @@ function roomContextMessage(message: RoomMessage, roomJid: string): ContextMessa
  * Fetch context messages (1 before, 1 after) for local search results.
  * Called after results are set — updates resultContext asynchronously.
  */
-async function fetchResultContexts(results: SearchResult[], query: string): Promise<void> {
-  const isCurrent = searchSnapshot()
+async function fetchResultContexts(
+  stores: SearchSources, read: ContextReader, results: SearchResult[]
+): Promise<Map<string, SearchResultContext>> {
   const localResults = results.filter(r => r.source === 'local')
-  if (localResults.length === 0) return
-
   const contextMap = new Map<string, SearchResultContext>()
 
   await Promise.all(
@@ -632,30 +638,30 @@ async function fetchResultContexts(results: SearchResult[], query: string): Prom
 
         if (result.isRoom) {
           const [beforeMsgs, afterMsgs] = await Promise.all([
-            getMessages('room', result.conversationId, { before: ts, limit: 1 }),
-            getMessages('room', result.conversationId, { after: ts, limit: 2 }),
+            read.room(result.conversationId, { before: ts, limit: 1 }),
+            read.room(result.conversationId, { after: ts, limit: 2 }),
           ])
           const selected = selectRoomSearchTarget(
             { ...searchResultIdentity(result), roomJid: result.conversationId }, [...beforeMsgs, ...afterMsgs])
           before = beforeMsgs
             .filter(m => m !== selected)
-            .map(m => roomContextMessage(m, result.conversationId))
+            .map(m => roomContextMessage(stores.room.getState(), m, result.conversationId))
           after = afterMsgs
             .filter(m => m !== selected)
             .slice(0, 1)
-            .map(m => roomContextMessage(m, result.conversationId))
+            .map(m => roomContextMessage(stores.room.getState(), m, result.conversationId))
         } else {
           const [beforeMsgs, afterMsgs] = await Promise.all([
-            getMessages('chat', result.conversationId, { before: ts, limit: 1 }),
-            getMessages('chat', result.conversationId, { after: ts, limit: 2 }),
+            read.chat(result.conversationId, { before: ts, limit: 1 }),
+            read.chat(result.conversationId, { after: ts, limit: 2 }),
           ])
           before = beforeMsgs
             .filter(m => !sameChatSearchResultMessage(result, m))
-            .map(m => ({ body: m.body || '', from: m.from, timestamp: m.timestamp.getTime(), isRetracted: isChatRetracted(m) }))
+            .map(m => ({ body: m.body || '', from: m.from, timestamp: m.timestamp.getTime(), isRetracted: isChatRetracted(stores.chat.getState(), m) }))
           after = afterMsgs
             .filter(m => !sameChatSearchResultMessage(result, m))
             .slice(0, 1)
-            .map(m => ({ body: m.body || '', from: m.from, timestamp: m.timestamp.getTime(), isRetracted: isChatRetracted(m) }))
+            .map(m => ({ body: m.body || '', from: m.from, timestamp: m.timestamp.getTime(), isRetracted: isChatRetracted(stores.chat.getState(), m) }))
         }
 
         if (before.length > 0 || after.length > 0) {
@@ -667,10 +673,7 @@ async function fetchResultContexts(results: SearchResult[], query: string): Prom
     })
   )
 
-  // Guard against stale query
-  if (isCurrent() && searchStore.getState().query.trim() === query && contextMap.size > 0) {
-    searchStore.setState({ resultContext: contextMap })
-  }
+  return contextMap
 }
 
 /**
@@ -694,20 +697,20 @@ export function parseInPrefix(query: string): { inTerm: string; rest: string } |
  * Generate autocomplete suggestions for the `in:` prefix by searching
  * conversation entities and rooms by name or JID.
  */
-export function getInPrefixSuggestions(term: string): InPrefixSuggestion[] {
+export function getInPrefixSuggestions(term: string, stores: SearchSources = standaloneStores): InPrefixSuggestion[] {
   if (!term) return []
   const lowerTerm = term.toLowerCase()
   const results: InPrefixSuggestion[] = []
 
   // Search 1:1 conversations
-  for (const [jid, entity] of chatStore.getState().conversationEntities) {
+  for (const [jid, entity] of stores.chat.getState().conversationEntities) {
     if (entity.name.toLowerCase().includes(lowerTerm) || jid.toLowerCase().includes(lowerTerm)) {
       results.push({ id: jid, name: entity.name, isRoom: false })
     }
   }
 
   // Search rooms
-  for (const [jid, room] of roomStore.getState().rooms) {
+  for (const [jid, room] of stores.room.getState().rooms) {
     const roomName = room.name || jid
     if (roomName.toLowerCase().includes(lowerTerm) || jid.toLowerCase().includes(lowerTerm)) {
       results.push({ id: jid, name: roomName, isRoom: true })
@@ -717,33 +720,91 @@ export function getInPrefixSuggestions(term: string): InPrefixSuggestion[] {
   return results.slice(0, 10)
 }
 
+interface SearchRuntime {
+  get: () => SearchState
+  set: (patch: Partial<SearchState>) => void
+  stores: SearchSources
+  captureScope: () => AccountScope
+  owned: boolean
+  getClient: () => SearchStoreOptions['client'] | null
+  disposed: boolean
+  debounceTimer: ReturnType<typeof setTimeout> | null
+  mamGeneration: number
+  mamCursor?: string
+  pagingController: AbortController | null
+}
+
+function supersedeArchiveSearch(runtime: SearchRuntime): number {
+  const controller = runtime.pagingController
+  runtime.pagingController = null
+  // Invalidate before aborting: abort listeners may observe or replace the active search.
+  const generation = ++runtime.mamGeneration
+  controller?.abort()
+  return generation
+}
+
+function cancelDebounce(runtime: SearchRuntime): void {
+  if (runtime.debounceTimer !== null) clearTimeout(runtime.debounceTimer)
+  runtime.debounceTimer = null
+}
+
+function searchSnapshot(runtime: SearchRuntime) {
+  const state = runtime.get()
+  const account = runtime.captureScope()
+  const scopeArgs: ScopeArgs = runtime.owned ? [account.jid] : []
+  const generation = runtime.mamGeneration
+  const isCurrent = () => {
+    const current = runtime.get()
+    return !runtime.disposed && (!runtime.owned || !!account.jid) && account.isCurrent() && generation === runtime.mamGeneration &&
+      current.query === state.query && current.pickedFilters === state.pickedFilters &&
+      current.searchScope === state.searchScope && current.searchFilter === state.searchFilter
+  }
+  return { account, scopeArgs, isCurrent }
+}
+
+async function loadResultContexts(
+  runtime: SearchRuntime, results: SearchResult[], query: string, scopeArgs: ScopeArgs, isCurrent: () => boolean
+): Promise<void> {
+  if (!isCurrent() || results.length === 0) return
+  const context = await fetchResultContexts(runtime.stores, {
+    chat: (jid, options) => getMessages('chat', jid, options, ...scopeArgs),
+    room: (jid, options) => getMessages('room', jid, options, ...scopeArgs),
+  }, results)
+  if (isCurrent() && runtime.get().query.trim() === query && context.size > 0) {
+    runtime.set({ resultContext: context })
+  }
+}
+
 /**
  * Perform the actual local search and update the store.
  */
-async function executeSearch(rawQuery: string): Promise<void> {
+async function executeSearch(runtime: SearchRuntime, rawQuery: string): Promise<void> {
+  if (runtime.disposed) return
+  const { get, set, stores } = runtime
   // The field may end with a space (a completed suggestion adds one); the store keeps it as typed
   const query = rawQuery.trim()
-  const state = searchStore.getState()
-  const isCurrent = searchSnapshot()
+  const state = get()
+  const { scopeArgs, isCurrent } = searchSnapshot(runtime)
+  if (!isCurrent()) return
   const scope = state.searchScope
   const filter = state.searchFilter
   const input = parseSearchInput(query, state.pickedFilters)
   const text = input.text
   const parsed = parseSearchQuery(text)
   const phrases = parsed.phrases.length > 0 ? parsed.phrases : undefined
-  const filterGroups = filterGroupsFor(input, scope)
+  const filterGroups = filterGroupsFor(input, scope, stores)
   if (invalidInput(input)) {
-    searchStore.setState({ results: [], isSearching: false, error: 'Invalid search filters', filtersBuilding: false, filtersIncomplete: false, filtersUnavailable: null })
+    set({ results: [], isSearching: false, error: 'Invalid search filters', filtersBuilding: false, filtersIncomplete: false, filtersUnavailable: null })
     return
   }
   try {
-    const readiness = filterGroups.length ? await searchIndex.getFilterIndexState() : undefined
+    const readiness = filterGroups.length ? await searchIndex.getFilterIndexState(...scopeArgs) : undefined
     if (!isCurrent()) return
-    searchStore.setState({ filtersIncomplete: input.has.length > 0 && readiness?.status === 'incomplete',
+    set({ filtersIncomplete: input.has.length > 0 && readiness?.status === 'incomplete',
       filtersUnavailable: readiness?.status === 'unavailable' ? readiness.reason ?? 'Search filter index unavailable' : null })
     if (readiness?.status === 'preparing' || readiness?.status === 'unavailable') {
-      if (isCurrent() && searchStore.getState().query.trim() === query) {
-        searchStore.setState({ results: [], isSearching: false, error: null, filtersBuilding: readiness?.status === 'preparing' })
+      if (isCurrent() && get().query.trim() === query) {
+        set({ results: [], isSearching: false, error: null, filtersBuilding: readiness?.status === 'preparing' })
       }
       return
     }
@@ -755,16 +816,17 @@ async function executeSearch(rawQuery: string): Promise<void> {
       ...(filter === 'rooms' ? { isRoom: true } : {}),
       ...(input.after !== undefined ? { after: input.after } : {}),
       ...(input.before !== undefined ? { before: input.before } : {}),
-    })
+    }, ...scopeArgs)
 
-    const retracted = await classifyRetractedCandidates(indexResults.map(indexResultToCandidate))
+    if (!isCurrent()) return
+    const retracted = await classifyRetractedCandidates(stores, indexResults.map(indexResultToCandidate), ...scopeArgs)
     const projected = indexResults.map((r, index): SearchResult | null => {
       if (retracted[index]) return null
       return {
         indexId: r.indexId,
         messageId: r.messageId,
         conversationId: r.conversationId,
-        conversationName: getConversationName(r.conversationId, r.isRoom),
+        conversationName: getConversationName(stores, r.conversationId, r.isRoom),
         isRoom: r.isRoom,
         from: r.from,
         nick: r.nick,
@@ -783,18 +845,18 @@ async function executeSearch(rawQuery: string): Promise<void> {
     const results = projected.filter((result): result is SearchResult => result !== null)
 
     // Only update if the query hasn't changed while we were searching
-    const current = searchStore.getState()
+    const current = get()
     if (isCurrent() && current.query.trim() === query) {
       // A no-match query maps to a fresh empty array; keeping the previous (also
       // empty) one avoids invalidating useSearch for a result set that did not change.
       const nextResults = results.length === 0 && current.results.length === 0 ? current.results : results
-      searchStore.setState({ results: nextResults, isSearching: false, error: null, filtersBuilding: false })
+      set({ results: nextResults, isSearching: false, error: null, filtersBuilding: false })
       // Fire-and-forget: load context messages for results
-      void fetchResultContexts(results, query)
+      void loadResultContexts(runtime, results, query, scopeArgs, isCurrent)
     }
   } catch (err) {
-    if (isCurrent() && searchStore.getState().query.trim() === query) {
-      searchStore.setState({
+    if (isCurrent() && get().query.trim() === query) {
+      set({
         isSearching: false,
         error: err instanceof Error ? err.message : 'Search failed',
       })
@@ -805,18 +867,22 @@ async function executeSearch(rawQuery: string): Promise<void> {
 /**
  * Execute MAM search based on current state.
  */
-async function executeMAMSearch(append: boolean): Promise<void> {
-  const state = searchStore.getState()
+async function executeMAMSearch(runtime: SearchRuntime, append: boolean): Promise<void> {
+  if (runtime.disposed) return
+  const { get, set, stores } = runtime
+  const client = runtime.getClient()
+  const state = get()
   const query = state.query
-  if ((!query && !state.pickedFilters.length) || !clientRef) return
+  if ((!query && !state.pickedFilters.length) || !client) return
 
-  const generation = supersedeArchiveSearch()
-  const isCurrent = searchSnapshot()
+  const generation = supersedeArchiveSearch(runtime)
+  const { account, scopeArgs, isCurrent } = searchSnapshot(runtime)
+  if (generation !== runtime.mamGeneration || !isCurrent()) return
   const scope = state.searchScope
-  const supportsFulltext = connectionStore.getState().mamFulltextSearch
+  const supportsFulltext = stores.connection.getState().mamFulltextSearch
   const input = parseSearchInput(query, state.pickedFilters)
   if (invalidInput(input)) {
-    searchStore.setState({ isSearchingMAM: false, mamError: 'Invalid search filters', hasMoreMAMResults: false })
+    set({ isSearchingMAM: false, mamError: 'Invalid search filters', hasMoreMAMResults: false })
     return
   }
   const span = archiveSpan(input)
@@ -824,24 +890,25 @@ async function executeMAMSearch(append: boolean): Promise<void> {
   const parsed = parseSearchQuery(text)
   const phrases = parsed.phrases.length > 0 ? parsed.phrases : undefined
   // The archive filters by text and date; from:, is: and has: are checked here on each page
-  const filterGroups = filterGroupsFor(input, scope)
+  const filterGroups = filterGroupsFor(input, scope, stores)
   const kept = <T extends Message | RoomMessage>(messages: T[]) =>
     filterGroups.length ? messages.filter((message) => matchesFilterTokens(message, filterGroups)) : messages
-  const scopeIsRoom = !!scope && roomStore.getState().rooms.has(scope)
+  const scopeIsRoom = !!scope && stores.room.getState().rooms.has(scope)
   // Without words only the client-side paging of a one-to-one chat can look for filters alone
   if (!text && (filterGroups.length === 0 || !scope || scopeIsRoom)) {
-    searchStore.setState({ isSearchingMAM: false, mamError: 'The server archive needs words to search' })
+    set({ isSearchingMAM: false, mamError: 'The server archive needs words to search' })
     return
   }
 
-  searchStore.setState({
+  set({
     isSearchingMAM: true,
     mamSearched: true,
     mamError: null,
     ...(append ? {} : { mamResults: [] }),
   })
 
-  const previousCursor = append ? mamRsmCursor : undefined
+  if (!isCurrent()) return
+  const previousCursor = append ? runtime.mamCursor : undefined
   try {
     let newResults: SearchResult[] = []
     let hasMore = false
@@ -854,46 +921,49 @@ async function executeMAMSearch(append: boolean): Promise<void> {
       if (supportsFulltext && text) {
         // Server fulltext search scoped to conversation
         if (isRoom) {
-          const result = await clientRef.messages.searchRoomMessages({
+          const result = await client.messages.searchRoomMessages({
             query: text,
             roomJid: scope,
             ...span,
             max: 20,
-            before: append ? mamRsmCursor : undefined,
+            before: previousCursor,
           })
-          newResults = await roomMessagesToSearchResults(kept(result.messages), scope, text, phrases)
+          if (!isCurrent()) return
+          newResults = await roomMessagesToSearchResults(stores, kept(result.messages), scope, text, phrases, scopeArgs)
           hasMore = !result.complete
           nextCursor = result.page.first
         } else {
-          const result = await clientRef.messages.searchMessages({
+          const result = await client.messages.searchMessages({
             query: text,
             with: scope,
             ...span,
             max: 20,
-            before: append ? mamRsmCursor : undefined,
+            before: previousCursor,
           })
-          newResults = await messagesToSearchResults(kept(result.messages), text, phrases)
+          if (!isCurrent()) return
+          newResults = await messagesToSearchResults(stores, kept(result.messages), text, phrases, scopeArgs)
           hasMore = !result.complete
           nextCursor = result.page.first
         }
       } else if (!isRoom) {
         // Paging search (1:1 conversations only, no fulltext required)
         const controller = new AbortController()
-        pagingAbortController = controller
-        const result = await clientRef.messages.searchConversationHistory(
+        runtime.pagingController = controller
+        const result = await client.messages.searchConversationHistory(
           {
             query: text, with: scope, ...span, before: previousCursor, maxPages: 20, maxResults: 100,
             ...(filterGroups.length ? { filter: (message: Message) => matchesFilterTokens(message, filterGroups) } : {}),
           },
           controller.signal
         )
-        if (pagingAbortController === controller) pagingAbortController = null
-        newResults = await messagesToSearchResults(result.messages, text, phrases)
+        if (runtime.pagingController === controller) runtime.pagingController = null
+        if (!isCurrent()) return
+        newResults = await messagesToSearchResults(stores, result.messages, text, phrases, scopeArgs)
         hasMore = !result.complete
         nextCursor = result.page.first
       } else {
         // Room paging search not supported — too complex without fulltext
-        searchStore.setState({
+        set({
           isSearchingMAM: false,
           mamError: 'Server does not support archive search for rooms',
         })
@@ -902,36 +972,37 @@ async function executeMAMSearch(append: boolean): Promise<void> {
     } else {
       // Global search — requires fulltext support
       if (!supportsFulltext) {
-        searchStore.setState({
+        set({
           isSearchingMAM: false,
           mamError: 'Server does not support archive search. Try searching within a conversation.',
         })
         return
       }
 
-      const result = await clientRef.messages.searchMessages({
+      const result = await client.messages.searchMessages({
         query: text,
         ...span,
         max: 20,
-        before: append ? mamRsmCursor : undefined,
+        before: previousCursor,
       })
-      newResults = await messagesToSearchResults(kept(result.messages), text, phrases)
+      if (!isCurrent()) return
+      newResults = await messagesToSearchResults(stores, kept(result.messages), text, phrases, scopeArgs)
       hasMore = !result.complete
       nextCursor = result.page.first
     }
 
     // Check generation — discard if query changed
-    if (generation !== mamSearchGeneration || !isCurrent()) return
+    if (!isCurrent()) return
 
-    mamRsmCursor = nextCursor
+    runtime.mamCursor = nextCursor
 
     // Deduplicate against local results
-    const localResults = searchStore.getState().results
-    const existingMAM = append ? searchStore.getState().mamResults : []
+    const localResults = get().results
+    const existingMAM = append ? get().mamResults : []
     let deduplicated = deduplicateMAMResults([...localResults, ...existingMAM], newResults)
 
     // Apply type filter to MAM results
-    const currentFilter = searchStore.getState().searchFilter
+    const currentFilter = get().searchFilter
     if (currentFilter === 'conversations') {
       deduplicated = deduplicated.filter(r => !r.isRoom)
     } else if (currentFilter === 'rooms') {
@@ -939,17 +1010,17 @@ async function executeMAMSearch(append: boolean): Promise<void> {
     }
 
     // Index fetched messages locally for future searches
-    void indexMAMResults(newResults)
+    void indexMAMResults(runtime, account, newResults)
 
-    searchStore.setState({
+    set({
       isSearchingMAM: false,
       mamResults: [...existingMAM, ...deduplicated],
-      hasMoreMAMResults: hasMore && !!mamRsmCursor && mamRsmCursor !== previousCursor,
+      hasMoreMAMResults: hasMore && !!nextCursor && nextCursor !== previousCursor,
       mamError: null,
     })
   } catch (err) {
-    if (generation !== mamSearchGeneration || !isCurrent()) return
-    searchStore.setState({
+    if (!isCurrent()) return
+    set({
       isSearchingMAM: false,
       mamError: err instanceof Error ? err.message : 'Server search failed',
     })
@@ -959,20 +1030,17 @@ async function executeMAMSearch(append: boolean): Promise<void> {
 /**
  * Index MAM search results into the local search index for future queries.
  */
-async function indexMAMResults(results: SearchResult[]): Promise<void> {
-  const account = captureStorageScope()
+async function indexMAMResults(runtime: SearchRuntime, account: AccountScope, results: SearchResult[]): Promise<void> {
   try {
     const messages = results.flatMap(result => result.canonicalMessage ? [result.canonicalMessage] : [])
     const chatMessages = messages.filter((message): message is Message => message.type === 'chat')
     const roomMessages = messages.filter((message): message is RoomMessage => message.type === 'groupchat')
 
     // Index using the same search index used for local messages.
-    if (chatMessages.length > 0) {
-      account.assertCurrent()
+    if (chatMessages.length > 0 && !runtime.disposed && account.isCurrent()) {
       await searchIndex.indexMessages(chatMessages, {}, account.jid)
     }
-    if (roomMessages.length > 0) {
-      account.assertCurrent()
+    if (roomMessages.length > 0 && !runtime.disposed && account.isCurrent()) {
       await searchIndex.indexMessages(roomMessages, {}, account.jid)
     }
   } catch {
@@ -980,7 +1048,7 @@ async function indexMAMResults(results: SearchResult[]): Promise<void> {
   }
 }
 
-export const searchStore = createStore<SearchState>((set, get) => ({
+const createSearchState = (runtime: SearchRuntime, { set, get } = runtime): SearchState => ({
   query: '',
   pickedFilters: [],
   filtersIncomplete: false,
@@ -989,7 +1057,23 @@ export const searchStore = createStore<SearchState>((set, get) => ({
     set({ pickedFilters })
     get().search(get().query)
   },
-  retryFilters: () => { void searchIndex.migrateSearchFilters() },
+  retryFilters: () => {
+    if (runtime.disposed) return
+    const account = runtime.captureScope()
+    if (!runtime.owned) {
+      void searchIndex.migrateSearchFilters()
+      return
+    }
+    if (!account.jid || !account.isCurrent()) return
+    void searchIndex.migrateSearchFilters({
+      jid: account.jid,
+      isCurrent: () => !runtime.disposed && account.isCurrent(),
+      assertCurrent() {
+        if (runtime.disposed) throw new DOMException('Search store disposed', 'AbortError')
+        account.assertCurrent()
+      },
+    })
+  },
   isSearching: false,
   results: [],
   error: null,
@@ -1007,11 +1091,11 @@ export const searchStore = createStore<SearchState>((set, get) => ({
   filtersBuilding: false,
 
   search: (query: string) => {
-    supersedeArchiveSearch()
-    if (debounceTimer) {
-      clearTimeout(debounceTimer)
-      debounceTimer = null
-    }
+    if (runtime.disposed) return
+    const account = runtime.captureScope()
+    if (runtime.owned && (!account.jid || !account.isCurrent())) return
+    supersedeArchiveSearch(runtime)
+    cancelDebounce(runtime)
 
     const trimmed = query.trim()
     if (!trimmed && !get().pickedFilters.length) {
@@ -1023,8 +1107,8 @@ export const searchStore = createStore<SearchState>((set, get) => ({
     const inParsed = parseInPrefix(trimmed)
     if (inParsed && !inParsed.rest) {
       // User is still typing the in: scope — show suggestions, don't search
-      const suggestions = getInPrefixSuggestions(inParsed.inTerm)
-      mamRsmCursor = undefined
+      const suggestions = getInPrefixSuggestions(inParsed.inTerm, runtime.stores)
+      runtime.mamCursor = undefined
       set({
         query,
         mamSearched: false,
@@ -1060,21 +1144,18 @@ export const searchStore = createStore<SearchState>((set, get) => ({
     if (prev.mamResults.length > 0) patch.mamResults = []
     if (prev.resultContext.size > 0) patch.resultContext = new Map()
     set(patch)
-    mamRsmCursor = undefined
+    runtime.mamCursor = undefined
 
-    debounceTimer = setTimeout(() => {
-      debounceTimer = null
-      void executeSearch(trimmed)
+    runtime.debounceTimer = setTimeout(() => {
+      runtime.debounceTimer = null
+      if (account.isCurrent()) void executeSearch(runtime, trimmed)
     }, DEBOUNCE_MS)
   },
 
   clearSearch: () => {
-    supersedeArchiveSearch()
-    if (debounceTimer) {
-      clearTimeout(debounceTimer)
-      debounceTimer = null
-    }
-    mamRsmCursor = undefined
+    supersedeArchiveSearch(runtime)
+    cancelDebounce(runtime)
+    runtime.mamCursor = undefined
     set({
       query: '',
       pickedFilters: [],
@@ -1102,16 +1183,16 @@ export const searchStore = createStore<SearchState>((set, get) => ({
   },
 
   searchMAM: () => {
-    void executeMAMSearch(false)
+    void executeMAMSearch(runtime, false)
   },
 
   loadMoreMAMResults: () => {
-    void executeMAMSearch(true)
+    void executeMAMSearch(runtime, true)
   },
 
   setSearchScope: (conversationId: string | null) => {
-    supersedeArchiveSearch()
-    const state = searchStore.getState()
+    supersedeArchiveSearch(runtime)
+    const state = get()
     set({
       searchScope: conversationId,
       mamSearched: false,
@@ -1121,17 +1202,17 @@ export const searchStore = createStore<SearchState>((set, get) => ({
       mamError: null,
       hasMoreMAMResults: false,
     })
-    mamRsmCursor = undefined
+    runtime.mamCursor = undefined
     // Re-run local search with new scope if there's an active query
     if (state.query || state.pickedFilters.length) {
       set({ isSearching: true })
-      void executeSearch(state.query)
+      void executeSearch(runtime, state.query)
     }
   },
 
   setSearchFilter: (filter: SearchFilterType) => {
-    supersedeArchiveSearch()
-    const state = searchStore.getState()
+    supersedeArchiveSearch(runtime)
+    const state = get()
     set({
       searchFilter: filter,
       mamSearched: false,
@@ -1141,17 +1222,17 @@ export const searchStore = createStore<SearchState>((set, get) => ({
       mamError: null,
       hasMoreMAMResults: false,
     })
-    mamRsmCursor = undefined
+    runtime.mamCursor = undefined
     // Re-run local search with new filter if there's an active query
     if (state.query.trim() || state.pickedFilters.length) {
       set({ isSearching: true })
-      void executeSearch(state.query.trim())
+      void executeSearch(runtime, state.query.trim())
     }
   },
 
   selectInPrefixSuggestion: (suggestion: InPrefixSuggestion) => {
-    supersedeArchiveSearch()
-    const state = searchStore.getState()
+    supersedeArchiveSearch(runtime)
+    const state = get()
     const inParsed = parseInPrefix(state.query.trim())
     const restQuery = inParsed?.rest || ''
 
@@ -1168,19 +1249,69 @@ export const searchStore = createStore<SearchState>((set, get) => ({
       mamError: null,
       hasMoreMAMResults: false,
     })
-    mamRsmCursor = undefined
+    runtime.mamCursor = undefined
 
     if (restQuery.trim() || state.pickedFilters.length) {
       set({ isSearching: true })
-      void executeSearch(restQuery.trim())
+      void executeSearch(runtime, restQuery.trim())
     }
   },
-}))
-
-searchIndex.subscribeFilterIndex(() => {
-  const state = searchStore.getState()
-  if (state.filtersBuilding || state.filtersUnavailable || state.filtersIncomplete) void executeSearch(state.query)
 })
+
+function buildSearchStore(options?: SearchStoreOptions): AccountSearchStore {
+  let subscribedScope: AccountScope | undefined
+  const runtime: SearchRuntime = {
+    get: () => store.getState(),
+    set: patch => store.setState(patch),
+    stores: options?.stores ?? standaloneStores,
+    captureScope: options ? () => subscribedScope ?? options.captureScope() : captureStorageScope,
+    owned: options !== undefined,
+    getClient: options ? () => options.client : getSearchClient,
+    disposed: false,
+    debounceTimer: null,
+    mamGeneration: 0,
+    pagingController: null,
+  }
+  const store = createStore<SearchState>(() => createSearchState(runtime))
+  const refreshResults = () => {
+    const state = store.getState()
+    if (state.filtersBuilding || state.filtersUnavailable || state.filtersIncomplete) void executeSearch(runtime, state.query)
+  }
+  let unsubscribe = options ? undefined : searchIndex.subscribeFilterIndex(refreshResults)
+
+  const accountStore = Object.assign(store, {
+    refreshScope() {
+      if (!options || runtime.disposed) return
+      const scope = options.captureScope()
+      if (subscribedScope?.isCurrent() && subscribedScope.jid === scope.jid) return
+      const previous = subscribedScope
+      subscribedScope = scope
+      unsubscribe?.()
+      unsubscribe = scope.jid ? searchIndex.subscribeFilterIndex(() => {
+        if (scope.isCurrent()) refreshResults()
+      }, scope.jid) : undefined
+      if (previous) {
+        store.getState().clearSearch()
+        store.setState({ searchScope: null })
+      }
+    },
+    dispose() {
+      if (runtime.disposed) return
+      runtime.disposed = true
+      unsubscribe?.()
+      store.getState().clearSearch()
+    },
+  })
+  accountStore.refreshScope()
+  return accountStore
+}
+
+/** Create a search store for one account. Dispose it when that account runtime is retired. */
+export function createSearchStore(options: SearchStoreOptions): AccountSearchStore {
+  return buildSearchStore(options)
+}
+
+export const searchStore: StoreApi<SearchState> = buildSearchStore()
 
 connectionStore.subscribe((state, previous) => {
   if (state.jid !== previous.jid) {

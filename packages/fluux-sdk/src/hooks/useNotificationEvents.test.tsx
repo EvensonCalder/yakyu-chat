@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act, cleanup } from '@testing-library/react'
 import { useNotificationEvents } from './useNotificationEvents'
 import type { RoomMessage } from '../core/types'
+import { captureStorageScope } from '../utils/storageScope'
 
 // Store subscribers
 let chatStoreSubscribers: Array<(state: unknown) => void> = []
@@ -65,37 +66,31 @@ const triggerRoomStoreUpdate = (liveRoomJid?: string) => {
   roomStoreSubscribers.forEach(sub => sub(state))
 }
 
-// Mock the SDK stores.
-// Mocks the concrete modules, not the '../stores' barrel: source modules import
-// the concrete store files so the barrel is never in their module graph.
-vi.mock('../stores/chatStore', () => ({
-  chatStore: {
-    subscribe: (callback: (state: unknown) => void) => {
-      chatStoreSubscribers.push(callback)
-      return () => {
-        chatStoreSubscribers = chatStoreSubscribers.filter(sub => sub !== callback)
-      }
+vi.mock('../provider/SDKStoresContext', () => {
+  const stores = {
+    chat: {
+      subscribe: (callback: (state: unknown) => void) => {
+        chatStoreSubscribers.push(callback)
+        return () => {
+          chatStoreSubscribers = chatStoreSubscribers.filter(sub => sub !== callback)
+        }
+      },
     },
-  },
-}))
-
-vi.mock('../stores/roomStore', () => ({
-  roomStore: {
-    getState: () => ({ lastArrivedMessage: mockRoomArrivals }),
-    subscribe: (callback: (state: unknown) => void) => {
-      roomStoreSubscribers.push(callback)
-      return () => {
-        roomStoreSubscribers = roomStoreSubscribers.filter(sub => sub !== callback)
-      }
+    room: {
+      getState: () => ({ lastArrivedMessage: mockRoomArrivals }),
+      subscribe: (callback: (state: unknown) => void) => {
+        roomStoreSubscribers.push(callback)
+        return () => {
+          roomStoreSubscribers = roomStoreSubscribers.filter(sub => sub !== callback)
+        }
+      },
     },
-  },
-}))
-
-vi.mock('../stores/connectionStore', () => ({
-  connectionStore: {
-    getState: () => ({ windowVisible: mockWindowVisible }),
-  },
-}))
+    connection: { getState: () => ({ windowVisible: mockWindowVisible }) },
+    ignore: { getState: () => ({ getIgnoredForRoom: () => [] }) },
+    captureAccountScope: () => captureStorageScope(),
+  }
+  return { useSDKStores: () => stores }
+})
 
 describe('useNotificationEvents', () => {
   beforeEach(() => {

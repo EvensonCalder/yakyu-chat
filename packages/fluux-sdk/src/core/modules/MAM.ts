@@ -42,7 +42,6 @@ import { isStandaloneRoomReadMarker } from './RoomReadMarkers'
  */
 
 import { parse as parseXml } from 'ltx'
-import { captureStorageScope } from '../../utils/storageScope'
 import type { ArchiveSignal } from '../../utils/archiveSignal'
 import { isOwnRoomMessage, roomSelf, type RoomSelf } from '../../utils/roomSelf'
 import { parseModerationSignal, parseModerationTombstone } from '../moderation'
@@ -3150,7 +3149,7 @@ export class MAM extends BaseModule {
     archiveId?: string,
   ): Promise<boolean> {
     const session = this.captureQuery()
-    const scope = captureStorageScope()
+    const scope = this.captureAccountScope()
     const chat = messageEl.attrs.type !== 'groupchat' ? this.deps.stores?.chat : undefined
     const from = getBareJid(messageEl.attrs.from ?? '')
     const manager = this.deps.getE2EEManager?.()
@@ -3189,7 +3188,7 @@ export class MAM extends BaseModule {
       // live path's no-manager handling: stash an EME-tagged payload for
       // deferred retry so it self-heals (decrypts, or is tagged unsupported)
       // once a manager + plugin come online.
-      recordUnclaimedEME(messageEl, false, { peer, source: 'archive', entityKind })
+      recordUnclaimedEME(messageEl, false, { peer, source: 'archive', entityKind, accountScope: scope.jid })
       return false
     }
     // Same helper the live path uses. The passed-in `peer` is kept as
@@ -3208,6 +3207,7 @@ export class MAM extends BaseModule {
         entityKind,
         isSelfOutgoing,
         archiveTimestamp,
+        accountScope: scope.jid,
       })
       session.assertCurrent()
       const securityContext = this.archiveSecurityContext(messageEl)

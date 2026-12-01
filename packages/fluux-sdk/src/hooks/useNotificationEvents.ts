@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { chatStore } from '../stores/chatStore'
-import { roomStore } from '../stores/roomStore'
-import { connectionStore } from '../stores/connectionStore'
-import { ignoreStore, isMessageFromIgnoredUser, isReplyToIgnoredUser } from '../stores/ignoreStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
+import { isMessageFromIgnoredUser, isReplyToIgnoredUser, type IgnoredUser } from '../stores/ignoreStore'
 import { isPreviewableMessage, shouldNotifyConversation, shouldNotifyRoom } from '../stores/shared'
 import type { Conversation, Message, Room, RoomMessage } from '../core/types'
 import { isNoLocalStore } from '../core/types/message-internal'
@@ -12,7 +10,7 @@ import { checkForMention } from '../core/mentionDetection'
 import { notifyLevelForArrival, resolveNotifyLevel } from '../core/notifyLevel'
 import { findNotificationMessage, isNotificationMessageReady, isNotificationMessageUnread, resolveNotificationMessage } from '../utils/notificationMessage'
 import { subscribeMessageCacheUpdates } from '../utils/messageCacheUpdates'
-import { getStorageScopeJid } from '../utils/storageScope'
+import { canReadAccountCache } from './shared/canReadAccountCache'
 
 /**
  * Handlers for notification-worthy events.
@@ -60,11 +58,16 @@ export interface NotificationEventHandlers {
  * later. Resident notices and retrievable messages remain eligible.
  * See useNotificationEvents.invisible.test.tsx for the parked-window cases.
  */
-function isVisibleRoomMessage(room: Room, msg: RoomMessage, resident: RoomMessage[] | undefined, checkContent = true): boolean {
+function isVisibleRoomMessage(
+  room: Room,
+  msg: RoomMessage,
+  resident: RoomMessage[] | undefined,
+  ignored: IgnoredUser[],
+  checkContent = true,
+): boolean {
   if (isSpamModerated(msg)) return false
   if (msg.systemEvent && isNoLocalStore(msg) && !resident?.includes(msg)) return false
   if (checkContent && !msg.systemEvent && !isPreviewableMessage(msg)) return false
-  const ignored = ignoreStore.getState().getIgnoredForRoom(room.jid)
   return !(
     isMessageFromIgnoredUser(ignored, msg, room.nickToJidCache) ||
     isReplyToIgnoredUser(ignored, msg.replyTo, room.nickToJidCache)
@@ -147,29 +150,22 @@ interface PrevRoomState {
  * @category Hooks
  */
 export function useNotificationEvents(handlers: NotificationEventHandlers): void {
+  const { chat: chatStore, room: roomStore, connection: connectionStore, ignore: ignoreStore, captureAccountScope } = useSDKStores()
   // Store handlers in refs to avoid re-running effects when callbacks change
   const handlersRef = useRef(handlers)
   useEffect(() => {
     handlersRef.current = handlers
   }, [handlers])
 
-  // Track previous state for change detection
-  const prevConversationsRef = useRef<Map<string, Conversation>>(new Map())
-  const prevRoomsRef = useRef<Map<string, PrevRoomState>>(new Map())
-
-  const prevRoomArrivalsRef = useRef<Map<string, RoomMessage>>(new Map())
-
-  // Last ARRIVED message id we've seen per conversation, mirroring
-  // chatStore.lastArrivedMessage. Diffing that store field — rather than the
-  // sidebar preview — is what makes one delivery produce exactly one
-  // notification: the store writes it only in addMessage past the duplicate
-  // early-returns, so it cannot move for a merge, a duplicate echo, or a
-  // preview swap. See its declaration in chatStore for the full rationale.
-  const prevArrivedMessageIdsRef = useRef<Map<string, string>>(new Map())
-
   useEffect(() => {
+    // Diff arrivals for this store subscription so history and preview changes do not re-notify.
+    let prevConversations = new Map<string, Conversation>()
+    let prevRooms = new Map<string, PrevRoomState>()
+    let prevRoomArrivals = roomStore.getState().lastArrivedMessage
+    const prevArrivedMessageIds = new Map<string, string>()
     const pendingChats = new Map<string, Message[]>()
     const pendingRooms = new Map<string, RoomMessage[]>()
+    const ignoredFor = (roomJid: string) => ignoreStore.getState().getIgnoredForRoom(roomJid)
     let account = getBareJid(connectionStore.getState().jid ?? '')
     let stopped = false
 
@@ -193,7 +189,7 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
       if (!isNotificationMessageReady(message) && !message.isRetracted) return
       remove(pendingRooms, room.jid, held)
       if (!room.joined || message.isRetracted || !isNotificationMessageUnread(message, room.readPointer) ||
-        !isVisibleRoomMessage(room, message, state.messages.get(room.jid))) return
+        !isVisibleRoomMessage(room, message, state.messages.get(room.jid), ignoredFor(room.jid))) return
       // Mentions sealed inside a payload become observable only after recovery.
       const isMention = message.isMentionAll || checkForMention(message.body, room.nickname) || /@all\b/i.test(message.body)
       const recovered = { ...message, isMention }
@@ -208,8 +204,8 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
       const conversations = Array.from(state.conversations.values())
       // Keyed by id so each conversation finds its previous state in O(1)
       // instead of scanning the whole previous list.
-      const previous = prevConversationsRef.current
-      prevConversationsRef.current = new Map(conversations.map(conv => [conv.id, conv]))
+      const previous = prevConversations
+      prevConversations = new Map(conversations.map(conv => [conv.id, conv]))
       const arrivals = state.lastArrivedMessage ?? new Map<string, Message>()
       const { onConversationMessage, onConversationRead } = handlersRef.current
       for (const conv of conversations) {
@@ -226,8 +222,8 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
         } else pendingChats.delete(conv.id)
 
         const arrived = arrivals.get(conv.id)
-        if (!arrived || arrived.id === prevArrivedMessageIdsRef.current.get(conv.id)) continue
-        prevArrivedMessageIdsRef.current.set(conv.id, arrived.id)
+        if (!arrived || arrived.id === prevArrivedMessageIds.get(conv.id)) continue
+        prevArrivedMessageIds.set(conv.id, arrived.id)
         if (!onConversationMessage || !shouldNotifyConversation(arrived, {
           isActive: conv.id === state.activeConversationId,
           windowVisible: connectionStore.getState().windowVisible,
@@ -242,13 +238,12 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
       for (const id of pendingChats.keys()) if (!state.conversations.has(id)) pendingChats.delete(id)
     })
 
-    prevRoomArrivalsRef.current = roomStore.getState().lastArrivedMessage
     const unsubscribeRoom = roomStore.subscribe(state => {
       const rooms = state.allRooms()
-      const previous = prevRoomsRef.current
-      const arrivals = prevRoomArrivalsRef.current
-      prevRoomArrivalsRef.current = state.lastArrivedMessage
-      prevRoomsRef.current = new Map(rooms.map(room => [room.jid, { unreadCount: room.unreadCount ?? 0 }]))
+      const previous = prevRooms
+      const arrivals = prevRoomArrivals
+      prevRoomArrivals = state.lastArrivedMessage
+      prevRooms = new Map(rooms.map(room => [room.jid, { unreadCount: room.unreadCount ?? 0 }]))
       const { onRoomMessage, onRoomRead } = handlersRef.current
       for (const room of rooms) {
         if (room.unreadCount === 0 && previous.get(room.jid)?.unreadCount) pendingRooms.delete(room.jid)
@@ -263,7 +258,7 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
         const message = state.lastArrivedMessage.get(room.jid)
         if (!message || message === arrivals.get(room.jid)) continue
         const ready = message.systemEvent ? !message.encryptedPayload : isNotificationMessageReady(message)
-        if (!isVisibleRoomMessage(room, message, state.messages.get(room.jid), ready)) continue
+        if (!isVisibleRoomMessage(room, message, state.messages.get(room.jid), ignoredFor(room.jid), ready)) continue
         const result = shouldNotifyRoom(message, {
           isActive: room.jid === state.activeRoomJid,
           windowVisible: connectionStore.getState().windowVisible,
@@ -278,11 +273,11 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
     // Off-window repairs can commit only to IndexedDB; they still resolve an
     // arrival held by this hook, without turning cache writes into arrivals.
     const unsubscribeCache = subscribeMessageCacheUpdates(event => {
-      if (event.account !== getStorageScopeJid()) return
-      const currentAccount = account
+      const scope = captureAccountScope()
+      if (event.account !== scope.jid || !canReadAccountCache(captureAccountScope, scope.jid)) return
       const recover = async (held: Message | RoomMessage) => {
-        const message = await resolveNotificationMessage(held)
-        if (!message || stopped || account !== currentAccount) return
+        const message = await resolveNotificationMessage(held, { scope, chatStore, roomStore })
+        if (!message || stopped || !scope.isCurrent()) return
         if (message.type === 'chat') {
           if (!pendingChats.get(event.conversationId)?.includes(held as Message)) return
           const state = chatStore.getState()
@@ -297,7 +292,7 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
       }
       const pending = event.kind === 'chat' ? pendingChats.get(event.conversationId) : pendingRooms.get(event.conversationId)
       for (const held of pending ?? []) {
-        if (findNotificationMessage(held, [event.target])) void recover(held)
+        if (findNotificationMessage(held, [event.target])) void recover(held).catch(() => undefined)
       }
     })
     const unsubscribeAccount = connectionStore.subscribe?.(state => {
@@ -306,10 +301,10 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
       account = nextAccount
       pendingChats.clear()
       pendingRooms.clear()
-      prevArrivedMessageIdsRef.current.clear()
-      prevRoomArrivalsRef.current = roomStore.getState().lastArrivedMessage
-      prevConversationsRef.current = new Map()
-      prevRoomsRef.current.clear()
+      prevArrivedMessageIds.clear()
+      prevRoomArrivals = roomStore.getState().lastArrivedMessage
+      prevConversations.clear()
+      prevRooms.clear()
     })
     return () => {
       stopped = true
@@ -320,5 +315,5 @@ export function useNotificationEvents(handlers: NotificationEventHandlers): void
       unsubscribeCache()
       unsubscribeAccount?.()
     }
-  }, [])
+  }, [chatStore, roomStore, connectionStore, ignoreStore, captureAccountScope])
 }

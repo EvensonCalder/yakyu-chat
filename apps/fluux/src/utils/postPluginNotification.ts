@@ -32,7 +32,10 @@ const SILENT_CHANNEL_ID = 'fluux-silent'
  * Never rejects: callers post notifications fire-and-forget, and a failed
  * banner must not break message handling.
  */
-export async function postPluginNotification(options: Options, selected?: MessageRowRef, superseded: () => boolean | Promise<boolean> = () => false): Promise<void> {
+export async function postPluginNotification(
+  options: Options, selected?: MessageRowRef, superseded: () => boolean | Promise<boolean> = () => false,
+  stores?: Parameters<typeof reserveIOSNotification>[5],
+): Promise<void> {
   try {
     if (platform().os === 'android' && osNotificationSilent() && !(Number.parseInt(version(), 10) < 8)) {
       await createChannel({
@@ -46,8 +49,9 @@ export async function postPluginNotification(options: Options, selected?: Messag
     const extra = options.extra
     if (platform().os === 'ios' && extra?.navType === 'conversation' && typeof extra.navTarget === 'string' && typeof extra.messageId === 'string' && typeof extra.accountId === 'string') {
       const id = options.id ?? (crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff)
-      if (!await reserveIOSNotification(extra.navTarget, extra.messageId, extra.accountId, String(id), selected)) return
-      if (!isIOSNotificationCurrent(extra.navTarget, extra.messageId, extra.accountId, selected)) return
+      const scope: [] | [NonNullable<typeof stores>] = stores ? [stores] : []
+      if (!await reserveIOSNotification(extra.navTarget, extra.messageId, extra.accountId, String(id), selected, ...scope)) return
+      if (!isIOSNotificationCurrent(extra.navTarget, extra.messageId, extra.accountId, selected, ...scope)) return
       options = { ...options, id }
     }
     if (await superseded()) return

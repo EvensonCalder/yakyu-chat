@@ -1,5 +1,7 @@
+import { getBareJid } from '@fluux/sdk'
+
 // @scope.file app.startup.reconnect_intent
-// @hash sha256:08c6b269fd87474a
+// @hash sha256:7c669a9da3726feb
 // @implements spec.connection sha256:695901b5840f8b1c
 // Logout intent survives credential cleanup and WebView reloads.
 
@@ -32,6 +34,10 @@ export type ReconnectIntent = 'active' | 'logged-out'
 
 export const RECONNECT_INTENT_KEY = 'fluux:reconnect-intent'
 
+function intentKey(jid: string | null): string {
+  return jid ? `${RECONNECT_INTENT_KEY}:${getBareJid(jid)}` : RECONNECT_INTENT_KEY
+}
+
 /**
  * Returns the stored connection intent.
  *
@@ -40,8 +46,8 @@ export const RECONNECT_INTENT_KEY = 'fluux:reconnect-intent'
  * (fail-open — never strand a remembered user on the login screen). The only
  * value that suppresses auto-reconnect is the explicit `'logged-out'` marker.
  */
-export function getReconnectIntent(): ReconnectIntent {
-  return localStorage.getItem(RECONNECT_INTENT_KEY) === 'logged-out'
+export function getReconnectIntent(jid: string | null = null): ReconnectIntent {
+  return localStorage.getItem(intentKey(jid)) === 'logged-out'
     ? 'logged-out'
     : 'active'
 }
@@ -51,8 +57,8 @@ export function getReconnectIntent(): ReconnectIntent {
  * handler — synchronously, before any await or reload — so the auto-reconnect
  * engines see it even if cleanup stalls or the webview reloads mid-logout.
  */
-export function markLoggedOut(): void {
-  localStorage.setItem(RECONNECT_INTENT_KEY, 'logged-out')
+export function markLoggedOut(jid: string | null = null): void {
+  localStorage.setItem(intentKey(jid), 'logged-out')
 }
 
 /**
@@ -60,6 +66,6 @@ export function markLoggedOut(): void {
  * future reloads. Call this when a connection reaches `online`, regardless of
  * how it got there (manual login, keychain auto-connect, reload reconnect).
  */
-export function markConnectActive(): void {
-  localStorage.setItem(RECONNECT_INTENT_KEY, 'active')
+export function markConnectActive(jid: string | null = null): void {
+  localStorage.setItem(intentKey(jid), 'active')
 }

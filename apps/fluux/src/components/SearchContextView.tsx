@@ -11,7 +11,7 @@ import { isSpamModerated } from '@/utils/spamModeration'
  * - A "Go to message" button in the header
  * - Clicking the highlighted message itself
  */
-import { useState, useEffect, useCallback, useMemo, memo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useLayoutEffect, useRef, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   CHAT_SCOPE,
@@ -29,13 +29,13 @@ import {
   isMessageRow,
   messageRowRef,
   useContactIdentities,
+  useXMPPContext,
   type Message,
   type RoomMessage,
   type BaseMessage,
   type ContactIdentity,
 } from '@fluux/sdk'
 import { getMessages } from '@fluux/sdk/cache'
-import { getSearchClient } from '@fluux/sdk/stores'
 import { useConnectionStore, useRoomStore } from '@fluux/sdk/react'
 import { MessageBubble, MessageList, shouldShowAvatar, buildReplyContext } from './conversation'
 import { messageRowId, messageRowKey } from './conversation/messageRowIdentity'
@@ -75,6 +75,7 @@ export function mergeContextMessages(
 
 export function SearchContextView({ onBack }: { onBack?: () => void }) {
   const { t } = useTranslation()
+  const { client } = useXMPPContext()
   const { query, previewResult, setPreviewResult } = useSearch()
   const { navigateToConversation, navigateToRoom } = useNavigateToTarget()
   const { dragRegionProps } = useWindowDrag()
@@ -100,6 +101,11 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingOlder, setIsLoadingOlder] = useState(false)
   const [isHistoryComplete, setIsHistoryComplete] = useState(false)
+  const requestScope = useRef<symbol | null>(null)
+  useLayoutEffect(() => {
+    requestScope.current = Symbol()
+    return () => { requestScope.current = null }
+  }, [client, myBareJid, previewResult])
 
   const highlightedMessage = useMemo(() => {
     if (!previewResult) return null
@@ -126,7 +132,11 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
     }
 
     let cancelled = false
+    const scope = requestScope.current
+    const stale = () => cancelled || requestScope.current !== scope
+    setMessages([])
     setIsLoading(true)
+    setIsLoadingOlder(false)
     setIsHistoryComplete(false)
 
     const targetDate = new Date(previewResult.timestamp)
@@ -140,26 +150,26 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
           before = await getMessages('room', previewResult.conversationId, {
             before: targetDate,
             limit: CONTEXT_BATCH_SIZE,
-          })
+          }, myBareJid ?? null)
           after = await getMessages('room', previewResult.conversationId, {
             after: new Date(targetDate.getTime() - 1),
             limit: CONTEXT_BATCH_SIZE,
-          })
+          }, myBareJid ?? null)
         } else {
           before = await getMessages('chat', previewResult.conversationId, {
             before: targetDate,
             limit: CONTEXT_BATCH_SIZE,
-          })
+          }, myBareJid ?? null)
           after = await getMessages('chat', previewResult.conversationId, {
             after: new Date(targetDate.getTime() - 1),
             limit: CONTEXT_BATCH_SIZE,
-          })
+          }, myBareJid ?? null)
         }
 
         // If local cache has insufficient context for a MAM result, fetch from server
         const totalLocal = before.length + after.length
+        if (stale()) return
         if (previewResult.source === 'mam' && totalLocal < 5) {
-          const client = getSearchClient()
           if (client) {
             try {
               const mamContext = await client.messages.fetchContextAround(
@@ -167,6 +177,7 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
                 targetDate.toISOString(),
                 CONTEXT_BATCH_SIZE
               )
+              if (stale()) return
               // Use MAM results as the context
               before = mamContext.messages as (Message | RoomMessage)[]
               after = []
@@ -184,27 +195,28 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
 
         const merged = mergeContextMessages(before, after, previewResult.conversationId, previewResult.isRoom)
 
-        if (!cancelled) {
+        if (!stale()) {
           setMessages(merged)
           setIsHistoryComplete(before.length < CONTEXT_BATCH_SIZE)
         }
       } catch (err) {
         console.warn('Failed to load search context messages:', err)
-        if (!cancelled) setMessages([])
+        if (!stale()) setMessages([])
       } finally {
-        if (!cancelled) setIsLoading(false)
+        if (!stale()) setIsLoading(false)
       }
     }
 
     void loadMessages()
     return () => { cancelled = true }
-  }, [previewResult])
+  }, [previewResult, client, myBareJid])
 
 
   // Load older messages on scroll to top
   const handleScrollToTop = useCallback(async () => {
     if (!previewResult || isLoadingOlder || isHistoryComplete || messages.length === 0) return
 
+    const scope = requestScope.current
     setIsLoadingOlder(true)
     try {
       const oldestTimestamp = messages[0].timestamp
@@ -214,14 +226,15 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
         older = await getMessages('room', previewResult.conversationId, {
           before: oldestTimestamp,
           limit: CONTEXT_BATCH_SIZE,
-        })
+        }, myBareJid ?? null)
       } else {
         older = await getMessages('chat', previewResult.conversationId, {
           before: oldestTimestamp,
           limit: CONTEXT_BATCH_SIZE,
-        })
+        }, myBareJid ?? null)
       }
 
+      if (requestScope.current !== scope) return
       if (older.length < CONTEXT_BATCH_SIZE) {
         setIsHistoryComplete(true)
       }
@@ -232,9 +245,9 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
     } catch (err) {
       console.warn('Failed to load older messages:', err)
     } finally {
-      setIsLoadingOlder(false)
+      if (requestScope.current === scope) setIsLoadingOlder(false)
     }
-  }, [previewResult, isLoadingOlder, isHistoryComplete, messages])
+  }, [previewResult, isLoadingOlder, isHistoryComplete, messages, myBareJid])
 
   // Navigate to the real conversation
   const handleGoToMessage = useCallback(() => {

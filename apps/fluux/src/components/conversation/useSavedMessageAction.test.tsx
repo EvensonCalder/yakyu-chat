@@ -2,14 +2,18 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { buildSavedMessage, savedStore, type Message, type RoomMessage } from '@fluux/sdk'
 
-vi.mock('@fluux/sdk', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@fluux/sdk')>()),
-  connectionStore: { getState: () => ({ jid: 'romeo@montague.example/phone' }) },
-}))
+const connection = { getState: () => ({ jid: 'romeo@montague.example/phone' }) }
+vi.mock('@fluux/sdk', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@fluux/sdk')>()
+  return { ...actual, useSDKStores: () => ({ saved: actual.savedStore, connection }) }
+})
 vi.mock('@fluux/sdk/react', async () => {
   const { savedStore } = await import('@fluux/sdk')
   const { useStore } = await import('zustand')
-  return { useSavedStore: (selector: (s: never) => unknown) => useStore(savedStore, selector as never) }
+  return {
+    useSavedStore: (selector: (s: never) => unknown) => useStore(savedStore, selector as never),
+    useConnectionStore: (selector: (s: ReturnType<typeof connection.getState>) => unknown) => selector(connection.getState()),
+  }
 })
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
 import { useSavedMessageAction } from './useSavedMessageAction'

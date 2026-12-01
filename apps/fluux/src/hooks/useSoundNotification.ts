@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { usePresence, useConnectionStatus, roomStore, resolveNotifyLevel } from '@fluux/sdk'
+import { usePresence, useConnectionStatus, useSDKStores, resolveNotifyLevel } from '@fluux/sdk'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useNotificationEvents } from './useNotificationEvents'
 import { announcedByPush } from './useNativePush'
@@ -68,7 +68,7 @@ const CATCHUP_WINDOW_MS = 3000
  * A room that was set to Off while its chime waited needs no chime: the level
  * is read again when the wait ends, like the other deferred notification queues.
  */
-function isSilencedRoomKey(key: string): boolean {
+function isSilencedRoomKey(roomStore: ReturnType<typeof useSDKStores>['room'], key: string): boolean {
   if (!key?.startsWith('room:')) return false
   return resolveNotifyLevel(roomStore.getState().getRoom(key.slice('room:'.length))) === 'none'
 }
@@ -78,6 +78,7 @@ function isSilencedRoomKey(key: string): boolean {
  * Uses the shared useNotificationEvents hook for detection logic.
  */
 export function useSoundNotification(): void {
+  const { room: roomStore } = useSDKStores()
   const { presenceStatus } = usePresence()
   const soundEnabled = useSettingsStore((s) => s.soundEnabled)
   const presenceStatusRef = useRef(presenceStatus)
@@ -124,16 +125,19 @@ export function useSoundNotification(): void {
         windowTimerRef.current = null
         const pending = burstPendingRef.current
         burstPendingRef.current = null
-        if (pending && [...pending].some((key) => !isSilencedRoomKey(key))) playNow()
+        if (pending && [...pending].some((key) => !isSilencedRoomKey(roomStore, key))) playNow()
       }, CATCHUP_WINDOW_MS)
     } else if (status !== 'online' && prev === 'online') {
       if (windowTimerRef.current) clearTimeout(windowTimerRef.current)
       windowTimerRef.current = null
       burstPendingRef.current = null
     }
-  }, [status])
-
-  useEffect(() => () => { if (windowTimerRef.current) clearTimeout(windowTimerRef.current) }, [])
+    return () => {
+      if (windowTimerRef.current) clearTimeout(windowTimerRef.current)
+      windowTimerRef.current = null
+      burstPendingRef.current = null
+    }
+  }, [status, roomStore])
 
   const playSound = (key: string) => {
     if (burstPendingRef.current) {

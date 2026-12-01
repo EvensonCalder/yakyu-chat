@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Nicio conversație arhivată"
     },
+    "accounts": {
+        "switcher": "Schimbă contul",
+        "signedIn": "Conturi la care ești conectat",
+        "add": "Adaugă un cont"
+    },
     "presence": {
         "online": "Online",
         "away": "Absent",
@@ -1304,6 +1309,36 @@
             "unlockSetupAction": "Configurează",
             "unlockSkip": "Omite, trimite fără criptare",
             "rememberPassphrase": "Păstrează parola mea pe acest dispozitiv timp de 24 de ore",
+            "unlockPolicy": "Când se blochează OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "După 24 de ore",
+                "session": "La închiderea aplicației sau după 24 de ore",
+                "trusted": "Menține OpenPGP deblocat în acest browser"
+            },
+            "autoLockHint": "OpenPGP se blochează la 24 de ore după deblocare, chiar dacă aplicația rămâne deschisă. Mesajele pot sosi în continuare cât timp este blocat.",
+            "trustedBrowserHint": "Oricine folosește acest profil de browser poate debloca cheia acestui cont fără parola ta. Alege această opțiune doar într-un profil pe care îl controlezi.",
+            "unlockStorageFailed": "Opțiunea de deblocare nu a putut fi salvată. Verifică dacă acest browser permite stocarea datelor site-urilor și încearcă din nou.",
+            "lockAndForgetUnlock": "Blochează acum și șterge datele de deblocare salvate",
+            "forgetUnlockFailed": "OpenPGP este blocat aici, dar browserul nu a putut șterge datele de deblocare salvate. Șterge datele acestui site pentru a le elimina.",
+            "lockAndUnlock": "Blocare și deblocare",
+            "autoLockLabel": "Blocare automată",
+            "autoLockAt": "Se blochează la {{time}}",
+            "passkey": {
+                "title": "Cheie de acces",
+                "description": "Folosește o cheie de acces ca să deblochezi OpenPGP pentru acest cont în browserul curent.",
+                "add": "Adaugă o cheie de acces",
+                "enrollBody": "Introdu parola acestei chei OpenPGP, apoi confirmă-ți identitatea prin furnizorul cheii de acces.",
+                "active": "Cheie de acces pentru acest browser",
+                "remove": "Elimină cheia de acces",
+                "removeTitle": "Elimini cheia de acces?",
+                "removeBody": "Această cheie de acces nu va mai debloca OpenPGP aici. Parola ta va funcționa în continuare. Poți șterge separat cheia de acces din browser sau din managerul de parole.",
+                "unlock": "Deblochează cu o cheie de acces",
+                "unsupported": "Deblocarea cu o cheie de acces necesită un browser și un furnizor de chei de acces care acceptă WebAuthn PRF.",
+                "unlockFirst": "Deblochează OpenPGP cu parola ta înainte de a adăuga o cheie de acces.",
+                "wrongPassphrase": "Această parolă nu corespunde cheii OpenPGP deblocate.",
+                "failed": "Operațiunea cu cheia de acces nu a putut fi finalizată. Încearcă din nou sau folosește parola.",
+                "storageFailed": "Nu s-au putut accesa datele de înregistrare ale cheii de acces în acest browser."
+            },
             "rememberPassphraseHint": "Stocată criptat. Oricine are acces la acest dispozitiv o poate folosi până la expirare.",
             "unlockPassphraseMismatch": "Parolele nu se potrivesc",
             "unlockPassphraseTooShort": "Parola trebuie să aibă cel puțin 8 caractere",

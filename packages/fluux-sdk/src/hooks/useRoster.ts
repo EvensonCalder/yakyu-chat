@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { rosterStore } from '../stores/rosterStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { useRosterStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
 import type { Contact } from '../core'
@@ -74,6 +74,7 @@ import type { Contact } from '../core'
  */
 export function useRoster() {
   const { client } = useXMPPContext()
+  const { roster: rosterStore } = useSDKStores()
   // Use useShallow to compare array elements by reference, preventing re-renders
   // when the array contents haven't actually changed
   const contacts = useRosterStore(useShallow((s) => Array.from(s.contacts.values())))
@@ -103,7 +104,7 @@ export function useRoster() {
 
   const getContact = useCallback((jid: string): Contact | undefined => {
     return rosterStore.getState().getContact(jid)
-  }, [])
+  }, [rosterStore])
 
   const fetchContactNickname = useCallback(
     async (jid: string) => {

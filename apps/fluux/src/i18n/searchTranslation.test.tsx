@@ -19,6 +19,7 @@ vi.unmock('@fluux/sdk/react')
 vi.mock('@fluux/sdk', async (importOriginal) => ({
   ...await importOriginal<typeof import('@fluux/sdk')>(),
   useSearch: vi.fn(),
+  useXMPPContext: () => ({ client: null }),
   useXMPP: () => ({ client: { disconnect: vi.fn() } }),
   useRoomActions: () => ({ markAllRoomsRead: vi.fn() }),
 }))

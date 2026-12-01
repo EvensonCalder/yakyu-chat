@@ -25,9 +25,9 @@ function inTauri(): boolean {
  * - Android: no-op.
  * - Web (PWA): service worker registration, keyed by tag.
  */
-export async function dismissNotification(navType: NavType, navTarget: string, options: { read?: boolean } = {}): Promise<void> {
+export async function dismissNotification(navType: NavType, navTarget: string, options: { read?: boolean; accountId?: string | null } = {}): Promise<void> {
   try {
-    const jid = connectionStore.getState().jid
+    const jid = options.accountId === undefined ? connectionStore.getState().jid : options.accountId
     const accountId = jid ? getBareJid(jid) : null
     if (inTauri()) {
       if (await isMobileTauri()) {
@@ -35,7 +35,8 @@ export async function dismissNotification(navType: NavType, navTarget: string, o
         const { invoke } = await import('@tauri-apps/api/core')
         await invoke('plugin:push|dismiss_notifications', {
           target: navTarget,
-          ...(options.read && accountId ? { read: true, account: accountId } : {}),
+          ...(accountId ? { account: accountId } : {}),
+          ...(options.read && accountId ? { read: true } : {}),
         })
         return
       }
@@ -51,7 +52,9 @@ export async function dismissNotification(navType: NavType, navTarget: string, o
     // Web PWA: notifications were posted via ServiceWorkerRegistration.showNotification.
     const registration = await serviceWorkerRegistration()
     if (registration) {
-      const notifications = await registration.getNotifications({ tag: webTag(navType, navTarget, accountId) })
+      const notifications = await registration.getNotifications({
+        tag: webTag(navType, navTarget, options.accountId === undefined && (navType === 'conversation' || navType === 'room') ? undefined : accountId),
+      })
       notifications.forEach((n) => n.close())
     }
   } catch {

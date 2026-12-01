@@ -34,9 +34,10 @@ const mockState = {
 }
 
 // Mock SDK - vanilla stores only
-vi.mock('@fluux/sdk', () => ({
+vi.mock('@fluux/sdk', () => {
+  const stores = {
   // Vanilla stores (for imperative .getState() access)
-  chatStore: {
+  chat: {
     getState: () => ({
       conversations: new Map(mockState.conversations.map(c => [c.id, c])),
       activeConversationId: mockState.activeConversationId,
@@ -50,7 +51,7 @@ vi.mock('@fluux/sdk', () => ({
       },
     }),
   },
-  roomStore: {
+  room: {
     getState: () => ({
       joinedRooms: () => mockState.joinedRooms,
       // The Alt+Up/Down navigation path reads `allRooms()` and filters by
@@ -69,7 +70,9 @@ vi.mock('@fluux/sdk', () => ({
       },
     }),
   },
-}))
+  }
+  return { useSDKStores: () => stores }
+})
 
 // Mock React store hooks (from @fluux/sdk/react)
 vi.mock('@fluux/sdk/react', () => ({

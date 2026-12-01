@@ -6,7 +6,7 @@ import { useContextMenu, useListKeyboardNav, useRouteSync } from '@/hooks'
 import { detectRenderLoop, trackSelectorChange } from '@/utils/renderLoopDetector'
 import {
   useRoomActions,
-  roomStore,
+  useSDKStores,
   roomActivityTone,
 } from '@fluux/sdk'
 import { useChatStore, useRoomStore, useIgnoreStore } from '@fluux/sdk/react'
@@ -57,6 +57,7 @@ function decodeSidebarEntry(entry: string): { section: SidebarSection; jid: stri
 }
 
 export function RoomsList() {
+  const { room: roomStore } = useSDKStores()
   detectRenderLoop('RoomsList')
   const { t } = useTranslation()
 
@@ -97,56 +98,56 @@ export function RoomsList() {
 
   // Mount-scoped handlers keep row props stable. Publish the latest actions
   // after commit, so an abandoned render cannot change a visible row's actions.
-  const latestRef = useRef({ setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t })
-  useLayoutEffect(() => { latestRef.current = { setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t } }, [setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t])
+  const latestRef = useRef({ roomStore, setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t })
+  useLayoutEffect(() => { latestRef.current = { roomStore, setActiveConversation, setActiveRoom, joinRoomWithPassword, leaveRoom, removeBookmark, setBookmark, navigateToRooms, setEditingRoomJid, addToast, t } })
 
   const [handlers] = useState(() => ({
     onSelect: (roomJid: string) => {
       const L = latestRef.current
       // Standard back stack: switching rooms pushes; re-selecting dedups.
-      const current = roomStore.getState().activeRoomJid
+      const current = L.roomStore.getState().activeRoomJid
       void L.setActiveConversation(null)
-      void roomStore.getState().activateRoom(roomJid)
+      void L.roomStore.getState().activateRoom(roomJid)
       L.navigateToRooms(roomJid, { replace: shouldReplaceOnSelect(roomJid, current) })
     },
     onActivate: async (roomJid: string) => {
       const L = latestRef.current
-      const room = roomStore.getState().getRoom(roomJid)
-      const current = roomStore.getState().activeRoomJid
+      const room = L.roomStore.getState().getRoom(roomJid)
+      const current = L.roomStore.getState().activeRoomJid
       if (room?.joined) {
         void L.setActiveConversation(null)
-        void roomStore.getState().activateRoom(roomJid)
+        void L.roomStore.getState().activateRoom(roomJid)
       } else {
         const nickname = room?.nickname ?? ''
         try {
           // Prompts for the room password when the server asks for one.
           const joined = await L.joinRoomWithPassword(roomJid, nickname)
-          if (!joined) return
+          if (!joined || latestRef.current.roomStore !== L.roomStore) return
         } catch (err) {
           // Do not activate/navigate into a room we failed to join.
-          L.addToast('error', getRoomJoinErrorMessage(L.t, err))
+          if (latestRef.current.roomStore === L.roomStore) L.addToast('error', getRoomJoinErrorMessage(L.t, err))
           return
         }
         void L.setActiveConversation(null)
-        void roomStore.getState().activateRoom(roomJid)
+        void L.roomStore.getState().activateRoom(roomJid)
       }
       L.navigateToRooms(roomJid, { replace: shouldReplaceOnSelect(roomJid, current) })
     },
     onJoin: (roomJid: string) => {
       const L = latestRef.current
-      const room = roomStore.getState().getRoom(roomJid)
+      const room = L.roomStore.getState().getRoom(roomJid)
       const nickname = room?.nickname ?? ''
       void (async () => {
         try {
           await L.joinRoomWithPassword(roomJid, nickname)
         } catch (err) {
-          L.addToast('error', getRoomJoinErrorMessage(L.t, err))
+          if (latestRef.current.roomStore === L.roomStore) L.addToast('error', getRoomJoinErrorMessage(L.t, err))
         }
       })()
     },
     onLeave: (roomJid: string) => {
       const L = latestRef.current
-      if (roomStore.getState().activeRoomJid === roomJid) void L.setActiveRoom(null)
+      if (L.roomStore.getState().activeRoomJid === roomJid) void L.setActiveRoom(null)
       void L.leaveRoom(roomJid)
     },
     onEditBookmark: (roomJid: string) => latestRef.current.setEditingRoomJid(roomJid),
@@ -159,7 +160,7 @@ export function RoomsList() {
       })
     },
     onToggleAutojoin: (roomJid: string) => {
-      const room = roomStore.getState().getRoom(roomJid)
+      const room = latestRef.current.roomStore.getState().getRoom(roomJid)
       if (!room) return
       latestRef.current.setBookmark(roomJid, {
         name: room.name,

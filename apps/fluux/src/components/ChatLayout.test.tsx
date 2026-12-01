@@ -141,7 +141,9 @@ function ChatLayoutWithProbe({ initialRoute = '/messages' }: { initialRoute?: st
 }
 
 // Mock SDK hooks
-vi.mock('@fluux/sdk', () => ({
+vi.mock('@fluux/sdk', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@fluux/sdk')>()
+  const mocks = {
   savedStore: { getState: () => ({ refusals: 0 }), subscribe: () => () => {} },
   useChat: () => ({
     activeConversationId: getMockState().activeConversationId,
@@ -299,6 +301,7 @@ vi.mock('@fluux/sdk', () => ({
   },
   adminStore: {
     getState: () => ({
+      isAdmin: getMockState().adminIsAdmin,
       setCurrentSession: (v: unknown) => setMockState({ adminSession: v }),
       setTargetJid: vi.fn(),
       setActiveCategory: (v: string | null) => setMockState({ adminCategory: v }),
@@ -307,7 +310,19 @@ vi.mock('@fluux/sdk', () => ({
       setPendingSelectedUserJid: vi.fn(),
     }),
   },
-}))
+  }
+  const stores = {
+    admin: mocks.adminStore,
+    chat: mocks.chatStore,
+    connection: mocks.connectionStore,
+    console: mocks.consoleStore,
+    room: mocks.roomStore,
+    saved: mocks.savedStore,
+    roster: { getState: () => ({ contacts: new Map([[mockContact.jid, mockContact]]) }) },
+    search: { getState: () => ({ setPreviewResult: vi.fn(), setSearchScope: vi.fn() }) },
+  }
+  return { ...actual, ...mocks, useSDKStores: () => stores }
+})
 
 // Mock React store hooks (from @fluux/sdk/react)
 vi.mock('@fluux/sdk/react', async () => {
@@ -2012,6 +2027,14 @@ describe('ChatLayout - admin back navigation (mobile)', () => {
     render(<ChatLayoutWithRouter initialRoute="/admin" />)
     // AdminView is lazy-loaded behind Suspense.
     expect(await screen.findByTestId('admin-view')).toBeInTheDocument()
+  })
+
+  it('removes the admin view when permission changes even if the admin route and category remain', async () => {
+    render(<ChatLayoutWithRouter initialRoute="/admin" />)
+    expect(await screen.findByTestId('admin-view')).toBeInTheDocument()
+    act(() => setMockState({ adminIsAdmin: false }))
+    expect(screen.queryByTestId('admin-view')).not.toBeInTheDocument()
+    expect(screen.getByRole('main', { hidden: true })).toHaveClass('hidden')
   })
 
   // System/browser back pops the URL off /admin, but the admin store state can

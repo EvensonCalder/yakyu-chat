@@ -65,14 +65,6 @@ import {
 } from './mediaCache'
 import { encryptFile, decryptFile } from '@fluux/sdk'
 
-const getAccountScope = vi.hoisted(() => vi.fn<() => string | null>(() => null))
-vi.mock('@fluux/sdk', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@fluux/sdk')>(),
-  getStorageScopeJid: getAccountScope,
-}))
-
-beforeEach(() => { getAccountScope.mockReturnValue(null) })
-
 describe('mediaCache', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -328,19 +320,16 @@ describe('resolveEncryptedMediaUrl (Tauri filesystem, encrypted full path)', () 
     const differentIv = { ...encryption, iv: new Uint8Array(12).fill(1) }
     mockDownloadFileTauri.mockResolvedValue({ bytes: 6, contentType: null })
 
-    getAccountScope.mockReturnValue('alice@example.com')
-    const resolved = await resolveEncryptedMediaUrl(url, encryption)
+    const resolved = await resolveEncryptedMediaUrl(url, encryption, 'alice@example.com')
     const filePath = cachedMediaFilePath(resolved)
     expect(filePath).toMatch(/\/enc-v2-[0-9a-f]{64}\.dec$/)
     mockExists.mockImplementation(async (path: string) => path === filePath)
-    expect(await peekEncryptedMediaCache(url, differentIv)).toBeNull()
-    getAccountScope.mockReturnValue('bob@example.com')
-    expect(await peekEncryptedMediaCache(url, encryption)).toBeNull()
+    expect(await peekEncryptedMediaCache(url, differentIv, 'alice@example.com')).toBeNull()
+    expect(await peekEncryptedMediaCache(url, encryption, 'bob@example.com')).toBeNull()
 
     resetMediaUrlCache()
-    getAccountScope.mockReturnValue('alice@example.com')
-    expect(await peekEncryptedMediaCache(url, differentIv)).toBeNull()
-    expect(await peekEncryptedMediaCache(url, encryption)).toBe(resolved)
+    expect(await peekEncryptedMediaCache(url, differentIv, 'alice@example.com')).toBeNull()
+    expect(await peekEncryptedMediaCache(url, encryption, 'alice@example.com')).toBe(resolved)
     expect(mockDownloadFileTauri).toHaveBeenCalledTimes(1)
   })
 
@@ -522,20 +511,17 @@ describe('resolveWebEncryptedMediaUrl (web Cache API, scheme safety)', () => {
     const url = 'https://upload.example.com/account-scoped.bin'
     const encryption = { cipher: 'aes-256-gcm' as const, key, iv }
     const differentIv = { ...encryption, iv: iv.map(byte => byte ^ 1) }
-    getAccountScope.mockReturnValue('alice@example.com')
-    const first = await resolveWebEncryptedMediaUrl(url, encryption)
-    expect(await peekWebEncryptedMediaCache(url, differentIv)).toBeNull()
-    expect(await peekWebEncryptedMediaCache(`${url}?other`, encryption)).toBeNull()
-    getAccountScope.mockReturnValue('bob@example.com')
-    expect(await peekWebEncryptedMediaCache(url, encryption)).toBeNull()
+    const first = await resolveWebEncryptedMediaUrl(url, encryption, 'alice@example.com')
+    expect(await peekWebEncryptedMediaCache(url, differentIv, 'alice@example.com')).toBeNull()
+    expect(await peekWebEncryptedMediaCache(`${url}?other`, encryption, 'alice@example.com')).toBeNull()
+    expect(await peekWebEncryptedMediaCache(url, encryption, 'bob@example.com')).toBeNull()
 
     resetMediaUrlCache()
-    expect(await peekWebEncryptedMediaCache(url, encryption)).toBeNull()
-    getAccountScope.mockReturnValue('alice@example.com')
-    expect(await peekWebEncryptedMediaCache(url, differentIv)).toBeNull()
+    expect(await peekWebEncryptedMediaCache(url, encryption, 'bob@example.com')).toBeNull()
+    expect(await peekWebEncryptedMediaCache(url, differentIv, 'alice@example.com')).toBeNull()
     const differentCipher = { ...encryption, cipher: 'unsupported' } as unknown as typeof encryption
-    expect(await peekWebEncryptedMediaCache(url, differentCipher)).toBeNull()
-    expect(await peekWebEncryptedMediaCache(url, encryption)).toMatch(/^blob:/)
+    expect(await peekWebEncryptedMediaCache(url, differentCipher, 'alice@example.com')).toBeNull()
+    expect(await peekWebEncryptedMediaCache(url, encryption, 'alice@example.com')).toMatch(/^blob:/)
     expect(first).toMatch(/^blob:/)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
   })

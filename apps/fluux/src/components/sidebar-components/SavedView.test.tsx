@@ -8,10 +8,10 @@ type SavedState = ReturnType<typeof savedStore.getState>
 const ui = vi.hoisted(() => ({ activeConversationId: null as string | null }))
 const open = vi.fn().mockResolvedValue(undefined)
 const latestCopy = vi.fn().mockResolvedValue(undefined)
+const stores = { connection: { getState: () => ({ jid: 'romeo@montague.example/phone' }) } }
 vi.mock('@fluux/sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@fluux/sdk')>()),
-  connectionStore: { getState: () => ({ jid: 'romeo@montague.example/phone' }) },
-  chatStore: { getState: () => ({ conversationEntities: new Map() }) },
+  useSDKStores: () => stores,
   useSavedMessages: () => {
     const entries = useStore(savedStore, (s) => s.entries)
     const saved = Object.values(entries).sort((a, b) => b.savedAt - a.savedAt)
@@ -21,9 +21,10 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
   findLatestCopy: (...args: unknown[]) => latestCopy(...args),
 }))
 vi.mock('@fluux/sdk/react', () => ({
-  useChatStore: (selector: (s: unknown) => unknown) => selector({ messages: new Map(), activeConversationId: ui.activeConversationId }),
+  useChatStore: (selector: (s: unknown) => unknown) => selector({ messages: new Map(), conversationEntities: new Map(), activeConversationId: ui.activeConversationId }),
   useRoomStore: (selector: (s: unknown) => unknown) => selector({ messages: new Map(), rooms: new Map() }),
   useRosterStore: (selector: (s: unknown) => unknown) => selector({ contacts: new Map() }),
+  useConnectionStore: (selector: (s: unknown) => unknown) => selector(stores.connection.getState()),
   useSavedStore: (selector: (s: SavedState) => unknown) => useStore(savedStore, selector),
 }))
 vi.mock('react-i18next', () => ({

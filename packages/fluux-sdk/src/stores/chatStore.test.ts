@@ -1167,6 +1167,27 @@ describe('chatStore', () => {
       expect(chatStore.getState().activeConversationId).toBe('bob@example.com')
     })
 
+    it.each([
+      ['account switch', () => chatStore.getState().switchAccount('bob@example.com')],
+      ['logout', () => chatStore.getState().reset()],
+    ] as const)('drops an activation that resolves after %s', async (_transition, clearStore) => {
+      const id = 'alice@example.com'
+      chatStore.getState().addConversation(createConversation(id))
+      let release: (messages: Message[]) => void = () => {}
+      vi.mocked(messageCache.getMessages).mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+      const opening = chatStore.getState().activateConversation(id)
+      expect(chatStore.getState().activationPending).toBe(true)
+
+      clearStore()
+      release([createMessage(id, 'Previous account history')])
+      await opening
+
+      expect(chatStore.getState().activeConversationId).toBeNull()
+      expect(chatStore.getState().activationTarget).toBeNull()
+      expect(chatStore.getState().activationPending).toBe(false)
+      expect(chatStore.getState().messages.has(id)).toBe(false)
+    })
+
     it('flags activationPending while the cache read is in flight, then clears it', async () => {
       chatStore.getState().addConversation(createConversation('alice@example.com'))
 

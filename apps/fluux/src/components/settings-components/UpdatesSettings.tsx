@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next'
-import { Download, RefreshCw, CheckCircle, Loader2 } from 'lucide-react'
-import { useAutoUpdate } from '@/hooks'
+import { Download, ExternalLink, RefreshCw, CheckCircle, Loader2 } from 'lucide-react'
+import { useDesktopUpdate } from '@/providers/DesktopUpdateProvider'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 
 export function UpdatesSettings() {
   const { t } = useTranslation()
-  const update = useAutoUpdate()
+  const update = useDesktopUpdate()
 
   return (
     <section className="w-full">
@@ -19,8 +19,10 @@ export function UpdatesSettings() {
               <Download className="size-5 text-fluux-brand" />
             ) : update.checking ? (
               <Loader2 className="size-5 text-fluux-muted animate-spin" />
-            ) : (
+            ) : update.checked && !update.error ? (
               <CheckCircle className="size-5 text-fluux-green" />
+            ) : (
+              <RefreshCw className="size-5 text-fluux-muted" />
             )}
             <div>
               <p className="text-sm font-medium text-fluux-text">
@@ -31,7 +33,7 @@ export function UpdatesSettings() {
                 {update.available && !update.downloading && !update.downloaded && t('update.newVersionAvailable')}
                 {update.downloading && t('update.downloading')}
                 {update.checking && t('update.checking')}
-                {!update.available && !update.checking && !update.downloaded && t('update.upToDate')}
+                {update.checked && !update.available && !update.error && t('update.upToDate')}
               </p>
             </div>
           </div>
@@ -55,12 +57,12 @@ export function UpdatesSettings() {
             ) : update.available && !update.downloading ? (
               <button
                 type="button"
-                onClick={update.downloadAndInstall}
+                onClick={update.releaseUrl ? update.openReleasePage : update.downloadAndInstall}
                 className="flex max-w-full items-center gap-1.5 px-3 py-1.5 text-sm text-fluux-text-on-accent
                            bg-fluux-brand hover:bg-fluux-brand/90 rounded-md transition-colors"
               >
-                <Download className="size-4 shrink-0" />
-                {t('update.install')}
+                {update.releaseUrl ? <ExternalLink className="size-4 shrink-0" /> : <Download className="size-4 shrink-0" />}
+                {t(update.releaseUrl ? 'about.viewOnGithub' : 'update.install')}
               </button>
             ) : update.downloading ? (
               <span className="text-sm text-fluux-muted">

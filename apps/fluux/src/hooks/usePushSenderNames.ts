@@ -9,8 +9,9 @@ export { pushSenderNames, type PushSenderNames } from '@/platform/apple/conversa
 
 /** Keeps the Apple shared-conversation mirror synchronized for the mounted session. */
 export function usePushSenderNames(client?: XMPPClient): void {
-  useEffect(() => startAppleConversationMirror(), [])
-  useEffect(() => startIOSNotificationSounds(), [])
-  useEffect(() => startIOSShareSuggestions(), [])
+  const stores = client?.sdkStores
+  useEffect(() => startAppleConversationMirror(stores), [stores])
+  useEffect(() => startIOSNotificationSounds(stores?.connection), [stores])
+  useEffect(() => startIOSShareSuggestions(stores), [stores])
   useEffect(() => client ? startIOSNotificationPreviews(client) : undefined, [client])
 }

@@ -1,8 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useXMPP } from '@fluux/sdk'
-import { chatStore, roomStore, connectionStore, getBareJid, getLocalPart } from '@fluux/sdk'
-import { findMessageById } from '@fluux/sdk'
+import { findMessageById, getBareJid, getLocalPart, useSDKStores, useXMPP } from '@fluux/sdk'
 import { getMessage, getMessageByStanzaId } from '@fluux/sdk/cache'
 import { useToastStore } from '@/stores/toastStore'
 import { useReactionMentionStore } from '@/stores/reactionMentionStore'
@@ -20,11 +18,17 @@ import { decideReactionNotification, type ReactionDecision } from './reactionNot
  */
 export function useReactionNotifications(): void {
   const { client } = useXMPP()
+  const stores = useSDKStores()
+  const { chat: chatStore, room: roomStore, connection: connectionStore } = stores
+  const live = useRef(stores)
+  live.current = stores
   const { t } = useTranslation()
   const { navigateToConversation, navigateToRoom } = useNavigateToTarget()
 
   useEffect(() => {
     if (!client?.subscribe) return
+    const account = () => getBareJid(connectionStore.getState().jid ?? '')
+    const owns = (jid: string) => !!jid && live.current === stores && account() === jid
 
     const dispatchDecision = (
       decision: ReactionDecision,
@@ -35,14 +39,16 @@ export function useReactionNotifications(): void {
         emoji: string
         preview: string
         isRoom: boolean
+        account: string
       },
     ) => {
-      if (decision.kind === 'none') return
+      if (decision.kind === 'none' || !owns(m.account)) return
 
       const label = formatReactionNotification(t, { name: m.reactorName, emoji: m.emoji, preview: m.preview })
 
       if (decision.kind === 'toast') {
         useToastStore.getState().addToast('info', label, 6000, () => {
+          if (!owns(m.account)) return
           // Navigate by message reference: navigateToConversation/navigateToRoom set the
           // target's `targetMessageId` before activating, so the message list loads the
           // history slice around it (getMessagesAround) and scrolls — even when the reacted
@@ -73,8 +79,8 @@ export function useReactionNotifications(): void {
       if (!isLive) return
 
       // Skip own reactions
-      const myJid = getBareJid(connectionStore.getState().jid ?? '')
-      if (getBareJid(reactorJid) === myJid) return
+      const myJid = account()
+      if (!owns(myJid) || getBareJid(reactorJid) === myJid) return
 
       // Only notify for our own outgoing messages. The resident array holds only
       // the active conversation's messages (deactivation evicts the rest), and even
@@ -87,8 +93,8 @@ export function useReactionNotifications(): void {
         // Both lookups are conversation-scoped: a client id names a message in ONE
         // stream and repeats across them, so an unscoped read can answer with another
         // conversation's row (see docs/MESSAGE_IDENTIFIERS.md).
-        message = (await getMessage('chat', conversationId, messageId))
-          ?? (await getMessageByStanzaId('chat', conversationId, messageId))
+        message = (await getMessage('chat', conversationId, messageId, myJid))
+          ?? (await getMessageByStanzaId('chat', conversationId, messageId, myJid))
           ?? undefined
       }
       if (!message?.isOutgoing) return
@@ -122,12 +128,15 @@ export function useReactionNotifications(): void {
         emoji: emojis[0] ?? '',
         preview: reactionPreviewText(message, t),
         isRoom: false,
+        account: myJid,
       })
     })
 
     const unsubRoom = client.subscribe('room:reactions', async ({ roomJid, messageId, reactorNick, emojis, isLive }) => {
       // Only live reactions notify — bail before any store/cache work.
       if (!isLive) return
+      const myJid = account()
+      if (!owns(myJid)) return
 
       // Only act if we know the room
       const state = roomStore.getState()
@@ -144,7 +153,7 @@ export function useReactionNotifications(): void {
       const roomMessages = roomStore.getState().messages.get(roomJid) ?? []
       let message = state.getMessage(roomJid, messageId)
       if (!message) {
-        message = (await getMessage('room', roomJid, messageId)) ?? (await getMessageByStanzaId('room', roomJid, messageId)) ?? undefined
+        message = (await getMessage('room', roomJid, messageId, myJid)) ?? (await getMessageByStanzaId('room', roomJid, messageId, myJid)) ?? undefined
       }
       if (!message || message.nick !== room.nickname) return
 
@@ -171,6 +180,7 @@ export function useReactionNotifications(): void {
         emoji: emojis[0] ?? '',
         preview: reactionPreviewText(message, t),
         isRoom: true,
+        account: myJid,
       })
     })
 
@@ -178,5 +188,5 @@ export function useReactionNotifications(): void {
       unsubChat()
       unsubRoom()
     }
-  }, [client, t, navigateToConversation, navigateToRoom])
+  }, [client, stores, chatStore, roomStore, connectionStore, t, navigateToConversation, navigateToRoom])
 }

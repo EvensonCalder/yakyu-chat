@@ -28,12 +28,10 @@
 import type { SideEffectHost } from './sideEffectHost'
 import type { SessionPhase } from './types'
 import type { SideEffectsOptions } from './chatSideEffects'
-import { connectionStore } from '../stores/connectionStore'
-import { chatStore } from '../stores/chatStore'
-import { roomStore } from '../stores/roomStore'
+import { defaultStores } from '../stores/sdkStores'
 import { NS_MAM } from './namespaces'
 import { logInfo } from './logger'
-import { buildScopedStorageKey } from '../utils/storageScope'
+import { buildScopedStorageKey, defaultStorageScope } from '../utils/storageScope'
 import {
   MAM_CACHE_LOAD_LIMIT,
   MAM_ROOM_CATCHUP_DELAY_MS,
@@ -88,6 +86,8 @@ export function setupBackgroundSyncSideEffects(
   options: SideEffectsOptions = {}
 ): () => void {
   const { debug: _debug = false } = options
+  const { chat: chatStore, room: roomStore, connection: connectionStore } = options.stores ?? defaultStores
+  const scope = options.scope ?? defaultStorageScope
 
   // Track whether background sync has been triggered this connection cycle
   let backgroundSyncDone = false
@@ -451,7 +451,7 @@ export function setupBackgroundSyncSideEffects(
   const ONE_DAY_MS = 24 * 60 * 60 * 1000
 
   function getArchivedCheckKey(): string {
-    return buildScopedStorageKey(ARCHIVED_CHECK_KEY_BASE)
+    return buildScopedStorageKey(ARCHIVED_CHECK_KEY_BASE, scope.getJid())
   }
 
   function shouldCheckArchived(): boolean {
@@ -477,7 +477,7 @@ export function setupBackgroundSyncSideEffects(
   const ONE_HOUR_MS = 60 * 60 * 1000
 
   function getRosterDiscoveryKey(): string {
-    return buildScopedStorageKey(ROSTER_DISCOVERY_KEY_BASE)
+    return buildScopedStorageKey(ROSTER_DISCOVERY_KEY_BASE, scope.getJid())
   }
 
   function shouldDiscoverRoster(): boolean {

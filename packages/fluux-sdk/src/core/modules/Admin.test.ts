@@ -16,6 +16,7 @@ import {
   type MockStoreBindings,
 } from '../test-utils'
 import { MAX_USERS, USER_PAGE_SIZE } from './Admin'
+import { adminStore } from '../../stores/adminStore'
 
 let mockXmppClientInstance: MockXmppClient
 
@@ -70,6 +71,16 @@ function createAdminMockElement(
   return element
 }
 
+function deferredReply() {
+  let resolve!: (reply: ReturnType<typeof createAdminMockElement>) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<ReturnType<typeof createAdminMockElement>>((resolveReply, rejectReply) => {
+    resolve = resolveReply
+    reject = rejectReply
+  })
+  return { promise, resolve, reject }
+}
+
 describe('XMPPClient Admin', () => {
   let xmppClient: XMPPClient
   let mockStores: MockStoreBindings
@@ -91,9 +102,9 @@ describe('XMPPClient Admin', () => {
     vi.clearAllMocks()
   })
 
-  async function connectClient() {
+  async function connectClient(jid = 'admin@example.com') {
     const connectPromise = xmppClient.connect({
-      jid: 'admin@example.com',
+      jid,
       password: 'secret',
       server: 'example.com',
       skipDiscovery: true,
@@ -102,6 +113,89 @@ describe('XMPPClient Admin', () => {
     await connectPromise
     vi.clearAllMocks()
   }
+
+  async function replaceSession(jid?: string) {
+    await xmppClient.disconnect()
+    mockXmppClientInstance = createMockXmppClient()
+    vi.mocked(xmppClientFactory).mockReturnValue(mockXmppClientInstance as any)
+    await connectClient(jid)
+  }
+
+  describe('session ownership', () => {
+    it.each(['resolve', 'reject'] as const)('ignores discovery that completes after a switch (%s)', async (outcome) => {
+      await connectClient()
+      const oldReply = deferredReply()
+      mockXmppClientInstance.iqCaller.request.mockReturnValueOnce(oldReply.promise)
+      const discovery = xmppClient.admin.discoverAdminCommands()
+
+      await replaceSession('other@example.com')
+      adminStore.getState().setIsAdmin(true)
+      adminStore.getState().setIsDiscovering(true)
+      if (outcome === 'resolve') oldReply.resolve(createAdminMockElement('iq'))
+      else oldReply.reject(new Error('Old discovery failed'))
+      await discovery
+
+      expect(emitSDKSpy.mock.calls.filter(([event]: [string, unknown]) => event.startsWith('admin:'))).toEqual([])
+      expect(adminStore.getState()).toMatchObject({ isAdmin: true, isDiscovering: true })
+    })
+
+    it('drops a command reply after reconnecting as the same JID', async () => {
+      await connectClient()
+      const oldReply = deferredReply()
+      mockXmppClientInstance.iqCaller.request.mockReturnValueOnce(oldReply.promise)
+      const node = 'http://jabber.org/protocol/admin#add-user'
+      const command = xmppClient.admin.executeAdminCommand(node)
+      const cancelled = expect(command).rejects.toMatchObject({ name: 'AbortError' })
+
+      await replaceSession()
+      adminStore.getState().setIsExecuting(true)
+      oldReply.resolve(createAdminMockElement('iq', {}, [
+        createAdminMockElement('command', {
+          xmlns: 'http://jabber.org/protocol/commands', sessionid: 'retired', status: 'executing',
+        }),
+      ]))
+      await cancelled
+
+      expect(emitSDKSpy.mock.calls.filter(([event]: [string, unknown]) => event.startsWith('admin:'))).toEqual([])
+      expect(adminStore.getState()).toMatchObject({ isExecuting: true, currentSession: null })
+    })
+
+    it('does not complete an old user-list command on the replacement transport', async () => {
+      await connectClient()
+      const oldReply = deferredReply()
+      mockXmppClientInstance.iqCaller.request.mockReturnValueOnce(oldReply.promise)
+      const listing = xmppClient.admin.fetchUserList()
+      const cancelled = expect(listing).rejects.toMatchObject({ name: 'AbortError' })
+
+      await replaceSession('other@example.com')
+      oldReply.resolve(createAdminMockElement('iq', {}, [
+        createAdminMockElement('command', {
+          xmlns: 'http://jabber.org/protocol/commands', sessionid: 'retired', status: 'executing',
+        }),
+      ]))
+      await cancelled
+
+      expect(mockXmppClientInstance.iqCaller.request).not.toHaveBeenCalled()
+    })
+
+    it('does not clear the new account command when an old cancel finishes', async () => {
+      await connectClient()
+      const node = 'http://jabber.org/protocol/admin#add-user'
+      mockStores.admin.getCurrentSession.mockReturnValue({ sessionId: 'old', node, status: 'executing' })
+      const oldReply = deferredReply()
+      mockXmppClientInstance.iqCaller.request.mockReturnValueOnce(oldReply.promise)
+      const cancelling = xmppClient.admin.cancelAdminCommand()
+
+      await replaceSession('other@example.com')
+      const session = { sessionId: 'new', node, status: 'executing' } as const
+      adminStore.getState().setCurrentSession(session)
+      oldReply.reject(new Error('Old cancel failed'))
+      await cancelling
+
+      expect(emitSDKSpy).not.toHaveBeenCalledWith('admin:session', expect.anything())
+      expect(adminStore.getState().currentSession).toBe(session)
+    })
+  })
 
   describe('discoverAdminCommands', () => {
     it('should set isDiscovering to true during discovery', async () => {
@@ -1633,6 +1727,25 @@ describe('XMPPClient Admin', () => {
       expect(stats.vhostCount).toBe(1)
       expect(typeof stats.fetchedAt).toBe('number')
       expect(emitSDKSpy).toHaveBeenCalledWith('admin:server-stats', { stats })
+    })
+
+    it('runs fresh stats after a switch while the old round is still pending', async () => {
+      await connectClient()
+      const oldReply = deferredReply()
+      mockXmppClientInstance.iqCaller.request.mockReturnValue(oldReply.promise)
+      const oldStats = xmppClient.admin.fetchServerStats()
+
+      await replaceSession('other@example.com')
+      installDispatcher()
+      const currentStats = await xmppClient.admin.fetchServerStats()
+      oldReply.resolve(emptyDiscoItems())
+      const retiredStats = await oldStats
+
+      expect(currentStats.registeredUsers).toBe(15)
+      expect(retiredStats).toEqual({ fetchedAt: expect.any(Number) })
+      expect(emitSDKSpy.mock.calls.filter(([event]: [string, unknown]) => event === 'admin:server-stats')).toEqual([
+        ['admin:server-stats', { stats: currentStats }],
+      ])
     })
 
     it('submits service=global when counting online rooms', async () => {

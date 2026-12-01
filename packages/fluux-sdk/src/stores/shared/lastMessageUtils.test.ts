@@ -12,11 +12,6 @@ const localStorageMock = (() => {
 })()
 Object.defineProperty(globalThis, 'localStorage', { value: localStorageMock, writable: true })
 
-// Mock persist middleware as a pass-through so ignoreStore works without real storage
-vi.mock('zustand/middleware', () => ({
-  persist: (fn: unknown) => fn,
-}))
-
 import { shouldUpdateLastMessage, shouldReplaceLastMessage, findLastNonIgnoredMessage, isPreviewableMessage, findLastPreviewableMessage, isResolvedSamePreview } from './lastMessageUtils'
 import { ignoreStore } from '../ignoreStore'
 import type { RoomMessage } from '../../core/types'

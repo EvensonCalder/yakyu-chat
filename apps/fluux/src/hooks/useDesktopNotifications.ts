@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { chatStore, isMessageFromIgnoredUser, isReplyToIgnoredUser, connectionStore, roomStore, rosterStore, checkForMention, isNotificationMessageUnread, shouldNotifyConversation, shouldNotifyRoom, resolveNotifyLevel, resolveNotificationMessage, usePresence, useConnectionStatus, getBareJid, subscribeSettledReads, messageRowRef } from '@fluux/sdk'
+import { chatStore as standaloneChat, isMessageFromIgnoredUser, isReplyToIgnoredUser, connectionStore as standaloneConnection, roomStore as standaloneRoom, rosterStore as standaloneRoster, checkForMention, isNotificationMessageUnread, shouldNotifyConversation, shouldNotifyRoom, resolveNotifyLevel, resolveNotificationMessage, usePresence, useConnectionStatus, getBareJid, subscribeSettledReads, messageRowRef, useSDKStores } from '@fluux/sdk'
 import type { Conversation, Message, Room, RoomMessage } from '@fluux/sdk'
-import { ignoreStore } from '@fluux/sdk/stores'
+import { ignoreStore as standaloneIgnore } from '@fluux/sdk/stores'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { addPluginListener, invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { onAction } from '@tauri-apps/plugin-notification'
@@ -17,9 +18,9 @@ import { getNotificationAvatarUrl } from '@/utils/notificationAvatar'
 import { buildLocalMessageNotification, systemMessageNotificationTitle, communicationMetadata, type LocalMessageNotification } from '@/utils/localMessageNotification'
 import { notificationDebug } from '@/utils/notificationDebug'
 import { showWebNotification } from '@/utils/webNotification'
-import { webTag } from '@/utils/notificationNavigation'
+import { resolveNotificationTarget, webTag } from '@/utils/notificationNavigation'
 import { routeNotificationTarget } from '@/utils/notificationRouting'
-import { pushTapTarget } from '@/utils/pushTapTarget'
+import { pushTapRecipient, pushTapTarget } from '@/utils/pushTapTarget'
 import { useArrivalJumpStore } from '@/stores/arrivalJumpStore'
 import { announcedByPush } from './useNativePush'
 import { dismissNotification } from '@/utils/dismissNotification'
@@ -50,7 +51,19 @@ const IN_APP_BANNER_MS = 5000
  * - iOS: the push plugin retains both local and remote taps
  * - Falls back to web Notification API for non-Tauri environments
  */
-export function useDesktopNotifications(): void {
+export function useDesktopNotifications(background = false): void {
+  const registry = useAccountRuntime()?.registry
+  const stores = useSDKStores()
+  const chatStore = registry ? stores.chat : standaloneChat
+  const connectionStore = registry ? stores.connection : standaloneConnection
+  const roomStore = registry ? stores.room : standaloneRoom
+  const rosterStore = registry ? stores.roster : standaloneRoster
+  const ignoreStore = registry ? stores.ignore : standaloneIgnore
+  const getAccountId = () => registry ? stores.captureAccountScope().jid : currentAccountId()
+  const windowVisible = () => !background && connectionStore.getState().windowVisible
+  const pushAlreadyAnnounced = (message: Message) => registry
+    ? announcedByPush(message, undefined, getAccountId())
+    : announcedByPush(message)
   const {
     navigateToConversation,
     navigateToRoom,
@@ -82,7 +95,7 @@ export function useDesktopNotifications(): void {
 
   useEffect(() => {
     const accountGeneration = accountGenerationRef
-    let account = currentAccountId()
+    let account = getAccountId()
     const clearAccount = (accountId: string | null) => {
       if (accountId && platform().shell === 'desktop') {
         void invoke('clear_communication_account', { accountId }).catch(() => {})
@@ -91,7 +104,7 @@ export function useDesktopNotifications(): void {
     const unsubscribe = connectionStore.subscribe?.(state => {
       const next = state.jid ? getBareJid(state.jid) : null
       if (next === account) return
-      clearAccount(account)
+      if (!registry) clearAccount(account)
       accountGeneration.current++
       account = next
       if (windowTimerRef.current) clearTimeout(windowTimerRef.current)
@@ -103,9 +116,9 @@ export function useDesktopNotifications(): void {
       unsubscribe?.()
       hideBannerRef.current()
       accountGeneration.current++
-      clearAccount(account)
+      if (!registry) clearAccount(account)
     }
-  }, [])
+  }, [connectionStore, registry])
 
   useEffect(() => {
     navigateToConversationRef.current = navigateToConversation
@@ -125,7 +138,7 @@ export function useDesktopNotifications(): void {
   // plugin's onAction(); iOS retains userInfo through the push plugin below.
   // Web routes clicks in sw.ts and is untouched here.
   useEffect(() => {
-    if (!platform().notificationsManagedByOS) return
+    if (background || !platform().notificationsManagedByOS) return
 
     const route = (payload: unknown) => {
       const p = (payload ?? {}) as {
@@ -134,12 +147,13 @@ export function useDesktopNotifications(): void {
         messageId?: string
         accountId?: string
       }
-      const currentAccount = connectionStore.getState().jid
-      if (
-        p.accountId
-        && currentAccount
-        && getBareJid(currentAccount) !== getBareJid(p.accountId)
-      ) {
+      if (!p.accountId && (registry?.getSnapshot().accounts.length ?? 0) > 1) return
+      if (p.accountId && getAccountId() !== getBareJid(p.accountId)) {
+        const target = resolveNotificationTarget({ from: p.navTarget, type: p.navType })
+        if (registry && target) {
+          registry.navigate(p.accountId, target.hashPath.slice(1))
+          return
+        }
         console.warn('[Notifications] Ignoring activation for a different account')
         return
       }
@@ -188,6 +202,13 @@ export function useDesktopNotifications(): void {
     // including a tap that arrives before this hook mounts.
     let unlistenPushTap: (() => void) | undefined
     if (platform().usesNativePush) {
+      // @scope app.accounts.apns_tap_route
+      // @hash sha256:44a83840a44a087c
+      // @implements spec.account_runtime sha256:e1dcaf1748eefa02
+      // @ref app.accounts.apns_recipient sha256:0d5ad9039eb449af : Distinguish missing legacy ownership from malformed ownership.
+      // @ref app.accounts.registry sha256:2c5f2bfdb74ce30c : Route only to the runtime that owns the notification recipient.
+      // @ref.ignore sdk.connection.sm_session : getState here reads the recipient's room store.
+      // Resolve and classify a retained tap against the recipient's account.
       const takePushTap = () => {
         void invoke<{ payload?: Record<string, unknown> | null }>('plugin:push|take_pending_tap')
           .then(({ payload }) => {
@@ -199,11 +220,25 @@ export function useDesktopNotifications(): void {
               route(payload.__EXTRA__)
               return
             }
-            const target = pushTapTarget(payload, (jid) => roomStore.getState().getRoom(jid) !== undefined)
+            const recipient = pushTapRecipient(payload)
+            if (recipient === null) return
+            const accounts = registry?.getSnapshot().accounts
+            const accountId = recipient ?? (accounts
+              ? (accounts.length === 1 ? accounts[0].jid : undefined)
+              : currentAccountId())
+            if (!accountId) return
+            const owner = accounts?.find((runtime) => runtime.jid === accountId && !runtime.loggingOut)
+            if (registry ? !owner : accountId !== currentAccountId()) return
+            const rooms = owner?.client.sdkStores.room ?? roomStore
+            const target = pushTapTarget(payload, (jid) => rooms.getState().getRoom(jid) !== undefined)
             if (!target) return
-            // The pushed message is fetched after the conversation opens.
-            useArrivalJumpStore.getState().request(target.navTarget)
-            route(target)
+            if (registry) {
+              const destination = resolveNotificationTarget({ from: target.navTarget, type: target.navType })
+              if (!destination || !registry.navigate(accountId, destination.hashPath.slice(1))) return
+            } else {
+              route(target)
+            }
+            useArrivalJumpStore.getState().request(target.navTarget, registry ? accountId : undefined)
           })
           .catch((error) => console.warn('[Notifications] Failed to read the tapped push notification:', error))
       }
@@ -229,17 +264,19 @@ export function useDesktopNotifications(): void {
       unlisten?.()
       unlistenPushTap?.()
     }
-  }, [])
+  }, [background, connectionStore, registry, roomStore])
 
   const resolveTarget = async (target: LocalMessageNotification): Promise<LocalMessageNotification | undefined> => {
-    const message = await resolveNotificationMessage(target.message)
+    const message = registry
+      ? await resolveNotificationMessage(target.message, { chatStore, roomStore, scope: stores.captureAccountScope() })
+      : await resolveNotificationMessage(target.message)
     if (!message || (!target.message.isRetracted && message.isRetracted)) return undefined
-    const windowVisible = connectionStore.getState().windowVisible
+    const visible = windowVisible()
     if (target.kind === 'chat' && message.type === 'chat') {
       const state = chatStore.getState()
       const entity = state.conversations.get(target.entity.id)
-      if (!entity || announcedByPush(message) || !isNotificationMessageUnread(message, entity.readPointer) ||
-        !shouldNotifyConversation(message, { isActive: entity.id === state.activeConversationId, windowVisible, unreadCount: entity.unreadCount, readPointer: entity.readPointer })) return undefined
+      if (!entity || pushAlreadyAnnounced(message) || !isNotificationMessageUnread(message, entity.readPointer) ||
+        !shouldNotifyConversation(message, { isActive: entity.id === state.activeConversationId, windowVisible: visible, unreadCount: entity.unreadCount, readPointer: entity.readPointer })) return undefined
       return { kind: 'chat', entity, message }
     }
     if (target.kind === 'room' && message.type === 'groupchat') {
@@ -251,7 +288,7 @@ export function useDesktopNotifications(): void {
         isReplyToIgnoredUser(ignored, message.replyTo, entity.nickToJidCache)) return undefined
       const isMention = message.isMentionAll || checkForMention(message.body, entity.nickname) || /@all\b/i.test(message.body)
       const current = { ...message, isMention }
-      if (!shouldNotifyRoom(current, { isActive: entity.jid === state.activeRoomJid, windowVisible }, resolveNotifyLevel(entity)).shouldNotify) return undefined
+      if (!shouldNotifyRoom(current, { isActive: entity.jid === state.activeRoomJid, windowVisible: visible }, resolveNotifyLevel(entity)).shouldNotify) return undefined
       return { kind: 'room', entity, message: current }
     }
     return undefined
@@ -286,7 +323,7 @@ export function useDesktopNotifications(): void {
         ...(isSummary ? { kind: 'summary' } : { kind: 'message', sender: target.message.nick }) }
       : undefined
     const toastId = useToastStore.getState().addToast('info', `${title}: ${body}`, IN_APP_BANNER_MS, () => {
-      if (currentAccountId() !== accountId) return
+      if (getAccountId() !== accountId) return
       if (navType === 'conversation') navigateToConversationRef.current(navTarget, messageId)
       else navigateToRoomRef.current(navTarget, messageId)
     }, roomBanner)
@@ -296,16 +333,17 @@ export function useDesktopNotifications(): void {
 
   /** Resolves false only when the arrival is no longer eligible, so a burst can try an older one. */
   const showMessageNotification = async (original: LocalMessageNotification, arrival = ++arrivalSeqRef.current): Promise<boolean> => {
-    const accountId = currentAccountId()
+    const accountId = getAccountId()
     const generation = accountGenerationRef.current
     const desktop = platform().notificationsManagedByOS
     let target = await resolveTarget(original)
     if (!target) return false
-    if (isDnd() || currentAccountId() !== accountId || accountGenerationRef.current !== generation) return true
+    if (isDnd() || getAccountId() !== accountId || accountGenerationRef.current !== generation) return true
     let notification = buildLocalMessageNotification(target, t, i18n?.language ?? 'en', !desktop)
     if (!notification) return false
-    requestAttention()
-    if (connectionStore.getState().windowVisible) {
+    if (registry) requestAttention(document.hasFocus() && document.visibilityState === 'visible')
+    else requestAttention()
+    if (windowVisible()) {
       showInAppBanner(notification, arrival, accountId, target)
       return true
     }
@@ -322,22 +360,22 @@ export function useDesktopNotifications(): void {
     // Avatar/platform work may outlive a decrypt repair, edit, read or account change.
     target = await resolveTarget(original)
     if (!target) return false
-    if (isDnd() || currentAccountId() !== accountId || accountGenerationRef.current !== generation) return true
+    if (isDnd() || getAccountId() !== accountId || accountGenerationRef.current !== generation) return true
     notification = buildLocalMessageNotification(target, t, i18n?.language ?? 'en', !desktop)
     if (!notification) return false
     // Fluux may come to the front during the avatar or platform work, including the waits inside
     // the posting helpers, so each of them asks once more at final submission.
     // Late callbacks revalidate the session and the current target and text before any banner or haptic.
     const frontNow = async () => {
-      if (!connectionStore.getState().windowVisible) return false
+      if (!windowVisible()) return false
       const latest = await resolveTarget(original)
-      if (isDnd() || currentAccountId() !== accountId || accountGenerationRef.current !== generation) return true
+      if (isDnd() || getAccountId() !== accountId || accountGenerationRef.current !== generation) return true
       const current = latest && buildLocalMessageNotification(latest, t, i18n?.language ?? 'en', !desktop)
-      if (!connectionStore.getState().windowVisible) return false
+      if (!windowVisible()) return false
       if (current) showInAppBanner(current, arrival, accountId, latest)
       return true
     }
-    if (connectionStore.getState().windowVisible) {
+    if (windowVisible()) {
       showInAppBanner(notification, arrival, accountId, target)
       return true
     }
@@ -353,7 +391,7 @@ export function useDesktopNotifications(): void {
           avatarPath: avatarUrl?.startsWith('file://') ? avatarUrl.replace(/^file:\/\//, '') : null,
           communication }, async () => {
           const latest = await resolveTarget(original)
-          if (!latest || isDnd() || currentAccountId() !== accountId || accountGenerationRef.current !== generation || !getNotificationPermissionGranted()) return false
+          if (!latest || isDnd() || getAccountId() !== accountId || accountGenerationRef.current !== generation || !getNotificationPermissionGranted()) return false
           if (await frontNow()) return false
           // Keep the prepared count: unread growth remains eligible, not a content edit.
           const current = buildLocalMessageNotification(latest, t, i18n?.language ?? 'en', false, count)
@@ -371,14 +409,22 @@ export function useDesktopNotifications(): void {
           return true
         }, frontNow)
       } else {
+        const scopedStores: [] | [typeof stores] = registry ? [stores] : []
         await postPluginNotification({ title: systemMessageNotificationTitle(target, title, platform().os), body,
           attachments: avatarUrl ? [{ id: 'avatar', url: avatarUrl }] : undefined,
-          extra: { navType, navTarget, messageId, accountId } }, messageRowRef(target.message), frontNow)
+          extra: { navType, navTarget, messageId, accountId } }, messageRowRef(target.message), frontNow, ...scopedStores)
       }
     } else {
-      await showWebNotification(title, { body, icon: avatarUrl || './icon-512.png', tag: webTag(navType, navTarget),
-        onClick: () => navType === 'conversation' ? navigateToConversation(navTarget) : navigateToRoom(navTarget),
-      }, { from: navTarget, type: navType, count }, frontNow)
+      const webAccount = registry ? accountId : undefined
+      await showWebNotification(title, { body, icon: avatarUrl || './icon-512.png', tag: webTag(navType, navTarget, webAccount),
+        onClick: () => {
+          if (registry && webAccount) {
+            const target = resolveNotificationTarget({ from: navTarget, type: navType })
+            if (target) registry.navigate(webAccount, target.hashPath.slice(1))
+          } else if (navType === 'conversation') navigateToConversation(navTarget)
+          else navigateToRoom(navTarget)
+        },
+      }, { from: navTarget, type: navType, count, ...(webAccount && { accountId: webAccount }) }, frontNow)
     }
     return true
   }
@@ -389,7 +435,7 @@ export function useDesktopNotifications(): void {
   // While Fluux is in front a room arrival waits for the reconnect window like a chat does.
   const showRoomNotification = (room: Room, message: RoomMessage) => {
     const target: LocalMessageNotification = { kind: 'room', entity: room, message }
-    if (coalescerRef.current.isOpen() && connectionStore.getState().windowVisible) {
+    if (coalescerRef.current.isOpen() && windowVisible()) {
       coalescerRef.current.add(`room:${room.jid}`, target)
       return
     }
@@ -428,7 +474,7 @@ export function useDesktopNotifications(): void {
         windowTimerRef.current = null
         const entries = coalescer.flush().map(({ value }) => value)
         // In front there is one banner, so only the newest arrival gets one (and its haptic).
-        if (connectionStore.getState().windowVisible && entries.length > 1) {
+        if (windowVisible() && entries.length > 1) {
           // Newest first; the first one still eligible gets the banner.
           // Arrival numbers follow message order, so a fallback never outranks a later live banner.
           entries.sort((a, b) => b.message.timestamp.getTime() - a.message.timestamp.getTime())
@@ -463,7 +509,7 @@ export function useDesktopNotifications(): void {
 
   // Route conversation notifications through the coalescer while the window is open.
   const handleConversationMessage = async (conv: Conversation, message: Message) => {
-    if (announcedByPush(message)) return
+    if (pushAlreadyAnnounced(message)) return
     const coalescer = coalescerRef.current
     if (coalescer.isOpen()) {
       coalescer.add(conv.id, { kind: 'chat', entity: conv, message })
@@ -480,23 +526,24 @@ export function useDesktopNotifications(): void {
   const handleConversationRead = (conversationId: string) => {
     coalescerRef.current.delete(conversationId)
     hideBanner('conversation', conversationId)
-    void dismissNotification('conversation', conversationId, { read: true })
+    void dismissNotification('conversation', conversationId, { read: true, ...(registry && { accountId: getAccountId() }) })
   }
 
   const handleRoomRead = (roomJid: string) => {
     coalescerRef.current.delete(`room:${roomJid}`)
     hideBanner('room', roomJid)
-    void dismissNotification('room', roomJid, { read: true })
+    void dismissNotification('room', roomJid, { read: true, ...(registry && { accountId: getAccountId() }) })
   }
 
   // A read that settled during catch-up never crosses unread > 0 → 0: the message and a
   // XEP-0490 marker from another client arrive together after a fresh session.
   useEffect(
-    () => subscribeSettledReads(({ kind, conversationId }) => {
+    () => subscribeSettledReads(({ kind, conversationId, accountJid }) => {
+      if (registry && accountJid !== getAccountId()) return
       if (kind === 'chat') handleConversationRead(conversationId)
       else handleRoomRead(conversationId)
     }),
-    [],
+    [registry, stores],
   )
 
   // Subscribe to notification events

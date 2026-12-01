@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { getStorageScopeJid, type FileEncryption } from '@fluux/sdk'
+import { useSDKStores, type FileEncryption } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
 import { platform } from '@/platform'
 import {
@@ -29,7 +29,8 @@ export function useCachedMediaUrl(
   encryption: FileEncryption | undefined,
   enabled: boolean = true,
 ): CachedUrlState {
-  const accountScope = useConnectionStore(() => enabled && encryption ? getStorageScopeJid() : null)
+  const { captureAccountScope } = useSDKStores()
+  const accountScope = useConnectionStore(() => enabled && encryption ? captureAccountScope().jid : null)
   const request = useMemo(() => url && enabled ? { url, encryption, accountScope } : null,
     [url, enabled, encryption, accountScope])
   const [result, setResult] = useState<{ request: NonNullable<typeof request>; cachedUrl: string | null } | null>(null)

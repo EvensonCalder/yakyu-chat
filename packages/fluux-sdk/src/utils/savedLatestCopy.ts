@@ -13,18 +13,18 @@ import type { SavedMessage } from '../core/types/saved'
  * Saved list. Only a copy that is the same message by the shared identity rules
  * counts; `undefined` when the cache holds none.
  */
-export async function findLatestCopy(entry: SavedMessage, ownJid: string): Promise<Message | RoomMessage | undefined> {
+export async function findLatestCopy(entry: SavedMessage, ownJid: string, scopeJid = getStorageScopeJid()): Promise<Message | RoomMessage | undefined> {
   const candidates: Array<Message | RoomMessage | null> = []
   try {
     if (entry.type === 'groupchat') {
-      if (entry.stanzaId) candidates.push(await messageCache.getMessageByStanzaId('room', entry.conversationJid, entry.stanzaId))
+      if (entry.stanzaId) candidates.push(await messageCache.getMessageByStanzaId('room', entry.conversationJid, entry.stanzaId, scopeJid))
       for (const reference of [entry.originId, entry.messageId]) {
-        if (reference) candidates.push(await messageCache.getMessageByReference('room', entry.conversationJid, reference, entry.from))
+        if (reference) candidates.push(await messageCache.getMessageByReference('room', entry.conversationJid, reference, entry.from, [], scopeJid))
       }
     } else {
-      if (entry.stanzaId) candidates.push(await messageCache.getMessageByStanzaId('chat', entry.conversationJid, entry.stanzaId))
+      if (entry.stanzaId) candidates.push(await messageCache.getMessageByStanzaId('chat', entry.conversationJid, entry.stanzaId, scopeJid))
       for (const reference of [entry.originId, entry.messageId]) {
-        if (reference) candidates.push(await messageCache.getMessageByReference('chat', entry.conversationJid, reference))
+        if (reference) candidates.push(await messageCache.getMessageByReference('chat', entry.conversationJid, reference, scopeJid))
       }
     }
   } catch {
@@ -40,12 +40,12 @@ export async function findLatestCopy(entry: SavedMessage, ownJid: string): Promi
  * ledger (loaded asynchronously, and rotated) no longer holds that record. Reconcile
  * a fetched, notified or restored entry with these, so it loses its text.
  */
-export async function cachedDeletions(entries: SavedMessage[], ownJid: string): Promise<Set<string>> {
-  await ensureRetractionLedger(getStorageScopeJid())
+export async function cachedDeletions(entries: SavedMessage[], ownJid: string, scopeJid = getStorageScopeJid()): Promise<Set<string>> {
+  await ensureRetractionLedger(scopeJid)
   const deleted = new Set<string>()
   for (const entry of entries) {
     if (entry.deleted) continue
-    const copy = await findLatestCopy(entry, ownJid)
+    const copy = await findLatestCopy(entry, ownJid, scopeJid)
     if (copy?.isRetracted) deleted.add(entry.id)
   }
   return deleted

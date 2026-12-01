@@ -32,7 +32,7 @@ vi.mock('@/hooks/useNativePush', () => ({
 }))
 
 vi.mock('@fluux/sdk', () => ({
-  connectionStore: { getState: () => ({ setWebPushEnabled: mockSetWebPushEnabled }) },
+  useSDKStores: () => ({ connection: { getState: () => ({ setWebPushEnabled: mockSetWebPushEnabled }) } }),
 }))
 
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: (url: string) => mockOpenUrl(url) }))

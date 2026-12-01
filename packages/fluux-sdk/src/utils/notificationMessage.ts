@@ -9,6 +9,10 @@ import { archiveIdentityConflict, findChatMessageIndex, roomScope, sameLogicalMe
 import { getMessage, getMessageByReference, isMessageCacheAvailable } from './messageCache'
 import { captureStorageScope } from './storageScope'
 
+type NotificationStores = { chatStore: Pick<typeof chatStore, 'getState'>; roomStore: Pick<typeof roomStore, 'getState'> }
+type NotificationResolution = NotificationStores & { scope: ReturnType<typeof captureStorageScope> }
+const defaultStores = { chatStore, roomStore }
+
 export function isNotificationMessageReady(message: Parameters<typeof isPreviewableMessage>[0] & Pick<Message, 'encryptedPayload' | 'securityContext'>): boolean {
   return !message.encryptedPayload && !message.securityContext?.failureReason &&
     message.securityContext?.trust !== 'rejected' && !isSpamModerated(message) && isPreviewableMessage(message)
@@ -36,15 +40,15 @@ export function findNotificationMessage<T extends Message | RoomMessage>(referen
 }
 
 /** Current in-memory copy, including previews for conversations outside the resident window. */
-export function residentNotificationMessage<T extends Message | RoomMessage>(reference: T): T | undefined {
+export function residentNotificationMessage<T extends Message | RoomMessage>(reference: T, stores: NotificationStores = defaultStores): T | undefined {
   if (reference.type === 'groupchat') {
-    const state = roomStore.getState()
+    const state = stores.roomStore.getState()
     const preview = state.rooms.get(reference.roomJid)?.lastMessage
     return findNotificationMessage(reference, [
       ...(state.messages.get(reference.roomJid) ?? []), ...(preview ? [preview] : []),
     ] as T[])
   }
-  const state = chatStore.getState()
+  const state = stores.chatStore.getState()
   const preview = state.conversations.get(reference.conversationId)?.lastMessage
   return findNotificationMessage(reference, [
     ...(state.messages.get(reference.conversationId) ?? []), ...(preview ? [preview] : []),
@@ -52,27 +56,29 @@ export function residentNotificationMessage<T extends Message | RoomMessage>(ref
 }
 
 /** Resolve the latest copy of an observed arrival without loading or replaying its history window. */
-export function resolveNotificationMessage(reference: Message): Promise<Message | undefined>
-export function resolveNotificationMessage(reference: RoomMessage): Promise<RoomMessage | undefined>
-export function resolveNotificationMessage(reference: Message | RoomMessage): Promise<Message | RoomMessage | undefined>
-export async function resolveNotificationMessage(reference: Message | RoomMessage): Promise<Message | RoomMessage | undefined> {
-  const scope = captureStorageScope()
-  const resident = residentNotificationMessage(reference)
+export function resolveNotificationMessage(reference: Message, options?: NotificationResolution): Promise<Message | undefined>
+export function resolveNotificationMessage(reference: RoomMessage, options?: NotificationResolution): Promise<RoomMessage | undefined>
+export function resolveNotificationMessage(reference: Message | RoomMessage, options?: NotificationResolution): Promise<Message | RoomMessage | undefined>
+export async function resolveNotificationMessage(reference: Message | RoomMessage, options?: NotificationResolution): Promise<Message | RoomMessage | undefined> {
+  const scope = options?.scope ?? captureStorageScope()
+  if (!scope.isCurrent()) return undefined
+  const stores = options ?? defaultStores
+  const resident = residentNotificationMessage(reference, stores)
   if (resident) return resident
   let cached: Message | RoomMessage | null = null
   if (isMessageCacheAvailable()) {
     cached = reference.type === 'groupchat'
       ? reference.stanzaId
-        ? await getMessageByReference('room', reference.roomJid, reference.stanzaId, reference.from)
-        : await getMessage('room', reference.roomJid, reference.id, reference.from, reference.occupantId)
-      : await getMessage('chat', reference.conversationId, reference.id, reference)
+        ? await getMessageByReference('room', reference.roomJid, reference.stanzaId, reference.from, undefined, scope.jid)
+        : await getMessage('room', reference.roomJid, reference.id, reference.from, reference.occupantId, scope.jid)
+      : await getMessage('chat', reference.conversationId, reference.id, reference, scope.jid)
   }
   if (!scope.isCurrent()) return undefined
-  const current = residentNotificationMessage(reference)
+  const current = residentNotificationMessage(reference, stores)
   if (current) return current
   if (cached) return findNotificationMessage(reference, [cached])
   const arrived = reference.type === 'groupchat'
-    ? roomStore.getState().lastArrivedMessage.get(reference.roomJid)
-    : chatStore.getState().lastArrivedMessage.get(reference.conversationId)
+    ? stores.roomStore.getState().lastArrivedMessage.get(reference.roomJid)
+    : stores.chatStore.getState().lastArrivedMessage.get(reference.conversationId)
   return arrived ? findNotificationMessage(reference, [arrived]) : undefined
 }

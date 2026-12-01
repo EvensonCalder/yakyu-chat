@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useRef } from 'react'
-import { adminStore } from '../stores/adminStore'
 import { getLocalPart } from '../core/jid'
 import { LastActivityQueue } from '../core/admin/lastActivityQueue'
 import { useAdminStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import type { AdminCommand, AdminCommandCategory, AdminCategory, PageRequest } from '../core/types'
 import { USER_COMMANDS } from './adminCommands'
 
@@ -125,6 +125,7 @@ import { USER_COMMANDS } from './adminCommands'
  */
 export function useAdmin() {
   const { client } = useXMPPContext()
+  const { admin: adminStore, captureAdminRequest } = useSDKStores()
 
   const isAdmin = useAdminStore((s) => s.isAdmin)
   const commands = useAdminStore((s) => s.commands)
@@ -179,42 +180,49 @@ export function useAdmin() {
   // Submit form data for current session
   const submitForm = useCallback(
     async (formData: Record<string, string | string[]>) => {
-      const session = adminStore.getState().currentSession
-      if (!session) {
+      if (currentSession !== adminStore.getState().currentSession) {
+        throw new DOMException('Admin session changed', 'AbortError')
+      }
+      if (currentSession?.status !== 'executing') {
         throw new Error('No active session')
       }
 
       // Determine action based on session state and available actions
       let action: 'complete' | 'next' = 'complete'
-      if (session.actions?.includes('next')) {
+      if (currentSession.actions?.includes('next')) {
         action = 'next'
       }
 
-      return client.admin.executeAdminCommand(session.node, action, session.sessionId, formData)
+      return client.admin.executeAdminCommand(currentSession.node, action, currentSession.sessionId, formData)
     },
-    [client]
+    [client, adminStore, currentSession]
   )
 
   // Go to previous step in multi-step command
   const previousStep = useCallback(async () => {
-    const session = adminStore.getState().currentSession
-    if (!session || !session.actions?.includes('prev')) {
+    if (currentSession !== adminStore.getState().currentSession) {
+      throw new DOMException('Admin session changed', 'AbortError')
+    }
+    if (currentSession?.status !== 'executing' || !currentSession.actions?.includes('prev')) {
       throw new Error('Cannot go to previous step')
     }
 
-    return client.admin.executeAdminCommand(session.node, 'prev', session.sessionId)
-  }, [client])
+    return client.admin.executeAdminCommand(currentSession.node, 'prev', currentSession.sessionId)
+  }, [client, adminStore, currentSession])
 
   // Cancel current command
   const cancelCommand = useCallback(async () => {
+    if (currentSession !== adminStore.getState().currentSession) return
     await client.admin.cancelAdminCommand()
-  }, [client])
+  }, [client, adminStore, currentSession])
 
   // Clear current session (for closing result views)
   const clearSession = useCallback(() => {
-    adminStore.getState().setCurrentSession(null)
-    adminStore.getState().setTargetJid(null)
-  }, [])
+    const store = adminStore.getState()
+    if (currentSession !== store.currentSession) return
+    store.setCurrentSession(null)
+    store.setTargetJid(null)
+  }, [adminStore, currentSession])
 
   // Execute a command for a specific user (pre-fills accountjid)
   const executeCommandForUser = useCallback(
@@ -223,7 +231,7 @@ export function useAdmin() {
       adminStore.getState().setTargetJid(jid)
       return client.admin.executeAdminCommand(node, 'execute')
     },
-    [client]
+    [client, adminStore]
   )
 
   // Add a new user
@@ -246,18 +254,18 @@ export function useAdmin() {
         }
       )
     },
-    [client]
+    [client, adminStore]
   )
 
   // Clear target JID
   const clearTargetJid = useCallback(() => {
     adminStore.getState().setTargetJid(null)
-  }, [])
+  }, [adminStore])
 
   // Clear pending selected user JID
   const clearPendingSelectedUserJid = useCallback(() => {
     adminStore.getState().setPendingSelectedUserJid(null)
-  }, [])
+  }, [adminStore])
 
   // Navigate to admin user management for a specific user
   // Returns the vhost if admin has rights, null otherwise
@@ -280,7 +288,7 @@ export function useAdmin() {
     store.setActiveCategory('users')
 
     return domain
-  }, [])
+  }, [adminStore])
 
   // Check if admin can manage a specific user (based on vhost rights)
   const canManageUser = useCallback((userJid: string): boolean => {
@@ -293,28 +301,29 @@ export function useAdmin() {
     if (adminVhosts.length === 0) return store.isAdmin
 
     return adminVhosts.includes(domain)
-  }, [])
+  }, [adminStore])
 
   // Set selected virtual host
   const setSelectedVhost = useCallback((vhost: string | null) => {
     adminStore.getState().setSelectedVhost(vhost)
-  }, [])
+  }, [adminStore])
 
   // Set active category for entity list display
   const setActiveCategory = useCallback((category: AdminCategory | null) => {
     adminStore.getState().setActiveCategory(category)
-  }, [])
+  }, [adminStore])
 
   // Fetch structured server vital-signs for the overview dashboard.
   const fetchServerStats = useCallback(async () => {
+    const isCurrent = captureAdminRequest()
     const store = adminStore.getState()
     store.setIsLoadingStats(true)
     try {
       return await client.admin.fetchServerStats(store.selectedVhost || undefined)
     } finally {
-      adminStore.getState().setIsLoadingStats(false)
+      if (isCurrent()) store.setIsLoadingStats(false)
     }
-  }, [client])
+  }, [client, adminStore, captureAdminRequest])
 
   // Fetch available virtual hosts
   const fetchVhosts = useCallback(async () => {
@@ -324,6 +333,7 @@ export function useAdmin() {
   // Fetch user list with pagination
   const fetchUsers = useCallback(
     async (page?: PageRequest) => {
+      const isCurrent = captureAdminRequest()
       const store = adminStore.getState()
       store.setUserList({ isLoading: true, error: null })
 
@@ -331,6 +341,7 @@ export function useAdmin() {
         // Use selected vhost or fall back to default
         const vhost = store.selectedVhost || undefined
         const result = await client.admin.fetchUserList(vhost, page)
+        if (!isCurrent()) throw new DOMException('Admin request cancelled', 'AbortError')
         if (page?.after) {
           // Appending to existing list
           store.appendUserList(result.users, result.pagination)
@@ -345,15 +356,17 @@ export function useAdmin() {
         }
         return result
       } catch (error) {
-        store.setUserList({
-          isLoading: false,
-          error: error instanceof Error ? error.message : 'Failed to fetch users',
-          hasFetched: true,
-        })
+        if (isCurrent()) {
+          store.setUserList({
+            isLoading: false,
+            error: error instanceof Error ? error.message : 'Failed to fetch users',
+            hasFetched: true,
+          })
+        }
         throw error
       }
     },
-    [client]
+    [client, adminStore, captureAdminRequest]
   )
 
   // Load more users (pagination helper)
@@ -362,17 +375,17 @@ export function useAdmin() {
     if (isLoading || !pagination.last) return
 
     return fetchUsers({ after: pagination.last })
-  }, [fetchUsers])
+  }, [adminStore, fetchUsers])
 
   // Search is fully client-side over the cached full set (see AdminView filter).
   const searchUsers = useCallback((query: string) => {
     adminStore.getState().setUserList({ searchQuery: query })
-  }, [])
+  }, [adminStore])
 
   // Reset user list
   const resetUserList = useCallback(() => {
     adminStore.getState().resetUserList()
-  }, [])
+  }, [adminStore])
 
   // Discover MUC service
   const discoverMucService = useCallback(async () => {
@@ -382,11 +395,13 @@ export function useAdmin() {
   // Fetch room list with pagination
   const fetchRooms = useCallback(
     async (page?: PageRequest) => {
+      const isCurrent = captureAdminRequest()
       const store = adminStore.getState()
       store.setRoomList({ isLoading: true, error: null })
 
       try {
         const result = await client.admin.fetchRoomList(undefined, page)
+        if (!isCurrent()) throw new DOMException('Admin request cancelled', 'AbortError')
         if (page?.after) {
           // Appending to existing list
           store.appendRoomList(result.rooms, result.pagination)
@@ -401,15 +416,17 @@ export function useAdmin() {
         }
         return result
       } catch (error) {
-        store.setRoomList({
-          isLoading: false,
-          error: error instanceof Error ? error.message : 'Failed to fetch rooms',
-          hasFetched: true,
-        })
+        if (isCurrent()) {
+          store.setRoomList({
+            isLoading: false,
+            error: error instanceof Error ? error.message : 'Failed to fetch rooms',
+            hasFetched: true,
+          })
+        }
         throw error
       }
     },
-    [client]
+    [client, adminStore, captureAdminRequest]
   )
 
   // Load more rooms (pagination helper)
@@ -418,12 +435,12 @@ export function useAdmin() {
     if (isLoading || !pagination.last) return
 
     return fetchRooms({ after: pagination.last })
-  }, [fetchRooms])
+  }, [adminStore, fetchRooms])
 
   // Reset room list
   const resetRoomList = useCallback(() => {
     adminStore.getState().resetRoomList()
-  }, [])
+  }, [adminStore])
 
   // Get room options/configuration
   const getRoomOptions = useCallback(async (roomJid: string) => {
@@ -445,12 +462,18 @@ export function useAdmin() {
   }, [commands])
 
   // Queue ref for lazy last-activity fetches (constructed once, survives re-renders).
-  const lastActivityQueueRef = useRef<LastActivityQueue | null>(null)
+  const lastActivityQueueRef = useRef<{
+    client: typeof client
+    store: typeof adminStore
+    isCurrent: () => boolean
+    queue: LastActivityQueue
+  } | null>(null)
 
   // Fetch the entire user directory, then stamp a point-in-time online snapshot.
   // If the server does not support get-registered-users-list (e.g. stock Prosody),
   // gracefully fall back to get-online-users-list when advertised.
   const fetchAllUsers = useCallback(async () => {
+    const isCurrent = captureAdminRequest()
     const store = adminStore.getState()
     store.setUserList({ isLoading: true, error: null })
     const vhost = store.selectedVhost || undefined
@@ -459,6 +482,7 @@ export function useAdmin() {
 
     const loadOnlineFallback = async () => {
       const online = await client.admin.fetchOnlineUserJids(vhost)
+      if (!isCurrent()) return
       adminStore.getState().setOnlineJids(online)
       const items = Array.from(online)
         .sort()
@@ -481,12 +505,14 @@ export function useAdmin() {
       }
 
       const { users, truncated } = await client.admin.fetchAllUsers(vhost)
+      if (!isCurrent()) return
 
       // Online snapshot (only when the command is advertised). When unavailable,
       // leave isOnline undefined so the row hides the dot rather than showing gray.
       let stamped = users
       if (canListOnline) {
         const online = await client.admin.fetchOnlineUserJids(vhost)
+        if (!isCurrent()) return
         adminStore.getState().setOnlineJids(online)
         stamped = users.map((u) => ({ ...u, isOnline: online.has(u.jid) }))
       } else {
@@ -503,6 +529,7 @@ export function useAdmin() {
       adminStore.getState().setUsersTruncated(truncated)
       adminStore.getState().setUserListFallback('none')
     } catch (error) {
+      if (!isCurrent()) return
       if (canListOnline) {
         try {
           await loadOnlineFallback()
@@ -511,6 +538,7 @@ export function useAdmin() {
           // Fall through and surface the primary error
         }
       }
+      if (!isCurrent()) return
       adminStore.getState().setUserListFallback('none')
       adminStore.getState().setUserList({
         isLoading: false,
@@ -519,7 +547,7 @@ export function useAdmin() {
       })
       throw error
     }
-  }, [client, commands.length, hasCommand])
+  }, [client, adminStore, captureAdminRequest, commands.length, hasCommand])
 
   // Lazily fetch a single user's last activity, behind a bounded queue.
   // Prefers the admin-authenticated get-user-lastlogin command (not subject
@@ -534,21 +562,31 @@ export function useAdmin() {
     if (store.onlineJids.has(jid)) return        // online overrides last-login
     if (store.lastActivity.has(jid)) return       // already loading/loaded
 
-    if (!lastActivityQueueRef.current) {
+    let owned = lastActivityQueueRef.current
+    if (!owned || owned.client !== client || owned.store !== adminStore || !owned.isCurrent()) {
+      owned?.queue.stop()
+      const isCurrent = captureAdminRequest()
       const useAdminCommand = hasCommand('get-user-lastlogin')
-      lastActivityQueueRef.current = new LastActivityQueue({
-        fetch: (j) => useAdminCommand
-          ? client.admin.fetchUserLastLoginActivity(j, lang)
-          : client.admin.fetchLastActivity(j),
-        onResult: (j, seconds, raw) =>
-          adminStore.getState().setLastActivity(j, { state: 'loaded', seconds, raw }),
-        onUnsupported: () => adminStore.getState().setLastActivitySupported(false),
+      const queue = new LastActivityQueue({
+        fetch: async (j) => {
+          if (!isCurrent()) throw new DOMException('Admin request cancelled', 'AbortError')
+          return useAdminCommand ? client.admin.fetchUserLastLoginActivity(j, lang) : client.admin.fetchLastActivity(j)
+        },
+        onResult: (j, seconds, raw) => {
+          if (isCurrent()) store.setLastActivity(j, { state: 'loaded', seconds, raw })
+          else queue.stop()
+        },
+        onUnsupported: () => {
+          if (isCurrent()) store.setLastActivitySupported(false)
+        },
       })
+      owned = { client, store: adminStore, isCurrent, queue }
+      lastActivityQueueRef.current = owned
     }
 
     store.setLastActivity(jid, { state: 'loading', seconds: null })
-    lastActivityQueueRef.current.enqueue(jid)
-  }, [client, hasCommand])
+    owned.queue.enqueue(jid)
+  }, [client, adminStore, captureAdminRequest, hasCommand])
 
   // Memoize actions object to prevent re-renders when only state changes
   const actions = useMemo(

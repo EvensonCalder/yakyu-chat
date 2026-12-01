@@ -13,9 +13,9 @@
 
 import type { SideEffectHost } from './sideEffectHost'
 import type { SessionPhase } from './types'
-import { chatStore } from '../stores/chatStore'
+import { defaultStores, type SDKStores } from '../stores/sdkStores'
 import { catchUpSeed } from '../stores/shared/messageTimeline'
-import { connectionStore } from '../stores/connectionStore'
+import type { StorageScope } from '../utils/storageScope'
 import { NS_MAM } from './namespaces'
 import { logInfo } from './logger'
 import { getDomain } from './jid'
@@ -30,6 +30,8 @@ import {
 export interface SideEffectsOptions {
   /** Whether to enable debug logging */
   debug?: boolean
+  stores?: SDKStores
+  scope?: StorageScope
 }
 
 /**
@@ -48,6 +50,7 @@ export function setupChatSideEffects(
   options: SideEffectsOptions = {}
 ): () => void {
   const { debug = false } = options
+  const { chat: chatStore, connection: connectionStore } = options.stores ?? defaultStores
 
   // Track whether we've initiated a fetch for each conversation
   const fetchInitiated = new Set<string>()

@@ -1,0 +1,275 @@
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { test, expect, type Page, type WebSocket, type WebSocketRoute } from '@playwright/test'
+// @ts-expect-error @xmpp/client does not distribute declarations.
+import { client as createXmppClient, xml } from '@xmpp/client'
+
+interface Account {
+  jid: string
+  password: string
+}
+
+interface Fixture {
+  ws: string
+  admin: Account
+  member: Account
+  sender: Account
+}
+
+const fixturePath = process.env.FLUUX_ACCOUNT_ISOLATION_FIXTURE
+const cryptoFixturePath = process.env.FLUUX_ACCOUNT_PGP_FIXTURE
+const app = process.env.FLUUX_LIVE_APP
+const fixture = fixturePath ? JSON.parse(readFileSync(fixturePath, 'utf8')) as Fixture : undefined
+const cryptoFixture = cryptoFixturePath
+  ? JSON.parse(readFileSync(cryptoFixturePath, 'utf8')) as Pick<Fixture, 'admin' | 'member' | 'ws'> : undefined
+const loopback = (url: string) => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname)
+if ((fixture || cryptoFixture) && (!app || !loopback(app) ||
+  [fixture, cryptoFixture].some((input) => input && !loopback(input.ws)))) {
+  throw new Error('Account isolation test requires loopback app and XMPP servers')
+}
+
+const chatRow = (page: Page, text: string) =>
+  page.locator('[data-message-body]').filter({ hasText: text })
+
+const switcher = (page: Page) => page.getByRole('button', { name: 'Switch accounts' })
+const adminEntry = (page: Page) =>
+  page.getByRole('link', { name: 'Admin', exact: true }).or(page.getByRole('button', { name: 'Admin', exact: true }))
+const accountRow = (page: Page) => page.getByTestId('account-row')
+
+async function signIn(page: Page, account: Account, server: string): Promise<void> {
+  await page.locator('#jid').fill(account.jid)
+  await page.locator('#password').fill(account.password)
+  const serverInput = page.locator('#server')
+  if (!await serverInput.isVisible()) await page.keyboard.press('Control+,')
+  await serverInput.fill(server)
+  await page.getByRole('button', { name: 'Connect', exact: true }).click()
+  await expect(accountRow(page)).toBeVisible()
+  await expect(switcher(page)).toBeVisible()
+}
+
+async function selectAccount(page: Page, jid: string): Promise<void> {
+  await switcher(page).click()
+  await page.getByRole('menuitemradio').filter({ hasText: jid }).click()
+  await expect(switcher(page)).toBeVisible()
+}
+
+async function openChatByPreview(page: Page, message: string): Promise<void> {
+  const sidebar = page.getByRole('complementary')
+  await sidebar.locator('[data-conv-id]').filter({ has: page.getByText(message, { exact: true }) }).click()
+  await expect(chatRow(page, message).first()).toBeVisible()
+}
+
+test('two accounts receive on the same page and only the selected account supplies data and permissions', async ({ page }, testInfo) => {
+  test.skip(!fixture, 'FLUUX_ACCOUNT_ISOLATION_FIXTURE is not set')
+  const { ws, admin, member, sender } = fixture!
+  const sockets: WebSocket[] = []
+  const routes: WebSocketRoute[] = []
+  const frames: string[] = []
+  await page.routeWebSocket(ws, (route) => {
+    routes.push(route)
+    route.connectToServer()
+  })
+  page.on('websocket', (socket) => {
+    if (socket.url() !== ws) return
+    sockets.push(socket)
+    socket.on('framereceived', ({ payload }) => {
+      if (typeof payload === 'string') frames.push(payload)
+    })
+  })
+  const [username, domain] = sender.jid.split('@')
+  const peer = createXmppClient({ username, domain, password: sender.password, service: ws })
+  peer.on('error', () => {})
+  const send = (account: Account, text: string, id: string = randomUUID()) =>
+    peer.send(xml('message', { to: account.jid, type: 'chat', id }, xml('body', {}, text)))
+  const sharedId = randomUUID()
+  const adminText = `Primary ${sharedId}`
+  const memberText = `Secondary ${sharedId}`
+  try {
+    await peer.start()
+    await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'))
+    await page.goto('/')
+    await signIn(page, admin, ws)
+    await expect(adminEntry(page)).toBeVisible()
+    const adminSocket = sockets.at(-1)
+
+    await switcher(page).click()
+    await page.getByRole('menuitem', { name: 'Add account' }).click()
+    await signIn(page, member, ws)
+    await expect(adminEntry(page)).toHaveCount(0)
+    const memberSocket = sockets.at(-1)
+    expect(memberSocket).not.toBe(adminSocket)
+    const connectionCount = sockets.length
+
+    await send(admin, adminText, sharedId)
+    await send(member, memberText, sharedId)
+    await expect.poll(() => frames.some((frame) => frame.includes(adminText))).toBe(true)
+    await openChatByPreview(page, memberText)
+    await expect(chatRow(page, adminText)).toHaveCount(0)
+    await send(member, memberText)
+    await expect(chatRow(page, memberText)).toHaveCount(2)
+
+    await switcher(page).click()
+    const accountMenu = page.getByRole('menu', { name: 'Switch accounts' })
+    await expect(accountMenu.getByRole('menuitemradio')).toHaveCount(2)
+    if (process.env.FLUUX_LIVE_EVIDENCE) {
+      await page.screenshot({ path: `${process.env.FLUUX_LIVE_EVIDENCE}/accounts-${testInfo.project.name}.png` })
+    }
+    await accountMenu.getByRole('menuitemradio').filter({ hasText: admin.jid }).click()
+    await expect(adminEntry(page)).toBeVisible()
+    await openChatByPreview(page, adminText)
+    await expect(chatRow(page, memberText)).toHaveCount(0)
+    expect(sockets.length).toBe(connectionCount)
+    expect(adminSocket?.isClosed()).toBe(false)
+    expect(memberSocket?.isClosed()).toBe(false)
+
+    await selectAccount(page, member.jid)
+    const reconnectText = `Primary after reconnect ${sharedId}`
+    const stillOnlineText = `Secondary during reconnect ${sharedId}`
+    await routes[0].close({ code: 1012, reason: 'Test transport restart' })
+    await send(member, stillOnlineText)
+    await expect(chatRow(page, stillOnlineText)).toBeVisible()
+    await expect.poll(() => sockets.slice(connectionCount).some((socket) => !socket.isClosed())).toBe(true)
+    await send(admin, reconnectText)
+    await expect.poll(() => frames.some((frame) => frame.includes(reconnectText))).toBe(true)
+    expect(memberSocket?.isClosed()).toBe(false)
+
+    await page.evaluate(({ accountId, target }) => {
+      navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
+        data: { type: 'notification-navigate', navType: 'conversation', accountId, target },
+      }))
+    }, { accountId: admin.jid, target: sender.jid })
+    await expect(adminEntry(page)).toBeVisible()
+    await expect(page).toHaveURL(`/#/messages/${encodeURIComponent(sender.jid)}`)
+    await expect(chatRow(page, reconnectText)).toBeVisible()
+
+    const socketsBeforeReload = sockets.length
+    await page.reload()
+    await expect(adminEntry(page)).toBeVisible()
+    await selectAccount(page, member.jid)
+    await expect(adminEntry(page)).toHaveCount(0)
+    const conversation = page.getByRole('complementary').locator(`[data-conv-id="${sender.jid}"]`)
+    if (!await chatRow(page, stillOnlineText).isVisible()) await conversation.click()
+    await expect(chatRow(page, stillOnlineText)).toBeVisible()
+    await expect(chatRow(page, memberText)).toHaveCount(2)
+    await expect(chatRow(page, adminText)).toHaveCount(0)
+
+    const restored = sockets.slice(socketsBeforeReload).filter((socket) => !socket.isClosed())
+    expect(restored).toHaveLength(2)
+    await accountRow(page).click()
+    await page.getByRole('menuitem', { name: 'Log out' }).click()
+    await page.getByRole('checkbox', { name: 'Clear local data (messages, cache)' }).check()
+    await page.getByRole('button', { name: 'Disconnect', exact: true }).click()
+    await expect(adminEntry(page)).toBeVisible()
+    const afterLogout = `Primary after logout ${sharedId}`
+    await send(admin, afterLogout)
+    await openChatByPreview(page, afterLogout)
+    await expect.poll(() => restored.filter((socket) => !socket.isClosed())).toHaveLength(1)
+    await switcher(page).click()
+    await expect(page.getByRole('menuitemradio')).toHaveCount(1)
+    await expect(page.getByRole('menuitemradio')).toContainText(admin.jid)
+  } finally {
+    await peer.stop()
+  }
+})
+
+async function setUpOpenPgp(page: Page, policy: 'day' | 'trusted'): Promise<void> {
+  await page.evaluate(() => { location.hash = '/settings/encryption/openpgp' })
+  const toggle = page.getByRole('switch', { name: 'OpenPGP end-to-end encryption' })
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await toggle.click()
+  const dialog = page.getByRole('dialog', { name: 'Set up End-to-End Encryption' })
+  const passphrase = randomUUID()
+  await dialog.locator('input[name="passphrase"]').fill(passphrase)
+  await dialog.locator('input[name="confirm-passphrase"]').fill(passphrase)
+  await expect(dialog.getByRole('radio', { name: 'After 24 hours', exact: true })).toBeChecked()
+  if (policy === 'trusted') await dialog.getByRole('radio', { name: 'Keep unlocked in this browser' }).check()
+  await dialog.getByRole('button', { name: 'Set up', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('Your key is ready and published.')).toBeVisible()
+}
+
+async function openDirectChat(page: Page, jid: string): Promise<void> {
+  await page.evaluate(() => { location.hash = '/messages' })
+  await page.getByRole('button', { name: 'New message', exact: true }).first().click()
+  const box = page.getByPlaceholder('Search a person or enter a JID')
+  await box.fill(jid)
+  await page.getByTestId('contact-suggestions').getByText(jid, { exact: true }).first().click()
+  await expect(page).toHaveURL(`/#/messages/${encodeURIComponent(jid)}`)
+}
+
+async function seedRoster(ws: string, owner: Account, contact: Account): Promise<void> {
+  const [username, domain] = owner.jid.split('@')
+  const xmpp = createXmppClient({ username, domain, password: owner.password, service: ws })
+  xmpp.on('error', () => {})
+  try {
+    await xmpp.start()
+    await xmpp.iqCaller.request(xml('iq', { type: 'set' }, xml('query', { xmlns: 'jabber:iq:roster' },
+      xml('item', { jid: contact.jid, name: contact.jid }))))
+  } finally {
+    await xmpp.stop()
+  }
+}
+
+function archiveContains(page: Page, jid: string, text: string): Promise<boolean> {
+  return page.evaluate(({ jid, text }) => new Promise<boolean>((resolve, reject) => {
+    const request = indexedDB.open(`fluux-message-cache:${jid}`)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains('messages-canonical')) { db.close(); resolve(false); return }
+      const rows = db.transaction('messages-canonical').objectStore('messages-canonical').getAll()
+      rows.onerror = () => { db.close(); reject(rows.error) }
+      rows.onsuccess = () => {
+        db.close()
+        resolve(rows.result.some((row: { body: string }) => row.body === text))
+      }
+    }
+  }), { jid, text })
+}
+
+test('two OpenPGP accounts restore their own keys and exchange encrypted messages with the receiver in the background', async ({ page }) => {
+  test.skip(!cryptoFixture, 'FLUUX_ACCOUNT_PGP_FIXTURE must use fresh throwaway accounts with PEP')
+  const { ws, admin, member } = cryptoFixture!
+  await Promise.all([seedRoster(ws, admin, member), seedRoster(ws, member, admin)])
+  const sent: string[] = []
+  page.on('websocket', (socket) => {
+    if (socket.url() !== ws) return
+    socket.on('framesent', ({ payload }) => { if (typeof payload === 'string') sent.push(payload) })
+  })
+  await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'))
+  await page.goto('/')
+  await signIn(page, admin, ws)
+  await setUpOpenPgp(page, 'day')
+  await switcher(page).click()
+  await page.getByRole('menuitem', { name: 'Add account' }).click()
+  await signIn(page, member, ws)
+  await setUpOpenPgp(page, 'trusted')
+  await page.reload()
+  await expect(accountRow(page)).toBeVisible()
+  await expect(page.getByText('Your key is ready and published.')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Unlock End-to-End Encryption' })).toHaveCount(0)
+
+  const sendEncrypted = async (jid: string, text: string) => {
+    const offset = sent.length
+    const composer = page.locator('.message-input')
+    await expect(page.locator('[data-encryption-lock]').first()).toBeVisible()
+    await composer.fill(text)
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    await expect.poll(() => sent.slice(offset).some((packet) =>
+      packet.includes(jid) && packet.includes('<openpgp') && !packet.includes(text))).toBe(true)
+  }
+
+  const memberText = `Encrypted from member ${randomUUID()}`
+  const adminText = `Encrypted from second runtime ${randomUUID()}`
+  await openDirectChat(page, admin.jid)
+  await sendEncrypted(admin.jid, memberText)
+  await expect.poll(() => archiveContains(page, admin.jid, memberText)).toBe(true)
+  await selectAccount(page, admin.jid)
+  await expect(page.getByRole('dialog', { name: 'Unlock End-to-End Encryption' })).toHaveCount(0)
+  await openDirectChat(page, member.jid)
+  await expect(chatRow(page, memberText)).toBeVisible()
+  await sendEncrypted(member.jid, adminText)
+  await expect.poll(() => archiveContains(page, member.jid, adminText)).toBe(true)
+  await selectAccount(page, member.jid)
+  await expect(chatRow(page, adminText)).toBeVisible()
+})

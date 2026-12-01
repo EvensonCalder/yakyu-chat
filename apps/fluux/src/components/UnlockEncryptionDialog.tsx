@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2 } from 'lucide-react'
+import { KeyRound, Loader2 } from 'lucide-react'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { getBareJid } from '@fluux/sdk'
 import { KeyPickerDialog } from './KeyPickerDialog'
@@ -8,11 +8,12 @@ import { KeyPickerRequiredError, NoRecoveryAvailableError } from '@fluux/openpgp
 import type { KeyBundle, BackupProbeResult, BackupContext, KeyInstallOptions } from '@fluux/openpgp-plugin'
 import { platform } from '@/platform'
 import { ModalOverlay } from './ModalOverlay'
+import { getWebPasskey, isWebPasskeyRevisionCurrent, supportsWebPasskey, unlockWebPasskeyWithRevision, WebPasskeyError } from '@/e2ee/webPasskey'
 import {
-  cachePassphrase,
   clearCachedPassphrase,
-  getRememberPassphrasePreference,
-  setRememberPassphrasePreference,
+  saveCachedUnlock,
+  WEB_UNLOCK_DURATION_MS,
+  webPassphraseSession,
 } from '@fluux/openpgp-plugin'
 
 interface UnlockEncryptionDialogProps {
@@ -32,18 +33,28 @@ interface UnlockEncryptionDialogProps {
  * `{ recovered: boolean }`. It may throw `KeyPickerRequiredError` (multiple
  * backup keys found) or `NoRecoveryAvailableError` (nothing to recover from).
  *
- * Encryption is opt-in — the skip button is always visible so the user can
- * send without encryption if they choose.
+ * Cancelling leaves the private key locked and does not change the send policy.
  */
-export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDialogProps) {
+export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockEncryptionDialogProps) {
   const { t } = useTranslation()
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const onClose = useCallback((unlocked: boolean) => {
+    if (mounted.current) closeDialog(unlocked)
+  }, [closeDialog])
 
   const [passphrase, setPassphrase] = useState('')
   const [confirmPassphrase, setConfirmPassphrase] = useState('')
-  const [rememberPassphrase, setRememberPassphrase] = useState(getRememberPassphrasePreference)
+  const [unlockPolicy, setUnlockPolicy] = useState<'day' | 'session' | 'trusted'>('day')
+  const fullJid = client.getJid?.()
+  const accountJid = fullJid ? getBareJid(fullJid) : null
   type DialogMode = 'unlock' | 'restore' | 'setup'
   const [mode, setMode] = useState<DialogMode | null>(null)
+  const canRemember = platform().keyNeedsSessionPassphrase && !!accountJid && (mode === 'unlock' || mode === 'setup')
   const [recovered, setRecovered] = useState(false)
   const [noRecovery, setNoRecovery] = useState<{ hadLocalKey: boolean } | null>(null)
   const [picker, setPicker] = useState<{
@@ -52,6 +63,66 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
   } | null>(null)
   const [isWorking, setIsWorking] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [passkeyFingerprint, setPasskeyFingerprint] = useState<string | null>(null)
+  const passkeyOperation = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    setPasskeyFingerprint(null)
+    if (mode !== 'unlock' || !accountJid || !platform().keyNeedsSessionPassphrase || !supportsWebPasskey()) return
+    const controller = new AbortController()
+    const plugin = client.e2ee?.getPlugin('openpgp') as {
+      getLocalFingerprint?: () => Promise<string | null>
+    } | null | undefined
+    void (async () => {
+      if (!plugin?.getLocalFingerprint || !await getWebPasskey(accountJid, controller.signal)) return
+      const fingerprint = await plugin?.getLocalFingerprint?.()
+      if (fingerprint && await getWebPasskey(accountJid, controller.signal, fingerprint) && !controller.signal.aborted) {
+        setPasskeyFingerprint(fingerprint)
+      }
+    })().catch(() => {})
+    return () => {
+      controller.abort()
+      passkeyOperation.current?.abort()
+    }
+  }, [client, accountJid, mode])
+
+  const handlePasskeyUnlock = useCallback(async () => {
+    if (!accountJid || !passkeyFingerprint || isWorking || passkeyOperation.current) return
+    const manager = client.e2ee
+    const plugin = manager?.getPlugin('openpgp') as {
+      unlockWithPasskey?: (passphrase: string, guard: {
+        fingerprint: string
+        signal: AbortSignal
+        isCurrent: () => Promise<boolean>
+      }) => Promise<void>
+    } | null | undefined
+    if (!plugin?.unlockWithPasskey) return
+    const current = new AbortController()
+    passkeyOperation.current = current
+    setIsWorking(true)
+    setError(null)
+    const stillCurrent = () => {
+      const jid = client.getJid?.()
+      return !current.signal.aborted && client.e2ee === manager && !!jid && getBareJid(jid) === accountJid
+    }
+    try {
+      const { passphrase, revision } = await unlockWebPasskeyWithRevision({ accountJid, fingerprint: passkeyFingerprint, signal: current.signal })
+      if (!stillCurrent()) return
+      await plugin.unlockWithPasskey(passphrase, {
+        fingerprint: passkeyFingerprint,
+        signal: current.signal,
+        isCurrent: async () => stillCurrent() && await isWebPasskeyRevisionCurrent(accountJid, revision, current.signal),
+      })
+      if (stillCurrent()) onClose(true)
+    } catch (failure) {
+      if (stillCurrent()) setError(t(failure instanceof WebPasskeyError && failure.code === 'unsupported'
+        ? 'settings.encryption.passkey.unsupported'
+        : 'settings.encryption.passkey.failed'))
+    } finally {
+      passkeyOperation.current = null
+      if (!current.signal.aborted) setIsWorking(false)
+    }
+  }, [accountJid, client, isWorking, onClose, passkeyFingerprint, t])
 
   useEffect(() => {
     const plugin = client.e2ee?.getPlugin('openpgp') as
@@ -99,7 +170,7 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
   }, [mode])
 
   const handleConfirm = useCallback(async () => {
-    if (!passphrase.trim()) return
+    if (isWorking || passkeyOperation.current || !passphrase.trim()) return
     if (passphrase.length < 8) {
       setError(t('settings.encryption.unlockPassphraseTooShort'))
       return
@@ -112,27 +183,29 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
     setIsWorking(true)
     setError(null)
     try {
-      const plugin = client.e2ee?.getPlugin('openpgp') as
-        | { unlock?: (pp: string) => Promise<{ recovered: boolean }> }
+      const manager = client.e2ee
+      const plugin = manager?.getPlugin('openpgp') as
+        | { unlock?: (pp: string, expiresAt?: number | null) => Promise<{ recovered: boolean }> }
         | null
         | undefined
       if (!plugin?.unlock) {
         throw new Error(t('settings.encryption.backupPluginUnavailable'))
       }
-      const result = await plugin.unlock(passphrase)
-      // unlock() signals key-unlocked itself now — happy path directly, or via
-      // restoreSecretKey → doInstallKey on recovery — so the SDK re-runs
-      // deferred decrypts without an explicit notifyE2EEKeyUnlocked() here.
-      // Persist the remember-passphrase choice and (un)cache accordingly. Only
-      // meaningful on web; on Tauri the checkbox is not rendered and the jid
-      // guard below makes this a no-op anyway.
-      if (mode === 'unlock' && platform().keyNeedsSessionPassphrase) {
-        const full = client.getJid()
-        const bareJid = full ? getBareJid(full) : null
-        setRememberPassphrasePreference(rememberPassphrase)
-        if (bareJid) {
-          if (rememberPassphrase) await cachePassphrase(bareJid, passphrase)
-          else await clearCachedPassphrase(bareJid)
+      const expiresAt = canRemember && unlockPolicy === 'trusted' ? null : Date.now() + WEB_UNLOCK_DURATION_MS
+      const result = await plugin.unlock(passphrase, expiresAt)
+      const stillCurrent = () => {
+        const currentJid = client.getJid?.()
+        return client.e2ee === manager && (!accountJid || (!!currentJid && getBareJid(currentJid) === accountJid))
+      }
+      if (!stillCurrent()) return
+      if (canRemember && accountJid) {
+        const stored = unlockPolicy === 'session'
+          ? await clearCachedPassphrase(accountJid)
+          : await saveCachedUnlock(accountJid, { passphrase, expiresAt })
+        if (!stillCurrent()) return
+        if (!stored) {
+          webPassphraseSession(accountJid).clear()
+          throw new Error(t('settings.encryption.unlockStorageFailed'))
         }
       }
       if (result?.recovered) {
@@ -155,7 +228,7 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
       setError(err instanceof Error ? err.message : String(err))
       setIsWorking(false)
     }
-  }, [passphrase, confirmPassphrase, mode, client, onClose, t, rememberPassphrase])
+  }, [isWorking, passphrase, confirmPassphrase, mode, client, onClose, t, unlockPolicy, canRemember, accountJid])
 
   const handleImportKeyFile = useCallback(async () => {
     const plugin = client.e2ee?.getPlugin('openpgp') as
@@ -227,7 +300,7 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
           className="contents"
         >
         {/* Hidden username distinguishes this entry from the XMPP login in password managers. */}
-        <input type="text" name="username" autoComplete="section-openpgp username" value="openpgp-passphrase" readOnly aria-hidden="true" className="hidden" />
+        <input type="text" name="username" autoComplete="section-openpgp username" value={accountJid ? `OpenPGP: ${accountJid}` : 'OpenPGP'} readOnly aria-hidden="true" className="hidden" />
         <div className="px-5 pt-5 pb-3">
           <h3 id="unlock-encryption-dialog-title" className="text-lg font-semibold text-fluux-text mb-1">
             {loading ? ' ' : title}
@@ -236,11 +309,25 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
         </div>
 
         <div className="flex-1 overflow-y-auto min-h-0 px-5">
-          <label className="block text-sm text-fluux-text mb-1">
+          {passkeyFingerprint && (
+            <button
+              type="button"
+              onClick={() => { void handlePasskeyUnlock() }}
+              disabled={isWorking}
+              className="focus-ring mb-3 flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-fluux-border bg-fluux-bg px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover disabled:opacity-50"
+            >
+              {passkeyOperation.current
+                ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                : <KeyRound className="size-4" aria-hidden="true" />}
+              {t('settings.encryption.passkey.unlock')}
+            </button>
+          )}
+          <label htmlFor="openpgp-unlock-passphrase" className="block text-sm text-fluux-text mb-1">
             {t('settings.encryption.restorePassphraseLabel')}
           </label>
           <input
             ref={inputRef}
+            id="openpgp-unlock-passphrase"
             type="password"
             name="passphrase"
             autoComplete={mode === 'setup' ? 'section-openpgp new-password' : 'section-openpgp current-password'}
@@ -275,23 +362,21 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
             </>
           )}
 
-          {mode === 'unlock' && platform().keyNeedsSessionPassphrase && (
-            <label className="flex items-start gap-2 mb-3 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                aria-label={t('settings.encryption.rememberPassphrase')}
-                checked={rememberPassphrase}
-                disabled={isWorking || loading}
-                onChange={(e) => setRememberPassphrase(e.target.checked)}
-                className="mt-0.5"
-              />
-              <span className="text-sm text-fluux-text">
-                {t('settings.encryption.rememberPassphrase')}
-                <span className="block text-xs text-fluux-muted">
-                  {t('settings.encryption.rememberPassphraseHint')}
-                </span>
-              </span>
-            </label>
+          {canRemember && (
+            <fieldset disabled={isWorking} className="mb-3 space-y-1.5">
+              <legend className="mb-1 text-sm font-medium text-fluux-text">{t('settings.encryption.unlockPolicy')}</legend>
+              {(['day', 'session', 'trusted'] as const).map((policy) => (
+                <label key={policy} className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm text-fluux-text transition-colors ${
+                  unlockPolicy === policy ? 'border-fluux-brand bg-fluux-brand/10' : 'border-fluux-border bg-fluux-bg hover:border-fluux-active'
+                }`}>
+                  <input type="radio" name="unlock-policy" checked={unlockPolicy === policy} onChange={() => setUnlockPolicy(policy)} className="accent-fluux-brand" />
+                  {t(`settings.encryption.unlockPolicyOptions.${policy}`)}
+                </label>
+              ))}
+              <p className="text-xs text-fluux-muted" role="status">
+                {t(unlockPolicy === 'trusted' ? 'settings.encryption.trustedBrowserHint' : 'settings.encryption.autoLockHint')}
+              </p>
+            </fieldset>
           )}
 
           {recovered && (
@@ -317,7 +402,7 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
           )}
 
           {error && (
-            <p className="text-xs text-fluux-error mb-3 break-words">{error}</p>
+            <p role="alert" className="text-xs text-fluux-error mb-3 break-words">{error}</p>
           )}
         </div>
 
@@ -328,7 +413,7 @@ export function UnlockEncryptionDialog({ client, onClose }: UnlockEncryptionDial
             disabled={isWorking}
             className="px-4 py-2 text-sm text-fluux-text bg-fluux-hover hover:bg-fluux-active rounded-lg transition-colors disabled:opacity-50"
           >
-            {t('settings.encryption.unlockSkip')}
+            {t('common.cancel')}
           </button>
           <button
             type="submit"

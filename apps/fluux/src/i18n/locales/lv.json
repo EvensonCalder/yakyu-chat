@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Nav arhivētu sarunu"
     },
+    "accounts": {
+        "switcher": "Pārslēgt kontu",
+        "signedIn": "Konti, kuros esat pieteicies",
+        "add": "Pievienot kontu"
+    },
     "presence": {
         "online": "Tiešsaistē",
         "away": "Prom",
@@ -1303,6 +1308,36 @@
             "unlockSetupAction": "Iestatīt",
             "unlockSkip": "Izlaist, sūtīt bez šifrēšanas",
             "rememberPassphrase": "Saglabāt paroli šajā ierīcē uz 24 stundām",
+            "unlockPolicy": "Kad bloķēt OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Pēc 24 stundām",
+                "session": "Aizverot lietotni vai pēc 24 stundām",
+                "trusted": "Saglabāt OpenPGP atbloķētu šajā pārlūkprogrammā"
+            },
+            "autoLockHint": "OpenPGP tiek bloķēts 24 stundas pēc atbloķēšanas, pat ja lietotne paliek atvērta. Ziņojumus var saņemt arī tad, kad tas ir bloķēts.",
+            "trustedBrowserHint": "Ikviens, kas izmanto šo pārlūkprogrammas profilu, var atbloķēt šī konta atslēgu bez jūsu paroles. Izvēlieties šo opciju tikai profilā, kuru pārvaldāt.",
+            "unlockStorageFailed": "Neizdevās saglabāt atbloķēšanas opciju. Pārbaudiet, vai šī pārlūkprogramma atļauj saglabāt vietņu datus, un mēģiniet vēlreiz.",
+            "lockAndForgetUnlock": "Bloķēt tagad un dzēst saglabātos atbloķēšanas datus",
+            "forgetUnlockFailed": "OpenPGP šeit ir bloķēts, bet pārlūkprogrammai neizdevās dzēst saglabātos atbloķēšanas datus. Lai tos noņemtu, notīriet šīs vietnes datus.",
+            "lockAndUnlock": "Bloķēšana un atbloķēšana",
+            "autoLockLabel": "Automātiska bloķēšana",
+            "autoLockAt": "Tiks bloķēts plkst. {{time}}",
+            "passkey": {
+                "title": "Ieejas atslēga",
+                "description": "Izmantojiet ieejas atslēgu, lai šajā pārlūkprogrammā atbloķētu šī konta OpenPGP.",
+                "add": "Pievienot ieejas atslēgu",
+                "enrollBody": "Ievadiet šīs OpenPGP atslēgas paroli un pēc tam apstipriniet savu identitāti pie ieejas atslēgas nodrošinātāja.",
+                "active": "Ieejas atslēga šai pārlūkprogrammai",
+                "remove": "Noņemt ieejas atslēgu",
+                "removeTitle": "Noņemt ieejas atslēgu?",
+                "removeBody": "Ar šo ieejas atslēgu šeit vairs nevarēs atbloķēt OpenPGP. Jūsu parole joprojām darbosies. Ieejas atslēgu varat atsevišķi dzēst pārlūkprogrammā vai paroļu pārvaldniekā.",
+                "unlock": "Atbloķēt ar ieejas atslēgu",
+                "unsupported": "Lai atbloķētu ar ieejas atslēgu, pārlūkprogrammai un ieejas atslēgas nodrošinātājam jāatbalsta WebAuthn PRF.",
+                "unlockFirst": "Pirms ieejas atslēgas pievienošanas atbloķējiet OpenPGP ar savu paroli.",
+                "wrongPassphrase": "Šī parole neatbilst atbloķētajai OpenPGP atslēgai.",
+                "failed": "Neizdevās pabeigt darbību ar ieejas atslēgu. Mēģiniet vēlreiz vai izmantojiet paroli.",
+                "storageFailed": "Neizdevās piekļūt ieejas atslēgas reģistrācijas datiem šajā pārlūkprogrammā."
+            },
             "rememberPassphraseHint": "Saglabāta šifrētā veidā. Ikviens, kam ir piekļuve šai ierīcei, varēs to izmantot, līdz tā beidzas.",
             "unlockPassphraseMismatch": "Paroles nesakrīt",
             "unlockPassphraseTooShort": "Parole jābūt vismaz 8 rakstzīmēm",

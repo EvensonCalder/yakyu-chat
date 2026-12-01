@@ -26,6 +26,11 @@ reads and what it does with each. For registration and deletion, see the
 domain when the XMPP server withholds the sender, cannot be matched to a contact or a room and
 is shown as is.
 
+When routing a tap with a retained payload, the app uses `to` (without its resource) to
+find the saved account. A tap without `to` can route only with a single account. A malformed
+or unknown recipient does not fall back to the foreground account. Neutral alerts produced
+by the extension still carry no routing data.
+
 ejabberd Business Edition builds `thread-id` from the sender: the local part for a contact on the
 account's own domain, `room@conf` for a room on `conference.<domain>`, and the bare JID otherwise.
 These values cannot collide, since a local part contains no `@`.

@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { IDBFactory, IDBIndex, IDBObjectStore } from 'fake-indexeddb'
 import { useRoomMessageSnapshots } from './useRoomMessageSnapshots'
+import { XMPPClient } from '../core/XMPPClient'
+import { XMPPAccountProvider } from '../provider'
 import { resolveRoomMessageSnapshot } from '../utils/roomMessageSnapshots'
 import { connectionStore, roomStore } from '../stores'
 import * as cache from '../utils/messageCache'
@@ -35,6 +37,22 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 describe('room message snapshots', () => {
+  it('uses the configured account cache instead of the global cache before connecting', async () => {
+    const jid = 'snapshot-owner@example.com'
+    await cache.saveMessage('room', { ...spam, moderationReason: 'Wrong account' })
+    await cache.saveMessagesForScope('room', jid, [spam])
+    const client = new XMPPClient({ account: { jid } })
+    const snapshot = renderHook(() => useRoomMessageSnapshots(ROOM, snapshots), {
+      wrapper: ({ children }) => <XMPPAccountProvider client={client}>{children}</XMPPAccountProvider>,
+    })
+    try {
+      await waitFor(() => expect(snapshot.result.current[0]).toMatchObject({ isModerated: true, moderationReason: 'Spam' }))
+    } finally {
+      snapshot.unmount()
+      client.destroy()
+    }
+  })
+
   it('settles with a fresh input array on every consumer render', async () => {
     await cache.saveMessage('room', spam)
     let renders = 0

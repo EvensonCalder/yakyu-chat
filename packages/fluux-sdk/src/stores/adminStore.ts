@@ -1,4 +1,5 @@
 import { createStore } from 'zustand/vanilla'
+import { connectionStore } from './connectionStore'
 import type {
   AdminCommand,
   AdminSession,
@@ -149,7 +150,7 @@ const initialStats: AdminStats = {
   lastFetched: null,
 }
 
-const initialState = {
+const initialState = () => ({
   isAdmin: false,
   commands: [] as AdminCommand[],
   currentSession: null as AdminSession | null,
@@ -173,10 +174,12 @@ const initialState = {
   userListFallback: 'none' as 'none' | 'online-only',
   serverStats: null as ServerStats | null,
   isLoadingStats: false,
-}
+})
 
-export const adminStore = createStore<AdminState>((set, get) => ({
-  ...initialState,
+export function createAdminStore(connection: typeof connectionStore) {
+  let generation = 0
+  const store = createStore<AdminState>((set, get) => ({
+  ...initialState(),
 
   setIsAdmin: (isAdmin) => set({ isAdmin }),
 
@@ -264,9 +267,29 @@ export const adminStore = createStore<AdminState>((set, get) => ({
   getCurrentSession: () => get().currentSession,
   getMucServiceJid: () => get().mucServiceJid,
 
-  reset: () => set({
-    ...initialState,
-    onlineJids: new Set<string>(),
-    lastActivity: new Map<string, LastActivityEntry>(),
-  }),
+  reset: () => {
+    generation++
+    set(initialState())
+  },
 }))
+
+  const dispose = connection.subscribe((state, previous) => {
+    const live = state.status === 'online' || state.status === 'verifying'
+    const wasLive = previous.status === 'online' || previous.status === 'verifying'
+    if (state.jid !== previous.jid || live !== wasLive) {
+      store.getState().reset()
+    }
+  })
+  return {
+    store,
+    dispose,
+    captureRequest: () => {
+      const current = generation
+      return () => current === generation
+    },
+  }
+}
+
+const globalAdmin = createAdminStore(connectionStore)
+export const adminStore = globalAdmin.store
+export const captureAdminStoreRequest = globalAdmin.captureRequest

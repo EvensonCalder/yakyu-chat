@@ -9,10 +9,14 @@ import { MessageComposer, type MessageComposerHandle } from './MessageComposer'
 
 // W1/W2/I2: captain selected draft recovery, live restoration and action wording.
 const account = vi.hoisted(() => ({ jid: 'mickael@fluux.chat' }))
-vi.mock('@fluux/sdk', async importOriginal => ({
-  ...await importOriginal<typeof import('@fluux/sdk')>(),
-  getStorageScopeJid: () => account.jid,
-}))
+vi.mock('@fluux/sdk', async importOriginal => {
+  const actual = await importOriginal<typeof import('@fluux/sdk')>()
+  const captureAccountScope = () => {
+    const jid = account.jid
+    return { jid, isCurrent: () => account.jid === jid }
+  }
+  return { ...actual, useSDKStores: () => ({ ...actual.useSDKStores(), captureAccountScope }) }
+})
 afterEach(() => { account.jid = 'mickael@fluux.chat' })
 
 const BODY = 'Et il y a aussi ce nouveau ticket dolya: https://ejabberd.atlassian.net/browse/EJABS-4575'
@@ -265,9 +269,11 @@ describe('submitted draft ownership', () => {
   it('does not recover a previous account draft into the current account', async () => {
     const { Input, drafts } = fixture()
     const send = deferred<boolean>()
-    render(<Input onSend={() => send.promise} />)
+    const onSend = () => send.promise
+    const composer = render(<Input onSend={onSend} />)
     await act(async () => { submit() })
     account.jid = 'oliver@fluux.chat'
+    composer.rerender(<Input onSend={onSend} />)
     fireEvent.change(field(), { target: { value: 'Good catch.' } })
     await act(async () => { send.reject(new Error('Socket not available')) })
     expect(field().value).toBe('Good catch.')

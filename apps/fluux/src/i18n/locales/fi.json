@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Ei arkistoituja keskusteluja"
     },
+    "accounts": {
+        "switcher": "Vaihda tiliä",
+        "signedIn": "Tilit, joille olet kirjautunut",
+        "add": "Lisää tili"
+    },
     "presence": {
         "online": "Paikalla",
         "away": "Poissa",
@@ -1300,6 +1305,36 @@
             "unlockSetupAction": "Asenna",
             "unlockSkip": "Ohita, lähetä ilman salausta",
             "rememberPassphrase": "Säilytä salasana tällä laitteella 24 tuntia",
+            "unlockPolicy": "Milloin OpenPGP lukitaan",
+            "unlockPolicyOptions": {
+                "day": "24 tunnin kuluttua",
+                "session": "Kun suljen sovelluksen tai kun 24 tuntia on kulunut",
+                "trusted": "Pidä OpenPGP avattuna tässä selaimessa"
+            },
+            "autoLockHint": "OpenPGP lukittuu 24 tunnin kuluttua lukituksen avaamisesta, vaikka sovellus jäisi auki. Viestejä voi saapua myös lukituksen aikana.",
+            "trustedBrowserHint": "Kuka tahansa tätä selainprofiilia käyttävä voi avata tämän tilin avaimen lukituksen ilman salasanaasi. Valitse tämä asetus vain itse hallitsemassasi profiilissa.",
+            "unlockStorageFailed": "Lukituksen avaamisasetusta ei voitu tallentaa. Tarkista, että selain sallii sivustotietojen tallentamisen, ja yritä uudelleen.",
+            "lockAndForgetUnlock": "Lukitse nyt ja poista tallennetut lukituksen avaustiedot",
+            "forgetUnlockFailed": "OpenPGP on lukittu täällä, mutta selain ei pystynyt poistamaan tallennettuja lukituksen avaustietoja. Poista ne tyhjentämällä tämän sivuston tiedot.",
+            "lockAndUnlock": "Lukitseminen ja lukituksen avaaminen",
+            "autoLockLabel": "Automaattinen lukitus",
+            "autoLockAt": "Lukittuu klo {{time}}",
+            "passkey": {
+                "title": "Pääsyavain",
+                "description": "Avaa tämän tilin OpenPGP-lukitus pääsyavaimella tässä selaimessa.",
+                "add": "Lisää pääsyavain",
+                "enrollBody": "Anna tämän OpenPGP-avaimen salasana ja vahvista sitten henkilöllisyytesi pääsyavaimen tarjoajan kautta.",
+                "active": "Tämän selaimen pääsyavain",
+                "remove": "Poista pääsyavain",
+                "removeTitle": "Poistetaanko pääsyavain?",
+                "removeBody": "Tällä pääsyavaimella ei voi enää avata OpenPGP-lukitusta täällä. Salasanasi toimii edelleen. Voit poistaa pääsyavaimen erikseen selaimesta tai salasananhallinnasta.",
+                "unlock": "Avaa lukitus pääsyavaimella",
+                "unsupported": "Pääsyavaimella avaaminen edellyttää, että sekä selain että pääsyavaimen tarjoaja tukevat WebAuthn PRF:ää.",
+                "unlockFirst": "Avaa OpenPGP-lukitus salasanallasi ennen pääsyavaimen lisäämistä.",
+                "wrongPassphrase": "Tämä salasana ei vastaa OpenPGP-avainta, jonka lukitus on avattu.",
+                "failed": "Pääsyavaintoimintoa ei voitu suorittaa loppuun. Yritä uudelleen tai käytä salasanaasi.",
+                "storageFailed": "Pääsyavaimen rekisteröintitietoja ei voitu käyttää tässä selaimessa."
+            },
             "rememberPassphraseHint": "Tallennettu salattuna. Kuka tahansa, jolla on pääsy tähän laitteeseen, voi käyttää sitä ennen vanhentumista.",
             "unlockPassphraseMismatch": "Salasanat eivät täsmää",
             "unlockPassphraseTooShort": "Salasanassa on oltava vähintään 8 merkkiä",

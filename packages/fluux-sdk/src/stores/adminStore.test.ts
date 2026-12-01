@@ -1,10 +1,40 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { adminStore } from './adminStore'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { adminStore, captureAdminStoreRequest } from './adminStore'
+import { connectionStore } from './connectionStore'
 import type { AdminCommand, AdminSession, DataForm } from '../core/types'
 
 describe('adminStore', () => {
   beforeEach(() => {
     adminStore.getState().reset()
+  })
+
+  afterEach(() => {
+    connectionStore.getState().reset()
+  })
+
+  it('retires admin state on account and session changes without reviving an old request', () => {
+    connectionStore.getState().setJid('admin@example.com')
+    connectionStore.getState().setStatus('online')
+    adminStore.getState().setIsAdmin(true)
+    adminStore.getState().setMucServiceJid('rooms.example.com')
+    adminStore.getState().setIsLoadingStats(true)
+    const original = captureAdminStoreRequest()
+
+    connectionStore.getState().setStatus('verifying')
+    expect(original()).toBe(true)
+    expect(adminStore.getState().isAdmin).toBe(true)
+
+    connectionStore.getState().setJid('other@example.com')
+    expect(adminStore.getState()).toMatchObject({
+      isAdmin: false, mucServiceJid: null, isLoadingStats: false,
+    })
+    connectionStore.getState().setJid('admin@example.com')
+    expect(original()).toBe(false)
+
+    const sameAccount = captureAdminStoreRequest()
+    connectionStore.getState().setStatus('reconnecting')
+    connectionStore.getState().setStatus('online')
+    expect(sameAccount()).toBe(false)
   })
 
   describe('isAdmin state', () => {

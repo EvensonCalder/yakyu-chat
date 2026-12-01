@@ -54,80 +54,84 @@ interface ConsoleState {
   reset: () => void
 }
 
-const initialState = {
-  isOpen: false,
-  height: DEFAULT_HEIGHT,
-  entries: [] as XmppPacket[],
-}
+export const createConsoleStore = () => createStore<ConsoleState>((set) => {
+  const initialState = {
+    isOpen: false,
+    height: DEFAULT_HEIGHT,
+    entries: [] as XmppPacket[],
+  }
 
-// Batching buffer — entries accumulate here and are flushed periodically
-let pendingEntries: XmppPacket[] = []
-let flushTimer: ReturnType<typeof setTimeout> | null = null
+  // Batching buffer — entries accumulate here and are flushed periodically
+  let pendingEntries: XmppPacket[] = []
+  let flushTimer: ReturnType<typeof setTimeout> | null = null
 
-function scheduleFlush(): void {
-  if (flushTimer !== null) return
-  flushTimer = setTimeout(() => {
-    flushTimer = null
-    if (pendingEntries.length === 0) return
-    const batch = pendingEntries
-    pendingEntries = []
-    consoleStore.setState((state) => {
-      const merged = [...state.entries, ...batch]
-      return { entries: merged.length > MAX_ENTRIES ? merged.slice(-MAX_ENTRIES) : merged }
-    })
-  }, BATCH_INTERVAL_MS)
-}
+  function scheduleFlush(): void {
+    if (flushTimer !== null) return
+    flushTimer = setTimeout(() => {
+      flushTimer = null
+      if (pendingEntries.length === 0) return
+      const batch = pendingEntries
+      pendingEntries = []
+      set((state) => {
+        const merged = [...state.entries, ...batch]
+        return { entries: merged.length > MAX_ENTRIES ? merged.slice(-MAX_ENTRIES) : merged }
+      })
+    }, BATCH_INTERVAL_MS)
+  }
 
-function enqueue(entry: XmppPacket): void {
-  pendingEntries.push(entry)
-  scheduleFlush()
-}
+  function enqueue(entry: XmppPacket): void {
+    pendingEntries.push(entry)
+    scheduleFlush()
+  }
 
-export const consoleStore = createStore<ConsoleState>((set) => ({
-  ...initialState,
-
-  toggle: () => set((state) => ({ isOpen: !state.isOpen })),
-
-  setOpen: (open) => set({ isOpen: open }),
-
-  setHeight: (height) => set({ height }),
-
-  addPacket: (direction, xml) => {
-    enqueue({
-      id: generateUUID(),
-      type: direction,
-      content: xml,
-      timestamp: new Date(),
-    })
-  },
-
-  addEvent: (message, category) => {
-    enqueue({
-      id: generateUUID(),
-      type: 'event',
-      content: message,
-      eventCategory: category,
-      timestamp: new Date(),
-    })
-  },
-
-  clearEntries: () => {
+  function clearPendingEntries(): void {
     pendingEntries = []
     if (flushTimer !== null) {
       clearTimeout(flushTimer)
       flushTimer = null
     }
-    set({ entries: [] })
-  },
+  }
 
-  reset: () => {
-    pendingEntries = []
-    if (flushTimer !== null) {
-      clearTimeout(flushTimer)
-      flushTimer = null
-    }
-    set(initialState)
-  },
-}))
+  return {
+    ...initialState,
+
+    toggle: () => set((state) => ({ isOpen: !state.isOpen })),
+
+    setOpen: (open) => set({ isOpen: open }),
+
+    setHeight: (height) => set({ height }),
+
+    addPacket: (direction, xml) => {
+      enqueue({
+        id: generateUUID(),
+        type: direction,
+        content: xml,
+        timestamp: new Date(),
+      })
+    },
+
+    addEvent: (message, category) => {
+      enqueue({
+        id: generateUUID(),
+        type: 'event',
+        content: message,
+        eventCategory: category,
+        timestamp: new Date(),
+      })
+    },
+
+    clearEntries: () => {
+      clearPendingEntries()
+      set({ entries: [] })
+    },
+
+    reset: () => {
+      clearPendingEntries()
+      set(initialState)
+    },
+  }
+})
+
+export const consoleStore = createConsoleStore()
 
 export type { ConsoleState }

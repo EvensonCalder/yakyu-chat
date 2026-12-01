@@ -1,18 +1,17 @@
 import { rowRefOfPointer } from '../stores/shared/readPointer'
-import { getMessageIngressVersion } from '../stores/shared/messageIngress'
 import type { MessageRowRef } from '../utils/messageIdentity'
 import { useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { chatStore } from '../stores/chatStore'
-import { connectionStore } from '../stores/connectionStore'
 import { logWarn } from '../core/logger'
 import { chatSelectors } from '../stores/chatSelectors'
 import { useChatStore, useConnectionStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import type { Conversation, HistoryQueryState, Message } from '../core'
 import { NS_MAM } from '../core/namespaces'
 import { useChatActions } from './useChatActions'
 import { createContinueCatchUp } from './shared'
+import { captureHistoryTarget } from './shared/captureHistoryTarget'
 import { getGapList } from '../stores/shared/mamGap'
 
 /**
@@ -47,6 +46,7 @@ const EMPTY_TYPING_ARRAY: string[] = []
  */
 export function useChatActive() {
   const { client } = useXMPPContext()
+  const { chat: chatStore, connection: connectionStore, captureAccountScope, chatReadStateGeneration } = useSDKStores()
 
   // Shared actions sourced from useChatActions (which subscribes to no store,
   // so it adds no re-render triggers). The active-specific actions
@@ -80,7 +80,7 @@ export function useChatActive() {
   // --- Active conversation state (focused selectors) ---
 
   const activeConversationId = useChatStore((s) => s.activeConversationId)
-  const activeMessageIngressVersion = useChatStore((s) => getMessageIngressVersion('chat', s.activeConversationId))
+  const activeMessageIngressVersion = useChatStore((s) => s.getMessageIngressVersion(s.activeConversationId))
 
   // Use focused selectors from separated entity/meta maps to avoid re-renders
   // when unrelated conversations change. Entity fields (id, name, type) are stable;
@@ -226,6 +226,7 @@ export function useChatActive() {
       const message = chatStore.getState().getMessage(conversationId, messageId)
       if (!message || !message.deliveryError) return
 
+      const ownsTarget = captureHistoryTarget(conversationId, captureAccountScope, chatReadStateGeneration)
       // Clear the error before resending
       chatStore.getState().updateMessage(conversationId, messageId, { deliveryError: undefined })
 
@@ -233,16 +234,16 @@ export function useChatActive() {
         await client.messages.resendMessage(conversationId, message.body, messageId, message.attachment, message.references, message.forwarded, !!message.securityContext)
       } catch (err) {
         // A refused retry (such as an encrypted forward with no encryption) sent nothing: it stays failed.
-        chatStore.getState().updateMessage(conversationId, messageId, { deliveryError: message.deliveryError })
+        if (ownsTarget()) chatStore.getState().updateMessage(conversationId, messageId, { deliveryError: message.deliveryError })
         throw err
       }
     },
-    [client]
+    [client, chatStore, captureAccountScope, chatReadStateGeneration]
   )
 
   const clearTargetMessageId = useCallback(() => {
     chatStore.getState().setTargetMessageId(null)
-  }, [])
+  }, [chatStore])
 
   // "Load missing messages": continue a forward catch-up from the recorded gap
   // boundary (parity with rooms' continueRoomCatchUp). Paginates oldest-first to
@@ -250,6 +251,9 @@ export function useChatActive() {
   const continueChatCatchUp = useMemo(
     () =>
       createContinueCatchUp({
+        getConnectionStatus: () => connectionStore.getState().status,
+        captureScope: captureAccountScope,
+        getTargetGeneration: chatReadStateGeneration,
         getActiveId: () => chatStore.getState().activeConversationId,
         getMAMState: (id) => chatStore.getState().getMAMQueryState(id),
         setMAMLoading: (id, loading) => chatStore.getState().setMAMLoading(id, loading),
@@ -261,7 +265,7 @@ export function useChatActive() {
           await client.messages.queryMAM({ with: id, ...options })
         },
       }),
-    [client]
+    [client, chatStore, connectionStore, captureAccountScope, chatReadStateGeneration]
   )
 
   // Hydrate the resident array with the cache slice CONTAINING a specific message, used by scroll
@@ -273,7 +277,7 @@ export function useChatActive() {
       if (!id) return Promise.resolve([])
       return chatStore.getState().loadMessagesAroundFromCache(id, anchorRow, undefined, signal)
     },
-    []
+    [chatStore]
   )
 
   // Sliding window: load the next-newer cache slice for the active conversation and append it
@@ -282,21 +286,23 @@ export function useChatActive() {
     const id = chatStore.getState().activeConversationId
     if (!id) return Promise.resolve([])
     return chatStore.getState().loadNewerMessagesFromCache(id)
-  }, [])
+  }, [chatStore])
 
   // Sliding window: reset the resident window to the newest slice (jump-to-latest affordance).
   // Without a readable cache, the newest messages are only in the archive.
   const recenterToLatest = useCallback(async () => {
     const id = chatStore.getState().activeConversationId
     if (!id) return
+    const ownsTarget = captureHistoryTarget(id, captureAccountScope, chatReadStateGeneration)
     const fromCache = await chatStore.getState().recenterToLatest(id)
-    if (fromCache || connectionStore.getState().status !== 'online') return
+    if (fromCache || !ownsTarget() || connectionStore.getState().status !== 'online' ||
+      chatStore.getState().activeConversationId !== id) return
     try {
       await client.messages.queryMAM({ with: id })
     } catch (error) {
       logWarn(`Chat: fetching the latest messages without a cache failed: ${String(error)}`)
     }
-  }, [client])
+  }, [client, chatStore, connectionStore, captureAccountScope, chatReadStateGeneration])
 
   // Sliding window: whether the resident window includes the newest message. The chat flag is a
   // Map keyed by conversation; absent ⇒ at edge. `false` = slid up (load-newer trigger + jump-to-latest on).

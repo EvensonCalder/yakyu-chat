@@ -25,6 +25,29 @@ vi.mock('./useRoomMessageLink', () => ({ useRoomMessageLink: () => mockOpenRoomM
 const shortcutState = { jid: 'testuser@example.org/phone' as string | null, rosterAccount: 'testuser@example.org', loaded: true, bookmarks: true }
 // Status the chat view sees; 'online' lets queued links replay.
 const connectionState = { status: 'online' }
+const deepLinkStores = {
+  connection: { getState: () => ({ jid: shortcutState.jid, status: connectionState.status }), subscribe: () => () => {} },
+  roster: { getState: () => ({ accountJid: shortcutState.rosterAccount, isLoaded: shortcutState.loaded, contacts: new Map(contactList.map(c => [c.jid, c])) }) },
+  room: {
+    getState: () => ({
+      rooms: shortcutState.bookmarks ? new Map([['team@example.org', {}]]) : new Map(),
+      bookmarksLoaded: shortcutState.bookmarks,
+      addRoom: mockAddRoom,
+      getDraft: (id: string) => roomDrafts.get(id) ?? '',
+      setDraft: (id: string, text: string) => { roomDrafts.set(id, text) },
+      clearDraft: (id: string) => { roomDrafts.delete(id) },
+    }),
+  },
+  chat: {
+    getState: () => ({
+      conversations: new Map([['alice@example.org', {}]]),
+      hasConversation: mockHasConversation,
+      getDraft: (id: string) => chatDrafts.get(id) ?? '',
+      setDraft: (id: string, text: string) => { chatDrafts.set(id, text) },
+      clearDraft: (id: string) => { chatDrafts.delete(id) },
+    }),
+  },
+}
 
 const { RoomJoinError } = vi.hoisted(() => {
   // Mirrors the SDK's own condition-to-reason resolution. Kept local because
@@ -61,29 +84,7 @@ const { RoomJoinError } = vi.hoisted(() => {
 
 vi.mock('@fluux/sdk', async importOriginal => ({
   ...await importOriginal<typeof import('@fluux/sdk')>(),
-  connectionStore: { getState: () => ({ jid: shortcutState.jid }) },
-  rosterStore: { getState: () => ({ accountJid: shortcutState.rosterAccount, isLoaded: shortcutState.loaded, contacts: new Map(contactList.map(c => [c.jid, c])) }) },
-  // Rooms arrive with the bookmarks.
-  roomStore: {
-    getState: () => ({
-      rooms: shortcutState.bookmarks ? new Map([['team@example.org', {}]]) : new Map(),
-      bookmarksLoaded: shortcutState.bookmarks,
-      addRoom: mockAddRoom,
-      getDraft: (id: string) => roomDrafts.get(id) ?? '',
-      setDraft: (id: string, text: string) => { roomDrafts.set(id, text) },
-      clearDraft: (id: string) => { roomDrafts.delete(id) },
-    }),
-  },
-  // Vanilla stores (for imperative .getState() access)
-  chatStore: {
-    getState: () => ({
-      conversations: new Map([['alice@example.org', {}]]),
-      hasConversation: mockHasConversation,
-      getDraft: (id: string) => chatDrafts.get(id) ?? '',
-      setDraft: (id: string, text: string) => { chatDrafts.set(id, text) },
-      clearDraft: (id: string) => { chatDrafts.delete(id) },
-    }),
-  },
+  useSDKStores: () => deepLinkStores,
   useChatActions: () => ({
     addConversation: mockAddConversation,
   }),
@@ -266,6 +267,23 @@ describe('useDeepLink', () => {
       await waitFor(() => expect(currentLocation.current.pathname).toBe('/messages'))
       expect(mockActivateConversation).not.toHaveBeenCalled()
       expect(mockJoinRoom).not.toHaveBeenCalled()
+    })
+
+    test('does not apply a message body after an account switch during address discovery', async () => {
+      let resolveLookup!: (isRoom: boolean) => void
+      mockDomainHostsRooms.mockReturnValueOnce(new Promise<boolean>(resolve => { resolveLookup = resolve }))
+      const { rerender } = renderHook(() => useDeepLink(), { wrapper: createWrapper('/contacts') })
+      await waitFor(() => expect(mockOnOpenUrl).toHaveBeenCalled())
+      await act(async () => mockOnOpenUrl.mock.calls[0][0](['xmpp:new@elsewhere.example?message;body=Private']))
+      expect(mockDomainHostsRooms).toHaveBeenCalledWith('elsewhere.example')
+
+      shortcutState.jid = 'other@example.org/phone'
+      rerender()
+      await act(async () => resolveLookup(false))
+      expect(chatDrafts.has('new@elsewhere.example')).toBe(false)
+      expect(roomDrafts.has('new@elsewhere.example')).toBe(false)
+      expect(mockActivateConversation).not.toHaveBeenCalled()
+      expect(currentLocation.current.pathname).toBe('/contacts')
     })
 
     test('opens a suggestion tapped at launch once the account roster loads after the session is online', async () => {

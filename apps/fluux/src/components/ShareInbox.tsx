@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getStorageScopeJid, roomStore, rosterStore, useChatActions, useConnectionStatus } from '@fluux/sdk'
+import { useSDKStores, useChatActions, useConnectionStatus } from '@fluux/sdk'
 import { useRoomStore, useRosterStore } from '@fluux/sdk/react'
 import { platform } from '@/platform'
 import { useFileUpload } from '@/hooks/useFileUpload'
@@ -49,9 +49,11 @@ export function ShareInbox({ api: suppliedAPI }: { api?: InboxAPI }) {
 function SharedItemDialog({ item, api, onRemoved }: {
   item: SharedItem; api: InboxAPI; onRemoved: () => Promise<void>
 }) {
+  const stores = useSDKStores()
+  const { connection: connectionStore, room: roomStore, roster: rosterStore, captureAccountScope } = stores
   const { t } = useTranslation()
   const { jid, isConnected } = useConnectionStatus()
-  const account = useRef({ jid, scope: getStorageScopeJid() })
+  const account = useRef({ jid, scope: captureAccountScope() })
   const [target, setTarget] = useState<{ jid: string; name: string; type: 'chat' | 'groupchat' } | null>(null)
   const [text, setText] = useState(item.text)
   const [loaded, setLoaded] = useState(false)
@@ -81,8 +83,12 @@ function SharedItemDialog({ item, api, onRemoved }: {
   const { pendingAttachment, stageShared, choosePhoto, clear } = usePendingAttachment(upload.maxFileSize)
   const file = pendingAttachment?.file
   const encryption = useConversationEncryptionState(target?.jid ?? null, target?.type ?? 'chat')
-  const current = useRef({ jid, isConnected, encryption, target })
-  current.current = { jid, isConnected, encryption, target }
+  const current = useRef({ connectionStore, jid, isConnected, encryption, target })
+  useEffect(() => {
+    current.current = { connectionStore, jid, isConnected, encryption, target }
+  }, [connectionStore, jid, isConnected, encryption, target])
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const unlock = useWebUnlockDialogStore(s => s.openWebUnlockDialog)
   const { navigateToConversation, navigateToRoom } = useNavigateToTarget()
   const load = useCallback(async () => {
@@ -110,7 +116,8 @@ function SharedItemDialog({ item, api, onRemoved }: {
       await trackSend(deliverShare(body, file, {
         check: () => {
           const live = current.current
-          if (getStorageScopeJid() !== account.current.scope || live.jid !== account.current.jid || !live.isConnected || live.target !== snapshot.target ||
+          if (!mounted.current || live.connectionStore !== snapshot.connectionStore ||
+              !account.current.scope.isCurrent() || live.jid !== account.current.jid || !live.isConnected || live.target !== snapshot.target ||
               live.encryption.kind !== snapshot.encryption.kind || blocked) throw new Error('Share context changed')
           if (suggested) {
             const roster = rosterStore.getState()
@@ -125,7 +132,7 @@ function SharedItemDialog({ item, api, onRemoved }: {
         send: (value, attachment) => sendMessage(target.jid, value, { attachment }),
         sent: () => {
           setSent(true)
-          void donateIOSConversation(account.current.jid?.split('/')[0] ?? null, target.jid, target.type)
+          void donateIOSConversation(account.current.jid?.split('/')[0] ?? null, target.jid, target.type, stores)
           if (target.type === 'groupchat') navigateToRoom(target.jid)
           else navigateToConversation(target.jid)
         },

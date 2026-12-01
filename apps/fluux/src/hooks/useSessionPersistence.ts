@@ -63,7 +63,10 @@ export function startupReconnectExpected(): boolean {
  * shows the account's cached conversations instead of the login form until
  * the outcome is known.
  */
-export function useSessionPersistence(claimConnection?: (jid: string) => Promise<boolean>): SessionPersistence {
+export function useSessionPersistence(
+  claimConnection?: (jid: string) => Promise<boolean>,
+  enabled = true,
+): SessionPersistence {
   const { i18n } = useTranslation()
   const { client } = useXMPPContext()
   // NOTE: Only subscribe to status - we need this to gate effects.
@@ -85,7 +88,7 @@ export function useSessionPersistence(claimConnection?: (jid: string) => Promise
 
   // Decided synchronously on the first render, so the caller never paints the
   // login form ahead of a reconnect that is about to start.
-  const [startupPending, setStartupPending] = useState(startupReconnectExpected)
+  const [startupPending, setStartupPending] = useState(() => enabled && startupReconnectExpected())
   // Identifies the current startup attempt. A login link that replaces the
   // saved account bumps it, so every pending step of the old attempt stops
   // at its next check and nothing it does afterwards is saved.
@@ -378,7 +381,7 @@ export function useSessionPersistence(claimConnection?: (jid: string) => Promise
     // Only evaluate auto-reconnect once per app startup, and only from an
     // initial disconnected state. Without this guard, a later manual
     // disconnect can accidentally trigger an "auto-reconnect on reload".
-    if (autoReconnectCheckedRef.current || status !== 'disconnected') return
+    if (!enabled || autoReconnectCheckedRef.current || status !== 'disconnected') return
     autoReconnectCheckedRef.current = true
 
     // Single source of truth: if the user deliberately logged out, never
@@ -391,7 +394,7 @@ export function useSessionPersistence(claimConnection?: (jid: string) => Promise
     // with a guard that runs first. `startupPending` already folded it in.
     if (!startupPending) return
     void runStartup(startupEpochRef.current)
-  }, [status, startupPending, runStartup])
+  }, [enabled, status, startupPending, runStartup])
 
   // The startup ends with the connection: online, or a clean teardown after an
   // attempt began (cancelled reconnect, logout, another tab took over, quit).
@@ -399,8 +402,8 @@ export function useSessionPersistence(claimConnection?: (jid: string) => Promise
   useEffect(() => {
     const previous = previousStatusRef.current
     previousStatusRef.current = status
-    if (status === 'online' || (status === 'disconnected' && previous !== 'disconnected')) endStartup()
-  }, [status, endStartup])
+    if (enabled && (status === 'online' || (status === 'disconnected' && previous !== 'disconnected'))) endStartup()
+  }, [enabled, status, endStartup])
 
   // Note: Presence sync is now handled automatically by XState's native persistence
   // in XMPPProvider. The machine state is restored from sessionStorage on init.
@@ -427,6 +430,7 @@ export function useSessionPersistence(claimConnection?: (jid: string) => Promise
   // startup stays pending, and an error with no retry left is the startup's
   // real failure, which the login form then shows.
   useEffect(() => {
+    if (!enabled) return
     if (status !== 'error') {
       if (status === 'online' || status === 'disconnected') {
         keychainRetryAttempted.current = false
@@ -468,7 +472,7 @@ export function useSessionPersistence(claimConnection?: (jid: string) => Promise
     }
 
     void retryWithKeychain()
-  }, [status, i18n.language, endStartup, startupConnect])
+  }, [enabled, status, i18n.language, endStartup, startupConnect])
 
   return { startupPending }
 

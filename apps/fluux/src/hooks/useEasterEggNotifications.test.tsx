@@ -12,13 +12,16 @@ const roomState = {
   activeRoomJid: null as string | null,
 }
 const connectionState = { jid: 'me@example.com/res' }
+const stores = {
+  chat: { getState: () => chatState },
+  room: { getState: () => roomState },
+  connection: { getState: () => connectionState },
+}
 
 vi.mock('@fluux/sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@fluux/sdk')>()),
   useXMPP: () => ({ client: { subscribe: mockSubscribe } }),
-  chatStore: { getState: () => chatState },
-  roomStore: { getState: () => roomState },
-  connectionStore: { getState: () => connectionState },
+  useSDKStores: () => stores,
 }))
 
 vi.mock('react-i18next', () => ({

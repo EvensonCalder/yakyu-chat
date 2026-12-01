@@ -1,13 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, BellOff, Download, ExternalLink, Send } from 'lucide-react'
-import { useConnection, useXMPPContext, connectionStore, getDomain } from '@fluux/sdk'
+import { useConnection, useXMPPContext, useSDKStores, getDomain } from '@fluux/sdk'
 import { isMacOSDesktop } from '@/utils/tauriPlatform'
 import {
   refreshNotificationPermission,
   requestNotificationPermission,
 } from '@/hooks/useNotificationPermission'
-import { isWebPushSupported, requestWebPushRegistration } from '@/hooks/useWebPush'
+import { disableWebPushRegistration, isWebPushSupported, requestWebPushRegistration } from '@/hooks/useWebPush'
 import { NotificationSoundSetting } from '@/platform/ios/NotificationSoundSetting'
 import { NotificationPreviewSetting } from '@/platform/ios/NotificationPreviewSetting'
 import { IosNotificationsCard } from './IosNotificationsCard'
@@ -82,31 +82,20 @@ async function openNotificationSettings(): Promise<boolean> {
   }
 }
 
-async function disableWebPush(client: any): Promise<void> {
+type ConnectionStore = ReturnType<typeof useSDKStores>['connection']
+type Client = ReturnType<typeof useXMPPContext>['client']
+
+async function disableWebPush(client: Client, connectionStore: ConnectionStore): Promise<void> {
   try {
     const { webPushServices } = connectionStore.getState()
     const service = webPushServices[0]
-    if (!service) return
-
-    const swReg = await navigator.serviceWorker.ready
-    const subscription = await swReg.pushManager.getSubscription()
-    if (!subscription) return
-
-    const json = subscription.toJSON()
-    const p256dh = json.keys?.p256dh
-    const auth = json.keys?.auth
-    if (!p256dh || !auth) return
-
-    const notificationId = `${json.endpoint ?? subscription.endpoint}#${p256dh}#${auth}`
-
-    await client.push.disableSubscription(service.appId, 'webpush', notificationId)
-    connectionStore.getState().setWebPushEnabled(false)
+    if (service && await disableWebPushRegistration(client, service)) connectionStore.getState().setWebPushEnabled(false)
   } catch (err) {
     console.error('[WebPush] Disable failed:', err)
   }
 }
 
-async function enableWebPush(client: any): Promise<string | null> {
+async function enableWebPush(client: Client, connectionStore: ConnectionStore): Promise<string | null> {
   connectionStore.getState().setWebPushEnabled(true)
   // If services are already known, register directly; otherwise trigger discovery first
   const { webPushServices } = connectionStore.getState()
@@ -131,6 +120,7 @@ export function NotificationsSettings() {
   // web/PWA — including phones — the copy must stay platform-neutral.
   const desktopBuild = platform().shell === 'desktop'
   const { client } = useXMPPContext()
+  const { connection: connectionStore } = useSDKStores()
   const { webPushStatus, webPushEnabled, pushStatus, isConnected, jid } = useConnection()
   const [permission, setPermission] = useState<PermissionSnapshot>({ status: 'checking' })
   const notificationStatus = permission.status
@@ -204,7 +194,7 @@ export function NotificationsSettings() {
     setWebPushError(null)
     try {
       const err = reEnable
-        ? await enableWebPush(client)
+        ? await enableWebPush(client, connectionStore)
         : await requestWebPushRegistration(client)
       if (err) setWebPushError(err)
     } finally {
@@ -216,7 +206,7 @@ export function NotificationsSettings() {
     setDisabling(true)
     setWebPushError(null)
     try {
-      await disableWebPush(client)
+      await disableWebPush(client, connectionStore)
     } finally {
       setDisabling(false)
     }

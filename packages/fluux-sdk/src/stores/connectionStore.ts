@@ -129,6 +129,7 @@ interface ConnectionState {
   setWebPushServicesAndStatus: (services: WebPushService[], status: WebPushStatus) => void
   setPushStatus: (status: PushStatus) => void
   setWebPushEnabled: (enabled: boolean) => void
+  loadWebPushPreference: () => void
   // MAM fulltext search capability
   setMAMFulltextSearch: (supported: boolean) => void
   // Window visibility actions
@@ -163,31 +164,38 @@ const initialState = {
   webPushStatus: 'unavailable' as WebPushStatus,
   webPushServices: [] as WebPushService[],
   pushStatus: 'unknown' as PushStatus,
-  webPushEnabled: (() => {
-    try {
-      const stored = localStorage.getItem('fluux-webpush-enabled')
-      return stored !== null ? stored === 'true' : true
-    } catch { return true }
-  })(),
+  webPushEnabled: true,
   mamFulltextSearch: false,
   windowVisible: true, // Assume visible on startup
 }
 
-let catchUpEpochSeq = 0
-// Only this module schedules update presentation. Views merely select a phase.
-const updateTimers = new Map<UpdateScope, ReturnType<typeof setTimeout>[]>()
-function clearUpdateTimers(scope?: UpdateScope): void {
-  if (scope !== undefined) {
-    updateTimers.get(scope)?.forEach(clearTimeout)
-    updateTimers.delete(scope)
-  } else {
-    for (const key of updateTimers.keys()) clearUpdateTimers(key)
+export function createConnectionStore(webPushPreferenceKey?: string | (() => string | undefined)) {
+  let catchUpEpochSeq = 0
+  const updateTimers = new Map<UpdateScope, ReturnType<typeof setTimeout>[]>()
+  function clearUpdateTimers(scope?: UpdateScope): void {
+    if (scope !== undefined) {
+      updateTimers.get(scope)?.forEach(clearTimeout)
+      updateTimers.delete(scope)
+    } else {
+      for (const key of updateTimers.keys()) clearUpdateTimers(key)
+    }
   }
-}
+  const preferenceKey = () => typeof webPushPreferenceKey === 'function' ? webPushPreferenceKey() : webPushPreferenceKey
+  function readWebPushPreference(): boolean {
+    try {
+      const key = preferenceKey()
+      const stored = key ? localStorage.getItem(key) : null
+      if (stored !== null) return stored === 'true'
+    } catch { /* ignore storage errors */ }
+    return initialState.webPushEnabled
+  }
 
-export const connectionStore = createStore<ConnectionState>()(
-  subscribeWithSelector((set, get) => ({
+  return createStore<ConnectionState>()(subscribeWithSelector((set, get) => ({
   ...initialState,
+  ownResources: new Map(),
+  updates: {},
+  webPushServices: [],
+  webPushEnabled: readWebPushPreference(),
 
   isReceivingReplay: () => get().replayOwners > 0,
   beginReplay: () => {
@@ -315,9 +323,11 @@ export const connectionStore = createStore<ConnectionState>()(
   setWebPushServicesAndStatus: (services, status) => set({ webPushServices: services, webPushStatus: status }),
   setPushStatus: (status) => set({ pushStatus: status }),
   setWebPushEnabled: (enabled) => {
-    try { localStorage.setItem('fluux-webpush-enabled', String(enabled)) } catch { /* ignore storage errors */ }
+    const key = preferenceKey()
+    if (key) try { localStorage.setItem(key, String(enabled)) } catch { /* ignore storage errors */ }
     set({ webPushEnabled: enabled })
   },
+  loadWebPushPreference: () => set({ webPushEnabled: readWebPushPreference() }),
 
   setMAMFulltextSearch: (supported) => set({ mamFulltextSearch: supported }),
   setWindowVisible: (visible) => set({ windowVisible: visible }),
@@ -328,9 +338,13 @@ export const connectionStore = createStore<ConnectionState>()(
       ...initialState,
       catchUpEpoch: ++catchUpEpochSeq,
       ownResources: new Map(), // Create new Map instance on reset
+      updates: {},
+      webPushServices: [],
       webPushEnabled: state.webPushEnabled, // Preserve persisted preference
     }))
   },
 })))
+}
 
+export const connectionStore = createConnectionStore('fluux-webpush-enabled')
 export type { ConnectionState }

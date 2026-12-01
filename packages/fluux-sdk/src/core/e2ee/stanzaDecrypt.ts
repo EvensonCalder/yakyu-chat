@@ -1,5 +1,5 @@
 // @scope.file sdk.encryption.inbound_stanza
-// @hash sha256:e92344797768d410
+// @hash sha256:8e748e04f3e618f4
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // @ref default sdk.e2ee.manager sha256:676025e801aae217
 // Project only supported decrypted payload fields into the stanza shared by live and archive parsers.
@@ -234,11 +234,11 @@ export async function decryptStanzaInPlace(
   manager: E2EEManager,
   senderPeer: string,
   source: InboundSource = 'live',
-  options?: { isSelfOutgoing?: boolean; archiveTimestamp?: Date; entityKind?: 'chat' | 'room'; onDecryptStart?: () => void },
+  options?: { isSelfOutgoing?: boolean; archiveTimestamp?: Date; entityKind?: 'chat' | 'room'; accountScope?: string | null; onDecryptStart?: () => void },
 ): Promise<DecryptInPlaceResult> {
   // Observe the existing claim/decrypt path without calling plugins again or
   // adding another asynchronous layer around their result.
-  const accountScope = getStorageScopeJid() ?? ''
+  const accountScope = (options?.accountScope === undefined ? getStorageScopeJid() : options.accountScope) ?? ''
   const entityKind = options?.entityKind ?? (stanza.attrs.type === 'groupchat' ? 'room' : 'chat')
   const report = (phase: BadgeDecisionDiagnostic['phase'], status: BadgeDecisionDiagnostic['status']) => {
     publishDiagnostic('badge-decision', () => ({ kind: 'badge-decision', phase, status,
@@ -776,12 +776,14 @@ function isEmptyOmemoElement(namespace: string, child: Element | null): boolean 
 export function recordUnclaimedEME(
   stanza: Element,
   pluginState: UnclaimedEMEPluginState,
-  diagnostic?: { peer: string; source: InboundSource; entityKind: 'chat' | 'room' },
+  diagnostic?: { peer: string; source: InboundSource; entityKind: 'chat' | 'room'; accountScope?: string | null },
 ): UnclaimedEMEDisposition {
   const report = (status: BadgeDecisionDiagnostic['status']) => {
     if (diagnostic) publishDiagnostic('badge-decision', () => ({ kind: 'badge-decision', phase: 'decrypt-complete', status,
       entityKind: diagnostic.entityKind, entityId: diagnostic.peer,
-      messageKey: createBadgeMessageKey(stanza), accountScope: getStorageScopeJid() ?? '', source: diagnostic.source,
+      messageKey: createBadgeMessageKey(stanza),
+      accountScope: (diagnostic.accountScope === undefined ? getStorageScopeJid() : diagnostic.accountScope) ?? '',
+      source: diagnostic.source,
     }), undefined)
   }
   const target = findEncryptionTarget(stanza)

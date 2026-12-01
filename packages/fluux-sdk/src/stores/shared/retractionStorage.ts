@@ -31,7 +31,7 @@ import {
   roomRetractionAliases,
   type RetractionScope,
 } from '../../utils/retractedIdentities'
-import { redactSavedCopy } from '../savedStore'
+import { redactSavedCopy, type SavedState } from '../savedStore'
 import { connectionStore } from '../connectionStore'
 import { buildSavedMessage } from '../../utils/savedMessageBuilder'
 import { getStorageScopeJid } from '../../utils/storageScope'
@@ -53,7 +53,8 @@ export async function retractChatMessageInStorage(
   message: Message,
   updates: Partial<Message> = {},
   storageScope: string | null = getStorageScopeJid(),
-  targetReference: string = canonicalReference(message)
+  targetReference: string = canonicalReference(message),
+  redactCopy: SavedState['redactCopy'] = redactSavedCopy
 ): Promise<void> {
   // `updates` carries whatever else the same event set — XEP-0425 moderation
   // arrives as a retraction plus its moderator fields, and dropping them here
@@ -115,7 +116,7 @@ export async function retractChatMessageInStorage(
       cacheKey || target
     )
     await searchIndex.removeMessage(target, storageScope, { ids, identityKeys })
-    redactSavedCopy(buildSavedMessage({ ...target, isRetracted: true }, connectionStore.getState().jid ?? ''))
+    redactCopy(buildSavedMessage({ ...target, isRetracted: true }, storageScope ?? connectionStore.getState().jid ?? ''))
   }
 }
 
@@ -124,7 +125,8 @@ export async function retractRoomMessageInStorage(
   roomJid: string,
   message: RoomMessage,
   updates: Partial<RoomMessage> = {},
-  storageScope: string | null = getStorageScopeJid()
+  storageScope: string | null = getStorageScopeJid(),
+  redactCopy: SavedState['redactCopy'] = redactSavedCopy
 ): Promise<void> {
   // See the chat twin: `updates` may carry XEP-0425 moderator fields.
   const retractedAt = message.retractedAt ?? updates.retractedAt ?? new Date()
@@ -167,7 +169,7 @@ export async function retractRoomMessageInStorage(
       storageScope,
       { identityKeys: target.identityKeys, ids: target.ids }
     )
-    redactSavedCopy(buildSavedMessage({ ...target.message, isRetracted: true }, connectionStore.getState().jid ?? ''))
+    redactCopy(buildSavedMessage({ ...target.message, isRetracted: true }, storageScope ?? connectionStore.getState().jid ?? ''))
   }
 }
 
@@ -181,7 +183,8 @@ export async function retractRoomMessageInStorage(
 export async function retractUnresidentChatTarget(
   conversationId: string,
   record: PendingRetraction,
-  storageScope: string | null = getStorageScopeJid()
+  storageScope: string | null = getStorageScopeJid(),
+  redactCopy: SavedState['redactCopy'] = redactSavedCopy
 ): Promise<PendingRetractionOutcome> {
   const scope: RetractionScope = { kind: 'chat', entityId: conversationId, accountScope: storageScope }
   notePendingRetractionIdentity(scope, record.targetId, record)
@@ -208,7 +211,8 @@ export async function retractUnresidentChatTarget(
     targets[0],
     { retractedAt: new Date(record.retractedAt) },
     storageScope,
-    record.targetId
+    record.targetId,
+    redactCopy
   )
   consumePendingRetractionIdentity(
     scope,
@@ -232,7 +236,8 @@ export async function retractUnresidentChatTarget(
 export async function retractUnresidentRoomTarget(
   roomJid: string,
   record: PendingRetraction,
-  storageScope: string | null = getStorageScopeJid()
+  storageScope: string | null = getStorageScopeJid(),
+  redactCopy: SavedState['redactCopy'] = redactSavedCopy
 ): Promise<'pending' | 'consumed' | { message: RoomMessage }> {
   const scope: RetractionScope = { kind: 'room', entityId: roomJid, accountScope: storageScope }
   notePendingRetractionIdentity(scope, record.targetId, record)
@@ -255,7 +260,8 @@ export async function retractUnresidentRoomTarget(
     roomJid,
     target,
     { retractedAt: new Date(record.retractedAt), ...record.moderation },
-    storageScope
+    storageScope,
+    redactCopy
   )
   consumePendingRetractionIdentity(
     scope,

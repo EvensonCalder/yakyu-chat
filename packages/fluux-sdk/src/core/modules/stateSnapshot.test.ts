@@ -5,11 +5,13 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type { StorageAdapter, SessionState } from '../types/storage'
 import type { Contact, Room } from '../types'
-import { rosterStore } from '../../stores/rosterStore'
+import { createRosterStore, rosterStore } from '../../stores/rosterStore'
 import { roomStore } from '../../stores/roomStore'
-import { connectionStore } from '../../stores/connectionStore'
+import { createConnectionStore, connectionStore } from '../../stores/connectionStore'
 import { makeReadPointer } from '../../stores/shared/readPointer'
 import { StateSnapshot } from './stateSnapshot'
+import { createDefaultStoreBindings } from '../defaultStoreBindings'
+import { defaultStores } from '../../stores/sdkStores'
 
 interface MemoryStore {
   roster?: unknown[]
@@ -94,6 +96,68 @@ describe('StateSnapshot', () => {
 
   afterEach(() => {
     snapshot.stop()
+  })
+
+  it('never saves a pending room or profile snapshot under a new account', async () => {
+    vi.useFakeTimers()
+    let jid = 'first@example.com'
+    const connection = createConnectionStore()
+    const scoped = new StateSnapshot({
+      storageAdapter: adapterData.adapter,
+      getJid: () => jid,
+      stores: { connection, roster: createRosterStore(), room: roomStore },
+    })
+    try {
+      connection.getState().setJid(jid)
+      scoped.start()
+      roomStore.getState().addRoom(makeRoom('private@conference.first.example'))
+      connection.getState().setOwnNickname('First account')
+
+      jid = 'second@example.com'
+      connection.getState().setJid(jid)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(adapterData.adapter.setRooms).not.toHaveBeenCalled()
+      expect(adapterData.adapter.setProfile).not.toHaveBeenCalled()
+
+      connection.getState().setOwnNickname('Second account')
+      await vi.advanceTimersByTimeAsync(500)
+      expect(adapterData.store.get(jid)?.profile?.nickname).toBe('Second account')
+    } finally {
+      scoped.stop()
+      vi.useRealTimers()
+    }
+  })
+
+  it('reads and writes an injected roster without touching the default roster', async () => {
+    const jid = 'independent@example.com'
+    const roster = createRosterStore()
+    roster.getState().switchAccount(jid)
+    adapterData.store.set(jid, { roster: [makeContact('independent-peer@example.com')] })
+    const scoped = new StateSnapshot({
+      storageAdapter: adapterData.adapter,
+      getJid: () => jid,
+      stores: { connection: createConnectionStore(), roster, room: roomStore },
+    })
+    await scoped.hydrate(jid)
+    expect(roster.getState().hasContact('independent-peer@example.com')).toBe(true)
+    expect(rosterStore.getState().hasContact('independent-peer@example.com')).toBe(false)
+    await scoped.flush()
+    expect(adapterData.adapter.setRoster).toHaveBeenCalledWith(jid, expect.any(Array))
+  })
+
+  it('routes protocol-side roster and connection operations to the same injected store handles', () => {
+    const connection = createConnectionStore()
+    const roster = createRosterStore()
+    const bindings = createDefaultStoreBindings({ ...defaultStores, connection, roster })
+    const jid = 'isolated@example.com'
+    const contact = makeContact('isolated-peer@example.com')
+    roster.getState().switchAccount(jid)
+    bindings.connection.setJid(jid)
+    bindings.roster.setContacts([contact])
+    expect(connection.getState().jid).toBe(jid)
+    expect(bindings.roster.getContact(contact.jid)).toMatchObject(contact)
+    expect(connectionStore.getState().jid).toBeNull()
+    expect(rosterStore.getState().hasContact(contact.jid)).toBe(false)
   })
 
   describe('hydrate', () => {

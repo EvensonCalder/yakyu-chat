@@ -1,3 +1,12 @@
+// @scope.file app.openpgp.registration
+// @hash sha256:25b553f0492f3c44
+// @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// @ref sdk.e2ee.manager sha256:676025e801aae217 : Reserve and publish the plugin on the owning manager.
+// @ref app.openpgp.cached_unlock sha256:bb74312a47f2a5d1 : Restore only the lease owned by this manager's account.
+// @ref openpgp.unlock_lease sha256:89b93c19720b9f81 : Test the lock state of this account's lease.
+// Publish the plugin and its local key state to the owning account.
+
 /**
  * Wire the E2EE plugin stack onto a live {@link XMPPClient}.
  *
@@ -14,10 +23,12 @@ import { E2EEPluginError } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { platform } from '@/platform'
 import { isOpenpgpEnabled, useEncryptionSettingsStore } from '../stores/encryptionSettingsStore'
-import { useConversationPlaintextOverrideStore } from '../stores/conversationPlaintextOverrideStore'
-import { classifyBoundaryError, OPENPGP_DESCRIPTOR, SequoiaPgpPlugin } from '@fluux/openpgp-plugin'
+import { getAccountPlaintextOverrides, useConversationPlaintextOverrideStore } from '../stores/conversationPlaintextOverrideStore'
+import { getSecurityAccount } from '@/accounts/securityAccount'
+import { classifyBoundaryError, isKeyLocked, OPENPGP_DESCRIPTOR, SequoiaPgpPlugin } from '@fluux/openpgp-plugin'
 import { createAppDesktopHost } from './appDesktopHost'
 import { setOpenPGPTrustView, type OpenPGPTrustView } from './openpgpTrustView'
+import { tryCachedUnlock, type LookupUnlockPlugin } from './silentRestore'
 
 /**
  * Plugin ids {@link registerE2EEPlugins} can register, declared to the SDK up
@@ -33,14 +44,11 @@ const pendingRegistrations = new WeakMap<
 >()
 
 export function registerE2EEPlugins(client: XMPPClient): Promise<void> {
-  if (!isOpenpgpEnabled()) return Promise.resolve()
   const manager = client.e2ee
+  const account = getSecurityAccount() === undefined ? undefined : manager?.getAccountJid()
+  if (!isOpenpgpEnabled(account)) return Promise.resolve()
   if (!manager) {
     console.warn('[Fluux] Cannot register OpenPGP: E2EE manager is not ready')
-    return Promise.resolve()
-  }
-  if (manager.getPlugin('openpgp')) {
-    manager.getDiagnosticLogger().info('OpenPGP registration: state=ready phase=already-registered elapsedMs=0')
     return Promise.resolve()
   }
   const pending = pendingRegistrations.get(manager)
@@ -50,9 +58,13 @@ export function registerE2EEPlugins(client: XMPPClient): Promise<void> {
       if (client.e2ee === manager) return registerE2EEPlugins(client)
     })
   }
+  if (manager.getPlugin('openpgp')) {
+    manager.getDiagnosticLogger().info('OpenPGP registration: state=ready phase=already-registered elapsedMs=0')
+    return Promise.resolve()
+  }
 
   const cancellation = new AbortController()
-  const promise = registerPluginsOnManager(client, manager, cancellation.signal).finally(() => {
+  const promise = registerPluginsOnManager(client, manager, cancellation.signal, account).finally(() => {
     pendingRegistrations.delete(manager)
   })
   pendingRegistrations.set(manager, { cancellation, promise })
@@ -63,8 +75,10 @@ async function registerPluginsOnManager(
   client: XMPPClient,
   manager: NonNullable<XMPPClient['e2ee']>,
   signal: AbortSignal,
+  account: string | undefined,
 ): Promise<void> {
-  const isCurrent = () => !signal.aborted && client.e2ee === manager && isOpenpgpEnabled()
+  const isCurrent = () => !signal.aborted && client.e2ee === manager && isOpenpgpEnabled(account)
+  const isForeground = () => account === undefined || getSecurityAccount() === account
   const logger = manager.getDiagnosticLogger()
   const startedAt = performance.now()
   const engine = platform().nativeOpenpgp ? 'native' : 'web'
@@ -105,23 +119,31 @@ async function registerPluginsOnManager(
       if (!isCurrent()) return
       phase = 'initialize-web'
       progress('started')
-      await manager.register(new WebOpenPGPPlugin(), isCurrent)
+      await manager.register(new WebOpenPGPPlugin(manager.getAccountJid()), isCurrent)
     }
 
     if (!isCurrent()) return
 
     // The app reads trust decisions, the verdict and the own-key conflict from the plugin.
     const registered = manager.getPlugin(OPENPGP_DESCRIPTOR.id) as unknown as OpenPGPTrustView | undefined
-    if (registered) setOpenPGPTrustView(registered, manager)
+    if (registered && isForeground()) setOpenPGPTrustView(registered, manager)
 
     // Signal React that the plugin is ready so probe effects re-run reliably.
-    useEncryptionSettingsStore.getState().notifyPluginRegistered()
+    if (isForeground()) useEncryptionSettingsStore.getState().notifyPluginRegistered()
 
     // Re-apply per-conversation plaintext overrides from the persistent store.
     // The E2EEManager is rebuilt on each login so in-memory state is lost.
-    const { plaintextJids } = useConversationPlaintextOverrideStore.getState()
+    const plaintextJids = account === undefined
+      ? useConversationPlaintextOverrideStore.getState().plaintextJids
+      : getAccountPlaintextOverrides(account)
     for (const jid of Object.keys(plaintextJids)) {
       manager.setForcedPlaintext({ kind: 'direct', peer: jid }, true)
+    }
+    if (account && engine === 'web' && isKeyLocked(account)) {
+      const lookupRegisteredPlugin: LookupUnlockPlugin = () => isCurrent()
+        ? manager.getPlugin('openpgp') as ReturnType<LookupUnlockPlugin>
+        : null
+      await tryCachedUnlock(account, lookupRegisteredPlugin)
     }
     phase = 'complete'
     progress('ready')
@@ -134,7 +156,7 @@ async function registerPluginsOnManager(
     // Surface the typed cause so the settings UI can explain the failure
     // immediately (e.g. `pep-unsupported` on servers without XEP-0163)
     // instead of spinning until the key-generation poll times out.
-    useEncryptionSettingsStore.getState().notifyPluginRegistrationFailed({ kind, code })
+    if (isForeground()) useEncryptionSettingsStore.getState().notifyPluginRegistrationFailed({ kind, code })
   }
 }
 
@@ -144,7 +166,7 @@ export async function unregisterE2EEPlugins(client: XMPPClient): Promise<void> {
   const pending = pendingRegistrations.get(manager)
   pending?.cancellation.abort()
   if (!pending && !manager.getPlugin('openpgp')) return
-  setOpenPGPTrustView(null)
+  if (getSecurityAccount() === undefined || getSecurityAccount() === manager.getAccountJid()) setOpenPGPTrustView(null)
   try {
     await manager.unregister('openpgp')
   } catch (err) {

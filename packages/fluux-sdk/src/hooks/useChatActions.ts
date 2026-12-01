@@ -1,11 +1,11 @@
 import type { ChatMessageTarget, DataReference } from '../core/types/chat'
 import type { MessageRowRef } from '../utils/messageIdentity'
 import { useCallback, useMemo } from 'react'
-import { chatStore } from '../stores/chatStore'
-import { connectionStore } from '../stores/connectionStore'
 import { useXMPPContext } from '../provider'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import type { Conversation, ChatStateNotification, FileAttachment, SendMessageOptions } from '../core'
 import { createFetchOlderHistory, pickOldestArchiveId } from './shared'
+import { captureHistoryTarget } from './shared/captureHistoryTarget'
 
 /**
  * Action-only counterpart to `useChat()`.
@@ -25,6 +25,7 @@ import { createFetchOlderHistory, pickOldestArchiveId } from './shared'
  */
 export function useChatActions() {
   const { client } = useXMPPContext()
+  const { chat: chatStore, connection: connectionStore, captureAccountScope, chatReadStateGeneration } = useSDKStores()
 
   const sendMessage = useCallback(
     async (
@@ -41,35 +42,35 @@ export function useChatActions() {
   // Hydrates the message cache before marking active (see chatStore.activateConversation)
   const setActiveConversation = useCallback(async (id: string | null) => {
     await chatStore.getState().activateConversation(id)
-  }, [])
+  }, [chatStore])
 
   const addConversation = useCallback((conv: Conversation) => {
     chatStore.getState().addConversation(conv)
-  }, [])
+  }, [chatStore])
 
   const deleteConversation = useCallback((id: string) => {
     chatStore.getState().deleteConversation(id)
-  }, [])
+  }, [chatStore])
 
   const markAsRead = useCallback((conversationId: string) => {
     chatStore.getState().markAsRead(conversationId)
-  }, [])
+  }, [chatStore])
 
   const markReadToNewest = useCallback((conversationId: string) => {
     chatStore.getState().markReadToNewest(conversationId)
-  }, [])
+  }, [chatStore])
 
   const archiveConversation = useCallback((id: string) => {
     chatStore.getState().archiveConversation(id)
-  }, [])
+  }, [chatStore])
 
   const unarchiveConversation = useCallback((id: string) => {
     chatStore.getState().unarchiveConversation(id)
-  }, [])
+  }, [chatStore])
 
   const isArchived = useCallback((id: string) => {
     return chatStore.getState().isArchived(id)
-  }, [])
+  }, [chatStore])
 
   const sendChatState = useCallback(
     async (to: string, state: ChatStateNotification) => {
@@ -108,31 +109,31 @@ export function useChatActions() {
 
   const clearAnimation = useCallback(() => {
     chatStore.getState().clearAnimation()
-  }, [])
+  }, [chatStore])
 
   const setDraft = useCallback((conversationId: string, text: string) => {
     chatStore.getState().setDraft(conversationId, text)
-  }, [])
+  }, [chatStore])
 
   const getDraft = useCallback((conversationId: string) => {
     return chatStore.getState().getDraft(conversationId)
-  }, [])
+  }, [chatStore])
 
   const clearDraft = useCallback((conversationId: string) => {
     chatStore.getState().clearDraft(conversationId)
-  }, [])
+  }, [chatStore])
 
   const clearFirstNewMessageId = useCallback((conversationId: string) => {
     chatStore.getState().clearFirstNewMessageId(conversationId)
-  }, [])
+  }, [chatStore])
 
   const resyncDividerToReadPointer = useCallback((conversationId: string) => {
     chatStore.getState().resyncDividerToReadPointer(conversationId)
-  }, [])
+  }, [chatStore])
 
   const advanceReadPointer = useCallback((conversationId: string, row: MessageRowRef) => {
     chatStore.getState().advanceReadPointer(conversationId, row)
-  }, [])
+  }, [chatStore])
 
   const fetchHistory = useCallback(
     async (conversationId?: string): Promise<void> => {
@@ -148,6 +149,7 @@ export function useChatActions() {
       const mamState = chatStore.getState().getMAMQueryState(targetId)
       if (mamState.isLoading) return
 
+      const ownsTarget = captureHistoryTarget(targetId, captureAccountScope, chatReadStateGeneration)
       chatStore.getState().setMAMLoading(targetId, true)
 
       try {
@@ -163,21 +165,25 @@ export function useChatActions() {
         // the user isn't looking at) SHOULD stitch, so its unread region becomes
         // contiguous with the read pointer instead of leaving a gap.
         const isActive = targetId === chatStore.getState().activeConversationId
+        if (!ownsTarget() || connectionStore.getState().status !== 'online' || (conversationId === undefined && !isActive)) return
         await client.messages.refreshHistory(conversation.id, {
           stitchReadPointer: !isActive,
         })
       } catch (error) {
         console.error('Failed to fetch history:', error)
       } finally {
-        chatStore.getState().setMAMLoading(targetId, false)
+        if (ownsTarget()) chatStore.getState().setMAMLoading(targetId, false)
       }
     },
-    [client]
+    [client, chatStore, connectionStore, captureAccountScope, chatReadStateGeneration]
   )
 
   const fetchOlderHistory = useMemo(
     () =>
       createFetchOlderHistory({
+        getConnectionStatus: () => connectionStore.getState().status,
+        captureScope: captureAccountScope,
+        getTargetGeneration: chatReadStateGeneration,
         getActiveId: () => chatStore.getState().activeConversationId,
         isValidTarget: (id) => {
           const conversation = chatStore.getState().conversations.get(id)
@@ -203,7 +209,7 @@ export function useChatActions() {
         },
         errorLogPrefix: 'Failed to fetch older chat history',
       }),
-    [client]
+    [client, chatStore, connectionStore, captureAccountScope, chatReadStateGeneration]
   )
 
   return useMemo(

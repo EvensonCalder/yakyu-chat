@@ -8,7 +8,14 @@ vi.unmock('@fluux/sdk/react')
 
 const actions = vi.hoisted(() => ({ requestVoice: vi.fn(), approveVoiceRequest: vi.fn(), dismissVoiceRequest: vi.fn() }))
 const forgetVoiceRequestNotification = vi.hoisted(() => vi.fn())
-vi.mock('@fluux/sdk', () => ({ useRoomModeration: () => actions }))
+const getRoom = vi.hoisted(() => vi.fn())
+vi.mock('@fluux/sdk', () => ({
+  useRoomModeration: () => actions,
+  useSDKStores: () => ({
+    captureAccountScope: () => ({ jid: 'moderator@example.org' }),
+    room: { getState: () => ({ getRoom }) },
+  }),
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@/utils/actionableEventNotification', () => ({ forgetVoiceRequestNotification }))
 const request = { id: 'voice-1', roomJid: 'room@example.org', nick: 'Visitor', jid: 'visitor@example.org/mobile' }
@@ -97,7 +104,7 @@ describe('room voice controls', () => {
     await waitFor(() => expect(actions.approveVoiceRequest).toHaveBeenCalledWith(request))
     fireEvent.click(screen.getByRole('button', { name: 'common.dismiss' }))
     expect(actions.dismissVoiceRequest).toHaveBeenCalledWith(request.roomJid, request.id)
-    expect(forgetVoiceRequestNotification).toHaveBeenCalledWith(request)
+    expect(forgetVoiceRequestNotification).toHaveBeenCalledWith(request, 'moderator@example.org', getRoom)
   })
 
   it('keeps moderator controls and the room-keyed composer as distinct React children', () => {

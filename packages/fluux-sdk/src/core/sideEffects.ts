@@ -15,6 +15,7 @@ import { setupBackgroundSyncSideEffects } from './backgroundSync'
 import { setupConversationSyncSideEffects } from './conversationSyncSideEffects'
 import { setupMdsSideEffects } from './mdsSideEffects'
 import { setupSavedMessagesSideEffects } from './savedMessagesSideEffects'
+import type { SideEffectsOptions } from './chatSideEffects'
 
 // Re-export individual setup functions and types
 export { setupChatSideEffects } from './chatSideEffects'
@@ -39,7 +40,7 @@ export { setupSavedMessagesSideEffects } from './savedMessagesSideEffects'
  */
 export function setupStoreSideEffects(
   client: SideEffectHost,
-  options: { debug?: boolean } = {}
+  options: SideEffectsOptions = {}
 ): () => void {
   const unsubscribeChat = setupChatSideEffects(client, options)
   const unsubscribeRoom = setupRoomSideEffects(client, options)

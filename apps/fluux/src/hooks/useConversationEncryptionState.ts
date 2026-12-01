@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useConnectionStatus, useXMPPContext } from '@fluux/sdk'
+import { getBareJid, useConnectionStatus, useXMPPContext } from '@fluux/sdk'
 import type { ConversationSecurity, E2EEManager, PeerIdentity, PeerIdentityGroup, TrustState } from '@fluux/sdk'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 
@@ -214,7 +214,8 @@ export function useConversationEncryptionState(
   // useConnection (~16 fields). This hook is mounted per active conversation and
   // reads only `status`, so the broad subscription re-rendered the encryption chip
   // on unrelated connection churn (ownAvatar, reconnectAttempt, serverInfo, ...).
-  const { status } = useConnectionStatus()
+  const { status, jid } = useConnectionStatus()
+  const account = getBareJid(jid ?? '')
   const { client } = useXMPPContext()
   // The master toggle for end-to-end encryption.
   const encryptionEnabled = useEncryptionSettingsStore((s) => s.openpgpEnabled)
@@ -232,7 +233,7 @@ export function useConversationEncryptionState(
 
   // The SDK's last answer, tagged with the peer it answers for so a change of
   // conversation shows `checking` rather than the previous contact's state.
-  const [answer, setAnswer] = useState<{ peer: string; state: ConversationEncryptionState } | null>(null)
+  const [answer, setAnswer] = useState<{ account: string; manager: E2EEManager; peer: string; state: ConversationEncryptionState } | null>(null)
   const [revision, setRevision] = useState(0)
   const retry = useCallback(() => setRevision((r) => r + 1), [])
 
@@ -241,26 +242,26 @@ export function useConversationEncryptionState(
     return e2eeManager.onConversationSecurityChanged((changed) => {
       if (changed === null || changed === peerJid) setRevision((r) => r + 1)
     })
-  }, [applicable, e2eeManager, peerJid])
+  }, [account, applicable, e2eeManager, peerJid])
 
   useEffect(() => {
     if (!applicable || !e2eeManager || !peerJid) return
     let cancelled = false
     void resolveState(e2eeManager, peerJid, retry).then(
       (state) => {
-        if (!cancelled) setAnswer({ peer: peerJid, state })
+        if (!cancelled) setAnswer({ account, manager: e2eeManager, peer: peerJid, state })
       },
       // A failed question is not a correctness signal: we just cannot encrypt right now.
       () => {
-        if (!cancelled) setAnswer({ peer: peerJid, state: { kind: 'unsupported', listError: { retry } } })
+        if (!cancelled) setAnswer({ account, manager: e2eeManager, peer: peerJid, state: { kind: 'unsupported', listError: { retry } } })
       },
     )
     return () => {
       cancelled = true
     }
-  }, [applicable, e2eeManager, peerJid, pluginRegisteredAt, revision, retry])
+  }, [account, applicable, e2eeManager, peerJid, pluginRegisteredAt, revision, retry])
 
   if (!applicable) return { kind: 'disabled' }
-  if (answer === null || answer.peer !== peerJid) return { kind: 'checking' }
+  if (answer === null || answer.account !== account || answer.manager !== e2eeManager || answer.peer !== peerJid) return { kind: 'checking' }
   return answer.state
 }

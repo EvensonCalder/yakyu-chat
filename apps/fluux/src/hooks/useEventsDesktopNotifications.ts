@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { usePresence } from '@fluux/sdk'
+import { usePresence, useSDKStores } from '@fluux/sdk'
 import { useEventsStore } from '@fluux/sdk/react'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import {
   useNotificationPermission,
   getNotificationPermissionGranted,
@@ -16,6 +17,7 @@ import {
 import { notifiedEventMemory } from '@/utils/notifiedEventMemory'
 import { currentAccountId } from '@/utils/nativeNotification'
 import { dismissNotification } from '@/utils/dismissNotification'
+import { resolveNotificationTarget } from '@/utils/notificationNavigation'
 import { routeNotificationTarget } from '@/utils/notificationRouting'
 
 /**
@@ -32,6 +34,9 @@ import { routeNotificationTarget } from '@/utils/notificationRouting'
  *   notification is dismissed where the platform allows it.
  */
 export function useEventsDesktopNotifications(): void {
+  const registry = useAccountRuntime()?.registry
+  const stores = useSDKStores()
+  const account = registry ? stores.captureAccountScope().jid : currentAccountId()
   const subscriptionRequests = useEventsStore((s) => s.subscriptionRequests)
   const mucInvitations = useEventsStore((s) => s.mucInvitations)
   const voiceRequests = useEventsStore((s) => s.voiceRequests)
@@ -45,26 +50,33 @@ export function useEventsDesktopNotifications(): void {
     navRef.current = nav
   })
 
+  const mountedRef = useRef(false)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
   const observedRef = useRef(new Map<string, ActionableEvent>())
   const inFlightDeliveriesRef = useRef(new Set<string>())
 
   useEffect(() => {
-    const account = currentAccountId()
+    if (registry && !account) return
     const memory = account ? notifiedEventMemory(account) : null
+    const { getRoom } = stores.room.getState()
     const observed = observedRef.current
-    const events = collectActionableEvents({ subscriptionRequests, mucInvitations, voiceRequests }, t)
+    const events = collectActionableEvents({ subscriptionRequests, mucInvitations, voiceRequests }, t, getRoom)
     const current = new Map(events.map((event) => [event.key, event]))
 
     for (const [key, event] of observed) {
       if (current.has(key)) continue
       observed.delete(key)
-      if (event.navType !== 'voice-request' || voiceRequestWasResolved(event.navTarget)) {
+      if (event.navType !== 'voice-request' || voiceRequestWasResolved(event.navTarget, getRoom)) {
         memory?.forget(key)
       }
       // A delivery that has not reached the platform yet dismisses itself when
       // it completes. Dismissing here as well can race that completion.
       if (!inFlightDeliveriesRef.current.has(key)) {
-        void dismissNotification(event.navType, event.navTarget)
+        void dismissNotification(event.navType, event.navTarget, { accountId: account })
       }
     }
 
@@ -73,17 +85,24 @@ export function useEventsDesktopNotifications(): void {
       if (observed.has(event.key)) continue
       observed.set(event.key, event)
       if (suppressed || memory?.has(event.key)) continue
-      memory?.remember(event.key)
       inFlightDeliveriesRef.current.add(event.key)
-      void postActionableEventNotification(event, () =>
-        routeNotificationTarget(event.navType, event.navTarget, navRef.current),
-        () => observedRef.current.has(event.key),
-      ).finally(() => {
+      const isCurrent = () => mountedRef.current && observed.has(event.key) &&
+        (registry ? stores.captureAccountScope().jid : currentAccountId()) === account
+      void postActionableEventNotification(event, account, () => {
+        if (registry && account) {
+          const target = resolveNotificationTarget({ from: event.navTarget, type: event.navType })
+          if (target) registry.navigate(account, target.hashPath.slice(1))
+        } else if (currentAccountId() === account) {
+          routeNotificationTarget(event.navType, event.navTarget, navRef.current)
+        }
+      }, isCurrent).finally(() => {
         inFlightDeliveriesRef.current.delete(event.key)
-        if (!observedRef.current.has(event.key)) {
-          void dismissNotification(event.navType, event.navTarget)
+        if (!observed.has(event.key)) {
+          void dismissNotification(event.navType, event.navTarget, { accountId: account })
+        } else if (isCurrent()) {
+          memory?.remember(event.key)
         }
       })
     }
-  }, [subscriptionRequests, mucInvitations, voiceRequests, presenceStatus, t])
+  }, [account, registry, stores, subscriptionRequests, mucInvitations, voiceRequests, presenceStatus, t])
 }

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { X, Download, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react'
+import { X, Download, ExternalLink, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react'
 import { Tooltip } from './Tooltip'
 import { ModalOverlay } from './ModalOverlay'
 import type { UpdateState } from '@/hooks'
@@ -7,11 +7,12 @@ import type { UpdateState } from '@/hooks'
 interface UpdateModalProps {
   state: UpdateState
   onDownload: () => void
+  onOpenRelease: () => void
   onRelaunch: () => void
   onDismiss: () => void
 }
 
-export function UpdateModal({ state, onDownload, onRelaunch, onDismiss }: UpdateModalProps) {
+export function UpdateModal({ state, onDownload, onOpenRelease, onRelaunch, onDismiss }: UpdateModalProps) {
   const { t } = useTranslation()
 
   return (
@@ -91,7 +92,7 @@ export function UpdateModal({ state, onDownload, onRelaunch, onDismiss }: Update
           {/* Error message */}
           {state.error && (
             <div className="mb-4 p-3 rounded bg-fluux-red/10 border border-fluux-red/20">
-              <p className="text-sm text-fluux-error">{state.error}</p>
+              <p className="text-sm text-fluux-error">{t(state.error)}</p>
             </div>
           )}
 
@@ -126,11 +127,11 @@ export function UpdateModal({ state, onDownload, onRelaunch, onDismiss }: Update
                 </button>
                 <button
                   type="button"
-                  onClick={onDownload}
+                  onClick={state.releaseUrl ? onOpenRelease : onDownload}
                   className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-fluux-brand text-fluux-text-on-accent rounded-lg hover:bg-fluux-brand/90 transition-colors"
                 >
-                  <Download className="size-4" />
-                  {t('update.updateNow')}
+                  {state.releaseUrl ? <ExternalLink className="size-4" /> : <Download className="size-4" />}
+                  {t(state.releaseUrl ? 'about.viewOnGithub' : 'update.updateNow')}
                 </button>
               </>
             )}

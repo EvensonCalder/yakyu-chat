@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Engin safnvistuð samtöl"
     },
+    "accounts": {
+        "switcher": "Skipta um reikning",
+        "signedIn": "Reikningar sem þú ert skráð inn á",
+        "add": "Bæta við reikningi"
+    },
     "presence": {
         "online": "Á netinu",
         "away": "Fjarverandi",
@@ -1300,6 +1305,36 @@
             "unlockSetupAction": "Setja upp",
             "unlockSkip": "Sleppa, senda án dulkóðunar",
             "rememberPassphrase": "Geyma aðgangsorðið á þessum tæki í 24 klukkustundir",
+            "unlockPolicy": "Hvenær á að læsa OpenPGP?",
+            "unlockPolicyOptions": {
+                "day": "Eftir 24 klukkustundir",
+                "session": "Þegar forritinu er lokað eða eftir 24 klukkustundir",
+                "trusted": "Halda OpenPGP ólæstu í þessum vafra"
+            },
+            "autoLockHint": "OpenPGP læsist 24 klukkustundum eftir að það er aflæst, jafnvel þótt forritið sé enn opið. Skilaboð geta enn borist á meðan það er læst.",
+            "trustedBrowserHint": "Hver sem notar þennan vafraprófíl getur aflæst lykli reikningsins án aðgangsorðsins þíns. Veldu þennan valkost aðeins í vafraprófíl sem þú hefur stjórn á.",
+            "unlockStorageFailed": "Ekki tókst að vista valkostinn fyrir aflæsingu. Athugaðu hvort vafrinn leyfi vistun vefgagna og reyndu aftur.",
+            "lockAndForgetUnlock": "Læsa núna og eyða vistuðum gögnum til aflæsingar",
+            "forgetUnlockFailed": "OpenPGP er læst hér en vafranum tókst ekki að eyða vistuðum gögnum til aflæsingar. Hreinsaðu gögn þessa vefsvæðis til að fjarlægja þau.",
+            "lockAndUnlock": "Læsing og aflæsing",
+            "autoLockLabel": "Sjálfvirk læsing",
+            "autoLockAt": "Læsist kl. {{time}}",
+            "passkey": {
+                "title": "Aðgangslykill",
+                "description": "Notaðu aðgangslykil til að aflæsa OpenPGP fyrir þennan reikning í þessum vafra.",
+                "add": "Bæta við aðgangslykli",
+                "enrollBody": "Sláðu inn aðgangsorðið fyrir þennan OpenPGP-lykil og staðfestu síðan auðkenni þitt hjá þjónustuveitanda aðgangslykilsins.",
+                "active": "Aðgangslykill fyrir þennan vafra",
+                "remove": "Fjarlægja aðgangslykil",
+                "removeTitle": "Fjarlægja aðgangslykilinn?",
+                "removeBody": "Þessi aðgangslykill mun ekki lengur aflæsa OpenPGP hér. Aðgangsorðið þitt virkar áfram. Þú getur eytt aðgangslyklinum sérstaklega í vafranum eða lykilorðastjóranum.",
+                "unlock": "Aflæsa með aðgangslykli",
+                "unsupported": "Til að aflæsa með aðgangslykli þurfa bæði vafrinn og þjónustuveitandi aðgangslykilsins að styðja WebAuthn PRF.",
+                "unlockFirst": "Aflæstu OpenPGP með aðgangsorðinu áður en þú bætir við aðgangslykli.",
+                "wrongPassphrase": "Þetta aðgangsorð passar ekki við aflæsta OpenPGP-lykilinn.",
+                "failed": "Ekki tókst að ljúka aðgerðinni með aðgangslyklinum. Reyndu aftur eða notaðu aðgangsorðið þitt.",
+                "storageFailed": "Ekki tókst að nálgast skráningu aðgangslykilsins í þessum vafra."
+            },
             "rememberPassphraseHint": "Geymt dulkóðað. Allir með aðgang að þessum tæki geta notað það þar til gildistími rennur út.",
             "unlockPassphraseMismatch": "Aðgangsorðin stemma ekki",
             "unlockPassphraseTooShort": "Aðgangsorðið verður að vera að minnsta kosti 8 stafir",

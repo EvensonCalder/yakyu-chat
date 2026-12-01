@@ -29,6 +29,12 @@ describe('decideArrivalJump', () => {
     expect(decideArrivalJump({ ...facts, conversationId: 'bob@example.com' })).toBeNull()
     expect(decideArrivalJump({ ...facts, jump: null })).toBeNull()
   })
+
+  it('does not consume an account-owned jump in another account with the same conversation', () => {
+    const scoped = { ...facts, jump: { ...jump, accountId: 'work@example.com' } }
+    expect(decideArrivalJump({ ...scoped, accountId: 'home@example.com' })).toBeNull()
+    expect(decideArrivalJump({ ...scoped, accountId: 'work@example.com' })).toBe('jump')
+  })
 })
 
 describe('useArrivalJumpStore', () => {
@@ -48,9 +54,9 @@ describe('useArrivalJumpStore', () => {
   })
 
   it('keeps a newer jump when an older one is cleared', () => {
-    useArrivalJumpStore.getState().request('alice@example.com', 1)
+    useArrivalJumpStore.getState().request('alice@example.com', undefined, 1)
     const first = useArrivalJumpStore.getState().jump!
-    useArrivalJumpStore.getState().request('bob@example.com', 2)
+    useArrivalJumpStore.getState().request('bob@example.com', undefined, 2)
 
     useArrivalJumpStore.getState().clear(first)
 

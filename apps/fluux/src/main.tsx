@@ -1,13 +1,11 @@
 import { startBadgeDiagnostics } from './utils/badgeDiagnostics'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import { HashRouter } from 'react-router'
-import { XMPPProvider } from '@fluux/sdk'
 import { ThemeProvider } from './providers/ThemeProvider'
+import { DesktopUpdateProvider } from './providers/DesktopUpdateProvider'
 import { RenderLoopBoundary, RenderLoopWarningBanner } from './components/RenderLoopBoundary'
 import { StorageOutdatedBanner } from './components/StorageOutdatedBanner'
 import { WindowControls } from './components/WindowControls'
-import { ROUTER_USE_TRANSITIONS } from './config/routerTransitions'
 import App from './App'
 import './i18n'
 import './index.css'
@@ -15,7 +13,6 @@ import './styles/paper.css'
 
 // Initialize global Tauri file drop listener immediately (before React renders)
 import './utils/tauriFileDrop'
-import { tauriProxyAdapter } from './utils/tauriProxyAdapter'
 import { installBeforeInputGuard } from './utils/tauriInputFix'
 import { logStartupCapabilities } from './utils/startupDiagnostics'
 import { startStallSentinel } from './utils/stallSentinel'
@@ -23,17 +20,17 @@ import { startRecountDeferralTally } from './utils/recountDeferralTally'
 import { registerServiceWorker } from './utils/serviceWorkerUpdate'
 import { requestPersistentStorage } from './utils/persistStorage'
 import { sweepExpiredPassphrases } from '@fluux/openpgp-plugin'
-import { E2EE_PLUGIN_IDS } from './e2ee/registerPlugins'
-import { getReconnectIntent } from './utils/reconnectIntent'
 import { captureWebLoginPrefill } from './utils/loginPrefillSources'
 import { useLoginPrefillStore } from './stores/loginPrefillStore'
 import { platform } from './platform'
-import { streamManagementMaxSeconds } from './platform/capabilities'
 import { detectWindowChrome } from './platform/windowChrome'
 import { installMobileViewport } from './utils/mobileViewport'
 import { installScrollbarReveal } from './utils/scrollbarReveal'
 import { installFocusRings } from './utils/focusRings'
 import { installKeychainFastTokens } from './utils/keychainFastTokenStorage'
+import { AccountRuntimeRegistry } from './accounts/AccountRuntimeRegistry'
+import { captureNotificationLaunch } from './utils/notificationNavigation'
+import { AccountRuntimeRoot } from './accounts/AccountRuntimeRoot'
 
 
 // Mark the desktop app on <html> (synchronously, before first paint) so CSS can
@@ -49,12 +46,7 @@ void detectWindowChrome()
 installMobileViewport()
 installScrollbarReveal()
 installFocusRings()
-startBadgeDiagnostics()
-
-// Enable native TCP/TLS proxy in Tauri unless explicitly disabled
-const disableTcpProxy = localStorage.getItem('fluux:disable-tcp-proxy') === 'true'
-const proxyAdapter =
-  platform().nativeXmppProxy && !disableTcpProxy ? tauriProxyAdapter : undefined
+startBadgeDiagnostics(false)
 
 // Register service worker only in browser (not Tauri).
 // Tauri uses a custom protocol that doesn't support service workers.
@@ -159,38 +151,42 @@ const AnomalyInstaller = __FLUUX_ANOMALY__
   ? React.lazy(() => import('./anomaly/AnomalyInstaller'))
   : null
 
-const application = (
+const themedApplication = (children: React.ReactNode) => (
   <ThemeProvider>
-    <HashRouter useTransitions={ROUTER_USE_TRANSITIONS}>
-      <App />
-    </HashRouter>
+    {children}
     <StorageOutdatedBanner />
   </ThemeProvider>
 )
 
-const renderApp = () => ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <RenderLoopBoundary>
-      <XMPPProvider
-        debug={import.meta.env.DEV}
-        proxyAdapter={proxyAdapter}
-        streamManagementMaxSeconds={streamManagementMaxSeconds(platform())}
-        shouldAutoReconnect={() => getReconnectIntent() === 'active'}
-        e2eePlugins={E2EE_PLUGIN_IDS}
-      >
-        {AnomalyInstaller ? (
-          <React.Suspense fallback={null}>
-            <AnomalyInstaller>{application}</AnomalyInstaller>
-          </React.Suspense>
-        ) : application}
-      </XMPPProvider>
-      {import.meta.env.DEV && <RenderLoopWarningBanner />}
-    </RenderLoopBoundary>
-    {/* Outside the boundary: the window must stay closable when the app tree
-        has crashed. */}
-    <WindowControls />
-  </React.StrictMode>,
-)
+const renderApp = () => {
+  const registry = new AccountRuntimeRegistry()
+  const notification = captureNotificationLaunch()
+  if (notification) {
+    const { accounts } = registry.getSnapshot()
+    const owner = notification.accountId ?? (accounts.length === 1 ? accounts[0].jid : undefined)
+    if (owner) registry.navigate(owner, notification.path)
+  }
+  const application = themedApplication(<App />)
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <RenderLoopBoundary>
+        <DesktopUpdateProvider>
+          <AccountRuntimeRoot registry={registry}>
+            {AnomalyInstaller ? (
+              <React.Suspense fallback={null}>
+                <AnomalyInstaller>{application}</AnomalyInstaller>
+              </React.Suspense>
+            ) : application}
+          </AccountRuntimeRoot>
+        </DesktopUpdateProvider>
+        {import.meta.env.DEV && <RenderLoopWarningBanner />}
+      </RenderLoopBoundary>
+      {/* Outside the boundary: the window must stay closable when the app tree
+          has crashed. */}
+      <WindowControls />
+    </React.StrictMode>,
+  )
+}
 
 void installKeychainFastTokens()
   .catch((error) => console.error('[Fluux] Keychain: FAST tokens unavailable:', error))

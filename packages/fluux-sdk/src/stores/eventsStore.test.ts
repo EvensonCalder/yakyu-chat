@@ -1,5 +1,50 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { eventsStore } from './eventsStore'
+import { createEventsStore, eventsStore } from './eventsStore'
+
+describe('createEventsStore', () => {
+  it('allocates separate collections for each instance', () => {
+    const first = createEventsStore().getState()
+    const second = createEventsStore().getState()
+    const collections = [
+      'subscriptionRequests',
+      'strangerMessages',
+      'mucInvitations',
+      'systemNotifications',
+      'voiceRequests',
+      'voiceRequestStatuses',
+    ] as const
+
+    for (const collection of collections) {
+      expect(first[collection]).not.toBe(second[collection])
+    }
+  })
+
+  it('keeps requests and resets scoped to the owning account', () => {
+    const first = createEventsStore()
+    const second = createEventsStore()
+    const peer = 'user@example.com'
+    const roomJid = 'room@conference.example.com'
+    const firstRequest = { id: 'first-request', roomJid, nick: 'user', jid: `${peer}/device` }
+    const secondRequest = { ...firstRequest, id: 'second-request' }
+
+    first.getState().addSubscriptionRequest(peer)
+    first.getState().addVoiceRequest(firstRequest)
+    first.getState().setVoiceRequestStatus(roomJid, { status: 'sent' })
+    expect(second.getState().subscriptionRequests).toEqual([])
+    expect(second.getState().voiceRequests).toEqual([])
+    expect(second.getState().voiceRequestStatuses).toEqual({})
+
+    second.getState().addSubscriptionRequest(peer)
+    second.getState().addVoiceRequest(secondRequest)
+    second.getState().setVoiceRequestStatus(roomJid, { status: 'unanswered' })
+    first.getState().reset()
+
+    expect(first.getState()).toEqual(first.getInitialState())
+    expect(second.getState().subscriptionRequests).toMatchObject([{ from: peer }])
+    expect(second.getState().voiceRequests).toEqual([secondRequest])
+    expect(second.getState().voiceRequestStatuses).toEqual({ [roomJid]: { status: 'unanswered' } })
+  })
+})
 
 describe('eventsStore', () => {
   beforeEach(() => {

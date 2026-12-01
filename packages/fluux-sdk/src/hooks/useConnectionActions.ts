@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react'
-import { connectionStore } from '../stores/connectionStore'
 import { useXMPPContext } from '../provider'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { ConnectionCancelledError } from '../core/errors'
 import type { LinkPreview, ProfileDetails, ConnectOptions, SystemState, SDKEvents } from '../core/types'
 
@@ -32,6 +32,7 @@ import type { LinkPreview, ProfileDetails, ConnectOptions, SystemState, SDKEvent
  */
 export function useConnectionActions() {
   const { client } = useXMPPContext()
+  const { connection: connectionStore } = useSDKStores()
 
   const connect = useCallback(
     async (options: ConnectOptions): Promise<SDKEvents['connection:authenticated'] | null> => {
@@ -57,7 +58,7 @@ export function useConnectionActions() {
         unsubscribe()
       }
     },
-    [client]
+    [client, connectionStore]
   )
 
   const getStreamManagementState = useCallback(() => {
@@ -75,7 +76,7 @@ export function useConnectionActions() {
     client.cancelReconnect()
     connectionStore.getState().setStatus('disconnected')
     connectionStore.getState().setReconnectState(0, null)
-  }, [client])
+  }, [client, connectionStore])
 
   const setOwnNickname = useCallback(
     async (nickname: string) => {

@@ -1,20 +1,54 @@
 import { getBareJid } from '../core/jid'
 import { resetCacheMigration } from '../stores/cacheMigrationStore'
 
-let currentStorageScopeJid: string | null = null
-let storageScopeGeneration = 0
-
 function normalizeScopeJid(jid: string | null | undefined): string | null {
   if (!jid) return null
   const bare = getBareJid(jid).trim()
   return bare.length > 0 ? bare : null
 }
 
+// @scope sdk.accounts.storage_scope
+// @hash sha256:357f042466b757da
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// Bind asynchronous persistence to an explicit account and generation.
+export function createStorageScope(onChange?: () => void) {
+  let currentJid: string | null = null
+  let generation = 0
+  return {
+    getJid: () => currentJid,
+    invalidate() { generation++ },
+    setJid(jid: string | null | undefined): string | null {
+      const next = normalizeScopeJid(jid)
+      if (next !== currentJid) {
+        generation++
+        onChange?.()
+        currentJid = next
+      }
+      return currentJid
+    },
+    capture() {
+      const jid = currentJid
+      const capturedGeneration = generation
+      const isCurrent = () => capturedGeneration === generation
+      return {
+        jid,
+        isCurrent,
+        assertCurrent() {
+          if (!isCurrent()) throw new DOMException('Storage account changed', 'AbortError')
+        },
+      }
+    },
+  }
+}
+
+export type StorageScope = ReturnType<typeof createStorageScope>
+export const defaultStorageScope = createStorageScope(resetCacheMigration)
+
 /**
  * Get the current account storage scope (bare JID), if any.
  */
 export function getStorageScopeJid(): string | null {
-  return currentStorageScopeJid
+  return defaultStorageScope.getJid()
 }
 
 /**
@@ -22,26 +56,11 @@ export function getStorageScopeJid(): string | null {
  * Returns the normalized bare JID that was stored.
  */
 export function setStorageScopeJid(jid: string | null | undefined): string | null {
-  const next = normalizeScopeJid(jid)
-  if (next !== currentStorageScopeJid) {
-    storageScopeGeneration++
-    resetCacheMigration()
-  }
-  currentStorageScopeJid = next
-  return currentStorageScopeJid
+  return defaultStorageScope.setJid(jid)
 }
 
 export function captureStorageScope() {
-  const jid = currentStorageScopeJid
-  const generation = storageScopeGeneration
-  const isCurrent = () => generation === storageScopeGeneration
-  return {
-    jid,
-    isCurrent,
-    assertCurrent() {
-      if (!isCurrent()) throw new DOMException('Storage account changed', 'AbortError')
-    },
-  }
+  return defaultStorageScope.capture()
 }
 
 /**
@@ -49,7 +68,7 @@ export function captureStorageScope() {
  * If no scope is available, returns the base key unchanged for backwards compatibility.
  */
 export function buildScopedStorageKey(baseKey: string, jid?: string | null): string {
-  const scope = normalizeScopeJid(jid ?? currentStorageScopeJid)
+  const scope = normalizeScopeJid(jid === undefined ? defaultStorageScope.getJid() : jid)
   return scope ? `${baseKey}:${scope}` : baseKey
 }
 

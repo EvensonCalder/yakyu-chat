@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { roomStore, _resetRoomArchiveSavesForTesting, _resetRoomReadStateForTesting } from './roomStore'
+import { roomStore, roomReadStateGeneration, _resetRoomArchiveSavesForTesting, _resetRoomReadStateForTesting } from './roomStore'
 import { connectionStore } from './connectionStore'
 import type { Room, RoomMessage, RoomMetadata } from '../core/types'
 import { resolveNotifyLevel } from '../core/notifyLevel'
@@ -14,6 +14,7 @@ import { _resetStorageScopeForTesting, setStorageScopeJid, getStorageScopeJid } 
 import { setResidentWindowSize } from './shared/residentWindow'
 import { getMAMQueryState } from './shared/mamState'
 import { ignoreStore } from './ignoreStore'
+import { getMessageIngressVersion, recordMessageIngress } from './shared/messageIngress'
 import { _clearAllTransientForTesting, transientCounts } from './shared/transientUnread'
 import { _clearRetractedIdentitiesForTesting } from '../utils/retractedIdentities'
 import {
@@ -132,6 +133,39 @@ describe('roomStore', () => {
     // Viewport evidence is ALSO a module-level Map outside any store —
     // same leakage risk across `it()` blocks reusing the same room jid.
     _clearAllViewportEvidenceForTesting()
+  })
+
+  it('invalidates one room generation on removal and all generations on account switch', () => {
+    const removed = 'removed@conference.example.com'
+    const retained = 'retained@conference.example.com'
+    const beforeRemoval = roomReadStateGeneration(removed)
+    const beforeSwitch = roomReadStateGeneration(retained)
+    expect(roomStore.getState().getReadStateGeneration(retained)).toEqual(beforeSwitch)
+    roomStore.getState().addRoom(createRoom(removed))
+    roomStore.getState().addRoom(createRoom(retained))
+
+    roomStore.getState().removeRoom(removed)
+    expect(roomReadStateGeneration(removed)).toEqual({ ...beforeRemoval, entity: beforeRemoval.entity + 1 })
+    expect(roomReadStateGeneration(retained)).toEqual(beforeSwitch)
+
+    roomStore.getState().switchAccount('other@example.com')
+    const afterSwitch = { store: beforeSwitch.store + 1, entity: 0 }
+    expect(roomReadStateGeneration(removed)).toEqual(afterSwitch)
+    expect(roomReadStateGeneration(retained)).toEqual(afterSwitch)
+  })
+
+  it('keeps room ingress actions compatible with existing bindings', () => {
+    const roomJid = 'ingress@conference.example.com'
+    const store = roomStore.getState()
+
+    recordMessageIngress('room', roomJid)
+    const first = store.getMessageIngressVersion(roomJid)
+    expect(first).toBeGreaterThan(0)
+    store.recordMessageIngress(roomJid)
+    expect(getMessageIngressVersion('room', roomJid)).toBeGreaterThan(first)
+
+    store.removeRoom(roomJid)
+    expect(store.getMessageIngressVersion(roomJid)).toBe(0)
   })
 
   describe('message eviction on deactivation (memory windowing)', () => {

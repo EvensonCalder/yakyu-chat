@@ -5,8 +5,8 @@
  * using the Tauri backend, then sends a fastening with the preview.
  */
 
-import { useState, useCallback } from 'react'
-import { useXMPP, chatStore } from '@fluux/sdk'
+import { useState, useCallback, useRef } from 'react'
+import { getBareJid, useSDKStores, useXMPP } from '@fluux/sdk'
 import { fetchUrlMetadata, extractFirstUrl, isImageUrl } from '@/utils/linkPreview'
 import type { LinkPreview, ChatMessageTarget } from '@fluux/sdk'
 
@@ -18,6 +18,10 @@ interface LinkPreviewState {
 export function useLinkPreview() {
   // Get client from context for methods (avoiding useConnection's 12+ subscriptions)
   const { client } = useXMPP()
+  const stores = useSDKStores()
+  const { chat: chatStore, connection } = stores
+  const active = useRef(stores)
+  active.current = stores
   const [state, setState] = useState<LinkPreviewState>({
     isFetching: false,
     error: null,
@@ -36,6 +40,9 @@ export function useLinkPreview() {
     body: string,
     to: string,
   ): Promise<void> => {
+    const account = getBareJid(connection.getState().jid ?? '')
+    const current = () => active.current === stores && getBareJid(connection.getState().jid ?? '') === account
+    if (!account || !current()) return
     const target = chatStore.getState().getMessage(to, messageId) ?? messageId
     // Extract first URL from message
     const url = extractFirstUrl(body)
@@ -49,6 +56,7 @@ export function useLinkPreview() {
     try {
       // Fetch URL metadata using Tauri backend
       const metadata = await fetchUrlMetadata(url)
+      if (!current()) return
       if (!metadata) {
         setState({ isFetching: false, error: null })
         return
@@ -66,15 +74,16 @@ export function useLinkPreview() {
       // Send the fastening with link preview
       await client.messages.sendLinkPreview(to, target, preview)
 
-      setState({ isFetching: false, error: null })
+      if (current()) setState({ isFetching: false, error: null })
     } catch (err) {
+      if (!current()) return
       console.error('Failed to fetch link preview:', err)
       setState({
         isFetching: false,
         error: err instanceof Error ? err.message : 'Failed to fetch preview',
       })
     }
-  }, [client])
+  }, [client, stores, chatStore, connection])
 
   return {
     ...state,

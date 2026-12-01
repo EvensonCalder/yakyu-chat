@@ -690,7 +690,7 @@ describe('useDesktopNotifications posting + guard', () => {
 
         await postActionableEventNotification({
           key: 'event-1', navType, navTarget: 'alice@example.com', title: 'Request', body: 'hello',
-        }, vi.fn())
+        }, 'me@example.com', vi.fn())
 
         expect(createChannel).toHaveBeenCalledTimes(1)
         expect(invoke).toHaveBeenCalledWith('plugin:notification|notify', {

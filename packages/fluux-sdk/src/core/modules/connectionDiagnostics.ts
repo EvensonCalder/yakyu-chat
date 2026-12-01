@@ -36,8 +36,7 @@ function readGlobalFlag(): boolean {
 
 function readImportMetaFlag(): boolean {
   try {
-    // @ts-expect-error - import.meta.env may not exist in all runtime contexts
-    const env = typeof import.meta !== 'undefined' ? import.meta.env : undefined
+    const env = (import.meta as ImportMeta & { env?: { VITE_FLUUX_DEBUG_CONNECTION_TRACE?: string } }).env
     return isTruthy(env?.VITE_FLUUX_DEBUG_CONNECTION_TRACE)
   } catch {
     return false

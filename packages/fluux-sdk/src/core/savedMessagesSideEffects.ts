@@ -14,8 +14,8 @@
 
 import type { SideEffectHost } from './sideEffectHost'
 import type { SideEffectsOptions } from './chatSideEffects'
-import { connectionStore } from '../stores/connectionStore'
-import { savedStore, randomSavedItemId } from '../stores/savedStore'
+import { randomSavedItemId } from '../stores/savedStore'
+import { defaultStores } from '../stores/sdkStores'
 import { savedItemId } from '../utils/savedMessageKeys'
 import { cachedDeletions } from '../utils/savedLatestCopy'
 import type { SavedMessage } from './types/saved'
@@ -30,8 +30,9 @@ function isDefinitiveRejection(error: unknown): boolean {
 
 export function setupSavedMessagesSideEffects(
   client: SideEffectHost,
-  _options: SideEffectsOptions = {},
+  options: SideEffectsOptions = {},
 ): () => void {
+  const { saved: savedStore, connection: connectionStore } = options.stores ?? defaultStores
   let account: string | undefined
   // Bumped when the account changes or the effects are torn down: work started
   // under an older epoch must not touch the store or send anything afterwards.
@@ -180,7 +181,7 @@ export function setupSavedMessagesSideEffects(
         if (mine !== epoch || !state().fetchCurrent(read)) return
         const items = opened.entries
         // What the cache already knows is deleted loses its text, whatever the retraction ledger still holds.
-        const deleted = await cachedDeletions([...items, ...Object.values(state().entries)], connectionStore.getState().jid ?? '').catch(() => new Set<string>())
+        const deleted = await cachedDeletions([...items, ...Object.values(state().entries)], connectionStore.getState().jid ?? '', options.scope?.getJid()).catch(() => new Set<string>())
         if (mine !== epoch || !state().fetchCurrent(read)) return
         // The limit is set before the list lands: landing it triggers a flush that must see it.
         state().setLimit(limit ?? state().limit)
@@ -221,7 +222,7 @@ export function setupSavedMessagesSideEffects(
       syncSealState()
       const opened = await client.internal.savedMessages.open(update.upserts)
       const upserts: SavedMessage[] = opened.entries
-      const deleted = await cachedDeletions(upserts, connectionStore.getState().jid ?? '').catch(() => new Set<string>())
+      const deleted = await cachedDeletions(upserts, connectionStore.getState().jid ?? '', options.scope?.getJid()).catch(() => new Set<string>())
       // A wipe or an account change while the cache was read means this update is not wanted any more.
       if (mine !== epoch || generation !== state().generation) return
       state().applyNotify({ upserts, removedIds: update.removedIds }, deleted, opened)

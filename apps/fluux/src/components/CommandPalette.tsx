@@ -18,7 +18,7 @@ import {
   Pencil,
   ArrowLeft,
 } from 'lucide-react'
-import { useChat, useRoom, useRoster, getLocalPart, searchStore, roomActivityTone } from '@fluux/sdk'
+import { useChat, useRoom, useRoster, getLocalPart, useSDKStores, roomActivityTone } from '@fluux/sdk'
 import { formatLocalizedPreview } from '@/utils/messagePreviewText'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { useChatStore, useConnectionStore, useRoomStore } from '@fluux/sdk/react'
@@ -288,6 +288,7 @@ function CommandPaletteContent({
   const { conversations, archivedConversations } = useChat()
   const { joinedRooms, bookmarkedRooms } = useRoom()
   const { contacts } = useRoster()
+  const { search: searchStore } = useSDKStores()
   const connectionStatus = useConnectionStore((s) => s.status)
   const forceOffline = connectionStatus !== 'online'
   const chatDrafts = useChatStore((s) => s.drafts)

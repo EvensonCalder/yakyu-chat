@@ -144,6 +144,55 @@ describe('AccountMenu row and menu', () => {
     expect(row()).toHaveAccessibleName('Mickaël, In a meeting')
   })
 
+  it('opens the signed-in accounts above the independent status button and keeps Add account last', () => {
+    const onSwitch = vi.fn()
+    const onAdd = vi.fn()
+    render(<AccountMenu onLogout={vi.fn()} onOpenProfile={vi.fn()} accountSwitcher={{
+      activeJid: 'me@example.com',
+      accounts: [
+        { jid: 'me@example.com', name: 'Mickaël', presence: 'online', unreadCount: 0 },
+        { jid: 'other@example.com', name: 'Work', presence: 'dnd', unreadCount: 3 },
+      ],
+      onSwitch,
+      onAdd,
+    }} />)
+    fireEvent.click(row())
+    expect(screen.getByRole('menu', { name: 'Mickaël' })).toBeVisible()
+
+    const trigger = screen.getByRole('button', { name: 'accounts.switcher' })
+    fireEvent.keyDown(trigger, { key: 'ArrowUp' })
+    expect(row()).toHaveAttribute('aria-expanded', 'false')
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    const menu = screen.getByRole('menu', { name: 'accounts.switcher' })
+    expect(menu).toHaveClass('bottom-full')
+    const [current, other] = within(menu).getAllByRole('menuitemradio')
+    const add = within(menu).getByRole('menuitem', { name: 'accounts.add' })
+    expect(Array.from(menu.querySelectorAll('button'))).toEqual([current, other, add])
+    expect(current).toHaveAttribute('aria-checked', 'true')
+    expect(current).toHaveFocus()
+    expect(other).toHaveTextContent('3')
+
+    fireEvent.keyDown(current, { key: 'ArrowDown' })
+    expect(other).toHaveFocus()
+    fireEvent.click(other)
+    expect(onSwitch).toHaveBeenCalledExactlyOnceWith('other@example.com')
+    expect(trigger).toHaveFocus()
+    expect(onAdd).not.toHaveBeenCalled()
+
+    fireEvent.click(trigger)
+    fireEvent.keyDown(screen.getByRole('menuitemradio', { checked: true }), { key: 'Escape' })
+    expect(trigger).toHaveFocus()
+    expect(screen.queryByRole('menu', { name: 'accounts.switcher' })).not.toBeInTheDocument()
+
+    fireEvent.click(trigger)
+    const selected = screen.getByRole('menuitemradio', { checked: true })
+    fireEvent.keyDown(selected, { key: 'End' })
+    const newAdd = screen.getByRole('menuitem', { name: 'accounts.add' })
+    expect(newAdd).toHaveFocus()
+    fireEvent.click(newAdd)
+    expect(onAdd).toHaveBeenCalledOnce()
+  })
+
   it('opens one menu with help first and the status message below presence', () => {
     statusMessage = 'In a meeting'
     render(<AccountMenu onLogout={vi.fn()} onOpenProfile={vi.fn()} />)

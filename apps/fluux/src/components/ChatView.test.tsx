@@ -89,8 +89,8 @@ let mockEncryptionState: ConversationEncryptionState | { kind: string; protocolI
 
 // Mock SDK hooks
 vi.mock('@fluux/sdk', async (importOriginal) => ({
-  // FLM-256: draft recovery keys by stable store identity, not per-render action wrappers.
-  chatStore: { subscribe: () => () => {}, getState: () => ({}) },
+  useSDKStores: (await importOriginal<typeof import('@fluux/sdk')>()).useSDKStores,
+  chatStore: (await importOriginal<typeof import('@fluux/sdk')>()).chatStore,
   // The list resolves row handles through the SDK's own lookup; keep the real one.
   findMessageRowIndex: (await importOriginal<typeof import('@fluux/sdk')>()).findMessageRowIndex,
   // Saving a message uses the SDK's own identity and builder; keep the real ones.

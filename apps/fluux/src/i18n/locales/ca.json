@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "No hi ha converses arxivades"
     },
+    "accounts": {
+        "switcher": "Canvia de compte",
+        "signedIn": "Comptes amb la sessió iniciada",
+        "add": "Afegeix un compte"
+    },
     "presence": {
         "online": "En línia",
         "away": "Absent",
@@ -1304,6 +1309,36 @@
             "unlockSetupAction": "Configura",
             "unlockSkip": "Ometre, envia sense xifratge",
             "rememberPassphrase": "Desa la meva contrasenya en aquest dispositiu durant 24 hores",
+            "unlockPolicy": "Quan s’ha de bloquejar OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Al cap de 24 hores",
+                "session": "En tancar l’aplicació o al cap de 24 hores",
+                "trusted": "Mantén OpenPGP desbloquejat en aquest navegador"
+            },
+            "autoLockHint": "OpenPGP es bloqueja 24 hores després de desbloquejar-lo, encara que l’aplicació continuï oberta. Es poden continuar rebent missatges mentre està bloquejat.",
+            "trustedBrowserHint": "Qualsevol persona que faci servir aquest perfil del navegador pot desbloquejar la clau d’aquest compte sense la teva contrasenya. Tria aquesta opció només en un perfil que controlis.",
+            "unlockStorageFailed": "No s’ha pogut desar l’opció de desbloqueig. Comprova que aquest navegador permet desar les dades dels llocs web i torna-ho a provar.",
+            "lockAndForgetUnlock": "Bloqueja ara i esborra les dades de desbloqueig desades",
+            "forgetUnlockFailed": "OpenPGP està bloquejat aquí, però el navegador no ha pogut esborrar les dades de desbloqueig desades. Esborra les dades d’aquest lloc web per eliminar-les.",
+            "lockAndUnlock": "Bloqueig i desbloqueig",
+            "autoLockLabel": "Bloqueig automàtic",
+            "autoLockAt": "Es bloquejarà a les {{time}}",
+            "passkey": {
+                "title": "Clau d’accés",
+                "description": "Fes servir una clau d’accés per desbloquejar OpenPGP per a aquest compte en aquest navegador.",
+                "add": "Afegeix una clau d’accés",
+                "enrollBody": "Introdueix la contrasenya d’aquesta clau d’OpenPGP i verifica la teva identitat amb el proveïdor de la clau d’accés.",
+                "active": "Clau d’accés per a aquest navegador",
+                "remove": "Suprimeix la clau d’accés",
+                "removeTitle": "Vols suprimir la clau d’accés?",
+                "removeBody": "Aquesta clau d’accés deixarà de desbloquejar OpenPGP aquí. La teva contrasenya continuarà funcionant. Pots esborrar la credencial per separat al navegador o al gestor de contrasenyes.",
+                "unlock": "Desbloqueja amb una clau d’accés",
+                "unsupported": "Per desbloquejar amb una clau d’accés cal un navegador i un proveïdor de claus d’accés que admetin WebAuthn PRF.",
+                "unlockFirst": "Desbloqueja OpenPGP amb la teva contrasenya abans d’afegir una clau d’accés.",
+                "wrongPassphrase": "Aquesta contrasenya no correspon a la clau d’OpenPGP desbloquejada.",
+                "failed": "No s’ha pogut completar l’operació amb la clau d’accés. Torna-ho a provar o fes servir la teva contrasenya.",
+                "storageFailed": "No s’ha pogut accedir al registre de la clau d’accés en aquest navegador."
+            },
             "rememberPassphraseHint": "Emmagatzemada de forma xifrada. Qualsevol persona amb accés a aquest dispositiu podria usar-la fins que expiri.",
             "unlockPassphraseMismatch": "Les contrasenyes no coincideixen",
             "unlockPassphraseTooShort": "La contrasenya ha de tenir almenys 8 caràcters",

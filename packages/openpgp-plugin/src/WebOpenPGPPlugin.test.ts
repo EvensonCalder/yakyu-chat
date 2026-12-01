@@ -27,6 +27,7 @@ import { WebOpenPGPPlugin } from './WebOpenPGPPlugin'
 import { clearSessionPassphrase, setSessionPassphrase } from './index'
 import type { KeyBundle } from './index'
 import { normalizeFingerprint } from './fingerprintCompare'
+import { WEB_UNLOCK_DURATION_MS, webPassphraseSession } from './webPassphraseStore'
 
 // Every test here generates real OpenPGP keys, so each one is CPU-bound and
 // contends with the rest of the suite for cores. Isolated, the slowest is
@@ -2234,6 +2235,86 @@ describe('WebOpenPGPPlugin', () => {
   // -------------------------------------------------------------------------
 
   describe('signature enforcement and trust', () => {
+    it('requires the fingerprint of the persisted private key for Passkey unlock', async () => {
+      const jid = 'passkey-bound@example.com'
+      const passphrase = 'test-encryption-passphrase'
+      const { ctx } = makeCtx(jid)
+      const plugin = new TestableWebOpenPGPPlugin(jid)
+      await plugin.init(ctx)
+      try {
+        const signal = new AbortController().signal
+        expect(await plugin.getLocalFingerprint()).toBeNull()
+        await expect(plugin.unlockWithPasskey(passphrase, { fingerprint: 'a'.repeat(40), signal })).rejects.toMatchObject({ code: 'key-locked' })
+        expect(await plugin.hasNoLocalKey()).toBe(true)
+        await plugin.unlock(passphrase)
+        const fingerprint = await plugin.getLocalFingerprint()
+        expect(fingerprint).toBe(plugin.getOwnFingerprint())
+        expect(fingerprint).toMatch(/^[0-9a-f]+$/)
+        webPassphraseSession(jid).clear()
+        await expect(plugin.unlockWithPasskey(passphrase, { fingerprint: 'b'.repeat(40), signal })).rejects.toMatchObject({ code: 'key-locked' })
+        expect(plugin.isLocked()).toBe(true)
+        const guard = { fingerprint: fingerprint!, signal }
+        await expect(plugin.unlockWithPasskey(passphrase, { ...guard, isCurrent: async () => false })).rejects.toMatchObject({ code: 'key-locked' })
+        expect(plugin.isLocked()).toBe(true)
+        const verifyRevision = vi.fn().mockResolvedValueOnce(true).mockImplementationOnce(async () => {
+          await expect(plugin.sealToSelf('must wait for the final revision check')).rejects.toMatchObject({ code: 'key-locked' })
+          return false
+        })
+        await expect(plugin.unlockWithPasskey(passphrase, { ...guard, isCurrent: verifyRevision })).rejects.toMatchObject({ code: 'key-locked' })
+        expect(verifyRevision).toHaveBeenCalledTimes(2)
+        expect(plugin.isLocked()).toBe(true)
+        await plugin.unlockWithPasskey(passphrase, guard)
+        const expiresAt = webPassphraseSession(jid).get()?.expiresAt
+        expect(expiresAt).toBeGreaterThan(Date.now())
+        expect(expiresAt).toBeLessThanOrEqual(Date.now() + WEB_UNLOCK_DURATION_MS)
+        expect(plugin.isLocked()).toBe(false)
+      } finally {
+        await plugin.shutdown()
+      }
+    })
+
+    it('does not generate a replacement key from a cached unlock when local key data is absent', async () => {
+      const jid = 'expired-cache@example.com'
+      const { ctx } = makeCtx(jid)
+      const plugin = new TestableWebOpenPGPPlugin(jid)
+      await plugin.init(ctx)
+      try {
+        await expect(plugin.unlock('cached-browser-passphrase', null, true)).rejects.toMatchObject({ code: 'key-locked' })
+        expect(plugin.isLocked()).toBe(true)
+        expect(await plugin.hasNoLocalKey()).toBe(true)
+        expect(plugin.getOwnFingerprint()).toBeNull()
+      } finally {
+        await plugin.shutdown()
+      }
+    })
+
+    it('forbids crypto on the expired account while another scoped account stays usable', async () => {
+      const firstJid = 'finite@example.com'
+      const otherJid = 'trusted@example.com'
+      const first = new TestableWebOpenPGPPlugin(firstJid)
+      const other = new TestableWebOpenPGPPlugin(otherJid)
+      await first.init(makeCtx(firstJid).ctx)
+      await other.init(makeCtx(otherJid).ctx)
+      await first.unlock('finite-key-passphrase')
+      await other.unlock('trusted-key-passphrase', null)
+      const payload = await first.sealToSelf('expires with this account')
+      const deadline = webPassphraseSession(firstJid).get()?.expiresAt
+      expect(deadline).toBeGreaterThan(Date.now())
+      expect(deadline).toBeLessThanOrEqual(Date.now() + WEB_UNLOCK_DURATION_MS)
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(deadline!)
+      try {
+        expect(first.isLocked()).toBe(true)
+        expect(other.isLocked()).toBe(false)
+        await expect(first.openFromSelf(payload)).rejects.toMatchObject({ code: 'key-locked' })
+        await expect(first.sealToSelf('do not sign after expiry')).rejects.toMatchObject({ code: 'key-locked' })
+        const otherPayload = await other.sealToSelf('other account still online')
+        expect(await other.openFromSelf(otherPayload)).toBe('other account still online')
+      } finally {
+        clock.mockRestore()
+        await first.shutdown()
+        await other.shutdown()
+      }
+    })
     interface ActorCtx {
       plugin: WebOpenPGPPlugin
       testable: TestableWebOpenPGPPlugin

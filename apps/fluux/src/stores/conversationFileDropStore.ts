@@ -21,34 +21,30 @@ export interface DroppedFile {
 interface ConversationFileDropState {
   pending: DroppedFile | null
   /** Call right after selecting the conversation. */
-  offer: (conversationId: string, file: File) => void
+  offer: (conversationId: string, file: File, account?: string | null, owner?: typeof chatStore) => void
   /** Removes the offer if it is still the one given. */
   take: (offer: DroppedFile) => void
 }
 
-// The file belongs to the activation of its conversation. Once the user asks for
-// another conversation (or none) the drop is abandoned, even if the first one
-// is still loading; asking for the same conversation again (route sync) keeps it.
-// Watching starts with the first offer, so importing this store has no side effect.
-let watching = false
-function watchActivations() {
-  if (watching) return
-  watching = true
-  chatStore.subscribe((state, prev) => {
-    if (state.activationTarget === prev.activationTarget) return
-    const { pending, take } = useConversationFileDropStore.getState()
-    if (pending && pending.conversationId !== state.activationTarget) take(pending)
-  })
-}
+let stopWatching: (() => void) | undefined
 
 export const useConversationFileDropStore = create<ConversationFileDropState>((set, get) => ({
   pending: null,
-  offer: (conversationId, file) => {
-    watchActivations()
-    set({ pending: { conversationId, file, account: getStorageScopeJid() } })
+  offer: (conversationId, file, account = getStorageScopeJid(), owner = chatStore) => {
+    stopWatching?.()
+    const pending = { conversationId, file, account }
+    stopWatching = owner.subscribe((state, previous) => {
+      if (state.activationTarget !== previous.activationTarget && state.activationTarget !== conversationId) {
+        get().take(pending)
+      }
+    })
+    set({ pending })
   },
   take: (offer) => {
-    if (get().pending === offer) set({ pending: null })
+    if (get().pending !== offer) return
+    stopWatching?.()
+    stopWatching = undefined
+    set({ pending: null })
   },
 }))
 

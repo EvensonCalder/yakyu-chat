@@ -35,15 +35,7 @@ import { ensureCryptoRandomUUID } from './polyfill'
 import { createStoreBindings } from '../bindings/storeBindings'
 import { setupStoreSideEffects } from './sideEffects'
 import type { SideEffectHost } from './sideEffectHost'
-import { connectionStore } from '../stores/connectionStore'
-import { chatStore } from '../stores/chatStore'
-import { rosterStore } from '../stores/rosterStore'
-import { roomStore } from '../stores/roomStore'
-import { eventsStore } from '../stores/eventsStore'
-import { adminStore } from '../stores/adminStore'
-import { blockingStore } from '../stores/blockingStore'
-import { consoleStore } from '../stores/consoleStore'
-import { ignoreStore } from '../stores/ignoreStore'
+import { createSDKStores, defaultStores, type SDKStores } from '../stores/sdkStores'
 import { detectPlatform } from './platform'
 import { isDeadSocketError } from './modules/connectionUtils'
 import { reportRawStanzasSent } from './modules/smPatches'
@@ -51,7 +43,7 @@ import { RequestTimeoutError } from './errors'
 import { getBareJid, getDomain } from './jid'
 import { routeStanza } from './stanzaRouting'
 import { createE2EEDiagnosticLogger } from './e2eeDiagnosticLogger'
-import { captureStorageScope, getStorageScopeJid, setStorageScopeJid } from '../utils/storageScope'
+import { buildScopedStorageKey, createStorageScope, defaultStorageScope, type StorageScope } from '../utils/storageScope'
 import { clearLocallyPublishedDisplayed } from './localMdsPublishes'
 import { generateUUID } from '../utils/uuid'
 
@@ -73,12 +65,12 @@ function applicationStanzaOutEvent(stanza: Element): ApplicationStanzaOutDiagnos
  * Load persisted presence machine snapshot from sessionStorage.
  * Returns undefined if storage is unavailable (Node.js) or no saved state.
  */
-function loadPersistedPresence(): Snapshot<unknown> | undefined {
-  if (typeof sessionStorage === 'undefined') {
+function loadPersistedPresence(key: string | null): Snapshot<unknown> | undefined {
+  if (!key || typeof sessionStorage === 'undefined') {
     return undefined
   }
   try {
-    const stored = sessionStorage.getItem(PRESENCE_STORAGE_KEY)
+    const stored = sessionStorage.getItem(key)
     if (stored) {
       const parsed = JSON.parse(stored)
       // Restore Date objects in context
@@ -97,13 +89,13 @@ function loadPersistedPresence(): Snapshot<unknown> | undefined {
  * Save presence machine snapshot to sessionStorage.
  * No-op if storage is unavailable (Node.js).
  */
-function savePresenceSnapshot(actor: PresenceActor): void {
-  if (typeof sessionStorage === 'undefined') {
+function savePresenceSnapshot(actor: PresenceActor, key: string | null): void {
+  if (!key || typeof sessionStorage === 'undefined') {
     return
   }
   try {
     const snapshot = actor.getPersistedSnapshot()
-    sessionStorage.setItem(PRESENCE_STORAGE_KEY, JSON.stringify(snapshot))
+    sessionStorage.setItem(key, JSON.stringify(snapshot))
   } catch {
     // Storage full or unavailable, ignore
   }
@@ -142,8 +134,8 @@ import {
 import { NS_MAM, NS_PING } from './namespaces'
 import { createDefaultStoreBindings } from './defaultStoreBindings'
 import { createPresenceReader, type PresenceReader } from './presenceReader'
-import { initSearchIndex, backfillFromMessageCache, migrateSearchPostings, migrateSearchFilters, updateMessage as updateSearchIndex } from '../utils/searchIndex'
-import { getMessagesWithEncryptedPayload, updateMessage, deleteMessage, deleteMessageForRecovery } from '../utils/messageCache'
+import { initSearchIndex, backfillFromMessageCache, migrateSearchPostings, migrateSearchFilters, updateMessage as updateSearchIndex, retainSearchIndexScope } from '../utils/searchIndex'
+import { getMessagesWithEncryptedPayload, updateMessage, deleteMessage, deleteMessageForRecovery, retainMessageCacheScope } from '../utils/messageCache'
 import { queryPepNodeSymbol, publishPepNodeSymbol } from './rawXmppAccess'
 
 /**
@@ -265,6 +257,13 @@ export function bindStoresForTesting(client: XMPPClient, stores: StoreBindings):
  */
 
 export class XMPPClient {
+  readonly sdkStores: SDKStores
+  private readonly accountScope: StorageScope
+  private readonly ownsAccountScope: boolean
+  private readonly accountRuntime?: ReturnType<typeof createSDKStores>
+  private hydratedAccountJid: string | null = null
+  private releaseAccountDatabases?: () => void
+  private accountDisposed = false
   protected currentJid: string | null = null
   private storageAdapter?: StorageAdapter
   private fastTokenStorage?: FastTokenStorageAdapter
@@ -489,8 +488,8 @@ export class XMPPClient {
   /**
    * Creates a new XMPPClient instance.
    *
-   * The client automatically uses the SDK's global Zustand stores. For most use
-   * cases (bots, React apps), you don't need to provide any configuration.
+   * Pass `account` when the client should own independent stores and storage.
+   * Omitting it retains the standalone SDK store exports.
    *
    * @param config - Optional configuration
    *
@@ -510,6 +509,11 @@ export class XMPPClient {
    * ```
    */
   constructor(config: XMPPClientConfig = {}) {
+    this.ownsAccountScope = config.account !== undefined
+    this.accountScope = this.ownsAccountScope ? createStorageScope() : defaultStorageScope
+    if (config.account?.jid) this.accountScope.setJid(config.account.jid)
+    this.accountRuntime = this.ownsAccountScope ? createSDKStores(this.accountScope, this) : undefined
+    this.sdkStores = this.accountRuntime?.stores ?? defaultStores
     registerAvatarStateOwner(this, this.avatarState)
     // Legacy webviews lack crypto.randomUUID, which @xmpp/client calls when
     // generating ids. Installed here (not as an import-time side effect) so
@@ -556,7 +560,7 @@ export class XMPPClient {
     // the state is correct. When connection is established, handleConnectionSuccess
     // will send CONNECT to transition to the correct connected substate based on
     // lastUserPreference.
-    const persistedSnapshot = loadPersistedPresence() as
+    const persistedSnapshot = loadPersistedPresence(this.presenceStorageKey()) as
       | (Snapshot<PresenceMachineContext> & { value: PresenceStateValue })
       | undefined
     if (persistedSnapshot) {
@@ -604,13 +608,18 @@ export class XMPPClient {
     }
     this.presenceReader = createPresenceReader(presenceOptions)
 
-    // Initialize with default store bindings (using global Zustand stores)
-    this.initializeModules(createDefaultStoreBindings())
+    this.initializeModules(createDefaultStoreBindings(this.sdkStores, this.accountScope))
 
     // Set up all bindings (presence sync, store bindings, side effects).
     // Extracted to a method so XMPPProvider can call setupBindings/destroy
     // in useEffect for proper React StrictMode support.
     this.setupBindings()
+  }
+
+  private presenceStorageKey(): string | null {
+    if (!this.ownsAccountScope) return PRESENCE_STORAGE_KEY
+    const jid = this.accountScope.getJid()
+    return jid ? buildScopedStorageKey(PRESENCE_STORAGE_KEY, jid) : null
   }
 
   /**
@@ -643,7 +652,7 @@ export class XMPPClient {
 
     // Subscribe to persist presence state changes to sessionStorage
     const presencePersistSubscription = this.presenceActor.subscribe(() => {
-      savePresenceSnapshot(this.presenceActor)
+      savePresenceSnapshot(this.presenceActor, this.presenceStorageKey())
     })
     this.cleanupFunctions.push(() => presencePersistSubscription.unsubscribe())
 
@@ -653,24 +662,25 @@ export class XMPPClient {
 
     // Set up SDK event -> Zustand store bindings
     // This wires SDK events (e.g., 'chat:message') to store updates (e.g., chatStore.addMessage)
+    const stores = this.sdkStores
     const unsubscribeStoreBindings = createStoreBindings(this, () => ({
-      connection: connectionStore.getState(),
-      chat: chatStore.getState(),
-      roster: rosterStore.getState(),
-      room: roomStore.getState(),
-      events: eventsStore.getState(),
-      admin: adminStore.getState(),
-      blocking: blockingStore.getState(),
-      console: consoleStore.getState(),
-      ignore: ignoreStore.getState(),
-    }))
+      connection: stores.connection.getState(),
+      chat: stores.chat.getState(),
+      roster: stores.roster.getState(),
+      room: stores.room.getState(),
+      events: stores.events.getState(),
+      admin: stores.admin.getState(),
+      blocking: stores.blocking.getState(),
+      console: stores.console.getState(),
+      ignore: stores.ignore.getState(),
+    }), stores.ignore)
     this.storeBindings = unsubscribeStoreBindings
     this.cleanupFunctions.push(unsubscribeStoreBindings)
 
     this.cleanupFunctions.push(this.forwardOutdatedStorage())
 
     // Set up store-based side effects (activeConversation -> load cache, MAM fetch)
-    const unsubscribeSideEffects = setupStoreSideEffects(this.createSideEffectHost())
+    const unsubscribeSideEffects = setupStoreSideEffects(this.createSideEffectHost(), { stores, scope: this.accountScope })
     this.cleanupFunctions.push(unsubscribeSideEffects)
 
     // (Re)start the snapshot subscriber. Kept here rather than in
@@ -695,6 +705,7 @@ export class XMPPClient {
     this.stateSnapshot = new StateSnapshot({
       storageAdapter: this.storageAdapter,
       getJid: () => this.currentJid ? getBareJid(this.currentJid) : null,
+      stores: this.sdkStores,
     })
     this.stateSnapshot.start()
   }
@@ -734,6 +745,7 @@ export class XMPPClient {
     // the current manager, stores, and identity — never a captured snapshot.
     this.deferredDecrypt = new DeferredDecryptEngine({
       updateSearchIndex,
+      captureAccountScope: this.accountScope.capture,
       getManager: () => this.e2ee,
       getStores: () => this.stores,
       getOwnBareJid: () => (this.currentJid ? getBareJid(this.currentJid) : ''),
@@ -762,6 +774,7 @@ export class XMPPClient {
       sendIQ: (iq: Element, timeoutMs?: number) => this.sendIQ(iq, timeoutMs),
       avatarState: this.avatarState,
       getCurrentJid: () => this.currentJid,
+      captureAccountScope: this.accountScope.capture,
       emit: <K extends keyof ClientEvents>(event: K, ...args: Parameters<ClientEvents[K]>) => this.emit(event, ...args),
       emitSDK: <K extends keyof SDKEvents>(event: K, payload: SDKEvents[K]) => this.emitSDK(event, payload),
       beginMessageRetry: (to: string, messageId: string) => this.connection.beginMessageRetry(to, messageId),
@@ -1197,6 +1210,11 @@ export class XMPPClient {
   // Connection Management
   // ============================================================================
 
+  // @scope sdk.accounts.connect
+  // @hash sha256:f12dda5933666316
+  // @implements spec.account_runtime sha256:e1dcaf1748eefa02
+  // @ref sdk.accounts.storage_scope sha256:357f042466b757da : Scope the snapshot and cache initialization before starting transport.
+  // Reject reassignment of an owned client and qualify its asynchronous initialization.
   /**
    * Connect to an XMPP server.
    *
@@ -1225,33 +1243,49 @@ export class XMPPClient {
    * ```
    */
   async connect(options: ConnectOptions): Promise<void> {
+    if (this.accountDisposed) throw new Error('The XMPP account client was disposed')
     // The request starts here: a disconnect() during the account switch and
     // snapshot hydration below cancels it, not only the part after them.
     const requestEpoch = this.connection.disconnectEpoch
     options = { ...options, jid: options.jid.trim() }
     const scopedJid = getBareJid(options.jid)
-    rosterStore.getState().switchAccount(scopedJid)
-    const previousScope = getStorageScopeJid()
+    const stores = this.sdkStores
+    const previousScope = this.accountScope.getJid()
+    if (this.ownsAccountScope && (!scopedJid || (previousScope && previousScope !== scopedJid))) {
+      throw new Error('The XMPP client belongs to a different account')
+    }
+    stores.roster.getState().switchAccount(scopedJid)
     if (previousScope !== scopedJid) {
-      setStorageScopeJid(scopedJid)
-      chatStore.getState().switchAccount(scopedJid)
-      roomStore.getState().switchAccount(scopedJid)
-      ignoreStore.getState().rehydrate()
+      this.accountScope.setJid(scopedJid)
+    }
+    if (this.ownsAccountScope ? this.hydratedAccountJid !== scopedJid : previousScope !== scopedJid) {
+      this.accountRuntime?.refreshScope()
+      stores.chat.getState().switchAccount(scopedJid)
+      stores.room.getState().switchAccount(scopedJid)
+      stores.ignore.getState().rehydrate()
+      this.hydratedAccountJid = scopedJid
+    }
+    if (this.ownsAccountScope && !this.releaseAccountDatabases) {
+      const releaseMessages = retainMessageCacheScope(scopedJid)
+      const releaseSearch = retainSearchIndexScope(scopedJid)
+      this.releaseAccountDatabases = () => {
+        void Promise.allSettled([releaseMessages(), releaseSearch()])
+      }
     }
 
     // Connection does not wait for local search initialization; backfill policy
     // belongs to backfillFromMessageCache.
-    const searchScope = captureStorageScope()
+    const searchScope = this.accountScope.capture()
     void (async () => {
       try {
         await initSearchIndex(scopedJid)
-        await backfillFromMessageCache()
-        await migrateSearchPostings()
+        await backfillFromMessageCache(searchScope)
+        await migrateSearchPostings(searchScope)
       } catch {
         // Search initialization must not prevent sign-in or filter recovery.
       }
-      if (searchScope.isCurrent()) await migrateSearchFilters()
-    })()
+      if (searchScope.isCurrent()) await migrateSearchFilters(searchScope)
+    })().catch(() => {})
 
     this.currentJid = options.jid
     this.stores?.connection.setJid(options.jid)
@@ -1490,6 +1524,12 @@ export class XMPPClient {
     }
   }
 
+  // @scope sdk.accounts.destroy
+  // @hash sha256:7828acb7df0ca56e
+  // @implements spec.account_runtime sha256:e1dcaf1748eefa02
+  // @ref sdk.accounts.stores sha256:7c3bae85629957cf : Dispose the stores created for this client.
+  // @ref sdk.avatar.entity_state sha256:aff69684a68fab02 : Cancel the retiring client's avatar lookups.
+  // Invalidate this client's asynchronous work before releasing its resources.
   /**
    * Clean up the client instance.
    *
@@ -1502,6 +1542,11 @@ export class XMPPClient {
    * ```
    */
   destroy(): void {
+    if (this.accountRuntime) {
+      if (this.accountDisposed) return
+      this.accountDisposed = true
+      this.accountScope.invalidate()
+    }
     this.stopRoomReadReconnect?.()
     this.stopRoomReadReconnect = undefined
     this.roomReadMarkers?.cancelPending()
@@ -1519,14 +1564,23 @@ export class XMPPClient {
 
     // Clean up all subscriptions (store bindings, side effects, presence sync,
     // presence persistence) to prevent memory leaks
-    for (const cleanup of this.cleanupFunctions) {
-      try { cleanup() } catch { /* ignore */ }
+    for (const disposeBinding of this.cleanupFunctions) {
+      try { disposeBinding() } catch { /* ignore */ }
     }
     this.cleanupFunctions = []
 
     // Tear down the snapshot subscriber + cancel pending debounced writes
     this.stateSnapshot?.stop()
     this.stateSnapshot = undefined
+
+    if (this.accountRuntime) {
+      this.accountRuntime.dispose()
+      this.releaseAccountDatabases?.()
+      this.releaseAccountDatabases = undefined
+      this.presenceActor.stop()
+      this.connectionActor.stop()
+      void this.tearDownE2EEManager()
+    }
   }
 
   /**
@@ -1540,7 +1594,7 @@ export class XMPPClient {
    */
   async flushStateSnapshot(): Promise<void> {
     this.storeBindings?.flushOccupants()
-    rosterStore.getState().flushPresence()
+    this.sdkStores.roster.getState().flushPresence()
     if (this.stateSnapshot) {
       await this.stateSnapshot.flush()
     }

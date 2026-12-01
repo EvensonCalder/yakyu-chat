@@ -13,9 +13,10 @@ let onRoomMessage: ((room: unknown, message: unknown) => void) | undefined
 const oscillators = vi.fn()
 
 const rooms = new Map<string, { notifyOffPersistent?: boolean }>()
+const room = { getState: () => ({ getRoom: (jid: string) => rooms.get(jid) }) }
 vi.mock('@fluux/sdk', async (importOriginal) => ({
   resolveNotifyLevel: (await importOriginal<typeof import('@fluux/sdk')>()).resolveNotifyLevel,
-  roomStore: { getState: () => ({ getRoom: (jid: string) => rooms.get(jid) }) },
+  useSDKStores: () => ({ room }),
   usePresence: () => ({ presenceStatus: 'online' }),
   useConnectionStatus: () => ({ status }),
 }))

@@ -34,6 +34,8 @@ export type MockStoreBindings = {
 } & {
   // Some integration fixtures also pass this bundle to the concrete event bindings.
   roster: Pick<MockStoreRefs['roster'], 'queuePresence' | 'queuePresenceRemoval' | 'queueAvatar' | 'flushPresence'>
+  chat: Pick<MockStoreRefs['chat'], 'recordMessageIngress'>
+  room: Pick<MockStoreRefs['room'], 'recordMessageIngress'>
 }
 
 /**
@@ -724,6 +726,7 @@ export const createMockStores = (): MockStoreBindings => ({
   },
   chat: {
     ...mockMethods(chatBindingMethodKeys),
+    recordMessageIngress: vi.fn(),
     resolveReactionTarget: vi.fn().mockResolvedValue(null),
     getArchiveSignal: vi.fn().mockResolvedValue(undefined),
     rememberArchiveSignal: vi.fn().mockResolvedValue(undefined),
@@ -761,6 +764,7 @@ export const createMockStores = (): MockStoreBindings => ({
   events: mockMethods(eventsBindingMethodKeys),
   room: {
     ...mockMethods(roomBindingMethodKeys),
+    recordMessageIngress: vi.fn(),
     getRoom: vi.fn().mockReturnValue(undefined),
     getMessage: vi.fn().mockReturnValue(undefined),
     getActiveRoomJid: vi.fn().mockReturnValue(null),
@@ -1149,6 +1153,7 @@ export const createMockStoreRefs = (): MockStoreRefs => ({
     removeOwnResource: vi.fn(),
   } as unknown as MockStoreRefs['connection'],
   chat: {
+    recordMessageIngress: vi.fn(),
     addMessage: vi.fn(),
     addConversation: vi.fn(),
     updateConversationName: vi.fn(),
@@ -1175,6 +1180,7 @@ export const createMockStoreRefs = (): MockStoreRefs => ({
     getContact: vi.fn().mockReturnValue(undefined),
   } as unknown as MockStoreRefs['roster'],
   room: {
+    recordMessageIngress: vi.fn(),
     addRoom: vi.fn(),
     updateRoom: vi.fn(),
     removeRoom: vi.fn(),

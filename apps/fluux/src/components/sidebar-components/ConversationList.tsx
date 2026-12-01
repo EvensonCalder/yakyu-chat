@@ -4,10 +4,9 @@ import { useShallow } from 'zustand/react/shallow'
 import { useListKeyboardNav, useRouteSync } from '@/hooks'
 import { detectRenderLoop, trackSelectorChange } from '@/utils/renderLoopDetector'
 import {
-  chatStore,
+  useSDKStores,
   subscribeDecryptionActivity,
   isMessageDecrypting,
-  roomStore,
   isPreviewableMessage,
   type Conversation,
 } from '@fluux/sdk'
@@ -46,6 +45,7 @@ import {
 // for little readability gain. Revisit if they grow more shared behaviour.
 
 export function ConversationList() {
+  const { chat: chatStore, room: roomStore } = useSDKStores()
   detectRenderLoop('ConversationList')
   const { t } = useTranslation()
   // Subscribe ONLY to the sidebar-ordered conversation ids. This re-renders the
@@ -65,15 +65,15 @@ export function ConversationList() {
 
   // Mount-scoped handlers keep row props stable. Publish the latest actions
   // after commit, so an abandoned render cannot change a visible row's actions.
-  const latestNavRef = useRef({ navigateToMessages })
-  useLayoutEffect(() => { latestNavRef.current = { navigateToMessages } })
+  const latestNavRef = useRef({ navigateToMessages, chatStore, roomStore })
+  useLayoutEffect(() => { latestNavRef.current = { navigateToMessages, chatStore, roomStore } })
   const [handleConversationClick] = useState(() => (convId: string) => {
     const L = latestNavRef.current
     // Standard back stack: switching to a different conversation pushes a
     // history entry; re-selecting the active one dedups (replace).
-    const current = chatStore.getState().activeConversationId
-    void roomStore.getState().activateRoom(null)
-    void chatStore.getState().activateConversation(convId)
+    const current = L.chatStore.getState().activeConversationId
+    void L.roomStore.getState().activateRoom(null)
+    void L.chatStore.getState().activateConversation(convId)
     L.navigateToMessages(convId, { replace: shouldReplaceOnSelect(convId, current) })
   })
   const handleFileDrop = useConversationFileDrop(handleConversationClick)
@@ -128,6 +128,7 @@ export function ConversationList() {
 // ArchiveList — see rationale above for why this isn't merged with ConversationList
 
 export function ArchiveList() {
+  const { chat: chatStore, room: roomStore } = useSDKStores()
   const { t } = useTranslation()
   const archivedIds = useChatStore(useShallow((s) => s.archivedConversationSidebarIds()))
   const activeConversationId = useChatStore((s) => s.activeConversationId)
@@ -138,17 +139,17 @@ export function ArchiveList() {
   const zoneRef = useSidebarZone()
 
   // Identity-stable click handler (see ConversationList for rationale).
-  const latestNavRef = useRef({ navigateToMessages })
-  latestNavRef.current = { navigateToMessages }
+  const latestNavRef = useRef({ navigateToMessages, chatStore, roomStore })
+  useLayoutEffect(() => { latestNavRef.current = { navigateToMessages, chatStore, roomStore } })
   const clickRef = useRef<((convId: string) => void) | null>(null)
   if (!clickRef.current) {
     clickRef.current = (convId: string) => {
       const L = latestNavRef.current
       // Standard back stack: switching to a different conversation pushes a
       // history entry; re-selecting the active one dedups (replace).
-      const current = chatStore.getState().activeConversationId
-      void roomStore.getState().activateRoom(null)
-      void chatStore.getState().activateConversation(convId)
+      const current = L.chatStore.getState().activeConversationId
+      void L.roomStore.getState().activateRoom(null)
+      void L.chatStore.getState().activateConversation(convId)
       L.navigateToMessages(convId, { replace: shouldReplaceOnSelect(convId, current) })
     }
   }
@@ -251,8 +252,9 @@ export const ConversationItem = memo(function ConversationItem({
   const draft = useChatStore((s) => s.drafts.get(conversationId))
   const locked = useWebKeyLocked()
   const enabled = useEncryptionSettingsStore((s) => s.openpgpEnabled)
+  const { captureAccountScope } = useSDKStores()
   const decrypting = useSyncExternalStore(subscribeDecryptionActivity,
-    () => isMessageDecrypting(conversationId, conversation?.lastMessage), () => false)
+    () => isMessageDecrypting(conversationId, conversation?.lastMessage, captureAccountScope().jid), () => false)
   const encryption = { decrypting, locked, enabled }
   const previewStatus = conversation?.lastMessage && conversationDecryptionKey(conversation.lastMessage, encryption)
   const activeDecrypt = previewStatus === 'chat.encryption.previewDecrypting'

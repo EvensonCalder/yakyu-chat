@@ -11,6 +11,8 @@ import App from './App'
 vi.mock('./hooks/useE2EEPluginRegistration', () => ({
   useE2EEPluginRegistration: vi.fn(),
 }))
+vi.mock('./hooks/useWrapIdentityAliases', () => ({ useWrapIdentityAliases: vi.fn() }))
+vi.mock('./effects/systemNotificationEffect', () => ({ startSystemNotificationEffect: () => () => {} }))
 
 // Stub the Tauri IPC modules so the real `@tauri-apps/api/{core,event}` are
 // never instantiated in this worker. `usePlatformState` is mocked away below,
@@ -36,6 +38,7 @@ vi.mock('@fluux/sdk', () => ({
   useXMPPContext: vi.fn(() => ({
     client: {
       disconnect: vi.fn().mockResolvedValue(undefined),
+      sdkStores: {},
     },
   })),
   // Consumed at module load by packages/openpgp-plugin/src/verificationSync.ts (VERIFICATIONS_NODE).

@@ -1,5 +1,5 @@
 // @scope.file sdk.history.cache_loaders
-// @hash sha256:d59fdd371abf51f5
+// @hash sha256:c553bc4d079093af
 // @implements spec.message_identity sha256:34ceb15f66c9e804
 // @ref default sdk.messages.history_arrays sha256:36d03b87d4992f7d
 // @ref default sdk.messages.timeline sha256:d9c48ffb8fa63239
@@ -26,6 +26,7 @@ type Kind = 'chat' | 'room'
  */
 export interface CacheLoaderAdapter<M extends Row, S> {
   kind: Kind
+  getScopeJid?: () => string | null
   /** Capture the current account and entity so a later check can tell the read was superseded. */
   captureRead(entityId: string): () => boolean
   /** The cache cannot be read at all, so every load resolves to nothing. */
@@ -73,13 +74,22 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
   const { kind } = adapter
   const unavailable = () => adapter.cacheUnavailable?.() ?? false
   const unknown = (entityId: string) => adapter.unknown?.(get(), entityId) ?? false
+  const captureRead = (entityId: string) => {
+    const accountScope = adapter.getScopeJid?.()
+    const scope = accountScope === undefined ? kind : { kind, accountScope }
+    const cacheArgs: [] | [string | null] = accountScope === undefined ? [] : [accountScope]
+    const isCacheReadCurrent = adapter.captureRead(entityId)
+    const isCurrent = () => accountScope !== null && isCacheReadCurrent()
+    const refresh = (messages: M[], canPublish = isCurrent) => refreshCachedCorrections(messages, canPublish, accountScope)
+    return { scope, cacheArgs, isCurrent, refresh }
+  }
 
   async function loadMessagesFromCache(
     entityId: string,
     options: { limit?: number; before?: Date; after?: Date; peek?: boolean; oldest?: boolean } = {},
   ): Promise<M[]> {
-    const isCurrent = adapter.captureRead(entityId)
-    return withMessageCacheOperation(kind, entityId, async () => {
+    const { scope, cacheArgs, isCurrent, refresh } = captureRead(entityId)
+    return withMessageCacheOperation(scope, entityId, async () => {
       if (!isCurrent() || unavailable()) return []
       try {
         const cached = await messageCache.getMessages(kind, entityId, {
@@ -89,7 +99,7 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
           // Without `before` the latest rows are wanted, so an old slice never shows and then
           // jumps to recent ones. `oldest` opts out: ascending oldest-N, the true cache bottom.
           latest: !options.before && !options.oldest,
-        }).then(messages => refreshCachedCorrections(messages as M[], isCurrent))
+        }, ...cacheArgs).then(messages => refresh(messages as M[]))
         if (!isCurrent()) return []
         // `peek` is a pure read, used to compute a catch-up cursor for a non-active entity
         // without pulling its history into RAM; `oldest` is always one too, since the cache
@@ -121,16 +131,16 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
     options: { before?: number; after?: number } = {},
     signal?: AbortSignal,
   ): Promise<M[]> {
-    const isCurrent = adapter.captureRead(entityId)
+    const { scope, cacheArgs, isCurrent, refresh } = captureRead(entityId)
     const canPublish = () => !signal?.aborted && isCurrent()
-    return withMessageCacheOperation(kind, entityId, async () => {
+    return withMessageCacheOperation(scope, entityId, async () => {
       if (!canPublish() || unavailable()) return []
       try {
         const bound = getResidentWindowSize()
         const contextBefore = options.before ?? messageCache.AROUND_CONTEXT_BEFORE
         const { slice, tailTruncated } = await readAroundBounded(options, bound, anchorRow,
-          (after) => messageCache.getMessagesAround(kind, entityId, anchorRow, { ...options, ...(after === undefined ? {} : { after }) })
-            .then(messages => refreshCachedCorrections(messages as M[], canPublish)),
+          (after) => messageCache.getMessagesAround(kind, entityId, anchorRow, { ...options, ...(after === undefined ? {} : { after }) }, ...cacheArgs)
+            .then(messages => refresh(messages as M[], canPublish)),
           (candidate) => {
             const resident = withoutRowsPastSlice(adapter.residentOf(get(), entityId), candidate, true)
             return timeline.aroundSlice(
@@ -152,8 +162,8 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
   }
 
   async function loadOlderMessagesFromCache(entityId: string, limit = 50): Promise<M[]> {
-    const isCurrent = adapter.captureRead(entityId)
-    return withMessageCacheOperation(kind, entityId, async () => {
+    const { scope, cacheArgs, isCurrent, refresh } = captureRead(entityId)
+    return withMessageCacheOperation(scope, entityId, async () => {
       if (!isCurrent() || unavailable()) return []
       try {
         const resident = adapter.residentOf(get(), entityId)
@@ -161,7 +171,7 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
         const older = await messageCache.getMessages(kind, entityId, {
           limit,
           before: archivePagePosition(resident[0], kind),
-        }).then(messages => refreshCachedCorrections(messages as M[], isCurrent))
+        }, ...cacheArgs).then(messages => refresh(messages as M[]))
         if (!isCurrent()) return []
         if (older.length > 0) {
           adapter.beforePublish?.(entityId)
@@ -185,19 +195,19 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
   }
 
   async function loadNewerMessagesFromCache(entityId: string, limit = 50): Promise<M[]> {
-    const isCurrent = adapter.captureRead(entityId)
-    return withMessageCacheOperation(kind, entityId, async () => {
+    const { scope, cacheArgs, isCurrent, refresh } = captureRead(entityId)
+    return withMessageCacheOperation(scope, entityId, async () => {
       if (!isCurrent() || unavailable()) return []
       try {
         const last = adapter.residentOf(get(), entityId).at(-1)
         if (!last || unknown(entityId)) return []
         let after = archivePagePosition(last, kind)
         while (isCurrent()) {
-          const read = await messageCache.readMessages(kind, entityId, { after, limit })
+          const read = await messageCache.readMessages(kind, entityId, { after, limit }, ...cacheArgs)
           // An unreadable cache says nothing about newer rows: the window stays parked
           // rather than claiming the tail.
           if (read.status === 'unavailable' || !isCurrent()) return []
-          const newer = await refreshCachedCorrections(read.value as M[], isCurrent)
+          const newer = await refresh(read.value as M[])
           if (!isCurrent()) return []
 
           // Fewer rows than asked means nothing newer remains in the cache, so the window has
@@ -235,12 +245,12 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
   }
 
   async function recenterToLatest(entityId: string): Promise<boolean> {
-    const isCurrent = adapter.captureRead(entityId)
-    return withMessageCacheOperation(kind, entityId, async () => {
+    const { scope, cacheArgs, isCurrent, refresh } = captureRead(entityId)
+    return withMessageCacheOperation(scope, entityId, async () => {
       if (!isCurrent()) return true
       // A full latest slice keeps the merge contiguous when keep-newest drops the parked rows.
-      const read = await messageCache.readMessages(kind, entityId, { limit: getResidentWindowSize(), latest: true })
-      const latest = read.status === 'ok' ? await refreshCachedCorrections(read.value as M[], isCurrent) : []
+      const read = await messageCache.readMessages(kind, entityId, { limit: getResidentWindowSize(), latest: true }, ...cacheArgs)
+      const latest = read.status === 'ok' ? await refresh(read.value as M[]) : []
       if (!isCurrent()) return true
       if (latest.length > 0) adapter.beforePublish?.(entityId)
       // An unreadable cache still un-parks the current window so the caller can fetch the archive tail.

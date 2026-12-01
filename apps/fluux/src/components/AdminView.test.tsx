@@ -67,11 +67,12 @@ const adminState = {
 
 const setActiveCategory = vi.fn()
 const destroyRoom = vi.fn().mockResolvedValue(undefined)
+const stores = { admin: { getState: () => ({ setActiveCategory }) } }
 
 vi.mock('@fluux/sdk', () => ({
   useAdmin: () => adminState,
   useXMPP: () => ({ client: { rooms: { destroyRoom } } }),
-  adminStore: { getState: () => ({ setActiveCategory }) },
+  useSDKStores: () => stores,
   getBareJid: (jid: string) => jid.split('/')[0],
 }))
 

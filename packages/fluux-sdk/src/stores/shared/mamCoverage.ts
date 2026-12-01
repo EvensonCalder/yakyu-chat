@@ -273,11 +273,12 @@ export type CoverageBottom = ExactPosition | 'missing' | 'unresolvable'
 export async function resolveCoverageBottom(
   entityId: string,
   record: CoverageRecord | undefined,
-  isRoom: boolean
+  isRoom: boolean,
+  scopeJid?: string | null,
 ): Promise<CoverageBottom> {
   if (!record) return 'missing'
   if (record.countBottomId === null) return 'missing'
-  const position = await resolveArchivePosition(entityId, record.countBottomId ?? record.bottomId, isRoom)
+  const position = await resolveArchivePosition(entityId, record.countBottomId ?? record.bottomId, isRoom, scopeJid)
   return position ?? 'unresolvable'
 }
 
@@ -289,11 +290,12 @@ export async function recoverCoverageForCounting(
   record: CoverageRecord | undefined,
   candidates: Array<string | undefined>,
   isRoom: boolean,
+  scopeJid?: string | null,
 ): Promise<CoverageRecord | undefined> {
-  const bottom = await resolveCoverageBottom(entityId, record, isRoom)
+  const bottom = await resolveCoverageBottom(entityId, record, isRoom, scopeJid)
   if (typeof bottom !== 'string') return undefined
   for (const id of new Set(candidates)) {
-    if (id && await resolveArchivePosition(entityId, id, isRoom)) {
+    if (id && await resolveArchivePosition(entityId, id, isRoom, scopeJid)) {
       return { bottomId: id, countBottomId: id }
     }
   }

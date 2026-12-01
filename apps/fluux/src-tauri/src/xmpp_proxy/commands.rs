@@ -1,4 +1,5 @@
-use crate::xmpp_proxy;
+use super::{ownership::PROXIES, ProxyStartResult};
+use std::future::Future;
 
 /// Upper bound for one start/stop proxy IPC command.
 ///
@@ -7,43 +8,89 @@ use crate::xmpp_proxy;
 const START_XMPP_PROXY_COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 const STOP_XMPP_PROXY_COMMAND_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
+fn require_main_webview(webview: &tauri::Webview) -> Result<(), String> {
+    if webview.label() != "main" {
+        return Err("Only the main webview owns XMPP proxies".to_owned());
+    }
+    Ok(())
+}
+
+fn validate_owner(owner_id: &str) -> Result<(), String> {
+    if owner_id.len() != 32 || !owner_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("Invalid XMPP proxy owner".to_owned());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn xmpp_proxy_page_generation(webview: tauri::Webview) -> Result<u64, String> {
+    require_main_webview(&webview)?;
+    Ok(PROXIES.generation())
+}
+
 /// Start XMPP WebSocket-to-TCP proxy.
 /// The `server` parameter supports: `tls://host:port`, `tcp://host:port`, `host:port`, or bare `domain`.
 #[tauri::command]
 pub(crate) async fn start_xmpp_proxy(
+    webview: tauri::Webview,
     app: tauri::AppHandle,
+    page_generation: u64,
+    owner_id: String,
     server: String,
-) -> Result<xmpp_proxy::ProxyStartResult, String> {
-    tokio::time::timeout(
+) -> Result<ProxyStartResult, String> {
+    require_main_webview(&webview)?;
+    validate_owner(&owner_id)?;
+    with_timeout(
+        "start_xmpp_proxy",
         START_XMPP_PROXY_COMMAND_TIMEOUT,
-        xmpp_proxy::start_proxy(server, Some(app)),
+        PROXIES.start(page_generation, owner_id, server, Some(app)),
     )
     .await
-    .map_err(|_| {
-        tracing::warn!(
-            timeout_secs = START_XMPP_PROXY_COMMAND_TIMEOUT.as_secs(),
-            "start_xmpp_proxy command timed out"
-        );
-        format!(
-            "start_xmpp_proxy timed out after {}s",
-            START_XMPP_PROXY_COMMAND_TIMEOUT.as_secs()
-        )
-    })?
 }
 
-/// Stop XMPP WebSocket-to-TCP proxy
+/// Stop only the calling client's proxy.
 #[tauri::command]
-pub(crate) async fn stop_xmpp_proxy() -> Result<(), String> {
-    tokio::time::timeout(STOP_XMPP_PROXY_COMMAND_TIMEOUT, xmpp_proxy::stop_proxy())
+pub(crate) async fn stop_xmpp_proxy(
+    webview: tauri::Webview,
+    page_generation: u64,
+    owner_id: String,
+) -> Result<(), String> {
+    require_main_webview(&webview)?;
+    validate_owner(&owner_id)?;
+    with_timeout(
+        "stop_xmpp_proxy",
+        STOP_XMPP_PROXY_COMMAND_TIMEOUT,
+        PROXIES.stop(page_generation, &owner_id),
+    )
+    .await
+}
+
+/// Close every proxy and prevent new starts during desktop quit.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[tauri::command]
+pub(crate) async fn stop_all_xmpp_proxies(webview: tauri::Webview) -> Result<(), String> {
+    require_main_webview(&webview)?;
+    with_timeout(
+        "stop_all_xmpp_proxies",
+        STOP_XMPP_PROXY_COMMAND_TIMEOUT,
+        PROXIES.shutdown(),
+    )
+    .await
+}
+
+async fn with_timeout<T>(
+    command: &'static str,
+    timeout: std::time::Duration,
+    operation: impl Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    tokio::time::timeout(timeout, operation)
         .await
         .map_err(|_| {
             tracing::warn!(
-                timeout_secs = STOP_XMPP_PROXY_COMMAND_TIMEOUT.as_secs(),
-                "stop_xmpp_proxy command timed out"
+                command,
+                timeout_secs = timeout.as_secs(),
+                "Proxy command timed out"
             );
-            format!(
-                "stop_xmpp_proxy timed out after {}s",
-                STOP_XMPP_PROXY_COMMAND_TIMEOUT.as_secs()
-            )
+            format!("{command} timed out after {}s", timeout.as_secs())
         })?
 }

@@ -6,10 +6,10 @@ import { savedStore, type SavedMessage } from '@fluux/sdk'
 const open = vi.fn().mockResolvedValue(undefined)
 const latestCopy = vi.fn()
 const around = vi.fn()
+const stores = { connection: { getState: () => ({ jid: 'romeo@montague.example/phone' }) } }
 vi.mock('@fluux/sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@fluux/sdk')>()),
-  connectionStore: { getState: () => ({ jid: 'romeo@montague.example/phone' }) },
-  chatStore: { getState: () => ({ conversationEntities: new Map() }) },
+  useSDKStores: () => stores,
   useSavedMessages: () => {
     const entries = useStore(savedStore, (s) => s.entries)
     const saved = Object.values(entries).sort((a, b) => b.savedAt - a.savedAt)
@@ -23,7 +23,7 @@ vi.mock('@fluux/sdk/cache', () => ({
   getMessagesAround: (...args: unknown[]) => around(...args),
 }))
 vi.mock('@fluux/sdk/react', () => ({
-  useChatStore: (selector: (s: unknown) => unknown) => selector({ messages: new Map() }),
+  useChatStore: (selector: (s: unknown) => unknown) => selector({ messages: new Map(), conversationEntities: new Map() }),
   useRoomStore: (selector: (s: unknown) => unknown) => selector({ messages: new Map(), rooms: new Map() }),
   useRosterStore: (selector: (s: unknown) => unknown) => selector({ contacts: new Map() }),
   useSavedStore: (selector: (s: ReturnType<typeof savedStore.getState>) => unknown) => useStore(savedStore, selector),
@@ -95,7 +95,8 @@ describe('SavedPane', () => {
     expect(list).toHaveAttribute('data-history-complete', 'false')
     expect(screen.getByText('what came before')).toBeInTheDocument()
     // The window is read around the exact cached row (tied timestamps included), not around the saved time.
-    expect(around).toHaveBeenCalledWith('chat', 'juliet@capulet.example', expect.objectContaining({ id: 'm-b' }), expect.objectContaining({ before: 50, after: 50 }))
+    expect(around).toHaveBeenCalledWith('chat', 'juliet@capulet.example', expect.objectContaining({ id: 'm-b' }), expect.objectContaining({ before: 50, after: 50 }), 'romeo@montague.example')
+    expect(latestCopy).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }), 'romeo@montague.example/phone', 'romeo@montague.example')
     fireEvent.click(screen.getByText('search.goToMessage'))
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ id: 'b' }))
     open.mockClear()

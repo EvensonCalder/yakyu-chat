@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RefreshCw, ChevronRight, Loader2 } from 'lucide-react'
-import { useAdmin, adminStore, type ServerStats } from '@fluux/sdk'
+import { useAdmin, useSDKStores, type ServerStats } from '@fluux/sdk'
 import { OVERVIEW_CARDS } from './admin/adminOverview'
 import { formatTime } from '@/utils/format'
 
@@ -9,6 +9,7 @@ import { formatTime } from '@/utils/format'
  * Friendly server overview: a discovery-driven grid of vital-signs cards.
  */
 export function ServerOverview() {
+  const { admin: adminStore } = useSDKStores()
   const { t } = useTranslation()
   const {
     serverStats,

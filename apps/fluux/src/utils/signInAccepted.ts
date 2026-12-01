@@ -5,6 +5,7 @@ type SignInAccepted = SDKEvents['connection:authenticated']
 
 /** The part of the SDK client that announces an accepted sign-in. */
 interface SignInEvents {
+  sdkStores?: { connection: typeof connectionStore }
   subscribe(event: 'connection:authenticated', handler: (event: SignInAccepted) => void): () => void
 }
 
@@ -32,7 +33,8 @@ export function onSignInAccepted(
   jid: string,
   persist: (event: SignInAccepted) => void,
 ): () => void {
-  const { status } = connectionStore.getState()
+  const store = client.sdkStores?.connection ?? connectionStore
+  const { status } = store.getState()
   if (status === 'connecting' || status === 'reconnecting' || status === 'online' || status === 'verifying') {
     return () => {}
   }
@@ -42,7 +44,7 @@ export function onSignInAccepted(
     stop()
     persist(event)
   })
-  const stopEnded = connectionStore.subscribe((state) => state.status, (status) => {
+  const stopEnded = store.subscribe((state) => state.status, (status) => {
     if (status === 'error' || status === 'disconnected') stop()
   })
   function stop(): void {

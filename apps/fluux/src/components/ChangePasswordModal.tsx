@@ -6,6 +6,7 @@ import { ModalShell } from './ModalShell'
 import { credentialSaveSettled, forgetStaleSavedCredentials, hasSavedCredentials, saveCredentials } from '@/utils/keychain'
 import { getSession, updateSessionPassword } from '@/utils/sessionStorage'
 import { useToastStore } from '@/stores/toastStore'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 
 interface ChangePasswordModalProps {
   onClose: () => void
@@ -14,6 +15,7 @@ interface ChangePasswordModalProps {
 export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
   const { t } = useTranslation()
   const { changePassword, jid } = useConnection()
+  const accountRuntime = useAccountRuntime()?.runtime
   const inputRef = useModalInput<HTMLInputElement>()
 
   const [newPassword, setNewPassword] = useState('')
@@ -54,18 +56,20 @@ export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
     // Update the keychain if "Remember me" was used at login. That first save
     // may still be running: wait for it, so the new password lands last.
     await credentialSaveSettled()
-    if (jid && hasSavedCredentials()) {
+    const scopedJid = accountRuntime?.account?.jid
+    if (jid && !accountRuntime?.loggingOut && hasSavedCredentials(scopedJid)) {
       // Keep the server this session signed in with, as the login form saves
       // it, so the next start and the login form still use a custom server.
       const server = getSession(jid)?.server || null
       try {
-        await saveCredentials(jid, newPassword, server)
+        if (scopedJid) await saveCredentials(scopedJid, newPassword, server, true)
+        else await saveCredentials(jid, newPassword, server)
       } catch (err) {
         console.error('Failed to save the new password to the keychain:', err)
         // The keychain still holds the old password, which no longer signs in:
         // stop using it, and say the new one was not saved. The dialog closes,
         // so a toast says it, and stays until dismissed.
-        forgetStaleSavedCredentials()
+        forgetStaleSavedCredentials(scopedJid)
         useToastStore.getState().addToast('error', t('profile.newPasswordNotSaved'), 0)
       }
     }

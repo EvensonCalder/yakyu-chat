@@ -28,6 +28,7 @@ function namesArchiveIdentity(message: RoomIdentityFields, targetId: string | un
 
 /**
  * XEP-0425 addresses the room's archive id; client ids are never moderator targets.
+ * The caller has already selected the account's rows and retraction records.
  *
  * A XEP-0424 record that names its target by client id alone cannot be about a
  * first delivery received after the retraction was; see
@@ -36,10 +37,10 @@ function namesArchiveIdentity(message: RoomIdentityFields, targetId: string | un
 export function roomRetractionAuthorized(
   message: RoomIdentityFields,
   record: MessageActor & { targetId?: string; moderation?: ModerationMetadata; retractedAt?: number },
-  accountJid?: string | null,
+  _accountJid?: string | null,
 ): boolean {
   if (record.moderation) {
-    return record.actorJid === message.roomJid && !!record.targetId && getRoomModerationId(message, accountJid) === record.targetId
+    return record.actorJid === message.roomJid && !!record.targetId && getRoomModerationId(message) === record.targetId
   }
   if (record.retractedAt !== undefined && !namesArchiveIdentity(message, record.targetId) &&
     retractionPrecedesDelivery(message, record.retractedAt)) return false
@@ -56,13 +57,13 @@ export function roomRetractionAuthorized(
 export function roomRetractionRecordApplies(
   message: RoomIdentityFields,
   record: MessageActor & { stanzaId?: string; originId?: string; retractedAt: number; moderation?: ModerationMetadata },
-  accountJid?: string | null,
+  _accountJid?: string | null,
 ): boolean {
   const archiveCorroborated = !!record.stanzaId && message.stanzaId === record.stanzaId ||
     !!record.originId && message.originId === record.originId
   return roomMessageAuthor(message, record) && !archiveIdentityConflict(message, record)
     && (archiveCorroborated || !retractionPrecedesDelivery(message, record.retractedAt))
-    && (!record.moderation || !!record.stanzaId && getRoomModerationId(message, accountJid) === record.stanzaId)
+    && (!record.moderation || !!record.stanzaId && getRoomModerationId(message) === record.stanzaId)
 }
 
 /** A duplicate notification may omit metadata already supplied by the service. */

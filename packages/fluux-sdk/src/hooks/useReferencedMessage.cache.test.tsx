@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { IDBFactory } from 'fake-indexeddb'
 import { useReferencedMessage } from './useReferencedMessage'
+import type { ReactNode } from 'react'
 import { connectionStore, roomStore } from '../stores'
+import { XMPPClient } from '../core/XMPPClient'
+import { XMPPAccountProvider } from '../provider'
 import * as cache from '../utils/messageCache'
 import { _clearRetractedIdentitiesForTesting } from '../utils/retractedIdentities'
 import { setStorageScopeJid } from '../utils/storageScope'
@@ -48,6 +51,51 @@ it('resolves cached Spam past an resident client-ID collision and preserves the 
 })
 
 describe('cached room reply references', () => {
+  it('reads the bound account caches independently before either client connects', async () => {
+    const aliceJid = 'alice@example.com'
+    const bobJid = 'bob@example.com'
+    const alice = new XMPPClient({ account: { jid: aliceJid } })
+    const bob = new XMPPClient({ account: { jid: bobJid } })
+    const renderReference = (client: XMPPClient) => renderHook(() => useReferencedMessage({
+      type: 'groupchat', roomJid: ROOM, id: original.stanzaId, from: original.from, cache: true,
+    }), {
+      wrapper: ({ children }: { children: ReactNode }) => <XMPPAccountProvider client={client}>{children}</XMPPAccountProvider>,
+    })
+    try {
+      await cache.saveMessagesForScope('room', aliceJid, [original])
+      await cache.saveMessagesForScope('room', bobJid, [{
+        ...original, body: 'Bob cache', isRetracted: false, isModerated: false, moderationReason: undefined,
+      }])
+      const aliceHook = renderReference(alice)
+      const bobHook = renderReference(bob)
+      await waitFor(() => {
+        expect(aliceHook.result.current).toMatchObject({ isModerated: true, body: '' })
+        expect(bobHook.result.current).toMatchObject({ isModerated: false, body: 'Bob cache' })
+      })
+      aliceHook.unmount()
+      bobHook.unmount()
+    } finally {
+      alice.destroy()
+      bob.destroy()
+    }
+  })
+
+  it('does not read the legacy cache for an account that has not been bound', async () => {
+    await cache.saveMessagesForScope('room', null, [original])
+    const client = new XMPPClient({ account: {} })
+    const reference = renderHook(() => useReferencedMessage({
+      type: 'groupchat', roomJid: ROOM, id: original.stanzaId, from: original.from, cache: true,
+    }), {
+      wrapper: ({ children }) => <XMPPAccountProvider client={client}>{children}</XMPPAccountProvider>,
+    })
+    try {
+      expect(reference.result.current).toBeUndefined()
+    } finally {
+      reference.unmount()
+      client.destroy()
+    }
+  })
+
   it('preserves client-id resolution for callers using the resident-only API', () => {
     roomStore.setState({ messages: new Map([[ROOM, [original]]]) })
     const { result } = renderHook(() => useReferencedMessage({ type: 'groupchat', roomJid: ROOM, id: original.id }))

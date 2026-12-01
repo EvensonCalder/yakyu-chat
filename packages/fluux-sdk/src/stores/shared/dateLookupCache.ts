@@ -14,8 +14,8 @@ export async function saveDateLookupPage(
   isCurrent: () => boolean,
   updateGaps: (transition: (held: GapList) => GapList) => void,
   writeRows: () => Promise<boolean>,
+  scope = captureStorageScope(),
 ): Promise<boolean> {
-  const scope = captureStorageScope()
   const stillCurrent = () => scope.isCurrent() && isCurrent()
   const first = messages[0]
   const last = messages.at(-1)
@@ -23,8 +23,8 @@ export async function saveDateLookupPage(
   // A no-store row cannot be made a durable landing target.
   if (messages.some(isNoLocalStore) || !stillCurrent()) return false
   const [older, newer, identities] = await Promise.all([
-    cache.readMessages(kind, id, { before: first.timestamp, limit: 1 }),
-    cache.readMessages(kind, id, { after: last.timestamp, limit: 1 }),
+    cache.readMessages(kind, id, { before: first.timestamp, limit: 1 }, scope.jid),
+    cache.readMessages(kind, id, { after: last.timestamp, limit: 1 }, scope.jid),
     // Match the same identity tiers as a cache upsert, including a sender's
     // optimistic copy that has not received its archive ID yet.
     cache.resolveMessagesForIndex(first === last ? [first] : [first, last], scope.jid).catch(() => null),

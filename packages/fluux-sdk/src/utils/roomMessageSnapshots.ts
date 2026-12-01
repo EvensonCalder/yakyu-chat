@@ -98,26 +98,31 @@ export function createRoomMessageSnapshotSelector(messages: RoomMessage[], roomJ
   }
 }
 
-export async function resolveRoomMessageSnapshot(message: RoomMessage): Promise<RoomMessage> {
-  const scope = captureStorageScope()
-  const state = roomStore.getState()
+export async function resolveRoomMessageSnapshot(message: RoomMessage, options?: {
+  scope: ReturnType<typeof captureStorageScope>
+  roomStore: Pick<typeof roomStore, 'getState'>
+}): Promise<RoomMessage> {
+  const scope = options?.scope ?? captureStorageScope()
+  const store = options?.roomStore ?? roomStore
+  scope.assertCurrent()
+  const state = store.getState()
   const [known] = reconcileRoomMessageSnapshots([message], state.messages.get(message.roomJid), state.pendingRetractions.get(message.roomJid))
   let cached = residentSnapshot(message, state.messages.get(message.roomJid) ?? EMPTY_MESSAGES)
   if (!cached) {
     // A saved snapshot carries a local row name, including any persisted alias.
-    const row = await getRoomMessageByRowRef(message.roomJid, messageRowRef(message))
+    const row = await getRoomMessageByRowRef(message.roomJid, messageRowRef(message), scope.jid)
     scope.assertCurrent()
     if (row && matchingSnapshot(message, row)) cached = row
     else {
       const candidate = await (message.stanzaId
-        ? getMessageByReference('room', message.roomJid, message.stanzaId, message.from).catch(() => null)
-        : getMessage('room', message.roomJid, message.id, message.from, message.occupantId))
+        ? getMessageByReference('room', message.roomJid, message.stanzaId, message.from, undefined, scope.jid).catch(() => null)
+        : getMessage('room', message.roomJid, message.id, message.from, message.occupantId, scope.jid))
       scope.assertCurrent()
       cached = candidate && matchingSnapshot(message, candidate) ? candidate : undefined
     }
   }
   scope.assertCurrent()
   const current = cached && matchingSnapshot(message, cached) ? retainRetraction(known, cached) : known
-  const latest = roomStore.getState()
+  const latest = store.getState()
   return reconcileRoomMessageSnapshots([current], latest.messages.get(message.roomJid), latest.pendingRetractions.get(message.roomJid))[0]
 }

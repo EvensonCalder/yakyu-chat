@@ -31,7 +31,7 @@ import {
   hasFloorResolutionEvidence,
   pointerRowRef,
   isAhead,
-  makeReadPointer,
+  makeReadPointer as createReadPointer,
   type PointerSource,
   type ReadPointer,
 } from '../shared/readPointer'
@@ -45,7 +45,6 @@ import { noteTransient, removeTransient, transientCounts } from '../shared/trans
 import { sameMessageRow } from '../../utils/messageIdentity'
 import { isUnseenIncomingMessage, onActivate, onMessageReceived } from '../shared/notificationState'
 import { isRenderableStoredMessage } from '../../utils/messageRenderability'
-import { getStorageScopeJid as currentStorageScope } from '../../utils/storageScope'
 import { beginViewportGeneration } from '../shared/viewportEvidence'
 import { resolveRoomReadPointerOrder, rowRefOfPointer } from '../shared/readPointer'
 import { findMessageRowIndex as findRow } from '../../utils/messageIdentity'
@@ -155,6 +154,8 @@ export interface ArrivalNote {
 }
 
 export interface ReadTrackerPorts {
+  getScopeJid?: () => string | null
+  getConnectionState?: () => Pick<ReturnType<typeof connectionStore.getState>, 'jid' | 'windowVisible'>
   /** Client-side filtering affects counts without changing protocol read positions. */
   shouldCountMessage?: (entityId: string, message: NotificationMessage) => boolean
   storage: ReadTrackerStorage
@@ -207,7 +208,17 @@ export interface ReadTrackerPorts {
  * The recount, unread-input and pending-write registries are per entity and
  * per session: {@link forgetEntity} drops one entity, the two resets drop all.
  */
+let unboundTrackerSequence = 0
+
 export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts) {
+  const currentStorageScope = ports.getScopeJid ?? getStorageScopeJid
+  const getConnectionState = ports.getConnectionState ?? connectionStore.getState
+  const makeReadPointer = (message: PointerSource, pointerKind: ReadTrackerKind) =>
+    createReadPointer(message, pointerKind, currentStorageScope())
+  const roomArchiveId = (message: RoomMessage) =>
+    getRoomModerationId(message, ports.getScopeJid ? undefined : ownBareJid())
+  const unboundScope = ports.getScopeJid ? `unbound:${++unboundTrackerSequence}` : ''
+  const registryScope = () => currentStorageScope() ?? unboundScope
   // Latest-wins ordering for competing recounts of one entity. A recount bumps
   // this before it awaits and re-checks it before committing, so an older
   // recount that resolves last is discarded instead of overwriting a newer one.
@@ -227,13 +238,13 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
   // separately from `getStorageScopeJid()` because XMPPClient flips the global
   // scope to the incoming account before the store's `switchAccount` runs, so
   // at teardown the global scope already names the new account.
-  let lastScope: string | null = null
+  let lastScope = ports.getScopeJid?.() ?? null
 
   const scopeKey = (entityId: string): ReadTrackerScopeKey =>
-    ({ accountScope: getStorageScopeJid() ?? '', kind, entityId })
+    ({ accountScope: registryScope(), kind, entityId })
 
   const ownBareJid = (): string => {
-    const jid = connectionStore.getState().jid
+    const jid = getConnectionState().jid
     return jid ? getBareJid(jid) : ''
   }
 
@@ -274,8 +285,8 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
     const { order } = pointer
     if (pointer.identity.state === 'addressable' && pointer.identity.archiveScope &&
       (pointer.identity.archiveScope.roomJid !== roomJid || pointer.identity.archiveScope.accountJid !== ownBareJid())) return false
-    if (candidate.roomJid !== roomJid || getStorageScopeJid() !== ownBareJid() ||
-      !getRoomModerationId(candidate, ownBareJid())) return false
+    if (candidate.roomJid !== roomJid || currentStorageScope() !== ownBareJid() ||
+      !roomArchiveId(candidate)) return false
     const row = pointerRowRef(pointer)
     if (order.role !== 'exact' || order.tiebreak.kind !== 'room' || !order.tiebreak.from ||
       candidate.from !== order.tiebreak.from || candidate.id !== row.id ||
@@ -299,7 +310,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
     const matches = rows.filter(message => matchesRoomPointer(roomJid, pointer, message))
     // One row, or the pointer does not name a single row of this room: publishing the wrong
     // occupant's row would name a foreign position.
-    const candidates = [...new Map(matches.map(message => [getRoomModerationId(message, ownBareJid()), message])).values()]
+    const candidates = [...new Map(matches.map(message => [roomArchiveId(message), message])).values()]
     if (candidates.length !== 1) return undefined
     const message = candidates[0]
     return { stanzaId: message.stanzaId!, readPointer: { order: pointer.order, identity: makeReadPointer(message, 'room').identity } }
@@ -424,7 +435,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
         view.divider,
         stanzaId,
         kind,
-        kind === 'room' ? { isActive: view.isActive, roomJid: entityId, cacheAnswer } : { isActive: view.isActive, cacheAnswer },
+        { isActive: view.isActive, roomJid: kind === 'room' ? entityId : undefined, cacheAnswer, accountJid: currentStorageScope() },
       )
       supersededStash = supersededPendingMarker(view.pendingRemoteMarker, stanzaId, resolution)
       if (resolution.kind === 'unchanged') {
@@ -463,7 +474,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
       // coming back, and following it would let scrolling move the divider.
       if (resolution.kind === 'advanced-active' || resolution.kind === 'resolved-active') {
         const markerPointer = resolution.kind === 'resolved-active' ? resolution.markerPointer : resolution.readPointer
-        const claimed = locallyPublishedDisplayed(getBareJid(connectionStore.getState().jid ?? ''), entityId)
+        const claimed = locallyPublishedDisplayed(ownBareJid(), entityId)
         if (claimed === undefined || isAhead(markerPointer, claimed)) {
           const dividerAdvance = remoteDividerAdvances.apply(entityId, view.divider, markerPointer, messages, kind)
           if (dividerAdvance.kind === 'advanced') patch.divider = dividerAdvance.divider
@@ -510,7 +521,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
   const reportLocalRead = (entityId: string, before: ReadPointer | undefined): void => {
     if (!hasLocalReadListeners(kind)) return
     const pointer = ports.storage.read(entityId)?.readPointer
-    const account = getBareJid(connectionStore.getState().jid ?? '')
+    const account = ownBareJid()
     if (account && pointer && pointer !== before) emitLocalRead({ account, kind, conversationId: entityId, pointer })
   }
 
@@ -536,13 +547,15 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
      * Painted is not seen (#1076).
      */
     advance(entityId: string, row: MessageRowRef): void {
-      if (!connectionStore.getState().windowVisible) return
+      if (!getConnectionState().windowVisible) return
 
       const before = readPointerForLocalReport(entityId)
       let pointerAdvanced = false
       let readThrough = false
       ports.storage.update(entityId, (view) => {
-        const seen = onMessageSeen(notificationInput(view), row, view.messages, kind, { atLiveEdge: view.atLiveEdge })
+        const seen = onMessageSeen(notificationInput(view), row, view.messages, kind, {
+          atLiveEdge: view.atLiveEdge, accountJid: currentStorageScope(),
+        })
         // Seeing the newest row with the resident slice and the viewport both at
         // the live edge is direct read evidence, even while the archive recount
         // defers. A mounted row alone is not. A complete zero also proves that
@@ -571,7 +584,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
       else if (hasLocalReadListeners(kind)) {
         const view = ports.storage.read(entityId)
         const index = view ? findMessageRowIndex(view.messages, row) : -1
-        const account = getBareJid(connectionStore.getState().jid ?? '')
+        const account = ownBareJid()
         if (account && view?.isActive && index >= 0) {
           emitLocalRead({ account, kind, conversationId: entityId, pointer: makeReadPointer(view.messages[index], kind), messageOnly: true })
         }
@@ -595,7 +608,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
         const input = notificationInput(view)
         const windowAtLiveEdge = view.atLiveEdge
         const viewportAtLiveEdge = currentViewportEvidence(scopeKey(entityId)) === 'at-edge'
-        let updated = onMarkAsRead(input, view.messages, kind, { windowAtLiveEdge, viewportAtLiveEdge })
+        let updated = onMarkAsRead(input, view.messages, kind, { windowAtLiveEdge, viewportAtLiveEdge, accountJid: currentStorageScope() })
 
         // Recounts need an exact boundary for a proven, already-read newest row.
         const lastIndex = view.messages.length - 1
@@ -622,7 +635,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
       const diagnosticAfter = ports.storage.read(entityId)
       publishDiagnostic('badge-decision', () => ({ kind: 'badge-decision', phase: 'read-decision', status: 'observed',
         entityKind: kind, entityId, accountScope: currentStorageScope() ?? '',
-        active: diagnosticBefore?.isActive, visible: connectionStore.getState().windowVisible,
+        active: diagnosticBefore?.isActive, visible: getConnectionState().windowVisible,
         viewportAtEdge: currentViewportEvidence(scopeKey(entityId)) === 'at-edge',
         unreadBefore: diagnosticBefore?.unreadCount, unreadAfter: diagnosticAfter?.unreadCount,
         pointerChanged: diagnosticBefore?.readPointer !== diagnosticAfter?.readPointer,
@@ -769,7 +782,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
       if (pointer.identity.state === 'addressable' && (kind === 'chat' || (
         pointer.identity.unconfirmed === false &&
         pointer.identity.archiveScope?.roomJid === entityId &&
-        pointer.identity.archiveScope.accountJid === ownBareJid() && getStorageScopeJid() === ownBareJid()
+        pointer.identity.archiveScope.accountJid === ownBareJid() && currentStorageScope() === ownBareJid()
       ))) {
         return { stanzaId: pointer.identity.archiveId, readPointer: pointer }
       }
@@ -908,7 +921,11 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
             }
             return { unreadCount, mentionsCount, ...(dividerChanged ? { divider } : {}) }
           })
-          if (settled) emitSettledRead({ kind, conversationId: entityId })
+          if (settled) emitSettledRead({
+            kind,
+            conversationId: entityId,
+            ...(ports.getScopeJid && { accountJid: ports.getScopeJid() }),
+          })
         } finally {
           recountsInFlight.finish(entityId, recountToken)
         }
@@ -998,6 +1015,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
         },
         kind,
         {
+          accountJid: currentStorageScope(),
           treatDelayedAsNew: kind === 'chat',
           incrementUnread: countable && (options?.increment ?? true) && !note.noted,
           incrementMentions: countable && options?.incrementMentions,
@@ -1143,7 +1161,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
         parked,
         view.messages,
         kind,
-        locallyPublishedDisplayed(getBareJid(connectionStore.getState().jid ?? ''), entityId),
+        locallyPublishedDisplayed(ownBareJid(), entityId),
       )
       if (result.kind === 'advanced') ports.storage.update(entityId, () => ({ divider: result.divider }))
     },
@@ -1205,7 +1223,8 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
     resetForAccountSwitch(): void {
       clearSessionRegistries()
       if (lastScope !== null) clearAccountRegistries(lastScope)
-      lastScope = getStorageScopeJid()
+      if (ports.getScopeJid) clearAccountRegistries(unboundScope)
+      lastScope = currentStorageScope()
     },
 
     /**
@@ -1215,16 +1234,24 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
      */
     resetForLogout(): void {
       clearSessionRegistries()
-      clearAccountRegistries(getStorageScopeJid() ?? '')
+      clearAccountRegistries(registryScope())
       lastScope = null
+      mdsGate.reset()
+    },
+
+    dispose(): void {
+      unsubscribeViewport()
+      clearSessionRegistries()
+      if (lastScope !== null) clearAccountRegistries(lastScope)
+      clearAccountRegistries(registryScope())
       mdsGate.reset()
     },
   }
 
   // Opening an entity can report "seen newest row" before "at the live edge", and the
   // first report then clears nothing. Replay the already-seen row once the edge is known.
-  onViewportAtEdge((key) => {
-    if (key.kind !== kind || key.accountScope !== (getStorageScopeJid() ?? '')) return
+  const unsubscribeViewport = onViewportAtEdge((key) => {
+    if (key.kind !== kind || key.accountScope !== registryScope()) return
     const view = ports.storage.read(key.entityId)
     const seen = rowRefOfPointer(view?.readPointer)
     if (!view?.isActive || !view.atLiveEdge || view.unreadCount === 0 || !seen) return

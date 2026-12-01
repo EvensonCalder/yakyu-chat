@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { ignoreStore, type IgnoredUser } from '../stores/ignoreStore'
+import type { IgnoredUser } from '../stores/ignoreStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { useIgnoreStore } from '../react/storeHooks'
 
 /**
@@ -34,34 +35,35 @@ import { useIgnoreStore } from '../react/storeHooks'
  * @category Hooks
  */
 export function useIgnore() {
+  const { ignore: ignoreStore } = useSDKStores()
   const ignoredUsers = useIgnoreStore(useShallow((s) => s.ignoredUsers))
 
   const addIgnored = useCallback(
     (roomJid: string, user: IgnoredUser) => {
       ignoreStore.getState().addIgnored(roomJid, user)
     },
-    []
+    [ignoreStore]
   )
 
   const removeIgnored = useCallback(
     (roomJid: string, identifier: string) => {
       ignoreStore.getState().removeIgnored(roomJid, identifier)
     },
-    []
+    [ignoreStore]
   )
 
   const isIgnored = useCallback(
     (roomJid: string, identifier: string): boolean => {
       return ignoreStore.getState().isIgnored(roomJid, identifier)
     },
-    []
+    [ignoreStore]
   )
 
   const getIgnoredForRoom = useCallback(
     (roomJid: string): IgnoredUser[] => {
       return ignoreStore.getState().getIgnoredForRoom(roomJid)
     },
-    []
+    [ignoreStore]
   )
 
   return {

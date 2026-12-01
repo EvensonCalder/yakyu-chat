@@ -13,7 +13,12 @@ const mockState = {
 }
 
 // Mock SDK (no React hooks needed here)
-vi.mock('@fluux/sdk', () => ({}))
+vi.mock('@fluux/sdk', () => ({
+  useSDKStores: () => ({
+    room: { getState: () => ({ activeRoomJid: null }) },
+    captureAccountScope: () => ({ jid: 'me@example.com' }),
+  }),
+}))
 
 // Mock React store hooks (from @fluux/sdk/react)
 vi.mock('@fluux/sdk/react', () => ({
@@ -121,7 +126,7 @@ describe('useNavigateToTarget', () => {
       act(() => {
         result.current.navigateToConversation('alice@example.com')
       })
-      expect(dismissNotification).toHaveBeenCalledWith('conversation', 'alice@example.com')
+      expect(dismissNotification).toHaveBeenCalledWith('conversation', 'alice@example.com', { accountId: 'me@example.com' })
     })
   })
 
@@ -184,7 +189,7 @@ describe('useNavigateToTarget', () => {
       act(() => {
         result.current.navigateToRoom('general@conference.example.com')
       })
-      expect(dismissNotification).toHaveBeenCalledWith('room', 'general@conference.example.com')
+      expect(dismissNotification).toHaveBeenCalledWith('room', 'general@conference.example.com', { accountId: 'me@example.com' })
     })
   })
 

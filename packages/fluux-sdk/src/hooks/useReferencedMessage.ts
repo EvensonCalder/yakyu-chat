@@ -2,13 +2,14 @@ import { getRoomModerationId } from '../utils/roomStanzaId'
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { getMessageByReference } from '../utils/messageCache'
-import { captureStorageScope } from '../utils/storageScope'
-import { roomStore } from '../stores/roomStore'
+import type { StorageScope } from '../utils/storageScope'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { applyPendingRetractions, type PendingRetraction } from '../stores/shared/pendingRetractions'
 import { roomRetractionAuthorized } from '../utils/moderation'
 import { useChatStore, useRoomStore, useConnectionStore } from '../react/storeHooks'
 import { findMessageById, resolveMessageReference, selectRoomReference } from '../utils/messageIdentity'
 import type { Message, RoomMessage } from '../core/types'
+import { canReadAccountCache } from './shared/canReadAccountCache'
 
 /**
  * Parameters for {@link useReferencedMessage}: the conversation the row lives in
@@ -60,12 +61,14 @@ export function useReferencedMessage(params: { type: 'chat'; conversationId: str
 export function useReferencedMessage(params: RoomReferenceParams & { cache?: false }): RoomMessage | undefined
 export function useReferencedMessage(params: RoomReferenceParams): RoomMessage | null | undefined
 export function useReferencedMessage(params: ReferencedMessageParams): Message | RoomMessage | null | undefined {
+  const { room: roomStore, captureAccountScope } = useSDKStores()
   const id = params.id
   const conversationId = params.type === 'chat' ? params.conversationId : undefined
   const roomJid = params.type === 'groupchat' ? params.roomJid : undefined
   const from = params.type === 'groupchat' ? params.from : undefined
   const cache = params.type === 'groupchat' && params.cache
-  const account = useConnectionStore(s => s.jid)
+  const account = useConnectionStore(() => captureAccountScope().jid)
+  const canReadCache = canReadAccountCache(captureAccountScope, account)
   const snapshots = params.type === 'groupchat' && cache ? params.messages ?? EMPTY_ROOM_MESSAGES : EMPTY_ROOM_MESSAGES
 
   // Both stores are subscribed unconditionally (rules of hooks); the inactive
@@ -93,18 +96,18 @@ export function useReferencedMessage(params: ReferencedMessageParams): Message |
   const roomMatch = useMemo(() => id
     ? selectRoomReference(resolveMessageReference(localCandidates, id, 'archive-first'), from, true)
     : undefined, [localCandidates, id, from])
-  const lookup = useMemo(() => ({ roomJid, id, from, account, localCandidates }),
-    [roomJid, id, from, account, localCandidates])
+  const lookup = useMemo(() => ({ roomStore, captureAccountScope, roomJid, id, from, account, localCandidates }),
+    [roomStore, captureAccountScope, roomJid, id, from, account, localCandidates])
 
   const [cached, setCached] = useState<{
     lookup: typeof lookup
-    scope: ReturnType<typeof captureStorageScope>; message: RoomMessage | undefined
+    scope: ReturnType<StorageScope['capture']>; message: RoomMessage | undefined
   }>()
   useEffect(() => {
-    if (!cache || !roomJid || !id || (roomMatch && getRoomModerationId(roomMatch) === id)) return
-    const scope = captureStorageScope()
+    if (!cache || !canReadCache || !roomJid || !id || (roomMatch && getRoomModerationId(roomMatch) === id)) return
+    const scope = lookup.captureAccountScope()
     let cancelled = false
-    void getMessageByReference('room', roomJid, id, from, localCandidates).then(message => {
+    void getMessageByReference('room', roomJid, id, from, localCandidates, scope.jid).then(message => {
       if (!cancelled && scope.isCurrent()) {
         const resolved = message
           ? applyPendingRetractions([message], roomStore.getState().pendingRetractions.get(roomJid) ?? EMPTY_RETRACTIONS, roomRetractionAuthorized).messages[0]
@@ -115,10 +118,10 @@ export function useReferencedMessage(params: ReferencedMessageParams): Message |
       if (!cancelled && scope.isCurrent()) setCached({ lookup, scope, message: roomMatch })
     })
     return () => { cancelled = true }
-  }, [cache, roomJid, id, from, roomMatch, lookup, localCandidates])
+  }, [cache, canReadCache, roomJid, id, from, roomMatch, lookup, localCandidates, roomStore])
 
   const currentCache = cached?.lookup === lookup && cached.scope.isCurrent() ? cached : undefined
-  const baseMatch = !roomJid || !id || (roomMatch && getRoomModerationId(roomMatch) === id) ? roomMatch
+  const baseMatch = !canReadCache || !roomJid || !id || (roomMatch && getRoomModerationId(roomMatch) === id) ? roomMatch
     : currentCache ? currentCache.message : null
   const pending = useRoomStore(useShallow(s => cache && roomJid && baseMatch
     ? (s.pendingRetractions.get(roomJid) ?? EMPTY_RETRACTIONS).filter(record =>

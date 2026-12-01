@@ -15,11 +15,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }))
+const stores = {
+  connection: { getState: () => ({ jid: 'me@example.org/desktop' }) },
+  chat: { getState: () => ({ conversations: new Map([['bob@example.org', {}]]) }) },
+}
 vi.mock('@fluux/sdk', async importOriginal => ({
   ...(await importOriginal<typeof import('@fluux/sdk')>()),
   findForwardedOrigin: mocks.find,
-  connectionStore: { getState: () => ({ jid: 'me@example.org/desktop' }) },
-  chatStore: { getState: () => ({ conversations: new Map([['bob@example.org', {}]]) }) },
+  useSDKStores: () => stores,
 }))
 vi.mock('@fluux/sdk/react', () => ({
   useRoomStore: (select: (s: unknown) => unknown) => select({ rooms: mocks.rooms }),

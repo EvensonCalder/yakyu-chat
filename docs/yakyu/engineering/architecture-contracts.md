@@ -17,6 +17,47 @@ See [connection lifecycle](../../xmpp-specifications/connection-lifecycle.md) fo
 the transport contract and race scenarios.
 <!-- @scope.end spec.connection -->
 
+<!-- @scope.begin spec.account_runtime kind=spec -->
+<!-- @hash sha256:e1dcaf1748eefa02 -->
+<!-- Keep accounts independently online and separate account data from app preferences. -->
+## Account ownership
+
+Every signed-in bare JID owns one client, transport, store bundle, storage
+generation and encryption manager. Foreground selection changes the view and
+route, never the transport. Messages, group memberships, contact data and
+server permissions are read from the selected runtime. Late account work
+must not update another runtime or prompt on its behalf. Saved unlock leases
+retain their account and deadline; they may unlock an existing key in the
+background but cannot create a key or request a passkey assertion there.
+
+Explicit logout records intent before waiting for the server or keychain.
+Close the account's producers before erasing its local state. Logout and
+cleanup must not disconnect peer accounts, use a foreground-dependent
+storage key or erase shared preferences. Theme, language and app updates
+belong to the application, not the foreground account.
+
+See [multi-account architecture](../../MULTI_ACCOUNT.md) for ownership and
+verification details.
+<!-- @scope.end spec.account_runtime -->
+
+<!-- @scope.begin spec.openpgp_unlock kind=spec -->
+<!-- @hash sha256:184d69f9b5ca3872 -->
+<!-- Browser unlock persists only explicit, account-bound authorization. -->
+## Web OpenPGP unlock
+
+A timed unlock has an absolute deadline. Restoring a cached unlock does not
+refresh that deadline. An indefinite trusted-browser record requires explicit
+choice and authenticates its account and policy with the ciphertext.
+
+Passkey enrollment and use require user verification and a valid WebAuthn PRF
+result. Wrap the local unlock passphrase under a key derived from that result;
+bind the record to the account, full OpenPGP fingerprint, relying party,
+credential and enrollment revision. A removed or superseded enrollment cannot
+publish an unlock from a delayed operation. Passkey unlock opens existing
+local key material for at most 24 hours; it is not a recovery or key-generation
+operation and does not silently create a trusted-browser record.
+<!-- @scope.end spec.openpgp_unlock -->
+
 <!-- @scope.begin spec.message_identity kind=spec -->
 <!-- @hash sha256:34ceb15f66c9e804 -->
 <!-- Shared identity and resident-window rules for live and archived messages. -->

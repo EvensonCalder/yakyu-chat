@@ -1,7 +1,17 @@
 import { describe, it, expect } from 'vitest'
-import { pushTapTarget } from './pushTapTarget'
+import { pushTapRecipient, pushTapTarget } from './pushTapTarget'
 
 const noRooms = () => false
+
+describe('pushTapRecipient', () => {
+  it('strips the recipient resource and distinguishes absent from invalid', () => {
+    expect(pushTapRecipient({ to: 'owner@example.com/phone' })).toBe('owner@example.com')
+    expect(pushTapRecipient({})).toBeUndefined()
+    for (const to of [null, 42, '', 'example.com', '@example.com', ' owner@example.com', 'owner@/phone']) {
+      expect(pushTapRecipient({ to })).toBeNull()
+    }
+  })
+})
 
 describe('pushTapTarget', () => {
   it('opens the conversation with the sender of a pushgate payload', () => {

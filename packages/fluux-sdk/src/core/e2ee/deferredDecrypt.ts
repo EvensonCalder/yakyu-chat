@@ -82,7 +82,7 @@ function unavailableUpdates(message: Pick<Message, 'contentAvailability'>, outco
  * direct module-global dependency and is unit-testable in isolation.
  */
 export interface DeferredDecryptCache {
-  getMessagesWithEncryptedPayload: () => Promise<CachedChatMessage[]>
+  getMessagesWithEncryptedPayload: (scopeJid?: string | null) => Promise<CachedChatMessage[]>
   updateMessage: (
     kind: 'chat',
     conversationId: string,
@@ -112,6 +112,7 @@ export interface DeferredDecryptDeps {
   getManager: () => E2EEManager | null
   getStores: () => StoreBindings | null
   getOwnBareJid: () => string
+  captureAccountScope?: typeof captureStorageScope
   cache: DeferredDecryptCache
   updateSearchIndex: (message: Message, scopeJid: string | null) => Promise<void>
   /** Bound on one plugin decrypt, in milliseconds. Defaults to {@link DEFAULT_DECRYPT_TIMEOUT_MS}. */
@@ -261,7 +262,7 @@ export class DeferredDecryptEngine {
     const stores = this.deps.getStores()
     if (!stores) return 0
 
-    const storageScope = captureStorageScope()
+    const storageScope = (this.deps.captureAccountScope ?? captureStorageScope)()
     const accountScope = storageScope.jid
     const ownJid = this.deps.getOwnBareJid()
     const accountChanged = () => !storageScope.isCurrent() || this.deps.getOwnBareJid() !== ownJid || this.deps.getManager() !== manager || this.deps.getStores() !== stores
@@ -409,7 +410,7 @@ export class DeferredDecryptEngine {
       // them straight in IndexedDB. The sparse `encryptedPayload` index makes
       // this O(pending), not a full-archive scan, and near-free when nothing
       // is pending (the steady state).
-      const pendingMessages = await this.deps.cache.getMessagesWithEncryptedPayload()
+      const pendingMessages = await this.deps.cache.getMessagesWithEncryptedPayload(accountScope)
       if (accountChanged()) return decryptedCount
       for (const msg of pendingMessages) {
         if (accountChanged()) return decryptedCount
@@ -641,7 +642,7 @@ export class DeferredDecryptEngine {
     archiveMessage?: StoredMessage,
     diagnosticMessage: Message | RoomMessage | undefined = archiveMessage,
   ): Promise<RetryOutcome> {
-    const scope = captureStorageScope()
+    const scope = (this.deps.captureAccountScope ?? captureStorageScope)()
     const stores = this.deps.getStores()
     let endActivity = () => {}
     try {
@@ -669,8 +670,8 @@ export class DeferredDecryptEngine {
       // parse, and nothing below runs for it. The stash stays for a later pass.
       const pending = decryptStanzaInPlace(
         stanza, manager, peer, 'archive',
-        { isSelfOutgoing, entityKind: messageContext, onDecryptStart: () => {
-          if (diagnosticMessage && scope.isCurrent()) endActivity = beginDecryptionActivity(peer, diagnosticMessage)
+        { isSelfOutgoing, entityKind: messageContext, accountScope: scope.jid, onDecryptStart: () => {
+          if (diagnosticMessage && scope.isCurrent()) endActivity = beginDecryptionActivity(peer, diagnosticMessage, scope)
         } },
       )
       // A subscribed publisher may have minted the key during the synchronous
@@ -864,7 +865,7 @@ export class DeferredDecryptEngine {
     const stores = this.deps.getStores()
     if (!stores) return
 
-    const storageScope = captureStorageScope()
+    const storageScope = (this.deps.captureAccountScope ?? captureStorageScope)()
     const ownJid = this.deps.getOwnBareJid()
     const chatBindings = stores.chat
     await this.retryPendingMessages(peer)

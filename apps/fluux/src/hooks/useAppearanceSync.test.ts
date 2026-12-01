@@ -9,15 +9,17 @@ const { fetchAppearance, setAppearance } = vi.hoisted(() => ({
   setAppearance: vi.fn(),
 }))
 
-vi.mock('@fluux/sdk', () => ({
-  useXMPP: () => ({ client: { profile: { fetchAppearance, setAppearance } } }),
-}))
+vi.mock('@fluux/sdk', () => {
+  const client = { profile: { fetchAppearance, setAppearance } }
+  return { useXMPP: () => ({ client }) }
+})
 vi.mock('@fluux/sdk/react', () => ({
   useConnectionStore: (selector: (state: { status: string }) => string) => selector({ status: 'online' }),
 }))
 
 import { setPlatformForTesting } from '@/platform'
 import { useSettingsStore } from '@/stores/settingsStore'
+import { useThemeStore } from '@/stores/themeStore'
 import { useAppearanceSync } from './useAppearanceSync'
 
 async function flush() {
@@ -41,6 +43,16 @@ describe('useAppearanceSync font size', () => {
   afterEach(() => {
     restorePlatform()
     vi.useRealTimers()
+  })
+
+  it.each(['missing', 'unavailable'])('keeps Paper if the appearance preference is %s', async (condition) => {
+    restorePlatform = setPlatformForTesting({ shell: 'web', os: 'linux' })
+    useThemeStore.getState().setActiveTheme('paper')
+    if (condition === 'missing') fetchAppearance.mockResolvedValue(null)
+    else fetchAppearance.mockRejectedValue(new Error('unavailable'))
+    renderHook(() => useAppearanceSync())
+    await flush()
+    expect(useThemeStore.getState().getActiveTheme()?.id).toBe('paper')
   })
 
   it('applies the stored font size on the desktop', async () => {

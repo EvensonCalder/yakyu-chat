@@ -1,6 +1,8 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { createDownloadProgressTracker, type UpdaterDownloadEvent } from './downloadProgressTracker'
 import { platform } from '@/platform'
+import { openInBrowser } from '@/utils/openInBrowser'
+import { checkYakyuRelease, isNewerYakyuVersion, ReleaseCheckError } from './yakyuReleases'
 
 
 // Cap download-progress re-renders to ~10/sec. The updater emits a Progress
@@ -13,6 +15,8 @@ export interface UpdateState {
   available: boolean
   version: string | null
   releaseNotes: string | null
+  releaseUrl: string | null
+  checked: boolean
   checking: boolean
   downloading: boolean
   progress: number
@@ -24,6 +28,8 @@ const initialState: UpdateState = {
   available: false,
   version: null,
   releaseNotes: null,
+  releaseUrl: null,
+  checked: false,
   checking: false,
   downloading: false,
   progress: 0,
@@ -42,46 +48,69 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
   const updaterEnabled = platform().hasInAppUpdates
   const [state, setState] = useState<UpdateState>(initialState)
   const [update, setUpdate] = useState<Awaited<ReturnType<typeof import('@tauri-apps/plugin-updater').check>> | null>(null)
+  const checking = useRef(false)
 
   const checkForUpdate = useCallback(async () => {
-    if (!updaterEnabled) return
-
-    setState(prev => ({ ...prev, checking: true, error: null }))
+    if (!updaterEnabled || checking.current) return
+    checking.current = true
+    setUpdate(null)
+    setState({ ...initialState, checking: true })
 
     try {
-      const { check } = await import('@tauri-apps/plugin-updater')
-      const updateInfo = await check()
+      let updateInfo: typeof update = null
+      try {
+        const { check } = await import('@tauri-apps/plugin-updater')
+        updateInfo = await check({ timeout: 10_000 })
+      } catch {
+        // Unsigned releases do not provide a Tauri update manifest.
+      }
 
-      if (updateInfo) {
+      if (updateInfo && isNewerYakyuVersion(__APP_VERSION__, updateInfo.version)) {
         setUpdate(updateInfo)
-        setState(prev => ({
-          ...prev,
+        setState({
+          ...initialState,
           available: true,
+          checked: true,
           version: updateInfo.version,
           releaseNotes: updateInfo.body || null,
-          checking: false,
-        }))
+        })
+        return
+      }
+      const release = await checkYakyuRelease(__APP_VERSION__)
+      if (release.status === 'available') {
+        setState({
+          ...initialState,
+          checked: true,
+          available: true,
+          version: release.version,
+          releaseNotes: release.releaseNotes,
+          releaseUrl: release.releaseUrl,
+        })
       } else {
-        setState(prev => ({ ...prev, checking: false }))
+        setState({
+          ...initialState,
+          checked: true,
+          error: release.status === 'no-releases' ? 'update.errorNoReleases' : null,
+        })
       }
-    } catch (err) {
-      // Return translation keys for user-friendly error messages
-      let errorKey = 'update.errorGeneric'
-      if (err instanceof Error) {
-        const msg = err.message.toLowerCase()
-        if (msg.includes('404') || msg.includes('not found')) {
-          errorKey = 'update.errorNoReleases'
-        } else if (msg.includes('network') || msg.includes('fetch') || msg.includes('connect')) {
-          errorKey = 'update.errorNetwork'
-        }
-      }
-      setState(prev => ({
-        ...prev,
-        checking: false,
-        error: errorKey,
-      }))
+    } catch (error) {
+      setState({
+        ...initialState,
+        error: error instanceof ReleaseCheckError ? error.messageKey : 'update.errorGeneric',
+      })
+    } finally {
+      checking.current = false
     }
   }, [updaterEnabled])
+
+  const openReleasePage = async () => {
+    if (!state.releaseUrl) return
+    try {
+      await openInBrowser(state.releaseUrl)
+    } catch (error) {
+      setState(prev => ({ ...prev, error: error instanceof Error ? error.message : 'update.errorGeneric' }))
+    }
+  }
 
   const downloadAndInstall = async () => {
     if (!updaterEnabled || !update) return
@@ -95,12 +124,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
       await update.downloadAndInstall((event) => {
         const progress = tracker.handle(event as UpdaterDownloadEvent)
         if (progress === null) return
-        const finished = event.event === 'Finished'
-        setState(prev => ({
-          ...prev,
-          progress,
-          ...(finished ? { downloaded: true } : {}),
-        }))
+        setState(prev => ({ ...prev, progress }))
       })
 
       setState(prev => ({ ...prev, downloading: false, downloaded: true }))
@@ -108,6 +132,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
       setState(prev => ({
         ...prev,
         downloading: false,
+        downloaded: false,
         error: err instanceof Error ? err.message : 'Failed to download update',
       }))
     }
@@ -145,6 +170,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
   return {
     ...state,
     checkForUpdate,
+    openReleasePage,
     downloadAndInstall,
     relaunchApp,
     dismissUpdate,

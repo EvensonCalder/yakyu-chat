@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useConnectionStatus, getBareJid } from '@fluux/sdk'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { rehydratePlaintextOverrides } from '../stores/conversationPlaintextOverrideStore'
 import { rehydrateEncryptionSettings } from '../stores/encryptionSettingsStore'
 
@@ -17,15 +18,16 @@ import { rehydrateEncryptionSettings } from '../stores/encryptionSettingsStore'
  * stores are populated before the plugin registers.
  */
 export function useAccountScopeRehydration(): void {
+  const hasRuntimeRegistry = useAccountRuntime() !== null
   const { jid } = useConnectionStatus()
   const bareJid = jid ? getBareJid(jid) : null
   const prevJidRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (!bareJid || bareJid === prevJidRef.current) return
+    if (hasRuntimeRegistry || !bareJid || bareJid === prevJidRef.current) return
     prevJidRef.current = bareJid
 
     rehydratePlaintextOverrides()
     rehydrateEncryptionSettings()
-  }, [bareJid])
+  }, [bareJid, hasRuntimeRegistry])
 }

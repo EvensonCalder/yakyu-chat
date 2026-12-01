@@ -12,15 +12,8 @@
 import { getMessageByReference, getArchiveSignal, rememberArchiveSignal, rememberArchiveSignalForRecovery } from '../utils/messageCache'
 import type { MessageImplState } from './types/message-internal'
 import type { ArchiveSignal } from '../utils/archiveSignal'
-import { captureStorageScope } from '../utils/storageScope'
-import { connectionStore } from '../stores/connectionStore'
-import { chatStore } from '../stores/chatStore'
-import { rosterStore } from '../stores/rosterStore'
-import { consoleStore } from '../stores/consoleStore'
-import { eventsStore } from '../stores/eventsStore'
-import { roomStore } from '../stores/roomStore'
-import { adminStore } from '../stores/adminStore'
-import { blockingStore } from '../stores/blockingStore'
+import { defaultStorageScope, type StorageScope } from '../utils/storageScope'
+import { defaultStores, type SDKStores } from '../stores/sdkStores'
 import { getGapList } from '../stores/shared/mamGap'
 import type { StoreBindings } from './types/client'
 import type { Message } from './types/chat'
@@ -35,13 +28,12 @@ import {
   blockingBindingMethodKeys,
 } from './storeBindingKeys'
 
-async function syncArchiveReactions(signal: ArchiveSignal): Promise<void> {
+async function syncArchiveReactions(signal: ArchiveSignal, chatStore: SDKStores['chat'], scope: ReturnType<StorageScope['capture']>): Promise<void> {
   if (signal.effect.type !== 'reactions') return
-  const scope = captureStorageScope()
-  const recorded = await getArchiveSignal(signal.conversationId, signal.archiveId, signal.from)
+  const recorded = await getArchiveSignal(signal.conversationId, signal.archiveId, signal.from, scope.jid)
   scope.assertCurrent()
   if (!recorded) return
-  const message = await getMessageByReference('chat', signal.conversationId, signal.effect.targetId)
+  const message = await getMessageByReference('chat', signal.conversationId, signal.effect.targetId, scope.jid)
   scope.assertCurrent()
   if (message) {
     const emojis = Object.entries(message.reactions ?? {})
@@ -85,7 +77,17 @@ function bindStoreMethods<S, K extends keyof S>(
  * // Uses createDefaultStoreBindings() internally
  * ```
  */
-export function createDefaultStoreBindings(): StoreBindings {
+export function createDefaultStoreBindings(stores: SDKStores = defaultStores, accountScope: StorageScope = defaultStorageScope): StoreBindings {
+  const {
+    connection: connectionStore,
+    chat: chatStore,
+    roster: rosterStore,
+    console: consoleStore,
+    events: eventsStore,
+    room: roomStore,
+    admin: adminStore,
+    blocking: blockingStore,
+  } = stores
   return {
     connection: {
       ...bindStoreMethods(connectionStore, connectionBindingMethodKeys),
@@ -99,19 +101,19 @@ export function createDefaultStoreBindings(): StoreBindings {
       getServerInfo: () => connectionStore.getState().serverInfo,
     },
     chat: {
-      resolveReactionTarget: (...args) => getMessageByReference('chat', ...args),
-      getArchiveSignal: (...args) => getArchiveSignal(...args),
+      resolveReactionTarget: (jid, reference) => getMessageByReference('chat', jid, reference, accountScope.getJid()),
+      getArchiveSignal: (jid, archiveId, from, scopeJid = accountScope.getJid()) => getArchiveSignal(jid, archiveId, from, scopeJid),
       rememberArchiveSignal: async (...args) => {
-        const scope = captureStorageScope()
-        await rememberArchiveSignal(...args)
+        const scope = accountScope.capture()
+        await rememberArchiveSignal(args[0], args[1] === undefined ? scope.jid : args[1])
         scope.assertCurrent()
-        await syncArchiveReactions(args[0])
+        await syncArchiveReactions(args[0], chatStore, scope)
       },
       rememberArchiveSignalForRecovery: async (...args) => {
-        const scope = captureStorageScope()
+        const scope = accountScope.capture()
         if (!await rememberArchiveSignalForRecovery(...args)) return false
         scope.assertCurrent()
-        await syncArchiveReactions(args[0])
+        await syncArchiveReactions(args[0], chatStore, scope)
         return true
       },
       ...bindStoreMethods(chatStore, chatBindingMethodKeys),

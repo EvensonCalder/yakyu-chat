@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { chatStore } from '@fluux/sdk'
+import { getBareJid, useSDKStores } from '@fluux/sdk'
 import { useConversationFileDropStore } from '@/stores/conversationFileDropStore'
 import { subscribeToConversationDrop, currentNativeDropSequence } from '@/utils/tauriFileDrop'
 import { readNativeDroppedFile } from '@/utils/nativeDroppedFile'
@@ -14,13 +14,14 @@ import { readNativeDroppedFile } from '@/utils/nativeDroppedFile'
  *   drops are received by the window and routed here by their position.
  */
 export function useConversationFileDrop(select: (conversationId: string) => void) {
+  const { chat: chatStore, captureAccountScope, connection } = useSDKStores()
   const selectRef = useRef(select)
   selectRef.current = select
 
   const dropFile = useCallback((conversationId: string, file: File) => {
     selectRef.current(conversationId)
-    useConversationFileDropStore.getState().offer(conversationId, file)
-  }, [])
+    useConversationFileDropStore.getState().offer(conversationId, file, captureAccountScope().jid, chatStore)
+  }, [captureAccountScope, chatStore])
 
   useEffect(() => {
     // A read that finishes late is dropped when a newer drop (on a row or on the
@@ -32,9 +33,13 @@ export function useConversationFileDrop(select: (conversationId: string) => void
       // even when the user comes back to the original one before it finishes.
       // Repeated requests for the same conversation (route sync) do not cancel.
       let moved = false
-      const stopWatching = chatStore.subscribe((state, prev) => {
+      const stopWatchingChat = chatStore.subscribe((state, prev) => {
         if (state.activationTarget !== prev.activationTarget) moved = true
       })
+      const stopWatchingAccount = connection.subscribe((state, prev) => {
+        if (getBareJid(state.jid ?? '') !== getBareJid(prev.jid ?? '')) moved = true
+      })
+      const stopWatching = () => { stopWatchingChat(); stopWatchingAccount() }
       void readNativeDroppedFile(paths[0]).then(
         (file) => {
           stopWatching()
@@ -51,7 +56,7 @@ export function useConversationFileDrop(select: (conversationId: string) => void
       mounted = false
       unsubscribe()
     }
-  }, [dropFile])
+  }, [chatStore, connection, dropFile])
 
   return dropFile
 }

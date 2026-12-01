@@ -40,9 +40,9 @@ final class NotificationService: UNNotificationServiceExtension {
             return
         }
         delivery.trace = { PreviewTrace.note("push \(tag): \($0)") }
-        let finish: (UNNotificationContent) -> Void = { [loadNames] content in
+        let finish: (UNNotificationContent) -> Void = { [loadNames, account = names.account] content in
             // Recheck after asynchronous preview work and on system expiry.
-            contentHandler(NotificationPresentation.belongsToSignedInAccount(request.content, names: loadNames())
+            contentHandler(loadNames().account == account
                            ? content : NotificationPresentation.neutralContent())
         }
         let snapshot = readSnapshot()

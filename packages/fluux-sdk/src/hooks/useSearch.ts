@@ -37,7 +37,8 @@
 
 import { useStore } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
-import { searchStore, type SearchResult, type SearchResultContext, type SearchFilterType, type InPrefixSuggestion } from '../stores/searchStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
+import type { SearchResult, SearchResultContext, SearchFilterType, InPrefixSuggestion } from '../stores/searchStore'
 
 /**
  * Hook for searching messages across all conversations and rooms.
@@ -46,6 +47,7 @@ import { searchStore, type SearchResult, type SearchResultContext, type SearchFi
  * MAM search queries the server archive on demand.
  */
 export function useSearch() {
+  const { search: store } = useSDKStores()
   const {
     query,
     isSearching,
@@ -63,7 +65,7 @@ export function useSearch() {
     isInPrefixActive,
     filtersBuilding, pickedFilters, filtersIncomplete, filtersUnavailable,
   } = useStore(
-    searchStore,
+    store,
     useShallow((state) => ({
       query: state.query,
       isSearching: state.isSearching,
@@ -87,6 +89,7 @@ export function useSearch() {
     }))
   )
 
+  const actions = store.getState()
   return {
     /** Current search query */
     query,
@@ -118,24 +121,24 @@ export function useSearch() {
     isInPrefixActive,
     /** Whether from:, is: or has: wait for this device to finish preparing its history */
     filtersBuilding, pickedFilters, filtersIncomplete, filtersUnavailable,
-    setPickedFilters: searchStore.getState().setPickedFilters,
-    retryFilters: searchStore.getState().retryFilters,
+    setPickedFilters: actions.setPickedFilters,
+    retryFilters: actions.retryFilters,
     /** Execute a local search (debounced 300ms) */
-    search: searchStore.getState().search,
+    search: actions.search,
     /** Clear all search state and results */
-    clearSearch: searchStore.getState().clearSearch,
+    clearSearch: actions.clearSearch,
     /** Set the search result to preview in context */
-    setPreviewResult: searchStore.getState().setPreviewResult,
+    setPreviewResult: actions.setPreviewResult,
     /** Trigger MAM search for the current query */
-    searchMAM: searchStore.getState().searchMAM,
+    searchMAM: actions.searchMAM,
     /** Load more MAM results (pagination) */
-    loadMoreMAMResults: searchStore.getState().loadMoreMAMResults,
+    loadMoreMAMResults: actions.loadMoreMAMResults,
     /** Set conversation scope for search */
-    setSearchScope: searchStore.getState().setSearchScope,
+    setSearchScope: actions.setSearchScope,
     /** Set search filter type */
-    setSearchFilter: searchStore.getState().setSearchFilter,
+    setSearchFilter: actions.setSearchFilter,
     /** Select an `in:` prefix suggestion */
-    selectInPrefixSuggestion: searchStore.getState().selectInPrefixSuggestion,
+    selectInPrefixSuggestion: actions.selectInPrefixSuggestion,
   }
 }
 

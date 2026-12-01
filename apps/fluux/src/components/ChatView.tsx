@@ -10,7 +10,7 @@ import { format } from 'date-fns'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import type { CopyMessageMeta } from '@/utils/buildCopyText'
 import { deriveCopyBody } from '@/utils/copyMessageBody'
-import { useChatActive, useContactIdentities, useRosterActions, useBlocking, useReferencedMessage, getBareJid, getLocalPart, getMyReactions, useXMPPContext, chatStore, getStorageScopeJid, type Message, type ContactIdentity } from '@fluux/sdk'
+import { useChatActive, useContactIdentities, useRosterActions, useBlocking, useReferencedMessage, getBareJid, getLocalPart, getMyReactions, useXMPPContext, useSDKStores, type Message, type ContactIdentity } from '@fluux/sdk'
 import { useToastStore } from '@/stores/toastStore'
 import { useConversationPlaintextOverrideStore } from '@/stores/conversationPlaintextOverrideStore'
 import { VerifyPeerDialog } from './VerifyPeerDialog'
@@ -59,11 +59,9 @@ interface ChatViewProps {
 }
 
 
-// Stable identities: the thread reads them in effects keyed on the conversation
-const setChatTargetMessageId = (target: string | MessageRowRef) => chatStore.getState().setTargetMessageId(target)
-const triggerChatAnimation = (id: string, animation: string, senderName: string) => chatStore.getState().triggerAnimation(id, animation, senderName)
-
 export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, onShowSavedInConversation, onShowProfile, mainContentRef, composerRef, findOnPageRef, onRegisterDraftResume }: ChatViewProps) {
+  const { chat: chatStore, captureAccountScope } = useSDKStores()
+  const { setTargetMessageId, triggerAnimation } = chatStore.getState()
   const { t } = useTranslation()
   // Use useChatActive instead of useChat to avoid subscribing to the conversation list.
   // This prevents re-renders during background MAM sync of other conversations.
@@ -111,8 +109,8 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
     isHistoryComplete: activeHistoryState?.isHistoryComplete,
     clearFirstNewMessageId,
     advanceReadPointer,
-    setTargetMessageId: setChatTargetMessageId,
-    triggerAnimation: triggerChatAnimation,
+    setTargetMessageId,
+    triggerAnimation,
     activeAnimation: activeAnimation && activeAnimation.conversationId === activeConversation?.id ? activeAnimation : null,
     clearAnimation,
     onSearchInConversation,
@@ -136,11 +134,11 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
     if (!droppedOnConversation || droppedOnConversation.conversationId !== activeConversation?.id) return
     useConversationFileDropStore.getState().take(droppedOnConversation)
     // A file dropped under another account is discarded, never staged for this one
-    if (!isUploadSupported || droppedOnConversation.account !== getStorageScopeJid()) return
+    if (!isUploadSupported || droppedOnConversation.account !== captureAccountScope().jid) return
     // The same staging as a drop on the chat: previews only, uploads on Send
     stageAttachment(droppedOnConversation.file)
     setTimeout(() => composerHandleRef.current?.focus(), 0)
-  }, [droppedOnConversation, activeConversation?.id, isUploadSupported, stageAttachment, composerHandleRef])
+  }, [droppedOnConversation, activeConversation?.id, isUploadSupported, stageAttachment, composerHandleRef, captureAccountScope])
 
 
   // E2EE: encryption status displayed as an icon in the chat header.
@@ -936,6 +934,8 @@ export const MessageInput = memo(function MessageInput({
 }) {
   const { t } = useTranslation()
   const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
+  const stores = useSDKStores()
+  const { chat: chatStore, captureAccountScope } = stores
 
   // Slash commands. A 1:1 chat supports /me, /say, /help, and /christmas; the
   // room-only commands are context-gated out of this 'chat' context, so their
@@ -1028,7 +1028,7 @@ export const MessageInput = memo(function MessageInput({
   }
 
   const handleSend = async (text: string): Promise<boolean> => {
-    const sendingAccount = getStorageScopeJid()
+    const sendingScope = captureAccountScope()
     // Refuse to send while the local OpenPGP key is locked for an
     // encrypted conversation. Without the guard, the file upload would
     // happen plaintext-or-ciphertext-with-no-recipient (depending on
@@ -1095,12 +1095,12 @@ export const MessageInput = memo(function MessageInput({
       }
     }
 
-    if (getStorageScopeJid() !== sendingAccount) return false
+    if (!sendingScope.isCurrent()) return false
 
     // The body is the file URL if no text was entered, otherwise the user's text
     const body = text || attachment?.url || ''
     const messageId = await sendMessage(conversationId, body, { replyTo, attachment: attachment ?? undefined })
-    void donateIOSConversation(sendingAccount, conversationId, type)
+    void donateIOSConversation(sendingScope.jid, conversationId, type, stores)
 
     // Notify parent of sent message ID for animation
     onMessageIdSent?.(messageId)

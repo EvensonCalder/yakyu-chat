@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
-import { connectionStore, consoleStore, generateUUID, useXMPPContext } from '@fluux/sdk'
+import { connectionStore, consoleStore, generateUUID, useSDKStores, useXMPPContext } from '@fluux/sdk'
 import type { PushAppServerRegistration, PushDeviceRegistrationRequest, PushDeviceUnregistrationRequest, PushStatus } from '@fluux/sdk'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { platform } from '@/platform'
 import { clearAppleConversationMirror } from '@/platform/apple/conversationMirror'
 import { purgeIOSNotificationPreviews } from '@/platform/ios/notificationPreviews'
@@ -52,6 +53,7 @@ interface RegistrationState {
     token: string | null
   }
   pending: Promise<void>
+  owner?: NativePushOwner
 }
 const registrations = new WeakMap<PushRegistrar, RegistrationState>()
 function registrationState(push: PushRegistrar): RegistrationState {
@@ -71,6 +73,29 @@ function enqueue<T>(state: RegistrationState, operation: () => Promise<T>): Prom
 }
 
 type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+interface NativePushOwner {
+  jid: string
+  connection: typeof connectionStore
+  console: typeof consoleStore
+  storage: KeyValueStorage
+}
+
+function pushStorageForAccount(jid: string, storage: KeyValueStorage = localStorage): KeyValueStorage {
+  const scopedKey = (key: string) => `${key}:${jid}`
+  if (read(storage, ACCOUNT_KEY) === jid && read(storage, scopedKey(REGISTRATION_KEY)) === null) {
+    const keys = [DEVICE_ID_KEY, REGISTRATION_KEY, TOKEN_KEY, ACCOUNT_KEY, APP_SERVER_KEY]
+    for (const key of keys) write(storage, scopedKey(key), read(storage, key))
+    if (read(storage, scopedKey(ACCOUNT_KEY)) === jid) {
+      for (const key of keys) write(storage, key, null)
+    }
+  }
+  return {
+    getItem: (key) => storage.getItem(scopedKey(key)),
+    setItem: (key, value) => storage.setItem(scopedKey(key), value),
+    removeItem: (key) => storage.removeItem(scopedKey(key)),
+  }
+}
 
 function read(storage: KeyValueStorage, key: string): string | null {
   try {
@@ -151,15 +176,16 @@ async function retireLegacyRegistration(
 export async function enableNativePush(
   push: PushRegistrar,
   device: DevicePushToken,
-  storage: KeyValueStorage = localStorage,
+  storage: KeyValueStorage = registrationState(push).owner?.storage ?? localStorage,
 ): Promise<PushAppServerRegistration | undefined> {
   const state = registrationState(push)
+  const connection = state.owner?.connection ?? connectionStore
   const generation = state.generation
   const session = state.session
   let retirement: Promise<void> | undefined
   const result = await enqueue(state, async () => {
     if (generation !== state.generation || state.ending) return undefined
-    const account = connectionStore.getState().jid?.split('/')[0]
+    const account = connection.getState().jid?.split('/')[0]
     const owner = read(storage, ACCOUNT_KEY)
     if (owner && owner !== account) return undefined
     const previous = storedRegistration(storage)
@@ -185,12 +211,12 @@ export async function enableNativePush(
     write(storage, REGISTRATION_KEY, JSON.stringify(registration))
     write(storage, TOKEN_KEY, device.token)
     write(storage, APP_SERVER_KEY, PUSH_APP_SERVERS[device.environment])
-    write(storage, ACCOUNT_KEY, connectionStore.getState().jid?.split('/')[0] ?? null)
+    write(storage, ACCOUNT_KEY, account ?? null)
     if (migrating) {
       const legacy = state.legacy
       retirement = retireLegacyRegistration(push, previous, previousDeviceId, previousToken,
         () => generation === state.generation && session === state.session && !state.ending
-          && account === connectionStore.getState().jid?.split('/')[0])
+          && account === connection.getState().jid?.split('/')[0])
         .then(addressed => { if (addressed && state.legacy === legacy) state.legacy = undefined })
     }
     return registration
@@ -202,21 +228,22 @@ export async function enableNativePush(
 /** Disables the registration made by {@link enableNativePush}, if any. */
 export async function disableNativePush(
   push: PushRegistrar,
-  storage: KeyValueStorage = localStorage,
+  storage: KeyValueStorage = registrationState(push).owner?.storage ?? localStorage,
   options: { endingSession?: boolean; deadline?: number } = {},
 ): Promise<void> {
   const state = registrationState(push)
+  const connection = state.owner?.connection ?? connectionStore
   const generation = ++state.generation
   state.requestingToken = undefined
   const endingSession = options.endingSession ?? false
-  const wasEnabled = connectionStore.getState().webPushEnabled
-  if (!endingSession) connectionStore.getState().setWebPushEnabled(false)
+  const wasEnabled = connection.getState().webPushEnabled
+  if (!endingSession) connection.getState().setWebPushEnabled(false)
   try {
     const session = state.session
     await enqueue(state, async () => {
       if (session !== state.session) return
       const registration = storedRegistration(storage)
-      const account = connectionStore.getState().jid?.split('/')[0]
+      const account = state.owner?.jid ?? connection.getState().jid?.split('/')[0]
       const owner = read(storage, ACCOUNT_KEY)
       if (owner && owner !== account) return
       const legacy = state.legacy && (!state.legacy.owner || state.legacy.owner === account) ? state.legacy : undefined
@@ -224,7 +251,7 @@ export async function disableNativePush(
       const deadline = options.deadline ?? Date.now() + LOGOUT_PUSH_TIMEOUT_MS
       const legacyCleanup = legacy ? retireLegacyRegistration(push, legacy.registration, legacy.deviceId, legacy.token,
         () => session === state.session && generation === state.generation
-          && account === connectionStore.getState().jid?.split('/')[0], deadline)
+          && account === (state.owner?.jid ?? connection.getState().jid?.split('/')[0]), deadline)
         .then(addressed => { if (addressed && state.legacy === legacy) state.legacy = undefined }) : undefined
       if (registration) {
         try {
@@ -253,7 +280,7 @@ export async function disableNativePush(
       write(storage, APP_SERVER_KEY, null)
     })
   } catch (error) {
-    if (!endingSession && state.generation === generation) connectionStore.getState().setWebPushEnabled(wasEnabled)
+    if (!endingSession && state.generation === generation) connection.getState().setWebPushEnabled(wasEnabled)
     throw error
   }
 }
@@ -261,12 +288,13 @@ export async function disableNativePush(
 /** Ends this device's push session without changing the user's push preference. */
 export async function endNativePushSession(
   push: PushRegistrar | undefined = activePush,
-  storage: KeyValueStorage = localStorage,
+  storage: KeyValueStorage = (push && registrationState(push).owner?.storage) || localStorage,
 ): Promise<void> {
   const state = push ? registrationState(push) : undefined
+  const connection = state?.owner?.connection ?? connectionStore
   const owner = read(storage, ACCOUNT_KEY) ?? state?.legacy?.owner
-  const canClean = push && connectionStore.getState().status === 'online'
-    && (!owner || owner === connectionStore.getState().jid?.split('/')[0])
+  const canClean = push && connection.getState().status === 'online'
+    && (!owner || owner === connection.getState().jid?.split('/')[0])
   if (state) { state.ending = true; state.generation++; state.requestingToken = undefined }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
@@ -291,8 +319,10 @@ export async function endNativePushSession(
 }
 
 /** Revokes shared notification content before closing or replacing an account. */
-export async function endPushSession(push?: PushRegistrar): Promise<void> {
+export async function endPushSession(push?: PushRegistrar, account?: string): Promise<void> {
+  if (account && (!platform().usesNativePush || !push || registrationState(push).owner?.jid !== account)) return
   const disabling = endNativePushSession(push)
+  if (account && push !== activePush) return disabling
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     const revokeContent = async () => {
@@ -331,10 +361,12 @@ export async function prepareNativePushAccount(jid: string, push: PushRegistrar 
 export function announcedByPush(
   message: { isDelayed?: boolean },
   storage: KeyValueStorage = localStorage,
+  account?: string | null,
 ): boolean {
+  if (account) storage = pushStorageForAccount(account, storage)
   const owner = read(storage, ACCOUNT_KEY)
   return message.isDelayed === true && platform().usesNativePush && read(storage, REGISTRATION_KEY) !== null
-    && (!owner || owner === connectionStore.getState().jid?.split('/')[0])
+    && (!owner || owner === (account ?? connectionStore.getState().jid?.split('/')[0]))
 }
 
 /**
@@ -352,14 +384,20 @@ export function shouldRegister(
   return status === 'enabled' && device !== undefined && device.token !== read(storage, TOKEN_KEY)
 }
 
-async function requestPushToken(): Promise<DevicePushToken> {
-  const { invoke } = await import('@tauri-apps/api/core')
-  return invoke<DevicePushToken>('plugin:push|register')
+let pendingDeviceToken: Promise<DevicePushToken> | undefined
+
+function requestPushToken(): Promise<DevicePushToken> {
+  pendingDeviceToken ??= import('@tauri-apps/api/core')
+    .then(({ invoke }) => invoke<DevicePushToken>('plugin:push|register'))
+    .finally(() => { pendingDeviceToken = undefined })
+  return pendingDeviceToken
 }
 
 async function register(push: PushRegistrar, device?: DevicePushToken): Promise<void> {
   const state = registrationState(push)
-  if (state.ending || state.requestingToken || !connectionStore.getState().webPushEnabled) return
+  const connection = state.owner?.connection ?? connectionStore
+  const consoleEvents = state.owner?.console ?? consoleStore
+  if (state.ending || state.requestingToken || !connection.getState().webPushEnabled) return
   const request = {}
   const generation = ++state.generation
   state.requestingToken = request
@@ -372,12 +410,12 @@ async function register(push: PushRegistrar, device?: DevicePushToken): Promise<
         if (generation !== state.generation) return
         // The SDK reports app server and server failures; a missing token is the app's to report.
         const message = `Push: no APNs token: ${err instanceof Error ? err.message : String(err)}`
-        consoleStore.getState().addEvent(message, 'connection')
-        connectionStore.getState().setPushStatus('failed')
+        consoleEvents.getState().addEvent(message, 'connection')
+        connection.getState().setPushStatus('failed')
         throw err
       }
     }
-    if (generation !== state.generation || !connectionStore.getState().webPushEnabled) return
+    if (generation !== state.generation || !connection.getState().webPushEnabled) return
     await enableNativePush(push, token)
   } catch (err) {
     console.warn('[NativePush] Registration failed:', err)
@@ -400,26 +438,35 @@ export function requestNativePushRegistration(push: PushRegistrar): void {
  * fresh session (the SDK reports the account's support as `available`) and
  * whenever the platform hands over a new device token.
  */
-export function useNativePush(): void {
+export function useNativePush(background = false): void {
   const { client } = useXMPPContext()
+  const registry = useAccountRuntime()?.registry
+  const stores = useSDKStores()
+  const connection = registry ? stores.connection : connectionStore
 
   useEffect(() => {
     if (!platform().usesNativePush) return
-    activePush = client.push
-    registrationState(client.push).ending = false
+    if (!background) activePush = client.push
+    const registration = registrationState(client.push)
+    registration.ending = false
 
     const registerIfEnabled = (device?: DevicePushToken) => {
-      const { pushStatus, webPushEnabled } = connectionStore.getState()
-      if (shouldRegister(pushStatus, webPushEnabled, device)) void register(client.push, device)
+      const jid = registry ? stores.captureAccountScope().jid : null
+      if (registry && !jid) return
+      if (jid && !registration.owner) {
+        registration.owner = { jid, connection, console: stores.console, storage: pushStorageForAccount(jid) }
+      }
+      const { pushStatus, webPushEnabled } = connection.getState()
+      if (shouldRegister(pushStatus, webPushEnabled, device, registration.owner?.storage)) void register(client.push, device)
     }
 
-    const unsubscribe = connectionStore.subscribe(
+    const unsubscribe = connection.subscribe(
       (state) => state.pushStatus,
       (status) => {
         if (status === 'available') registerIfEnabled()
       },
     )
-    if (connectionStore.getState().pushStatus === 'available') registerIfEnabled()
+    registerIfEnabled()
 
     let disposed = false
     let unlisten: (() => void) | undefined
@@ -436,5 +483,5 @@ export function useNativePush(): void {
       unsubscribe()
       unlisten?.()
     }
-  }, [client])
+  }, [background, client, connection, registry, stores])
 }

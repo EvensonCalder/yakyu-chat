@@ -28,10 +28,12 @@ jobs:
         run: |
           cargo install --locked --bin mela \
             --git https://github.com/EvensonCalder/meta-lang.git \
-            --rev 42398114d5b64790018ca10e8aaea467b6b351f1
+            --rev 9c509399609de41d90c15f017146d3563dfbec04
           mela check --strict
-          mela inspect --format json spec.connection |
-            jq -e '.scope.id == "spec.connection" and .hash_valid'
+          for scope in spec.connection spec.account_runtime spec.openpgp_unlock; do
+            mela inspect --format json "$scope" |
+              jq -e --arg scope "$scope" '.scope.id == $scope and .hash_valid'
+          done
 
       - name: Setup Node.js
         uses: actions/setup-node@v7

@@ -66,7 +66,11 @@ export async function clearAppleConversationMirror(): Promise<void> {
 }
 
 /** Starts the Apple shared-conversation mirror for iOS notifications or the macOS widget. */
-export function startAppleConversationMirror(): () => void {
+const standaloneStores = () => ({ connection: connectionStore, room: roomStore, roster: rosterStore, chat: chatStore })
+
+export function startAppleConversationMirror({
+  connection: connectionStore, room: roomStore, roster: rosterStore, chat: chatStore,
+} = standaloneStores()): () => void {
   if (!supportsMirror()) return () => {}
 
   let account = connectionStore.getState().jid?.split('/')[0] ?? null

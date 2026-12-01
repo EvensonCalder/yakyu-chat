@@ -16,8 +16,10 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
   useRoster: () => ({ contacts: fixture.contacts }),
   useChatActions: () => ({ sendMessage: fixture.chatSend }),
   useRoomActions: () => ({ sendMessage: fixture.roomSend }),
-  roomStore: { getState: () => ({ rooms: fixture.rooms }) },
-  chatStore: { getState: () => ({ conversations: fixture.conversations }) },
+  useSDKStores: () => ({
+    chat: { getState: () => ({ conversations: fixture.conversations }) },
+    room: { getState: () => ({ rooms: fixture.rooms }) },
+  }),
 }))
 vi.mock('@fluux/sdk/react', () => ({
   useChatStore: (selector: (state: { conversations: Map<string, Conversation> }) => unknown) => selector({ conversations: fixture.conversations }),

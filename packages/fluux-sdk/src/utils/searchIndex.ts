@@ -60,21 +60,30 @@ const FILTERS_BUILD_KEY = 'filters-build'
 const FILTERS_BUILD = '2'
 const FILTERS_UNKNOWN_KEY = 'filters-unknown'
 const filterErrors = new Map<string | null, string>()
-const filterListeners = new Set<() => void>()
+const filterListeners = new Map<string | null | undefined, Set<() => void>>()
 const filterChannel = typeof window !== 'undefined' && typeof window.BroadcastChannel === 'function'
   ? new window.BroadcastChannel('fluux-search-filters') : null
 if (filterChannel) filterChannel.onmessage = event => {
-  if (event.data === getStorageScopeJid()) notifyFilterIndex(false)
+  const scopeJid: unknown = event.data
+  if (scopeJid === null || typeof scopeJid === 'string') notifyFilterIndex(scopeJid, false)
 }
 
-export function subscribeFilterIndex(listener: () => void): () => void {
-  filterListeners.add(listener)
-  return () => { filterListeners.delete(listener) }
+/** Subscribe to an explicit scope, or follow the active scope when omitted. */
+export function subscribeFilterIndex(listener: () => void, scopeJid?: string | null): () => void {
+  const listeners = filterListeners.get(scopeJid) ?? new Set<() => void>()
+  listeners.add(listener)
+  filterListeners.set(scopeJid, listeners)
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0 && filterListeners.get(scopeJid) === listeners) filterListeners.delete(scopeJid)
+  }
 }
 
-function notifyFilterIndex(broadcast = true): void {
-  for (const listener of filterListeners) listener()
-  if (broadcast) filterChannel?.postMessage(getStorageScopeJid())
+function notifyFilterIndex(scopeJid: string | null, broadcast = true): void {
+  const defaultListeners = scopeJid === getStorageScopeJid() ? filterListeners.get(undefined) : undefined
+  for (const listener of filterListeners.get(scopeJid) ?? []) listener()
+  for (const listener of defaultListeners ?? []) listener()
+  if (broadcast) filterChannel?.postMessage(scopeJid)
 }
 const pendingMutations = new Map<string | null, Promise<void>>()
 const pendingMaintenance = new Map<string | null, Promise<unknown>>()
@@ -214,8 +223,11 @@ export interface SearchIndexResult {
 // Database management
 // =============================================================================
 
-let dbPromise: Promise<IDBPDatabase<SearchIndexSchema>> | null = null
-let dbNameForPromise: string | null = null
+type SearchConnection = Promise<IDBPDatabase<SearchIndexSchema>>
+
+const connections = new Map<string, SearchConnection>()
+const retainedScopes = new Map<string, { count: number }>()
+let transientDbName: string | null = null
 
 const IDENTITY_MIGRATION_BATCH_SIZE = 256
 
@@ -248,33 +260,52 @@ function getScopedDbName(scopeJid: string | null): string {
   return scopeJid ? `${DB_NAME}:${scopeJid}` : DB_NAME
 }
 
-function getDB(
-  scopeJid: string | null = getStorageScopeJid()
-): Promise<IDBPDatabase<SearchIndexSchema>> {
+/**
+ * Keep a scope's search index open across account switches. Retaining is lazy.
+ * Drain the scope's work before calling the idempotent release function. The
+ * last release closes the connection, including a pending open.
+ */
+export function retainSearchIndexScope(scopeJid: string | null): () => Promise<void> {
+  const dbName = getScopedDbName(scopeJid)
+  const retention = retainedScopes.get(dbName) ?? { count: 0 }
+  retention.count++
+  retainedScopes.set(dbName, retention)
+  if (transientDbName === dbName) transientDbName = null
+
+  let released: Promise<void> | undefined
+  return () => {
+    if (released) return released
+    retention.count--
+    if (retention.count > 0 || retainedScopes.get(dbName) !== retention) {
+      return (released = Promise.resolve())
+    }
+    const closeIfUnowned = async () => {
+      if (retention.count > 0 || retainedScopes.get(dbName) !== retention) return
+      retainedScopes.delete(dbName)
+      await closeConnection(dbName)
+    }
+    return (released = pendingMutations.has(scopeJid) || pendingMaintenance.has(scopeJid)
+      ? drainSearchIndex(scopeJid).then(closeIfUnowned)
+      : closeIfUnowned())
+  }
+}
+
+function getDB(scopeJid: string | null): SearchConnection {
   if (!isIndexedDBAvailable()) {
     return Promise.reject(new Error('IndexedDB not available'))
   }
 
   const targetDbName = getScopedDbName(scopeJid)
 
-  if (dbPromise && dbNameForPromise === targetDbName) {
-    return dbPromise
+  if (!retainedScopes.has(targetDbName) && transientDbName !== targetDbName) {
+    const previous = transientDbName
+    transientDbName = targetDbName
+    if (previous !== null) closeTransientConnection(previous)
   }
+  const existing = connections.get(targetDbName)
+  if (existing) return existing
 
-  // Close previous DB if scope changed
-  if (dbPromise && dbNameForPromise && dbNameForPromise !== targetDbName) {
-    const previousPromise = dbPromise
-    dbPromise = null
-    dbNameForPromise = null
-    void previousPromise.then((db) => db.close()).catch(() => {})
-  }
-
-  dbNameForPromise = targetDbName
-  const forget = () => {
-    if (dbPromise !== opening) return
-    dbPromise = null
-    dbNameForPromise = null
-  }
+  const forget = () => forgetConnection(targetDbName, opening)
   const opening = openGuarded((hooks) => openDB<SearchIndexSchema>(targetDbName, DB_VERSION, {
     upgrade(db, oldVersion, _newVersion, tx) {
       void tx.done.catch(() => {})
@@ -322,9 +353,36 @@ function getDB(
     blocking: (_currentVersion, blockedVersion, event) => hooks.release(event.target as IDBDatabase, blockedVersion),
     terminated: hooks.lost,
   }), { database: targetDbName, onClosed: forget })
-  dbPromise = opening
+  connections.set(targetDbName, opening)
   void opening.catch(forget)
   return opening
+}
+
+function closeTransientConnection(dbName: string): void {
+  const jid = dbName === DB_NAME ? null : dbName.slice(DB_NAME.length + 1)
+  void drainSearchIndex(jid).then(() => {
+    if (transientDbName !== dbName && !retainedScopes.has(dbName)) return closeConnection(dbName)
+  })
+}
+
+/** Wait for accepted index writes and maintenance before retiring their connection. */
+export async function drainSearchIndex(scopeJid: string | null): Promise<void> {
+  while (pendingMutations.has(scopeJid) || pendingMaintenance.has(scopeJid)) {
+    await Promise.allSettled([pendingMaintenance.get(scopeJid), pendingMutations.get(scopeJid)])
+  }
+}
+
+function forgetConnection(dbName: string, connection: SearchConnection): void {
+  if (connections.get(dbName) !== connection) return
+  connections.delete(dbName)
+  if (transientDbName === dbName) transientDbName = null
+}
+
+function closeConnection(dbName: string): Promise<void> {
+  const connection = connections.get(dbName)
+  if (!connection) return Promise.resolve()
+  forgetConnection(dbName, connection)
+  return connection.then(db => db.close(), () => {})
 }
 
 // =============================================================================
@@ -989,7 +1047,7 @@ async function writeIndexBatch(
       }
       await writer.flush()
       await tx.done
-      if (writer.repaired && getStorageScopeJid() === scopeJid) notifyFilterIndex()
+      if (writer.repaired) notifyFilterIndex(scopeJid)
     } catch (error) {
       try { tx.abort() } catch {
         // An already completed or aborted transaction cannot be aborted again.
@@ -1195,7 +1253,8 @@ function inSpan(doc: DocEntry, options: SearchOptions | undefined): boolean {
  */
 export async function search(
   query: string,
-  options?: SearchOptions
+  options?: SearchOptions,
+  scopeJid: string | null = getStorageScopeJid()
 ): Promise<SearchIndexResult[]> {
   if (!isIndexedDBAvailable()) return []
   const limit = options?.limit ?? DEFAULT_SEARCH_LIMIT
@@ -1212,7 +1271,6 @@ export async function search(
   const filterGroups = (options?.filterGroups ?? []).filter((group) => group.length > 0)
   if (uniqueAllTokens.length === 0 && filterGroups.length === 0) return []
 
-  const scopeJid = getStorageScopeJid()
   await ensureRetractionLedger(scopeJid)
   const db = await getDB(scopeJid)
   if (filterGroups.length > 0) {
@@ -1624,10 +1682,8 @@ async function markBackfillComplete(scopeJid: string | null): Promise<void> {
  * the cache. Only a completed scan writes the marker, so interrupted scans retry.
  * Backfill, explicit rebuilds and clears are serialized per account in this runtime.
  */
-export async function backfillFromMessageCache(): Promise<void> {
+export async function backfillFromMessageCache(scope = captureStorageScope()): Promise<void> {
   if (!isIndexedDBAvailable()) return
-
-  const scope = captureStorageScope()
   await maintainIndex(scope.jid, async () => {
     scope.assertCurrent()
     if (await isBackfillComplete(scope.jid)) return
@@ -1643,7 +1699,7 @@ export async function backfillFromMessageCache(): Promise<void> {
       await indexMessages(batch, { fromCache: true }, scope.jid)
       scope.assertCurrent()
       chatCount += batch.length
-    })
+    }, scope.jid)
 
     scope.assertCurrent()
     await messageCache.iterateAllMessages('room', BACKFILL_BATCH_SIZE, async (batch) => {
@@ -1651,7 +1707,7 @@ export async function backfillFromMessageCache(): Promise<void> {
       await indexMessages(batch, { fromCache: true }, scope.jid)
       scope.assertCurrent()
       roomCount += batch.length
-    })
+    }, scope.jid)
 
     scope.assertCurrent()
     await markBackfillComplete(scope.jid)
@@ -1730,9 +1786,8 @@ async function markPostingsReady(scopeJid: string | null): Promise<void> {
  * switch ends it. A full disk ends it quietly and the next login retries. Search
  * keeps using the old lists until the ready marker is written; nothing here changes what it returns.
  */
-export async function migrateSearchPostings(): Promise<void> {
+export async function migrateSearchPostings(scope = captureStorageScope()): Promise<void> {
   if (!isIndexedDBAvailable()) return
-  const scope = captureStorageScope()
   await maintainIndex(scope.jid, async () => {
     try {
       for (;;) {
@@ -1852,11 +1907,10 @@ export async function getFilterIndexState(scopeJid: string | null = getStorageSc
   }
 }
 
-export async function migrateSearchFilters(): Promise<void> {
+export async function migrateSearchFilters(scope = captureStorageScope()): Promise<void> {
   if (!isIndexedDBAvailable()) return
-  const scope = captureStorageScope()
   filterErrors.delete(scope.jid)
-  notifyFilterIndex()
+  notifyFilterIndex(scope.jid)
   await maintainIndex(scope.jid, async () => {
     try {
       for (;;) {
@@ -1871,7 +1925,7 @@ export async function migrateSearchFilters(): Promise<void> {
         filterErrors.set(scope.jid, error instanceof Error ? error.message : String(error))
       }
     } finally {
-      if (scope.isCurrent()) notifyFilterIndex()
+      if (scope.isCurrent()) notifyFilterIndex(scope.jid)
     }
   })
 }
@@ -1950,9 +2004,8 @@ export async function rebuildSearchIndex(
  * Clear all data from the search index (tokens, docs, and meta).
  * Keeps the database open — call on logout to wipe indexed data.
  */
-export async function clearSearchIndex(): Promise<void> {
+export async function clearSearchIndex(scopeJid: string | null = getStorageScopeJid()): Promise<void> {
   if (!isIndexedDBAvailable()) return
-  const scopeJid = getStorageScopeJid()
   try { await maintainIndex(scopeJid, () => clearIndexData(scopeJid)) } catch {
     // Ignore errors (DB may not exist yet)
   }
@@ -1975,20 +2028,16 @@ async function clearIndexData(scopeJid: string | null): Promise<void> {
 }
 
 /**
- * Close the current database connection without deleting data.
+ * Close the specified scope's connection, or all cached connections when
+ * omitted. Any retained scope can reopen without acquiring a new retention.
  * @internal Used for testing cleanup.
  */
-export async function closeSearchIndex(): Promise<void> {
-  if (dbPromise) {
-    try {
-      const db = await dbPromise
-      db.close()
-    } catch {
-      // Ignore
-    }
-    dbPromise = null
-    dbNameForPromise = null
+export async function closeSearchIndex(scopeJid?: string | null): Promise<void> {
+  if (scopeJid !== undefined) {
+    await closeConnection(getScopedDbName(scopeJid))
+    return
   }
+  await Promise.all([...connections.keys()].map(closeConnection))
 }
 
 /**
@@ -1996,7 +2045,7 @@ export async function closeSearchIndex(): Promise<void> {
  * @internal
  */
 export function _resetDBForTesting(): void {
+  void closeSearchIndex()
+  retainedScopes.clear()
   filterErrors.clear()
-  dbPromise = null
-  dbNameForPromise = null
 }

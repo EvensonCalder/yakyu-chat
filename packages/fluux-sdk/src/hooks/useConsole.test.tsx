@@ -6,7 +6,10 @@ import { renderHook, act } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { useConsole } from './useConsole'
 import { consoleStore } from '../stores'
+import { createConsoleStore } from '../stores/consoleStore'
+import { defaultStores } from '../stores/sdkStores'
 import { XMPPProvider } from '../provider'
+import { SDKStoresContext } from '../provider/SDKStoresContext'
 
 // Wrapper component that provides XMPP context
 function wrapper({ children }: { children: ReactNode }) {
@@ -74,6 +77,29 @@ describe('useConsole hook', () => {
   })
 
   describe('toggle action', () => {
+    it('should toggle only the console store supplied by the provider', () => {
+      const first = createConsoleStore()
+      const second = createConsoleStore()
+      const firstStores = { ...defaultStores, console: first }
+      const secondStores = { ...defaultStores, console: second }
+      let stores = firstStores
+      const { result, rerender } = renderHook(() => useConsole(), {
+        wrapper: ({ children }) => <SDKStoresContext.Provider value={stores}>{children}</SDKStoresContext.Provider>,
+      })
+
+      act(() => result.current.toggle())
+      expect(first.getState().isOpen).toBe(true)
+      expect(second.getState().isOpen).toBe(false)
+
+      stores = secondStores
+      rerender()
+      expect(result.current.isOpen).toBe(false)
+      act(() => result.current.toggle())
+      expect(second.getState().isOpen).toBe(true)
+      expect(first.getState().isOpen).toBe(true)
+      expect(consoleStore.getState().isOpen).toBe(false)
+    })
+
     it('should toggle isOpen state', () => {
       const { result } = renderHook(() => useConsole(), { wrapper })
 

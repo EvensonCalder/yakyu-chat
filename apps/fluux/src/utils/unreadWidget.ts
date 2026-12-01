@@ -66,7 +66,8 @@ function toRow(row: UnreadConversation): UnreadWidgetRow {
 // The desktop writer owns its file; only iOS has extension-side membership mutations.
 let shared: string | null = null
 let writes: Promise<void> = Promise.resolve()
-let active: { stop: () => void; cancel: () => void } | undefined
+const standaloneStores = () => ({ chat: chatStore, connection: connectionStore, room: roomStore })
+let active: { stop: () => void; cancel: () => void; connection: typeof connectionStore } | undefined
 // The account being signed out: nothing is published for it until the app has another one.
 let clearedAccount: string | null = null
 // Ends the block when the session itself ends, however the publisher was stopped by then.
@@ -109,15 +110,16 @@ export function shareUnreadWidgetList(list: UnreadWidgetList | null, refresh = f
  * the sign-out is still running. Another account is published as usual.
  */
 export function clearUnreadWidgetList(): Promise<void> {
+  const connection = active?.connection ?? connectionStore
   active?.cancel()
   resetWidgetPublisherDiagnostic()
-  const account = connectionStore.getState().jid?.split('/')[0] ?? null
+  const account = connection.getState().jid?.split('/')[0] ?? null
   releaseBlock?.()
   clearedAccount = account
   if (account) {
     // The block belongs to this session: once the connection no longer is this account's, signing back in is allowed.
-    const unsubscribe = connectionStore.subscribe(() => {
-      if (connectionStore.getState().jid?.split('/')[0] === account) return
+    const unsubscribe = connection.subscribe(() => {
+      if (connection.getState().jid?.split('/')[0] === account) return
       clearedAccount = null
       releaseBlock?.()
     })
@@ -140,7 +142,7 @@ export function resetSharedUnreadWidgetList(): void {
 
 /** Only fixed states leave this module; no account or conversation identity is exported. */
 export function unreadWidgetDiagnosticContext() {
-  const connection = connectionStore.getState()
+  const connection = (active?.connection ?? connectionStore).getState()
   const owner = connection.jid?.split('/')[0] ?? null
   return widgetPublisherDiagnostic({
     active: !!active && !(owner && owner === clearedAccount), owner,
@@ -159,7 +161,9 @@ export const DESKTOP_WIDGET_HEARTBEAT_MS = 15 * 60_000
  * Keeps the widget's list current while the app runs. Returns a function that
  * stops it. `events` reads the pending-event count the badge adds.
  */
-export function startUnreadWidgetPublisher(events: () => number, heartbeatMs?: number): () => void {
+export function startUnreadWidgetPublisher(events: () => number, heartbeatMs?: number, {
+  chat: chatStore, connection: connectionStore, room: roomStore,
+} = standaloneStores()): () => void {
   if (!widgetSessionSupported()) return () => {}
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
@@ -212,7 +216,7 @@ export function startUnreadWidgetPublisher(events: () => number, heartbeatMs?: n
     if (active?.stop === stop) { active = undefined; resetWidgetPublisherDiagnostic() }
   }
   active?.stop()
-  active = { stop, cancel }
+  active = { stop, cancel, connection: connectionStore }
   schedule()
   return stop
 }

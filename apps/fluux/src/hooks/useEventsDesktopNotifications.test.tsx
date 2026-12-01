@@ -55,17 +55,20 @@ vi.mock('./useNotificationPermission', () => ({
 vi.mock('@fluux/sdk/react', () => ({
   useEventsStore: <T,>(selector: (s: EventsSlice) => T) => useStore(events, selector),
 }))
-vi.mock('@fluux/sdk', () => ({
-  connectionStore: { getState: () => ({ jid: 'me@example.com/desk' }) },
-  roomStore: {
+vi.mock('@fluux/sdk', () => {
+  const room = {
     getState: () => ({
       getRoom: (jid: string) => (jid === 'team@conf.example.com' ? { name: 'Team', occupants } : undefined),
     }),
-  },
-  getBareJid: (jid: string) => jid.split('/')[0],
-  getLocalPart: (jid: string) => jid.split('@')[0],
-  usePresence: () => ({ presenceStatus: presence.status }),
-}))
+  }
+  return {
+    connectionStore: { getState: () => ({ jid: 'me@example.com/desk' }) },
+    useSDKStores: () => ({ room }),
+    getBareJid: (jid: string) => jid.split('/')[0],
+    getLocalPart: (jid: string) => jid.split('@')[0],
+    usePresence: () => ({ presenceStatus: presence.status }),
+  }
+})
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, options?: Record<string, unknown>) =>
@@ -370,6 +373,20 @@ describe('useEventsDesktopNotifications', () => {
   })
 
   describe('delivery races', () => {
+    it('does not show an event whose account observer unmounted before web delivery', async () => {
+      const { unmount } = renderHook(() => useEventsDesktopNotifications())
+      setEvents({ subscriptionRequests: [request('alice@example.com')] })
+      unmount()
+      await flush()
+
+      expect(shown).toHaveLength(0)
+      expect(NotificationCtor).not.toHaveBeenCalled()
+
+      renderHook(() => useEventsDesktopNotifications())
+      await flush()
+      expect(shown).toHaveLength(1)
+    })
+
     it('dismisses a notification that arrives after its event was handled', async () => {
       const registration = installServiceWorker()
       let deliver!: () => void
@@ -474,7 +491,7 @@ describe('useEventsDesktopNotifications', () => {
           navTarget: 'alice@example.com',
           accountId: 'me@example.com',
         },
-      })
+      }, undefined, expect.any(Function))
     })
   })
 })

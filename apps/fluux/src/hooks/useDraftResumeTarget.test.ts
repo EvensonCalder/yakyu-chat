@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { chatStore, roomStore } from '@fluux/sdk/stores'
+import { chatStore, connectionStore, roomStore } from '@fluux/sdk/stores'
 import { setStorageScopeJid } from '../../../../packages/fluux-sdk/src/utils/storageScope'
 import { canResumeDraftRequest, type DraftResumeTarget } from './useDraftResumeTarget'
 
@@ -7,9 +7,11 @@ vi.unmock('@fluux/sdk')
 vi.unmock('@fluux/sdk/stores')
 
 const ACCOUNT = 'alice@example.test'
+const stores = { chat: chatStore, room: roomStore, connection: connectionStore }
 
 beforeEach(() => {
   setStorageScopeJid(ACCOUNT)
+  connectionStore.getState().setJid(ACCOUNT)
   chatStore.getState().reset()
   roomStore.getState().reset()
 })
@@ -17,6 +19,7 @@ afterEach(() => {
   chatStore.getState().reset()
   roomStore.getState().reset()
   setStorageScopeJid(null)
+  connectionStore.getState().setJid(null)
 })
 
 describe('ordinary-draft confirmation ownership', () => {
@@ -33,15 +36,15 @@ describe('ordinary-draft confirmation ownership', () => {
         roomStore.getState().setActiveRoom(id)
       }
       const request: DraftResumeTarget = { kind, id, mode: 'edit', account: ACCOUNT, resume: () => false }
-      expect(canResumeDraftRequest(request, request)).toBe(true)
-      expect(canResumeDraftRequest(request, { ...request })).toBe(false)
-      expect(canResumeDraftRequest(request, null)).toBe(false)
-      setStorageScopeJid('bob@example.test')
-      expect(canResumeDraftRequest(request, request)).toBe(false)
-      setStorageScopeJid(ACCOUNT)
+      expect(canResumeDraftRequest(request, request, stores)).toBe(true)
+      expect(canResumeDraftRequest(request, { ...request }, stores)).toBe(false)
+      expect(canResumeDraftRequest(request, null, stores)).toBe(false)
+      connectionStore.getState().setJid('bob@example.test')
+      expect(canResumeDraftRequest(request, request, stores)).toBe(false)
+      connectionStore.getState().setJid(ACCOUNT)
       if (kind === 'chat') chatStore.getState().clearDraft(id)
       else roomStore.getState().clearDraft(id)
-      expect(canResumeDraftRequest(request, request)).toBe(false)
+      expect(canResumeDraftRequest(request, request, stores)).toBe(false)
     })
   }
 })

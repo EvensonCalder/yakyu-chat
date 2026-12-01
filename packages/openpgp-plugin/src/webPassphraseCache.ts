@@ -1,26 +1,26 @@
 /**
- * Optional 24h on-device cache for the web OpenPGP session passphrase.
+ * Browser-local cache for explicitly remembered OpenPGP unlocks.
  *
  * The passphrase is encrypted with a NON-EXTRACTABLE AES-GCM CryptoKey and
  * stored (with its IV, ciphertext, and a fixed expiry) in a dedicated
  * IndexedDB database, keyed per bare JID. The CryptoKey object persists via
  * structured clone, but its raw bytes cannot be read back by JS, so a passive
  * storage dump yields only ciphertext it cannot decrypt. A live-JS (XSS)
- * attacker on the page is NOT mitigated; the fixed expiry bounds exposure.
+ * attacker on the page is NOT mitigated. Trusted-browser entries have no
+ * deadline and require explicit consent.
  *
  * Every operation is best-effort: failures are swallowed so the cache can
  * never block login or logout. The plaintext passphrase still lives only in
  * module memory (see webPassphraseStore.ts) once unlocked; this cache only
  * shortcuts re-entry across page reloads within the expiry window.
  *
- * Only the user's checkbox PREFERENCE (a boolean) is stored in localStorage,
- * never the passphrase.
  */
+
+import { WEB_UNLOCK_DURATION_MS, type WebUnlockLease } from './webPassphraseStore'
 
 const DB_NAME = 'fluux-e2ee-passphrase-cache'
 const STORE_NAME = 'cache'
 const DB_VERSION = 1
-const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
 const REMEMBER_PREF_KEY = 'fluux:openpgp:remember-passphrase'
 
 interface CacheRecord {
@@ -28,8 +28,11 @@ interface CacheRecord {
   wrapKey: CryptoKey
   iv: Uint8Array<ArrayBuffer>
   ciphertext: ArrayBuffer
-  expiresAt: number
+  expiresAt: number | null
+  version?: 2
 }
+
+const unlockBinding = (jid: string, expiresAt: number | null) => new TextEncoder().encode(JSON.stringify([2, jid, expiresAt]))
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -91,8 +94,17 @@ async function deleteRecord(jid: string): Promise<void> {
 export async function cachePassphrase(
   jid: string,
   passphrase: string,
-  ttlMs: number = DEFAULT_TTL_MS,
+  ttlMs: number = WEB_UNLOCK_DURATION_MS,
 ): Promise<void> {
+  await saveCachedUnlock(jid, { passphrase, expiresAt: Date.now() + ttlMs })
+}
+
+// @scope openpgp.save_cached_lease
+// @hash sha256:5e96e64610a215a0
+// @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+// Bind the stored passphrase to its account and explicit expiry policy.
+export async function saveCachedUnlock(jid: string, { passphrase, expiresAt }: WebUnlockLease): Promise<boolean> {
+  if (expiresAt !== null && !Number.isFinite(expiresAt)) return false
   try {
     const wrapKey = await crypto.subtle.generateKey(
       { name: 'AES-GCM', length: 256 },
@@ -101,44 +113,54 @@ export async function cachePassphrase(
     )
     const iv = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(12)))
     const ciphertext = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv },
+      { name: 'AES-GCM', iv, additionalData: unlockBinding(jid, expiresAt) },
       wrapKey,
       new TextEncoder().encode(passphrase),
     )
-    await writeRecord({ jid, wrapKey, iv, ciphertext, expiresAt: Date.now() + ttlMs })
+    await writeRecord({ jid, wrapKey, iv, ciphertext, expiresAt, version: 2 })
+    return true
   } catch (err) {
     console.warn('[Fluux] webPassphraseCache: cache failed', err)
+    return false
   }
 }
 
 /** Load and decrypt the cached passphrase for `jid`, or null if absent/expired/invalid. */
 export async function loadCachedPassphrase(jid: string): Promise<string | null> {
+  return (await loadCachedUnlock(jid))?.passphrase ?? null
+}
+
+// @scope openpgp.cached_lease
+// @hash sha256:2a1ee05dfd7779e9
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// Authenticate the saved account and expiry before returning an unlock lease.
+export async function loadCachedUnlock(jid: string): Promise<WebUnlockLease | null> {
   try {
     const record = await readRecord(jid)
-    if (!record) return null
-    if (Date.now() > record.expiresAt) {
-      await deleteRecord(jid)
-      return null
-    }
+    if (!record || record.jid !== jid) return null
+    if (record.expiresAt === null ? record.version !== 2 : (!(Number.isFinite(record.expiresAt)) || Date.now() >= record.expiresAt)) return null
+    const additionalData = record.version === 2 ? unlockBinding(jid, record.expiresAt) : undefined
     const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: record.iv },
+      { name: 'AES-GCM', iv: record.iv, additionalData },
       record.wrapKey,
       record.ciphertext,
     )
-    return new TextDecoder().decode(plain)
+    if (record.expiresAt !== null && Date.now() >= record.expiresAt) return null
+    return { passphrase: new TextDecoder().decode(plain), expiresAt: record.expiresAt }
   } catch (err) {
     console.warn('[Fluux] webPassphraseCache: load failed', err)
-    await deleteRecord(jid).catch(() => {})
     return null
   }
 }
 
 /** Remove the cached passphrase for one account. */
-export async function clearCachedPassphrase(jid: string): Promise<void> {
+export async function clearCachedPassphrase(jid: string): Promise<boolean> {
   try {
     await deleteRecord(jid)
+    return true
   } catch (err) {
     console.warn('[Fluux] webPassphraseCache: clear failed', err)
+    return false
   }
 }
 
@@ -155,7 +177,7 @@ export async function sweepExpiredPassphrases(): Promise<void> {
           const cursor = req.result
           if (!cursor) return
           const record = cursor.value as CacheRecord
-          if (now > record.expiresAt) cursor.delete()
+          if (record.expiresAt !== null && now >= record.expiresAt) cursor.delete()
           cursor.continue()
         }
         req.onerror = () => reject(req.error)

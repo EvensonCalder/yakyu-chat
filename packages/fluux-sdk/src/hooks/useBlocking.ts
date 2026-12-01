@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { blockingStore } from '../stores/blockingStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { useBlockingStore } from '../react/storeHooks'
 import { useXMPPContext } from '../provider'
 
@@ -60,6 +60,7 @@ import { useXMPPContext } from '../provider'
  */
 export function useBlocking() {
   const { client } = useXMPPContext()
+  const { blocking: blockingStore } = useSDKStores()
   const blockedJids = useBlockingStore(useShallow((s) => s.getBlockedJids()))
 
   const fetchBlocklist = useCallback(async () => {
@@ -86,7 +87,7 @@ export function useBlocking() {
 
   const isBlocked = useCallback((jid: string): boolean => {
     return blockingStore.getState().isBlocked(jid)
-  }, [])
+  }, [blockingStore])
 
   return {
     // State

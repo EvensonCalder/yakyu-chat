@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Nėra archyvuotų pokalbių"
     },
+    "accounts": {
+        "switcher": "Perjungti paskyrą",
+        "signedIn": "Paskyros, prie kurių prisijungėte",
+        "add": "Pridėti paskyrą"
+    },
     "presence": {
         "online": "Prisijungęs",
         "away": "Pasišalinęs",
@@ -1304,6 +1309,36 @@
             "unlockSetupAction": "Nustatyti",
             "unlockSkip": "Praleisti, siųsti be šifravimo",
             "rememberPassphrase": "Išsaugoti slaptažodį šiame įrenginyje 24 valandas",
+            "unlockPolicy": "Kada užrakinti „OpenPGP“",
+            "unlockPolicyOptions": {
+                "day": "Po 24 valandų",
+                "session": "Uždarius programą arba po 24 valandų",
+                "trusted": "Palikti atrakintą šioje naršyklėje"
+            },
+            "autoLockHint": "„OpenPGP“ užrakinamas praėjus 24 valandoms nuo atrakinimo, net jei programa lieka atidaryta. Pranešimai gali būti gaunami ir užrakinus.",
+            "trustedBrowserHint": "Bet kas, naudojantis šį naršyklės profilį, gali atrakinti šios paskyros raktą be jūsų slaptažodžio. Rinkitės šią parinktį tik savo valdomame profilyje.",
+            "unlockStorageFailed": "Nepavyko išsaugoti atrakinimo parinkties. Patikrinkite, ar ši naršyklė leidžia saugoti svetainių duomenis, ir bandykite dar kartą.",
+            "lockAndForgetUnlock": "Užrakinti dabar ir ištrinti išsaugotus atrakinimo duomenis",
+            "forgetUnlockFailed": "„OpenPGP“ čia užrakintas, tačiau naršyklei nepavyko pašalinti išsaugotų atrakinimo duomenų. Norėdami juos pašalinti, išvalykite šios svetainės duomenis.",
+            "lockAndUnlock": "Užrakinimas ir atrakinimas",
+            "autoLockLabel": "Automatinis užrakinimas",
+            "autoLockAt": "Bus užrakinta {{time}}",
+            "passkey": {
+                "title": "Prieigos raktas",
+                "description": "Naudokite prieigos raktą šios paskyros „OpenPGP“ atrakinti šioje naršyklėje.",
+                "add": "Pridėti prieigos raktą",
+                "enrollBody": "Įveskite šio „OpenPGP“ rakto slaptažodį, tada patvirtinkite tapatybę naudodamiesi prieigos rakto teikėjo paslauga.",
+                "active": "Šios naršyklės prieigos raktas",
+                "remove": "Pašalinti prieigos raktą",
+                "removeTitle": "Pašalinti prieigos raktą?",
+                "removeBody": "Šiuo prieigos raktu čia nebegalėsite atrakinti „OpenPGP“. Slaptažodis veiks ir toliau. Prieigos raktą galite atskirai ištrinti naršyklėje arba slaptažodžių tvarkytuvėje.",
+                "unlock": "Atrakinti prieigos raktu",
+                "unsupported": "Norint atrakinti prieigos raktu, naršyklė ir prieigos rakto teikėjas turi palaikyti „WebAuthn PRF“.",
+                "unlockFirst": "Prieš pridėdami prieigos raktą, atrakinkite „OpenPGP“ slaptažodžiu.",
+                "wrongPassphrase": "Šis slaptažodis neatitinka atrakinto „OpenPGP“ rakto.",
+                "failed": "Nepavyko užbaigti veiksmo su prieigos raktu. Bandykite dar kartą arba naudokite slaptažodį.",
+                "storageFailed": "Nepavyko pasiekti prieigos rakto registracijos duomenų šioje naršyklėje."
+            },
             "rememberPassphraseHint": "Saugoma užšifruota. Kiekvienas, turintis prieigą prie šio įrenginio, galės juo naudotis iki galiojimo pabaigos.",
             "unlockPassphraseMismatch": "Slaptažodžiai nesutampa",
             "unlockPassphraseTooShort": "Slaptažodį turi sudaryti ne mažiau kaip 8 simboliai",

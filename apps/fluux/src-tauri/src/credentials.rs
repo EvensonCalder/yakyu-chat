@@ -94,12 +94,20 @@ pub fn load(store: &impl SecretStore) -> Result<Option<StoredCredentials>, Strin
     let Some(jid) = store.get(LAST_USER)? else {
         return Ok(None);
     };
-    let Some(json) = store.get(&jid)? else {
+    load_account(store, &jid)
+}
+
+pub fn load_account(store: &impl SecretStore, jid: &str) -> Result<Option<StoredCredentials>, String> {
+    let Some(json) = store.get(jid)? else {
         return Ok(None);
     };
     serde_json::from_str(&json)
         .map(Some)
         .map_err(|e| format!("Failed to parse credentials: {e}"))
+}
+
+pub fn delete_account(store: &impl SecretStore, jid: &str) -> Result<(), String> {
+    store.delete(jid)
 }
 
 /// Deletes the last user's credentials, then `last_user` itself, so a failure
@@ -158,18 +166,23 @@ pub enum SecretKind {
 /// name another item.
 #[cfg(any(target_os = "ios", test))]
 pub fn secret_account(kind: SecretKind, jid: &str) -> Result<String, String> {
-    let valid = !jid.is_empty()
-        && jid.len() <= 3071
-        && jid.contains('@')
-        && !jid.contains('/')
-        && !jid.chars().any(|c| c.is_whitespace() || c.is_control());
-    if !valid {
-        return Err("Expected a bare JID".to_string());
-    }
+    validate_account(jid)?;
     let prefix = match kind {
         SecretKind::FastToken => "fast-token",
     };
     Ok(format!("{prefix}:{jid}"))
+}
+
+pub fn validate_account(jid: &str) -> Result<(), String> {
+    if !jid.is_empty()
+        && jid.len() <= 3071
+        && jid.contains('@')
+        && !jid.contains('/')
+        && !jid.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Ok(());
+    }
+    Err("Expected a bare JID".to_string())
 }
 
 #[cfg(target_os = "ios")]
@@ -203,13 +216,27 @@ pub mod commands {
     }
 
     #[tauri::command]
-    pub async fn get_credentials() -> Result<Option<StoredCredentials>, String> {
-        blocking("read", || super::load(&IosKeychain)).await
+    pub async fn get_credentials(jid: Option<String>) -> Result<Option<StoredCredentials>, String> {
+        blocking("read", move || match jid {
+            Some(jid) => {
+                super::validate_account(&jid)?;
+                super::load_account(&IosKeychain, &jid)
+            }
+            None => super::load(&IosKeychain),
+        })
+        .await
     }
 
     #[tauri::command]
-    pub async fn delete_credentials() -> Result<(), String> {
-        blocking("delete", || super::delete(&IosKeychain)).await
+    pub async fn delete_credentials(jid: Option<String>) -> Result<(), String> {
+        blocking("delete", move || match jid {
+            Some(jid) => {
+                super::validate_account(&jid)?;
+                super::delete_account(&IosKeychain, &jid)
+            }
+            None => super::delete(&IosKeychain),
+        })
+        .await
     }
 
     #[tauri::command]

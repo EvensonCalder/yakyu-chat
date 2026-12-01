@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Server, Plus, ArrowLeft, Menu } from 'lucide-react'
-import { useAdmin, useXMPP, adminStore, getBareJid, getLocalPart, type AdminCategory, type AdminUser, type AdminRoom } from '@fluux/sdk'
+import { useAdmin, useXMPP, useSDKStores, getBareJid, getLocalPart, type AdminCategory, type AdminUser, type AdminRoom } from '@fluux/sdk'
 import { useAdminStore, useConnectionStore } from '@fluux/sdk/react'
 import { useModalInput } from '@/hooks'
 import { useWindowedList } from '../hooks/useWindowedList'
@@ -27,6 +27,7 @@ interface AdminViewProps {
 }
 
 export function AdminView({ activeCategory, onBack }: AdminViewProps) {
+  const { admin: adminStore } = useSDKStores()
   const { t } = useTranslation()
   const { client } = useXMPP()
   const {

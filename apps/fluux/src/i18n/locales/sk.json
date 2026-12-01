@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Žiadne archivované konverzácie"
     },
+    "accounts": {
+        "switcher": "Prepnúť účet",
+        "signedIn": "Prihlásené účty",
+        "add": "Pridať účet"
+    },
     "presence": {
         "online": "Online",
         "away": "Preč",
@@ -1305,6 +1310,36 @@
             "unlockSetupAction": "Nastaviť",
             "unlockSkip": "Preskočiť, odoslať bez šifrovania",
             "rememberPassphrase": "Uložiť heslo na tomto zariadení po dobu 24 hodín",
+            "unlockPolicy": "Kedy uzamknúť OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Po 24 hodinách",
+                "session": "Pri zatvorení aplikácie alebo po 24 hodinách",
+                "trusted": "Ponechať odomknuté v tomto prehliadači"
+            },
+            "autoLockHint": "OpenPGP sa uzamkne 24 hodín po odomknutí, aj keď aplikácia zostane otvorená. Správy môžu prichádzať aj počas uzamknutia.",
+            "trustedBrowserHint": "Ktokoľvek, kto používa tento profil prehliadača, môže odomknúť kľúč tohto účtu bez vášho hesla. Túto možnosť vyberte iba v profile, ktorý máte pod kontrolou.",
+            "unlockStorageFailed": "Možnosť odomknutia sa nepodarilo uložiť. Skontrolujte, či prehliadač umožňuje ukladanie údajov webov, a skúste to znova.",
+            "lockAndForgetUnlock": "Uzamknúť teraz a vymazať uložené údaje na odomknutie",
+            "forgetUnlockFailed": "OpenPGP je tu uzamknuté, ale prehliadaču sa nepodarilo vymazať uložené údaje na odomknutie. Odstránite ich vymazaním údajov tohto webu.",
+            "lockAndUnlock": "Uzamknutie a odomknutie",
+            "autoLockLabel": "Automatické uzamknutie",
+            "autoLockAt": "Uzamkne sa o {{time}}",
+            "passkey": {
+                "title": "Prístupový kľúč",
+                "description": "Pomocou prístupového kľúča môžete v tomto prehliadači odomknúť OpenPGP pre tento účet.",
+                "add": "Pridať prístupový kľúč",
+                "enrollBody": "Zadajte heslo k tomuto kľúču OpenPGP a potom overte svoju totožnosť u poskytovateľa prístupového kľúča.",
+                "active": "Prístupový kľúč pre tento prehliadač",
+                "remove": "Odstrániť prístupový kľúč",
+                "removeTitle": "Odstrániť prístupový kľúč?",
+                "removeBody": "Tento prístupový kľúč už nebude odomykať OpenPGP v tomto prehliadači. Vaše heslo bude fungovať aj naďalej. Prístupový kľúč môžete samostatne vymazať v prehliadači alebo správcovi hesiel.",
+                "unlock": "Odomknúť prístupovým kľúčom",
+                "unsupported": "Odomknutie prístupovým kľúčom vyžaduje prehliadač a poskytovateľa prístupových kľúčov s podporou WebAuthn PRF.",
+                "unlockFirst": "Pred pridaním prístupového kľúča odomknite OpenPGP svojím heslom.",
+                "wrongPassphrase": "Toto heslo nezodpovedá odomknutému kľúču OpenPGP.",
+                "failed": "Operáciu s prístupovým kľúčom sa nepodarilo dokončiť. Skúste to znova alebo použite svoje heslo.",
+                "storageFailed": "Nepodarilo sa získať prístup k údajom o registrácii prístupového kľúča v tomto prehliadači."
+            },
             "rememberPassphraseHint": "Uložené v zašifrovanej podobe. Ktokoľvek s prístupom k tomuto zariadeniu ho môže použiť, kým nevyprší platnosť.",
             "unlockPassphraseMismatch": "Heslá sa nezhodujú",
             "unlockPassphraseTooShort": "Heslo musí mať aspoň 8 znakov",

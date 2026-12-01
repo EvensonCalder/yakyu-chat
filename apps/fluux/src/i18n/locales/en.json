@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "No archived conversations"
     },
+    "accounts": {
+        "switcher": "Switch accounts",
+        "signedIn": "Signed-in accounts",
+        "add": "Add account"
+    },
     "presence": {
         "online": "Online",
         "away": "Away",
@@ -1168,6 +1173,36 @@
             "unlockSetupAction": "Set up",
             "unlockSkip": "Skip, send without encryption",
             "rememberPassphrase": "Keep my passphrase on this device for 24 hours",
+            "unlockPolicy": "When to lock OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "After 24 hours",
+                "session": "When I close the app, or after 24 hours",
+                "trusted": "Keep unlocked in this browser"
+            },
+            "autoLockHint": "OpenPGP locks 24 hours after you unlock it, even if the app stays open. Messages can still arrive while locked.",
+            "trustedBrowserHint": "Anyone using this browser profile can unlock this account’s key without your passphrase. Only choose this in a profile you control.",
+            "unlockStorageFailed": "Couldn't save your unlock choice. Check that this browser allows site storage and try again.",
+            "lockAndForgetUnlock": "Lock now and forget saved unlock",
+            "forgetUnlockFailed": "OpenPGP is locked here, but the browser couldn't remove its saved unlock. Clear site data to remove it.",
+            "lockAndUnlock": "Lock and unlock",
+            "autoLockLabel": "Auto-lock",
+            "autoLockAt": "Locks at {{time}}",
+            "passkey": {
+                "title": "Passkey",
+                "description": "Use a passkey to unlock OpenPGP for this account in this browser.",
+                "add": "Add passkey",
+                "enrollBody": "Enter the passphrase for this OpenPGP key, then verify yourself with your passkey provider.",
+                "active": "Passkey for this browser",
+                "remove": "Remove passkey",
+                "removeTitle": "Remove passkey?",
+                "removeBody": "This passkey will stop unlocking OpenPGP here. Your passphrase still works. You can delete the credential separately in your browser or password manager.",
+                "unlock": "Unlock with a passkey",
+                "unsupported": "Passkey unlock requires a browser and passkey provider that support WebAuthn PRF.",
+                "unlockFirst": "Unlock OpenPGP with your passphrase before adding a passkey.",
+                "wrongPassphrase": "This passphrase doesn’t match the unlocked OpenPGP key.",
+                "failed": "Couldn’t complete the passkey operation. Try again or use your passphrase.",
+                "storageFailed": "Couldn’t access the passkey registration in this browser."
+            },
             "rememberPassphraseHint": "Stored encrypted. Anyone with access to this device could use it until it expires.",
             "unlockPassphraseMismatch": "Passphrases don't match",
             "unlockPassphraseTooShort": "Passphrase must be at least 8 characters",

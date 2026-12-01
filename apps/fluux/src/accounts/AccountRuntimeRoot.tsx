@@ -1,0 +1,168 @@
+// @scope.file app.accounts.foreground
+// @hash sha256:f0ac97c7bea38782
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// @ref app.accounts.registry sha256:2c5f2bfdb74ce30c : Bind React and navigation to the selected runtime.
+// @ref app.openpgp.registration sha256:25b553f0492f3c44 : Register plugins for background and foreground clients.
+// @ref sdk.e2ee.manager sha256:676025e801aae217 : Read the selected account's trust view.
+// Change the foreground presentation without replacing background clients.
+
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { HashRouter, MemoryRouter, useLocation, useNavigate } from 'react-router'
+import { useConnectionStatus, XMPPAccountProvider } from '@fluux/sdk'
+import { useTranslation } from 'react-i18next'
+import { useLoginPrefillStore } from '@/stores/loginPrefillStore'
+import { useDesktopNotifications } from '@/hooks/useDesktopNotifications'
+import { useEventsDesktopNotifications } from '@/hooks/useEventsDesktopNotifications'
+import { useAppearanceSync } from '@/hooks/useAppearanceSync'
+import { useNativePush } from '@/hooks/useNativePush'
+import { useWebPush } from '@/hooks/useWebPush'
+import { MODAL_ESCAPE_PRIORITY, useModalStore } from '@/stores/modalStore'
+import { useToastStore } from '@/stores/toastStore'
+import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
+import { useConversationFileDropStore } from '@/stores/conversationFileDropStore'
+import { useExpandedMessagesStore } from '@/stores/expandedMessagesStore'
+import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'
+import { clearQueuedDeepLinks, ensureDeepLinkRouter } from '@/utils/deepLinkRouter'
+import { observeBadgeDiagnosticStores } from '@/utils/badgeDiagnostics'
+import { setOpenPGPTrustView, type OpenPGPTrustView } from '@/e2ee/openpgpTrustView'
+import { registerE2EEPlugins } from '@/e2ee/registerPlugins'
+import { rehydratePlaintextOverrides } from '@/stores/conversationPlaintextOverrideStore'
+import { rehydrateEncryptionSettings } from '@/stores/encryptionSettingsStore'
+import { ROUTER_USE_TRANSITIONS } from '@/config/routerTransitions'
+import { AccountRuntimeContext } from './AccountRuntimeContext'
+import { installAccountHashHistory, useAccountHashRoute } from './accountHashHistory'
+import { getSecurityAccount, setSecurityAccount } from './securityAccount'
+import type { AccountRuntime, AccountRuntimeRegistry } from './AccountRuntimeRegistry'
+
+function AccountNavigation({ registry, runtime }: { registry: AccountRuntimeRegistry; runtime: AccountRuntime }) {
+  const { status } = useConnectionStatus()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const pathHere = `${location.pathname}${location.search}${location.hash}`
+  const request = runtime.navigation
+  useAccountHashRoute(registry, runtime)
+  useEffect(() => {
+    if (status !== 'online' || !request) return
+    const path = registry.takeNavigation(runtime)
+    if (path) void navigate(path, { replace: path === pathHere })
+  }, [status, request, navigate, registry, runtime, pathHere])
+  return null
+}
+
+function BackgroundNotifications() {
+  useDesktopNotifications(true)
+  useNativePush(true)
+  useWebPush()
+  return null
+}
+
+function AccountNotifications({ background }: { background: boolean }) {
+  useEventsDesktopNotifications()
+  return background ? <BackgroundNotifications /> : null
+}
+
+function AccountAppearanceSync() {
+  useAppearanceSync()
+  return null
+}
+
+export function AccountRuntimeRoot({ registry, children }: { registry: AccountRuntimeRegistry; children: ReactNode }) {
+  const { t, i18n } = useTranslation()
+  const { active, accounts, canReturn } = useSyncExternalStore(registry.subscribe, registry.getSnapshot)
+  const [routedRegistry, setRoutedRegistry] = useState<AccountRuntimeRegistry>()
+  useLayoutEffect(() => {
+    const stop = installAccountHashHistory(registry)
+    setRoutedRegistry(registry)
+    return stop
+  }, [registry])
+  useLayoutEffect(() => {
+    const bindScope = ({ account, client }: AccountRuntime) => {
+      const jid = account?.jid ?? null
+      if (getSecurityAccount() === jid) return
+      setSecurityAccount(jid)
+      rehydratePlaintextOverrides()
+      rehydrateEncryptionSettings()
+      useExpandedMessagesStore.getState().clear()
+      useWrappedCodeBlocksStore.getState().clear()
+      const manager = client.e2ee
+      const plugin = manager?.getPlugin('openpgp') as OpenPGPTrustView | undefined
+      setOpenPGPTrustView(plugin ?? null, manager ?? undefined)
+      const modals = useModalStore.getState()
+      MODAL_ESCAPE_PRIORITY.forEach(modals.close)
+      useWebUnlockDialogStore.getState().closeWebUnlockDialog()
+      const fileDrop = useConversationFileDropStore.getState()
+      if (fileDrop.pending) fileDrop.take(fileDrop.pending)
+    }
+    bindScope(registry.getSnapshot().active)
+    const stop = registry.subscribeForeground(bindScope)
+    return () => {
+      stop()
+      setSecurityAccount(undefined)
+      setOpenPGPTrustView(null)
+    }
+  }, [registry])
+
+  useEffect(() => {
+    const onPrefill = () => {
+      if (!useLoginPrefillStore.getState().prefill) return
+      clearQueuedDeepLinks()
+      registry.add()
+    }
+    const unsubscribe = useLoginPrefillStore.subscribe(onPrefill)
+    void ensureDeepLinkRouter().then(() => {
+      onPrefill()
+      registry.start(i18n.language)
+    })
+    return unsubscribe
+  }, [i18n, registry])
+
+  useEffect(() => {
+    window.addEventListener('beforeunload', registry.persistSessions)
+    window.addEventListener('pagehide', registry.persistSessions)
+    return () => {
+      window.removeEventListener('beforeunload', registry.persistSessions)
+      window.removeEventListener('pagehide', registry.persistSessions)
+    }
+  }, [registry])
+
+  useEffect(() => {
+    registry.onCredentialSaveFailure = () => useToastStore.getState().addToast('error', t('login.keychainSaveFailed'), 0)
+    return () => { registry.onCredentialSaveFailure = undefined }
+  }, [registry, t])
+
+  useEffect(() => {
+    const current = [active, ...accounts.filter((runtime) => runtime !== active)]
+    const stops = current.map(({ client }) => {
+      const register = () => { if (client.e2ee) void registerE2EEPlugins(client) }
+      const stop = client.subscribe('e2ee:manager-ready', register)
+      const stopDiagnostics = observeBadgeDiagnosticStores(client.sdkStores)
+      register()
+      return () => { stop(); stopDiagnostics() }
+    })
+    return () => stops.forEach((stop) => stop())
+  }, [active, accounts])
+
+  if (routedRegistry !== registry) return null
+  return (
+    <AccountRuntimeContext.Provider value={{ registry, runtime: active, accounts, canReturn }}>
+      {accounts[0] && (
+        <XMPPAccountProvider key={accounts[0].id} client={accounts[0].client}>
+          <AccountAppearanceSync />
+        </XMPPAccountProvider>
+      )}
+      <MemoryRouter>
+        {accounts.map((runtime) => (
+          <XMPPAccountProvider key={runtime.id} client={runtime.client}>
+            <AccountNotifications background={runtime !== active} />
+          </XMPPAccountProvider>
+        ))}
+      </MemoryRouter>
+      <XMPPAccountProvider key={active.id} client={active.client}>
+        <HashRouter useTransitions={ROUTER_USE_TRANSITIONS}>
+          {children}
+          <AccountNavigation registry={registry} runtime={active} />
+        </HashRouter>
+      </XMPPAccountProvider>
+    </AccountRuntimeContext.Provider>
+  )
+}

@@ -1,7 +1,8 @@
 import { recordBadgeDiagnostic } from '@/utils/badgeDiagnostics'
 import { useEffect, useRef } from 'react'
-import { useEvents, computeBadgeCount, chatStore, roomStore } from '@fluux/sdk'
+import { useEvents, computeBadgeCount, useSDKStores } from '@fluux/sdk'
 import { useChatStore, useRoomStore } from '@fluux/sdk/react'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { notificationDebug } from '@/utils/notificationDebug'
 import { setWebAppBadge } from '@/utils/appBadge'
 import { pushBadgeState, sharePushBadge } from '@/utils/pushBadge'
@@ -9,7 +10,7 @@ import { DESKTOP_WIDGET_HEARTBEAT_MS, startUnreadWidgetPublisher } from '@/utils
 import { platform } from '@/platform'
 
 // Set Tauri dock/taskbar badge
-async function setTauriBadge(count: number, requestId: string): Promise<void> {
+async function setTauriBadge(count: number, requestId: string, accountScope: string): Promise<void> {
   if (!platform().hasNativeAppBadge) return
 
   try {
@@ -17,9 +18,9 @@ async function setTauriBadge(count: number, requestId: string): Promise<void> {
     const window = getCurrentWindow()
     // Pass undefined to clear badge, number to set it
     await window.setBadgeCount(count > 0 ? count : undefined)
-    recordBadgeDiagnostic({ phase: 'badge-result', status: 'succeeded', count, requestId, badgeTarget: 'desktop-native' })
+    recordBadgeDiagnostic({ phase: 'badge-result', status: 'succeeded', accountScope, count, requestId, badgeTarget: 'desktop-native' })
   } catch {
-    recordBadgeDiagnostic({ phase: 'badge-result', status: 'failed', count, requestId, badgeTarget: 'desktop-native' })
+    recordBadgeDiagnostic({ phase: 'badge-result', status: 'failed', accountScope, count, requestId, badgeTarget: 'desktop-native' })
     // Badge API may not be available on all platforms
   }
 }
@@ -123,6 +124,9 @@ class FaviconBadge {
  * (triggered by useWindowVisibility), so no independent focus tracking is needed.
  */
 export function useNotificationBadge(): void {
+  const stores = useSDKStores()
+  const ownedStores = useAccountRuntime() ? stores : undefined
+  const { chat: chatStore, room: roomStore } = stores
   const { pendingCount: eventsPendingCount } = useEvents()
   const roomsWithUnreadCount = useRoomStore((s) => s.roomsWithUnreadCount())
 
@@ -142,8 +146,8 @@ export function useNotificationBadge(): void {
   // list without changing any count above.
   useEffect(() => {
     if (!platform().publishesUnreadWidget) return
-    return startUnreadWidgetPublisher(() => eventsPendingCount, platform().os === 'macos' ? DESKTOP_WIDGET_HEARTBEAT_MS : undefined)
-  }, [eventsPendingCount])
+    return startUnreadWidgetPublisher(() => eventsPendingCount, platform().os === 'macos' ? DESKTOP_WIDGET_HEARTBEAT_MS : undefined, ownedStores)
+  }, [eventsPendingCount, ownedStores])
 
   // Initialize favicon badge handler (browser only)
   useEffect(() => {
@@ -175,11 +179,12 @@ export function useNotificationBadge(): void {
     })
 
     const requestId = String(++badgeRequestSequence)
-    recordBadgeDiagnostic({ phase: 'badge-request', status: 'pending', requestId, count: totalCount,
+    const accountScope = stores.captureAccountScope().jid ?? ''
+    recordBadgeDiagnostic({ phase: 'badge-request', status: 'pending', accountScope, requestId, count: totalCount,
       chats: conversationsUnreadCount, rooms: roomsWithUnreadCount, events: eventsPendingCount,
       badgeTarget: platform().hasNativeAppBadge ? 'desktop-native' : platform().publishesUnreadWidget ? 'widget-publisher' : platform().usesNativePush ? 'native-push' : 'web' })
     if (platform().hasNativeAppBadge) {
-      void setTauriBadge(totalCount, requestId)
+      void setTauriBadge(totalCount, requestId, accountScope)
     } else if (platform().publishesUnreadWidget) {
       // The store publisher sends badge membership and widget rows from the same snapshot,
       // including same-total membership changes and the end of wake catch-up.
@@ -195,5 +200,5 @@ export function useNotificationBadge(): void {
       // Installed-PWA icon badge (Badging API): exact count while the app runs.
       void setWebAppBadge(totalCount)
     }
-  }, [conversationsUnreadCount, eventsPendingCount, roomsWithUnreadCount])
+  }, [stores, chatStore, roomStore, conversationsUnreadCount, eventsPendingCount, roomsWithUnreadCount])
 }

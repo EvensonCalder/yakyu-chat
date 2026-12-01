@@ -9,9 +9,10 @@ import { flushSync } from 'react-dom'
 import { shallow } from 'zustand/shallow'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
-import { getRoomModerationId, archiveReference, senderReference, useRoomActive, usePolls, useRoomModeration, useRoomManagement, useRoomEntity, useContactIdentities, getBareJid, generateConsistentColorHexSync, createMessageLookup, useReferencedMessage, useRoomMessageSnapshots, resolveRoomMessageSnapshot, isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions, canKick, canBan, getAvailableAffiliations, getAvailableRoles, getMyReactions, WhisperCounterpartGoneError, getStorageScopeJid, type RoomMessage, type Room, type RoomOccupant, type MentionReference, type ChatStateNotification, type ContactIdentity, type FileAttachment, type RoomAffiliation, type RoomRole, type PollData } from '@fluux/sdk'
+import { getRoomModerationId, archiveReference, senderReference, useRoomActive, usePolls, useRoomModeration, useRoomManagement, useRoomEntity, useContactIdentities, getBareJid, generateConsistentColorHexSync, createMessageLookup, useReferencedMessage, useRoomMessageSnapshots, resolveRoomMessageSnapshot, isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions, canKick, canBan, getAvailableAffiliations, getAvailableRoles, getMyReactions, WhisperCounterpartGoneError, type RoomMessage, type Room, type RoomOccupant, type MentionReference, type ChatStateNotification, type ContactIdentity, type FileAttachment, type RoomAffiliation, type RoomRole, type PollData } from '@fluux/sdk'
 import { useConnectionStore, useIgnoreStore, useRoomStore } from '@fluux/sdk/react'
-import { ignoreStore, roomStore, type IgnoredUser } from '@fluux/sdk/stores'
+import { useSDKStores } from '@fluux/sdk'
+import type { IgnoredUser } from '@fluux/sdk/stores'
 import { useMentionAutocomplete, useMessageHoverState, useConversationDraft, useTimeFormat, useContextMenu, useWhisperCounterpartPresent, useRoomOccupantCountBelow, isSmallScreen } from '@/hooks'
 import { MessageBubble, MessageList, RoomSystemLine, shouldShowAvatar, groupHeaderIndex, whisperThreadPosition, whisperCounterpartPresent, resolveWhisperTarget, decideWhisperSend, decideChatStateRoute, buildReplyContext, canClosePoll, PollBanner, type WhisperThreadPosition, type WhisperTarget } from './conversation'
 import type { FindOnPageHandle } from '@/hooks/useFindOnPage'
@@ -118,12 +119,10 @@ const EMPTY_IGNORED_ARRAY: import('@fluux/sdk/stores').IgnoredUser[] = []
 // Stable empty fallback for the composer's NON-reactive occupants read.
 const EMPTY_OCCUPANTS: Map<string, RoomOccupant> = new Map()
 
-// Stable identities: the thread reads them in effects keyed on the room
-const readActiveRoomMessages = () => roomStore.getState().activeMessages()
-const setRoomTargetMessageId = (target: string | MessageRowRef) => roomStore.getState().setTargetMessageId(target)
-const triggerRoomAnimation = (id: string, animation: string, senderName: string) => roomStore.getState().triggerAnimation(id, animation, senderName)
-
 export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = false, onShowOccupantsChange, onStartChat, onShowProfile, findOnPageRef, onSearchInConversation, onShowSavedInConversation, covered = false, renderMobileOccupants, onCloseMobileOccupants, onRegisterDraftResume }: RoomViewProps) {
+  const { ignore: ignoreStore, room: roomStore } = useSDKStores()
+  const { setTargetMessageId, triggerAnimation } = roomStore.getState()
+  const readActiveRoomMessages = useCallback(() => roomStore.getState().activeMessages(), [roomStore])
   const { t } = useTranslation()
   // Active-room state + messaging/scroll actions. Poll / moderation /
   // management actions come from the focused hooks below (they subscribe to no
@@ -202,7 +201,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   const dismissedPollIds = useRoomStore((s) => s.getDismissedPollIds(activeRoomJid))
   const handleDismissPoll = useCallback((messageId: string) => {
     if (activeRoomJid) roomStore.getState().dismissPoll(activeRoomJid, messageId)
-  }, [activeRoomJid])
+  }, [activeRoomJid, roomStore])
 
 
   const thread = useConversationThread<RoomMessage>({
@@ -221,8 +220,8 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     isHistoryComplete: activeRoom?.supportsMAM === false || activeHistoryState?.isHistoryComplete,
     clearFirstNewMessageId,
     advanceReadPointer,
-    setTargetMessageId: setRoomTargetMessageId,
-    triggerAnimation: triggerRoomAnimation,
+    setTargetMessageId,
+    triggerAnimation,
     activeAnimation: activeAnimation && activeAnimation.roomJid === activeRoom?.jid ? activeAnimation : null,
     clearAnimation,
     onSearchInConversation,
@@ -262,14 +261,14 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     if (!room || nick === room.nickname) return
     setNickMenuTarget(nick)
     openNickMenu(e)
-  }, [openNickMenu])
+  }, [openNickMenu, roomStore])
 
   const handleNickTouchStart = useCallback((nick: string, e: React.TouchEvent) => {
     const room = roomStore.getState().activeRoom()
     if (!room || nick === room.nickname) return
     setNickMenuTarget(nick)
     startNickLongPress(e)
-  }, [startNickLongPress])
+  }, [startNickLongPress, roomStore])
 
   const handleNickTouchEnd = useCallback(() => {
     cancelNickLongPress()
@@ -892,7 +891,8 @@ export const RoomMessageList = memo(function RoomMessageList({
   const messagesById = useMemo(() => createMessageLookup(messages), [messages])
 
   const [previousMentionColors, setPreviousMentionColors] = useState<ReadonlyMap<string, string>>()
-  const identityKey = JSON.stringify([getStorageScopeJid(), room.jid])
+  const { captureAccountScope } = useSDKStores()
+  const identityKey = JSON.stringify([captureAccountScope().jid, room.jid])
   const mentionColors = useMemo(() => {
     let identities = roomMentionIdentities.get(identityKey)
     if (!identities) {
@@ -1739,6 +1739,8 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
   isDarkMode,
   ref,
 }: RoomMessageInputProps & { ref?: React.Ref<MessageComposerHandle> }) {
+  const stores = useSDKStores()
+  const { room: roomStore, captureAccountScope } = stores
   detectRenderLoop('RoomMessageInput')
   const { t, i18n } = useTranslation()
   // Narrow, reference-stable subscriptions: the composer re-renders on entity
@@ -1773,16 +1775,16 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
   const occupants = roomStore.getState().getRoom(roomJid)?.occupants ?? EMPTY_OCCUPANTS
   // Draft actions are stable function refs — read non-reactively from the store.
   const { setDraft, getDraft, clearDraft, clearFirstNewMessageId } = roomStore.getState()
-  const ordinaryDraftOrigin = useRef({ account: getStorageScopeJid(), text: getDraft(roomJid), confirmed: !!roomStore.getState().ordinaryDrafts?.has(roomJid) })
+  const ordinaryDraftOrigin = useRef({ roomStore, account: captureAccountScope().jid, text: getDraft(roomJid), confirmed: !!roomStore.getState().ordinaryDrafts?.has(roomJid) })
   const getOrdinaryDraft = useCallback((jid: string, text: string) => {
     const origin = ordinaryDraftOrigin.current
-    if (origin.account === getStorageScopeJid() && origin.text === text) return origin.confirmed
+    if (origin.roomStore === roomStore && origin.account === captureAccountScope().jid && origin.text === text) return origin.confirmed
     const state = roomStore.getState()
     return state.getDraft(jid) === text && state.ordinaryDrafts?.has(jid) === true
-  }, [])
+  }, [roomStore, captureAccountScope])
   const markPublicEdit = (text: string) => {
     if (!whisperTarget && editingMessage?.roomJid !== roomJid) {
-      ordinaryDraftOrigin.current = { account: getStorageScopeJid(), text, confirmed: true }
+      ordinaryDraftOrigin.current = { roomStore, account: captureAccountScope().jid, text, confirmed: true }
     }
   }
   const addToast = useToastStore((s) => s.addToast)
@@ -1857,7 +1859,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
     editingConversationId: editingMessage?.roomJid,
     getReferences: () => mentionRecovery.current.references,
     onDraftRecovered: (text, references, ordinary) => {
-      ordinaryDraftOrigin.current = { account: getStorageScopeJid(), text, confirmed: ordinary === true }
+      ordinaryDraftOrigin.current = { roomStore, account: captureAccountScope().jid, text, confirmed: ordinary === true }
       mentionRecovery.current.restore(text, references)
     },
   })
@@ -2009,7 +2011,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
 
   // Handle send
   const handleSend = async (sendText: string): Promise<boolean> => {
-    const sendingAccount = getStorageScopeJid()
+    const scope = captureAccountScope()
     const sendingGeneration = whisperSendGeneration.current
     // Private sends preserve the room/nick route and skip public link previews.
     if (whisperTarget) {
@@ -2028,7 +2030,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
       let attachment: FileAttachment | null | undefined
       let appliedRetentionSeconds: number | undefined
       const stillCurrent = () => whisperSendGeneration.current === sendingGeneration
-        && getStorageScopeJid() === sendingAccount
+        && scope.isCurrent()
         && currentRoomJid.current === roomJid && currentWhisper.current === whisperTarget
         && currentAttachment.current === pendingAttachment
       if (pendingAttachment) {
@@ -2090,8 +2092,9 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
       }
     }
 
-    if (getStorageScopeJid() !== sendingAccount) return false
-    const sendReply = replyingTo ? await resolveRoomMessageSnapshot(replyingTo) : undefined
+    if (!scope.isCurrent()) return false
+    const sendReply = replyingTo ? await resolveRoomMessageSnapshot(replyingTo, { scope, roomStore }) : undefined
+    if (!scope.isCurrent()) return false
     const sendReplyIsSpam = !!sendReply && isSpamModerated(sendReply)
     // Include reply info if replying to a message
     // SDK resolves stanzaId vs id for the protocol reference (XEP-0461)
@@ -2108,7 +2111,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
     // The body is the file URL if no text was entered, otherwise the user's text
     const body = sendText || attachment?.url || ''
     const messageId = await sendMessage(roomJid, body, { replyTo, references: references.length > 0 ? references : undefined, attachment: attachment ?? undefined })
-    void donateIOSConversation(sendingAccount, roomJid, 'groupchat')
+    void donateIOSConversation(scope.jid, roomJid, 'groupchat', stores)
     // The composer cleared the submitted references with the text.
 
     // Notify parent of sent message ID for animation

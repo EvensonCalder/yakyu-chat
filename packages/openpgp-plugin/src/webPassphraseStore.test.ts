@@ -5,6 +5,8 @@ import {
   isKeyLocked,
   setSessionPassphrase,
   subscribeKeyLockState,
+  WEB_UNLOCK_DURATION_MS,
+  webPassphraseSession,
 } from './webPassphraseStore'
 
 describe('webPassphraseStore', () => {
@@ -49,6 +51,29 @@ describe('webPassphraseStore', () => {
         const key = storage.key(i)!
         expect(storage.getItem(key)).not.toContain('never-on-disk')
       }
+    }
+  })
+
+  it('expires only the finite account lease at the absolute deadline', () => {
+    vi.useFakeTimers()
+    const finite = webPassphraseSession('finite@example.com')
+    const trusted = webPassphraseSession('trusted@example.com')
+    const onExpiration = vi.fn()
+    const unsubscribe = finite.subscribe(onExpiration)
+    try {
+      finite.set('finite-pass')
+      trusted.set('trusted-pass', null)
+      vi.advanceTimersByTime(WEB_UNLOCK_DURATION_MS - 1)
+      expect(finite.get()?.passphrase).toBe('finite-pass')
+      vi.advanceTimersByTime(1)
+      expect(finite.get()).toBeNull()
+      expect(trusted.get()?.passphrase).toBe('trusted-pass')
+      expect(onExpiration).toHaveBeenCalledTimes(2)
+    } finally {
+      unsubscribe()
+      finite.clear()
+      trusted.clear()
+      vi.useRealTimers()
     }
   })
 })

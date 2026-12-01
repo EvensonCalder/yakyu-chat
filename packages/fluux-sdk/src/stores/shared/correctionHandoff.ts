@@ -97,9 +97,10 @@ export function reconcileCachedCorrections<T extends Row>(resident: T[], cached:
   return messages
 }
 
-export async function refreshCachedCorrections<T extends Row>(cached: T[], isCurrent: () => boolean): Promise<T[]> {
+export async function refreshCachedCorrections<T extends Row>(
+  cached: T[], isCurrent: () => boolean, scope: string | null = getStorageScopeJid(),
+): Promise<T[]> {
   if (!cached.length || !isCurrent()) return []
-  const scope = getStorageScopeJid()
   const refreshed = cached[0].type === 'chat'
     ? await reconcileHistoryMessages('chat', cached as StoredMessage[], () => [], scope)
     : await reconcileHistoryMessages('room', cached as StoredRoomMessage[], () => [], scope)

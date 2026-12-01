@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -27,9 +27,9 @@ type ToolResponseEnvelope = { ok: true; result: unknown } | { ok: false; error: 
  * the cross-language half of the registry.
  */
 const TOOL_HANDLERS: Record<McpToolName, (client: XMPPClient, args: Record<string, unknown>) => unknown> = {
-  list_conversations: () => listConversations(),
-  get_history: (_client, args) =>
-    getHistory(args.conversationId as string, args.limit as number | undefined, args.before as string | undefined),
+  list_conversations: (client) => listConversations(client.sdkStores),
+  get_history: (client, args) =>
+    getHistory(client.sdkStores, args.conversationId as string, args.limit as number | undefined, args.before as string | undefined),
   send_message: (client, args) => sendMessageTool(client, args.conversationId as string, args.body as string),
 }
 
@@ -89,6 +89,8 @@ export async function resetMcpToken(): Promise<void> {
  * in the web build.
  */
 export function useMcpBridge(client: XMPPClient): void {
+  const activeClient = useRef(client)
+  activeClient.current = client
   const enabled = useMcpBridgeStore((s) => s.enabled)
   const setServerInfo = useMcpBridgeStore((s) => s.setServerInfo)
   const logActivity = useMcpBridgeStore((s) => s.logActivity)
@@ -128,7 +130,11 @@ export function useMcpBridge(client: XMPPClient): void {
           const payload = tauriEvent.payload
           let result: unknown
           try {
+            if (cancelled || activeClient.current !== client) throw new Error('The active account changed')
             result = await dispatchTool(client, payload)
+            if (payload.name !== 'send_message' && (cancelled || activeClient.current !== client)) {
+              throw new Error('The active account changed')
+            }
           } catch (error) {
             const message = error instanceof Error ? error.message : String(error)
             const envelope: ToolResponseEnvelope = { ok: false, error: message }

@@ -1,10 +1,10 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
-  buildSavedMessage, canSaveMessage, connectionStore, findSavedEntry, savedStore,
+  buildSavedMessage, canSaveMessage, findSavedEntry, useSDKStores,
   type BaseMessage, type Message, type RoomMessage,
 } from '@fluux/sdk'
-import { useSavedStore } from '@fluux/sdk/react'
+import { useConnectionStore, useSavedStore } from '@fluux/sdk/react'
 import { useToastStore } from '@/stores/toastStore'
 
 /**
@@ -13,12 +13,14 @@ import { useToastStore } from '@/stores/toastStore'
  * the menus offer nothing for it.
  */
 export function useSavedMessageAction(message: BaseMessage) {
+  const { saved: savedStore, connection: connectionStore } = useSDKStores()
+  const jid = useConnectionStore((s) => s.jid) ?? ''
   const { t } = useTranslation()
   const addToast = useToastStore((s) => s.addToast)
   const row = message as Message | RoomMessage
   const savedEntry = useSavedStore((s) => Object.keys(s.entries).length === 0
     ? undefined
-    : findSavedEntry(s.entries, buildSavedMessage(row, connectionStore.getState().jid ?? '', 0)))
+    : findSavedEntry(s.entries, buildSavedMessage(row, jid, 0)))
   const saveable = canSaveMessage(row)
 
   const toggle = useCallback(() => {
@@ -28,14 +30,14 @@ export function useSavedMessageAction(message: BaseMessage) {
     const existing = findSavedEntry(state.entries, entry)
     if (existing) { state.remove(existing.id); return }
     if (!state.save(entry)) addToast('error', t('saved.full', { count: state.limit ?? 0 }))
-  }, [row, addToast, t])
+  }, [row, addToast, t, savedStore, connectionStore])
 
   const remove = useCallback(() => {
     const state = savedStore.getState()
     const entry = buildSavedMessage(row, connectionStore.getState().jid ?? '')
     const existing = findSavedEntry(state.entries, entry)
     if (existing) state.remove(existing.id)
-  }, [row])
+  }, [row, savedStore, connectionStore])
 
   return {
     isSaved: !!savedEntry,

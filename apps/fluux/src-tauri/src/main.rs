@@ -570,7 +570,7 @@ async fn save_credentials(
 /// macOS shows a keychain authorization dialog.
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
-async fn get_credentials() -> Result<Option<StoredCredentials>, String> {
+async fn get_credentials(jid: Option<String>) -> Result<Option<StoredCredentials>, String> {
     tokio::task::spawn_blocking(move || {
         // First get the last used JID
         let last_user_entry = Entry::new(KEYRING_SERVICE, "last_user").map_err(|e| {
@@ -578,7 +578,10 @@ async fn get_credentials() -> Result<Option<StoredCredentials>, String> {
             format!("Failed to create last_user entry: {}", e)
         })?;
 
-        let jid = match last_user_entry.get_password() {
+        let jid = if let Some(jid) = jid {
+            credentials::validate_account(&jid)?;
+            jid
+        } else { match last_user_entry.get_password() {
             Ok(jid) => jid,
             Err(keyring::Error::NoEntry) => {
                 tracing::debug!("Keychain: no last_user entry found");
@@ -589,7 +592,7 @@ async fn get_credentials() -> Result<Option<StoredCredentials>, String> {
                 tracing::error!("Keychain: {}", desc);
                 return Err(desc);
             }
-        };
+        }};
 
         // Now get the credentials for that JID
         let entry = Entry::new(KEYRING_SERVICE, &jid).map_err(|e| {
@@ -626,8 +629,17 @@ async fn get_credentials() -> Result<Option<StoredCredentials>, String> {
 /// macOS shows a keychain authorization dialog.
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
-async fn delete_credentials() -> Result<(), String> {
+async fn delete_credentials(jid: Option<String>) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
+        if let Some(jid) = jid {
+            credentials::validate_account(&jid)?;
+            let entry = Entry::new(KEYRING_SERVICE, &jid)
+                .map_err(|error| credential_error(&error, "open account"))?;
+            return match entry.delete_credential() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(error) => Err(credential_error(&error, "delete account")),
+            };
+        }
         // Get the last used JID
         let last_user_entry = Entry::new(KEYRING_SERVICE, "last_user").map_err(|e| {
             tracing::error!("Keychain: failed to create last_user entry: {}", e);
@@ -698,17 +710,26 @@ async fn save_credentials(
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
-async fn get_credentials() -> Result<Option<StoredCredentials>, String> {
-    tokio::task::spawn_blocking(|| credentials::load(macos_secrets::secrets()))
+async fn get_credentials(jid: Option<String>) -> Result<Option<StoredCredentials>, String> {
+    tokio::task::spawn_blocking(move || match jid {
+        Some(jid) => {
+            credentials::validate_account(&jid)?;
+            credentials::load_account(macos_secrets::secrets(), &jid)
+        }
+        None => credentials::load(macos_secrets::secrets()),
+    })
         .await
         .map_err(|e| format!("Keychain task panicked: {e}"))?
 }
 
 #[cfg(target_os = "macos")]
 #[tauri::command]
-async fn delete_credentials(force: Option<bool>) -> Result<(), String> {
+async fn delete_credentials(force: Option<bool>, jid: Option<String>) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
-        if force.unwrap_or(false) {
+        if let Some(jid) = jid {
+            credentials::validate_account(&jid)?;
+            credentials::delete_account(macos_secrets::secrets(), &jid)
+        } else if force.unwrap_or(false) {
             credentials::delete_macos_explicit(macos_secrets::secrets())
         } else {
             credentials::delete_macos(macos_secrets::secrets())
@@ -1552,6 +1573,7 @@ fn main() {
     let _graceful_shutdown_flag_for_setup = graceful_shutdown_started.clone();
 
     let app = tauri::Builder::default()
+        .plugin(xmpp_proxy::page_lifecycle())
         // Single-instance guard MUST be the first plugin registered (Tauri
         // requirement). When a second copy of Fluux is launched, the OS lock is
         // already held, so the new process hands its argv to this callback and
@@ -1611,8 +1633,10 @@ fn main() {
             upload::upload_file_from_path,
             download::download_file,
             download::download_file_to_path,
+            xmpp_proxy::commands::xmpp_proxy_page_generation,
             xmpp_proxy::commands::start_xmpp_proxy,
             xmpp_proxy::commands::stop_xmpp_proxy,
+            xmpp_proxy::commands::stop_all_xmpp_proxies,
             mcp_start_server,
             mcp_stop_server,
             mcp_reset_token,

@@ -179,7 +179,9 @@ function _filterIgnoredReactions(
 }
 
 // Mock SDK hooks and pure functions
-vi.mock('@fluux/sdk', async (importOriginal) => ({
+vi.mock('@fluux/sdk', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@fluux/sdk')>()
+  const mocks = {
   // The list resolves row handles through the SDK's own lookup; keep the real one.
   findMessageRowIndex: (await importOriginal<typeof import('@fluux/sdk')>()).findMessageRowIndex,
   // Saving a message uses the SDK's own identity and builder; keep the real ones.
@@ -335,25 +337,9 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
     getState: () => ({ status: 'online', jid: 'me@example.com', windowVisible: true }),
     subscribe: vi.fn(() => vi.fn()),
   },
-  roomStore: {
-    getState: () => ({
-      rooms: new Map(),
-      activeRoomJid: null,
-      dismissPoll: vi.fn(),
-      getVotedPollIds: () => new Set(),
-      getDismissedPollIds: () => new Set(),
-      // Read non-reactively by RoomMessageInput (messageNicks, whisper backstop, drafts).
-      getRoom: () => mockActiveRoom ?? undefined,
-      getDraft: () => '',
-      setDraft: vi.fn(),
-      clearDraft: vi.fn(),
-      clearFirstNewMessageId: vi.fn(),
-    }),
-    subscribe: vi.fn(() => vi.fn()),
-  },
   ignoreStore: {
     getState: () => ({
-      ignoredUsers: {},
+      ignoredUsers: mockIgnoredUsers,
       addIgnored: vi.fn(),
       removeIgnored: vi.fn(),
       isIgnored: () => false,
@@ -361,7 +347,14 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
     }),
     subscribe: vi.fn(() => vi.fn()),
   },
-}))
+  }
+  return {
+    ...mocks,
+    useSDKStores: () => ({
+      ...actual.useSDKStores(), connection: mocks.connectionStore, ignore: mocks.ignoreStore,
+    }),
+  }
+})
 
 // Mock React store hooks (from @fluux/sdk/react)
 vi.mock('@fluux/sdk/react', () => ({

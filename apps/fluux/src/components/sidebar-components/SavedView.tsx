@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bookmark, Lock, Trash2, RefreshCw, X } from 'lucide-react'
 import {
-  connectionStore, chatStore, findLatestCopy, getBareJid, getLocalPart, getResource,
+  findLatestCopy, getBareJid, getLocalPart, getResource, useSDKStores,
   type Message, type RoomMessage, type SavedMessage,
 } from '@fluux/sdk'
-import { useRoomStore, useRosterStore, useChatStore, useSavedStore } from '@fluux/sdk/react'
+import { useRoomStore, useRosterStore, useChatStore, useConnectionStore, useSavedStore } from '@fluux/sdk/react'
 import { Avatar } from '../Avatar'
 import { RoomAvatar } from '../RoomAvatar'
 import { ListEmpty } from '../ui/ListEmpty'
@@ -25,6 +25,7 @@ import type { SavedOpenProblem } from '@/hooks/useSavedOpener'
  * not a deleted one.
  */
 export function useRowText(entry: SavedMessage): string {
+  const { connection: connectionStore } = useSDKStores()
   const { t } = useTranslation()
   // The resident window changes when messages arrive, edits included: look again then.
   const chatWindow = useChatStore((s) => entry.type === 'chat' ? s.messages.get(entry.conversationJid) : undefined)
@@ -34,9 +35,12 @@ export function useRowText(entry: SavedMessage): string {
   const [copy, setCopy] = useState<Message | RoomMessage | undefined>()
   useEffect(() => {
     let current = true
-    void findLatestCopy(entry, connectionStore.getState().jid ?? '').then((found) => { if (current) setCopy(found) })
+    const jid = connectionStore.getState().jid
+    void findLatestCopy(entry, jid ?? '', jid ? getBareJid(jid) : null).then((found) => {
+      if (current && connectionStore.getState().jid === jid) setCopy(found)
+    })
     return () => { current = false }
-  }, [entry, chatWindow, roomWindow, copyVersion])
+  }, [entry, chatWindow, roomWindow, copyVersion, connectionStore])
   if (entry.deleted || copy?.isRetracted) return t('saved.deleted')
   if (copy?.body && !isUndecryptedMessage(copy)) return copy.body
   if (entry.text) return entry.text
@@ -50,10 +54,11 @@ export function useConversationName(entry: SavedMessage | undefined): string | u
   const jid = entry?.conversationJid
   const room = useRoomStore((s) => isRoom && jid ? s.rooms.get(jid) : undefined)
   const contact = useRosterStore((s) => !isRoom && jid ? s.contacts.get(jid) : undefined)
+  const conversation = useChatStore((s) => !isRoom && jid ? s.conversationEntities.get(jid) : undefined)
   if (!entry || !jid) return undefined
   return isRoom
     ? room?.name || getLocalPart(jid)
-    : contact?.name || chatStore.getState().conversationEntities.get(jid)?.name || getLocalPart(jid)
+    : contact?.name || conversation?.name || getLocalPart(jid)
 }
 
 function SavedRow({ entry, problem, onOpen, onSelect, onRemove, showConversation, selected }: {
@@ -74,7 +79,7 @@ function SavedRow({ entry, problem, onOpen, onSelect, onRemove, showConversation
   const isRoom = entry.type === 'groupchat'
   const room = useRoomStore((s) => isRoom ? s.rooms.get(entry.conversationJid) : undefined)
   const contact = useRosterStore((s) => isRoom ? undefined : s.contacts.get(entry.conversationJid))
-  const own = getBareJid(connectionStore.getState().jid ?? '')
+  const own = useConnectionStore((s) => getBareJid(s.jid ?? ''))
   const outgoing = !isRoom && getBareJid(entry.from) === own
   const conversationName = useConversationName(entry) ?? ''
   const senderName = outgoing ? t('chat.you') : isRoom ? (getResource(entry.from) || conversationName) : conversationName

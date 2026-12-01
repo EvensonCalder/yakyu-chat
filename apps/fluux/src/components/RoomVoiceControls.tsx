@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hand, Loader2 } from 'lucide-react'
-import { useRoomModeration, type Room, type RoomVoiceRequest } from '@fluux/sdk'
+import { useRoomModeration, useSDKStores, type Room, type RoomVoiceRequest } from '@fluux/sdk'
 import { useEventsStore } from '@fluux/sdk/react'
 import { forgetVoiceRequestNotification } from '@/utils/actionableEventNotification'
 
@@ -73,6 +73,7 @@ function VoiceRequests({ roomJid, isConnected }: { roomJid: string; isConnected:
 
 function VoiceRequestRow({ request, isConnected }: { request: RoomVoiceRequest; isConnected: boolean }) {
   const { t } = useTranslation()
+  const stores = useSDKStores()
   const { approveVoiceRequest, dismissVoiceRequest } = useRoomModeration()
   const status = useEventsStore(s => s.voiceRequestStatuses[request.roomJid])
   const [sending, setSending] = useState(false)
@@ -97,7 +98,7 @@ function VoiceRequestRow({ request, isConnected }: { request: RoomVoiceRequest; 
         </button>
         <button type="button" className={`${actionClass} text-fluux-text-secondary hover:bg-fluux-bg-tertiary`}
           disabled={sending} onClick={() => {
-            forgetVoiceRequestNotification(request)
+            forgetVoiceRequestNotification(request, stores.captureAccountScope().jid, stores.room.getState().getRoom)
             dismissVoiceRequest(request.roomJid, request.id)
           }}>
           {t('common.dismiss')}

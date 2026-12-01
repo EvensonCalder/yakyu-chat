@@ -2,14 +2,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { UnlockEncryptionDialog } from './UnlockEncryptionDialog'
 
-const cachePassphrase = vi.fn()
+const saveCachedUnlock = vi.fn()
 const clearCachedPassphrase = vi.fn()
+const getWebPasskey = vi.fn()
+const supportsWebPasskey = vi.fn()
+const unlockWebPasskey = vi.fn()
+vi.mock('@/e2ee/webPasskey', () => ({
+  getWebPasskey: (...args: unknown[]) => getWebPasskey(...args),
+  supportsWebPasskey: () => supportsWebPasskey(),
+  unlockWebPasskeyWithRevision: (...args: unknown[]) => unlockWebPasskey(...args),
+  isWebPasskeyRevisionCurrent: vi.fn().mockResolvedValue(true),
+  WebPasskeyError: Error,
+}))
 vi.mock('@fluux/openpgp-plugin', async importOriginal => ({
   ...(await importOriginal<typeof import('@fluux/openpgp-plugin')>()),
-  cachePassphrase: (...a: unknown[]) => cachePassphrase(...a),
+  saveCachedUnlock: (...a: unknown[]) => saveCachedUnlock(...a),
   clearCachedPassphrase: (...a: unknown[]) => clearCachedPassphrase(...a),
-  getRememberPassphrasePreference: () => false,
-  setRememberPassphrasePreference: vi.fn(),
 }))
 
 // i18n: return the key so we can assert by stable text fragments. `i18n` must
@@ -33,17 +41,85 @@ function makeClient(unlock: ReturnType<typeof vi.fn>) {
 }
 
 beforeEach(() => {
-  cachePassphrase.mockReset()
-  clearCachedPassphrase.mockReset()
+  saveCachedUnlock.mockReset().mockResolvedValue(true)
+  clearCachedPassphrase.mockReset().mockResolvedValue(true)
+  getWebPasskey.mockReset().mockResolvedValue(false)
+  supportsWebPasskey.mockReset().mockReturnValue(false)
+  unlockWebPasskey.mockReset()
 })
 
-describe('UnlockEncryptionDialog remember checkbox', () => {
-  it('shows the checkbox in unlock mode', async () => {
-    render(<UnlockEncryptionDialog client={makeClient(vi.fn())} onClose={vi.fn()} />)
-    expect(await screen.findByText('settings.encryption.rememberPassphrase')).toBeTruthy()
+describe('UnlockEncryptionDialog passkeys', () => {
+  const label = 'settings.encryption.passkey.unlock'
+  const fingerprint = '1'.repeat(40)
+
+  function passkeyClient() {
+    const unlock = vi.fn().mockResolvedValue({ recovered: false })
+    const unlockWithPasskey = vi.fn().mockResolvedValue(undefined)
+    const plugin = { unlock, unlockWithPasskey, getLocalFingerprint: vi.fn().mockResolvedValue(fingerprint) }
+    const client = makeClient(unlock)
+    Object.assign(client, { e2ee: { getPlugin: () => plugin } })
+    supportsWebPasskey.mockReturnValue(true)
+    getWebPasskey.mockResolvedValue(true)
+    return { client, plugin }
+  }
+
+  it('unlocks only the existing local key and creates no remembered unlock', async () => {
+    const { client, plugin } = passkeyClient()
+    const onClose = vi.fn()
+    unlockWebPasskey.mockResolvedValue({ passphrase: 'local-key-passphrase', revision: 'revision' })
+    render(<UnlockEncryptionDialog client={client} onClose={onClose} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: label }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
+    expect(unlockWebPasskey).toHaveBeenCalledWith({ accountJid: 'alice@example.com', fingerprint, signal: expect.any(AbortSignal) })
+    expect(plugin.unlockWithPasskey).toHaveBeenCalledWith('local-key-passphrase', {
+      fingerprint, signal: expect.any(AbortSignal), isCurrent: expect.any(Function),
+    })
+    expect(plugin.unlock).not.toHaveBeenCalled()
+    expect(saveCachedUnlock).not.toHaveBeenCalled()
   })
 
-  it('caches the passphrase when the box is checked on confirm', async () => {
+  it('keeps the passphrase path usable when the passkey ceremony fails', async () => {
+    const { client, plugin } = passkeyClient()
+    const onClose = vi.fn()
+    unlockWebPasskey.mockRejectedValue(new DOMException('Cancelled', 'NotAllowedError'))
+    render(<UnlockEncryptionDialog client={client} onClose={onClose} />)
+    fireEvent.click(await screen.findByRole('button', { name: label }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('settings.encryption.passkey.failed')
+    fireEvent.change(screen.getByLabelText('settings.encryption.restorePassphraseLabel'), { target: { value: 'local-key-passphrase' } })
+    fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.unlockAction' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
+    expect(plugin.unlockWithPasskey).not.toHaveBeenCalled()
+    expect(plugin.unlock).toHaveBeenCalled()
+  })
+
+  it('does not forward a passphrase that arrives after the account changes', async () => {
+    const { client, plugin } = passkeyClient()
+    const onClose = vi.fn()
+    const result = { passphrase: ['fixture', 'account', 'key'].join('-'), revision: 'revision' }
+    let complete!: (value: typeof result) => void
+    unlockWebPasskey.mockReturnValue(new Promise<typeof result>((resolve) => { complete = resolve }))
+    render(<UnlockEncryptionDialog client={client} onClose={onClose} />)
+    fireEvent.click(await screen.findByRole('button', { name: label }))
+    Object.assign(client, { getJid: () => 'bob@example.com/web' })
+    complete(result)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: label })).toBeEnabled())
+    expect(plugin.unlockWithPasskey).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
+    expect(saveCachedUnlock).not.toHaveBeenCalled()
+  })
+})
+
+describe('UnlockEncryptionDialog lock policy', () => {
+  it('defaults to 24 hours and does not default to trusting the browser', async () => {
+    render(<UnlockEncryptionDialog client={makeClient(vi.fn())} onClose={vi.fn()} />)
+    expect(await screen.findByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.day' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.trusted' })).not.toBeChecked()
+  })
+
+  it('uses the same absolute deadline for the live key and persisted unlock', async () => {
     const unlock = vi.fn().mockResolvedValue({ recovered: false })
     const onClose = vi.fn()
     render(<UnlockEncryptionDialog client={makeClient(unlock)} onClose={onClose} />)
@@ -51,25 +127,58 @@ describe('UnlockEncryptionDialog remember checkbox', () => {
     fireEvent.change(await screen.findByPlaceholderText('settings.encryption.restorePassphrasePlaceholder'), {
       target: { value: 'my-passphrase' },
     })
-    fireEvent.click(screen.getByLabelText('settings.encryption.rememberPassphrase'))
+    const earliestDeadline = Date.now() + 24 * 60 * 60 * 1000
     fireEvent.click(screen.getByText('settings.encryption.unlockAction'))
 
-    await waitFor(() => expect(unlock).toHaveBeenCalledWith('my-passphrase'))
-    expect(cachePassphrase).toHaveBeenCalledWith('alice@example.com', 'my-passphrase')
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
+    const deadline = unlock.mock.calls[0][1] as number
+    expect(deadline).toBeGreaterThanOrEqual(earliestDeadline)
+    expect(deadline).toBeLessThanOrEqual(Date.now() + 24 * 60 * 60 * 1000)
+    expect(saveCachedUnlock).toHaveBeenCalledWith('alice@example.com', { passphrase: 'my-passphrase', expiresAt: deadline })
     expect(clearCachedPassphrase).not.toHaveBeenCalled()
   })
 
-  it('clears any prior cache when confirming with the box unchecked', async () => {
+  it('does not persist a key when selecting this session only', async () => {
     const unlock = vi.fn().mockResolvedValue({ recovered: false })
     render(<UnlockEncryptionDialog client={makeClient(unlock)} onClose={vi.fn()} />)
 
     fireEvent.change(await screen.findByPlaceholderText('settings.encryption.restorePassphrasePlaceholder'), {
       target: { value: 'my-passphrase' },
     })
+    fireEvent.click(screen.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.session' }))
     fireEvent.click(screen.getByText('settings.encryption.unlockAction'))
 
     await waitFor(() => expect(clearCachedPassphrase).toHaveBeenCalledWith('alice@example.com'))
-    expect(cachePassphrase).not.toHaveBeenCalled()
+    expect(saveCachedUnlock).not.toHaveBeenCalled()
+  })
+
+  it('requires choosing trusted mode and shows the shared-profile warning', async () => {
+    const unlock = vi.fn().mockResolvedValue({ recovered: false })
+    const onClose = vi.fn()
+    render(<UnlockEncryptionDialog client={makeClient(unlock)} onClose={onClose} />)
+    fireEvent.change(await screen.findByPlaceholderText('settings.encryption.restorePassphrasePlaceholder'), { target: { value: 'my-passphrase' } })
+    fireEvent.click(screen.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.trusted' }))
+    expect(screen.getByText('settings.encryption.trustedBrowserHint')).toBeVisible()
+    fireEvent.click(screen.getByText('settings.encryption.unlockAction'))
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true))
+    expect(unlock).toHaveBeenCalledWith('my-passphrase', null)
+    expect(saveCachedUnlock).toHaveBeenCalledWith('alice@example.com', { passphrase: 'my-passphrase', expiresAt: null })
+  })
+
+  it('does not save an unlock result after the active account changes', async () => {
+    let finish: (result: { recovered: boolean }) => void = () => {}
+    const unlock = vi.fn(() => new Promise<{ recovered: boolean }>((resolve) => { finish = resolve }))
+    const client = makeClient(unlock)
+    const jid = vi.spyOn(client, 'getJid')
+    const onClose = vi.fn()
+    render(<UnlockEncryptionDialog client={client} onClose={onClose} />)
+    fireEvent.change(await screen.findByPlaceholderText('settings.encryption.restorePassphrasePlaceholder'), { target: { value: 'my-passphrase' } })
+    fireEvent.click(screen.getByText('settings.encryption.unlockAction'))
+    expect(unlock).toHaveBeenCalledOnce()
+    jid.mockReturnValue('bob@example.com/web')
+    finish({ recovered: false })
+    await waitFor(() => expect(saveCachedUnlock).not.toHaveBeenCalled())
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 

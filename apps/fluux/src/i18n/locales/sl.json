@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Ni arhiviranih pogovorov"
     },
+    "accounts": {
+        "switcher": "Preklopi račun",
+        "signedIn": "Računi, v katere ste prijavljeni",
+        "add": "Dodaj račun"
+    },
     "presence": {
         "online": "Na spletu",
         "away": "Odsoten",
@@ -1306,6 +1311,36 @@
             "unlockSetupAction": "Nastavi",
             "unlockSkip": "Preskoči, pošlji brez šifriranja",
             "rememberPassphrase": "Shrani geslo na tej napravi za 24 ur",
+            "unlockPolicy": "Kdaj zakleniti OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Po 24 urah",
+                "session": "Ob zaprtju aplikacije ali po 24 urah",
+                "trusted": "Pusti OpenPGP odklenjen v tem brskalniku"
+            },
+            "autoLockHint": "OpenPGP se zaklene 24 ur po odklepu, tudi če aplikacija ostane odprta. Sporočila lahko še vedno prejemate, ko je zaklenjen.",
+            "trustedBrowserHint": "Vsakdo, ki uporablja ta profil brskalnika, lahko odklene ključ tega računa brez vašega gesla. To možnost izberite samo v profilu, ki ga nadzorujete.",
+            "unlockStorageFailed": "Izbrane možnosti odklepanja ni bilo mogoče shraniti. Preverite, ali brskalnik dovoljuje shranjevanje podatkov spletnih mest, in poskusite znova.",
+            "lockAndForgetUnlock": "Zakleni zdaj in izbriši shranjene podatke za odklepanje",
+            "forgetUnlockFailed": "OpenPGP je tukaj zaklenjen, vendar brskalnik ni mogel izbrisati shranjenih podatkov za odklepanje. Če jih želite odstraniti, izbrišite podatke tega spletnega mesta.",
+            "lockAndUnlock": "Zaklepanje in odklepanje",
+            "autoLockLabel": "Samodejno zaklepanje",
+            "autoLockAt": "Zaklene se ob {{time}}",
+            "passkey": {
+                "title": "Ključ za dostop",
+                "description": "Uporabite ključ za dostop, da v tem brskalniku odklenete OpenPGP za ta račun.",
+                "add": "Dodaj ključ za dostop",
+                "enrollBody": "Vnesite geslo za ta ključ OpenPGP in nato potrdite svojo identiteto pri ponudniku ključa za dostop.",
+                "active": "Ključ za dostop za ta brskalnik",
+                "remove": "Odstrani ključ za dostop",
+                "removeTitle": "Želite odstraniti ključ za dostop?",
+                "removeBody": "S tem ključem za dostop tukaj ne boste več mogli odkleniti OpenPGP. Vaše geslo bo še naprej delovalo. Ključ za dostop lahko posebej izbrišete v brskalniku ali upravitelju gesel.",
+                "unlock": "Odkleni s ključem za dostop",
+                "unsupported": "Za odklepanje s ključem za dostop potrebujete brskalnik in ponudnika ključev za dostop, ki podpirata WebAuthn PRF.",
+                "unlockFirst": "Preden dodate ključ za dostop, odklenite OpenPGP s svojim geslom.",
+                "wrongPassphrase": "To geslo se ne ujema z odklenjenim ključem OpenPGP.",
+                "failed": "Dejanja s ključem za dostop ni bilo mogoče dokončati. Poskusite znova ali uporabite svoje geslo.",
+                "storageFailed": "Dostop do podatkov o registraciji ključa za dostop v tem brskalniku ni bil mogoč."
+            },
             "rememberPassphraseHint": "Shranjeno v šifrirani obliki. Kdorkoli z dostopom do te naprave ga lahko uporabi, dokler ne poteče.",
             "unlockPassphraseMismatch": "Gesli se ne ujemata",
             "unlockPassphraseTooShort": "Geslo mora imeti vsaj 8 znakov",

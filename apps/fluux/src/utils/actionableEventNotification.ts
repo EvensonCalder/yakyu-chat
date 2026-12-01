@@ -1,8 +1,8 @@
-import { getBareJid, getLocalPart, roomStore } from '@fluux/sdk'
-import type { RoomInvitation, RoomVoiceRequest, SubscriptionRequest } from '@fluux/sdk'
+import { getBareJid, getLocalPart } from '@fluux/sdk'
+import type { Room, RoomInvitation, RoomVoiceRequest, SubscriptionRequest } from '@fluux/sdk'
 import { isMobileTauri } from '@/utils/tauriPlatform'
 import { platform } from '@/platform'
-import { currentAccountId, postNativeDesktopNotification } from './nativeNotification'
+import { postNativeDesktopNotification } from './nativeNotification'
 import { postPluginNotification } from './postPluginNotification'
 import { showWebNotification } from './webNotification'
 import { webTag, type EventNavType } from './notificationNavigation'
@@ -10,6 +10,7 @@ import { notifiedEventMemory } from './notifiedEventMemory'
 
 /** Minimal shape of the i18next `t` we rely on — avoids coupling to its generics. */
 type TranslateFn = (key: string, options?: Record<string, unknown>) => string
+type GetRoom = (roomJid: string) => Room | undefined
 
 /** A pending event that raises a system notification. */
 export interface ActionableEvent {
@@ -31,13 +32,13 @@ export interface ActionableEventSources {
   voiceRequests: readonly RoomVoiceRequest[]
 }
 
-function roomName(roomJid: string): string {
-  return roomStore.getState().getRoom(roomJid)?.name || getLocalPart(roomJid)
+function roomName(roomJid: string, getRoom: GetRoom): string {
+  return getRoom(roomJid)?.name || getLocalPart(roomJid)
 }
 
-export function voiceRequestEventKey(request: RoomVoiceRequest): string {
+export function voiceRequestEventKey(request: RoomVoiceRequest, getRoom: GetRoom): string {
   if (request.stanzaId) return `voice-request:${request.roomJid}:${request.stanzaId}`
-  const occupant = roomStore.getState().getRoom(request.roomJid)?.occupants.get(request.nick)
+  const occupant = getRoom(request.roomJid)?.occupants.get(request.nick)
   const requester = occupant?.occupantId
     ? `occupant:${occupant.occupantId}`
     : request.jid
@@ -46,24 +47,23 @@ export function voiceRequestEventKey(request: RoomVoiceRequest): string {
   return `voice-request:${request.roomJid}:${requester}`
 }
 
-export function voiceRequestWasResolved(navTarget: string): boolean {
+export function voiceRequestWasResolved(navTarget: string, getRoom: GetRoom): boolean {
   const slash = navTarget.indexOf('/')
   if (slash === -1) return false
-  const room = roomStore.getState().getRoom(navTarget.slice(0, slash))
+  const room = getRoom(navTarget.slice(0, slash))
   const occupant = room?.occupants.get(navTarget.slice(slash + 1))
   return occupant !== undefined && occupant.role !== 'visitor'
 }
 
-export function forgetVoiceRequestNotification(request: RoomVoiceRequest): void {
-  const account = currentAccountId()
-  if (account) notifiedEventMemory(account).forget(voiceRequestEventKey(request))
+export function forgetVoiceRequestNotification(request: RoomVoiceRequest, account: string | null, getRoom: GetRoom): void {
+  if (account) notifiedEventMemory(account).forget(voiceRequestEventKey(request, getRoom))
 }
 
 export function contactRequestEventKey(from: string): string {
   return `contact-request:${from}`
 }
 
-export function collectActionableEvents(sources: ActionableEventSources, t: TranslateFn): ActionableEvent[] {
+export function collectActionableEvents(sources: ActionableEventSources, t: TranslateFn, getRoom: GetRoom): ActionableEvent[] {
   const events: ActionableEvent[] = []
   for (const request of sources.subscriptionRequests) {
     events.push({
@@ -82,18 +82,18 @@ export function collectActionableEvents(sources: ActionableEventSources, t: Tran
       title: t('events.roomInvitationTitle'),
       body: t('events.roomInvitationBody', {
         name: getLocalPart(invitation.from),
-        room: roomName(invitation.roomJid),
+        room: roomName(invitation.roomJid, getRoom),
       }),
     })
   }
   for (const request of sources.voiceRequests) {
     const occupantJid = `${request.roomJid}/${request.nick}`
     events.push({
-      key: voiceRequestEventKey(request),
+      key: voiceRequestEventKey(request, getRoom),
       navType: 'voice-request',
       navTarget: occupantJid,
       title: t('events.voiceRequestTitle'),
-      body: t('events.voiceRequestBody', { nick: request.nick, room: roomName(request.roomJid) }),
+      body: t('events.voiceRequestBody', { nick: request.nick, room: roomName(request.roomJid, getRoom) }),
     })
   }
   return events
@@ -107,20 +107,20 @@ export function collectActionableEvents(sources: ActionableEventSources, t: Tran
  */
 export async function postActionableEventNotification(
   event: ActionableEvent,
+  accountId: string | null,
   onClick: () => void,
   isCurrent: () => boolean = () => true,
 ): Promise<void> {
   const { title, body, navType, navTarget } = event
-  const accountId = currentAccountId()
   if (platform().notificationsManagedByOS) {
     const mobile = await isMobileTauri()
     if (!isCurrent()) return
     if (mobile) {
-      await postPluginNotification({ title, body, extra: { navType, navTarget, accountId } })
+      await postPluginNotification({ title, body, extra: { navType, navTarget, accountId } }, undefined, () => !isCurrent())
     } else {
       await postNativeDesktopNotification({
         title, body, navType, navTarget, messageId: null, accountId, avatarPath: null,
-      })
+      }, undefined, () => !isCurrent())
     }
     return
   }
@@ -128,5 +128,6 @@ export async function postActionableEventNotification(
     title,
     { body, icon: './icon-512.png', tag: webTag(navType, navTarget, accountId), onClick },
     { from: navTarget, type: navType, accountId: accountId ?? undefined },
+    () => !isCurrent(),
   )
 }

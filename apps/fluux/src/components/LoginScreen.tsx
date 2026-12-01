@@ -23,6 +23,9 @@ import { useAdvancedModeStore } from '@/stores/advancedModeStore'
 import { useLoginPrefillStore } from '@/stores/loginPrefillStore'
 import { useLoginPrefillDeepLink } from '@/hooks/useLoginPrefillDeepLink'
 import { useToastStore } from '@/stores/toastStore'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
+import { useAccountSwitcher } from '@/accounts/useAccountSwitcher'
+import { AccountSwitcher } from './sidebar-components/AccountSwitcher'
 
 const STORAGE_KEY_JID = 'xmpp-last-jid'
 const STORAGE_KEY_SERVER = 'xmpp-last-server'
@@ -54,6 +57,8 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   const { connect } = useConnectionActions()
   const { client } = useXMPPContext()
   const { dragRegionProps } = useWindowDrag()
+  const accountView = useAccountRuntime()
+  const accountSwitcher = useAccountSwitcher()
 
   // Workaround: On macOS, the WRY/WKWebView can lose native event delivery
   // after large DOM changes (ChatLayout → LoginScreen). When this happens,
@@ -67,6 +72,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   // After reload, the flag is gone (cleared here before reload) → no loop.
   // See: https://github.com/tauri-apps/wry/issues/184
   useEffect(() => {
+    if (accountView) return
     if (!platform().needsWebviewReloadBeforeRelogin) return
     // Not while quitting: this mount is the app tearing down, not a live
     // disconnect the user has to keep interacting with. Reloading here destroys
@@ -82,20 +88,20 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
     window.location.reload()
   }, [])
 
-  const [jid, setJid] = useState('')
+  const [jid, setJid] = useState(() => accountView?.runtime.jid ?? '')
   // Whether the JID field has been blurred at least once — only then do we show
   // the malformed-shape hint, so the user isn't nagged mid-typing.
   const [jidTouched, setJidTouched] = useState(false)
   const [password, setPassword] = useState('')
-  const [server, setServer] = useState('')
-  const [rememberMe, setRememberMe] = useState(false)
+  const [server, setServer] = useState(() => accountView?.runtime.account?.server ?? '')
+  const [rememberMe, setRememberMe] = useState(() => accountView?.runtime.account?.remember ?? false)
   const [showPassword, setShowPassword] = useState(false)
   const [showServerField, setShowServerField] = useState(false)
   const passwordInputRef = useRef<HTMLInputElement>(null)
   const [loadedFromKeychain, setLoadedFromKeychain] = useState(false)
   const [credentialsModified, setCredentialsModified] = useState(false)
-  const [usesKeychain, setUsesKeychain] = useState(false)
-  const [isLoadingCredentials, setIsLoadingCredentials] = useState(true)
+  const [usesKeychain, setUsesKeychain] = useState(() => !!accountView && platform().nativeKeychain)
+  const [isLoadingCredentials, setIsLoadingCredentials] = useState(() => !accountView)
 
   // Prevent double-execution in React StrictMode
   const hasLoadedCredentials = useRef(false)
@@ -120,6 +126,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
   // Check if running in Tauri and load credentials
   useEffect(() => {
+    if (accountView) return
     // Skip if already loaded (StrictMode protection)
     if (hasLoadedCredentials.current) {
       setIsLoadingCredentials(false)
@@ -239,7 +246,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
     // Clear FAST token on auth failure (web) — prevents stale token from
     // triggering auto-connect loops on next tab open
-    if (classifyConnectionError(error) === 'auth') {
+    if (!accountView && classifyConnectionError(error) === 'auth') {
       const savedJid = localStorage.getItem(STORAGE_KEY_JID)
       if (savedJid) {
         deleteFastToken(savedJid)
@@ -269,7 +276,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   // Auto-connect when credentials are loaded from keychain
   useEffect(() => {
     // Only auto-connect once, when credentials are loaded from keychain
-    if (hasAutoConnected.current) return
+    if (accountView || hasAutoConnected.current) return
     if (isLoadingCredentials) return
     if (!loadedFromKeychain) return
     const loginJid = jid.trim()
@@ -329,7 +336,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   }, [isLoadingCredentials, loadedFromKeychain, jid, password, server, status, connect, client, i18n.language, claimConnection])
 
   const isConnecting = status === 'connecting'
-  const isLoading = isLoadingCredentials || isConnecting
+  const isLoading = isLoadingCredentials || isConnecting || (!!accountView && status === 'reconnecting')
 
   // Local JID shape validation (UX_REVIEW §1.4) — gates Connect and shows
   // inline help on a malformed shape, before any network round-trip.
@@ -342,6 +349,18 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
     const serverOptions = getConnectionServerOptions(loginJid, server)
     const actualServer = serverOptions.server
+    if (accountView) {
+      await accountView.registry.signIn(accountView.runtime, {
+        ...serverOptions,
+        jid: loginJid,
+        password,
+        resource: linkResourceRef.current || accountView.runtime.account?.resource || getResource(),
+        lang: i18n.language,
+        disableSmKeepalive: platform().hasNativeConnectionKeepalive,
+        rememberSession: rememberMe,
+      })
+      return
+    }
 
     // Save JID and server for next time
     // Store the resolved server (not the raw input) so FAST token auto-reconnect
@@ -603,6 +622,15 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
           {error && (
             <LoginErrorPanel kind={classifyConnectionError(error)} rawError={error} discoveryFailure={discoveryFailure} />
           )}
+          {accountView?.runtime.tabBlocked && (
+            <div role="status" className="space-y-2 text-sm text-fluux-muted">
+              <p>{t('tabCoordination.alreadyOpenDescription')}</p>
+              <button type="button" className="focus-ring rounded px-2 py-1 text-fluux-brand"
+                onClick={() => accountView.registry.requestTakeover(accountView.runtime, i18n.language)}>
+                {t('tabCoordination.useHere')}
+              </button>
+            </div>
+          )}
 
           {/* Submit Button */}
           <button
@@ -623,6 +651,17 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
             )}
           </button>
         </form>
+        {accountView && (
+          <div className="relative mt-3 flex items-center justify-end gap-2">
+            {accountView.canReturn && (
+              <button type="button" className="focus-ring rounded-md px-3 py-2 text-sm text-fluux-muted hover:bg-fluux-hover"
+                onClick={accountView.registry.cancelAdd}>
+                {t('common.cancel')}
+              </button>
+            )}
+            {accountSwitcher && accountSwitcher.accounts.length > 0 && <AccountSwitcher {...accountSwitcher} onOpen={() => {}} />}
+          </div>
+        )}
 
         {/* Footer */}
         <div className="text-center text-fluux-muted text-sm mt-6">

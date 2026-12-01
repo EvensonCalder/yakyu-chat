@@ -32,7 +32,7 @@ export const useIOSSoundSettingsStore = create<SoundState>((set, get) => ({
 
 let queue = Promise.resolve()
 /** Mirrors only sound preferences; notification preview settings have their own owner. */
-export function startIOSNotificationSounds(): () => void {
+export function startIOSNotificationSounds(connection = connectionStore): () => void {
   if (!platform().usesNativePush || platform().os !== 'ios') return () => {}
   let stopped = false
   let signature = ''
@@ -45,12 +45,12 @@ export function startIOSNotificationSounds(): () => void {
     queue = queue.then(async () => {
       const { invoke } = await import('@tauri-apps/api/core')
       // Wipes remain queued across logout/unmount; stale nonempty writes are discarded.
-      if (settings.account && (stopped || connectionStore.getState().jid?.split('/')[0] !== settings.account)) return
+      if (settings.account && (stopped || connection.getState().jid?.split('/')[0] !== settings.account)) return
       await invoke('plugin:push|set_notification_sound', { settings })
     }).catch(() => { signature = '' })
   }
   const changeAccount = () => {
-    const account = connectionStore.getState().jid?.split('/')[0] ?? null
+    const account = connection.getState().jid?.split('/')[0] ?? null
     if (account !== useIOSSoundSettingsStore.getState().account) {
       useIOSSoundSettingsStore.getState().setAccount(null)
       if (account) useIOSSoundSettingsStore.getState().setAccount(account)
@@ -59,7 +59,7 @@ export function startIOSNotificationSounds(): () => void {
   }
   const offSettings = useSettingsStore.subscribe(write)
   const offTone = useIOSSoundSettingsStore.subscribe(write)
-  const offConnection = connectionStore.subscribe(changeAccount)
+  const offConnection = connection.subscribe(changeAccount)
   changeAccount()
   return () => { stopped = true; offSettings(); offTone(); offConnection() }
 }

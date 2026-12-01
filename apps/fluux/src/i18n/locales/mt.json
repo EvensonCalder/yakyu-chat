@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "M'hemmx konversazzjonijiet arkivjati"
     },
+    "accounts": {
+        "switcher": "Aqleb għal kont ieħor",
+        "signedIn": "Kontijiet li dħalt fihom",
+        "add": "Żid kont"
+    },
     "presence": {
         "online": "Onlajn",
         "away": "Barra",
@@ -1308,6 +1313,36 @@
             "unlockSetupAction": "Issettja",
             "unlockSkip": "Aqbeż, ibgħat mingħajr kriptaġġ",
             "rememberPassphrase": "Żomm il-passphrase tiegħi fuq dan it-tagħmir għal 24 siegħa",
+            "unlockPolicy": "Meta għandu jissakkar OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Wara 24 siegħa",
+                "session": "Meta nagħlaq l-app jew wara 24 siegħa",
+                "trusted": "Żomm OpenPGP miftuħ f’dan il-brawżer"
+            },
+            "autoLockHint": "OpenPGP jissakkar 24 siegħa wara li jinfetaħ, anki jekk l-app tibqa’ miftuħa. Il-messaġġi xorta jistgħu jaslu waqt li jkun imsakkar.",
+            "trustedBrowserHint": "Kull min juża dan il-profil tal-brawżer jista’ jiftaħ iċ-ċavetta ta’ dan il-kont mingħajr il-passphrase tiegħek. Agħżel din l-għażla biss fi profil li tikkontrolla int.",
+            "unlockStorageFailed": "Ma setgħetx tiġi ssejvjata l-għażla tal-ftuħ. Iċċekkja li dan il-brawżer jippermetti l-ħażna tad-dejta tas-siti u erġa’ pprova.",
+            "lockAndForgetUnlock": "Sakkar issa u ħassar id-dejta ssejvjata għall-ftuħ",
+            "forgetUnlockFailed": "OpenPGP huwa msakkar hawnhekk, iżda l-brawżer ma setax iħassar id-dejta ssejvjata għall-ftuħ. Ħassar id-dejta ta’ dan is-sit biex tneħħiha.",
+            "lockAndUnlock": "Qfil u ftuħ",
+            "autoLockLabel": "Qfil awtomatiku",
+            "autoLockAt": "Jissakkar fil-{{time}}",
+            "passkey": {
+                "title": "Ċavetta tal-aċċess",
+                "description": "Uża ċavetta tal-aċċess biex tiftaħ OpenPGP għal dan il-kont f’dan il-brawżer.",
+                "add": "Żid ċavetta tal-aċċess",
+                "enrollBody": "Daħħal il-passphrase ta’ din iċ-ċavetta OpenPGP, imbagħad ivverifika l-identità tiegħek mal-fornitur taċ-ċavetta tal-aċċess.",
+                "active": "Ċavetta tal-aċċess għal dan il-brawżer",
+                "remove": "Neħħi ċ-ċavetta tal-aċċess",
+                "removeTitle": "Trid tneħħi ċ-ċavetta tal-aċċess?",
+                "removeBody": "Din iċ-ċavetta tal-aċċess ma tibqax tiftaħ OpenPGP hawnhekk. Il-passphrase tiegħek tibqa’ taħdem. Tista’ tħassar iċ-ċavetta separatament mill-brawżer jew mill-maniġer tal-passwords.",
+                "unlock": "Iftaħ b’ċavetta tal-aċċess",
+                "unsupported": "Biex tiftaħ b’ċavetta tal-aċċess, kemm il-brawżer kif ukoll il-fornitur taċ-ċavetta jridu jappoġġaw WebAuthn PRF.",
+                "unlockFirst": "Iftaħ OpenPGP bil-passphrase tiegħek qabel iżżid ċavetta tal-aċċess.",
+                "wrongPassphrase": "Din il-passphrase ma taqbilx maċ-ċavetta OpenPGP li nfetħet.",
+                "failed": "Ma rnexxiex titlesta l-operazzjoni biċ-ċavetta tal-aċċess. Erġa’ pprova jew uża l-passphrase tiegħek.",
+                "storageFailed": "Ma setax jiġi aċċessat ir-reġistru taċ-ċavetta tal-aċċess f’dan il-brawżer."
+            },
             "rememberPassphraseHint": "Maħżun b'mod kriptat. Kull min ikollu aċċess għal dan it-tagħmir jista' jużah sakemm jiskadi.",
             "unlockPassphraseMismatch": "Il-passphrase ma jaqblux",
             "unlockPassphraseTooShort": "Il-passphrase għandu jkollu mill-inqas 8 karattri",

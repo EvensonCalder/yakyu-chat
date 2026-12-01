@@ -28,10 +28,9 @@ import { CreateRoomModal } from './CreateRoomModal'
 import { BrowseRoomsModal } from './BrowseRoomsModal'
 import { BrandMark } from './brand/BrandMark'
 import {
-  // Vanilla stores for imperative .getState() access
-  chatStore, roomStore, consoleStore, adminStore, rosterStore, searchStore,
+  useSDKStores,
   useRosterActions, useEvents, useBlocking, getBareJid, getLocalPart, getDomain,
-  useChatActions, useRoomActions, useXMPPContext, getStorageScopeJid,
+  useChatActions, useRoomActions, useXMPPContext,
   type Contact, type Conversation, type AdminCategory
 } from '@fluux/sdk'
 import { getActiveMessageListController } from './conversation/activeMessageListController'
@@ -47,6 +46,7 @@ import { useServiceWorkerNavigation } from '@/hooks/useServiceWorkerNavigation'
 import { useSoundNotification } from '@/hooks/useSoundNotification'
 import { useEventsSoundNotification } from '@/hooks/useEventsSoundNotification'
 import { useEventsDesktopNotifications } from '@/hooks/useEventsDesktopNotifications'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { useSDKErrorToasts } from '@/hooks/useSDKErrorToasts'
 import { useSavedScopeStore, useSavedSelectionStore } from '@/stores/savedScopeStore'
 import { useSavedRefusalToast } from '@/hooks/useSavedRefusalToast'
@@ -73,6 +73,11 @@ export function ChatLayout() {
   return <ChatLayoutContent />
 }
 
+function StandaloneEventNotifications() {
+  useEventsDesktopNotifications()
+  return null
+}
+
 /**
  * Isolated component for global side-effect hooks that don't produce UI.
  *
@@ -86,6 +91,7 @@ export function ChatLayout() {
  */
 function GlobalEffects() {
   const { client } = useXMPPContext()
+  const accountView = useAccountRuntime()
   // Update dock/favicon badge with unread count
   useNotificationBadge()
 
@@ -94,9 +100,6 @@ function GlobalEffects() {
 
   // Play sound for new events (subscription requests)
   useEventsSoundNotification()
-
-  // Show desktop notifications for new events
-  useEventsDesktopNotifications()
 
   // Show desktop notifications for new messages
   useDesktopNotifications()
@@ -132,7 +135,7 @@ function GlobalEffects() {
   // Handle XMPP URI deep links (xmpp:user@example.com?message)
   useDeepLink()
 
-  return null
+  return accountView ? null : <StandaloneEventNotifications />
 }
 
 function HistoryLoadingStatus() {
@@ -228,6 +231,8 @@ function ModalHost({
 }
 
 function ChatLayoutContent() {
+  const stores = useSDKStores()
+  const { chat: chatStore, room: roomStore, connection, console: consoleStore, admin: adminStore, roster: rosterStore, search: searchStore } = stores
   // Above the Saved list and the Saved pane: opening an unjoined room switches the layout and unmounts the
   // pane, and the pending join and a failure shown on a row must outlive it.
   const savedOpener = useSavedOpener()
@@ -306,6 +311,7 @@ function ChatLayoutContent() {
   }
   const navigateToUserAdmin = (userJid: string): string | null => {
     const store = adminStore.getState()
+    if (!store.isAdmin) return null
     const domain = getDomain(userJid)
     if (!domain) return null
     const adminVhosts = store.vhosts
@@ -541,7 +547,7 @@ function ChatLayoutContent() {
         setSelectedContactJid(activeJid)
       }
     }
-  }, [activeJid, sidebarView, activateConversation, activateRoom, selectedContactJid])
+  }, [activeJid, sidebarView, activateConversation, activateRoom, selectedContactJid, chatStore, roomStore])
 
   // Auto-select first conversation on initial connection if none selected
   // This handles the case when app launches fresh (no session restore)
@@ -598,7 +604,7 @@ function ChatLayoutContent() {
       // doesn't leave a back-able "empty list" entry behind the conversation.
       navigateToMessages(firstConversation.id, { replace: true })
     }
-  }, [status, sidebarView, activeJid, activeConversationId, conversationCount, activateConversation, navigateToMessages])
+  }, [status, sidebarView, activeJid, activeConversationId, conversationCount, activateConversation, navigateToMessages, chatStore])
 
   // Auto-select first joined room on initial connection if none selected.
   // Mirrors the messages auto-select above. Required because navigateToView('rooms')
@@ -635,7 +641,7 @@ function ChatLayoutContent() {
       // (mirrors the messages auto-select above).
       navigateToRooms(firstRoom.jid, { replace: true })
     }
-  }, [status, sidebarView, activeJid, activeRoomJid, roomCount, activateRoom, navigateToRooms])
+  }, [status, sidebarView, activeJid, activeRoomJid, roomCount, activateRoom, navigateToRooms, roomStore])
 
   // Ensure container has focus for keyboard shortcuts on mount and when window becomes visible
   useEffect(() => {
@@ -681,7 +687,7 @@ function ChatLayoutContent() {
   // store may still hold a stale category. Without this guard that stale value
   // would keep the mobile layout in "content" mode and hide the sidebar on the
   // page we backed into.
-  const adminHasMainContent = sidebarView === 'admin' && (adminSession || adminCategory === 'users' || adminCategory === 'rooms' || adminCategory === 'stats')
+  const adminHasMainContent = adminIsAdmin && sidebarView === 'admin' && (adminSession || adminCategory === 'users' || adminCategory === 'rooms' || adminCategory === 'stats')
   // Settings: only show content when a category is explicitly selected (on mobile, let user choose from sidebar first)
   const settingsHasContent = sidebarView === 'settings' && !!settingsCategory
   // A hydrating activation counts as main-pane content: the active id lands only
@@ -948,7 +954,7 @@ function ChatLayoutContent() {
   const handleResumeDraft = (view: 'messages' | 'rooms', jid: string) => {
     const target = draftResumeTarget.current
     if (target && target.id === jid && target.kind === (view === 'messages' ? 'chat' : 'room')) {
-      if (canResumeDraftRequest(target, target)) setPendingDraftResume({ target, view, jid, fromView: urlSidebarView, fromJid: activeJid })
+      if (canResumeDraftRequest(target, target, stores)) setPendingDraftResume({ target, view, jid, fromView: urlSidebarView, fromJid: activeJid })
       return
     }
     handleSidebarViewChange(view, jid)
@@ -960,7 +966,7 @@ function ChatLayoutContent() {
   const confirmDraftResume = () => {
     const request = pendingDraftResume
     setPendingDraftResume(null)
-    if (!request || !canResumeDraftRequest(request.target, draftResumeTarget.current)) return
+    if (!request || !canResumeDraftRequest(request.target, draftResumeTarget.current, stores)) return
     if (!request.target.resume()) return
     focusAfterDraftResume.current = { target: request.target, view: request.view, jid: request.jid }
     handleSidebarViewChange(request.view, request.jid)
@@ -971,8 +977,9 @@ function ChatLayoutContent() {
     focusAfterDraftResume.current = null
     if (document.querySelector('[data-modal="true"]')) return
     const active = wanted.target.kind === 'chat' ? chatStore.getState().activeConversationId : roomStore.getState().activeRoomJid
-    if (wanted.target.account === getStorageScopeJid() && active === wanted.target.id && urlSidebarView === wanted.view && activeJid === wanted.jid) composerRef.current?.focus()
-  }, [pendingDraftResume, urlSidebarView, activeJid])
+    const jid = connection.getState().jid
+    if (wanted.target.account === (jid ? getBareJid(jid) : null) && active === wanted.target.id && urlSidebarView === wanted.view && activeJid === wanted.jid) composerRef.current?.focus()
+  }, [pendingDraftResume, urlSidebarView, activeJid, chatStore, roomStore, connection])
 
   // Open the Saved tab narrowed to one conversation. The main pane keeps that conversation open.
   const handleShowSavedInConversation = (conversationId: string) => {
@@ -1127,6 +1134,7 @@ function ChatLayoutContent() {
 
   // Handle admin category change from sidebar
   const handleAdminCategoryChange = (category: AdminCategory | null) => {
+    if (category && !adminStore.getState().isAdmin) return
     // Clear any active admin session when changing category
     if (category) {
       clearAdminSession()
@@ -1136,12 +1144,12 @@ function ChatLayoutContent() {
 
   // Admin "home": default to the server overview (stats) when entering the
   // admin panel with nothing selected. Runs before paint to avoid a flash of
-  // the empty placeholder. Non-admins still see the access-denied state.
+  // the empty placeholder.
   useLayoutEffect(() => {
     if (sidebarView !== 'admin') return
     if (!adminIsAdmin || adminCategory || adminSession) return
     adminStore.getState().setActiveCategory('stats')
-  }, [sidebarView, adminIsAdmin, adminCategory, adminSession])
+  }, [sidebarView, adminIsAdmin, adminCategory, adminSession, adminStore])
 
   // Handle managing a user from roster context menu
   const handleManageUser = (jid: string) => {
@@ -1270,7 +1278,7 @@ function ChatLayoutContent() {
                 onBack={handleContactBack}
               />
             </Suspense>
-          ) : (sidebarView === 'admin' && (adminSession || adminCategory)) ? (
+          ) : (adminIsAdmin && sidebarView === 'admin' && (adminSession || adminCategory)) ? (
             <Suspense fallback={<ViewLoadingFallback />}>
               <AdminView activeCategory={adminCategory} onBack={handleAdminBack} />
             </Suspense>

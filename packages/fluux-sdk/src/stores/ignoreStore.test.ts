@@ -1,32 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-
-// Mock localStorage (needed by reset() which calls localStorage.removeItem directly)
-const localStorageMock = (() => {
-  let store: Record<string, string> = {}
-  return {
-    getItem: vi.fn((key: string) => store[key] || null),
-    setItem: vi.fn((key: string, value: string) => {
-      store[key] = value
-    }),
-    removeItem: vi.fn((key: string) => {
-      delete store[key]
-    }),
-    clear: vi.fn(() => {
-      store = {}
-    }),
-  }
-})()
-
-Object.defineProperty(globalThis, 'localStorage', {
-  value: localStorageMock,
-  writable: true,
-})
-
-// Mock persist middleware as a pass-through so store works without real storage
-vi.mock('zustand/middleware', () => ({
-  persist: (fn: unknown) => fn,
-}))
-
+import { describe, it, expect, beforeEach } from 'vitest'
 import { ignoreStore, isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions } from './ignoreStore'
 
 const ROOM_JID = 'room@conference.example.com'
@@ -394,11 +366,11 @@ describe('ignoreStore', () => {
 
     it('should remove localStorage key', () => {
       ignoreStore.getState().addIgnored(ROOM_JID, alice)
-      localStorageMock.removeItem.mockClear()
+      expect(localStorage.getItem('fluux-ignored-users')).not.toBeNull()
 
       ignoreStore.getState().reset()
 
-      expect(localStorageMock.removeItem).toHaveBeenCalledWith('fluux-ignored-users')
+      expect(localStorage.getItem('fluux-ignored-users')).toBeNull()
     })
 
     it('should be idempotent', () => {

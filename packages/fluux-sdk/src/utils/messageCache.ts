@@ -229,8 +229,11 @@ interface MessageCacheSchema extends DBSchema {
   }
 }
 
-let dbPromise: Promise<IDBPDatabase<MessageCacheSchema>> | null = null
-let dbNameForPromise: string | null = null
+type CacheConnection = Promise<IDBPDatabase<MessageCacheSchema>>
+
+const connections = new Map<string, CacheConnection>()
+const retainedScopes = new Map<string, { count: number }>()
+let transientDbName: string | null = null
 
 let failedCorrectionScope = captureStorageScope()
 let failedCorrections = new WeakMap<IDBPDatabase<MessageCacheSchema>, Map<string, MessageImplState>>()
@@ -275,27 +278,52 @@ function getScopedDbName(scopeJid: string | null): string {
 }
 
 /**
- * Get or initialize the IndexedDB database for the current account scope.
+ * Keep a scope's message-cache connection independent of default account
+ * switches. Retain before starting concurrent work and pass the bare JID to
+ * scoped cache operations. Retaining alone does not open IndexedDB.
+ *
+ * Stop scheduling work for the scope before releasing it. The returned
+ * function is idempotent; the last release requests a close (even if the
+ * open is still pending) without clearing data or aborting transactions.
+ * Later cache operations can reopen the scope.
  */
-function getDB(scopeJid: string | null = getStorageScopeJid()): Promise<IDBPDatabase<MessageCacheSchema>> {
+export function retainMessageCacheScope(scopeJid: string | null): () => Promise<void> {
+  const dbName = getScopedDbName(scopeJid)
+  const retention = retainedScopes.get(dbName) ?? { count: 0 }
+  retention.count++
+  retainedScopes.set(dbName, retention)
+  if (transientDbName === dbName) transientDbName = null
+
+  let released: Promise<void> | undefined
+  return () => {
+    if (released) return released
+    retention.count--
+    if (retention.count > 0 || retainedScopes.get(dbName) !== retention) {
+      return (released = Promise.resolve())
+    }
+    retainedScopes.delete(dbName)
+    return (released = closeConnection(dbName))
+  }
+}
+
+/**
+ * Get or initialize the account's database. Without explicit retention,
+ * only the most recently used connection is kept, as in single-account mode.
+ */
+function getDB(scopeJid: string | null = getStorageScopeJid()): CacheConnection {
   if (!isIndexedDBAvailable()) {
     return Promise.reject(new Error('IndexedDB not available'))
   }
 
   const targetDbName = getScopedDbName(scopeJid)
 
-  if (dbPromise && dbNameForPromise === targetDbName) {
-    return dbPromise
+  if (!retainedScopes.has(targetDbName) && transientDbName !== targetDbName) {
+    if (transientDbName !== null) void closeConnection(transientDbName)
+    transientDbName = targetDbName
   }
+  const existing = connections.get(targetDbName)
+  if (existing) return existing
 
-  if (dbPromise && dbNameForPromise && dbNameForPromise !== targetDbName) {
-    const previousPromise = dbPromise
-    dbPromise = null
-    dbNameForPromise = null
-    void previousPromise.then((db) => db.close()).catch(() => {})
-  }
-
-  dbNameForPromise = targetDbName
   const scope = captureStorageScope()
   let migration: ReturnType<typeof beginCacheMigration> | undefined
   const opening = openGuarded((hooks) => openDB<MessageCacheSchema>(targetDbName, DB_VERSION, {
@@ -408,7 +436,7 @@ function getDB(scopeJid: string | null = getStorageScopeJid()): Promise<IDBPData
     blocked: hooks.blocked,
     blocking: (_currentVersion, blockedVersion, event) => hooks.release(event.target as IDBDatabase, blockedVersion),
     terminated: hooks.lost,
-  }), { database: targetDbName, onClosed: () => forgetConnection(ready) })
+  }), { database: targetDbName, onClosed: () => forgetConnection(targetDbName, ready) })
 
   // Every write this connection serves consults the retraction ledger, so the
   // connection is not ready before the account's stored records are in memory.
@@ -416,21 +444,29 @@ function getDB(scopeJid: string | null = getStorageScopeJid()): Promise<IDBPData
     await ensureRetractionLedger(scopeJid)
     return db
   })
-  dbPromise = ready
+  connections.set(targetDbName, ready)
   void ready.then(() => migration?.finish(), () => {
     migration?.finish()
     // An interrupted upgrade must be retryable. A superseded account's failure
     // must not invalidate the connection opened for the new account.
-    forgetConnection(ready)
+    forgetConnection(targetDbName, ready)
   })
   return ready
 }
 
 /** Drop a connection that failed or closed, unless another one replaced it. */
-function forgetConnection(connection: Promise<IDBPDatabase<MessageCacheSchema>>): void {
-  if (dbPromise !== connection) return
-  dbPromise = null
-  dbNameForPromise = null
+function forgetConnection(dbName: string, connection: CacheConnection): void {
+  if (connections.get(dbName) !== connection) return
+  connections.delete(dbName)
+  if (transientDbName === dbName) transientDbName = null
+}
+
+/** Evict only this entry and close its handle once the open settles. */
+function closeConnection(dbName: string): Promise<void> {
+  const connection = connections.get(dbName)
+  if (!connection) return Promise.resolve()
+  forgetConnection(dbName, connection)
+  return connection.then((db) => db.close(), () => {})
 }
 
 // =============================================================================
@@ -619,9 +655,9 @@ function enforceRetraction(
   return next.isRetracted ? scrubRetractedContent(next) : next
 }
 
-export function reconcileRoomRetraction(message: RoomMessage): RoomMessage {
+export function reconcileRoomRetraction(message: RoomMessage, scopeJid: string | null = getStorageScopeJid()): RoomMessage {
   const row = serializeRoomMessage(message)
-  const reconciled = enforceRetraction(row, roomScopeOf(row))
+  const reconciled = enforceRetraction(row, roomScopeOf(row, scopeJid))
   return reconciled === row ? message : deserializeRoomMessage(reconciled)
 }
 
@@ -1813,8 +1849,7 @@ async function commitArchiveSignal(
 /**
  * Save a chat message to IndexedDB.
  */
-async function chatSaveMessageWithResult(message: Message): Promise<boolean> {
-  const scopeJid = getStorageScopeJid()
+async function chatSaveMessageWithResult(message: Message, scopeJid: string | null = getStorageScopeJid()): Promise<boolean> {
   try {
     const db = await getDB(scopeJid)
     const tx = db.transaction([MESSAGES_STORE, ARCHIVE_SIGNALS_STORE], 'readwrite')
@@ -1847,10 +1882,12 @@ async function chatSaveMessageWithResult(message: Message): Promise<boolean> {
  * transitions) must gate on the result: a cursor persisted past a page whose
  * write silently failed would skip that page forever.
  */
-async function chatSaveMessages(messages: Message[]): Promise<boolean> {
+async function chatSaveMessages(
+  messages: Message[],
+  scopeJid: string | null = getStorageScopeJid(),
+): Promise<boolean> {
   if (messages.length === 0) return true
 
-  const scopeJid = getStorageScopeJid()
   try {
     const db = await getDB(scopeJid)
     const tx = db.transaction([MESSAGES_STORE, ARCHIVE_SIGNALS_STORE], 'readwrite')
@@ -1893,9 +1930,9 @@ async function chatSaveMessages(messages: Message[]): Promise<boolean> {
  */
 export type CachedChatMessage = Message & { cacheKey: string }
 
-export async function getMessagesWithEncryptedPayload(): Promise<CachedChatMessage[]> {
+export async function getMessagesWithEncryptedPayload(scopeJid: string | null = getStorageScopeJid()): Promise<CachedChatMessage[]> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     // Sparse index: this reads ONLY the messages still carrying an
     // encryptedPayload — not the whole archive — so it stays cheap to call on
     // every plugin-register / key-unlock, and is near-free when none are
@@ -1917,10 +1954,11 @@ export async function getMessagesWithEncryptedPayload(): Promise<CachedChatMessa
 async function chatGetMessage(
   conversationId: string,
   id: string,
-  selected?: ChatRowSelector
+  selected?: ChatRowSelector,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<Message | null> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const stored = await findChatRowById(
       db.transaction(MESSAGES_STORE).store,
       id,
@@ -1941,12 +1979,13 @@ async function chatGetMessage(
 async function chatGetMessageByReference(
   conversationId: string,
   reference: string,
+  scopeJid?: string | null,
 ): Promise<Message | null> {
   if (!isIndexedDBAvailable()) return null
-  const scope = captureStorageScope()
-  const db = await getDB(scope.jid)
+  const scope = scopeJid === undefined ? captureStorageScope() : undefined
+  const db = await getDB(scope ? scope.jid : scopeJid)
   const resolution = await findChatRowsByReference(db.transaction(MESSAGES_STORE).store, conversationId, reference, 'client-id-first')
-  scope.assertCurrent()
+  scope?.assertCurrent()
   const row = resolution?.candidates[0]
   return row ? deserializeMessage(row) : null
 }
@@ -1965,10 +2004,11 @@ export type ForwardedIdReference =
 export async function getMessagesByForwardedId(
   conversationId: string,
   reference: ForwardedIdReference,
+  scopeJid?: string | null,
 ): Promise<Message[]> {
   if (!isIndexedDBAvailable()) return []
-  const scope = captureStorageScope()
-  const db = await getDB(scope.jid)
+  const scope = scopeJid === undefined ? captureStorageScope() : undefined
+  const db = await getDB(scope ? scope.jid : scopeJid)
   const store = db.transaction(MESSAGES_STORE).store
   let rows = reference.kind === 'sender-id'
     ? [...new Map([
@@ -1983,7 +2023,7 @@ export async function getMessagesByForwardedId(
       isSelfChatMessage(row) && row.ownArchiveBy === conversationId && matchesChatArchiveId(row, id))
     rows = [...new Map([...rows, ...aliases].map(row => [row.cacheKey, row])).values()]
   }
-  scope.assertCurrent()
+  scope?.assertCurrent()
   return rows.map(deserializeMessage)
 }
 
@@ -2004,10 +2044,11 @@ export interface ChatMessageReference {
 /** Resolve ordered chat and room references without allowing chat ids across conversations to collide. */
 export async function getMessagesByReferences(
   chatReferences: readonly ChatMessageReference[],
-  roomReferences: readonly RoomMessageReference[]
+  roomReferences: readonly RoomMessageReference[],
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<{ chatMessages: Array<Message | null>; roomMessages: Array<RoomMessage | null> }> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction([MESSAGES_STORE, ROOM_MESSAGES_STORE], 'readonly')
     const chatStore = tx.objectStore(MESSAGES_STORE)
     const roomIds = tx.objectStore(ROOM_MESSAGES_STORE).index('ids')
@@ -2046,10 +2087,11 @@ export async function getMessagesByReferences(
  */
 async function chatGetMessageByStanzaId(
   conversationId: string,
-  stanzaId: string
+  stanzaId: string,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<Message | null> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const [stored] = await findChatRowsForTier(
       db.transaction(MESSAGES_STORE).store,
       conversationId,
@@ -2193,19 +2235,21 @@ const CACHE_UNAVAILABLE: CacheRead<never> = { status: 'unavailable' }
  */
 async function chatGetMessages(
   conversationId: string,
-  options: MessageReadOptions & { filter?: (message: Message) => boolean } = {}
+  options: MessageReadOptions & { filter?: (message: Message) => boolean } = {},
+  scopeJid?: string | null,
 ): Promise<Message[]> {
-  const read = await chatReadMessages(conversationId, options)
+  const read = await chatReadMessages(conversationId, options, scopeJid)
   return read.status === 'ok' ? read.value : []
 }
 
 /** {@link chatGetMessages}, reporting an unreadable cache instead of an empty result. */
 async function chatReadMessages(
   conversationId: string,
-  options: MessageReadOptions & { filter?: (message: Message) => boolean } = {}
+  options: MessageReadOptions & { filter?: (message: Message) => boolean } = {},
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<CacheRead<Message[]>> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const { before, after, latest } = options
 
     // Use compound index for efficient range queries
@@ -2272,16 +2316,17 @@ export interface GetMessagesAroundOptions {
 async function chatGetMessagesAround(
   conversationId: string,
   anchorRow: MessageRowRef,
-  options: GetMessagesAroundOptions = {}
+  options: GetMessagesAroundOptions = {},
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<Message[]> {
   const { before = AROUND_CONTEXT_BEFORE, after } = options
 
-  let anchor = await chatGetMessage(conversationId, anchorRow.id, anchorRow)
-  if (!anchor && !anchorRow.stanzaId && !anchorRow.originId) anchor = await chatGetMessageByStanzaId(conversationId, anchorRow.id)
+  let anchor = await chatGetMessage(conversationId, anchorRow.id, anchorRow, scopeJid)
+  if (!anchor && !anchorRow.stanzaId && !anchorRow.originId) anchor = await chatGetMessageByStanzaId(conversationId, anchorRow.id, scopeJid)
   if (!anchor) return []
 
   const t = anchor.timestamp.getTime()
-  const db = await getDB(getStorageScopeJid())
+  const db = await getDB(scopeJid)
   const tied = sortMessagesByArchivePosition(
     (await db.getAllFromIndex(MESSAGES_STORE, 'conv_timestamp', IDBKeyRange.only([conversationId, t])))
       .map(deserializeMessage).filter(isRenderableStoredMessage),
@@ -2293,10 +2338,10 @@ async function chatGetMessagesAround(
   const following = tied.slice(anchorIndex + 1)
   const olderCount = Math.max(0, before - preceding.length)
   const newerCount = after === undefined ? undefined : Math.max(0, after - following.length)
-  const older = olderCount === 0 ? [] : await chatGetMessages(conversationId, { before: new Date(t), limit: olderCount })
+  const older = olderCount === 0 ? [] : await chatGetMessages(conversationId, { before: new Date(t), limit: olderCount }, scopeJid)
   const newer = newerCount === 0 ? [] : await chatGetMessages(conversationId, {
     after: new Date(t), ...(newerCount !== undefined ? { limit: newerCount } : {}),
-  })
+  }, scopeJid)
   const beforeRows = [...older, ...preceding]
   const afterRows = [...following, ...newer]
   return [...beforeRows.slice(Math.max(0, beforeRows.length - before)), anchor,
@@ -2306,9 +2351,9 @@ async function chatGetMessagesAround(
 /**
  * Get the count of messages for a conversation.
  */
-async function chatGetMessageCount(conversationId: string): Promise<number> {
+async function chatGetMessageCount(conversationId: string, scopeJid: string | null = getStorageScopeJid()): Promise<number> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction(MESSAGES_STORE, 'readonly')
     const index = tx.store.index('conv_timestamp')
     const range = IDBKeyRange.bound(
@@ -2396,11 +2441,12 @@ function isStrictlyAfterPointer(position: ExactPosition, pointerPosition: Pointe
  */
 async function chatCountUnreadInArchive(
   conversationId: string,
-  args: UnreadCountArgs
+  args: UnreadCountArgs,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<ArchiveCount | null> {
   const { floor, pointer, unreadCap = DEFAULT_UNREAD_CAP } = args
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction(MESSAGES_STORE, 'readonly')
     const index = tx.store.index('conv_timestamp')
     const range = IDBKeyRange.bound([conversationId, floor.getTime()], [conversationId, Number.MAX_SAFE_INTEGER])
@@ -2710,8 +2756,8 @@ async function chatUpdateMessageReactions(
   emojis: string[],
   selected?: Pick<Message, 'id' | 'stanzaId' | 'originId'>,
   timestamp = Date.now(),
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<boolean> {
-  const scopeJid = getStorageScopeJid()
   try {
     const db = await getDB(scopeJid)
     const tx = db.transaction([MESSAGES_STORE, ARCHIVE_SIGNALS_STORE], 'readwrite')
@@ -2999,7 +3045,7 @@ async function chatDeleteMessage(
 export async function deleteMessageForRecovery(
   conversationId: string,
   message: Message,
-  scopeJid: string | null,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<boolean> {
   try {
     const db = await getDB(scopeJid)
@@ -3023,9 +3069,9 @@ export async function deleteMessageForRecovery(
 /**
  * Delete all messages for a conversation.
  */
-async function chatDeleteConversationMessages(conversationId: string): Promise<void> {
+async function chatDeleteConversationMessages(conversationId: string, scopeJid: string | null = getStorageScopeJid()): Promise<void> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction([MESSAGES_STORE, ARCHIVE_SIGNALS_STORE], 'readwrite')
     const index = tx.objectStore(MESSAGES_STORE).index('conversationId')
 
@@ -3058,10 +3104,12 @@ async function chatDeleteConversationMessages(conversationId: string): Promise<v
  * transitions) must gate on the result: a cursor persisted past a page whose
  * write silently failed would skip that page forever.
  */
-async function roomSaveMessages(messages: RoomMessage[]): Promise<boolean> {
+async function roomSaveMessages(
+  messages: RoomMessage[],
+  scopeJid: string | null = getStorageScopeJid(),
+): Promise<boolean> {
   if (messages.length === 0) return true
 
-  const scopeJid = getStorageScopeJid()
   try {
     const db = await getDB(scopeJid)
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readwrite')
@@ -3094,10 +3142,11 @@ async function roomGetMessage(
   roomJid: string,
   id: string,
   from?: string,
-  occupantId?: string
+  occupantId?: string,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<RoomMessage | null> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const stored = await findRoomRowById(
       db.transaction(ROOM_MESSAGES_STORE).store.index('ids'),
       roomJid,
@@ -3119,11 +3168,12 @@ async function roomGetMessageByReference(
   reference: string,
   from?: string,
   localMessages: readonly RoomMessage[] = [],
+  scopeJid?: string | null,
 ): Promise<RoomMessage | null> {
-  const scope = captureStorageScope()
-  const db = await getDB(scope.jid)
+  const scope = scopeJid === undefined ? captureStorageScope() : undefined
+  const db = await getDB(scope ? scope.jid : scopeJid)
   const cached = await findRoomRowsByReference(db.transaction(ROOM_MESSAGES_STORE).store, roomJid, reference)
-  scope.assertCurrent()
+  scope?.assertCurrent()
   const local = resolveMessageReference(localMessages.filter(message => message.roomJid === roomJid), reference, 'archive-first')
   const winning = referenceProbes<RoomMessage>(reference, 'archive-first')
     .find(probe => probe.tier === cached?.tier || probe.tier === local?.tier)
@@ -3147,10 +3197,11 @@ async function roomGetMessageByReference(
  */
 async function roomGetMessageByStanzaId(
   roomJid: string,
-  stanzaId: string
+  stanzaId: string,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<RoomMessage | null> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const candidates = await db.getAllFromIndex(ROOM_MESSAGES_STORE, 'identityKeys', tierKey(roomScope(roomJid), 'stanzaId', stanzaId))
     if (!canMergeOccupantSet(candidates)) return null
     const stored = candidates.find(row => getRoomModerationId(row) === stanzaId) ?? candidates[0]
@@ -3170,10 +3221,11 @@ async function roomGetMessageByStanzaId(
  */
 async function roomReadMessages(
   roomJid: string,
-  options: MessageReadOptions = {}
+  options: MessageReadOptions = {},
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<CacheRead<RoomMessage[]>> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const { before, after, latest } = options
 
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readonly')
@@ -3198,13 +3250,13 @@ async function roomReadMessages(
 }
 
 /** Local candidates for an opaque client ID: [] proves no cached matches; null means unavailable/failed. */
-export async function getRoomMessageCandidates(roomJid: string, id: string): Promise<RoomMessage[] | null> {
+export async function getRoomMessageCandidates(roomJid: string, id: string, scopeJid?: string | null): Promise<RoomMessage[] | null> {
   if (!isIndexedDBAvailable()) return null
-  const storageScope = captureStorageScope()
+  const storageScope = scopeJid === undefined ? captureStorageScope() : undefined
   try {
-    const db = await getDB(storageScope.jid)
+    const db = await getDB(storageScope ? storageScope.jid : scopeJid)
     const rows = await db.getAllFromIndex(ROOM_MESSAGES_STORE, 'ids', id)
-    storageScope.assertCurrent()
+    storageScope?.assertCurrent()
     return rows.filter(row => row.roomJid === roomJid).map(deserializeRoomMessage)
   } catch {
     return null
@@ -3215,9 +3267,10 @@ export async function getRoomMessageCandidates(roomJid: string, id: string): Pro
 export async function getRoomMessageByRowRef(
   roomJid: string,
   ref: MessageRowRef,
+  scopeJid?: string | null,
 ): Promise<RoomMessage | null> {
-  if (!ref.stanzaId) return roomGetMessage(roomJid, ref.id, undefined, ref.occupantId)
-  const candidates = await getRoomMessageCandidates(roomJid, ref.id)
+  if (!ref.stanzaId) return roomGetMessage(roomJid, ref.id, undefined, ref.occupantId, scopeJid)
+  const candidates = await getRoomMessageCandidates(roomJid, ref.id, scopeJid)
   if (!candidates) return null
   const index = findMessageRowIndex(candidates, ref)
   return index < 0 ? null : candidates[index]
@@ -3230,17 +3283,19 @@ export async function getRoomMessageByRowRef(
 async function roomGetMessagesAround(
   roomJid: string,
   anchorRow: MessageRowRef,
-  options: GetMessagesAroundOptions = {}
+  options: GetMessagesAroundOptions = {},
+  scopeJid?: string | null,
 ): Promise<RoomMessage[]> {
   const { before = AROUND_CONTEXT_BEFORE, after } = options
-  const storageScope = captureStorageScope()
-  let anchor = await getRoomMessageByRowRef(roomJid, anchorRow)
-  storageScope.assertCurrent()
-  if (!anchor && !anchorRow.stanzaId) anchor = await roomGetMessageByStanzaId(roomJid, anchorRow.id)
-  storageScope.assertCurrent()
+  const storageScope = scopeJid === undefined ? captureStorageScope() : undefined
+  const jid = storageScope ? storageScope.jid : scopeJid
+  let anchor = await getRoomMessageByRowRef(roomJid, anchorRow, jid)
+  storageScope?.assertCurrent()
+  if (!anchor && !anchorRow.stanzaId) anchor = await roomGetMessageByStanzaId(roomJid, anchorRow.id, jid)
+  storageScope?.assertCurrent()
   if (!anchor) return []
 
-  const db = await getDB(storageScope.jid)
+  const db = await getDB(jid)
   const index = db.transaction(ROOM_MESSAGES_STORE, 'readonly').store.index('room_timestamp')
   const t = anchor.timestamp.getTime()
   const compare = (a: RoomMessage, b: RoomMessage) => compareExact(exactPosition(a, 'room'), exactPosition(b, 'room'))
@@ -3267,7 +3322,7 @@ async function roomGetMessagesAround(
   }
   const older = await neighbors('prev', Math.max(0, before - preceding))
   const newer = await neighbors('next', after === undefined ? undefined : Math.max(0, after - following))
-  storageScope.assertCurrent()
+  storageScope?.assertCurrent()
 
   const merged: RoomMessage[] = []
   const scope = roomScope(roomJid)
@@ -3297,9 +3352,9 @@ async function roomGetMessagesAround(
 /**
  * Get the count of messages for a room.
  */
-async function roomGetMessageCount(roomJid: string): Promise<number> {
+async function roomGetMessageCount(roomJid: string, scopeJid: string | null = getStorageScopeJid()): Promise<number> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readonly')
     const index = tx.store.index('room_timestamp')
     const range = IDBKeyRange.bound([roomJid, 0], [roomJid, Number.MAX_SAFE_INTEGER])
@@ -3348,10 +3403,11 @@ async function roomGetMessageCount(roomJid: string): Promise<number> {
 async function roomCountUnreadInArchive(
   roomJid: string, args: UnreadCountArgs,
   isVisible?: (message: RoomMessage) => boolean,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<ArchiveCount | null> {
   const { floor, pointer, unreadCap = DEFAULT_UNREAD_CAP } = args
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readonly')
     const index = tx.store.index('room_ts_from_id')
     const range = IDBKeyRange.bound([roomJid, floor.getTime(), '', ''], [roomJid, Infinity, '￿', '￿'])
@@ -3406,11 +3462,12 @@ async function roomCountUnreadInArchive(
 export async function resolveArchivePosition(
   entityId: string,
   archiveId: string,
-  isRoom: boolean
+  isRoom: boolean,
+  scopeJid?: string | null,
 ): Promise<ExactPosition | null> {
   const message = isRoom
-    ? await roomGetMessageByStanzaId(entityId, archiveId)
-    : await chatGetMessageByStanzaId(entityId, archiveId)
+    ? await roomGetMessageByStanzaId(entityId, archiveId, scopeJid)
+    : await chatGetMessageByStanzaId(entityId, archiveId, scopeJid)
   if (!message) return null
   return exactPosition(message, isRoom ? 'room' : 'chat')
 }
@@ -3510,8 +3567,8 @@ async function roomUpdateMessageReactions(
   messageId: string,
   reactorNick: string,
   emojis: string[],
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<boolean> {
-  const scopeJid = getStorageScopeJid()
   try {
     const db = await getDB(scopeJid)
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readwrite')
@@ -3580,10 +3637,11 @@ async function roomDeleteMessage(
   roomJid: string,
   id: string,
   from?: string,
-  occupantId?: string
+  occupantId?: string,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<void> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readwrite')
     const existing = await findRoomRowById(tx.store.index('ids'), roomJid, id, from, occupantId)
     // Delete using the cacheKey (the actual primary key)
@@ -3599,9 +3657,9 @@ async function roomDeleteMessage(
 /**
  * Delete all messages for a room.
  */
-async function roomDeleteMessages(roomJid: string): Promise<void> {
+async function roomDeleteMessages(roomJid: string, scopeJid: string | null = getStorageScopeJid()): Promise<void> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readwrite')
     const index = tx.store.index('roomJid')
 
@@ -3626,8 +3684,7 @@ async function roomDeleteMessages(roomJid: string): Promise<void> {
 /**
  * Clear all cached messages (both chat and room).
  */
-export async function clearAllMessages(): Promise<void> {
-  const scopeJid = getStorageScopeJid()
+export async function clearAllMessages(scopeJid: string | null = getStorageScopeJid()): Promise<void> {
   try {
     const db = await getDB(scopeJid)
     const tx = db.transaction([MESSAGES_STORE, ROOM_MESSAGES_STORE, ARCHIVE_SIGNALS_STORE], 'readwrite')
@@ -3647,10 +3704,11 @@ export async function clearAllMessages(): Promise<void> {
  * Get the oldest message timestamp for a conversation (for determining if more history exists in IndexedDB).
  */
 async function chatGetOldestMessageTimestamp(
-  conversationId: string
+  conversationId: string,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<Date | null> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction(MESSAGES_STORE, 'readonly')
     const index = tx.store.index('conv_timestamp')
     const range = IDBKeyRange.bound(
@@ -3675,10 +3733,11 @@ async function chatGetOldestMessageTimestamp(
  * Get the oldest room message timestamp (for determining if more history exists in IndexedDB).
  */
 async function roomGetOldestMessageTimestamp(
-  roomJid: string
+  roomJid: string,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<Date | null> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     const tx = db.transaction(ROOM_MESSAGES_STORE, 'readonly')
     const index = tx.store.index('room_timestamp')
     const range = IDBKeyRange.bound([roomJid, 0], [roomJid, Number.MAX_SAFE_INTEGER])
@@ -3709,8 +3768,9 @@ async function readInPages<Raw>(
   storeName: typeof MESSAGES_STORE | typeof ROOM_MESSAGES_STORE,
   pageSize: number,
   onPage: (rows: Raw[]) => Promise<void>,
+  scopeJid: string | null,
 ): Promise<void> {
-  const db = await getDB(getStorageScopeJid())
+  const db = await getDB(scopeJid)
   let after: IDBValidKey | undefined
   for (;;) {
     const range = after === undefined ? undefined : IDBKeyRange.lowerBound(after, true)
@@ -3734,10 +3794,11 @@ async function readInPages<Raw>(
  */
 async function chatIterateAllMessages(
   batchSize: number,
-  onBatch: (messages: Message[]) => Promise<void>
+  onBatch: (messages: Message[]) => Promise<void>,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<void> {
   await readInPages<Parameters<typeof deserializeMessage>[0]>(MESSAGES_STORE, batchSize,
-    rows => onBatch(rows.map(deserializeMessage)))
+    rows => onBatch(rows.map(deserializeMessage)), scopeJid)
 }
 
 /**
@@ -3749,10 +3810,11 @@ async function chatIterateAllMessages(
  */
 async function roomIterateAllMessages(
   batchSize: number,
-  onBatch: (messages: RoomMessage[]) => Promise<void>
+  onBatch: (messages: RoomMessage[]) => Promise<void>,
+  scopeJid: string | null = getStorageScopeJid(),
 ): Promise<void> {
   await readInPages<Parameters<typeof deserializeRoomMessage>[0]>(ROOM_MESSAGES_STORE, batchSize,
-    rows => onBatch(rows.map(deserializeRoomMessage)))
+    rows => onBatch(rows.map(deserializeRoomMessage)), scopeJid)
 }
 
 // =============================================================================
@@ -3775,8 +3837,8 @@ export type ArchiveKind = 'chat' | 'room'
  */
 const archiveOps = {
   chat: {
-    saveMessageWithResult: chatSaveMessageWithResult,
-    saveMessages: chatSaveMessages,
+    saveMessageWithResult: (message: Message) => chatSaveMessageWithResult(message),
+    saveMessages: (messages: Message[]) => chatSaveMessages(messages),
     getMessage: chatGetMessage,
     getMessageByReference: chatGetMessageByReference,
     getMessageByStanzaId: chatGetMessageByStanzaId,
@@ -3803,7 +3865,7 @@ const archiveOps = {
      * or the message is lost from the cache and the MAM catch-up cursor may skip it.
      */
     saveMessageWithResult: (message: RoomMessage) => roomSaveMessages([message]),
-    saveMessages: roomSaveMessages,
+    saveMessages: (messages: RoomMessage[]) => roomSaveMessages(messages),
     getMessage: roomGetMessage,
     getMessageByReference: roomGetMessageByReference,
     getMessageByStanzaId: roomGetMessageByStanzaId,
@@ -3828,9 +3890,29 @@ const archiveOps = {
 type ArchiveOps = typeof archiveOps
 type ArchiveOpName = keyof ArchiveOps['chat'] & keyof ArchiveOps['room']
 
-function byKind<N extends ArchiveOpName>(name: N) {
+type DefaultArchiveArgs<K extends ArchiveKind> = {
+  getMessageByStanzaId: [entityId: string, stanzaId: string]
+  countUnreadInArchive: K extends 'chat'
+    ? [entityId: string, args: UnreadCountArgs]
+    : [entityId: string, args: UnreadCountArgs, isVisible?: (message: RoomMessage) => boolean]
+  iterateAllMessages: [batchSize: number, onBatch: (messages: ArchiveMessage<K>[]) => Promise<void>]
+}
+
+type ArchiveMessage<K extends ArchiveKind> = K extends 'chat' ? Message : RoomMessage
+
+type ArchiveOperation<N extends ArchiveOpName> = <K extends ArchiveKind>(
+  kind: K, ...args: Parameters<ArchiveOps[K][N]>
+) => ReturnType<ArchiveOps[K][N]>
+
+function byKind<N extends ArchiveOpName>(name: N): ArchiveOperation<N> {
   return <K extends ArchiveKind>(kind: K, ...args: Parameters<ArchiveOps[K][N]>): ReturnType<ArchiveOps[K][N]> =>
     (archiveOps[kind][name] as (...args: unknown[]) => ReturnType<ArchiveOps[K][N]>)(...args)
+}
+
+function byKindWithScope<N extends keyof DefaultArchiveArgs<ArchiveKind>>(name: N) {
+  return byKind(name) as ArchiveOperation<N> & (<K extends ArchiveKind>(
+    kind: K, ...args: DefaultArchiveArgs<K>[N]
+  ) => ReturnType<ArchiveOps[K][N]>)
 }
 
 /** Save one message; `true` iff the write committed (errors are absorbed and warned). */
@@ -3841,19 +3923,42 @@ export const saveMessageWithResult = byKind('saveMessageWithResult')
  * cursor persisted past a page whose write silently failed would skip that page forever.
  */
 export const saveMessages = byKind('saveMessages')
+/** Save a single message to an explicit scope and report whether it committed. */
+export function saveMessageWithResultForScope<K extends ArchiveKind>(
+  kind: K,
+  scopeJid: string | null,
+  message: Parameters<ArchiveOps[K]['saveMessageWithResult']>[0],
+): Promise<boolean> {
+  return kind === 'chat'
+    ? chatSaveMessageWithResult(message as Message, scopeJid)
+    : roomSaveMessages([message as RoomMessage], scopeJid)
+}
+/**
+ * Save many messages to an explicit scope without changing the default account.
+ * Use {@link retainMessageCacheScope} while working across multiple scopes.
+ */
+export function saveMessagesForScope<K extends ArchiveKind>(
+  kind: K,
+  scopeJid: string | null,
+  messages: Parameters<ArchiveOps[K]['saveMessages']>[0],
+): Promise<boolean> {
+  return kind === 'chat'
+    ? chatSaveMessages(messages as Message[], scopeJid)
+    : roomSaveMessages(messages as RoomMessage[], scopeJid)
+}
 /** Get a message by client id inside one entity; a merged row is found by any id it absorbed. */
 export const getMessage = byKind('getMessage')
 /** Resolve a reference (any identity tier) to one message inside one entity. */
 export const getMessageByReference = byKind('getMessageByReference')
 /** Get a message by server stanza id inside one entity (stanza ids repeat across archives). */
-export const getMessageByStanzaId = byKind('getMessageByStanzaId')
+export const getMessageByStanzaId = byKindWithScope('getMessageByStanzaId')
 /** Messages of one entity in chronological order, telling an empty result from an unreadable cache. */
 export const readMessages = byKind('readMessages')
 /** A contiguous window of cached messages around an anchor row, in chronological order. */
 export const getMessagesAround = byKind('getMessagesAround')
 export const getMessageCount = byKind('getMessageCount')
 /** Unread count in the durable archive; `null` when it cannot be determined. */
-export const countUnreadInArchive = byKind('countUnreadInArchive')
+export const countUnreadInArchive = byKindWithScope('countUnreadInArchive')
 export const applyCorrection = byKind('applyCorrection')
 export const findRetractionTargets = byKind('findRetractionTargets')
 export const findMessageCopies = byKind('findMessageCopies')
@@ -3864,7 +3969,7 @@ export const deleteMessage = byKind('deleteMessage')
 export const deleteConversationMessages = byKind('deleteConversationMessages')
 export const getOldestMessageTimestamp = byKind('getOldestMessageTimestamp')
 /** Read the whole store a page at a time, in primary-key order; see {@link readInPages}. */
-export const iterateAllMessages = byKind('iterateAllMessages')
+export const iterateAllMessages = byKindWithScope('iterateAllMessages')
 export const reconcileHistoryMessages = byKind('reconcileHistoryMessages')
 export const mergeRows = byKind('mergeRows')
 
@@ -3880,18 +3985,27 @@ export async function saveMessage<K extends ArchiveKind>(
  * Messages of one entity in chronological order (oldest first).
  * Returns `[]` when the cache cannot be read; see {@link readMessages}.
  */
+export function getMessages<K extends ArchiveKind>(
+  kind: K,
+  ...args: Parameters<ArchiveOps[K]['readMessages']>
+): Promise<ArchiveMessage<K>[]>
+export function getMessages<K extends ArchiveKind>(
+  kind: K,
+  entityId: string,
+  options?: Parameters<ArchiveOps[K]['readMessages']>[1],
+): Promise<ArchiveMessage<K>[]>
 export async function getMessages<K extends ArchiveKind>(
   kind: K,
   ...args: Parameters<ArchiveOps[K]['readMessages']>
-): Promise<Array<K extends 'chat' ? Message : RoomMessage>> {
+): Promise<ArchiveMessage<K>[]> {
   const read = await (archiveOps[kind].readMessages as (...args: unknown[]) => Promise<CacheRead<never[]>>)(...args)
   return read.status === 'ok' ? read.value : []
 }
 
 /** Count every stored message of one kind, across all entities. */
-export async function getTotalMessageCount(kind: ArchiveKind): Promise<number> {
+export async function getTotalMessageCount(kind: ArchiveKind, scopeJid: string | null = getStorageScopeJid()): Promise<number> {
   try {
-    const db = await getDB(getStorageScopeJid())
+    const db = await getDB(scopeJid)
     return await db.count(kind === 'chat' ? MESSAGES_STORE : ROOM_MESSAGES_STORE)
   } catch {
     return 0
@@ -3914,8 +4028,9 @@ export function isMessageCacheAvailable(): boolean {
  * @internal
  */
 export function _resetDBForTesting(): void {
-  dbPromise = null
-  dbNameForPromise = null
+  for (const dbName of connections.keys()) void closeConnection(dbName)
+  retainedScopes.clear()
+  transientDbName = null
   resetCacheMigration()
   retractionLedgerStore._resetRetractionLedgerStoreForTesting()
 }

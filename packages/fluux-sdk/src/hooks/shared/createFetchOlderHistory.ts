@@ -6,15 +6,20 @@
  * store-specific customization.
  */
 
-import type { HistoryQueryState, PageInfo } from '../../core/types'
-import { captureStorageScope } from '../../utils/storageScope'
+import type { ConnectionStatus, HistoryQueryState, PageInfo } from '../../core/types'
+import type { ReadStateGeneration } from '../../core/types/readStateGeneration'
+import { captureStorageScope, type StorageScope } from '../../utils/storageScope'
 import { connectionStore } from '../../stores/connectionStore'
+import { captureHistoryTarget } from './captureHistoryTarget'
 import { isItemNotFoundError } from './mamCursor'
 
 /**
  * Dependencies required to create the fetchOlderHistory callback.
  */
 export interface FetchOlderHistoryDeps<T = unknown> {
+  getConnectionStatus?: () => ConnectionStatus
+  captureScope?: StorageScope['capture']
+
   /**
    * Get the active conversation/room ID from the store.
    */
@@ -27,7 +32,7 @@ export interface FetchOlderHistoryDeps<T = unknown> {
   isValidTarget: (id: string) => boolean
 
   /** Detect deletion/recreation of a target while a multi-page walk is in flight. */
-  getTargetGeneration?: (id: string) => string
+  getTargetGeneration?: (id: string) => ReadStateGeneration
 
   /**
    * Get the MAM query state for the target.
@@ -111,6 +116,8 @@ export function createFetchOlderHistory<T = unknown>(
   deps: FetchOlderHistoryDeps<T>
 ): (targetId?: string) => Promise<void> {
   const {
+    getConnectionStatus = () => connectionStore.getState().status,
+    captureScope = captureStorageScope,
     getActiveId,
     isValidTarget,
     getTargetGeneration,
@@ -142,7 +149,7 @@ export function createFetchOlderHistory<T = unknown>(
   return async (targetId?: string): Promise<void> => {
     // Guard: Don't attempt MAM query if not connected
     // This prevents errors when socket is dead (e.g., after sleep)
-    const connectionStatus = connectionStore.getState().status
+    const connectionStatus = getConnectionStatus()
     if (connectionStatus !== 'online') return
 
     const id = targetId ?? getActiveId()
@@ -155,11 +162,9 @@ export function createFetchOlderHistory<T = unknown>(
     const mamState = getMAMState(id)
     if (mamState.isLoading) return
 
-    const scope = captureStorageScope()
-    const generation = getTargetGeneration?.(id)
-    const ownsTarget = () => scope.isCurrent() && generation === getTargetGeneration?.(id)
+    const ownsTarget = captureHistoryTarget(id, captureScope, getTargetGeneration)
     const isCurrent = () => ownsTarget() && isValidTarget(id) &&
-      connectionStore.getState().status === 'online' &&
+      getConnectionStatus() === 'online' &&
       (targetId !== undefined || getActiveId() === id)
     let queriedBeforeId: string | undefined
     const queryUntilVisible = async (before: string) => {
@@ -225,6 +230,7 @@ export function createFetchOlderHistory<T = unknown>(
         if (isItemNotFoundError(error)) {
           const staleCursor = queriedBeforeId ?? beforeId
           await clearInvalidArchiveCursor?.(id, staleCursor)
+          if (!isCurrent()) return
           if (await recoverByTimestamp(id)) return
 
           const replacementBeforeId = getOldestMessageId(id)

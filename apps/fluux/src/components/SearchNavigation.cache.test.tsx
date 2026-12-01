@@ -8,6 +8,7 @@ import { clearAllMessages, saveMessages } from '@fluux/sdk/cache'
 import { roomStore } from '@fluux/sdk/stores'
 import { useRoomStore } from '@fluux/sdk/react'
 import { messageRowRef, useSearch, type RoomMessage, type SearchResult } from '@fluux/sdk'
+import * as sdk from '@fluux/sdk'
 import { roomMessageFixture } from '@/test-utils/roomMessages'
 import { useNavigateToTarget } from '@/hooks/useNavigateToTarget'
 import { scrollStateManager } from '@/utils/scrollStateManager'
@@ -41,6 +42,7 @@ function row(id: string, time: number, body: string): RoomMessage {
     id, originId: undefined, occupantId: 'peer', stanzaId: 'archive-' + id, body, timestamp: new Date(time), isOutgoing: false })
 }
 beforeEach(async () => {
+  vi.spyOn(sdk, 'useXMPPContext').mockReturnValue({ client: { messages: {} } } as ReturnType<typeof sdk.useXMPPContext>)
   Element.prototype.scrollIntoView = vi.fn()
   await clearAllMessages()
   roomStore.getState().reset()
@@ -51,7 +53,7 @@ beforeEach(async () => {
   localStorage.setItem('fluux:flags:enableMessageVirtualization', 'false')
   loadAround.mockClear()
 })
-afterEach(() => { cleanup(); Element.prototype.scrollIntoView = originalScrollIntoView; localStorage.clear(); roomStore.getState().reset() })
+afterEach(() => { cleanup(); Element.prototype.scrollIntoView = originalScrollIntoView; localStorage.clear(); roomStore.getState().reset(); vi.restoreAllMocks() })
 
 it('loads an evicted search result through navigation and highlights its confirmed occurrence', async () => {
   const target = row('shared', 2000, 'Confirmed target')

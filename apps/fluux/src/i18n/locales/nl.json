@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Geen gearchiveerde gesprekken"
     },
+    "accounts": {
+        "switcher": "Van account wisselen",
+        "signedIn": "Accounts waarop je bent ingelogd",
+        "add": "Account toevoegen"
+    },
     "presence": {
         "online": "Online",
         "away": "Afwezig",
@@ -1300,6 +1305,36 @@
             "unlockSetupAction": "Instellen",
             "unlockSkip": "Overslaan, verzenden zonder versleuteling",
             "rememberPassphrase": "Mijn wachtwoordzin 24 uur op dit apparaat bewaren",
+            "unlockPolicy": "Wanneer OpenPGP vergrendelen",
+            "unlockPolicyOptions": {
+                "day": "Na 24 uur",
+                "session": "Wanneer ik de app sluit of na 24 uur",
+                "trusted": "OpenPGP ontgrendeld houden in deze browser"
+            },
+            "autoLockHint": "OpenPGP wordt 24 uur na het ontgrendelen vergrendeld, ook als de app open blijft. Je kunt nog steeds berichten ontvangen terwijl OpenPGP vergrendeld is.",
+            "trustedBrowserHint": "Iedereen die dit browserprofiel gebruikt, kan de sleutel van dit account ontgrendelen zonder je wachtwoordzin. Kies deze optie alleen in een profiel dat je zelf beheert.",
+            "unlockStorageFailed": "De ontgrendeloptie kon niet worden opgeslagen. Controleer of deze browser het opslaan van sitegegevens toestaat en probeer het opnieuw.",
+            "lockAndForgetUnlock": "Nu vergrendelen en opgeslagen ontgrendelgegevens wissen",
+            "forgetUnlockFailed": "OpenPGP is hier vergrendeld, maar de browser kon de opgeslagen ontgrendelgegevens niet verwijderen. Wis de gegevens van deze site om ze te verwijderen.",
+            "lockAndUnlock": "Vergrendelen en ontgrendelen",
+            "autoLockLabel": "Automatisch vergrendelen",
+            "autoLockAt": "Wordt om {{time}} vergrendeld",
+            "passkey": {
+                "title": "Toegangssleutel",
+                "description": "Gebruik een toegangssleutel om OpenPGP voor dit account in deze browser te ontgrendelen.",
+                "add": "Toegangssleutel toevoegen",
+                "enrollBody": "Voer de wachtwoordzin voor deze OpenPGP-sleutel in en bevestig daarna je identiteit bij de aanbieder van je toegangssleutel.",
+                "active": "Toegangssleutel voor deze browser",
+                "remove": "Toegangssleutel verwijderen",
+                "removeTitle": "Toegangssleutel verwijderen?",
+                "removeBody": "Met deze toegangssleutel kun je OpenPGP hier niet meer ontgrendelen. Je wachtwoordzin blijft werken. Je kunt de toegangssleutel apart verwijderen in je browser of wachtwoordbeheerder.",
+                "unlock": "Ontgrendelen met een toegangssleutel",
+                "unsupported": "Ontgrendelen met een toegangssleutel vereist een browser en een aanbieder van toegangssleutels die WebAuthn PRF ondersteunen.",
+                "unlockFirst": "Ontgrendel OpenPGP met je wachtwoordzin voordat je een toegangssleutel toevoegt.",
+                "wrongPassphrase": "Deze wachtwoordzin komt niet overeen met de ontgrendelde OpenPGP-sleutel.",
+                "failed": "De bewerking met de toegangssleutel kon niet worden voltooid. Probeer het opnieuw of gebruik je wachtwoordzin.",
+                "storageFailed": "De registratie van de toegangssleutel is niet toegankelijk in deze browser."
+            },
             "rememberPassphraseHint": "Versleuteld opgeslagen. Iedereen met toegang tot dit apparaat kan het gebruiken tot het verloopt.",
             "unlockPassphraseMismatch": "Wachtwoordzinnen komen niet overeen",
             "unlockPassphraseTooShort": "De wachtwoordzin moet minimaal 8 tekens bevatten",

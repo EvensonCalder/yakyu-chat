@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { rosterStore } from '../stores/rosterStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
 import { useXMPPContext } from '../provider'
 import type { Contact } from '../core'
 
@@ -51,6 +51,7 @@ import type { Contact } from '../core'
  */
 export function useRosterActions() {
   const { client } = useXMPPContext()
+  const { roster: rosterStore } = useSDKStores()
 
   const removeContact = useCallback(
     async (jid: string) => {
@@ -79,7 +80,7 @@ export function useRosterActions() {
    */
   const getContact = useCallback((jid: string): Contact | undefined => {
     return rosterStore.getState().getContact(jid)
-  }, [])
+  }, [rosterStore])
 
   /**
    * Fetch the contact's published nickname (XEP-0172 User Nickname).

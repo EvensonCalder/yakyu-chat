@@ -9,6 +9,8 @@ import {
   getRememberPassphrasePreference,
   setRememberPassphrasePreference,
   sweepExpiredPassphrases,
+  saveCachedUnlock,
+  loadCachedUnlock,
 } from './webPassphraseCache'
 
 // Fresh in-memory IndexedDB per test so records don't leak across tests.
@@ -34,11 +36,27 @@ describe('webPassphraseCache', () => {
     expect(await loadCachedPassphrase('nobody@example.com')).toBeNull()
   })
 
-  it('expires and deletes a record past its ttl', async () => {
+  it('does not return a record past its ttl', async () => {
     await cachePassphrase(JID, PASSPHRASE, -1) // already expired
     expect(await loadCachedPassphrase(JID)).toBeNull()
-    // second load proves the expired record was deleted, not just skipped
     expect(await loadCachedPassphrase(JID)).toBeNull()
+  })
+
+  it('keeps only the explicit trusted browser unlock past a 24-hour record', async () => {
+    const trustedJid = 'trusted@example.com'
+    const now = Date.now()
+    await saveCachedUnlock(JID, { passphrase: PASSPHRASE, expiresAt: now + 1_000 })
+    await saveCachedUnlock(trustedJid, { passphrase: 'trusted-passphrase', expiresAt: null })
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 2_000)
+    try {
+      await sweepExpiredPassphrases()
+      expect(await loadCachedUnlock(JID)).toBeNull()
+      expect(await loadCachedUnlock(trustedJid)).toEqual({ passphrase: 'trusted-passphrase', expiresAt: null })
+      expect(await clearCachedPassphrase(trustedJid)).toBe(true)
+      expect(await loadCachedUnlock(trustedJid)).toBeNull()
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('clearCachedPassphrase removes one account', async () => {

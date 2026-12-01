@@ -84,7 +84,7 @@ describe('useTauriCloseHandler — shutdown marking', () => {
     await waitFor(() => expect(shutdownHandler).not.toBeNull())
     await shutdownHandler!()
 
-    expect(mockInvoke).toHaveBeenCalledWith('stop_xmpp_proxy')
+    expect(mockInvoke).toHaveBeenCalledWith('stop_all_xmpp_proxies')
     expect(mockInvoke).toHaveBeenCalledWith('exit_app')
   })
 })

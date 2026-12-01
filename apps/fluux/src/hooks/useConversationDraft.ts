@@ -1,6 +1,7 @@
 import { DRAFT_SAVE_DELAY_MS } from '@/constants/ui'
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { getStorageScopeJid, type MentionReference } from '@fluux/sdk'
+import { useSDKStores, type MentionReference } from '@fluux/sdk'
+import { useConnectionStore } from '@fluux/sdk/react'
 import { mergeFailedDraft } from '@/utils/mergeFailedDraft'
 import type { MessageComposerHandle } from '@/components/MessageComposer'
 
@@ -83,7 +84,11 @@ export function useConversationDraft({
 ] {
   const { owner, getDraft, setDraft, clearDraft, getOrdinary } = draftOperations
   const isEditing = editingConversationId === conversationId
-  const account = getStorageScopeJid()
+  const { captureAccountScope } = useSDKStores()
+  const account = useConnectionStore(() => captureAccountScope().jid)
+  const ownsDraft = useCallback(() => {
+    return captureAccountScope().jid === account
+  }, [account, captureAccountScope])
   const ownerKey = JSON.stringify([account, conversationId])
   const [text, setText] = useState('')
   const currentTextRef = useRef('')
@@ -96,7 +101,7 @@ export function useConversationDraft({
   // Freeze the ordinary message's references before the child populates an edit.
   if (!wasEditingRef.current) messageDraftRef.current.references = getReferences?.() ?? []
 
-  const prevConversationIdRef = useRef<string | null>(null)
+  const previousDraft = useRef<{ owner: object; account: string | null; id: string; key: string } | null>(null)
   const textConversationIdRef = useRef<string | null>(null)
   const conversationIdRef = useRef(conversationId)
   conversationIdRef.current = conversationId
@@ -117,7 +122,7 @@ export function useConversationDraft({
   }, [cancelPendingSave, getOrdinary])
 
   const persist = useCallback((id: string, snapshot: DraftSnapshot) => {
-    if (getStorageScopeJid() !== account) return
+    if (!ownsDraft()) return
     const key = JSON.stringify([account, id])
     if (snapshot.text.trim()) {
       if (getOrdinary) setDraft(id, snapshot.text, { ordinary: snapshot.ordinary === true })
@@ -130,7 +135,7 @@ export function useConversationDraft({
       clearDraft(id)
       remove(draftMentions, owner, key)
     }
-  }, [account, owner, setDraft, clearDraft, getOrdinary])
+  }, [account, owner, setDraft, clearDraft, getOrdinary, ownsDraft])
 
   const readMessageDraft = useCallback((id: string): DraftSnapshot => {
     const pending = deferredDrafts.get(owner)?.get(JSON.stringify([account, id]))
@@ -142,9 +147,11 @@ export function useConversationDraft({
   }, [account, owner, composerRef, getOrdinary])
 
   useEffect(() => {
-    const changed = prevConversationIdRef.current !== conversationId
-    if (prevConversationIdRef.current && changed) {
-      persist(prevConversationIdRef.current, readMessageDraft(prevConversationIdRef.current))
+    const previous = previousDraft.current
+    const sameAccount = previous?.owner === owner && previous.account === account
+    const changed = !sameAccount || previous.key !== ownerKey
+    if (sameAccount && changed && previous.id) {
+      persist(previous.id, readMessageDraft(previous.id))
     }
     if (changed) {
       wasEditingRef.current = false
@@ -159,7 +166,7 @@ export function useConversationDraft({
         callbacks.current.onDraftRestored?.()
         callbacks.current.onDraftRecovered?.(draft, snapshot.references, snapshot.ordinary)
       }
-      prevConversationIdRef.current = conversationId
+      previousDraft.current = { owner, account, id: conversationId, key: ownerKey }
     }
     // Read the live message draft, never the edit buffer, during cleanup.
     const composer = composerRef.current
@@ -174,7 +181,7 @@ export function useConversationDraft({
         })()
       if (snapshot.text.trim() || pending) persist(conversationId, snapshot)
     }
-  }, [conversationId, owner, ownerKey, getDraft, composerRef, persist, readMessageDraft, cancelPendingSave, getOrdinary])
+  }, [account, conversationId, owner, ownerKey, getDraft, composerRef, persist, readMessageDraft, cancelPendingSave, getOrdinary])
 
   useEffect(() => {
     if (isEditing || wasEditingRef.current || textConversationIdRef.current !== conversationId || text !== currentTextRef.current) return
@@ -239,13 +246,14 @@ export function useConversationDraft({
 
   const consumeDraft = useCallback((canRecover?: () => boolean) => {
     const id = conversationId
-    const scope = getStorageScopeJid()
-    const key = JSON.stringify([scope, id])
+    if (!ownsDraft()) return () => false
+    const scope = captureAccountScope()
+    const key = ownerKey
     const text = composerRef.current?.getText() ?? currentTextRef.current
     const submitted: FailedDraft = {
       text, ordinary: getOrdinary?.(id, text),
       references: callbacks.current.getReferences?.() ?? [],
-      canRecover: () => getStorageScopeJid() === scope && (canRecover?.() ?? true),
+      canRecover: () => scope.isCurrent() && (canRecover?.() ?? true),
     }
     let recovered = false
     cancelPendingSave()
@@ -268,7 +276,7 @@ export function useConversationDraft({
       }
       return false
     }
-  }, [conversationId, owner, composerRef, cancelPendingSave, clearDraft, getDraft, persist, getOrdinary])
+  }, [conversationId, owner, ownerKey, ownsDraft, captureAccountScope, composerRef, cancelPendingSave, clearDraft, getDraft, persist, getOrdinary])
 
   const discardDraft = useCallback(() => {
     remove(deferredDrafts, owner, ownerKey)
@@ -279,7 +287,7 @@ export function useConversationDraft({
   }, [owner, ownerKey, userSetText, persist, conversationId])
 
   const restoreMessageDraft = useCallback(() => {
-    if (getStorageScopeJid() !== account) return false
+    if (!ownsDraft()) return false
     const pending = deferredDrafts.get(owner)?.get(ownerKey)
     let snapshot = pending ? deferredSnapshot(pending) : messageDraftRef.current
     if (!snapshot.text.trim()) {
@@ -293,9 +301,10 @@ export function useConversationDraft({
     textConversationIdRef.current = conversationId
     applySnapshot({ ...snapshot, references: [...snapshot.references] })
     return true
-  }, [account, owner, ownerKey, conversationId, getDraft, getOrdinary, applySnapshot])
+  }, [ownsDraft, owner, ownerKey, conversationId, getDraft, getOrdinary, applySnapshot])
 
-  return [text, userSetText, consumeDraft, discardDraft, restoreMessageDraft]
+  const loaded = previousDraft.current?.owner === owner && previousDraft.current.account === account
+  return [loaded ? text : '', userSetText, consumeDraft, discardDraft, restoreMessageDraft]
 }
 
 /**
@@ -303,9 +312,9 @@ export function useConversationDraft({
  * draft, below what is already there, whether or not its editor is open. The
  * same text already at the end of the draft is not added again. Never sends.
  */
-export function addDraftText(draftOperations: DraftOperations, conversationId: string, text: string): void {
+export function addDraftText(draftOperations: DraftOperations, conversationId: string, text: string, account: string | null = null): void {
   const { owner, getDraft, setDraft } = draftOperations
-  const key = JSON.stringify([getStorageScopeJid(), conversationId])
+  const key = JSON.stringify([account, conversationId])
   const editor = draftOwners.get(owner)?.get(key)
   const current = draftReaders.get(owner)?.get(key)?.() ?? getDraft(conversationId)
   if (!text.trim() || current === text || current.endsWith(`\n\n${text}`)) return

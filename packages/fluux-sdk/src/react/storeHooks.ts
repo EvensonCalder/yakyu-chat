@@ -9,17 +9,8 @@
 
 import { useStore } from 'zustand'
 import { cacheMigrationStore, type CacheMigrationState } from '../stores/cacheMigrationStore'
-import { connectionStore } from '../stores/connectionStore'
-import { chatStore } from '../stores/chatStore'
-import { rosterStore } from '../stores/rosterStore'
-import { consoleStore } from '../stores/consoleStore'
-import { eventsStore } from '../stores/eventsStore'
-import { roomStore } from '../stores/roomStore'
-import { adminStore } from '../stores/adminStore'
-import { blockingStore } from '../stores/blockingStore'
-import { ignoreStore } from '../stores/ignoreStore'
-import { savedStore, type SavedState } from '../stores/savedStore'
-import { searchStore } from '../stores/searchStore'
+import { useSDKStores } from '../provider/SDKStoresContext'
+import type { SavedState } from '../stores/savedStore'
 import type { ConnectionState } from '../stores/connectionStore'
 import type { ChatState } from '../stores/chatStore'
 import type { RosterState } from '../stores/rosterStore'
@@ -45,7 +36,7 @@ export function useCacheMigration() {
 export function useConnectionStore<T = ConnectionState>(
   selector: (state: ConnectionState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(connectionStore, selector)
+  return useStore(useSDKStores().connection, selector)
 }
 
 /**
@@ -55,7 +46,7 @@ export function useConnectionStore<T = ConnectionState>(
 export function useChatStore<T = ChatState>(
   selector: (state: ChatState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(chatStore, selector)
+  return useStore(useSDKStores().chat, selector)
 }
 
 /**
@@ -65,7 +56,7 @@ export function useChatStore<T = ChatState>(
 export function useRosterStore<T = RosterState>(
   selector: (state: RosterState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(rosterStore, selector)
+  return useStore(useSDKStores().roster, selector)
 }
 
 /**
@@ -75,7 +66,7 @@ export function useRosterStore<T = RosterState>(
 export function useConsoleStore<T = ConsoleState>(
   selector: (state: ConsoleState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(consoleStore, selector)
+  return useStore(useSDKStores().console, selector)
 }
 
 /**
@@ -85,7 +76,7 @@ export function useConsoleStore<T = ConsoleState>(
 export function useEventsStore<T = EventsState>(
   selector: (state: EventsState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(eventsStore, selector)
+  return useStore(useSDKStores().events, selector)
 }
 
 /**
@@ -95,7 +86,7 @@ export function useEventsStore<T = EventsState>(
 export function useRoomStore<T = RoomState>(
   selector: (state: RoomState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(roomStore, selector)
+  return useStore(useSDKStores().room, selector)
 }
 
 /**
@@ -105,7 +96,7 @@ export function useRoomStore<T = RoomState>(
 export function useAdminStore<T = AdminState>(
   selector: (state: AdminState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(adminStore, selector)
+  return useStore(useSDKStores().admin, selector)
 }
 
 /**
@@ -115,7 +106,7 @@ export function useAdminStore<T = AdminState>(
 export function useBlockingStore<T = BlockingState>(
   selector: (state: BlockingState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(blockingStore, selector)
+  return useStore(useSDKStores().blocking, selector)
 }
 
 /**
@@ -126,7 +117,7 @@ export function useBlockingStore<T = BlockingState>(
 export function useSavedStore<T = SavedState>(
   selector: (state: SavedState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(savedStore, selector)
+  return useStore(useSDKStores().saved, selector)
 }
 
 /**
@@ -136,7 +127,7 @@ export function useSavedStore<T = SavedState>(
 export function useIgnoreStore<T = IgnoreState>(
   selector: (state: IgnoreState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(ignoreStore, selector)
+  return useStore(useSDKStores().ignore, selector)
 }
 
 /**
@@ -146,5 +137,5 @@ export function useIgnoreStore<T = IgnoreState>(
 export function useSearchStore<T = SearchState>(
   selector: (state: SearchState) => T = (state) => state as unknown as T
 ): T {
-  return useStore(searchStore, selector)
+  return useStore(useSDKStores().search, selector)
 }

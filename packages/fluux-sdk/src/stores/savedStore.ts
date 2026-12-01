@@ -76,6 +76,8 @@ export interface SavedState {
   refuse: (id: string, op: SavedPendingOp, revision?: number, silent?: boolean) => void
   /** Merge the queue stored by an earlier session of this account (local operations win). */
   hydratePending: () => void
+  noteCopyChanged: () => void
+  redactCopy: (probe: SavedIdentity) => void
   reset: () => void
 }
 
@@ -92,18 +94,18 @@ const PENDING_KEY = 'fluux-saved-pending'
 /** What survives a reload: the unsent operations and the entries still to publish. */
 interface StoredQueue { pending: Record<string, SavedPendingOp>; entries: Record<string, SavedMessage> }
 
-function readQueue(): StoredQueue | null {
+function readQueue(jid: string | null): StoredQueue | null {
   try {
-    const raw = localStorage.getItem(buildScopedStorageKey(PENDING_KEY))
+    const raw = localStorage.getItem(buildScopedStorageKey(PENDING_KEY, jid))
     if (!raw) return null
     const parsed = JSON.parse(raw) as StoredQueue
     return parsed && typeof parsed.pending === 'object' && parsed.pending ? { pending: parsed.pending, entries: parsed.entries ?? {} } : null
   } catch { return null }
 }
 
-function writeQueue(state: Pick<SavedState, 'pending' | 'entries'>): void {
+function writeQueue(jid: string | null, state: Pick<SavedState, 'pending' | 'entries'>): void {
   try {
-    const key = buildScopedStorageKey(PENDING_KEY)
+    const key = buildScopedStorageKey(PENDING_KEY, jid)
     if (Object.keys(state.pending).length === 0) { localStorage.removeItem(key); return }
     const entries: Record<string, SavedMessage> = {}
     for (const [id, op] of Object.entries(state.pending)) if (op === 'publish' && state.entries[id]) entries[id] = state.entries[id]
@@ -145,15 +147,13 @@ function dedupe(entries: Record<string, SavedMessage>): { entries: Record<string
 
 /** One in-flight read of the node: the ids changed since it began. Each read owns its own set. */
 export type SavedFetch = Set<string>
-const fetches = new Set<SavedFetch>()
-const track = (id: string) => { for (const fetch of fetches) fetch.add(id) }
 
 /**
  * Whether the original of this entry was retracted or moderated, as the durable
  * retraction ledger (validated, kept across restarts) knows. Covers a saved copy that
  * arrives (fetched, notified, replayed) after the retraction was processed.
  */
-function originalWasRetracted(entry: SavedMessage, known?: ReadonlySet<string>): boolean {
+function originalWasRetracted(jid: string | null, entry: SavedMessage, known?: ReadonlySet<string>): boolean {
   if (entry.deleted) return false
   if (known?.has(entry.id)) return true
   try {
@@ -164,16 +164,16 @@ function originalWasRetracted(entry: SavedMessage, known?: ReadonlySet<string>):
       if (record.actorOccupantId && entry.occupantId) return record.actorOccupantId === entry.occupantId
       return entry.type === 'groupchat' ? record.actorJid === entry.from : getBareJid(record.actorJid) === getBareJid(entry.from)
     }
-    const scope = { kind: entry.type === 'groupchat' ? 'room' as const : 'chat' as const, entityId: entry.conversationJid, accountScope: getStorageScopeJid() }
+    const scope = { kind: entry.type === 'groupchat' ? 'room' as const : 'chat' as const, entityId: entry.conversationJid, accountScope: jid }
     return retractedAtForIdentity(scope, savedCandidateKeys(entry), own) !== undefined
   } catch { return false }
 }
 
 /** Incoming copies of retracted originals lose their text, and the cleared item is sent back. */
-function redactRetracted(entries: SavedMessage[], known?: ReadonlySet<string>): { entries: SavedMessage[]; cleared: string[] } {
+function redactRetracted(jid: string | null, entries: SavedMessage[], known?: ReadonlySet<string>): { entries: SavedMessage[]; cleared: string[] } {
   const cleared: string[] = []
   const next = entries.map((entry) => {
-    if (!originalWasRetracted(entry, known)) return entry
+    if (!originalWasRetracted(jid, entry, known)) return entry
     cleared.push(entry.id)
     return { ...entry, text: '', encrypted: undefined, deleted: true as const }
   })
@@ -184,7 +184,7 @@ const bump = (revisions: Record<string, number>, id: string) => ({ ...revisions,
 
 /** A stored copy of a message was durably edited or retracted: saved rows read it again. */
 export function noteSavedCopyChanged(): void {
-  savedStore.setState((state) => ({ copyVersion: state.copyVersion + 1 }))
+  savedStore.getState().noteCopyChanged()
 }
 
 /**
@@ -192,9 +192,7 @@ export function noteSavedCopyChanged(): void {
  * stored by the durable retraction path): drop the saved text and republish.
  */
 export function redactSavedCopy(probe: SavedIdentity): void {
-  noteSavedCopyChanged()
-  const hit = findSavedEntry(savedStore.getState().entries, probe)
-  if (hit) savedStore.getState().markDeleted(hit.id)
+  savedStore.getState().redactCopy(probe)
 }
 
 /**
@@ -219,7 +217,14 @@ export function clearSavedLocalData(jid: string | null, allAccounts: boolean): v
   } catch { /* storage unavailable */ }
 }
 
-export const savedStore = createStore<SavedState>()((set, get) => ({
+export const createSavedStore = (getJid = getStorageScopeJid) => createStore<SavedState>()((set, get, store) => {
+const fetches = new Set<SavedFetch>()
+const track = (id: string) => { for (const fetch of fetches) fetch.add(id) }
+store.subscribe((state, previous) => {
+  if (state.hydrated && (state.pending !== previous.pending || !previous.hydrated)) writeQueue(getJid(), state)
+})
+
+return {
   ...initial,
 
   save: (entryIn) => {
@@ -305,7 +310,7 @@ export const savedStore = createStore<SavedState>()((set, get) => ({
     const keepCurrent = fetch ?? new Set<string>()
     if (fetch) fetches.delete(fetch)
     const { entries, pending, remote } = get()
-    const { entries: fetched, cleared: clearedFetched } = redactRetracted(fetchedRaw, deleted)
+    const { entries: fetched, cleared: clearedFetched } = redactRetracted(getJid(), fetchedRaw, deleted)
     const cleared = [...clearedFetched]
     const merged: Record<string, SavedMessage> = {}
     const removedNow: Record<string, SavedMessage> = {}
@@ -320,7 +325,7 @@ export const savedStore = createStore<SavedState>()((set, get) => ({
     for (const [id, op] of Object.entries(pending)) {
       if (op !== 'publish' || !entries[id]) continue
       // A queued copy (one restored after a reload, say) of an original since deleted loses its text too.
-      const [copy] = redactRetracted([entries[id]], deleted).entries
+      const [copy] = redactRetracted(getJid(), [entries[id]], deleted).entries
       if (copy.deleted && !entries[id].deleted) cleared.push(id)
       merged[id] = copy
     }
@@ -342,7 +347,7 @@ export const savedStore = createStore<SavedState>()((set, get) => ({
 
   applyNotify: ({ upserts: upsertsRaw, removedIds }, deleted, hidden) => {
     const { entries, pending, remote } = get()
-    const { entries: upserts, cleared } = redactRetracted(upsertsRaw, deleted)
+    const { entries: upserts, cleared } = redactRetracted(getJid(), upsertsRaw, deleted)
     const next = { ...entries }
     const nextRemote = { ...remote }
     const nextLocked = { ...get().lockedIds }
@@ -402,7 +407,7 @@ export const savedStore = createStore<SavedState>()((set, get) => ({
 
   hydratePending: () => {
     if (get().hydrated) return
-    const stored = readQueue()
+    const stored = readQueue(getJid())
     const { entries, pending } = get()
     if (!stored) { set({ hydrated: true }); return }
     const nextEntries = { ...entries }
@@ -414,7 +419,7 @@ export const savedStore = createStore<SavedState>()((set, get) => ({
       nextPending[id] = op
       nextRevisions = bump(nextRevisions, id)
       if (op === 'retract') { if (nextEntries[id]) removedNow[id] = nextEntries[id]; delete nextEntries[id] }
-      else if (stored.entries[id]) nextEntries[id] = redactRetracted([stored.entries[id]]).entries[0]
+      else if (stored.entries[id]) nextEntries[id] = redactRetracted(getJid(), [stored.entries[id]]).entries[0]
     }
     set({ entries: nextEntries, pending: nextPending, revisions: nextRevisions, removed: { ...get().removed, ...removedNow }, hydrated: true })
   },
@@ -450,10 +455,14 @@ export const savedStore = createStore<SavedState>()((set, get) => ({
     }
   },
 
+  noteCopyChanged: () => set((state) => ({ copyVersion: state.copyVersion + 1 })),
+  redactCopy: (probe) => {
+    get().noteCopyChanged()
+    const hit = findSavedEntry(get().entries, probe)
+    if (hit) get().markDeleted(hit.id)
+  },
   reset: () => { fetches.clear(); set({ ...initial, generation: get().generation + 1 }) },
-}))
-
-// Keep the unsent queue on disk, so a save or removal made offline survives a reload.
-savedStore.subscribe((state, previous) => {
-  if (state.hydrated && (state.pending !== previous.pending || (state.hydrated && !previous.hydrated))) writeQueue(state)
+}
 })
+
+export const savedStore = createSavedStore()

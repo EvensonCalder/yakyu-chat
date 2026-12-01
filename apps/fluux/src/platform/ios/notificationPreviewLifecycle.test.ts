@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { connectionStore } from '@fluux/sdk'
+import { connectionStore, chatStore } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { setPlatformForTesting } from '@/platform'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
@@ -39,7 +39,10 @@ describe('account-scoped notification provisioning triggers', () => {
   let restore: () => void
   let stop: (() => void) | undefined
   const peers = { 'alice@nse.invalid': [{ fingerprint: 'synthetic-key', publicArmored: 'synthetic-public' }] }
-  const client = { e2ee: { getPlugin: () => ({ getOwnFingerprint: () => 'synthetic-own', notificationVerifierSnapshot: (account: string) => account === 'bob@nse.invalid' ? peers : null }) } } as unknown as XMPPClient
+  const client = {
+    sdkStores: { connection: connectionStore, chat: chatStore },
+    e2ee: { getPlugin: () => ({ getOwnFingerprint: () => 'synthetic-own', notificationVerifierSnapshot: (account: string) => account === 'bob@nse.invalid' ? peers : null }) },
+  } as unknown as XMPPClient
   // The E2EE manager's signal that a contact's keys changed, as the registered plugin reports it.
   const keyListeners = new Set<(peer: string | null) => void>()
   const keysChanged = (peer: string) => keyListeners.forEach((listener) => listener(peer))

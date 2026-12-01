@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { chatStore, roomStore } from '@fluux/sdk/stores'
+import { useSDKStores } from '@fluux/sdk'
 import { inPlaceEnrichments } from '@/components/conversation/wrapIdentityAliases'
 import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'
 
@@ -28,6 +28,7 @@ export function carryWrapChoices(previous: Lists, next: Lists): void {
  * dropped rather than handed to a look-alike twin.
  */
 export function useWrapIdentityAliases(): void {
+  const { chat: chatStore, room: roomStore } = useSDKStores()
   useEffect(() => {
     const unsubscribeChats = chatStore.subscribe((state, previous) => carryWrapChoices(previous.messages, state.messages))
     const unsubscribeRooms = roomStore.subscribe((state, previous) => carryWrapChoices(previous.messages, state.messages))
@@ -35,5 +36,5 @@ export function useWrapIdentityAliases(): void {
       unsubscribeChats()
       unsubscribeRooms()
     }
-  }, [])
+  }, [chatStore, roomStore])
 }

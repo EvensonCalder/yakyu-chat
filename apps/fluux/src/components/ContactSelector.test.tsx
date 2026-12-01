@@ -29,11 +29,9 @@ vi.mock('@fluux/sdk', async (importOriginal) => ({
     contacts: mockContacts,
   }),
   // Recent-activity ordering is now read non-reactively from the vanilla chatStore.
-  chatStore: {
-    getState: () => ({
-      conversations: new Map(mockConversations.map((c) => [c.id, c])),
-    }),
-  },
+  useSDKStores: () => ({
+    chat: { getState: () => ({ conversations: new Map(mockConversations.map((contact) => [contact.id, contact])) }) },
+  }),
 }))
 
 vi.mock('@fluux/sdk/react', () => ({

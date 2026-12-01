@@ -6,7 +6,6 @@ import { parseModerationSignal } from '../moderation'
 import { xml } from '@xmpp/client'
 import type { Element } from '@xmpp/client'
 import { BaseModule, type ModuleDependencies } from './BaseModule'
-import { captureStorageScope } from '../../utils/storageScope'
 import { getBareJid, getLocalPart, getResource, isQuickChatJid } from '../jid'
 import { generateUUID, generateStableMessageId } from '../../utils/uuid'
 import { toCodePointOffset } from '../../utils/xep0426'
@@ -303,7 +302,7 @@ export class Chat extends BaseModule {
     ) {
       const { peer } = deriveConversationContext(stanza, getBareJid(this.deps.getCurrentJid() ?? ''))
       recordUnclaimedEME(stanza, manager ?? false, { peer, source: 'live',
-        entityKind: this.badgeEntityKind(stanza) })
+        entityKind: this.badgeEntityKind(stanza), accountScope: this.captureAccountScope().jid })
     }
 
     const from = stanza.attrs.from
@@ -383,7 +382,7 @@ export class Chat extends BaseModule {
         const pending = this.deps.stores?.room.waitForMessageArrivals?.(bareFrom)
         if (pending) {
           const fallback = this.parseRoomWhisper(stanza, from!, bareFrom, body, isSentCarbon)
-          const scope = captureStorageScope()
+          const scope = this.captureAccountScope()
           const jid = this.deps.getCurrentJid()
           const manager = this.deps.getE2EEManager?.()
           void pending.then(current => {
@@ -588,7 +587,7 @@ export class Chat extends BaseModule {
     // outgoing messages being delivered back to us. Same rule MAM
     // applies on its archive entries — keeping the two paths aligned
     // through one function is what guards against the original bug.
-    const scope = captureStorageScope()
+    const scope = this.captureAccountScope()
     const jid = this.deps.getCurrentJid()
     const ownBareJid = getBareJid(jid ?? '')
     const { peer, isSelfOutgoing } = deriveConversationContext(stanza, ownBareJid)
@@ -603,7 +602,7 @@ export class Chat extends BaseModule {
     const finish = this.correctionReceipts.begin(stanza)
     try {
       await decryptStanzaInPlace(stanza, manager, peer, 'live', {
-        isSelfOutgoing, entityKind: this.badgeEntityKind(stanza),
+        isSelfOutgoing, entityKind: this.badgeEntityKind(stanza), accountScope: scope.jid,
       })
       if (!scope.isCurrent() || jid !== this.deps.getCurrentJid() || manager !== this.deps.getE2EEManager?.()) return
       this.handleMessageInternal(stanza, context)
@@ -1491,7 +1490,7 @@ export class Chat extends BaseModule {
    */
   async sendCorrection(to: string, target: ChatMessageTarget, newBody: string, attachment?: FileAttachment): Promise<void> {
     const originalMessageId = typeof target === 'string' ? target : target.id
-    const scope = captureStorageScope()
+    const scope = this.captureAccountScope()
     const jid = this.deps.getCurrentJid()
     const xmpp = this.deps.getXmpp()
     const manager = this.deps.getE2EEManager?.()
@@ -2275,7 +2274,7 @@ export class Chat extends BaseModule {
     const correctionStanzaId = parseStanzaId(stanza, correctionExpectedBy)
 
     if (!this.deps.stores) return false
-    const scope = captureStorageScope()
+    const scope = this.captureAccountScope()
     const jid = this.deps.getCurrentJid()
     const manager = this.deps.getE2EEManager?.()
     const onCorrectionMissing = onMissing ? () => {

@@ -19,6 +19,8 @@ import type { FastTokenStorageAdapter } from './fastTokenStorage'
  * @category Core
  */
 export interface XMPPClientConfig {
+  /** Use client-owned stores. A JID supplied here binds the client to that account. */
+  account?: { jid?: string }
   /** Enable debug logging */
   debug?: boolean
   /**

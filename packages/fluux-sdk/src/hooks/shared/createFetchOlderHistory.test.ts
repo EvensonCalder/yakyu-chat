@@ -1,26 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createFetchOlderHistory, type FetchOlderHistoryDeps } from './createFetchOlderHistory'
 import type { HistoryQueryState } from '../../core/types'
-import { connectionStore } from '../../stores/connectionStore'
-
-// Mock the connection store to return 'online' status.
-// Mocks the concrete module, not the '../../stores' barrel: source modules import
-// the concrete store files so the barrel is never in their module graph.
-vi.mock('../../stores/connectionStore', () => ({
-  connectionStore: {
-    getState: vi.fn(() => ({ status: 'online' })),
-  },
-}))
+import { createStorageScope } from '../../utils/storageScope'
 
 describe('createFetchOlderHistory', () => {
   let deps: FetchOlderHistoryDeps
   let fetchOlderHistory: (targetId?: string) => Promise<void>
 
   beforeEach(() => {
-    // Reset connection mock to online status
-    vi.mocked(connectionStore.getState).mockReturnValue({ status: 'online' } as ReturnType<typeof connectionStore.getState>)
-
     deps = {
+      getConnectionStatus: () => 'online',
+      captureScope: createStorageScope().capture,
       getActiveId: vi.fn(() => 'conv-1'),
       isValidTarget: vi.fn(() => true),
       getMAMState: vi.fn((): HistoryQueryState => ({
@@ -246,10 +236,10 @@ describe('createFetchOlderHistory', () => {
     })
 
     it('does not continue or clear the loading state of a recreated room', async () => {
-      let generation = 'first'
-      deps.getTargetGeneration = () => generation
+      let entity = 0
+      deps.getTargetGeneration = () => ({ store: 0, entity })
       vi.mocked(deps.loadFromCache).mockImplementation(async () => {
-        generation = 'recreated'
+        entity++
         return []
       })
       await visibleHistory()()

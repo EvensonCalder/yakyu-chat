@@ -34,7 +34,7 @@
  */
 
 // Provider - wraps application with XMPP context
-export { XMPPProvider, useXMPPContext } from '../provider'
+export { XMPPAccountProvider, XMPPProvider, useSDKStores, useXMPPContext } from '../provider'
 export type { XMPPProviderProps } from '../provider'
 
 // High-level React hooks

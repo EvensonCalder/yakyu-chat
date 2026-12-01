@@ -21,7 +21,7 @@ interface BlockingState {
   reset: () => void
 }
 
-export const blockingStore = createStore<BlockingState>((set, get) => ({
+export const createBlockingStore = () => createStore<BlockingState>((set, get) => ({
   blockedJids: new Set(),
 
   setBlocklist: (jids) => {
@@ -54,5 +54,7 @@ export const blockingStore = createStore<BlockingState>((set, get) => ({
 
   reset: () => set({ blockedJids: new Set() }),
 }))
+
+export const blockingStore = createBlockingStore()
 
 export type { BlockingState }

@@ -10,6 +10,7 @@ import { create } from 'zustand'
  */
 export interface ArrivalJump {
   conversationId: string
+  accountId?: string
   requestedAt: number
 }
 
@@ -18,7 +19,7 @@ export const ARRIVAL_JUMP_TTL_MS = 30_000
 
 interface ArrivalJumpState {
   jump: ArrivalJump | null
-  request: (conversationId: string, now?: number) => void
+  request: (conversationId: string, accountId?: string, now?: number) => void
   clear: (jump: ArrivalJump) => void
 }
 
@@ -26,8 +27,8 @@ let expiry: ReturnType<typeof setTimeout> | undefined
 
 export const useArrivalJumpStore = create<ArrivalJumpState>((set, get) => ({
   jump: null,
-  request: (conversationId, now = Date.now()) => {
-    const jump = { conversationId, requestedAt: now }
+  request: (conversationId, accountId, now = Date.now()) => {
+    const jump = { conversationId, accountId, requestedAt: now }
     clearTimeout(expiry)
     expiry = setTimeout(() => get().clear(jump), ARRIVAL_JUMP_TTL_MS)
     set({ jump })
@@ -47,12 +48,13 @@ export type ArrivalJumpVerdict = 'wait' | 'jump' | 'cancel'
 export function decideArrivalJump(facts: {
   jump: ArrivalJump | null
   conversationId: string
+  accountId?: string
   targetRowId: string | undefined
   isCatchingUp: boolean
   lastUserInputAt: number
 }): ArrivalJumpVerdict | null {
   const { jump } = facts
-  if (!jump || jump.conversationId !== facts.conversationId) return null
+  if (!jump || jump.conversationId !== facts.conversationId || jump.accountId !== facts.accountId) return null
   if (facts.lastUserInputAt > jump.requestedAt) return 'cancel'
   if (facts.isCatchingUp || !facts.targetRowId) return 'wait'
   return 'jump'

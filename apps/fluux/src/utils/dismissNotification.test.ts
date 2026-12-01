@@ -51,12 +51,12 @@ describe('dismissNotification', () => {
     })
   })
 
-  it('iOS: asks the push plugin to remove the conversation notifications', async () => {
+  it('iOS: scopes dismissal to the supplied background account even without a confirmed read', async () => {
     isMobileTauri.mockResolvedValue(true)
     restorePlatform = setPlatformForTesting({ shell: 'mobile', os: 'ios' })
-    await dismissNotification('room', 'team@conference.example.com')
+    await dismissNotification('room', 'team@conference.example.com', { accountId: 'other@example.com' })
     expect(invoke).toHaveBeenCalledWith('plugin:push|dismiss_notifications', {
-      target: 'team@conference.example.com',
+      target: 'team@conference.example.com', account: 'other@example.com',
     })
   })
 

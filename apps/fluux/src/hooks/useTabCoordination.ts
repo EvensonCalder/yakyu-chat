@@ -37,7 +37,7 @@ export interface TabCoordinationResult {
 
 const skipCoordination = !platform().needsTabCoordination || typeof BroadcastChannel === 'undefined'
 
-export function useTabCoordination(onTakenOver?: () => void): TabCoordinationResult {
+export function useTabCoordination(onTakenOver?: () => void, enabled = true): TabCoordinationResult {
   const [blocked, setBlocked] = useState(false)
   const [takenOver, setTakenOver] = useState(false)
 
@@ -51,7 +51,7 @@ export function useTabCoordination(onTakenOver?: () => void): TabCoordinationRes
 
   useEffect(() => {
     // Skip entirely on Tauri or if BroadcastChannel is unavailable
-    if (skipCoordination) return
+    if (!enabled || skipCoordination) return
 
     const channel = new BroadcastChannel(CHANNEL_NAME)
     channelRef.current = channel
@@ -123,7 +123,7 @@ export function useTabCoordination(onTakenOver?: () => void): TabCoordinationRes
       channel.close()
       channelRef.current = null
     }
-  }, [tabId])
+  }, [enabled, tabId])
 
   const claimConnection = useCallback(async (jid: string): Promise<boolean> => {
     const channel = channelRef.current

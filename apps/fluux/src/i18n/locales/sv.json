@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Inga arkiverade konversationer"
     },
+    "accounts": {
+        "switcher": "Byt konto",
+        "signedIn": "Konton du är inloggad på",
+        "add": "Lägg till konto"
+    },
     "presence": {
         "online": "Online",
         "away": "Borta",
@@ -1300,6 +1305,36 @@
             "unlockSetupAction": "Konfigurera",
             "unlockSkip": "Hoppa över, skicka utan kryptering",
             "rememberPassphrase": "Spara min lösenfras på den här enheten i 24 timmar",
+            "unlockPolicy": "När ska OpenPGP låsas?",
+            "unlockPolicyOptions": {
+                "day": "Efter 24 timmar",
+                "session": "När jag stänger appen eller efter 24 timmar",
+                "trusted": "Behåll OpenPGP upplåst i den här webbläsaren"
+            },
+            "autoLockHint": "OpenPGP låses 24 timmar efter att du låste upp det, även om appen är öppen. Meddelanden kan fortfarande komma fram när det är låst.",
+            "trustedBrowserHint": "Alla som använder den här webbläsarprofilen kan låsa upp nyckeln för det här kontot utan din lösenfras. Välj bara det här alternativet i en profil som du själv kontrollerar.",
+            "unlockStorageFailed": "Det gick inte att spara upplåsningsalternativet. Kontrollera att webbläsaren tillåter lagring av webbplatsdata och försök igen.",
+            "lockAndForgetUnlock": "Lås nu och radera sparade upplåsningsdata",
+            "forgetUnlockFailed": "OpenPGP är låst här, men webbläsaren kunde inte radera sparade upplåsningsdata. Rensa data för den här webbplatsen för att ta bort dem.",
+            "lockAndUnlock": "Låsning och upplåsning",
+            "autoLockLabel": "Automatisk låsning",
+            "autoLockAt": "Låses kl. {{time}}",
+            "passkey": {
+                "title": "Inloggningsnyckel",
+                "description": "Använd en inloggningsnyckel för att låsa upp OpenPGP för det här kontot i den här webbläsaren.",
+                "add": "Lägg till inloggningsnyckel",
+                "enrollBody": "Ange lösenfrasen för den här OpenPGP-nyckeln och bekräfta sedan din identitet hos leverantören av inloggningsnyckeln.",
+                "active": "Inloggningsnyckel för den här webbläsaren",
+                "remove": "Ta bort inloggningsnyckeln",
+                "removeTitle": "Vill du ta bort inloggningsnyckeln?",
+                "removeBody": "Den här inloggningsnyckeln kan inte längre låsa upp OpenPGP här. Din lösenfras fungerar fortfarande. Du kan radera inloggningsnyckeln separat i webbläsaren eller lösenordshanteraren.",
+                "unlock": "Lås upp med en inloggningsnyckel",
+                "unsupported": "För att låsa upp med en inloggningsnyckel behöver både webbläsaren och leverantören av inloggningsnyckeln stödja WebAuthn PRF.",
+                "unlockFirst": "Lås upp OpenPGP med din lösenfras innan du lägger till en inloggningsnyckel.",
+                "wrongPassphrase": "Den här lösenfrasen stämmer inte med den upplåsta OpenPGP-nyckeln.",
+                "failed": "Det gick inte att slutföra åtgärden med inloggningsnyckeln. Försök igen eller använd din lösenfras.",
+                "storageFailed": "Det gick inte att komma åt registreringen av inloggningsnyckeln i den här webbläsaren."
+            },
             "rememberPassphraseHint": "Lagras krypterat. Alla med tillgång till den här enheten kan använda det tills det löper ut.",
             "unlockPassphraseMismatch": "Lösenfraser matchar inte",
             "unlockPassphraseTooShort": "Lösenfrasen måste vara minst 8 tecken",

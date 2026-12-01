@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Níl aon chomhráite cartlannaithe"
     },
+    "accounts": {
+        "switcher": "Athraigh cuntas",
+        "signedIn": "Cuntais a bhfuil tú sínithe isteach iontu",
+        "add": "Cuir cuntas leis"
+    },
     "presence": {
         "online": "Ar líne",
         "away": "As láthair",
@@ -1306,6 +1311,36 @@
             "unlockSetupAction": "Cumraigh",
             "unlockSkip": "Scip, seol gan criptiú",
             "rememberPassphrase": "Coinnigh mo phasfhrása ar an bhfeiste seo ar feadh 24 uair an chloig",
+            "unlockPolicy": "Cathain a ghlasálfar OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Tar éis 24 uair an chloig",
+                "session": "Nuair a dhúnaim an aip nó tar éis 24 uair an chloig",
+                "trusted": "Coinnigh OpenPGP díghlasáilte sa bhrabhsálaí seo"
+            },
+            "autoLockHint": "Glasáiltear OpenPGP 24 uair an chloig tar éis duit é a dhíghlasáil, fiú má fhanann an aip ar oscailt. Is féidir teachtaireachtaí a fháil fós agus é faoi ghlas.",
+            "trustedBrowserHint": "Is féidir le duine ar bith a úsáideann an phróifíl bhrabhsálaí seo eochair an chuntais seo a dhíghlasáil gan do phasfhrása. Ná roghnaigh é seo ach i bpróifíl atá faoi do smacht.",
+            "unlockStorageFailed": "Níorbh fhéidir do rogha díghlasála a shábháil. Seiceáil an gceadaíonn an brabhsálaí seo sonraí suímh a stóráil agus bain triail eile as.",
+            "lockAndForgetUnlock": "Glasáil anois agus scrios na sonraí díghlasála sábháilte",
+            "forgetUnlockFailed": "Tá OpenPGP faoi ghlas anseo, ach níor éirigh leis an mbrabhsálaí na sonraí díghlasála sábháilte a bhaint. Glan sonraí an tsuímh seo chun iad a bhaint.",
+            "lockAndUnlock": "Glasáil agus díghlasáil",
+            "autoLockLabel": "Glasáil uathoibríoch",
+            "autoLockAt": "Glasálfar ag {{time}} é",
+            "passkey": {
+                "title": "Eochair rochtana",
+                "description": "Úsáid eochair rochtana chun OpenPGP a dhíghlasáil don chuntas seo sa bhrabhsálaí seo.",
+                "add": "Cuir eochair rochtana leis",
+                "enrollBody": "Cuir isteach pasfhrása na heochrach OpenPGP seo, ansin deimhnigh d’aitheantas le soláthraí d’eochrach rochtana.",
+                "active": "Eochair rochtana don bhrabhsálaí seo",
+                "remove": "Bain an eochair rochtana",
+                "removeTitle": "An mbainfear an eochair rochtana?",
+                "removeBody": "Ní dhíghlasálfaidh an eochair rochtana seo OpenPGP anseo a thuilleadh. Oibreoidh do phasfhrása fós. Is féidir leat an eochair rochtana a scriosadh ar leithligh i do bhrabhsálaí nó i do bhainisteoir pasfhocal.",
+                "unlock": "Díghlasáil le heochair rochtana",
+                "unsupported": "Chun díghlasáil le heochair rochtana, teastaíonn brabhsálaí agus soláthraí eochracha rochtana a thacaíonn le WebAuthn PRF.",
+                "unlockFirst": "Díghlasáil OpenPGP le do phasfhrása sula gcuireann tú eochair rochtana leis.",
+                "wrongPassphrase": "Ní mheaitseálann an pasfhrása seo an eochair OpenPGP atá díghlasáilte.",
+                "failed": "Níorbh fhéidir an oibríocht leis an eochair rochtana a chur i gcrích. Bain triail eile as nó úsáid do phasfhrása.",
+                "storageFailed": "Níorbh fhéidir rochtain a fháil ar chlárú na heochrach rochtana sa bhrabhsálaí seo."
+            },
             "rememberPassphraseHint": "Stóráilte ar bhealach criptithe. Is féidir le duine ar bith a bhfuil rochtain aige ar an bhfeiste seo é a úsáid go dtí go rachaidh sé in éag.",
             "unlockPassphraseMismatch": "Ní hionann na pasfhrásaí",
             "unlockPassphraseTooShort": "Caithfidh an pasfhrása a bheith ar a laghad 8 gcarachtar",

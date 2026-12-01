@@ -1,8 +1,12 @@
 import { connectionStore, roomStore, rosterStore, chatStore } from '@fluux/sdk'
 import { platform } from '@/platform'
 
+const standaloneStores = () => ({ connection: connectionStore, room: roomStore, roster: rosterStore, chat: chatStore })
+
 /** Called only after an accepted send; donations carry no message content. */
-export async function donateIOSConversation(account: string | null, jid: string, type: 'chat' | 'groupchat'): Promise<void> {
+export async function donateIOSConversation(account: string | null, jid: string, type: 'chat' | 'groupchat', {
+  connection: connectionStore, room: roomStore, roster: rosterStore, chat: chatStore,
+} = standaloneStores()): Promise<void> {
   if (!platform().usesNativePush || platform().os !== 'ios' || !account) return
   const current = () => {
     const roster = rosterStore.getState()
@@ -17,7 +21,9 @@ export async function donateIOSConversation(account: string | null, jid: string,
 }
 
 /** Deleting a local conversation also removes its system suggestions. */
-export function startIOSShareSuggestions(): () => void {
+export function startIOSShareSuggestions({
+  connection: connectionStore, chat: chatStore,
+} = standaloneStores()): () => void {
   if (!platform().usesNativePush || platform().os !== 'ios') return () => {}
   let account = connectionStore.getState().jid?.split('/')[0] ?? null
   let conversations = chatStore.getState().conversations

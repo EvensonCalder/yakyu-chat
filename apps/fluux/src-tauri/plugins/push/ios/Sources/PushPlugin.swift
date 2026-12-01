@@ -287,8 +287,10 @@ class PushPlugin: Plugin {
             }
             let center = UNUserNotificationCenter.current()
             center.getDeliveredNotifications { delivered in
+                let mirrorAccount = SharedNames.load().account
                 let identifiers = delivered
-                    .filter { NotificationPresentation.conversation(of: $0.request.content.userInfo) == target }
+                    .filter { NotificationPresentation.matchesDismissal($0.request.content.userInfo, target: target,
+                                                                        account: arguments.account, mirrorAccount: mirrorAccount) }
                     .map { $0.request.identifier }
                 if !identifiers.isEmpty {
                     center.removeDeliveredNotifications(withIdentifiers: identifiers)

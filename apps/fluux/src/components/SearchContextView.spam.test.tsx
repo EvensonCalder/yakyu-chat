@@ -1,11 +1,12 @@
 import { roomMessageFixture } from '@/test-utils/roomMessages'
 import 'fake-indexeddb/auto'
 import { clearAllMessages, saveMessages } from '@fluux/sdk/cache'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen, waitFor } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { roomStore } from '@fluux/sdk/stores'
 import { useSearch, type RoomMessage, type SearchResult } from '@fluux/sdk'
+import * as sdk from '@fluux/sdk'
 import { fireEvent } from '@testing-library/react'
 import { messageRowId } from './conversation/messageRowIdentity'
 import { SearchContextView, SearchContextMessageList } from './SearchContextView'
@@ -23,6 +24,9 @@ vi.mock('./conversation', async importOriginal => {
 vi.mock('@/hooks/useNavigateToTarget', () => ({ useNavigateToTarget: () => ({ navigateToRoom: vi.fn(), navigateToConversation: vi.fn() }) }))
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }) }))
+
+beforeEach(() => vi.spyOn(sdk, 'useXMPPContext').mockReturnValue({ client: { messages: {} } } as ReturnType<typeof sdk.useXMPPContext>))
+afterEach(() => vi.restoreAllMocks())
 
 const roomJid = 'context@conference.example.com'
 const base: RoomMessage = roomMessageFixture({

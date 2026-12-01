@@ -19,6 +19,7 @@ import type { FastTokenStorageAdapter } from '../fastTokenStorage'
  */
 export interface ModuleDependencies {
   avatarState?: AvatarStateOwner
+  captureAccountScope?: typeof captureStorageScope
   stores: StoreBindings | null
   /** Room-only peer marker port; the base must not depend on its concrete module. */
   getRoomReadMarkers?: () => {
@@ -174,8 +175,12 @@ export abstract class BaseModule {
     return resolveDefaultMucNick(connection?.getOwnNickname?.(), connection?.getJid?.()) || 'user'
   }
 
+  protected captureAccountScope() {
+    return (this.deps.captureAccountScope ?? captureStorageScope)()
+  }
+
   protected captureQuery() {
-    const scope = captureStorageScope()
+    const scope = this.captureAccountScope()
     const jid = this.deps.getCurrentJid()
     const xmpp = this.deps.getXmpp()
     const manager = this.deps.getE2EEManager?.()

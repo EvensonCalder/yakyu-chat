@@ -85,6 +85,7 @@ describe('SDK Event Bindings Integration', () => {
         removeOwnResource: mockStores.connection.removeOwnResource,
       } as unknown as StoreRefs['connection'],
       chat: {
+        recordMessageIngress: mockStores.chat.recordMessageIngress,
         addMessage: mockStores.chat.addMessage,
         addConversation: mockStores.chat.addConversation,
         updateConversationName: mockStores.chat.updateConversationName,
@@ -107,6 +108,7 @@ describe('SDK Event Bindings Integration', () => {
         updateAvatar: mockStores.roster.updateAvatar,
       } as unknown as StoreRefs['roster'],
       room: {
+        recordMessageIngress: mockStores.room.recordMessageIngress,
         addRoom: mockStores.room.addRoom,
         updateRoom: mockStores.room.updateRoom,
         removeRoom: mockStores.room.removeRoom,

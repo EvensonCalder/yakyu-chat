@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FileAttachment } from '@fluux/sdk'
-import { useChatActions, useRoomActions, useRoster, roomStore } from '@fluux/sdk'
+import { useChatActions, useRoomActions, useRoster, useSDKStores } from '@fluux/sdk'
 import { useChatStore, useRoomStore } from '@fluux/sdk/react'
 import { encryptionSendErrorKey, isKeysAwaitingDecision } from '@/e2ee/encryptionSendError'
 import { formatShortcutKey } from '@/hooks/useKeyboardShortcuts'
@@ -25,6 +25,7 @@ interface ForwardMessageModalProps {
 
 /** Forward a message as a comment, an attributed quote and, for a room message, its link. */
 export function ForwardMessageModal({ link, quote, attachment, onClose }: ForwardMessageModalProps) {
+  const { room: roomStore } = useSDKStores()
   const { t } = useTranslation()
   const { contacts } = useRoster()
   const conversations = useChatStore(s => s.conversations)

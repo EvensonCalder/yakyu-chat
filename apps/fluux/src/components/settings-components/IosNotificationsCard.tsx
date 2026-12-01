@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, BellOff, ChevronRight, Send } from 'lucide-react'
-import { connectionStore, type PushStatus } from '@fluux/sdk'
+import { useSDKStores, type PushStatus } from '@fluux/sdk'
 import { disableNativePush, requestNativePushRegistration, type PushRegistrar } from '@/hooks/useNativePush'
 import { Toggle } from '@/components/ui/Toggle'
 import { unreadWidgetDiagnosticContext } from '@/utils/unreadWidget'
@@ -68,6 +68,7 @@ export function IosNotificationsCard({
   isConnected,
   server,
 }: IosNotificationsCardProps) {
+  const { connection: connectionStore } = useSDKStores()
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const [exporting, setExporting] = useState(false)

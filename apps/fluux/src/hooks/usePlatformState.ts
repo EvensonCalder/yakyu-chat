@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type { UnlistenFn } from '@tauri-apps/api/event'
-import { useXMPP, useSystemState, usePresence, consoleStore } from '@fluux/sdk'
+import { useXMPP, useSystemState, usePresence, useSDKStores } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { platform } from '@/platform'
 import type { ReconnectIntent } from '../utils/reconnectIntent'
 import { getReconnectIntent } from '@/utils/reconnectIntent'
@@ -282,6 +283,10 @@ export function shouldReloadOnVisibilityWake(
 export function usePlatformState() {
   const status = useConnectionStore((s) => s.status)
   const { client } = useXMPP()
+  const { console: consoleStore } = useSDKStores()
+  const registry = useAccountRuntime()?.registry
+  const live = useRef({ client, registry, consoleStore })
+  live.current = { client, registry, consoleStore }
   const { notifyIdle, notifyActive, autoAwayConfig } = useSystemState()
   const { connect: presenceConnect, disconnect: presenceDisconnect } = usePresence()
 
@@ -311,8 +316,23 @@ export function usePlatformState() {
   // ── Helpers ───────────────────────────────────────────────────────────────
 
   const logEvent = useCallback((message: string) => {
-    consoleStore.getState().addEvent(message, 'presence')
+    live.current.consoleStore.getState().addEvent(message, 'presence')
   }, [])
+
+  const getClients = useCallback(() => {
+    const { client, registry } = live.current
+    if (!registry) return [{ client, foreground: true, status: statusRef.current, jid: null }]
+    const { active, accounts } = registry.getSnapshot()
+    return [active.client, ...registry.backgroundClients(active.client)].flatMap(target => {
+      const runtime = target === active.client ? active : accounts.find(account => account.client === target)
+      const jid = runtime?.jid ?? runtime?.account?.jid
+      if (!jid || runtime?.loggingOut) return []
+      return [{ client: target, foreground: target === active.client, status: target.sdkStores.connection.getState().status, jid }]
+    })
+  }, [])
+
+  const canReconnect = useCallback((target: ReturnType<typeof getClients>[number]) =>
+    getReconnectIntent(target.jid) === 'active', [])
 
   const markOsIdleUnavailable = useCallback((err: unknown): boolean => {
     const message = err instanceof Error ? err.message : String(err)
@@ -323,11 +343,11 @@ export function usePlatformState() {
       osIdleUnavailableRef.current = true
       if (!osIdleUnavailableLoggedRef.current) {
         osIdleUnavailableLoggedRef.current = true
-        consoleStore.getState().addEvent('[idle] OS idle detection unavailable, using DOM fallback', 'presence')
+        logEvent('[idle] OS idle detection unavailable, using DOM fallback')
       }
     }
     return unsupported
-  }, [])
+  }, [logEvent])
 
   /**
    * Check if a wake event should be processed.
@@ -346,10 +366,7 @@ export function usePlatformState() {
     const now = Date.now()
 
     if (isWithinReloadCooldown(readReloadMarker(), now, POST_RELOAD_COOLDOWN_MS)) {
-      consoleStore.getState().addEvent(
-        `[${source}] Wake ignored: post-reload cooldown`,
-        'presence'
-      )
+      logEvent(`[${source}] Wake ignored: post-reload cooldown`)
       return false
     }
 
@@ -358,9 +375,9 @@ export function usePlatformState() {
     }
     lastWakeTimeRef.current = now
     startWakeGracePeriod()
-    consoleStore.getState().addEvent(`[${source}] Wake event accepted`, 'presence')
+    logEvent(`[${source}] Wake event accepted`)
     return true
-  }, [])
+  }, [logEvent])
 
   /**
    * Decide whether to reload the Tauri webview on a wake event and do it.
@@ -405,12 +422,19 @@ export function usePlatformState() {
       console.log(`[PlatformState] ${message}`)
       logEvent(message)
       if (maybeReloadOnLongWake(durationMs, source)) return
-      client.notifySystemState('awake', durationMs).catch((err) => {
-        console.error('[PlatformState] Error handling wake:', err)
-      })
+      for (const target of getClients()) {
+        if (target.status !== 'online' || (target.jid && !canReconnect(target))) continue
+        if (target.foreground) {
+          void target.client.notifySystemState('awake', durationMs).catch(err => {
+            console.error('[PlatformState] Error handling wake:', err)
+          })
+        } else if (displayActiveRef.current) {
+          target.client.handleKeepaliveTick(true, durationMs)
+        }
+      }
       lastActivityRef.current = Date.now()
     },
-    [client, logEvent, maybeReloadOnLongWake]
+    [canReconnect, getClients, logEvent, maybeReloadOnLongWake]
   )
 
   /**
@@ -465,7 +489,7 @@ export function usePlatformState() {
         const unsupported = markOsIdleUnavailable(err)
         idleSource = unsupported ? 'DOM (Tauri fallback cached)' : 'DOM (Tauri fallback)'
         if (!unsupported) {
-          consoleStore.getState().addEvent(`[checkIdle] Tauri get_idle_time failed: ${err}, falling back to DOM`, 'presence')
+          logEvent(`[checkIdle] Tauri get_idle_time failed: ${err}, falling back to DOM`)
         }
       }
     } else if (platform().hasOSIdleDetection) {
@@ -480,15 +504,15 @@ export function usePlatformState() {
     const idleSeconds = Math.round(idleMs / 1000)
     const thresholdSeconds = autoAwayConfig.idleThresholdMs / 1000
     if (idleSeconds >= thresholdSeconds - 60) {
-      consoleStore.getState().addEvent(`[checkIdle] Idle time: ${idleSeconds}s / ${thresholdSeconds}s threshold (source: ${idleSource})`, 'presence')
+      logEvent(`[checkIdle] Idle time: ${idleSeconds}s / ${thresholdSeconds}s threshold (source: ${idleSource})`)
     }
 
     if (idleMs >= autoAwayConfig.idleThresholdMs) {
-      consoleStore.getState().addEvent(`Idle threshold reached (${idleSeconds}s), signaling SDK`, 'presence')
+      logEvent(`Idle threshold reached (${idleSeconds}s), signaling SDK`)
       const idleSince = new Date(Date.now() - idleMs)
       notifyIdle(idleSince)
     }
-  }, [autoAwayConfig.enabled, autoAwayConfig.idleThresholdMs, notifyIdle, markOsIdleUnavailable])
+  }, [autoAwayConfig.enabled, autoAwayConfig.idleThresholdMs, notifyIdle, markOsIdleUnavailable, logEvent])
 
   // ── Effect 1: Activity tracking + idle checking ───────────────────────────
 
@@ -580,7 +604,7 @@ export function usePlatformState() {
         sleepStartRef.current = Date.now()
         console.log('[PlatformState] Tauri system-will-sleep event received')
         logEvent('System going to sleep')
-        client.notifySystemState('sleeping').catch(() => {})
+        for (const target of getClients()) void target.client.notifySystemState('sleeping').catch(() => {})
       }).then(fn => {
         if (cancelled) { fn() } else { unlistenSleep = fn }
       })
@@ -592,7 +616,7 @@ export function usePlatformState() {
       unlistenWakeDeferred?.()
       unlistenSleep?.()
     }
-  }, [client, shouldHandleWake, logEvent, maybeReloadOnLongWake])
+  }, [getClients, shouldHandleWake, logEvent, maybeReloadOnLongWake])
 
   // ── Effect 3: Time-gap wake detection (JS heartbeat) ──────────────────────
   // Also runs during 'reconnecting' status so we still update the heartbeat
@@ -600,7 +624,7 @@ export function usePlatformState() {
   // already reconnecting — the state machine owns that retry loop.
 
   useEffect(() => {
-    if (status !== 'online' && status !== 'reconnecting') return
+    if (!registry && status !== 'online' && status !== 'reconnecting') return
     // A suspended app's timer gap is its time in the background, which the
     // return to the foreground (Effect 4) already handles.
     if (platform().suspendedInBackground) return
@@ -615,7 +639,7 @@ export function usePlatformState() {
       // the Rust keepalive nudge. Re-entering handleAwake() here would
       // cause overlapping cleanup + attemptReconnect sequences and a
       // render storm.
-      if (statusRef.current === 'reconnecting') return
+      if (!getClients().some(target => target.status === 'online')) return
       if (!shouldHandleWake('time-gap')) return
 
       handleWakeFromSleep(gap, 'heartbeat')
@@ -626,14 +650,14 @@ export function usePlatformState() {
     return () => {
       clearInterval(interval)
     }
-  }, [status, shouldHandleWake, handleWakeFromSleep])
+  }, [registry, status, getClients, shouldHandleWake, handleWakeFromSleep])
 
   // ── Effect 4: Page visibility and window focus ──────────────────────────────
   // Runs during 'reconnecting' so window focus can still nudge a stalled
   // reconnect attempt to retry immediately when the user returns to the app.
 
   useEffect(() => {
-    if (status !== 'online' && status !== 'reconnecting') return
+    if (!registry && status !== 'online' && status !== 'reconnecting') return
 
     const refreshRoomConsent = () => {
       void client.roomReadMarkers.refreshForegroundConsent().catch(err => {
@@ -643,11 +667,7 @@ export function usePlatformState() {
     const handleVisibilityChange = async () => {
       if (document.hidden) {
         hiddenAtRef.current = Date.now()
-        try {
-          await client.notifySystemState('hidden')
-        } catch {
-          // Ignore — socket may already be dead
-        }
+        await Promise.allSettled(getClients().map(target => target.client.notifySystemState('hidden')))
         return
       }
 
@@ -663,15 +683,22 @@ export function usePlatformState() {
       if (platform().suspendedInBackground) {
         if (hiddenDuration === 0) return
         logEvent(`Back in the foreground after ${Math.round(hiddenDuration / 1000)}s`)
-        client.notifySystemState('foreground', hiddenDuration).catch((err) => {
-          console.error('[PlatformState] Error handling return to the foreground:', err)
-        })
+        for (const target of getClients()) {
+          if (target.jid && !canReconnect(target)) continue
+          if (target.foreground) {
+            void target.client.notifySystemState('foreground', hiddenDuration).catch(err => {
+              console.error('[PlatformState] Error handling return to the foreground:', err)
+            })
+          } else {
+            target.client.handleKeepaliveTick(true, hiddenDuration)
+          }
+        }
         return
       }
 
       // Skip if not hidden long enough (brief tab switches)
       // But always notify when reconnecting (timers may have been suspended)
-      if (hiddenDuration < MIN_HIDDEN_TIME_MS && statusRef.current !== 'reconnecting') {
+      if (hiddenDuration < MIN_HIDDEN_TIME_MS && !getClients().some(target => target.status === 'reconnecting')) {
         return
       }
 
@@ -694,10 +721,15 @@ export function usePlatformState() {
       // stalled reconnect via notifySystemState('visible') — unless the
       // last keepalive tick reported the display off (display-gated reconnect).
       if (!displayActiveRef.current) return
-      try {
-        await client.notifySystemState('visible')
-      } catch (err) {
-        console.error('[PlatformState] Error handling visibility change:', err)
+      for (const target of getClients()) {
+        if (target.jid && !canReconnect(target)) continue
+        if (target.foreground) {
+          void target.client.notifySystemState('visible').catch(err => {
+            console.error('[PlatformState] Error handling visibility change:', err)
+          })
+        } else if (target.status === 'reconnecting') {
+          target.client.handleKeepaliveTick(true)
+        }
       }
     }
 
@@ -709,16 +741,24 @@ export function usePlatformState() {
     // immediately triggers the stalled reconnect.
     const handleWindowFocus = () => {
       if (!document.hidden) refreshRoomConsent()
-      if (statusRef.current !== 'reconnecting') return
+      const reconnecting = getClients().filter(target =>
+        target.status === 'reconnecting' && (!target.jid || canReconnect(target)))
+      if (!reconnecting.length) return
       // Reconnect is display-gated: if the last keepalive tick reported the
       // primary display off, a focus event must not nudge a reconnect.
       if (!displayActiveRef.current) return
       if (!shouldHandleWake('window-focus')) return
 
       console.log('[PlatformState] Window focused while reconnecting, triggering reconnect')
-      client.notifySystemState('visible').catch((err) => {
-        console.error('[PlatformState] Error handling window focus:', err)
-      })
+      for (const target of reconnecting) {
+        if (target.foreground) {
+          void target.client.notifySystemState('visible').catch(err => {
+            console.error('[PlatformState] Error handling window focus:', err)
+          })
+        } else {
+          target.client.handleKeepaliveTick(true)
+        }
+      }
     }
 
     const handleWindowBlur = () => {
@@ -735,7 +775,7 @@ export function usePlatformState() {
       window.removeEventListener('focus', handleWindowFocus)
       window.removeEventListener('blur', handleWindowBlur)
     }
-  }, [status, client, shouldHandleWake, maybeReloadOnLongWake, logEvent])
+  }, [registry, status, getClients, canReconnect, client, shouldHandleWake, maybeReloadOnLongWake, logEvent])
 
   // ── Effect 4b: Client state indication ────────────────────────────────────
   // Independent of the connection status: the SDK keeps the state and sends it
@@ -743,11 +783,15 @@ export function usePlatformState() {
   // visible window stays active, so chat states keep arriving in real time.
 
   useEffect(() => {
-    const update = () => client.setClientState(document.hidden ? 'inactive' : 'active')
+    const update = () => {
+      const state = document.hidden ? 'inactive' : 'active'
+      if (registry) for (const target of getClients()) target.client.setClientState(state)
+      else client.setClientState(state)
+    }
     update()
     document.addEventListener('visibilitychange', update)
     return () => document.removeEventListener('visibilitychange', update)
-  }, [client])
+  }, [client, registry, getClients])
 
   // ── Effect 5: Tauri native events (keepalive + proxy watchdog) ────────────
 
@@ -763,26 +807,29 @@ export function usePlatformState() {
       // even when the display is asleep; the JS-side reconnect work is gated
       // here. The SDK routes the tick internally (nudge / health check / no-op).
       void listen('xmpp-keepalive', (event) => {
+        if (cleanedUp) return
         const payload = parseKeepalivePayload(event?.payload)
         const active = payload.displayActive !== false
         displayActiveRef.current = active
         setDisplayActive(active)
         // Intent gate (defense-in-depth, change #5) + display gate (contract
         // rule 1): never even nudge when logged-out or while display asleep.
-        if (!shouldRunKeepaliveReconnect(payload, getReconnectIntent())) return
+        const targets = getClients().filter(target => shouldRunKeepaliveReconnect(payload, getReconnectIntent(target.jid)))
+        if (!targets.length) return
         // A sleep-gap tick is a wake signal: honor the post-reload cooldown
         // and the cross-source debounce. A steady-state ~30s tick skips that
         // and just runs the health probe.
         if (isKeepaliveWakeTick(payload.sleptMs) && !shouldHandleWake('keepalive')) {
           return
         }
-        client.handleKeepaliveTick(payload.displayActive, payload.sleptMs)
+        for (const { client } of targets) client.handleKeepaliveTick(payload.displayActive, payload.sleptMs)
       }).then((fn) => {
         if (cleanedUp) { fn() } else { unlistenKeepalive = fn }
       })
 
       // Proxy watchdog detected dead connection
       void listen('proxy-connection-closed', (event) => {
+        if (cleanedUp || live.current.registry) return
         const currentStatus = statusRef.current
         if (!shouldHandleProxyClosedStatus(currentStatus)) return
         const payload = event.payload as unknown
@@ -806,7 +853,7 @@ export function usePlatformState() {
         )
         // Surface the real cause in the in-app console so it lands in exported
         // diagnostics, not just devtools.
-        consoleStore.getState().addEvent(`Proxy connection closed (${detail})`, 'connection')
+        live.current.consoleStore.getState().addEvent(`Proxy connection closed (${detail})`, 'connection')
       }).then((fn) => {
         if (cleanedUp) { fn() } else { unlistenProxyClosed = fn }
       })
@@ -817,7 +864,7 @@ export function usePlatformState() {
       unlistenKeepalive?.()
       unlistenProxyClosed?.()
     }
-  }, [client, shouldHandleWake])
+  }, [getClients, shouldHandleWake])
 
   // ── Effect 6: Presence machine sync with connection status ────────────────
 

@@ -112,7 +112,7 @@ fn setup_native_storage(app: &mut tauri::App) {
 pub fn run() {
     tls::init_crypto_provider();
     xmpp_proxy::set_dangerous_insecure_tls(false);
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(xmpp_proxy::page_lifecycle());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(keyboard_insets());
     #[cfg(target_os = "ios")]
@@ -131,6 +131,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            xmpp_proxy::commands::xmpp_proxy_page_generation,
             xmpp_proxy::commands::start_xmpp_proxy,
             xmpp_proxy::commands::stop_xmpp_proxy,
             credentials::commands::save_credentials,
@@ -167,6 +168,7 @@ pub fn run() {
         ]);
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(tauri::generate_handler![
+        xmpp_proxy::commands::xmpp_proxy_page_generation,
         xmpp_proxy::commands::start_xmpp_proxy,
         xmpp_proxy::commands::stop_xmpp_proxy
     ]);

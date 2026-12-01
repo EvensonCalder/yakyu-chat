@@ -17,6 +17,11 @@ const roomState = {
   activeRoomJid: null as string | null,
 }
 const connectionState = { jid: 'me@example.com' }
+const stores = {
+  chat: { getState: () => chatState },
+  room: { getState: () => roomState },
+  connection: { getState: () => connectionState },
+}
 
 /** Seed a room's identity and its resident window, which live in two maps. */
 function seedRoom(jid: string, messages: RoomMsg[]): void {
@@ -31,9 +36,7 @@ const mockGetCachedRoomMessageByStanzaId = vi.fn()
 vi.mock('@fluux/sdk', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@fluux/sdk')>()),
   useXMPP: () => ({ client: { subscribe: mockSubscribe } }),
-  chatStore: { getState: () => chatState },
-  roomStore: { getState: () => roomState },
-  connectionStore: { getState: () => connectionState },
+  useSDKStores: () => stores,
   // Mirror the real multi-tier resolution: client id first, then stanza-id.
   findMessageById: (msgs: Array<{ id: string; stanzaId?: string }>, id: string) =>
     msgs.find((m) => m.id === id) ?? msgs.find((m) => m.stanzaId === id),
@@ -110,7 +113,7 @@ describe('useReactionNotifications — chat reaction resolution', () => {
       isLive: true,
     })
 
-    expect(mockGetCachedMessage).toHaveBeenCalledWith('peer@example.com', 'm1')
+    expect(mockGetCachedMessage).toHaveBeenCalledWith('peer@example.com', 'm1', 'me@example.com')
     expect(mockAddToast).toHaveBeenCalledTimes(1)
     expect(mockAddToast).toHaveBeenCalledWith('info', expect.stringContaining('reactions.mention'), 6000, expect.any(Function))
     expect(mockAddMention).not.toHaveBeenCalled()
@@ -120,6 +123,18 @@ describe('useReactionNotifications — chat reaction resolution', () => {
     const onClick = mockAddToast.mock.calls[0][3] as () => void
     onClick()
     expect(mockNavigateToConversation).toHaveBeenCalledWith('peer@example.com', 'm1')
+  })
+
+  it('does not show a cached message fetched for the previous account', async () => {
+    let resolveMessage!: (message: unknown) => void
+    mockGetCachedMessage.mockReturnValueOnce(new Promise(resolve => { resolveMessage = resolve }))
+    renderHook(() => useReactionNotifications())
+    const pending = chatHandler()({ conversationId: 'peer@example.com', messageId: 'm1', reactorJid: 'peer@example.com', emojis: ['👍'], isLive: true })
+    connectionState.jid = 'other@example.com'
+    resolveMessage({ id: 'm1', isOutgoing: true, body: 'private to the prior account' })
+    await pending
+    expect(mockAddToast).not.toHaveBeenCalled()
+    expect(mockAddMention).not.toHaveBeenCalled()
   })
 
   it('tries stanzaId lookup when the client-id cache read misses', async () => {
@@ -136,7 +151,7 @@ describe('useReactionNotifications — chat reaction resolution', () => {
       isLive: true,
     })
 
-    expect(mockGetCachedMessageByStanzaId).toHaveBeenCalledWith('peer@example.com', 'stanza-1')
+    expect(mockGetCachedMessageByStanzaId).toHaveBeenCalledWith('peer@example.com', 'stanza-1', 'me@example.com')
     expect(mockAddToast).toHaveBeenCalledTimes(1)
   })
 
@@ -287,7 +302,7 @@ describe('useReactionNotifications — room reaction resolution', () => {
     renderHook(() => useReactionNotifications())
     await roomHandler()({ roomJid: ROOM, messageId: 'r-old', reactorNick: 'Alice', emojis: ['🔥'], isLive: true })
 
-    expect(mockGetCachedRoomMessage).toHaveBeenCalledWith(ROOM, 'r-old')
+    expect(mockGetCachedRoomMessage).toHaveBeenCalledWith(ROOM, 'r-old', 'me@example.com')
     expect(mockAddToast).toHaveBeenCalledTimes(1)
   })
 

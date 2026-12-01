@@ -44,7 +44,8 @@ type StartupLoginHandler = (prefill: LoginPrefill, uri: string) => void
 
 let startupLoginHandler: StartupLoginHandler | null = null
 let navigationHandler: NavigationHandler | null = null
-const queuedNavigation: string[] = []
+interface DeepLinkOwner { stores: object; jid: string }
+const queuedNavigation: Array<{ uri: string; owner?: DeepLinkOwner }> = []
 let launchRead: Promise<void> | null = null
 
 function loginPrefillOf(uri: string): LoginPrefill | null {
@@ -53,13 +54,12 @@ function loginPrefillOf(uri: string): LoginPrefill | null {
 
 /** Dispatch one link according to who is listening (see the module doc). */
 export function routeDeepLink(uri: string): void {
-  console.log('[DeepLink] Received URI:', uri)
   if (startupLoginHandler) {
     const prefill = loginPrefillOf(uri)
     if (prefill) {
       startupLoginHandler(prefill, uri)
     } else {
-      queuedNavigation.push(uri)
+      queuedNavigation.push({ uri })
     }
     return
   }
@@ -71,7 +71,7 @@ export function routeDeepLink(uri: string): void {
   if (prefill) {
     useLoginPrefillStore.getState().setPrefill(prefill)
   } else {
-    queuedNavigation.push(uri)
+    queuedNavigation.push({ uri })
   }
 }
 
@@ -123,13 +123,15 @@ export function setNavigationHandler(handler: NavigationHandler): () => void {
  * Hand back a link the chat view cannot act on yet, such as a shortcut that
  * arrived before the account's roster loaded; it returns with the queue.
  */
-export function deferDeepLink(uri: string): void {
-  queuedNavigation.push(uri)
+export function deferDeepLink(uri: string, owner?: DeepLinkOwner): void {
+  queuedNavigation.push({ uri, owner })
 }
 
 /** Links that arrived before the app could act on them, oldest first; emptied by the call. */
-export function takeQueuedDeepLinks(): string[] {
-  return queuedNavigation.splice(0)
+export function takeQueuedDeepLinks(owner?: DeepLinkOwner): string[] {
+  return queuedNavigation.splice(0).flatMap(link =>
+    !link.owner || (link.owner.stores === owner?.stores && link.owner.jid === owner.jid) ? [link.uri] : [],
+  )
 }
 
 export function clearQueuedDeepLinks(): void {

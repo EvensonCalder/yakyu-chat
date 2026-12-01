@@ -1,7 +1,6 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useXMPP } from '@fluux/sdk'
-import { chatStore, roomStore, connectionStore, getBareJid, getLocalPart } from '@fluux/sdk'
+import { getBareJid, getLocalPart, useSDKStores, useXMPP } from '@fluux/sdk'
 import { useToastStore } from '@/stores/toastStore'
 import { useEasterEggMentionStore } from '@/stores/easterEggMentionStore'
 import { useNavigateToTarget } from './useNavigateToTarget'
@@ -17,26 +16,35 @@ import { decideEasterEggNotification } from './easterEggNotificationDecision'
  */
 export function useEasterEggNotifications(): void {
   const { client } = useXMPP()
+  const stores = useSDKStores()
+  const { chat: chatStore, room: roomStore, connection: connectionStore } = stores
+  const live = useRef(stores)
+  live.current = stores
   const { t } = useTranslation()
   const { navigateToConversation, navigateToRoom } = useNavigateToTarget()
 
   useEffect(() => {
     if (!client?.subscribe) return
+    const account = () => getBareJid(connectionStore.getState().jid ?? '')
+    const owns = (jid: string) => !!jid && live.current === stores && account() === jid
 
     const unsubChat = client.subscribe('chat:animation', ({ conversationId, animation, senderJid }) => {
-      const myJid = getBareJid(connectionStore.getState().jid ?? '')
+      const myJid = account()
+      if (!owns(myJid)) return
       const isOwn = getBareJid(senderJid) === myJid
       const isActive = chatStore.getState().activeConversationId === conversationId
       if (decideEasterEggNotification({ isOwn, isActive }).kind !== 'notify') return
 
       const senderName = getLocalPart(senderJid)
       useToastStore.getState().addToast('info', t('easterEgg.mention', { name: senderName }), 6000, () => {
-        navigateToConversation(conversationId)
+        if (owns(myJid)) navigateToConversation(conversationId)
       })
       useEasterEggMentionStore.getState().add({ id: conversationId, conversationId, animation, senderName })
     })
 
     const unsubRoom = client.subscribe('room:animation', ({ roomJid, animation, senderNick }) => {
+      const myJid = account()
+      if (!owns(myJid)) return
       const room = roomStore.getState().rooms.get(roomJid)
       if (!room) return
       const isOwn = senderNick === room.nickname
@@ -44,7 +52,7 @@ export function useEasterEggNotifications(): void {
       if (decideEasterEggNotification({ isOwn, isActive }).kind !== 'notify') return
 
       useToastStore.getState().addToast('info', t('easterEgg.mention', { name: senderNick }), 6000, () => {
-        navigateToRoom(roomJid)
+        if (owns(myJid)) navigateToRoom(roomJid)
       })
       useEasterEggMentionStore.getState().add({ id: roomJid, conversationId: roomJid, animation, senderName: senderNick })
     })
@@ -53,5 +61,5 @@ export function useEasterEggNotifications(): void {
       unsubChat()
       unsubRoom()
     }
-  }, [client, t, navigateToConversation, navigateToRoom])
+  }, [client, stores, chatStore, roomStore, connectionStore, t, navigateToConversation, navigateToRoom])
 }

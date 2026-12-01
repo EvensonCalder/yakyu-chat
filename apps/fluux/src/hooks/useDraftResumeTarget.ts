@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
-import { chatStore, roomStore, getStorageScopeJid } from '@fluux/sdk'
+import { getBareJid, type useSDKStores } from '@fluux/sdk'
+import { useConnectionStore } from '@fluux/sdk/react'
 
 export interface DraftResumeTarget {
   kind: 'chat' | 'room'
@@ -23,7 +24,7 @@ export function useDraftResumeTarget(
 ): void {
   const latestResume = useRef(resume)
   latestResume.current = resume
-  const account = getStorageScopeJid()
+  const account = useConnectionStore(state => state.jid ? getBareJid(state.jid) : null)
   // A different edited message or private recipient invalidates an open confirmation.
   useLayoutEffect(() => {
     if (!register || !mode || !buffer) return
@@ -31,16 +32,21 @@ export function useDraftResumeTarget(
   }, [register, kind, id, mode, buffer, account, hasAttachment])
 }
 
-export function canResumeDraftRequest(request: DraftResumeTarget, current: DraftResumeTarget | null): boolean {
+export function canResumeDraftRequest(
+  request: DraftResumeTarget,
+  current: DraftResumeTarget | null,
+  { chat, room, connection }: Pick<ReturnType<typeof useSDKStores>, 'chat' | 'room' | 'connection'>,
+): boolean {
   // A confirmation can outlive its owner or draft; it must never discard another buffer.
-  if (request !== current || request.account !== getStorageScopeJid()) return false
+  const jid = connection.getState().jid
+  if (request !== current || request.account !== (jid ? getBareJid(jid) : null)) return false
   if (request.kind === 'chat') {
-    const state = chatStore.getState()
+    const state = chat.getState()
     return state.activeConversationId === request.id
       && state.conversations.get(request.id)?.type === 'chat'
       && !state.isArchived(request.id) && !!state.getDraft(request.id).trim()
   }
-  const state = roomStore.getState()
+  const state = room.getState()
   return state.activeRoomJid === request.id && !!state.getRoom(request.id)?.joined
     && state.ordinaryDrafts.has(request.id) && !!state.getDraft(request.id).trim()
 }

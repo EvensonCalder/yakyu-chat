@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { connectionStore, roomStore, getLocalPart, getBareJid, messageRowRef, useXMPPContext, type RoomMessageLink } from '@fluux/sdk'
+import { getLocalPart, getBareJid, messageRowRef, useSDKStores, useXMPPContext, type RoomMessageLink } from '@fluux/sdk'
 import { useNavigateToTarget } from './useNavigateToTarget'
 import { useToastStore } from '@/stores/toastStore'
 
 /** One pending link survives a deliberate room join, but never an account change. */
 export function useRoomMessageLink() {
   const { client } = useXMPPContext()
+  const { connection: connectionStore, room: roomStore } = useSDKStores()
   const { navigateToRoom } = useNavigateToTarget()
   const { t } = useTranslation()
   const addToast = useToastStore(state => state.addToast)
-  const pending = useRef<(RoomMessageLink & { account: string; running: boolean; onFailure?: (kind: 'absent' | 'unknown') => void; owns?: () => boolean }) | null>(null)
+  const pending = useRef<(RoomMessageLink & { client: typeof client; account: string; running: boolean; onFailure?: (kind: 'absent' | 'unknown') => void; owns?: () => boolean }) | null>(null)
   const mounted = useRef(false)
   const bridges = useRef(new Map<string, Promise<void>>())
   const live = useRef({ client, navigateToRoom, t, addToast })
@@ -18,11 +19,12 @@ export function useRoomMessageLink() {
 
   const resolve = useCallback(async () => {
     const target = pending.current
-    if (!target || target.running || !roomStore.getState().rooms.get(target.roomJid)?.joined) return
+    if (!target || live.current.client !== target.client || target.running || !roomStore.getState().rooms.get(target.roomJid)?.joined) return
     const account = () => getBareJid(connectionStore.getState().jid ?? '')
     if (account() !== target.account || target.owns?.() === false) { pending.current = null; return }
     target.running = true
-    const current = () => mounted.current && pending.current === target && account() === target.account && target.owns?.() !== false
+    const current = () => mounted.current && live.current.client === target.client && pending.current === target
+      && account() === target.account && target.owns?.() !== false
     const bridgeKey = JSON.stringify([target.account, target.roomJid])
     try {
       // An earlier archive link may still be filling this room. Position the
@@ -30,7 +32,7 @@ export function useRoomMessageLink() {
       const earlierBridge = bridges.current.get(bridgeKey)
       if (earlierBridge) await earlierBridge
       if (!current()) return
-      const result = await live.current.client.messages.locateRoomMessage(target.roomJid, target.stanzaId)
+      const result = await client.messages.locateRoomMessage(target.roomJid, target.stanzaId)
       if (!current()) return
       if (result.kind === 'found') {
         pending.current = null
@@ -38,7 +40,7 @@ export function useRoomMessageLink() {
         // Only freshly fetched archive context needs a seam walk. A held gap
         // must not make resident/cache hits download the same history again.
         if (result.source === 'archive' && roomStore.getState().roomGaps.get(target.roomJid)?.length) {
-          const bridge = live.current.client.messages.catchUpTo(target.roomJid, result.message.timestamp.toISOString())
+          const bridge = client.messages.catchUpTo(target.roomJid, result.message.timestamp.toISOString())
             .catch(error => console.warn('Could not bridge room message history', error))
           bridges.current.set(bridgeKey, bridge)
           void bridge.finally(() => {
@@ -65,9 +67,9 @@ export function useRoomMessageLink() {
       live.current.addToast('error', live.current.t('chat.linkedMessageLoadFailed', 'Could not load this message'))
       console.warn('Could not resolve room message link', error)
     }
-  }, [])
+  }, [client, connectionStore, roomStore])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true
     // Losing membership can be a network reset, not a cancelled request. Let an
     // in-flight lookup settle so it can report failure once instead of vanishing.
@@ -79,12 +81,12 @@ export function useRoomMessageLink() {
     // Keep the target through StrictMode's effect replay. Actual unmounts lose
     // authority via mounted; a later mount owns a different ref.
     return () => { mounted.current = false; unsubscribeRoom(); unsubscribeAccount() }
-  }, [resolve])
+  }, [connectionStore, roomStore, resolve])
 
   return useCallback((link: RoomMessageLink, onFailure?: (kind: 'absent' | 'unknown') => void, owns?: () => boolean) => {
     const account = getBareJid(connectionStore.getState().jid ?? '')
-    if (!account) return
-    pending.current = { ...link, account, running: false, onFailure, owns }
+    if (!account || live.current.client !== client) return
+    pending.current = { ...link, client, account, running: false, onFailure, owns }
     const rooms = roomStore.getState()
     let room = rooms.rooms.get(link.roomJid)
     if (!room) {

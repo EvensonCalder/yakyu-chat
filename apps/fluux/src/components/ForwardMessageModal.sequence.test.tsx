@@ -25,8 +25,10 @@ vi.mock('@fluux/sdk', async () => ({
     sendMessage: (to: string, body: string, options?: unknown) => (session.chat as Chat).sendMessage(to, body, options as never),
   }),
   useRoomActions: () => ({ sendMessage: vi.fn() }),
-  roomStore: { getState: () => ({ rooms: new Map() }) },
-  chatStore: { getState: () => ({ conversations: new Map() }) },
+  useSDKStores: () => ({
+    chat: { getState: () => ({ conversations: new Map() }) },
+    room: { getState: () => ({ rooms: new Map() }) },
+  }),
 }))
 vi.mock('@fluux/sdk/react', () => ({
   useChatStore: (selector: (state: unknown) => unknown) => selector({ conversations: new Map() }),

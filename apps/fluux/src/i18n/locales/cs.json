@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Žádné archivované konverzace"
     },
+    "accounts": {
+        "switcher": "Přepnout účet",
+        "signedIn": "Přihlášené účty",
+        "add": "Přidat účet"
+    },
     "presence": {
         "online": "Online",
         "away": "Nepřítomen",
@@ -1306,6 +1311,36 @@
             "unlockSetupAction": "Nastavit",
             "unlockSkip": "Přeskočit, odeslat bez šifrování",
             "rememberPassphrase": "Uložit heslo na tomto zařízení po dobu 24 hodin",
+            "unlockPolicy": "Kdy uzamknout OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Po 24 hodinách",
+                "session": "Při zavření aplikace nebo po 24 hodinách",
+                "trusted": "Ponechat odemčené v tomto prohlížeči"
+            },
+            "autoLockHint": "OpenPGP se uzamkne 24 hodin po odemknutí, i když aplikace zůstane otevřená. Zprávy mohou přicházet i při uzamčení.",
+            "trustedBrowserHint": "Kdokoli, kdo používá tento profil prohlížeče, může odemknout klíč tohoto účtu bez vašeho hesla. Tuto možnost zvolte jen v profilu, který máte pod kontrolou.",
+            "unlockStorageFailed": "Volbu odemknutí se nepodařilo uložit. Zkontrolujte, zda tento prohlížeč umožňuje ukládání dat webů, a zkuste to znovu.",
+            "lockAndForgetUnlock": "Uzamknout nyní a odstranit uložené údaje pro odemknutí",
+            "forgetUnlockFailed": "OpenPGP je zde uzamčeno, ale prohlížeči se nepodařilo odstranit uložené údaje pro odemknutí. Odstraníte je vymazáním dat tohoto webu.",
+            "lockAndUnlock": "Uzamčení a odemknutí",
+            "autoLockLabel": "Automatické uzamčení",
+            "autoLockAt": "Uzamkne se v {{time}}",
+            "passkey": {
+                "title": "Přístupový klíč",
+                "description": "Pomocí přístupového klíče můžete v tomto prohlížeči odemknout OpenPGP pro tento účet.",
+                "add": "Přidat přístupový klíč",
+                "enrollBody": "Zadejte heslo k tomuto klíči OpenPGP a poté ověřte svou totožnost u poskytovatele přístupového klíče.",
+                "active": "Přístupový klíč pro tento prohlížeč",
+                "remove": "Odebrat přístupový klíč",
+                "removeTitle": "Odebrat přístupový klíč?",
+                "removeBody": "Tento přístupový klíč už zde nebude odemykat OpenPGP. Vaše heslo bude fungovat i nadále. Přihlašovací údaj můžete zvlášť odstranit v prohlížeči nebo správci hesel.",
+                "unlock": "Odemknout přístupovým klíčem",
+                "unsupported": "Odemknutí přístupovým klíčem vyžaduje prohlížeč a poskytovatele přístupových klíčů s podporou WebAuthn PRF.",
+                "unlockFirst": "Před přidáním přístupového klíče odemkněte OpenPGP svým heslem.",
+                "wrongPassphrase": "Toto heslo neodpovídá odemčenému klíči OpenPGP.",
+                "failed": "Operaci s přístupovým klíčem se nepodařilo dokončit. Zkuste to znovu nebo použijte své heslo.",
+                "storageFailed": "K registraci přístupového klíče v tomto prohlížeči se nepodařilo získat přístup."
+            },
             "rememberPassphraseHint": "Uloženo v zašifrované podobě. Kdokoli s přístupem k tomuto zařízení ho může použít, dokud nevyprší platnost.",
             "unlockPassphraseMismatch": "Hesla se neshodují",
             "unlockPassphraseTooShort": "Heslo musí mít alespoň 8 znaků",

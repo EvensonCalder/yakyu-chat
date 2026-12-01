@@ -1,17 +1,21 @@
 /**
  * @vitest-environment happy-dom
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { useAdmin } from './useAdmin'
-import { adminStore } from '../stores'
+import { adminStore, connectionStore } from '../stores'
 import { XMPPProvider } from '../provider'
-import type { AdminCommand, AdminSession } from '../core/types'
+import { SDKStoresContext } from '../provider/SDKStoresContext'
+import { createSDKStores } from '../stores/sdkStores'
+import { createStorageScope } from '../utils/storageScope'
+import type { AdminCommand, AdminSession, AdminUser, LastActivityResult, PageInfo } from '../core/types'
 import { createMockXMPPClientForHooks } from '../core/test-utils'
 
 // Create shared mock client
 const mockClient = createMockXMPPClientForHooks()
+const { fetchLastActivity } = Object.assign(mockClient.admin, { fetchLastActivity: vi.fn() })
 
 vi.mock('../provider', async () => {
   const actual = await vi.importActual('../provider')
@@ -26,11 +30,156 @@ function wrapper({ children }: { children: ReactNode }) {
   return <XMPPProvider>{children}</XMPPProvider>
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (error: Error) => void
+  const promise = new Promise<T>((resolveReply, rejectReply) => {
+    resolve = resolveReply
+    reject = rejectReply
+  })
+  return { promise, resolve, reject }
+}
+
 describe('useAdmin hook', () => {
   beforeEach(() => {
     // Reset store state before each test
     adminStore.getState().reset()
     vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    connectionStore.getState().reset()
+  })
+
+  describe('session ownership', () => {
+    it('invalidates only the provider whose admin connection changed', async () => {
+      const alice = createSDKStores(createStorageScope(), mockClient)
+      const bob = createSDKStores(createStorageScope(), mockClient)
+      const renderAdmin = (runtime: typeof alice) => renderHook(() => useAdmin(), {
+        wrapper: ({ children }) => <SDKStoresContext.Provider value={runtime.stores}>{children}</SDKStoresContext.Provider>,
+      })
+      const aliceHook = renderAdmin(alice)
+      const bobHook = renderAdmin(bob)
+      const aliceReply = deferred<{ users: AdminUser[]; pagination: PageInfo }>()
+      const bobReply = deferred<{ users: AdminUser[]; pagination: PageInfo }>()
+      mockClient.admin.fetchUserList.mockReturnValueOnce(aliceReply.promise).mockReturnValueOnce(bobReply.promise)
+
+      try {
+        await act(async () => {
+          alice.stores.connection.getState().setJid('alice@example.com')
+          bob.stores.connection.getState().setJid('bob@example.com')
+          const retired = expect(aliceHook.result.current.fetchUsers()).rejects.toMatchObject({ name: 'AbortError' })
+          const current = bobHook.result.current.fetchUsers()
+          alice.stores.connection.getState().setJid('new-alice@example.com')
+          aliceReply.resolve({ users: [{ jid: 'alice-result@example.com', username: 'Alice result' }], pagination: {} })
+          bobReply.resolve({ users: [{ jid: 'bob-result@example.com', username: 'Bob result' }], pagination: {} })
+          await Promise.all([retired, current])
+        })
+        expect(aliceHook.result.current.userList.items).toEqual([])
+        expect(bobHook.result.current.userList.items).toEqual([{ jid: 'bob-result@example.com', username: 'Bob result' }])
+        expect(adminStore.getState().userList.items).toEqual([])
+      } finally {
+        aliceHook.unmount()
+        bobHook.unmount()
+        alice.dispose()
+        bob.dispose()
+      }
+    })
+
+    it('does not submit, navigate, cancel, or clear a replacement command from a stale form', async () => {
+      const { result } = renderHook(() => useAdmin(), { wrapper })
+      const firstSession = { node: 'wizard', sessionId: 'first', status: 'executing' as const, actions: ['prev', 'next'] }
+      act(() => adminStore.getState().setCurrentSession(firstSession))
+      const stale = result.current
+      const replacement = { ...firstSession, sessionId: 'replacement' }
+      act(() => adminStore.getState().setCurrentSession(replacement))
+
+      await expect(stale.submitForm({ accountjid: 'first@example.com' })).rejects.toMatchObject({ name: 'AbortError' })
+      await expect(stale.previousStep()).rejects.toMatchObject({ name: 'AbortError' })
+      await stale.cancelCommand()
+      stale.clearSession()
+
+      expect(mockClient.admin.executeAdminCommand).not.toHaveBeenCalled()
+      expect(mockClient.admin.cancelAdminCommand).not.toHaveBeenCalled()
+      expect(result.current.currentSession).toBe(replacement)
+    })
+
+    it('discards a late user page and keeps the new account loading', async () => {
+      connectionStore.getState().setJid('admin@example.com')
+      connectionStore.getState().setStatus('online')
+      const { result } = renderHook(() => useAdmin(), { wrapper })
+      const oldReply = deferred<{ users: AdminUser[]; pagination: PageInfo }>()
+      const currentReply = deferred<{ users: AdminUser[]; pagination: PageInfo }>()
+      mockClient.admin.fetchUserList.mockReturnValueOnce(oldReply.promise).mockReturnValueOnce(currentReply.promise)
+
+      let cancelled!: PromiseLike<unknown>
+      let currentFetch!: Promise<unknown>
+      act(() => {
+        cancelled = expect(result.current.fetchUsers()).rejects.toMatchObject({ name: 'AbortError' })
+        connectionStore.getState().setJid('other@example.com')
+        currentFetch = result.current.fetchUsers()
+      })
+      await act(async () => {
+        oldReply.resolve({ users: [{ jid: 'old@example.com', username: 'old' }], pagination: {} })
+        await cancelled
+      })
+
+      expect(result.current.userList).toMatchObject({ items: [], isLoading: true, error: null })
+      await act(async () => {
+        currentReply.resolve({ users: [{ jid: 'new@example.com', username: 'new' }], pagination: {} })
+        await currentFetch
+      })
+      expect(result.current.userList.items).toEqual([{ jid: 'new@example.com', username: 'new' }])
+    })
+
+    it('does not start the online fallback after a same-account reconnect', async () => {
+      connectionStore.getState().setJid('admin@example.com')
+      connectionStore.getState().setStatus('online')
+      adminStore.getState().setCommands([
+        { node: 'http://jabber.org/protocol/admin#get-registered-users-list', name: 'Registered', category: 'user' },
+        { node: 'http://jabber.org/protocol/admin#get-online-users-list', name: 'Online', category: 'user' },
+      ])
+      const { result } = renderHook(() => useAdmin(), { wrapper })
+      const oldReply = deferred<never>()
+      mockClient.admin.fetchAllUsers.mockReturnValueOnce(oldReply.promise)
+      await act(async () => {
+        const request = result.current.fetchAllUsers()
+        connectionStore.getState().setStatus('reconnecting')
+        connectionStore.getState().setStatus('online')
+        oldReply.reject(new Error('Old directory unavailable'))
+        await request
+      })
+
+      expect(mockClient.admin.fetchOnlineUserJids).not.toHaveBeenCalled()
+      expect(result.current.userList).toMatchObject({ items: [], isLoading: false, error: null })
+    })
+
+    it('retires queued last-activity lookups and ignores the old server capability result', async () => {
+      connectionStore.getState().setJid('admin@example.com')
+      connectionStore.getState().setStatus('online')
+      const { result } = renderHook(() => useAdmin(), { wrapper })
+      const oldReply = deferred<LastActivityResult>()
+      fetchLastActivity.mockReturnValue(oldReply.promise)
+
+      act(() => {
+        for (let index = 0; index < 8; index++) {
+          result.current.requestLastActivity(`user${index}@example.com`)
+        }
+        connectionStore.getState().setJid('other@example.com')
+      })
+      expect(fetchLastActivity).toHaveBeenCalledTimes(6)
+      await act(async () => {
+        oldReply.resolve({ seconds: null, unsupported: true })
+        await oldReply.promise
+      })
+      expect(fetchLastActivity).toHaveBeenCalledTimes(6)
+      expect(adminStore.getState().lastActivitySupported).toBe(true)
+      expect(adminStore.getState().lastActivity.size).toBe(0)
+
+      fetchLastActivity.mockResolvedValueOnce({ seconds: 42, unsupported: false })
+      await act(async () => result.current.requestLastActivity('user0@example.com'))
+      expect(adminStore.getState().lastActivity.get('user0@example.com')).toMatchObject({ state: 'loaded', seconds: 42 })
+    })
   })
 
   describe('state reactivity', () => {

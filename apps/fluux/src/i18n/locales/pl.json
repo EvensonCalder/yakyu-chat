@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "Brak zarchiwizowanych rozmów"
     },
+    "accounts": {
+        "switcher": "Przełącz konto",
+        "signedIn": "Konta, na które się zalogowano",
+        "add": "Dodaj konto"
+    },
     "presence": {
         "online": "Dostępny",
         "away": "Nieobecny",
@@ -1306,6 +1311,36 @@
             "unlockSetupAction": "Skonfiguruj",
             "unlockSkip": "Pomiń, wyślij bez szyfrowania",
             "rememberPassphrase": "Zachowaj moje hasło na tym urządzeniu przez 24 godziny",
+            "unlockPolicy": "Kiedy blokować OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "Po 24 godzinach",
+                "session": "Po zamknięciu aplikacji lub po 24 godzinach",
+                "trusted": "Pozostaw OpenPGP odblokowane w tej przeglądarce"
+            },
+            "autoLockHint": "OpenPGP blokuje się 24 godziny po odblokowaniu, nawet jeśli aplikacja pozostaje otwarta. Wiadomości mogą nadal przychodzić podczas blokady.",
+            "trustedBrowserHint": "Każda osoba korzystająca z tego profilu przeglądarki może odblokować klucz tego konta bez Twojego hasła. Wybierz tę opcję tylko w profilu, nad którym masz kontrolę.",
+            "unlockStorageFailed": "Nie udało się zapisać opcji odblokowania. Sprawdź, czy ta przeglądarka pozwala zapisywać dane witryn, i spróbuj ponownie.",
+            "lockAndForgetUnlock": "Zablokuj teraz i usuń zapisane dane odblokowania",
+            "forgetUnlockFailed": "OpenPGP jest tu zablokowane, ale przeglądarka nie mogła usunąć zapisanych danych odblokowania. Aby je usunąć, wyczyść dane tej witryny.",
+            "lockAndUnlock": "Blokowanie i odblokowywanie",
+            "autoLockLabel": "Automatyczna blokada",
+            "autoLockAt": "Zablokuje się o {{time}}",
+            "passkey": {
+                "title": "Klucz dostępu",
+                "description": "Użyj klucza dostępu, aby odblokować OpenPGP dla tego konta w tej przeglądarce.",
+                "add": "Dodaj klucz dostępu",
+                "enrollBody": "Wpisz hasło do tego klucza OpenPGP, a następnie potwierdź swoją tożsamość u dostawcy klucza dostępu.",
+                "active": "Klucz dostępu dla tej przeglądarki",
+                "remove": "Usuń klucz dostępu",
+                "removeTitle": "Usunąć klucz dostępu?",
+                "removeBody": "Ten klucz dostępu nie będzie już tutaj odblokowywać OpenPGP. Twoje hasło nadal będzie działać. Możesz osobno usunąć klucz dostępu w przeglądarce lub menedżerze haseł.",
+                "unlock": "Odblokuj kluczem dostępu",
+                "unsupported": "Aby odblokować za pomocą klucza dostępu, zarówno przeglądarka, jak i dostawca klucza muszą obsługiwać WebAuthn PRF.",
+                "unlockFirst": "Odblokuj OpenPGP hasłem, zanim dodasz klucz dostępu.",
+                "wrongPassphrase": "To hasło nie pasuje do odblokowanego klucza OpenPGP.",
+                "failed": "Nie udało się ukończyć operacji z kluczem dostępu. Spróbuj ponownie lub użyj hasła.",
+                "storageFailed": "Nie udało się uzyskać dostępu do danych rejestracji klucza dostępu w tej przeglądarce."
+            },
             "rememberPassphraseHint": "Przechowywane w zaszyfrowanej formie. Każda osoba z dostępem do tego urządzenia może go używać do wygaśnięcia.",
             "unlockPassphraseMismatch": "Hasła nie pasują do siebie",
             "unlockPassphraseTooShort": "Hasło musi mieć co najmniej 8 znaków",

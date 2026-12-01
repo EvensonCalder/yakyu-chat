@@ -234,14 +234,18 @@ function deserializeRoom(r: SerializedRoom): Room {
  * `getJid()` before each recompute so an account switch mid-pass cannot
  * recompute into the new account's rooms.
  */
-function scheduleRoomColdStartRecounts(roomJids: string[], jid: string, getJid: () => string | null): void {
+function scheduleRoomColdStartRecounts(
+  roomJids: string[],
+  current: () => boolean,
+  rooms: typeof roomStore,
+): void {
   if (roomJids.length === 0) return
   void (async () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     for (const roomJid of roomJids) {
-      if (getJid() !== jid) return
+      if (!current()) return
       try {
-        await roomStore.getState().recomputeUnreadForRoom(roomJid)
+        await rooms.getState().recomputeUnreadForRoom(roomJid)
       } catch (error) {
         // Isolated per room: one failure must not cancel the recount for
         // every room still queued.
@@ -256,6 +260,11 @@ function scheduleRoomColdStartRecounts(roomJids: string[], jid: string, getJid: 
 export interface StateSnapshotDeps {
   storageAdapter?: StorageAdapter
   getJid: () => string | null
+  stores?: {
+    connection: typeof connectionStore
+    roster: typeof rosterStore
+    room: typeof roomStore
+  }
 }
 
 type Bucket = 'roster' | 'rooms' | 'serverInfo' | 'profile'
@@ -263,8 +272,12 @@ type Bucket = 'roster' | 'rooms' | 'serverInfo' | 'profile'
 export class StateSnapshot {
   private unsubscribers: Array<() => void> = []
   private writeTimers = new Map<Bucket, ReturnType<typeof setTimeout>>()
+  private generation = 0
+  private readonly stores: NonNullable<StateSnapshotDeps['stores']>
 
-  constructor(private deps: StateSnapshotDeps) {}
+  constructor(private deps: StateSnapshotDeps) {
+    this.stores = deps.stores ?? { connection: connectionStore, roster: rosterStore, room: roomStore }
+  }
 
   /**
    * Load persisted snapshot into the live stores.
@@ -277,42 +290,44 @@ export class StateSnapshot {
   async hydrate(jid: string): Promise<void> {
     const adapter = this.deps.storageAdapter
     if (!adapter) return
+    const { connection, room, roster } = this.stores
+    const current = this.captureAccount(jid)
 
     try {
-      if (adapter.getRoster && !rosterStore.getState().isLoaded) {
+      if (adapter.getRoster && !roster.getState().isLoaded) {
         const saved = (await adapter.getRoster(jid)) as SerializedContact[] | null
-        if (this.deps.getJid() !== jid) return
-        const roster = rosterStore.getState()
-        if (Array.isArray(saved) && roster.accountJid === jid && !roster.isLoaded) {
-          roster.setContacts(saved.map(deserializeContact), jid)
+        if (!current()) return
+        const state = roster.getState()
+        if (Array.isArray(saved) && state.accountJid === jid && !state.isLoaded) {
+          state.setContacts(saved.map(deserializeContact), jid)
           logInfo(`StateSnapshot: hydrated ${saved.length} contact(s)`)
         }
       }
 
-      if (adapter.getRooms && roomStore.getState().rooms.size === 0) {
+      if (adapter.getRooms && room.getState().rooms.size === 0) {
         const saved = (await adapter.getRooms(jid)) as SerializedRoom[] | null
-        if (this.deps.getJid() !== jid) return
+        if (!current()) return
         if (Array.isArray(saved) && saved.length > 0) {
-          const addRoom = roomStore.getState().addRoom
+          const addRoom = room.getState().addRoom
           for (const s of saved) {
             addRoom(deserializeRoom(s))
           }
           logInfo(`StateSnapshot: hydrated ${saved.length} room(s)`)
-          scheduleRoomColdStartRecounts(saved.map((s) => s.jid), jid, this.deps.getJid)
+          scheduleRoomColdStartRecounts(saved.map((s) => s.jid), current, room)
         }
       }
 
-      const conn = connectionStore.getState()
+      const conn = connection.getState()
       if (adapter.getServerInfo && !conn.serverInfo) {
         const saved = (await adapter.getServerInfo(jid)) as SerializedServerSnapshot | null
-        if (this.deps.getJid() !== jid) return
+        if (!current()) return
         if (saved?.serverInfo) conn.setServerInfo(saved.serverInfo)
         if (saved?.httpUploadService) conn.setHttpUploadService(saved.httpUploadService)
       }
 
       if (adapter.getProfile && !conn.ownNickname && !conn.ownAvatarHash) {
         const saved = (await adapter.getProfile(jid)) as SerializedProfile | null
-        if (this.deps.getJid() !== jid) return
+        if (!current()) return
         if (saved?.nickname) conn.setOwnNickname(saved.nickname)
         if (saved?.avatarHash) {
           // setOwnAvatar(null, hash) records the hash so the avatar cache can
@@ -340,19 +355,24 @@ export class StateSnapshot {
   start(): void {
     const adapter = this.deps.storageAdapter
     if (!adapter || this.unsubscribers.length > 0) return
+    const { connection, room, roster } = this.stores
+    this.unsubscribers.push(connection.subscribe((state, previous) => {
+      if (state.jid === previous.jid) return
+      this.invalidatePendingWrites()
+    }))
 
     // Roster contacts — includes per-resource presence.
     // rosterStore doesn't use subscribeWithSelector middleware, so we diff manually.
     if (adapter.setRoster) {
-      let prevContacts = rosterStore.getState().contacts
+      let prevContacts = roster.getState().contacts
       this.unsubscribers.push(
-        rosterStore.subscribe((state) => {
+        roster.subscribe((state) => {
           if (state.contacts === prevContacts) return
           prevContacts = state.contacts
           const jid = this.deps.getJid()
           if (!jid || !state.isLoaded || state.accountJid !== jid) return
           this.schedule('roster', () => {
-            if (this.deps.getJid() !== jid || rosterStore.getState().accountJid !== jid || !adapter.setRoster) return
+            if (roster.getState().accountJid !== jid || !adapter.setRoster) return
             const serialized = Array.from(state.contacts.values()).map(serializeContact)
             return adapter.setRoster(jid, serialized)
           })
@@ -363,12 +383,11 @@ export class StateSnapshot {
     // Rooms — full room state minus runtime-only caches
     if (adapter.setRooms) {
       this.unsubscribers.push(
-        roomStore.subscribe(
+        room.subscribe(
           (s) => s.rooms,
-          (rooms) => this.schedule('rooms', () => {
-            const jid = this.deps.getJid()
-            if (!jid || !adapter.setRooms) return
-            const windows = roomStore.getState().messages
+          (rooms) => this.schedule('rooms', (jid) => {
+            if (!adapter.setRooms) return
+            const windows = room.getState().messages
             const serialized = Array.from(rooms.values())
               .filter((r) => !r.isQuickChat)
               .map((r) => serializeRoom(r, windows.get(r.jid) ?? []))
@@ -380,29 +399,27 @@ export class StateSnapshot {
 
     // Server info + HTTP upload — cached to skip disco on reload
     if (adapter.setServerInfo) {
-      const writeServerInfo = () => this.schedule('serverInfo', () => {
-        const jid = this.deps.getJid()
-        if (!jid || !adapter.setServerInfo) return
-        const s = connectionStore.getState()
+      const writeServerInfo = () => this.schedule('serverInfo', (jid) => {
+        if (!adapter.setServerInfo) return
+        const s = connection.getState()
         return adapter.setServerInfo(jid, {
           serverInfo: s.serverInfo,
           httpUploadService: s.httpUploadService,
         })
       })
       this.unsubscribers.push(
-        connectionStore.subscribe((s) => s.serverInfo, writeServerInfo)
+        connection.subscribe((s) => s.serverInfo, writeServerInfo)
       )
       this.unsubscribers.push(
-        connectionStore.subscribe((s) => s.httpUploadService, writeServerInfo)
+        connection.subscribe((s) => s.httpUploadService, writeServerInfo)
       )
     }
 
     // Own profile + resources
     if (adapter.setProfile) {
-      const writeProfile = () => this.schedule('profile', () => {
-        const jid = this.deps.getJid()
-        if (!jid || !adapter.setProfile) return
-        const s = connectionStore.getState()
+      const writeProfile = () => this.schedule('profile', (jid) => {
+        if (!adapter.setProfile) return
+        const s = connection.getState()
         const payload: SerializedProfile = {
           avatarHash: s.ownAvatarHash,
           nickname: s.ownNickname,
@@ -412,9 +429,9 @@ export class StateSnapshot {
         }
         return adapter.setProfile(jid, payload)
       })
-      this.unsubscribers.push(connectionStore.subscribe((s) => s.ownAvatarHash, writeProfile))
-      this.unsubscribers.push(connectionStore.subscribe((s) => s.ownNickname, writeProfile))
-      this.unsubscribers.push(connectionStore.subscribe((s) => s.ownResources, writeProfile))
+      this.unsubscribers.push(connection.subscribe((s) => s.ownAvatarHash, writeProfile))
+      this.unsubscribers.push(connection.subscribe((s) => s.ownNickname, writeProfile))
+      this.unsubscribers.push(connection.subscribe((s) => s.ownResources, writeProfile))
     }
   }
 
@@ -422,8 +439,7 @@ export class StateSnapshot {
   stop(): void {
     for (const u of this.unsubscribers) u()
     this.unsubscribers.length = 0
-    for (const t of this.writeTimers.values()) clearTimeout(t)
-    this.writeTimers.clear()
+    this.invalidatePendingWrites()
   }
 
   /**
@@ -440,27 +456,28 @@ export class StateSnapshot {
 
     const jobs: Array<Promise<unknown>> = []
 
-    const roster = rosterStore.getState()
-    if (adapter.setRoster && roster.isLoaded && roster.accountJid === jid) {
-      const serialized = Array.from(roster.contacts.values()).map(serializeContact)
+    const { connection, room, roster } = this.stores
+    const rosterState = roster.getState()
+    if (adapter.setRoster && rosterState.isLoaded && rosterState.accountJid === jid) {
+      const serialized = Array.from(rosterState.contacts.values()).map(serializeContact)
       jobs.push(adapter.setRoster(jid, serialized))
     }
     if (adapter.setRooms) {
-      const windows = roomStore.getState().messages
-      const serialized = Array.from(roomStore.getState().rooms.values())
+      const windows = room.getState().messages
+      const serialized = Array.from(room.getState().rooms.values())
         .filter((r) => !r.isQuickChat)
         .map((r) => serializeRoom(r, windows.get(r.jid) ?? []))
       jobs.push(adapter.setRooms(jid, serialized))
     }
     if (adapter.setServerInfo) {
-      const s = connectionStore.getState()
+      const s = connection.getState()
       jobs.push(adapter.setServerInfo(jid, {
         serverInfo: s.serverInfo,
         httpUploadService: s.httpUploadService,
       }))
     }
     if (adapter.setProfile) {
-      const s = connectionStore.getState()
+      const s = connection.getState()
       const payload: SerializedProfile = {
         avatarHash: s.ownAvatarHash,
         nickname: s.ownNickname,
@@ -478,6 +495,7 @@ export class StateSnapshot {
   async clear(jid: string): Promise<void> {
     const adapter = this.deps.storageAdapter
     if (!adapter) return
+    if (this.deps.getJid() === jid) this.invalidatePendingWrites()
     const jobs: Array<Promise<unknown>> = []
     if (adapter.clearRoster) jobs.push(adapter.clearRoster(jid))
     if (adapter.clearRooms) jobs.push(adapter.clearRooms(jid))
@@ -486,13 +504,31 @@ export class StateSnapshot {
     await Promise.allSettled(jobs)
   }
 
-  private schedule(bucket: Bucket, fn: () => Promise<unknown> | undefined): void {
+  private invalidatePendingWrites(): void {
+    this.generation++
+    for (const timer of this.writeTimers.values()) clearTimeout(timer)
+    this.writeTimers.clear()
+  }
+
+  private captureAccount(jid: string): () => boolean {
+    const generation = this.generation
+    return () => this.generation === generation && this.deps.getJid() === jid
+  }
+
+  private schedule(bucket: Bucket, fn: (jid: string) => Promise<unknown> | undefined): void {
     const existing = this.writeTimers.get(bucket)
     if (existing) clearTimeout(existing)
+    const jid = this.deps.getJid()
+    if (!jid) {
+      this.writeTimers.delete(bucket)
+      return
+    }
+    const current = this.captureAccount(jid)
     const t = setTimeout(async () => {
       this.writeTimers.delete(bucket)
+      if (!current()) return
       try {
-        await fn()
+        await fn(jid)
       } catch {
         // Storage errors are non-fatal — next change will try again.
       }

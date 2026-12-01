@@ -9,6 +9,7 @@ declare const __FLUUX_ANOMALY__: boolean
 // Environment variables (VITE_* prefix)
 interface ImportMetaEnv {
   readonly VITE_SHOW_LOGO?: string
+  readonly VITE_FLUUX_MULTI_ACCOUNT?: string
   /** Selects the app-icon treatment: 'plain' glass bubble or 'hollow' outline (default). */
   readonly VITE_FLUUX_ICON_STYLE?: 'plain' | 'hollow' | string
 }

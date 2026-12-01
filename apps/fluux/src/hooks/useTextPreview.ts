@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { platform } from '@/platform'
 import { resolveEncryptedMediaUrl, resolveWebEncryptedMediaUrl } from '@/utils/mediaCache'
-import { getStorageScopeJid, type FileEncryption } from '@fluux/sdk'
+import { useSDKStores, type FileEncryption } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
 
 /** Maximum bytes to fetch for text preview */
@@ -116,7 +116,8 @@ export function useTextPreview(url: string | undefined,
   enabled: boolean = true,
   encryption?: FileEncryption,
 ): TextPreviewState {
-  const accountScope = useConnectionStore(() => enabled && encryption ? getStorageScopeJid() : null)
+  const { captureAccountScope } = useSDKStores()
+  const accountScope = useConnectionStore(() => enabled && encryption ? captureAccountScope().jid : null)
   const request = useMemo(() => url && enabled ? { url, encryption, accountScope } : null,
     [url, enabled, encryption, accountScope])
   const [result, setResult] = useState<{ request: NonNullable<typeof request>; state: TextPreviewState } | null>(null)

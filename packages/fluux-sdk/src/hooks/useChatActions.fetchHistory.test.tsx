@@ -12,8 +12,12 @@ import { renderHook, act } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { useChatActions } from './useChatActions'
 import { chatStore, connectionStore } from '../stores'
+import { createConnectionStore } from '../stores/connectionStore'
+import { defaultStores } from '../stores/sdkStores'
 import { XMPPProvider } from '../provider'
+import { SDKStoresContext } from '../provider/SDKStoresContext'
 import { createMockXMPPClientForHooks } from '../core/test-utils'
+import { createStorageScope } from '../utils/storageScope'
 
 const mockClient = createMockXMPPClientForHooks()
 
@@ -80,6 +84,49 @@ describe('fetchHistory stitchReadPointer active/non-active rule', () => {
       ACTIVE,
       expect.objectContaining({ stitchReadPointer: false })
     )
+  })
+
+  it('gates history fetching on the connection for this provider', async () => {
+    const connection = createConnectionStore()
+    const stores = { ...defaultStores, connection }
+    const { result } = renderHook(() => useChatActions(), {
+      wrapper: ({ children }) => <SDKStoresContext.Provider value={stores}>{children}</SDKStoresContext.Provider>,
+    })
+
+    await act(async () => result.current.fetchHistory(ACTIVE))
+    expect(mockClient.messages.refreshHistory).not.toHaveBeenCalled()
+
+    connection.getState().setStatus('online')
+    await act(async () => result.current.fetchHistory(ACTIVE))
+    expect(mockClient.messages.refreshHistory).toHaveBeenCalledOnce()
+  })
+
+  it('does not start MAM or clear replacement loading after the cache read loses its account', async () => {
+    const scope = createStorageScope()
+    scope.setJid('first@example.com')
+    const originalLoad = chatStore.getState().loadMessagesFromCache
+    let resolveCache!: (messages: []) => void
+    chatStore.setState({
+      messages: new Map(),
+      loadMessagesFromCache: () => new Promise(resolve => { resolveCache = resolve }),
+    })
+    const stores = { ...defaultStores, captureAccountScope: scope.capture }
+    const { result } = renderHook(() => useChatActions(), {
+      wrapper: ({ children }) => <SDKStoresContext.Provider value={stores}>{children}</SDKStoresContext.Provider>,
+    })
+
+    try {
+      await act(async () => {
+        const history = result.current.fetchHistory(ACTIVE)
+        scope.setJid('replacement@example.com')
+        resolveCache([])
+        await history
+      })
+      expect(mockClient.messages.refreshHistory).not.toHaveBeenCalled()
+      expect(chatStore.getState().getMAMQueryState(ACTIVE).isLoading).toBe(true)
+    } finally {
+      chatStore.setState({ loadMessagesFromCache: originalLoad })
+    }
   })
 
   it('stitches the read pointer when the target is a non-active conversation', async () => {

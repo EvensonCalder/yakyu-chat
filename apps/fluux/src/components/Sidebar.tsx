@@ -35,6 +35,8 @@ import {
   CircleArrowUp,
 } from 'lucide-react'
 import { performLogout } from '@/utils/performLogout'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
+import { useAccountSwitcher } from '@/accounts/useAccountSwitcher'
 
 // Import extracted sidebar components
 import {
@@ -85,16 +87,19 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
   detectRenderLoop('Sidebar')
   const { t } = useTranslation()
   // Get current view from URL
-  const { sidebarView, settingsCategory, navigateToSettings, navigateToContacts } = useRouteSync()
+  const { sidebarView: routeView, settingsCategory, navigateToSettings, navigateToContacts } = useRouteSync()
   // Use focused selectors instead of useConnection() to avoid re-renders when unrelated values change
   // (e.g., ownResources updates shouldn't re-render the entire sidebar)
   const jid = useConnectionStore((s) => s.jid)
   // Get methods from client (not from store)
   const { client } = useXMPP()
+  const accountView = useAccountRuntime()
+  const accountSwitcher = useAccountSwitcher()
   const { markAllRoomsRead } = useRoomActions()
   const disconnect = (options?: { invalidateFastToken?: boolean }) =>
     client.disconnect(options)
   const isAdmin = useAdminStore((s) => s.isAdmin)
+  const sidebarView = routeView === 'admin' && !isAdmin ? 'messages' : routeView
   // Use targeted store selectors instead of useChat()/useRoom() to avoid render loops.
   // Those hooks subscribe to many store properties (conversations array, messages, etc.)
   // which create new references during the post-connection initialization burst.
@@ -405,9 +410,13 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
         <div className="px-2 pt-2 pb-safe-2 bg-fluux-sidebar border-t border-fluux-bg">
           <AccountMenu
             zoneRef={accountRef}
+            accountSwitcher={accountSwitcher}
+            rememberAccount={accountView?.runtime.account?.remember}
             onOpenProfile={() => navigateToSettings('profile')}
             onLogout={(shouldCleanLocalData) =>
-              performLogout({ disconnect, push: client.push, jid, shouldCleanLocalData })
+              accountView
+                ? accountView.registry.logout(accountView.runtime, shouldCleanLocalData)
+                : performLogout({ disconnect, push: client.push, jid, shouldCleanLocalData })
             }
           />
         </div>

@@ -90,6 +90,11 @@
     "archive": {
         "noArchivedConversations": "没有已归档的对话"
     },
+    "accounts": {
+        "switcher": "切换账号",
+        "signedIn": "已登录的账号",
+        "add": "添加账号"
+    },
     "presence": {
         "online": "在线",
         "away": "离开",
@@ -1300,6 +1305,36 @@
             "unlockSetupAction": "设置",
             "unlockSkip": "跳过，不加密发送",
             "rememberPassphrase": "在此设备上保存密码短语 24 小时",
+            "unlockPolicy": "何时锁定 OpenPGP",
+            "unlockPolicyOptions": {
+                "day": "24 小时后锁定",
+                "session": "关闭应用时锁定，最多保持 24 小时",
+                "trusted": "信任此浏览器，保持解锁"
+            },
+            "autoLockHint": "从本次解锁起算 24 小时，即使应用一直打开也会锁定。锁定期间仍可接收消息。",
+            "trustedBrowserHint": "使用此浏览器资料的任何人都可在不输入密码短语的情况下打开此账号的密钥。请仅在自己控制的浏览器资料中启用。",
+            "unlockStorageFailed": "无法保存解锁选项。请确认此浏览器允许保存站点数据后重试。",
+            "lockAndForgetUnlock": "立即锁定并忘记已保存的解锁",
+            "forgetUnlockFailed": "此页面已锁定，但浏览器未能删除已保存的解锁。请清除此站点的数据。",
+            "lockAndUnlock": "锁定与解锁",
+            "autoLockLabel": "自动锁定",
+            "autoLockAt": "将于 {{time}} 锁定",
+            "passkey": {
+                "title": "通行密钥",
+                "description": "使用通行密钥在此浏览器中解锁此账号的 OpenPGP。",
+                "add": "添加通行密钥",
+                "enrollBody": "输入此 OpenPGP 密钥的密码短语，然后通过通行密钥提供方验证你的身份。",
+                "active": "此浏览器的通行密钥",
+                "remove": "移除通行密钥",
+                "removeTitle": "移除通行密钥？",
+                "removeBody": "移除后，此通行密钥无法在这里解锁 OpenPGP。密码短语仍可使用。你可在浏览器或密码管理器中另行删除该通行密钥。",
+                "unlock": "用通行密钥解锁",
+                "unsupported": "需要支持 WebAuthn PRF 的浏览器和通行密钥提供方才能使用此功能。",
+                "unlockFirst": "请先用密码短语解锁 OpenPGP，再添加通行密钥。",
+                "wrongPassphrase": "此密码短语与已解锁的 OpenPGP 密钥不匹配。",
+                "failed": "无法完成通行密钥操作。请重试或使用密码短语。",
+                "storageFailed": "无法访问此浏览器保存的通行密钥登记信息。"
+            },
             "rememberPassphraseHint": "以加密方式存储。任何有权访问此设备的人都可以在到期前使用它。",
             "unlockPassphraseMismatch": "密码短语不匹配",
             "unlockPassphraseTooShort": "密码短语必须至少包含 8 个字符",

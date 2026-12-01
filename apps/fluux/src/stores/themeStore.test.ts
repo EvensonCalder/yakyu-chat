@@ -45,8 +45,31 @@ describe('themeStore', () => {
   })
 
   describe('initial state', () => {
-    it('should default to fluux theme', () => {
-      expect(useThemeStore.getState().activeThemeId).toBe('fluux')
+    it.each(['missing', 'blocked', 'corrupt', 'unknown', 'legacy Aurora'])(
+      'starts with Paper when the stored theme is %s',
+      async (storage) => {
+        vi.mocked(localStorage.getItem).mockImplementation((key) => {
+          if (storage === 'blocked') throw new Error('Storage blocked')
+          if (key !== 'fluux-theme-store') return null
+          if (storage === 'corrupt') return '{'
+          if (storage === 'unknown') return JSON.stringify({ activeThemeId: 'uninstalled' })
+          if (storage === 'legacy Aurora') return JSON.stringify({ activeThemeId: 'fluux' })
+          return null
+        })
+        vi.resetModules()
+        const { useThemeStore: freshThemeStore } = await import('./themeStore')
+        expect(freshThemeStore.getState().activeThemeId).toBe('paper')
+        expect(freshThemeStore.getState().getActiveTheme()?.id).toBe('paper')
+      },
+    )
+
+    it('preserves an explicitly saved Aurora theme', async () => {
+      vi.mocked(localStorage.getItem).mockImplementation((key) => (
+        key === 'fluux-theme-store' ? JSON.stringify({ activeThemeId: 'fluux' }) : '1'
+      ))
+      vi.resetModules()
+      const { useThemeStore: freshThemeStore } = await import('./themeStore')
+      expect(freshThemeStore.getState().getActiveTheme()?.id).toBe('fluux')
     })
 
     it('should have no custom themes', () => {
@@ -179,10 +202,12 @@ describe('themeStore', () => {
       expect(theme!.id).toBe('test-custom')
     })
 
-    it('should return undefined for unknown theme ID', () => {
+    it('uses Paper tokens and accents for an unknown theme ID', () => {
       useThemeStore.setState({ activeThemeId: 'nonexistent' })
       const theme = useThemeStore.getState().getActiveTheme()
-      expect(theme).toBeUndefined()
+      expect(theme?.id).toBe('paper')
+      expect(theme?.variables.light?.['--fluux-bg-primary']).toBe('#f2f2f2')
+      expect(useThemeStore.getState().getAccentPresets()).toBe(theme?.accentPresets ?? DEFAULT_ACCENT_PRESETS)
     })
   })
 

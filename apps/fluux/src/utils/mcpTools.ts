@@ -1,4 +1,3 @@
-import { chatStore, roomStore } from '@fluux/sdk'
 import type { Message, RoomMessage } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
 
@@ -57,7 +56,9 @@ function toConversationSummary(
   }
 }
 
-export function listConversations(): McpConversationSummary[] {
+type McpStores = Pick<XMPPClient['sdkStores'], 'chat' | 'room'>
+
+export function listConversations({ chat: chatStore, room: roomStore }: McpStores): McpConversationSummary[] {
   const chats = Array.from(chatStore.getState().conversations.values()).map((conv) =>
     toConversationSummary(conv.id, conv.name, 'chat', conv.lastMessage)
   )
@@ -87,6 +88,7 @@ function toHistoryMessage(message: Message | RoomMessage): McpHistoryMessage {
 }
 
 export async function getHistory(
+  { chat: chatStore, room: roomStore }: McpStores,
   conversationId: string,
   limit?: number,
   before?: string
@@ -140,6 +142,7 @@ export async function sendMessageTool(
 ): Promise<{ messageId: string }> {
   checkSendRateLimit()
 
+  const { chat: chatStore, room: roomStore } = client.sdkStores
   const room = roomStore.getState().rooms.get(conversationId)
   const isChat = chatStore.getState().conversations.has(conversationId)
   if (!room && !isChat) {

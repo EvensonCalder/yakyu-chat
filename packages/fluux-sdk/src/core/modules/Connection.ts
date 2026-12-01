@@ -79,8 +79,7 @@ import { AuthenticationTracker } from './authentication'
 // Dev-only error logging (checks Vite dev mode, excludes test mode)
 const isDev = (() => {
   try {
-    // @ts-expect-error - import.meta.env may not exist in all environments
-    const env = typeof import.meta !== 'undefined' ? import.meta.env : undefined
+    const env = (import.meta as ImportMeta & { env?: { DEV?: boolean; MODE?: string } }).env
     return env?.DEV === true && env?.MODE !== 'test'
   } catch {
     return false

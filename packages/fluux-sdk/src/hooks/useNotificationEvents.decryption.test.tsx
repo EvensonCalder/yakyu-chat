@@ -8,6 +8,8 @@ import { makeReadPointer } from '../stores/shared/readPointer'
 import { ignoreStore } from '../stores/ignoreStore'
 import { xml } from '@xmpp/client'
 import { useNotificationEvents } from './useNotificationEvents'
+import { XMPPClient } from '../core/XMPPClient'
+import { XMPPAccountProvider } from '../provider'
 import { chatStore } from '../stores/chatStore'
 import { roomStore } from '../stores/roomStore'
 import { connectionStore } from '../stores/connectionStore'
@@ -187,6 +189,41 @@ describe('notifications after deferred decryption', () => {
       await messageCache.saveMessage('chat', { ...first, id: 'history-only', encryptedPayload: undefined })
     })
     expect(notify).toHaveBeenCalledTimes(1)
+  })
+
+  it('recovers a held arrival only from the provider account cache', async () => {
+    const unrelated = 'other@example.test'
+    setStorageScopeJid(unrelated)
+    vi.mocked(messageCache.isMessageCacheAvailable).mockReturnValue(true)
+    const client = new XMPPClient({ account: { jid: SELF } })
+    const { chat, connection } = client.sdkStores
+    connection.setState({ windowVisible: false, jid: SELF })
+    chat.getState().addConversation({ id: PEER, name: 'Scoped Alice', type: 'chat', unreadCount: 0 })
+    const notify = vi.fn()
+    const notification = renderHook(() => useNotificationEvents({ onConversationMessage: notify }), {
+      wrapper: ({ children }) => <XMPPAccountProvider client={client}>{children}</XMPPAccountProvider>,
+    })
+    try {
+      const held = incoming('encrypted hint', '<plain/>')
+      const later = { ...held, id: 'later', timestamp: new Date(held.timestamp.getTime() + 1000) }
+      await act(async () => {
+        chat.getState().addMessage(held, { isLiveArrival: true })
+        chat.getState().addMessage(later, { isLiveArrival: true })
+        chat.setState({ messages: new Map() })
+        await messageCache.saveMessagesForScope('chat', SELF, [held, later])
+        await messageCache.saveMessagesForScope('chat', unrelated, [held])
+        await messageCache.updateMessage('chat', PEER, held.id, { body: 'wrong account', encryptedPayload: undefined }, held.from, unrelated)
+      })
+      expect(notify).not.toHaveBeenCalled()
+      await act(async () => {
+        await messageCache.updateMessage('chat', PEER, held.id, { body: 'own account', encryptedPayload: undefined }, held.from, SELF)
+        await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1))
+      })
+      expect(notify.mock.calls[0][1].body).toBe('own account')
+    } finally {
+      notification.unmount()
+      client.destroy()
+    }
   })
 
   it.each([true, false])('rechecks decrypted mentions (mentioned: %s)', async (mentioned) => {

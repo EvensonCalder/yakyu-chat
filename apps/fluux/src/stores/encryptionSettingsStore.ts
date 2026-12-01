@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { buildScopedStorageKey, setSavedSealing, type E2EEErrorKind } from '@fluux/sdk'
+import { getSecurityAccount } from '@/accounts/securityAccount'
 
 /**
  * Typed snapshot of why E2EE plugin registration failed — mirrors
@@ -28,7 +29,7 @@ export interface E2EERegistrationFailure {
  */
 interface EncryptionSettingsState {
   openpgpEnabled: boolean
-  setOpenpgpEnabled: (enabled: boolean) => void
+  setOpenpgpEnabled: (enabled: boolean, account?: string | null) => void
   /**
    * Incremented each time a plugin finishes registering. Used as a reactive
    * dependency in `useConversationEncryptionState` so the probe effect
@@ -51,16 +52,17 @@ interface EncryptionSettingsState {
 
 const STORAGE_KEY_BASE = 'fluux-e2ee-openpgp-enabled'
 
-function getScopedKey(): string {
-  return buildScopedStorageKey(STORAGE_KEY_BASE)
+function getScopedKey(account = getSecurityAccount()): string {
+  return buildScopedStorageKey(STORAGE_KEY_BASE, account)
 }
 
-function loadOpenpgpEnabled(): boolean {
+function loadOpenpgpEnabled(account = getSecurityAccount()): boolean {
+  if (account === null) return false
   try {
-    const scopedKey = getScopedKey()
+    const scopedKey = getScopedKey(account)
     let raw = localStorage.getItem(scopedKey)
     // Migration: copy from base key if scoped key is empty
-    if (raw === null && scopedKey !== STORAGE_KEY_BASE) {
+    if (account === undefined && raw === null && scopedKey !== STORAGE_KEY_BASE) {
       const legacy = localStorage.getItem(STORAGE_KEY_BASE)
       if (legacy !== null) {
         localStorage.setItem(scopedKey, legacy)
@@ -76,15 +78,21 @@ function loadOpenpgpEnabled(): boolean {
 
 export const useEncryptionSettingsStore = create<EncryptionSettingsState>((set) => ({
   openpgpEnabled: loadOpenpgpEnabled(),
-  setOpenpgpEnabled: (enabled) => {
+  setOpenpgpEnabled: (enabled, account = getSecurityAccount()) => {
+    if (account === null) return
     try {
-      localStorage.setItem(getScopedKey(), enabled ? '1' : '0')
+      localStorage.setItem(getScopedKey(account), enabled ? '1' : '0')
+      if (account !== undefined) {
+        const sealKey = buildScopedStorageKey('fluux-saved-sealing', account)
+        if (enabled) localStorage.setItem(sealKey, '1')
+        else localStorage.removeItem(sealKey)
+      }
     } catch {
       // localStorage unavailable — still update in-memory state so the
       // rest of the session behaves consistently.
     }
-    setSavedSealing(enabled)
-    set({ openpgpEnabled: enabled, registrationError: null })
+    if (account === undefined) setSavedSealing(enabled)
+    if (account === getSecurityAccount()) set({ openpgpEnabled: enabled, registrationError: null })
   },
   pluginRegisteredAt: 0,
   notifyPluginRegistered: () =>
@@ -93,8 +101,8 @@ export const useEncryptionSettingsStore = create<EncryptionSettingsState>((set) 
   notifyPluginRegistrationFailed: (failure) => set({ registrationError: failure }),
   rehydrate: () => {
     const enabled = loadOpenpgpEnabled()
-    setSavedSealing(enabled)
-    set({ openpgpEnabled: enabled })
+    if (getSecurityAccount() === undefined) setSavedSealing(enabled)
+    set({ openpgpEnabled: enabled, registrationError: null })
   },
 }))
 
@@ -103,8 +111,10 @@ export const useEncryptionSettingsStore = create<EncryptionSettingsState>((set) 
  * that run on the `online` event and need the current preference without
  * subscribing.
  */
-export function isOpenpgpEnabled(): boolean {
-  return useEncryptionSettingsStore.getState().openpgpEnabled
+export function isOpenpgpEnabled(account?: string): boolean {
+  return account === undefined
+    ? useEncryptionSettingsStore.getState().openpgpEnabled
+    : loadOpenpgpEnabled(account)
 }
 
 export function rehydrateEncryptionSettings(): void {

@@ -1,5 +1,5 @@
 import { SpamModerationOption } from './SpamModerationOption'
-import { getStorageScopeJid, getRoomModerationId, messageRowRef, sameMessageRow, resolveRoomMessageSnapshot, useRoomMessageSnapshots, type Room, type RoomMessage } from '@fluux/sdk'
+import { getRoomModerationId, messageRowRef, sameMessageRow, resolveRoomMessageSnapshot, useRoomMessageSnapshots, useSDKStores, type Room, type RoomMessage } from '@fluux/sdk'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Shield, X } from 'lucide-react'
@@ -40,7 +40,8 @@ export function RoomBulkModerationModal({ room, messages, isConnected, initialSe
   // Snapshot membership only; content and permissions continue to follow live updates.
   const [snapshot] = useState(() => messages.filter(message => message.roomJid === room.jid
     && (!initialSender || (initialSender.roomJid === room.jid && !!initialSender.occupantId && message.occupantId === initialSender.occupantId))))
-  const [account] = useState(getStorageScopeJid)
+  const { room: roomStore, captureAccountScope } = useSDKStores()
+  const [owner] = useState(() => ({ roomStore, scope: captureAccountScope() }))
   const resolvedSnapshot = useRoomMessageSnapshots(room.jid, snapshot)
   const [phase, setPhase] = useState<Phase>('select')
   const [filter, setFilter] = useState('')
@@ -54,8 +55,8 @@ export function RoomBulkModerationModal({ room, messages, isConnected, initialSe
   const mounted = useRef(true)
   const stop = useRef(false)
   const running = useRef(false)
-  const live = useRef({ room, messages, resolvedSnapshot, isConnected })
-  useLayoutEffect(() => { live.current = { room, messages, resolvedSnapshot, isConnected } }, [room, messages, resolvedSnapshot, isConnected])
+  const live = useRef({ room, messages, resolvedSnapshot, isConnected, roomStore })
+  useLayoutEffect(() => { live.current = { room, messages, resolvedSnapshot, isConnected, roomStore } }, [room, messages, resolvedSnapshot, isConnected, roomStore])
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false; stop.current = true }
@@ -70,7 +71,7 @@ export function RoomBulkModerationModal({ room, messages, isConnected, initialSe
   const query = filter.trim().toLocaleLowerCase(i18n.language)
   const shown = candidates.filter(message => !query
     || `${message.nick}\n${message.body}\n${message.poll?.title ?? message.pollClosed?.title ?? ''}`.toLocaleLowerCase(i18n.language).includes(query))
-  const available = isConnected && account === getStorageScopeJid() && canBulkModerate(room)
+  const available = isConnected && owner.roomStore === roomStore && owner.scope.isCurrent() && canBulkModerate(room)
   const isSenderSelection = phase === 'select' && !!initialSender
   const reviewedMessages = bulkModerationCandidates(room, review.map(message => findReviewedTarget(resolvedSnapshot, message) ?? message))
     .filter(message => !removedIds.has(message.stanzaId!))
@@ -97,7 +98,9 @@ export function RoomBulkModerationModal({ room, messages, isConnected, initialSe
       const target = batch[index]
       let message = findReviewedTarget(live.current.resolvedSnapshot, target)
       if (!message?.isRetracted && !findReviewedTarget(live.current.messages, target)) {
-        try { message = await resolveRoomMessageSnapshot(message ?? target) } catch { message = undefined }
+        try {
+          message = await resolveRoomMessageSnapshot(message ?? target, { scope: owner.scope, roomStore: owner.roomStore })
+        } catch { message = undefined }
       }
       if (!mounted.current || stop.current) break
       const current = live.current
@@ -108,7 +111,7 @@ export function RoomBulkModerationModal({ room, messages, isConnected, initialSe
         && +candidate.timestamp === +target.timestamp && candidate.body === target.body)
       const latest = findReviewedTarget(current.messages, target)
         ?? (hasResidentCandidate ? undefined : findReviewedTarget(current.resolvedSnapshot, target) ?? message)
-      if (!message || !latest || message.isRetracted || account !== getStorageScopeJid()
+      if (!message || !latest || message.isRetracted || current.roomStore !== owner.roomStore || !owner.scope.isCurrent()
         || getRoomModerationId(message) !== target.stanzaId || getRoomModerationId(latest) !== target.stanzaId
         || current.room.jid !== target.roomJid || !current.isConnected
         || bulkModerationCandidates(current.room, [latest]).length === 0) {

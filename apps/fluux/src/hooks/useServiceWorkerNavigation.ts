@@ -1,9 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useNavigateToTarget } from './useNavigateToTarget'
-import { connectionStore } from '@fluux/sdk'
+import { connectionStore, useSDKStores } from '@fluux/sdk'
+import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import {
   handleNotificationNavigateMessage,
   notificationClientAccountMessage,
+  NOTIFICATION_NAVIGATE,
+  resolveNotificationTarget,
+  type NotificationNavigateMessage,
 } from '@/utils/notificationNavigation'
 import { currentAccountId } from '@/utils/nativeNotification'
 
@@ -22,6 +26,11 @@ import { currentAccountId } from '@/utils/nativeNotification'
  */
 export function useServiceWorkerNavigation(): void {
   const nav = useNavigateToTarget()
+  const view = useAccountRuntime()
+  const registry = view?.registry
+  const accountCount = view?.accounts.length
+  const stores = useSDKStores()
+  const connection = registry ? stores.connection : connectionStore
 
   // Keep the latest navigation functions in a ref so the message listener is
   // attached once (they are new identities each render).
@@ -34,6 +43,17 @@ export function useServiceWorkerNavigation(): void {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
     const container = navigator.serviceWorker
     const onMessage = (event: MessageEvent) => {
+      const message = event.data as Partial<NotificationNavigateMessage> | null
+      if (message?.type === NOTIFICATION_NAVIGATE && typeof message.accountId === 'string') {
+        const target = resolveNotificationTarget({ from: message.target, type: message.navType })
+        if (registry && target) {
+          registry.navigate(message.accountId, target.hashPath.slice(1))
+          return
+        }
+        if (currentAccountId() !== message.accountId) return
+      }
+      if (message?.type === NOTIFICATION_NAVIGATE && !message.accountId &&
+        (registry?.getSnapshot().accounts.length ?? 0) > 1) return
       handleNotificationNavigateMessage(event.data, {
         navigateToConversation: (jid) => navRef.current.navigateToConversation(jid),
         navigateToRoom: (jid) => navRef.current.navigateToRoom(jid),
@@ -43,21 +63,21 @@ export function useServiceWorkerNavigation(): void {
     }
     container.addEventListener('message', onMessage)
     return () => container.removeEventListener('message', onMessage)
-  }, [])
+  }, [registry])
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
     const container = navigator.serviceWorker
     const report = () => {
-      const message = notificationClientAccountMessage(currentAccountId())
+      const message = notificationClientAccountMessage(registry ? stores.captureAccountScope().jid : currentAccountId(), accountCount)
       container.controller?.postMessage(message)
       if (typeof container.getRegistration === 'function') {
         void container.getRegistration().then((registration) => registration?.active?.postMessage(message))
       }
     }
     report()
-    return connectionStore.subscribe((state, previous) => {
+    return connection.subscribe((state, previous) => {
       if (state.jid !== previous.jid) report()
     })
-  }, [])
+  }, [accountCount, connection, registry, stores])
 }

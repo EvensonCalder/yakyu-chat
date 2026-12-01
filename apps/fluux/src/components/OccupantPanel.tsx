@@ -16,7 +16,8 @@ import type { Room, RoomOccupant, ContactIdentity, RoomAffiliation, RoomRole } f
 import { getPresenceFromShow, getBareJid, generateConsistentColorHexSync, canKick, canBan, getAvailableAffiliations, getAvailableRoles } from '@fluux/sdk'
 import { useRoomActions } from '@fluux/sdk'
 import { useConnectionStore, useIgnoreStore } from '@fluux/sdk/react'
-import { ignoreStore, type IgnoredUser } from '@fluux/sdk/stores'
+import { useSDKStores } from '@fluux/sdk'
+import type { IgnoredUser } from '@fluux/sdk/stores'
 import { Avatar } from './Avatar'
 import { NickText } from './NickText'
 import { Tooltip } from './Tooltip'
@@ -315,6 +316,7 @@ export function OccupantPanel({
   detectRenderLoop('OccupantPanel')
   const { t } = useTranslation()
   const { isDark } = useTheme()
+  const { ignore: ignoreStore } = useSDKStores()
   const connectionStatus = useConnectionStore((s) => s.status)
   const forceOffline = connectionStatus !== 'online'
   const ignoredForRoom = useIgnoreStore((s) => s.ignoredUsers[room.jid] ?? EMPTY_IGNORED_ARRAY)

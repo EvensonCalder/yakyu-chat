@@ -173,8 +173,9 @@ fn apply(action: Action) {
 fn retire_and_reload(generation: u64) {
     let Some(state) = SESSION.get() else { return };
     let app = state.lock().unwrap().app.clone();
+    let proxy_generation = crate::xmpp_proxy::page_generation();
     tauri::async_runtime::spawn(async move {
-        let retired = crate::xmpp_proxy::retire_for_page_reload().await;
+        let retired = crate::xmpp_proxy::retire_for_page_reload(proxy_generation).await;
         let _ = app.run_on_main_thread(move || {
             let Some(state) = SESSION.get() else { return };
             let action = {
@@ -395,9 +396,6 @@ pub fn page_started(label: &str) {
                 milestone(&mut session, "page-started-retired-snapshot");
                 session.policy.generation()
             };
-            // Only a new document releases ownership of an unreturned old
-            // request. Old native callbacks must not touch the new one.
-            crate::xmpp_proxy::page_started();
             unsafe {
                 fluux_startup_page_started(generation);
             }

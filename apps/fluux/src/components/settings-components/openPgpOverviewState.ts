@@ -39,6 +39,7 @@ export function openPgpOverviewState(i: OpenPgpOverviewInputs): OpenPgpOverviewS
   if (!i.enabled) return 'off'
   if (!i.online) return 'waiting'
   if (i.registrationError) return 'needs-attention'
+  if (i.locked && !i.warning) return 'locked'
   if (!i.fingerprint) {
     if (i.locked) return 'locked'
     return i.warning ? 'needs-attention' : 'on'

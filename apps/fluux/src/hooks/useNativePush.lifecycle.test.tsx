@@ -12,12 +12,17 @@ import { announcedByPush, disableNativePush, endNativePushSession, prepareNative
 import type { DevicePushToken } from './useNativePush'
 
 const context = vi.hoisted(() => ({ client: {} as { push: Push } }))
-vi.mock('@fluux/sdk', async () => ({
-  connectionStore: (await import('../../../../packages/fluux-sdk/src/stores/connectionStore')).connectionStore,
-  consoleStore: { getState: () => ({ addEvent: vi.fn() }) },
-  generateUUID: () => 'test-installation',
-  useXMPPContext: () => context,
-}))
+vi.mock('@fluux/sdk', async () => {
+  const { connectionStore } = await import('../../../../packages/fluux-sdk/src/stores/connectionStore')
+  const consoleStore = { getState: () => ({ addEvent: vi.fn() }) }
+  const stores = { connection: connectionStore, console: consoleStore }
+  return {
+    connectionStore, consoleStore,
+    generateUUID: () => 'test-installation',
+    useXMPPContext: () => context,
+    useSDKStores: () => stores,
+  }
+})
 vi.mock('@/platform', () => ({ platform: () => ({ usesNativePush: true }) }))
 
 const device = { token: 'token', environment: 'development' as const }

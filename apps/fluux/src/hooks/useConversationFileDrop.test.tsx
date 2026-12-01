@@ -6,10 +6,17 @@ import { dispatchNativeDrop } from '@/utils/tauriFileDrop'
 import { setPlatformForTesting } from '@/platform'
 
 const h = vi.hoisted(() => ({ read: vi.fn(), chat: null as unknown as import('zustand/vanilla').StoreApi<{ activationTarget: string | null }> }))
-vi.mock('@fluux/sdk', async () => {
+vi.mock('@fluux/sdk', async (original) => {
+  const sdk = await original<typeof import('@fluux/sdk')>()
   const { createStore } = await import('zustand/vanilla')
   h.chat = createStore(() => ({ activationTarget: null as string | null }))
-  return { chatStore: h.chat, getStorageScopeJid: () => null }
+  const connection = createStore(() => ({ jid: null }))
+  return {
+    ...sdk,
+    chatStore: h.chat,
+    getStorageScopeJid: () => null,
+    useSDKStores: () => ({ chat: h.chat, connection, captureAccountScope: () => ({ jid: null, isCurrent: () => true }) }),
+  }
 })
 vi.mock('@/utils/nativeDroppedFile', () => ({ readNativeDroppedFile: h.read }))
 

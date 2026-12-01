@@ -62,17 +62,17 @@ interface EventsState {
   reset: () => void
 }
 
-const initialState = {
+const createInitialState = () => ({
   voiceRequests: [] as RoomVoiceRequest[],
   voiceRequestStatuses: {} as Record<string, VoiceRequestStatus>,
   subscriptionRequests: [] as SubscriptionRequest[],
   strangerMessages: [] as StrangerMessage[],
   mucInvitations: [] as RoomInvitation[],
   systemNotifications: [] as SystemNotification[],
-}
+})
 
-export const eventsStore = createStore<EventsState>()(containSubscriberErrors((set) => ({
-  ...initialState,
+export const createEventsStore = () => createStore<EventsState>()(containSubscriberErrors((set) => ({
+  ...createInitialState(),
 
   addVoiceRequest: (request) => set((state) => {
     const existing = state.voiceRequests.findIndex(r => r.roomJid === request.roomJid && r.nick === request.nick)
@@ -213,7 +213,9 @@ export const eventsStore = createStore<EventsState>()(containSubscriberErrors((s
     set({ systemNotifications: [] })
   },
 
-  reset: () => set(initialState),
+  reset: () => set(createInitialState()),
 })))
+
+export const eventsStore = createEventsStore()
 
 export type { EventsState }

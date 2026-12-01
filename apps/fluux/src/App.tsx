@@ -12,7 +12,6 @@ import { probeRemoteIdentityState, identityChoiceFromProbe, pepReaderFor, type B
 import type { OpenPGPPluginBase } from '@fluux/openpgp-plugin'
 import { isOpenpgpEnabled } from './stores/encryptionSettingsStore'
 import { useToastStore } from './stores/toastStore'
-import { useAppUpdateStore } from './stores/appUpdateStore'
 import { UnlockEncryptionDialog } from './components/UnlockEncryptionDialog'
 import { BackupRecoveryDialog } from './components/BackupRecoveryDialog'
 import { KeyPickerDialog } from './components/KeyPickerDialog'
@@ -24,14 +23,12 @@ import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { LoginScreen } from './components/LoginScreen'
 import { ChatLayout } from './components/ChatLayout'
 import { TabBlockedScreen } from './components/TabBlockedScreen'
-import { UpdateModal } from './components/UpdateModal'
 import { useSessionPersistence } from './hooks/useSessionPersistence'
 import { getSession } from '@/utils/sessionStorage'
 import { useTabCoordination } from './hooks/useTabCoordination'
 import { useFullscreen } from './hooks/useFullscreen'
 import { useTauriCloseHandler } from './hooks/useTauriCloseHandler'
 import { useTauriFocusRestore } from './hooks/useTauriFocusRestore'
-import { useAutoUpdate } from './hooks'
 import { SETTINGS_ROUTE_PATH } from './hooks/useRouteSync'
 import { useIgnoreSync } from './hooks/useIgnoreSync'
 import { useExternalLinkHandler } from './hooks/useExternalLinkHandler'
@@ -50,6 +47,7 @@ import { markConnectActive } from './utils/reconnectIntent'
 import { platform } from './platform'
 import { useCustomWindowChrome } from './platform/windowChrome'
 import { installStartupCleanup } from './utils/startupRecovery'
+import { useAccountRuntime } from './accounts/AccountRuntimeContext'
 
 // Fixed title bar height for macOS traffic lights (only used in Tauri on macOS)
 const TITLEBAR_HEIGHT = 28
@@ -95,15 +93,20 @@ function App() {
   useForgetWrapOnAccountChange(status, accountJid)
   useWrapIdentityAliases()
   const { client } = useXMPPContext()
-  useEffect(() => installStartupCleanup(() => client.disconnect()), [client])
+  const accountView = useAccountRuntime()
+  const registry = accountView?.registry
+  const runtime = accountView?.runtime
+  const isCurrentManager = useCallback((manager: E2EEManager) =>
+    client.e2ee === manager && (!registry || registry.getSnapshot().active === runtime), [client, registry, runtime])
+  useEffect(() => installStartupCleanup(registry?.disconnectAll ?? (() => client.disconnect())), [client, registry])
   useMcpBridge(client)
   const { t } = useTranslation()
   const addToast = useToastStore((s) => s.addToast)
   const tabCoordination = useTabCoordination(() => {
     // When another tab takes over, disconnect this client
     void client.disconnect()
-  })
-  useTauriCloseHandler()
+  }, !registry)
+  useTauriCloseHandler(registry?.disconnectAll)
   useTauriFocusRestore()
   useIgnoreSync()
   useExternalLinkHandler()
@@ -114,10 +117,9 @@ function App() {
   const { displayActive } = usePlatformState()
   useFinishSendsInBackground(client)
   useAccountScopeRehydration()
-  const update = useAutoUpdate({ autoCheck: true })
 
   // Route system notifications: transient → toast, persistent → status line.
-  useEffect(() => startSystemNotificationEffect(), [])
+  useEffect(() => startSystemNotificationEffect(client.sdkStores.events), [client])
 
   // Opt-in memory/blob-pool probe (no-op unless localStorage['fluux:mem-probe']='1').
   // Diagnostic for the SM-resume avatar blob-URL leak class — see utils/memoryProbe.ts.
@@ -154,13 +156,17 @@ function App() {
     const onClearStorageRequested = () => {
       void (async () => {
         console.log('[CLI] Clearing local storage due to --clear-storage flag')
-        await endPushSession(client.push)
-        try {
-          await client.disconnect()
-        } catch {
-          // Ignore disconnect errors during forced cleanup
+        if (registry) {
+          await registry.clearLocalStorage()
+        } else {
+          await endPushSession(client.push)
+          try {
+            await client.disconnect()
+          } catch {
+            // Ignore disconnect errors during forced cleanup
+          }
+          await clearLocalData({ allAccounts: true })
         }
-        await clearLocalData({ allAccounts: true })
         window.location.reload()
       })()
     }
@@ -188,36 +194,7 @@ function App() {
       unlisten?.()
       unlisten = null
     }
-  }, [client])
-
-  // Track if we've shown the update modal this session (don't show again after dismiss)
-  const [showUpdateModal, setShowUpdateModal] = useState(false)
-  const [updateDismissed, setUpdateDismissed] = useState(false)
-
-  // Show update modal when update is first detected (only once per session)
-  useEffect(() => {
-    if (update.available && !updateDismissed && !showUpdateModal) {
-      setShowUpdateModal(true)
-    }
-  }, [update.available, updateDismissed, showUpdateModal])
-
-  // Mirror desktop (Tauri) update availability into the shared app-update store so
-  // the sidebar rail button can surface it and reopen this modal on click. The
-  // platform action is registered here so the store stays free of Tauri specifics.
-  useEffect(() => {
-    useAppUpdateStore.getState().setDesktopUpdateAvailable(
-      update.available && update.updaterEnabled,
-      () => setShowUpdateModal(true),
-    )
-  }, [update.available, update.updaterEnabled])
-
-  const handleUpdateDismiss = () => {
-    // Only close the modal and stop it auto-reshowing this session — deliberately
-    // do NOT wipe the update state, so the persistent rail button can reopen this
-    // modal later (it renders only while `update.available` is true).
-    setShowUpdateModal(false)
-    setUpdateDismissed(true)
-  }
+  }, [client, registry])
 
   const showWebUnlockDialog = useWebUnlockDialogStore((s) => s.isOpen)
   const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
@@ -249,10 +226,11 @@ function App() {
   // `startupPending` is true from the first render while one is coming or in
   // flight, so the login form is never painted ahead of it; it ends with the
   // connection online or the startup's real outcome (see useSessionPersistence).
-  const { startupPending } = useSessionPersistence(tabCoordination.claimConnection)
+  const legacyStartup = useSessionPersistence(tabCoordination.claimConnection, !registry)
+  const startupPending = accountView?.runtime.startupPending ?? legacyStartup.startupPending
 
   useEffect(() => {
-    if (status === 'online') {
+    if (!registry && status === 'online') {
       // Re-arm auto-reconnect: reaching 'online' means the user is connected on
       // purpose (manual login, keychain auto-connect, or a reload reconnect), so
       // future reloads should reconnect. This is the single chokepoint that
@@ -266,7 +244,7 @@ function App() {
       // clears 'fluux:' prefixed keys).
       sessionStorage.setItem('__wry_was_online', '1')
     }
-  }, [status])
+  }, [registry, status])
 
   const [recoveryManager, setRecoveryManager] = useState<E2EEManager | null>(null)
   const recoveryOffers = useRef(new WeakSet<object>())
@@ -276,7 +254,7 @@ function App() {
   } | null>(null)
 
   const handleE2EERegistered = useCallback(async (manager: E2EEManager) => {
-    if (!isOpenpgpEnabled()) return
+    if (!isCurrentManager(manager) || !isOpenpgpEnabled()) return
     // Only a macOS desktop secret-store refusal uses guided backup recovery.
     // Recognized desync/corruption, missing keys and other platforms retain
     // the existing IdentityChoiceDialog:
@@ -302,7 +280,7 @@ function App() {
       try {
         const recoveryNeeded = plugin.isKeyRecoveryNeeded?.() === true
         if (plugin.isKeyStorageUnavailable?.() && platform().shell === 'desktop' && platform().os === 'macos') {
-          if (client.e2ee !== manager) return
+          if (!isCurrentManager(manager)) return
           if (!recoveryOffers.current.has(plugin)) {
             recoveryOffers.current.add(plugin)
             setRecoveryManager(manager)
@@ -313,14 +291,14 @@ function App() {
           !recoveryNeeded && plugin.hasNoLocalKey
             ? await plugin.hasNoLocalKey()
             : false
-        if (client.e2ee !== manager) return
+        if (!isCurrentManager(manager)) return
         // An unrecoverable local key always needs a decision (even with
         // no server backup, the user still needs import/replace). A
         // missing local key only needs one when the server holds an
         // identity to reconcile against.
         if (recoveryNeeded || hasNoLocal) {
           const state = await probeRemoteIdentityState(pepReaderFor(client), accountJid)
-          if (client.e2ee !== manager) return
+          if (!isCurrentManager(manager)) return
           if (recoveryNeeded || state.hasServerIdentity) {
             setPendingIdentityChoice({
               manager,
@@ -339,7 +317,7 @@ function App() {
         // isn't stranded. The probe result stays `'unknown'` rather than
         // collapsing to "no backup": all three recovery paths remain
         // offered, and restore re-queries the server itself.
-        if (client.e2ee !== manager) return
+        if (!isCurrentManager(manager)) return
         if (plugin.isKeyRecoveryNeeded?.() === true) {
           setPendingIdentityChoice({
             manager,
@@ -354,21 +332,25 @@ function App() {
     // Web-only: a stored-but-locked key needs the session passphrase.
     // Try the opt-in 24h cache first so the user skips re-entry; fall back
     // to the interactive dialog on miss or any failure (e.g. rotated key).
-    if (client.e2ee !== manager) return
-    if (platform().keyNeedsSessionPassphrase && isKeyLocked()) {
+    if (!isCurrentManager(manager)) return
+    if (platform().keyNeedsSessionPassphrase && isKeyLocked(accountJid)) {
+      if (registry) {
+        openWebUnlockDialog()
+        return
+      }
       await attemptCachedUnlockOrPrompt({
         accountJid,
         getUnlockPlugin: () =>
-          (client.e2ee === manager ? manager.getPlugin('openpgp') : null) as
-            | { unlock?: (pp: string) => Promise<{ recovered: boolean }> }
+          (isCurrentManager(manager) ? manager.getPlugin('openpgp') : null) as
+            | { unlock?: (pp: string, expiresAt?: number | null, localOnly?: boolean) => Promise<{ recovered: boolean }> }
             | null
             | undefined,
         openDialog: () => {
-          if (client.e2ee === manager) openWebUnlockDialog()
+          if (isCurrentManager(manager)) openWebUnlockDialog()
         },
       })
     }
-  }, [client, openWebUnlockDialog])
+  }, [client, isCurrentManager, openWebUnlockDialog, registry])
 
   useE2EEPluginRegistration(client, handleE2EERegistered)
 
@@ -383,7 +365,7 @@ function App() {
   const handleIdentityRestoreFromServer = useCallback(
     async (passphrase: string) => {
       const manager = pendingIdentityChoice?.manager
-      if (!manager || client.e2ee !== manager) throw new Error(t('settings.encryption.recoveryAccountChanged'))
+      if (!manager || !isCurrentManager(manager)) throw new Error(t('settings.encryption.recoveryAccountChanged'))
       const plugin = manager.getPlugin('openpgp') as
         | {
             restoreSecretKey?: (pp: string) => Promise<RestoreResult>
@@ -394,7 +376,7 @@ function App() {
         throw new Error(t('settings.encryption.backupPluginUnavailable'))
       }
       const result = await plugin.restoreSecretKey(passphrase)
-      if (!manager || client.e2ee !== manager) return
+      if (!isCurrentManager(manager)) return
       if ('needsPicker' in result) {
         setStartupPicker({ manager, result })
         setPendingIdentityChoice(null)
@@ -405,28 +387,28 @@ function App() {
       // decrypts via the SDK), so no notifyE2EEKeyUnlocked() call is needed.
       addToast('success', t('settings.encryption.restoreSuccess'))
     },
-    [client, pendingIdentityChoice, t, addToast],
+    [isCurrentManager, pendingIdentityChoice, t, addToast],
   )
 
   const handleIdentityImportFromFile = useCallback(async () => {
     const manager = pendingIdentityChoice?.manager
-    if (!manager || client.e2ee !== manager) throw new Error(t('settings.encryption.recoveryAccountChanged'))
+    if (!manager || !isCurrentManager(manager)) throw new Error(t('settings.encryption.recoveryAccountChanged'))
     const plugin = manager.getPlugin('openpgp') as
       | { pickKeyFile?: () => Promise<string | null> }
       | null
       | undefined
     if (!plugin?.pickKeyFile) return
     const content = await plugin.pickKeyFile()
-    if (!content || !manager || client.e2ee !== manager) return
+    if (!content || !isCurrentManager(manager)) return
     // Close the choice dialog and hand off to the passphrase dialog.
     setPendingIdentityChoice(null)
     setPendingImportFile({ content, manager })
-  }, [client, pendingIdentityChoice, t])
+  }, [isCurrentManager, pendingIdentityChoice, t])
 
   const handleImportFilePassphrase = useCallback(
     async (passphrase: string) => {
-      if (!pendingImportFile || client.e2ee !== pendingImportFile.manager) return
-      const plugin = client.e2ee?.getPlugin('openpgp') as
+      if (!pendingImportFile || !isCurrentManager(pendingImportFile.manager)) return
+      const plugin = pendingImportFile.manager.getPlugin('openpgp') as
         | {
             importKeyFromFile?: (armored: string, pp: string) => Promise<RestoreResult>
           }
@@ -436,7 +418,7 @@ function App() {
         throw new Error(t('settings.encryption.backupPluginUnavailable'))
       }
       const result = await plugin.importKeyFromFile(pendingImportFile.content, passphrase)
-      if (client.e2ee !== pendingImportFile.manager) return
+      if (!isCurrentManager(pendingImportFile.manager)) return
       if ('needsPicker' in result) {
         setStartupPicker({ manager: pendingImportFile.manager, result })
         setPendingImportFile(null)
@@ -445,12 +427,12 @@ function App() {
       setPendingImportFile(null)
       addToast('success', t('settings.encryption.restoreSuccess'))
     },
-    [client, pendingImportFile, t, addToast],
+    [isCurrentManager, pendingImportFile, t, addToast],
   )
 
   const handleIdentityReplaceIdentity = useCallback(async () => {
     const manager = pendingIdentityChoice?.manager
-    if (!manager || client.e2ee !== manager) throw new Error(t('settings.encryption.recoveryAccountChanged'))
+    if (!manager || !isCurrentManager(manager)) throw new Error(t('settings.encryption.recoveryAccountChanged'))
     const plugin = manager.getPlugin('openpgp') as
       | { retireAndGenerateIdentity?: () => Promise<unknown> }
       | null
@@ -459,21 +441,21 @@ function App() {
       throw new Error(t('settings.encryption.backupPluginUnavailable'))
     }
     await plugin.retireAndGenerateIdentity()
-    if (client.e2ee !== manager) return
+    if (!isCurrentManager(manager)) return
     setPendingIdentityChoice(null)
     addToast('success', t('settings.encryption.restoreSuccess'))
-  }, [client, pendingIdentityChoice, t, addToast])
+  }, [isCurrentManager, pendingIdentityChoice, t, addToast])
 
   // FLM-304: the macOS keychain retry inside the choice unlocked the existing key.
   // Only the choice that asked closes; a newer one opened meanwhile stays.
   const handleIdentityKeychainUnlocked = useCallback((choice: NonNullable<typeof pendingIdentityChoice>) => {
-    if (client.e2ee !== choice.manager) return
+    if (!isCurrentManager(choice.manager)) return
     setPendingIdentityChoice(current => current === choice ? null : current)
     addToast('success', t('settings.encryption.keychainRetry.success'))
-  }, [client, t, addToast])
+  }, [isCurrentManager, t, addToast])
 
   // Check if we have a stored session (for reconnect scenarios)
-  const hasSession = getSession() !== null
+  const hasSession = accountView ? !!accountView.runtime.account : getSession() !== null
 
   // Startup reconnect, before the attempt has started: a brief full-screen
   // spinner. Once the attempt is in flight (status leaves 'disconnected') the
@@ -566,20 +548,13 @@ function App() {
         {/* Catch-all for unknown routes */}
         <Route path="*" element={<Navigate to="/messages" replace />} />
       </Routes>
-      {/* Update modal - shown on app launch when update is available */}
-      {/* Disabled on Linux - users update through their distro package manager */}
-      {showUpdateModal && update.available && update.updaterEnabled && (
-        <UpdateModal
-          state={update}
-          onDownload={update.downloadAndInstall}
-          onRelaunch={update.relaunchApp}
-          onDismiss={handleUpdateDismiss}
-        />
-      )}
       {showWebUnlockDialog && (
         <UnlockEncryptionDialog
+          key={accountJid}
           client={client}
-          onClose={() => closeWebUnlockDialog()}
+          onClose={() => {
+            if (!registry || registry.getSnapshot().active === runtime) closeWebUnlockDialog()
+          }}
         />
       )}
       {recoveryManager && <BackupRecoveryDialog client={client} manager={recoveryManager}

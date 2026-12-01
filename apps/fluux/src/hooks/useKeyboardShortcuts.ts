@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useModalStore } from '@/stores/modalStore'
-import { chatStore, roomStore } from '@fluux/sdk'
+import { useSDKStores } from '@fluux/sdk'
 import { useSettingsStore } from '../stores/settingsStore'
 import { isAdvancedMode } from '@/stores/advancedModeStore'
 
@@ -116,6 +116,7 @@ function matchesShortcut(e: KeyboardEvent, shortcut: ShortcutDefinition): boolea
  * during MAM loading.
  */
 export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): ShortcutDefinition[] {
+  const { chat: chatStore, room: roomStore } = useSDKStores()
   const {
     onToggleShortcutHelp,
     onToggleConsole,

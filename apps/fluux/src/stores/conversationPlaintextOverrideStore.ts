@@ -1,18 +1,20 @@
 import { create } from 'zustand'
 import { buildScopedStorageKey } from '@fluux/sdk'
+import { getSecurityAccount } from '@/accounts/securityAccount'
 
 const STORAGE_KEY_BASE = 'fluux-e2ee-plaintext-overrides'
 
-function getScopedKey(): string {
-  return buildScopedStorageKey(STORAGE_KEY_BASE)
+function getScopedKey(account = getSecurityAccount()): string {
+  return buildScopedStorageKey(STORAGE_KEY_BASE, account)
 }
 
-function loadFromStorage(): Record<string, true> {
+function loadFromStorage(account = getSecurityAccount()): Record<string, true> {
+  if (account === null) return {}
   try {
-    const scopedKey = getScopedKey()
+    const scopedKey = getScopedKey(account)
     let raw = localStorage.getItem(scopedKey)
     // Migration: copy from base key if scoped key is empty
-    if (!raw && scopedKey !== STORAGE_KEY_BASE) {
+    if (account === undefined && !raw && scopedKey !== STORAGE_KEY_BASE) {
       const oldRaw = localStorage.getItem(STORAGE_KEY_BASE)
       if (oldRaw) {
         localStorage.setItem(scopedKey, oldRaw)
@@ -34,6 +36,7 @@ function loadFromStorage(): Record<string, true> {
 }
 
 function persist(jids: Record<string, true>): void {
+  if (getSecurityAccount() === null) return
   try {
     localStorage.setItem(getScopedKey(), JSON.stringify(jids))
   } catch {
@@ -70,4 +73,8 @@ export const useConversationPlaintextOverrideStore = create<ConversationPlaintex
 
 export function rehydratePlaintextOverrides(): void {
   useConversationPlaintextOverrideStore.getState().rehydrate()
+}
+
+export function getAccountPlaintextOverrides(account: string): Record<string, true> {
+  return loadFromStorage(account)
 }

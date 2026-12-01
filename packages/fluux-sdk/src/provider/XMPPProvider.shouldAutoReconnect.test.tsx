@@ -37,7 +37,10 @@ vi.mock('../core/XMPPClient', () => ({
 
 // The provider also touches these on mount; keep them inert.
 vi.mock('../utils/debugUtils', () => ({ setupDebugUtils: () => () => {} }))
-vi.mock('../stores/searchStore', () => ({ setSearchClient: vi.fn() }))
+vi.mock('../stores/searchStore', async (original) => ({
+  ...await original<typeof import('../stores/searchStore')>(),
+  setSearchClient: vi.fn(),
+}))
 vi.mock('../core/eventHooks', () => ({ ActivityLogHook: vi.fn() }))
 
 import { XMPPProvider } from './XMPPProvider'

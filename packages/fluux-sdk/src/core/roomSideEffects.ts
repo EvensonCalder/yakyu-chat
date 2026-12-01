@@ -17,9 +17,8 @@
 import type { SideEffectHost } from './sideEffectHost'
 import type { SessionPhase } from './types'
 import type { SideEffectsOptions } from './chatSideEffects'
-import { roomStore } from '../stores/roomStore'
+import { defaultStores } from '../stores/sdkStores'
 import { catchUpSeed } from '../stores/shared/messageTimeline'
-import { connectionStore } from '../stores/connectionStore'
 import { logInfo } from './logger'
 import {
   isConnectionError,
@@ -58,6 +57,7 @@ export function setupRoomSideEffects(
   options: SideEffectsOptions = {}
 ): () => void {
   const { debug = false } = options
+  const { room: roomStore, connection: connectionStore } = options.stores ?? defaultStores
 
   // Track whether we've initiated a fetch for each room
   const fetchInitiated = new Set<string>()
