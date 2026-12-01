@@ -5,6 +5,29 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.13] - 2026-12-02
+
+### Added
+
+- Unify direct-chat and group-chat encryption controls behind a shared header encryption shield (`EncryptionShield`) backed by `E2EEManager` MUC security assessment, with pre-upload key-lock prompts and per-member blocking details.
+- Move **Share my read position** directly into the group chat secondary (`...`) submenu alongside **Room info**, unifying non-clickable header titles with direct chats.
+- Show deduplicated online occupant counts next to group chat names in the left sidebar (rooms list and conversation list).
+- Introduce a compact `?` `<InfoTooltip>` pattern to collapse verbose inline help and warning paragraphs across room controls, privacy settings, encryption settings, and Web/PWA unlock policies.
+
+### Changed
+
+- Unify pane header heights to `52px` with consistent divider hairlines across the sidebar, chat/room headers, members panel, and settings/profile views.
+- Refine Paper dark theme surfaces, toggle thumb contrast, menu row density, popover right-edge anchoring, tooltip-vs-menu suppression, account footer layout, and `JumpToDateDialog` button alignment.
+- Localize date, time, and count formatting across all 34 supported languages (including `zh-CN` and regional BCP-47 tags), translate missing UI blocks across all 33 non-English locales, fix interpolation mismatches, and unify terminology.
+
+### Fixed
+
+- Reject 1:1 `envelope-stale` and `envelope-reflection` signcrypt violations permanently and prevent deferred-decrypt retry from bypassing timestamp skew validation.
+- Enforce `assertPlaintextPermitted` on 1:1 `sendReaction`, strip unauthenticated outer payload children on unclaimed encrypted room stanzas, and map transient `peer-key-missing` room decrypts to waiting state.
+- Persist recovered regular messages for unopened rooms during deferred decryption, settle deferred room retractions/fastenings/corrections, and guard legacy trust upgrades against coalesced retry passes.
+- Fix multi-account room moderation ID lookups (`getRoomModerationId` / MDS), background OpenPGP registration state reconciliation (infinite "Decrypting…" spinner), and explicit account local-data erasure of E2EE preferences and plaintext overrides.
+- Harden `connectionMachine` SM window resets and wake handling, preserve live avatar blob URLs when IndexedDB is unavailable, enforce NIST SP 800-38D AES-GCM counter overflow bounds (TS & Rust), and tighten native staging file permissions (`0o600` + `sync_all`).
+
 ## [0.19.0-yakyu.12] - 2026-12-01
 
 ### Fixed

@@ -1,6 +1,6 @@
 {
   "name": "@xmpp/fluux",
-  "version": "0.19.0-yakyu.12",
+  "version": "0.19.0-yakyu.13",
   "private": true,
   "type": "module",
   "scripts": {
