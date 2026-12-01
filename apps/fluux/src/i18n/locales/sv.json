@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Meddelandeförfrågningar"
     },
     "contacts": {
+        "sharePresence": "Dela min onlinestatus",
+        "sharePresenceDescription": "Låt kontakten se din onlinestatus. Ni kan fortsätta chatta när delning är avstängd. Din aktivitet i gemensamma rum kan fortfarande synas.",
+        "sharePresenceOffline": "Anslut igen för att ändra behörigheten.",
+        "sharePresenceNeedsRequest": "Kontakten måste be om att få se din onlinestatus innan du kan ge behörighet igen.",
+        "sharePresencePreApproved": "Kontakten kan se din onlinestatus efter att ha börjat prenumerera på den.",
+        "sharePresenceError": "Ändringen kunde inte bekräftas hos servern. Försök igen.",
         "noContacts": "Inga kontakter ännu",
         "online": "Online",
         "offline": "Offline",
@@ -858,6 +864,9 @@
         "yesterday": "Igår"
     },
     "settings": {
+        "sendTypingIndicators": "Skicka skrivindikatorer",
+        "sendTypingIndicatorsDescription": "Visa andra när du skriver i det här kontots chattar och rum. Inställningen gäller på den här enheten.",
+        "sendTypingIndicatorsError": "Det gick inte att spara inställningen för skrivindikatorer på den här enheten.",
         "nativeNotificationTone": "Aviseringsljud",
         "nativeNotificationToneDescription": "Välj ljud för aviseringar i bakgrunden. Tyst behåller ljuden i appen.",
         "nativeSoundDescription": "Spela upp ljud i appen och vid aviseringar i bakgrunden.",

@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Nachrichtenanfragen"
     },
     "contacts": {
+        "sharePresence": "Meinen Onlinestatus teilen",
+        "sharePresenceDescription": "Erlaube diesem Kontakt, deinen Onlinestatus zu sehen. Ihr könnt auch ohne Freigabe weiter chatten. In gemeinsamen Räumen kann deine Aktivität weiterhin sichtbar sein.",
+        "sharePresenceOffline": "Verbinde dich erneut, um diese Berechtigung zu ändern.",
+        "sharePresenceNeedsRequest": "Der Kontakt muss deinen Onlinestatus erneut anfragen, bevor du ihn wieder freigeben kannst.",
+        "sharePresencePreApproved": "Der Kontakt kann deinen Onlinestatus sehen, sobald er ihn abonniert.",
+        "sharePresenceError": "Die Änderung konnte auf dem Server nicht bestätigt werden. Versuche es erneut.",
         "noContacts": "Noch keine Kontakte",
         "online": "Online",
         "offline": "Offline",
@@ -860,6 +866,9 @@
         "yesterday": "Gestern"
     },
     "settings": {
+        "sendTypingIndicators": "Tippanzeigen senden",
+        "sendTypingIndicatorsDescription": "Zeige anderen, wenn du in Chats und Räumen dieses Kontos tippst. Diese Einstellung gilt auf diesem Gerät.",
+        "sendTypingIndicatorsError": "Die Einstellung für Tippanzeigen konnte auf diesem Gerät nicht gespeichert werden.",
         "nativeNotificationTone": "Benachrichtigungston",
         "nativeNotificationToneDescription": "Wähle den Ton für Hintergrundbenachrichtigungen. Lautlos behält die Töne in der App bei.",
         "nativeSoundDescription": "Töne in der App und bei Hintergrundbenachrichtigungen abspielen.",

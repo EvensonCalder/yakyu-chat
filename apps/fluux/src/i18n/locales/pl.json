@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Prośby o wiadomości"
     },
     "contacts": {
+        "sharePresence": "Udostępniaj mój status dostępności",
+        "sharePresenceDescription": "Zezwól temu kontaktowi na wyświetlanie twojego statusu dostępności. Po wyłączeniu udostępniania nadal możecie rozmawiać. Twoja aktywność we wspólnych pokojach może pozostać widoczna.",
+        "sharePresenceOffline": "Połącz się ponownie, aby zmienić uprawnienie.",
+        "sharePresenceNeedsRequest": "Kontakt musi poprosić o twój status dostępności, zanim ponownie udzielisz zgody.",
+        "sharePresencePreApproved": "Kontakt zobaczy twój status dostępności, gdy go zasubskrybuje.",
+        "sharePresenceError": "Nie udało się potwierdzić zmiany na serwerze. Spróbuj ponownie.",
         "noContacts": "Brak kontaktów",
         "online": "Dostępni",
         "offline": "Niedostępni",
@@ -864,6 +870,9 @@
         "yesterday": "Wczoraj"
     },
     "settings": {
+        "sendTypingIndicators": "Wysyłaj wskaźniki pisania",
+        "sendTypingIndicatorsDescription": "Pokazuj innym, że piszesz w rozmowach i pokojach tego konta. Ustawienie obowiązuje na tym urządzeniu.",
+        "sendTypingIndicatorsError": "Nie udało się zapisać ustawienia wskaźników pisania na tym urządzeniu.",
         "nativeNotificationTone": "Dźwięk powiadomień",
         "nativeNotificationToneDescription": "Wybierz dźwięk powiadomień w tle. Tryb cichy zachowuje dźwięki w aplikacji.",
         "nativeSoundDescription": "Odtwarzaj dźwięki w aplikacji i przy powiadomieniach w tle.",

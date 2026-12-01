@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Iarratais teachtaireachtaí"
     },
     "contacts": {
+        "sharePresence": "Roinn mo stádas ar líne",
+        "sharePresenceDescription": "Lig don teagmhálaí seo do stádas ar líne a fheiceáil. Is féidir libh comhrá a dhéanamh agus an rogha múchta. D’fhéadfadh do ghníomhaíocht i seomraí comhroinnte a bheith le feiceáil fós.",
+        "sharePresenceOffline": "Ceangail arís chun an cead seo a athrú.",
+        "sharePresenceNeedsRequest": "Caithfidh an teagmhálaí do stádas ar líne a iarraidh sular féidir leat cead a thabhairt arís.",
+        "sharePresencePreApproved": "Beidh an teagmhálaí in ann do stádas ar líne a fheiceáil nuair a liostálfaidh sé leis.",
+        "sharePresenceError": "Níorbh fhéidir an t-athrú a dheimhniú leis an bhfreastalaí. Bain triail eile as.",
         "noContacts": "Níl aon teagmhálacha fós",
         "online": "Ar líne",
         "offline": "As líne",
@@ -864,6 +870,9 @@
         "yesterday": "Inné"
     },
     "settings": {
+        "sendTypingIndicators": "Seol táscairí clóscríofa",
+        "sendTypingIndicatorsDescription": "Taispeáin do dhaoine eile nuair a bhíonn tú ag clóscríobh i gcomhráite agus i seomraí an chuntais seo. Baineann an socrú seo leis an ngléas seo.",
+        "sendTypingIndicatorsError": "Níorbh fhéidir socrú na dtáscairí clóscríofa a shábháil ar an ngléas seo.",
         "nativeNotificationTone": "Fuaim fógra",
         "nativeNotificationToneDescription": "Roghnaigh fuaim d’fhógraí sa chúlra. Ní athraíonn Ciúin fuaimeanna san aip.",
         "nativeSoundDescription": "Seinn fuaimeanna san aip agus d’fhógraí sa chúlra.",

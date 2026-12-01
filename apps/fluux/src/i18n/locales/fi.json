@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Viestipyynnöt"
     },
     "contacts": {
+        "sharePresence": "Jaa läsnäolotilani",
+        "sharePresenceDescription": "Anna tämän yhteystiedon nähdä läsnäolotilasi. Voitte viestitellä myös jakamisen ollessa pois käytöstä. Toimintasi yhteisissä huoneissa voi silti näkyä.",
+        "sharePresenceOffline": "Muuta lupaa muodostamalla yhteys uudelleen.",
+        "sharePresenceNeedsRequest": "Yhteystiedon on pyydettävä läsnäolotilaasi ennen kuin voit antaa luvan uudelleen.",
+        "sharePresencePreApproved": "Yhteystieto näkee läsnäolotilasi tilattuaan sen.",
+        "sharePresenceError": "Palvelin ei vahvistanut muutosta. Yritä uudelleen.",
         "noContacts": "Ei yhteystietoja vielä",
         "online": "Paikalla",
         "offline": "Ei linjoilla",
@@ -858,6 +864,9 @@
         "yesterday": "Eilen"
     },
     "settings": {
+        "sendTypingIndicators": "Lähetä kirjoitusilmaisimet",
+        "sendTypingIndicatorsDescription": "Näytä muille, kun kirjoitat tämän tilin keskusteluissa ja huoneissa. Asetus koskee tätä laitetta.",
+        "sendTypingIndicatorsError": "Kirjoitusilmaisinten asetusta ei voitu tallentaa tällä laitteella.",
         "nativeNotificationTone": "Ilmoitusääni",
         "nativeNotificationToneDescription": "Valitse taustailmoitusten ääni. Äänetön säilyttää sovelluksen sisäiset äänet.",
         "nativeSoundDescription": "Toista ääniä sovelluksessa ja taustailmoituksissa.",

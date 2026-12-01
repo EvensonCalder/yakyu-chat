@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Skilaboðabeiðnir"
     },
     "contacts": {
+        "sharePresence": "Deila nettengingarstöðu minni",
+        "sharePresenceDescription": "Leyfðu þessum tengilið að sjá hvort þú sért á netinu. Þið getið áfram spjallað þótt slökkt sé á deilingu. Fólk í sameiginlegum herbergjum gæti enn séð virkni þína þar.",
+        "sharePresenceOffline": "Tengstu aftur til að breyta þessari heimild.",
+        "sharePresenceNeedsRequest": "Tengiliðurinn þarf að biðja um að sjá stöðu þína áður en þú getur veitt heimild aftur.",
+        "sharePresencePreApproved": "Tengiliðurinn getur séð stöðu þína þegar hann gerist áskrifandi að henni.",
+        "sharePresenceError": "Ekki tókst að staðfesta breytinguna hjá þjóninum. Reyndu aftur.",
         "noContacts": "Engir tengiliðir enn",
         "online": "Á netinu",
         "offline": "Ónettengt",
@@ -858,6 +864,9 @@
         "yesterday": "Í gær"
     },
     "settings": {
+        "sendTypingIndicators": "Senda innsláttarvísa",
+        "sendTypingIndicatorsDescription": "Sýndu öðrum þegar þú skrifar í spjöllum og herbergjum þessa reiknings. Stillingin gildir á þessu tæki.",
+        "sendTypingIndicatorsError": "Ekki tókst að vista stillingu innsláttarvísa á þessu tæki.",
         "nativeNotificationTone": "Tilkynningahljóð",
         "nativeNotificationToneDescription": "Veldu hljóð fyrir tilkynningar í bakgrunni. Hljóðlaust breytir ekki hljóðum í forritinu.",
         "nativeSoundDescription": "Spila hljóð í forritinu og fyrir tilkynningar í bakgrunni.",

@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Berichtverzoeken"
     },
     "contacts": {
+        "sharePresence": "Mijn onlinestatus delen",
+        "sharePresenceDescription": "Laat dit contact je onlinestatus zien. Ook zonder delen kun je blijven chatten. Je activiteit in gezamenlijke ruimtes kan zichtbaar blijven.",
+        "sharePresenceOffline": "Maak opnieuw verbinding om de toestemming te wijzigen.",
+        "sharePresenceNeedsRequest": "Dit contact moet eerst vragen om je onlinestatus voordat je opnieuw toestemming kunt geven.",
+        "sharePresencePreApproved": "Dit contact kan je onlinestatus zien zodra het zich abonneert.",
+        "sharePresenceError": "De server kon de wijziging niet bevestigen. Probeer het opnieuw.",
         "noContacts": "Nog geen contacten",
         "online": "Online",
         "offline": "Offline",
@@ -858,6 +864,9 @@
         "yesterday": "Gisteren"
     },
     "settings": {
+        "sendTypingIndicators": "Typindicatoren sturen",
+        "sendTypingIndicatorsDescription": "Laat anderen zien wanneer je typt in gesprekken en ruimtes van dit account. De instelling geldt op dit apparaat.",
+        "sendTypingIndicatorsError": "De instelling voor typindicatoren kon niet op dit apparaat worden opgeslagen.",
         "nativeNotificationTone": "Meldingstoon",
         "nativeNotificationToneDescription": "Kies het geluid voor meldingen op de achtergrond. Stil behoudt de geluiden in de app.",
         "nativeSoundDescription": "Geluiden afspelen in de app en bij meldingen op de achtergrond.",

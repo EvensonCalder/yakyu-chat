@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Beskedsanmodninger"
     },
     "contacts": {
+        "sharePresence": "Del min onlinestatus",
+        "sharePresenceDescription": "Lad denne kontakt se din onlinestatus. I kan stadig chatte, når deling er slået fra. Din aktivitet i fælles rum kan stadig være synlig.",
+        "sharePresenceOffline": "Opret forbindelse igen for at ændre tilladelsen.",
+        "sharePresenceNeedsRequest": "Kontakten skal anmode om din onlinestatus, før du kan give tilladelse igen.",
+        "sharePresencePreApproved": "Kontakten kan se din onlinestatus, når vedkommende abonnerer.",
+        "sharePresenceError": "Ændringen kunne ikke bekræftes hos serveren. Prøv igen.",
         "noContacts": "Ingen kontakter endnu",
         "online": "Online",
         "offline": "Offline",
@@ -858,6 +864,9 @@
         "yesterday": "I går"
     },
     "settings": {
+        "sendTypingIndicators": "Send skriveindikatorer",
+        "sendTypingIndicatorsDescription": "Vis andre, når du skriver i samtaler og rum på denne konto. Indstillingen gælder på denne enhed.",
+        "sendTypingIndicatorsError": "Indstillingen for skriveindikatorer kunne ikke gemmes på denne enhed.",
         "nativeNotificationTone": "Notifikationslyd",
         "nativeNotificationToneDescription": "Vælg lyden til notifikationer i baggrunden. Lydløs bevarer lydene i appen.",
         "nativeSoundDescription": "Afspil lyde i appen og ved notifikationer i baggrunden.",

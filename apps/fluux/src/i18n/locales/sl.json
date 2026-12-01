@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Zahteve za sporočila"
     },
     "contacts": {
+        "sharePresence": "Deli moje stanje prisotnosti",
+        "sharePresenceDescription": "Dovoli temu stiku, da vidi tvoje stanje prisotnosti. Klepetata lahko tudi, ko je deljenje izklopljeno. Tvoja dejavnost v skupnih sobah je lahko še vedno vidna.",
+        "sharePresenceOffline": "Znova se poveži, če želiš spremeniti dovoljenje.",
+        "sharePresenceNeedsRequest": "Stik mora zaprositi za ogled tvojega stanja prisotnosti, preden mu ga znova dovoliš.",
+        "sharePresencePreApproved": "Stik bo videl tvoje stanje prisotnosti, ko se nanj naroči.",
+        "sharePresenceError": "Spremembe ni bilo mogoče potrditi pri strežniku. Poskusi znova.",
         "noContacts": "Še ni stikov",
         "online": "Na spletu",
         "offline": "Brez povezave",
@@ -864,6 +870,9 @@
         "yesterday": "Včeraj"
     },
     "settings": {
+        "sendTypingIndicators": "Pošiljaj kazalnike tipkanja",
+        "sendTypingIndicatorsDescription": "Pokaži drugim, kdaj tipkaš v pogovorih in sobah tega računa. Nastavitev velja na tej napravi.",
+        "sendTypingIndicatorsError": "Nastavitve kazalnikov tipkanja ni bilo mogoče shraniti na tej napravi.",
         "nativeNotificationTone": "Zvok obvestil",
         "nativeNotificationToneDescription": "Izberite zvok obvestil v ozadju. Tiho ohrani zvoke v aplikaciji.",
         "nativeSoundDescription": "Predvajaj zvoke v aplikaciji in za obvestila v ozadju.",

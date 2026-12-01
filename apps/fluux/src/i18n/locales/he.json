@@ -142,6 +142,12 @@
         "messageRequestsHeading": "בקשות הודעה"
     },
     "contacts": {
+        "sharePresence": "שיתוף מצב החיבור שלי",
+        "sharePresenceDescription": "אפשרו לאיש הקשר הזה לראות את מצב החיבור שלכם. ניתן להמשיך לשוחח גם כשהשיתוף כבוי. ייתכן שהפעילות שלכם בחדרים משותפים תישאר גלויה.",
+        "sharePresenceOffline": "התחברו מחדש כדי לשנות את ההרשאה.",
+        "sharePresenceNeedsRequest": "איש הקשר צריך לבקש לראות את מצב החיבור שלכם לפני שתוכלו לאשר זאת שוב.",
+        "sharePresencePreApproved": "איש הקשר יוכל לראות את מצב החיבור שלכם לאחר שיירשם לעדכונים.",
+        "sharePresenceError": "לא ניתן היה לאמת את השינוי מול השרת. נסו שוב.",
         "noContacts": "אין אנשי קשר עדיין",
         "online": "מחובר",
         "offline": "מנותק",
@@ -860,6 +866,9 @@
         "yesterday": "אתמול"
     },
     "settings": {
+        "sendTypingIndicators": "שליחת חיוויי הקלדה",
+        "sendTypingIndicatorsDescription": "הציגו לאחרים כשאתם מקלידים בשיחות ובחדרים של חשבון זה. ההגדרה חלה במכשיר זה.",
+        "sendTypingIndicatorsError": "לא ניתן היה לשמור את הגדרת חיוויי ההקלדה במכשיר זה.",
         "nativeNotificationTone": "צליל התראות",
         "nativeNotificationToneDescription": "בחרו את הצליל להתראות ברקע. שקט אינו משנה את הצלילים ביישום.",
         "nativeSoundDescription": "השמעת צלילים ביישום ועבור התראות ברקע.",

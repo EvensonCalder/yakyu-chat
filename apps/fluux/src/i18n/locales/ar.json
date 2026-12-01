@@ -142,6 +142,12 @@
         "messageRequestsHeading": "طلبات الرسائل"
     },
     "contacts": {
+        "sharePresence": "مشاركة حالة اتصالي",
+        "sharePresenceDescription": "اسمح لجهة الاتصال هذه برؤية حالة اتصالك. يمكنكما مواصلة المحادثة بعد إيقاف المشاركة. قد يظل نشاطك مرئيًا في الغرف المشتركة.",
+        "sharePresenceOffline": "أعد الاتصال لتغيير هذا الإذن.",
+        "sharePresenceNeedsRequest": "على جهة الاتصال طلب رؤية حالة اتصالك قبل أن تتمكن من السماح لها مجددًا.",
+        "sharePresencePreApproved": "يمكن لجهة الاتصال رؤية حالة اتصالك بعد الاشتراك.",
+        "sharePresenceError": "تعذّر تأكيد التغيير مع الخادم. حاول مجددًا.",
         "noContacts": "لا توجد جهات اتصال بعد",
         "online": "متصل",
         "offline": "غير متصل",
@@ -866,6 +872,9 @@
         "yesterday": "أمس"
     },
     "settings": {
+        "sendTypingIndicators": "إرسال مؤشرات الكتابة",
+        "sendTypingIndicatorsDescription": "أظهر للآخرين أنك تكتب في محادثات وغرف هذا الحساب. ينطبق الإعداد على هذا الجهاز.",
+        "sendTypingIndicatorsError": "تعذّر حفظ إعداد مؤشرات الكتابة على هذا الجهاز.",
         "nativeNotificationTone": "نغمة الإشعارات",
         "nativeNotificationToneDescription": "اختر صوت الإشعارات في الخلفية. يحافظ الوضع الصامت على الأصوات داخل التطبيق.",
         "nativeSoundDescription": "تشغيل الأصوات داخل التطبيق وللإشعارات في الخلفية.",

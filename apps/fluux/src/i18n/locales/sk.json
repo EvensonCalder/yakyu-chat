@@ -143,6 +143,12 @@
         "messageRequestsHeading": "Žiadosti o správy"
     },
     "contacts": {
+        "sharePresence": "Zdieľať môj stav prítomnosti",
+        "sharePresenceDescription": "Umožnite tomuto kontaktu vidieť váš stav prítomnosti. Rozprávať sa môžete aj po vypnutí zdieľania. Vaša aktivita v spoločných miestnostiach môže zostať viditeľná.",
+        "sharePresenceOffline": "Pripojte sa znova, ak chcete zmeniť povolenie.",
+        "sharePresenceNeedsRequest": "Kontakt musí požiadať o váš stav prítomnosti, skôr než mu znova povolíte prístup.",
+        "sharePresencePreApproved": "Kontakt uvidí váš stav prítomnosti po prihlásení na odber.",
+        "sharePresenceError": "Server nepotvrdil zmenu. Skúste to znova.",
         "noContacts": "Zatiaľ žiadne kontakty",
         "online": "Online",
         "offline": "Offline",
@@ -863,6 +869,9 @@
         "yesterday": "Včera"
     },
     "settings": {
+        "sendTypingIndicators": "Odosielať indikátory písania",
+        "sendTypingIndicatorsDescription": "Ukážte ostatným, keď píšete v rozhovoroch a miestnostiach tohto účtu. Nastavenie platí na tomto zariadení.",
+        "sendTypingIndicatorsError": "Nastavenie indikátorov písania sa na tomto zariadení nepodarilo uložiť.",
         "nativeNotificationTone": "Zvuk upozornení",
         "nativeNotificationToneDescription": "Vyberte zvuk upozornení na pozadí. Tichý režim zachová zvuky v aplikácii.",
         "nativeSoundDescription": "Prehrávať zvuky v aplikácii a pri upozorneniach na pozadí.",

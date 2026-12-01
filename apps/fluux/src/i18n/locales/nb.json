@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Meldingsforespørsler"
     },
     "contacts": {
+        "sharePresence": "Del påloggingsstatusen min",
+        "sharePresenceDescription": "La denne kontakten se påloggingsstatusen din. Dere kan fortsatt chatte når deling er slått av. Aktiviteten din i felles rom kan fremdeles være synlig.",
+        "sharePresenceOffline": "Koble til igjen for å endre tillatelsen.",
+        "sharePresenceNeedsRequest": "Kontakten må be om å få se påloggingsstatusen din før du kan gi tilgang igjen.",
+        "sharePresencePreApproved": "Kontakten kan se påloggingsstatusen din etter å ha abonnert på den.",
+        "sharePresenceError": "Serveren kunne ikke bekrefte endringen. Prøv igjen.",
         "noContacts": "Ingen kontakter ennå",
         "online": "Pålogget",
         "offline": "Frakoblet",
@@ -858,6 +864,9 @@
         "yesterday": "I går"
     },
     "settings": {
+        "sendTypingIndicators": "Send skriveindikatorer",
+        "sendTypingIndicatorsDescription": "Vis andre når du skriver i samtaler og rom på denne kontoen. Innstillingen gjelder kun på denne enheten.",
+        "sendTypingIndicatorsError": "Kunne ikke lagre innstillingen for skriveindikatorer på denne enheten.",
         "nativeNotificationTone": "Varsellyd",
         "nativeNotificationToneDescription": "Velg lyden for varsler i bakgrunnen. Lydløs beholder lydene i appen.",
         "nativeSoundDescription": "Spill av lyder i appen og ved varsler i bakgrunnen.",

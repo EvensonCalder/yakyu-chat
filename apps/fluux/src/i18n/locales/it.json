@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Richieste di messaggio"
     },
     "contacts": {
+        "sharePresence": "Condividi il mio stato online",
+        "sharePresenceDescription": "Consenti a questo contatto di vedere il tuo stato online. Potete continuare a chattare anche senza condividerlo. La tua attività nelle stanze in comune potrebbe rimanere visibile.",
+        "sharePresenceOffline": "Riconnettiti per modificare questo permesso.",
+        "sharePresenceNeedsRequest": "Il contatto deve chiedere di vedere il tuo stato online prima che tu possa concedere di nuovo il permesso.",
+        "sharePresencePreApproved": "Il contatto potrà vedere il tuo stato online quando si iscriverà agli aggiornamenti.",
+        "sharePresenceError": "Il server non ha confermato la modifica. Riprova.",
         "noContacts": "Nessun contatto",
         "online": "In linea",
         "offline": "Non in linea",
@@ -862,6 +868,9 @@
         "yesterday": "Ieri"
     },
     "settings": {
+        "sendTypingIndicators": "Invia indicatori di digitazione",
+        "sendTypingIndicatorsDescription": "Mostra agli altri quando digiti nelle chat e nelle stanze di questo account. L’impostazione vale su questo dispositivo.",
+        "sendTypingIndicatorsError": "Impossibile salvare l’impostazione degli indicatori di digitazione su questo dispositivo.",
         "nativeNotificationTone": "Suono delle notifiche",
         "nativeNotificationToneDescription": "Scegli il suono delle notifiche in background. Silenzioso mantiene i suoni nell’app.",
         "nativeSoundDescription": "Riproduci suoni nell’app e per le notifiche in background.",

@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Sõnumitaotlused"
     },
     "contacts": {
+        "sharePresence": "Jaga minu võrgusolekut",
+        "sharePresenceDescription": "Luba sellel kontaktil näha oma võrgusolekut. Saate vestelda ka siis, kui jagamine on välja lülitatud. Tegevus ühistes jututubades võib endiselt nähtav olla.",
+        "sharePresenceOffline": "Õiguse muutmiseks loo uuesti ühendus.",
+        "sharePresenceNeedsRequest": "Kontakt peab enne õiguse taastamist uuesti sinu võrgusoleku nägemist taotlema.",
+        "sharePresencePreApproved": "Kontakt näeb sinu võrgusolekut, kui on selle teavitused tellinud.",
+        "sharePresenceError": "Server ei kinnitanud muudatust. Proovi uuesti.",
         "noContacts": "Kontakte veel pole",
         "online": "Võrgus",
         "offline": "Võrgust väljas",
@@ -860,6 +866,9 @@
         "yesterday": "Eile"
     },
     "settings": {
+        "sendTypingIndicators": "Saada kirjutamismärguandeid",
+        "sendTypingIndicatorsDescription": "Näita teistele, kui kirjutad selle konto vestlustes ja jututubades. Seadistus kehtib selles seadmes.",
+        "sendTypingIndicatorsError": "Kirjutamismärguannete seadistust ei õnnestunud sellesse seadmesse salvestada.",
         "nativeNotificationTone": "Teavituse heli",
         "nativeNotificationToneDescription": "Vali taustateavituste heli. Hääletu säilitab rakenduse helid.",
         "nativeSoundDescription": "Esita helisid rakenduses ja taustateavituste puhul.",

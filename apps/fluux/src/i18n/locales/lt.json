@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Pranešimų užklausos"
     },
     "contacts": {
+        "sharePresence": "Rodyti mano būseną",
+        "sharePresenceDescription": "Leiskite šiam adresatui matyti, ar esate prisijungę. Galite bendrauti ir išjungę bendrinimą. Jūsų veikla bendruose kambariuose vis tiek gali būti matoma.",
+        "sharePresenceOffline": "Prisijunkite iš naujo, kad pakeistumėte leidimą.",
+        "sharePresenceNeedsRequest": "Adresatas turi paprašyti matyti jūsų būseną, kad galėtumėte vėl suteikti leidimą.",
+        "sharePresencePreApproved": "Adresatas matys jūsų būseną, kai ją užsiprenumeruos.",
+        "sharePresenceError": "Serveris nepatvirtino pakeitimo. Bandykite dar kartą.",
         "noContacts": "Kol kas nėra kontaktų",
         "online": "Prisijungęs",
         "offline": "Atsijungęs",
@@ -862,6 +868,9 @@
         "yesterday": "Vakar"
     },
     "settings": {
+        "sendTypingIndicators": "Siųsti rašymo indikatorius",
+        "sendTypingIndicatorsDescription": "Rodykite kitiems, kai rašote šios paskyros pokalbiuose ir kambariuose. Nustatymas galioja šiame įrenginyje.",
+        "sendTypingIndicatorsError": "Nepavyko šiame įrenginyje išsaugoti rašymo indikatorių nustatymo.",
         "nativeNotificationTone": "Pranešimų garsas",
         "nativeNotificationToneDescription": "Pasirinkite foninių pranešimų garsą. Tylu išsaugo programėlės garsus.",
         "nativeSoundDescription": "Leisti garsus programėlėje ir foniniams pranešimams.",

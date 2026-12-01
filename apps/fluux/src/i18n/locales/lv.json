@@ -143,6 +143,12 @@
         "messageRequestsHeading": "Ziņojumu pieprasījumi"
     },
     "contacts": {
+        "sharePresence": "Kopīgot manu tiešsaistes statusu",
+        "sharePresenceDescription": "Ļaujiet šai kontaktpersonai redzēt jūsu tiešsaistes statusu. Varat turpināt saraksti arī ar izslēgtu kopīgošanu. Jūsu darbības kopīgās istabās joprojām var būt redzamas.",
+        "sharePresenceOffline": "Izveidojiet savienojumu vēlreiz, lai mainītu atļauju.",
+        "sharePresenceNeedsRequest": "Lai atkal piešķirtu atļauju, kontaktpersonai vispirms jālūdz rādīt jūsu tiešsaistes statusu.",
+        "sharePresencePreApproved": "Kontaktpersona varēs redzēt jūsu tiešsaistes statusu pēc tā abonēšanas.",
+        "sharePresenceError": "Serverī neizdevās apstiprināt izmaiņas. Mēģiniet vēlreiz.",
         "noContacts": "Vēl nav kontaktu",
         "online": "Tiešsaistē",
         "offline": "Bezsaistē",
@@ -861,6 +867,9 @@
         "yesterday": "Vakar"
     },
     "settings": {
+        "sendTypingIndicators": "Sūtīt rakstīšanas indikatorus",
+        "sendTypingIndicatorsDescription": "Rādiet citiem, kad rakstāt šī konta sarunās un istabās. Iestatījums darbojas šajā ierīcē.",
+        "sendTypingIndicatorsError": "Šajā ierīcē neizdevās saglabāt rakstīšanas indikatoru iestatījumu.",
         "nativeNotificationTone": "Paziņojumu skaņa",
         "nativeNotificationToneDescription": "Izvēlieties fona paziņojumu skaņu. Klusums saglabā lietotnes skaņas.",
         "nativeSoundDescription": "Atskaņot skaņas lietotnē un fona paziņojumiem.",

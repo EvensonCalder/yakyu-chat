@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Üzenetkérések"
     },
     "contacts": {
+        "sharePresence": "Online állapotom megosztása",
+        "sharePresenceDescription": "Engedélyezd a partnernek, hogy lássa az online állapotodat. Kikapcsolt megosztás mellett is beszélgethettek. A közös szobákban végzett tevékenységed továbbra is látható lehet.",
+        "sharePresenceOffline": "A jogosultság módosításához csatlakozz újra.",
+        "sharePresenceNeedsRequest": "A partnernek újra kérnie kell az online állapotodat, mielőtt engedélyezheted a hozzáférést.",
+        "sharePresencePreApproved": "A partner látni fogja az online állapotodat, ha feliratkozik rá.",
+        "sharePresenceError": "A kiszolgáló nem igazolta vissza a módosítást. Próbáld újra.",
         "noContacts": "Még nincsenek névjegyek",
         "online": "Elérhető",
         "offline": "Offline",
@@ -858,6 +864,9 @@
         "yesterday": "Tegnap"
     },
     "settings": {
+        "sendTypingIndicators": "Gépelésjelzések küldése",
+        "sendTypingIndicatorsDescription": "Mások láthatják, amikor gépelsz a fiók beszélgetéseiben és szobáiban. A beállítás ezen az eszközön érvényes.",
+        "sendTypingIndicatorsError": "A gépelésjelzések beállítását nem sikerült menteni ezen az eszközön.",
         "nativeNotificationTone": "Értesítési hang",
         "nativeNotificationToneDescription": "Válassza ki a háttérértesítések hangját. A Néma megőrzi az alkalmazás hangjait.",
         "nativeSoundDescription": "Hangok lejátszása az alkalmazásban és a háttérértesítéseknél.",

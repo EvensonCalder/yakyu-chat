@@ -35,6 +35,10 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
     useXMPPContext: () => ({
       client: {
         e2ee,
+        contacts: {
+          canAuthorizePresence: () => false,
+          setPresenceSharing: vi.fn(),
+        },
       },
     }),
     useBlocking: () => ({
@@ -103,6 +107,7 @@ describe('ContactProfileView', () => {
   it('shows the card grid and no tab bar', () => {
     render(<ContactProfileView {...props} />)
     expect(screen.getByText('Team')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: /sharePresence|Share my online status/ })).toBeChecked()
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
   })
 

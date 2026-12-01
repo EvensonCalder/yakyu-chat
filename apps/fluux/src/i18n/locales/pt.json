@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Pedidos de mensagem"
     },
     "contacts": {
+        "sharePresence": "Compartilhar meu estado online",
+        "sharePresenceDescription": "Permita que este contato veja seu estado online. Vocês ainda podem conversar com o compartilhamento desativado. Sua atividade em salas em comum pode continuar visível.",
+        "sharePresenceOffline": "Reconecte-se para alterar esta permissão.",
+        "sharePresenceNeedsRequest": "O contato precisa solicitar acesso ao seu estado online antes que você possa autorizá-lo novamente.",
+        "sharePresencePreApproved": "O contato poderá ver seu estado online após assinar as atualizações.",
+        "sharePresenceError": "Não foi possível confirmar a mudança com o servidor. Tente novamente.",
         "noContacts": "Ainda não há contactos",
         "online": "Online",
         "offline": "Offline",
@@ -862,6 +868,9 @@
         "yesterday": "Ontem"
     },
     "settings": {
+        "sendTypingIndicators": "Enviar indicadores de digitação",
+        "sendTypingIndicatorsDescription": "Mostre quando você está digitando nas conversas e salas desta conta. A configuração vale neste dispositivo.",
+        "sendTypingIndicatorsError": "Não foi possível salvar a configuração dos indicadores de digitação neste dispositivo.",
         "nativeNotificationTone": "Som das notificações",
         "nativeNotificationToneDescription": "Escolha o som das notificações em segundo plano. Silencioso mantém os sons da aplicação.",
         "nativeSoundDescription": "Reproduzir sons na aplicação e nas notificações em segundo plano.",

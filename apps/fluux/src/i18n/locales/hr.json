@@ -142,6 +142,12 @@
         "messageRequestsHeading": "Zahtjevi za poruke"
     },
     "contacts": {
+        "sharePresence": "Dijeli moj status dostupnosti",
+        "sharePresenceDescription": "Dopustite ovom kontaktu da vidi vaš status dostupnosti. Možete i dalje razgovarati kad je dijeljenje isključeno. Vaša aktivnost u zajedničkim sobama može ostati vidljiva.",
+        "sharePresenceOffline": "Ponovno se povežite da biste promijenili tu dozvolu.",
+        "sharePresenceNeedsRequest": "Kontakt mora zatražiti vaš status dostupnosti prije nego što mu ponovno date dopuštenje.",
+        "sharePresencePreApproved": "Kontakt će vidjeti vaš status dostupnosti kad se pretplati.",
+        "sharePresenceError": "Poslužitelj nije potvrdio promjenu. Pokušajte ponovo.",
         "noContacts": "Još nema kontakata",
         "online": "Na mreži",
         "offline": "Izvan mreže",
@@ -860,6 +866,9 @@
         "yesterday": "Jučer"
     },
     "settings": {
+        "sendTypingIndicators": "Šalji pokazatelje tipkanja",
+        "sendTypingIndicatorsDescription": "Pokažite drugima kad tipkate u razgovorima i sobama ovog računa. Postavka vrijedi na ovom uređaju.",
+        "sendTypingIndicatorsError": "Postavku pokazatelja tipkanja nije bilo moguće spremiti na ovom uređaju.",
         "nativeNotificationTone": "Zvuk obavijesti",
         "nativeNotificationToneDescription": "Odaberite zvuk obavijesti u pozadini. Tiho zadržava zvukove u aplikaciji.",
         "nativeSoundDescription": "Reproduciraj zvukove u aplikaciji i za obavijesti u pozadini.",

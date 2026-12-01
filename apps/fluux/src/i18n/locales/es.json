@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Solicitudes de mensaje"
     },
     "contacts": {
+        "sharePresence": "Compartir mi estado en línea",
+        "sharePresenceDescription": "Permite que este contacto vea tu estado en línea. Podéis seguir chateando con la opción desactivada. Tu actividad en salas compartidas puede seguir siendo visible.",
+        "sharePresenceOffline": "Vuelve a conectarte para cambiar este permiso.",
+        "sharePresenceNeedsRequest": "El contacto debe solicitar ver tu estado en línea para que puedas volver a darle permiso.",
+        "sharePresencePreApproved": "El contacto podrá ver tu estado en línea cuando se suscriba.",
+        "sharePresenceError": "No se pudo confirmar el cambio con el servidor. Inténtalo de nuevo.",
         "noContacts": "Sin contactos aun",
         "online": "En linea",
         "offline": "Desconectado",
@@ -862,6 +868,9 @@
         "yesterday": "Ayer"
     },
     "settings": {
+        "sendTypingIndicators": "Enviar indicadores de escritura",
+        "sendTypingIndicatorsDescription": "Muestra a los demás cuándo escribes en los chats y salas de esta cuenta. Este ajuste se aplica en este dispositivo.",
+        "sendTypingIndicatorsError": "No se pudo guardar el ajuste de los indicadores de escritura en este dispositivo.",
         "nativeNotificationTone": "Tono de notificación",
         "nativeNotificationToneDescription": "Elige el sonido de las notificaciones en segundo plano. Silencio mantiene los sonidos de la aplicación.",
         "nativeSoundDescription": "Reproducir sonidos en la aplicación y en las notificaciones en segundo plano.",

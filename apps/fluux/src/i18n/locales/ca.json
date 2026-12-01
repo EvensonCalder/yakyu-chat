@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Sol·licituds de missatge"
     },
     "contacts": {
+        "sharePresence": "Comparteix el meu estat en línia",
+        "sharePresenceDescription": "Permet que aquest contacte vegi el teu estat en línia. Podeu continuar xatejant amb l’opció desactivada. La teva activitat a les sales compartides encara pot ser visible.",
+        "sharePresenceOffline": "Torna a connectar-te per canviar aquest permís.",
+        "sharePresenceNeedsRequest": "El contacte ha de demanar veure el teu estat en línia perquè li puguis tornar a donar permís.",
+        "sharePresencePreApproved": "El contacte podrà veure el teu estat en línia quan s’hi subscrigui.",
+        "sharePresenceError": "No s’ha pogut confirmar el canvi amb el servidor. Torna-ho a provar.",
         "noContacts": "Encara no hi ha contactes",
         "online": "En línia",
         "offline": "Fora de línia",
@@ -862,6 +868,9 @@
         "yesterday": "Ahir"
     },
     "settings": {
+        "sendTypingIndicators": "Envia indicadors d’escriptura",
+        "sendTypingIndicatorsDescription": "Mostra als altres quan escrius als xats i sales d’aquest compte. Aquesta opció s’aplica en aquest dispositiu.",
+        "sendTypingIndicatorsError": "No s’ha pogut desar l’opció dels indicadors d’escriptura en aquest dispositiu.",
         "nativeNotificationTone": "So de notificació",
         "nativeNotificationToneDescription": "Tria el so de les notificacions en segon pla. Silenci manté els sons de l’aplicació.",
         "nativeSoundDescription": "Reproduir sons a l’aplicació i a les notificacions en segon pla.",

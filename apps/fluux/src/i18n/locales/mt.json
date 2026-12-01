@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Talbiet ta' messaġġi"
     },
     "contacts": {
+        "sharePresence": "Aqsam l-istatus tiegħi online",
+        "sharePresenceDescription": "Ħalli lil dan il-kuntatt jara l-istatus tiegħek online. Tistgħu tkomplu tiċċettjaw meta l-qsim ikun mitfi. L-attività tiegħek fi kmamar komuni xorta tista’ tidher.",
+        "sharePresenceOffline": "Erġa’ qabbad biex tibdel dan il-permess.",
+        "sharePresenceNeedsRequest": "Il-kuntatt irid jitlob li jara l-istatus tiegħek qabel ma terġa’ tagħtih permess.",
+        "sharePresencePreApproved": "Il-kuntatt ikun jista’ jara l-istatus tiegħek meta jabbona għalih.",
+        "sharePresenceError": "Il-bidla ma setgħetx tiġi kkonfermata mas-server. Erġa’ pprova.",
         "noContacts": "Għad m'hemmx kuntatti",
         "online": "Onlajn",
         "offline": "Offlajn",
@@ -866,6 +872,9 @@
         "yesterday": "Ilbieraħ"
     },
     "settings": {
+        "sendTypingIndicators": "Ibgħat indikaturi tal-ittajpjar",
+        "sendTypingIndicatorsDescription": "Uri lill-oħrajn meta tkun qed tittajpja fiċ-chats u l-kmamar ta’ dan il-kont. Din l-għażla tapplika għal dan l-apparat.",
+        "sendTypingIndicatorsError": "Ma setax jiġi ssejvjat l-issettjar tal-indikaturi tal-ittajpjar fuq dan l-apparat.",
         "nativeNotificationTone": "Ħoss tan-notifiki",
         "nativeNotificationToneDescription": "Agħżel il-ħoss għan-notifiki fl-isfond. Sieket ma jbiddilx il-ħsejjes fl-app.",
         "nativeSoundDescription": "Daqq ħsejjes fl-app u għan-notifiki fl-isfond.",

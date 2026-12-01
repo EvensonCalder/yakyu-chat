@@ -143,6 +143,12 @@
         "messageRequestPreview": "Demande de message"
     },
     "contacts": {
+        "sharePresence": "Partager mon statut en ligne",
+        "sharePresenceDescription": "Permettez à ce contact de voir votre statut en ligne. Vous pouvez continuer à discuter si le partage est désactivé. Votre activité peut rester visible dans les salons communs.",
+        "sharePresenceOffline": "Reconnectez-vous pour modifier cette autorisation.",
+        "sharePresenceNeedsRequest": "Le contact doit demander à voir votre statut en ligne pour que vous puissiez l’y autoriser de nouveau.",
+        "sharePresencePreApproved": "Le contact pourra voir votre statut en ligne dès qu’il s’y abonnera.",
+        "sharePresenceError": "Impossible de confirmer la modification auprès du serveur. Réessayez.",
         "noContacts": "Aucun contact",
         "online": "En ligne",
         "offline": "Hors ligne",
@@ -861,6 +867,9 @@
         "yesterday": "Hier"
     },
     "settings": {
+        "sendTypingIndicators": "Envoyer les indicateurs de saisie",
+        "sendTypingIndicatorsDescription": "Indiquez aux autres quand vous écrivez dans les discussions et les salons de ce compte. Ce réglage s’applique à cet appareil.",
+        "sendTypingIndicatorsError": "Impossible d’enregistrer le réglage des indicateurs de saisie sur cet appareil.",
         "nativeNotificationTone": "Son des notifications",
         "nativeNotificationToneDescription": "Choisissez le son des notifications en arrière-plan. Silencieux conserve les sons dans l’application.",
         "nativeSoundDescription": "Jouer des sons dans l’application et pour les notifications en arrière-plan.",

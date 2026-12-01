@@ -144,6 +144,12 @@
         "messageRequestsHeading": "Cereri de mesaje"
     },
     "contacts": {
+        "sharePresence": "Partajează starea mea online",
+        "sharePresenceDescription": "Permite acestui contact să îți vadă starea online. Puteți conversa și când partajarea este oprită. Activitatea ta în camerele comune poate rămâne vizibilă.",
+        "sharePresenceOffline": "Reconectează-te pentru a schimba această permisiune.",
+        "sharePresenceNeedsRequest": "Contactul trebuie să ceară să îți vadă starea online înainte de a putea acorda din nou permisiunea.",
+        "sharePresencePreApproved": "Contactul îți va vedea starea online după ce se abonează.",
+        "sharePresenceError": "Modificarea nu a putut fi confirmată de server. Încearcă din nou.",
         "noContacts": "Niciun contact încă",
         "online": "Online",
         "offline": "Offline",
@@ -862,6 +868,9 @@
         "yesterday": "Ieri"
     },
     "settings": {
+        "sendTypingIndicators": "Trimite indicatoare de tastare",
+        "sendTypingIndicatorsDescription": "Arată-le celorlalți când tastezi în conversațiile și camerele acestui cont. Setarea se aplică pe acest dispozitiv.",
+        "sendTypingIndicatorsError": "Setarea indicatoarelor de tastare nu a putut fi salvată pe acest dispozitiv.",
         "nativeNotificationTone": "Sunetul notificărilor",
         "nativeNotificationToneDescription": "Alege sunetul notificărilor din fundal. Silențios păstrează sunetele din aplicație.",
         "nativeSoundDescription": "Redă sunete în aplicație și pentru notificările din fundal.",
