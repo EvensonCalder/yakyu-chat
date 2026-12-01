@@ -5,10 +5,12 @@
  * `pep-unsupported` on servers without PEP (issue #414).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { E2EEPluginError } from '@fluux/sdk'
+import { buildScopedStorageKey, E2EEPluginError } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
+import { setSecurityAccount } from '@/accounts/securityAccount'
+import { getOpenPGPTrustView, setOpenPGPTrustView, type OpenPGPTrustView } from './openpgpTrustView'
 import { registerE2EEPlugins, unregisterE2EEPlugins } from './registerPlugins'
-import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
+import { rehydrateEncryptionSettings, useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 
 // Force the desktop path: no dynamic IndexedDB/openpgp.js imports, and the
 // SequoiaPgpPlugin constructor is stubbed below.
@@ -281,5 +283,141 @@ describe('unregisterE2EEPlugins', () => {
     } finally {
       error.mockRestore()
     }
+  })
+})
+
+describe('registerE2EEPlugins multi-account and first-login ordering', () => {
+  const ALICE = 'alice@example.test'
+  const BOB = 'bob@example.test'
+  let errorSpy: ReturnType<typeof vi.spyOn>
+
+  function makeAccountClient(
+    accountJid: string,
+    registerBehavior?: (plugin: unknown) => Promise<void>,
+  ) {
+    let registered: OpenPGPTrustView | null = null
+    const trustView: OpenPGPTrustView = {
+      getTrustState: () => ({ status: 'sealed' }),
+      getOwnKeyConflict: () => null,
+      getKeyDecisions: () => ({}),
+      subscribeTrustView: () => () => {},
+    }
+    const logger: Logger = {
+      info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn(),
+    }
+    const client = {
+      e2ee: {
+        getPlugin: () => registered,
+        register: vi.fn(async (plugin: unknown) => {
+          if (registerBehavior) await registerBehavior(plugin)
+          registered = trustView
+        }),
+        onConversationSecurityChanged: () => () => {},
+        getDiagnosticLogger: () => logger,
+        getAccountJid: () => accountJid,
+        setForcedPlaintext: vi.fn(),
+      },
+      setE2EEStorageBackend: vi.fn(),
+    } as unknown as XMPPClient
+    return { client, trustView }
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    setSecurityAccount(undefined)
+    setOpenPGPTrustView(null)
+    useEncryptionSettingsStore.setState({
+      openpgpEnabled: false,
+      pluginRegisteredAt: 0,
+      pluginRegisteredAtByAccount: {},
+      registrationError: null,
+      registrationErrorByAccount: {},
+    })
+    errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    setSecurityAccount(undefined)
+    setOpenPGPTrustView(null)
+    errorSpy.mockRestore()
+  })
+
+  it('records background registration readiness and error state until that account becomes foreground', async () => {
+    localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE), '0')
+    localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', BOB), '1')
+    setSecurityAccount(ALICE)
+    rehydrateEncryptionSettings({ pluginRegistered: false })
+
+    const bob = makeAccountClient(BOB)
+    await registerE2EEPlugins(bob.client)
+
+    // Foreground Alice is unaffected while Bob registered in the background.
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(0)
+    expect(getOpenPGPTrustView()).toBeNull()
+
+    // Switching foreground to Bob immediately reflects Bob's completed registration.
+    setSecurityAccount(BOB)
+    rehydrateEncryptionSettings({ pluginRegistered: Boolean(bob.client.e2ee?.getPlugin('openpgp')) })
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBeGreaterThan(0)
+    expect(useEncryptionSettingsStore.getState().registrationError).toBeNull()
+  })
+
+  it('preserves a background registration error and surfaces it when that account becomes foreground', async () => {
+    localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE), '1')
+    localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', BOB), '1')
+    setSecurityAccount(ALICE)
+    rehydrateEncryptionSettings({ pluginRegistered: false })
+
+    const bob = makeAccountClient(BOB, async () => {
+      throw new E2EEPluginError('permanent', 'pep-unsupported', 'PEP unsupported')
+    })
+    await registerE2EEPlugins(bob.client)
+    expect(useEncryptionSettingsStore.getState().registrationError).toBeNull()
+
+    setSecurityAccount(BOB)
+    rehydrateEncryptionSettings({ pluginRegistered: Boolean(bob.client.e2ee?.getPlugin('openpgp')) })
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(0)
+    expect(useEncryptionSettingsStore.getState().registrationError).toEqual({
+      kind: 'permanent',
+      code: 'pep-unsupported',
+    })
+  })
+
+  it('binds trust view and registration state when first-login e2ee:manager-ready finishes before securityAccount is bound', async () => {
+    localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE), '1')
+    setSecurityAccount(null)
+
+    const alice = makeAccountClient(ALICE)
+    await registerE2EEPlugins(alice.client)
+
+    // Still on draft scope — trust view stays unbound until Alice is foreground.
+    expect(getOpenPGPTrustView()).toBeNull()
+
+    // Once foreground binds to Alice, re-invoking registerE2EEPlugins or rehydrating binds both.
+    setSecurityAccount(ALICE)
+    rehydrateEncryptionSettings({ pluginRegistered: Boolean(alice.client.e2ee?.getPlugin('openpgp')) })
+    await registerE2EEPlugins(alice.client)
+    expect(getOpenPGPTrustView()).toBe(alice.trustView)
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBeGreaterThan(0)
+  })
+
+  it('binds trust view and registration state when securityAccount becomes foreground while registration is in flight', async () => {
+    localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE), '1')
+    setSecurityAccount(null)
+
+    let release!: () => void
+    const alice = makeAccountClient(ALICE, () => new Promise<void>((resolve) => { release = resolve }))
+    const pending = registerE2EEPlugins(alice.client)
+    await vi.waitFor(() => expect(release).toBeDefined())
+
+    setSecurityAccount(ALICE)
+    rehydrateEncryptionSettings({ pluginRegistered: false })
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(0)
+
+    release()
+    await pending
+
+    expect(getOpenPGPTrustView()).toBe(alice.trustView)
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(1)
   })
 })

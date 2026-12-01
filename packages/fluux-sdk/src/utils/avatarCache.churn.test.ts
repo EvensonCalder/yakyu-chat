@@ -84,3 +84,38 @@ it('never returns a URL that was revoked while it checked the stored row', async
   expect(revoke).toHaveBeenCalledWith(first)
   expect(await getCachedAvatar(hash)).toBe(second)
 })
+
+it('preserves the live pooled URL without revoking it when IndexedDB is unavailable', async () => {
+  const first = await cacheAvatar(hash, base64, 'image/png')
+  revoke.mockClear()
+
+  // Simulate IndexedDB becoming unavailable while peer accounts still display the pooled URL.
+  _resetDBForTesting()
+  vi.stubGlobal('indexedDB', undefined)
+  try {
+    const again = await cacheAvatar(hash, base64, 'image/png')
+    expect(again).toBe(first)
+    expect(revoke).not.toHaveBeenCalled()
+    expect(await getCachedAvatar(hash)).toBe(first)
+  } finally {
+    vi.stubGlobal('indexedDB', new IDBFactory())
+  }
+})
+
+it('preserves the live pooled URL without revoking it when isStored throws on IndexedDB error', async () => {
+  const first = await cacheAvatar(hash, base64, 'image/png')
+  revoke.mockClear()
+
+  const failingCount = vi.spyOn(IDBObjectStore.prototype, 'count').mockImplementationOnce(() => {
+    throw new DOMException('IndexedDB transaction failed', 'UnknownError')
+  })
+  try {
+    const again = await cacheAvatar(hash, base64, 'image/png')
+    expect(failingCount).toHaveBeenCalledTimes(1)
+    expect(again).toBe(first)
+    expect(revoke).not.toHaveBeenCalled()
+    expect(await getCachedAvatar(hash)).toBe(first)
+  } finally {
+    failingCount.mockRestore()
+  }
+})

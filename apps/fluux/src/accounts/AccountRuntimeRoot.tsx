@@ -1,8 +1,8 @@
 // @scope.file app.accounts.foreground
-// @hash sha256:f0ac97c7bea38782
+// @hash sha256:4848a05b25a7da9d
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.accounts.registry sha256:01887c263abff542 : Bind React and navigation to the selected runtime.
-// @ref app.openpgp.registration sha256:25b553f0492f3c44 : Register plugins for background and foreground clients.
+// @ref app.openpgp.registration sha256:2dffe59a30ebf975 : Register plugins for background and foreground clients.
 // @ref sdk.e2ee.manager sha256:90b1a3fdbe821231 : Read the selected account's trust view.
 // Change the foreground presentation without replacing background clients.
 
@@ -81,11 +81,11 @@ export function AccountRuntimeRoot({ registry, children }: { registry: AccountRu
       if (getSecurityAccount() === jid) return
       setSecurityAccount(jid)
       rehydratePlaintextOverrides()
-      rehydrateEncryptionSettings()
-      useExpandedMessagesStore.getState().clear()
-      useWrappedCodeBlocksStore.getState().clear()
       const manager = client.e2ee
       const plugin = manager?.getPlugin('openpgp') as OpenPGPTrustView | undefined
+      rehydrateEncryptionSettings({ pluginRegistered: Boolean(plugin) })
+      useExpandedMessagesStore.getState().clear()
+      useWrappedCodeBlocksStore.getState().clear()
       setOpenPGPTrustView(plugin ?? null, manager ?? undefined)
       const modals = useModalStore.getState()
       MODAL_ESCAPE_PRIORITY.forEach(modals.close)

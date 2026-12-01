@@ -76,4 +76,37 @@ describe('webPassphraseStore', () => {
       vi.useRealTimers()
     }
   })
+
+  it('rejects non-finite and expired deadlines in updatePolicy without altering the active lease', () => {
+    const session = webPassphraseSession('policy-guard@example.com')
+    const listener = vi.fn()
+    const unsubscribe = session.subscribe(listener)
+    try {
+      const initialDeadline = Date.now() + WEB_UNLOCK_DURATION_MS
+      const lease = session.set('passphrase', initialDeadline)!
+      expect(lease).not.toBeNull()
+      listener.mockClear()
+
+      for (const badDeadline of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Date.now() - 1000]) {
+        expect(session.updatePolicy(lease, badDeadline, true)).toBe(false)
+        expect(session.get()).toBe(lease)
+        expect(lease.expiresAt).toBe(initialDeadline)
+        expect(lease.remembered).toBe(false)
+      }
+      expect(listener).not.toHaveBeenCalled()
+
+      const nextDeadline = Date.now() + 2 * WEB_UNLOCK_DURATION_MS
+      expect(session.updatePolicy(lease, nextDeadline, true)).toBe(true)
+      expect(lease.expiresAt).toBe(nextDeadline)
+      expect(lease.remembered).toBe(true)
+      expect(listener).toHaveBeenCalledTimes(1)
+
+      expect(session.updatePolicy(lease, null, true)).toBe(true)
+      expect(lease.expiresAt).toBeNull()
+      expect(listener).toHaveBeenCalledTimes(2)
+    } finally {
+      unsubscribe()
+      session.clear()
+    }
+  })
 })

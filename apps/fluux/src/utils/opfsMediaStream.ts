@@ -1,7 +1,7 @@
 // @scope.file app.media.opfs_stream
 // @hash sha256:0c05b9c92e553a46
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
-// @ref default sdk.media.streaming_aes_gcm sha256:04d4398b8b605616
+// @ref default sdk.media.streaming_aes_gcm sha256:9c40a11e90a381ca
 // Stage streaming encrypted uploads and tag-verified download plaintexts in OPFS, publishing downloads only after GCM verification and sweeping abandoned temp files.
 
 /**

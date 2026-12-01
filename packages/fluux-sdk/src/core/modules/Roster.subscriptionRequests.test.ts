@@ -100,6 +100,15 @@ describe('presence authorization', () => {
     await expect(roster.setPresenceSharing(`${contact}/phone`, false)).rejects.toThrow('server did not confirm')
     expect(vi.mocked(deps.sendStanza).mock.calls[0][0].attrs).toMatchObject({ type: 'unsubscribed', to: contact })
   })
+
+  it('confirms presence sharing when the roster IQ returns a mixed-case or full JID', async () => {
+    roster.handle(rosterIQ('both'))
+    const mixedCaseReply = xml('iq', { to: desktop, type: 'result', id: 'roster-verify-1' },
+      xml('query', { xmlns: 'jabber:iq:roster' },
+        xml('item', { jid: 'Romeo@Example.net/phone', subscription: 'to' })))
+    vi.mocked(deps.sendIQ).mockResolvedValue(mixedCaseReply)
+    await expect(roster.setPresenceSharing(contact, false)).resolves.toBeUndefined()
+  })
 })
 
 afterEach(() => {

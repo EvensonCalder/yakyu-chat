@@ -31,15 +31,10 @@
 import type { SideEffectHost } from './sideEffectHost'
 import type { DisplayedMarker, DisplayedMarkerFetchResult } from './modules/Mds'
 import type { SideEffectsOptions } from './chatSideEffects'
+import type { BaseMessage } from './types/message-base'
 import type { RoomMessage } from './types/room'
+import type { HistoryQueryState } from './types/pagination'
 import { defaultStores } from '../stores/sdkStores'
-import {
-  conversationKind,
-  conversationMessages,
-  conversationMetadata,
-  conversationHistoryState,
-  conversationIds,
-} from '../stores/conversationLens'
 import { createKeyedCoalescer } from '../utils/keyedCoalescer'
 import { type ReadPointer } from '../stores/shared/readPointer'
 import type { PublishPosition } from '../stores/readTracker'
@@ -125,7 +120,38 @@ export function setupMdsSideEffects(
 
   /** Is this JID a known room (bookmarked or joined)? */
   function isRoom(jid: string): boolean {
-    return conversationKind(jid) === 'room'
+    return roomStore.getState().rooms.has(jid)
+  }
+
+  /** Loaded resident messages for a conversation or room in this account's stores. */
+  function loadedMessages(jid: string): readonly BaseMessage[] {
+    if (roomStore.getState().rooms.has(jid)) {
+      return roomStore.getState().messages.get(jid) ?? []
+    }
+    return chatStore.getState().messages.get(jid) ?? []
+  }
+
+  /** Metadata for a conversation or room in this account's stores. */
+  function entityMetadata(jid: string) {
+    const rooms = roomStore.getState()
+    if (rooms.rooms.has(jid)) return rooms.roomMeta.get(jid) ?? rooms.rooms.get(jid)
+    const chats = chatStore.getState()
+    return chats.conversationMeta.get(jid) ?? chats.conversations.get(jid)
+  }
+
+  /** MAM history state for a conversation or room in this account's stores. */
+  function entityHistoryState(jid: string): HistoryQueryState {
+    return roomStore.getState().rooms.has(jid)
+      ? roomStore.getState().getRoomMAMQueryState(jid)
+      : chatStore.getState().getMAMQueryState(jid)
+  }
+
+  /** Every conversation or room currently known to this account's stores. */
+  function liveConversationIds(): Set<string> {
+    const ids = new Set<string>()
+    for (const id of chatStore.getState().conversationEntities.keys()) ids.add(id)
+    for (const id of roomStore.getState().rooms.keys()) ids.add(id)
+    return ids
   }
 
   /** Our own bare JID, or '' before the connection JID is known. */
@@ -173,11 +199,11 @@ export function setupMdsSideEffects(
   /** Index of a stanza-id in a conversation's/room's loaded messages, or -1. */
   function indexOfStanza(jid: string, stanzaId: string | undefined): number {
     if (!stanzaId) return -1
-    return conversationMessages(jid).findIndex(m => {
+    return loadedMessages(jid).findIndex(m => {
       if (m.stanzaId !== stanzaId) return false
       if (!isRoom(jid)) return true
       const row = asRoomRow(m, jid)
-      return !!row && getRoomModerationId(row, ownBareJid()) === stanzaId
+      return !!row && getRoomModerationId(row, ownBareJid(), getScopeJid()) === stanzaId
     })
   }
 
@@ -190,7 +216,7 @@ export function setupMdsSideEffects(
    * cannot tell".
    */
   function pendingRemoteDisplayed(jid: string): string | undefined {
-    return conversationMetadata(jid)?.pendingRemoteDisplayedStanzaId
+    return entityMetadata(jid)?.pendingRemoteDisplayedStanzaId
   }
 
   /**
@@ -232,7 +258,7 @@ export function setupMdsSideEffects(
   }
 
   function readPointer(jid: string): ReadPointer | undefined {
-    return conversationMetadata(jid)?.readPointer
+    return entityMetadata(jid)?.readPointer
   }
 
   /**
@@ -350,7 +376,7 @@ export function setupMdsSideEffects(
    * entirely.
    */
   function archiveIsTrustworthy(jid: string): boolean {
-    const mam = conversationHistoryState(jid)
+    const mam = entityHistoryState(jid)
     if (mam.error !== null) return false
     if (!mam.hasQueried && !mam.isLoading) return true // never queried — nothing partial
     return !mam.isLoading && mam.isCaughtUpToLive
@@ -487,7 +513,7 @@ export function setupMdsSideEffects(
    * retracts nothing.
    */
   function reconcileDeletions(): void {
-    const current = conversationIds()
+    const current = liveConversationIds()
 
     if (!syncEnabled || connectionStore.getState().status !== 'online') {
       trackedJids = current // keep baseline synced while disarmed; never retract
@@ -628,7 +654,7 @@ export function setupMdsSideEffects(
 
       if (result.status === 'unknown') {
         syncEnabled = true
-        trackedJids = conversationIds()
+        trackedJids = liveConversationIds()
         logInfo('MDS: node state unavailable; publishing remains guarded')
         return
       }
@@ -696,7 +722,7 @@ export function setupMdsSideEffects(
       syncEnabled = true
       // Rebuild the delete-detection baseline to the current live set so the
       // fresh-session population is never seen as deletions.
-      trackedJids = conversationIds()
+      trackedJids = liveConversationIds()
       // Sweep once now that publishing is armed. Every entity is re-considered
       // against the freshly seeded node state, so a position the previous session
       // never managed to publish goes out now instead of waiting for incidental
@@ -733,7 +759,7 @@ export function setupMdsSideEffects(
     syncEnabled = true
     // Rebuild the delete-detection baseline to the current live set (mirrors the
     // fresh-session handler) so a resume's known entities aren't seen as deletes.
-    trackedJids = conversationIds()
+    trackedJids = liveConversationIds()
     considerConversations()
     considerRooms()
     retryLegacyMigrations()

@@ -1,14 +1,29 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { buildScopedStorageKey } from '@fluux/sdk'
-import { useEncryptionSettingsStore, isOpenpgpEnabled } from './encryptionSettingsStore'
+import { setSecurityAccount } from '@/accounts/securityAccount'
+import {
+  clearAccountEncryptionState,
+  rehydrateEncryptionSettings,
+  useEncryptionSettingsStore,
+  isOpenpgpEnabled,
+} from './encryptionSettingsStore'
 
 describe('encryptionSettingsStore', () => {
   beforeEach(() => {
     localStorage.clear()
+    setSecurityAccount(undefined)
     // Reset the store to its initial (localStorage-derived) state.
     useEncryptionSettingsStore.setState({
       openpgpEnabled: localStorage.getItem('fluux-e2ee-openpgp-enabled') === '1',
+      pluginRegisteredAt: 0,
+      pluginRegisteredAtByAccount: {},
+      registrationError: null,
+      registrationErrorByAccount: {},
     })
+  })
+
+  afterEach(() => {
+    setSecurityAccount(undefined)
   })
 
   it('defaults to disabled when no preference is stored', () => {
@@ -90,6 +105,64 @@ describe('encryptionSettingsStore', () => {
       localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled'), '1')
       useEncryptionSettingsStore.getState().rehydrate()
       expect(localStorage.getItem(key())).toBe('1')
+    })
+  })
+
+  describe('multi-account registration state', () => {
+    const ALICE = 'alice@example.test'
+    const BOB = 'bob@example.test'
+
+    it('preserves background account registration state across foreground switches', () => {
+      localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE), '0')
+      localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', BOB), '1')
+      setSecurityAccount(ALICE)
+      rehydrateEncryptionSettings({ pluginRegistered: false })
+
+      useEncryptionSettingsStore.getState().notifyPluginRegistered(BOB)
+      expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(0)
+
+      setSecurityAccount(BOB)
+      rehydrateEncryptionSettings()
+      expect(useEncryptionSettingsStore.getState().openpgpEnabled).toBe(true)
+      expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBeGreaterThan(0)
+      expect(useEncryptionSettingsStore.getState().registrationError).toBeNull()
+    })
+
+    it('preserves background registration errors and surfaces them on foreground switch', () => {
+      localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE), '1')
+      localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', BOB), '1')
+      setSecurityAccount(ALICE)
+      useEncryptionSettingsStore.getState().notifyPluginRegistered(ALICE)
+
+      useEncryptionSettingsStore
+        .getState()
+        .notifyPluginRegistrationFailed({ kind: 'permanent', code: 'pep-unsupported' }, BOB)
+      expect(useEncryptionSettingsStore.getState().registrationError).toBeNull()
+      expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(1)
+
+      setSecurityAccount(BOB)
+      rehydrateEncryptionSettings({ pluginRegistered: false })
+      expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(0)
+      expect(useEncryptionSettingsStore.getState().registrationError).toEqual({
+        kind: 'permanent',
+        code: 'pep-unsupported',
+      })
+    })
+
+    it('clears only the erased account in-memory registration state', () => {
+      setSecurityAccount(ALICE)
+      useEncryptionSettingsStore.getState().notifyPluginRegistered(ALICE)
+      useEncryptionSettingsStore
+        .getState()
+        .notifyPluginRegistrationFailed({ kind: 'transient', code: 'timeout' }, BOB)
+
+      clearAccountEncryptionState(BOB)
+      expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(1)
+
+      setSecurityAccount(BOB)
+      rehydrateEncryptionSettings()
+      expect(useEncryptionSettingsStore.getState().registrationError).toBeNull()
+      expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBe(0)
     })
   })
 })

@@ -195,17 +195,19 @@ function isLocalAvatarKey(hash: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hash)
 }
 
+type StoredStatus = 'stored' | 'missing' | 'unavailable'
+
 /** Whether a row for `hash` is stored, read without taking a write lock. */
-async function isStored(hash: string): Promise<boolean> {
+async function checkStored(hash: string): Promise<StoredStatus> {
   try {
     const db = await getDB()
-    return await new Promise<boolean>((resolve, reject) => {
+    return await new Promise<StoredStatus>((resolve, reject) => {
       const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).count(hash)
       request.onerror = () => reject(request.error)
-      request.onsuccess = () => resolve(request.result > 0)
+      request.onsuccess = () => resolve(request.result > 0 ? 'stored' : 'missing')
     })
   } catch {
-    return false
+    return 'unavailable'
   }
 }
 
@@ -284,9 +286,9 @@ export async function getCachedAvatar(hash: string): Promise<string | null> {
 }
 
 // @scope sdk.avatar.persist_bytes
-// @hash sha256:86befffd56d4f1e1
+// @hash sha256:6226fb432db29075
 // @implements spec.avatar sha256:fd553c19dd13d6db
-// Save verified image bytes so the cache works in WebKit contexts that reject Blob writes.
+// Save verified image bytes so the cache works in WebKit contexts that reject Blob writes, preserving live pooled URLs if IndexedDB fails.
 /**
  * Cache an avatar after checking its key against the decoded image bytes.
  * SHA-1 keys are compared case-insensitively. UUID-shaped keys identify locally
@@ -315,19 +317,21 @@ export async function cacheAvatar(
     return `data:${mimeType};base64,${base64}`
   }
 
-  if (blobUrlPool.has(hash) && !isLocalAvatarKey(hash) && await isStored(hash)) {
-    // A SHA-1 key names its bytes and they just matched it, so an entry that is already
-    // stored and pooled is this very image: rewriting it would only churn a write and
-    // revoke a URL that mounted avatars are showing. The pool is read again after the
-    // lookup, since a refresh or revoke may have replaced the URL while it ran.
-    const pooled = blobUrlPool.get(hash)
-    if (pooled) return pooled
+  const localKey = isLocalAvatarKey(hash)
+  if (!localKey && blobUrlPool.has(hash)) {
+    const stored = await checkStored(hash)
+    if (stored === 'stored' || stored === 'unavailable') {
+      // A SHA-1 key names its bytes and they just matched it. When the row is already
+      // stored — or IndexedDB is unavailable — keep the live pooled URL instead of
+      // churning a write or revoking a URL that mounted peer-account avatars are showing.
+      // Re-read after the lookup since a refresh or revoke may have replaced it in flight.
+      const pooled = blobUrlPool.get(hash)
+      if (pooled) return pooled
+    }
   }
+
   const existingUrl = blobUrlPool.get(hash)
-  if (existingUrl) {
-    URL.revokeObjectURL(existingUrl)
-    blobUrlPool.delete(hash)
-  }
+  let persisted = false
 
   try {
     const db = await getDB()
@@ -344,6 +348,7 @@ export async function cacheAvatar(
       transaction.onerror = () => reject(transaction.error)
       transaction.onabort = () => reject(transaction.error)
     })
+    persisted = true
   } catch (error) {
     // Only log if IndexedDB is available (skip in test environments)
     if (isIndexedDBAvailable()) {
@@ -352,9 +357,11 @@ export async function cacheAvatar(
   }
 
   // Create blob URL, track in pool, and return
-  const concurrentUrl = blobUrlPool.get(hash)
-  if (concurrentUrl && !isLocalAvatarKey(hash)) return concurrentUrl
-  return replaceAvatarUrl(hash, new Blob([bytes], { type: mimeType }), concurrentUrl)
+  const currentUrl = blobUrlPool.get(hash)
+  if (!localKey && currentUrl && (!persisted || currentUrl !== existingUrl)) {
+    return currentUrl
+  }
+  return replaceAvatarUrl(hash, new Blob([bytes], { type: mimeType }), currentUrl)
 }
 
 /**

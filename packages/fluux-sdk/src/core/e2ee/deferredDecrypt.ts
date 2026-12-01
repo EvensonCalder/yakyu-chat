@@ -1,11 +1,11 @@
 // @scope.file sdk.encryption.deferred_recovery
-// @hash sha256:962d909596525006
+// @hash sha256:d76085e679d19735
 // @implements spec.stanza_encryption sha256:91990ba9c89725d2
-// @ref default sdk.encryption.inbound_stanza sha256:ea552eb0cb9fd1cb
+// @ref default sdk.encryption.inbound_stanza sha256:8a9dbc877d205cfc
 // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
 // @ref default sdk.messages.identity sha256:6ac27683f8a35f00
 // @ref default sdk.accounts.storage_scope sha256:357f042466b757da
-// Resume stored ciphertext within its owning account and conversation generation, settling recovered direct messages, room reactions, and bodiless rejections.
+// Resume stored ciphertext within its owning account and conversation generation, settling recovered direct and cached/resident room messages, signals (reactions, retractions, corrections, fastenings), and bodiless rejections, while guarding deferred peer trust upgrades against coalescing races and untrusted keys.
 
 import { beginDecryptionActivity } from './decryptionActivity'
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
@@ -39,7 +39,8 @@ import type { StoreBindings, MessageSecurityContext, FileAttachment, Message, Ro
 import { captureContentSource, resolveCorrectionUpdates, compareCorrectionRevisions, sameCorrection, type MessageImplState, type CorrectionUpdates, type StoredMessage, type StoredRoomMessage } from '../types/message-internal'
 import { captureStorageScope } from '../../utils/storageScope'
 import type { ArchiveSignal } from '../../utils/archiveSignal'
-import { chatMessageAuthor, resolveMessageReference } from '../../utils/messageIdentity'
+import { chatMessageAuthor, resolveMessageReference, roomMessageAuthor } from '../../utils/messageIdentity'
+import type { DecryptFailureReason } from './types'
 import { NS_FASTEN, NS_DELAY } from '../namespaces'
 import { chatCacheKey, type CachedChatMessage } from '../../utils/messageCache'
 
@@ -74,7 +75,7 @@ type RetryOutcome =
   | { kind: 'decrypted'; authoredAt?: Date; body: string; references?: MessageReference[]; forwarded?: ForwardedCopy; securityContext?: MessageSecurityContext; attachment?: FileAttachment; unverified?: true }
   | { kind: 'modification'; modification: RetryModification; stanza: string; securityContext?: MessageSecurityContext; authoredAt?: Date }
   | { kind: 'unsupported'; info: { namespace: string; name: string } }
-  | { kind: 'rejected'; bodiless: boolean; securityContext?: MessageSecurityContext }
+  | { kind: 'rejected'; bodiless: boolean; securityContext?: MessageSecurityContext; failureReason?: DecryptFailureReason }
   | { kind: 'pending' }
   | { kind: 'unavailable'; contentAvailability: NonNullable<Message['contentAvailability']>; clearPayload?: true; securityContext?: MessageSecurityContext }
 
@@ -100,24 +101,46 @@ function unavailableUpdates(message: Pick<Message, 'contentAvailability'>, outco
 export interface DeferredDecryptCache {
   getMessagesWithEncryptedPayload: (scopeJid?: string | null) => Promise<CachedChatMessage[]>
   getPendingRoomMessages?: (scopeJid: string | null) => Promise<RoomMessage[]>
-  updateMessage: (
-    kind: 'chat',
-    conversationId: string,
-    id: string,
-    updates: Partial<Message>,
-    from: string,
-    scopeJid?: string | null,
-    expectedCacheKey?: string
-  ) => Promise<void>
+  updateMessage: {
+    (
+      kind: 'chat',
+      conversationId: string,
+      id: string,
+      updates: Partial<Message>,
+      from: string,
+      scopeJid?: string | null,
+      expectedCacheKey?: string
+    ): Promise<void>
+    (
+      kind: 'room',
+      roomJid: string,
+      id: string,
+      updates: Partial<RoomMessage>,
+      from?: string,
+      scopeJid?: string | null,
+      expectedOwner?: RoomMessage,
+      expectedCacheKey?: string
+    ): Promise<void>
+  }
   deleteMessageForRecovery?: (conversationId: string, message: Message, scopeJid: string | null) => Promise<boolean>
-  deleteMessage: (
-    kind: 'chat',
-    conversationId: string,
-    id: string,
-    from: string,
-    scopeJid?: string | null,
-    expectedCacheKey?: string
-  ) => Promise<void>
+  deleteMessage: {
+    (
+      kind: 'chat',
+      conversationId: string,
+      id: string,
+      from: string,
+      scopeJid?: string | null,
+      expectedCacheKey?: string
+    ): Promise<void>
+    (
+      kind: 'room',
+      roomJid: string,
+      id: string,
+      from?: string,
+      occupantId?: string,
+      scopeJid?: string | null
+    ): Promise<void>
+  }
 }
 
 /**
@@ -131,7 +154,7 @@ export interface DeferredDecryptDeps {
   getOwnBareJid: () => string
   captureAccountScope?: typeof captureStorageScope
   cache: DeferredDecryptCache
-  updateSearchIndex: (message: Message, scopeJid: string | null) => Promise<void>
+  updateSearchIndex: (message: Message | RoomMessage, scopeJid: string | null) => Promise<void>
   /** Bound on one plugin decrypt, in milliseconds. Defaults to {@link DEFAULT_DECRYPT_TIMEOUT_MS}. */
   decryptTimeoutMs?: number
 }
@@ -243,6 +266,18 @@ export class DeferredDecryptEngine {
    */
   private retryRequested = false
 
+  /**
+   * Peers whose legacy trust upgrade was deferred because their `retryForPeer`
+   * call was coalesced into an already in-flight retry pass. Drained only after
+   * the coalesced pass actually completes.
+   */
+  private pendingLegacyUpgradePeers = new Map<string, {
+    storageScope: ReturnType<typeof captureStorageScope>
+    ownJid: string
+    manager: E2EEManager
+    stores: StoreBindings
+  }>()
+
   constructor(private readonly deps: DeferredDecryptDeps) {}
 
   /**
@@ -261,23 +296,23 @@ export class DeferredDecryptEngine {
    * @returns the number of messages successfully decrypted
    */
   async retryPending(): Promise<number> {
-    return this.retryPendingMessages()
+    return (await this.retryPendingMessages()).count
   }
 
-  private async retryPendingMessages(peer?: string): Promise<number> {
+  private async retryPendingMessages(peer?: string): Promise<{ count: number; status: 'ran' | 'coalesced' | 'skipped' }> {
     if (this.isRetrying) {
       // A pass is already running. Remember the request so the in-flight
       // pass re-runs on completion rather than dropping this trigger.
       this.retryRequested = true
-      return 0
+      return { count: 0, status: 'coalesced' }
     }
     const manager = this.deps.getManager()
     // With declared plugins a pass is useful before any registers: it tags
     // stored payloads of protocols no declared plugin handles as unsupported,
     // while payloads a declared plugin may still decrypt stay pending.
-    if (!manager || !(manager.hasPlugins() || manager.hasDeclaredPlugins())) return 0
+    if (!manager || !(manager.hasPlugins() || manager.hasDeclaredPlugins())) return { count: 0, status: 'skipped' }
     const stores = this.deps.getStores()
-    if (!stores) return 0
+    if (!stores) return { count: 0, status: 'skipped' }
 
     const storageScope = (this.deps.captureAccountScope ?? captureStorageScope)()
     const accountScope = storageScope.jid
@@ -302,7 +337,7 @@ export class DeferredDecryptEngine {
         if (room) handledRoomKeys.add(roomRecoveryKey(message))
         else handledChatKeys.add(chatCacheKey(message))
         const outcome = unlessShown(message, await this.decryptSingle(manager, message.encryptedPayload!, message.from, conversationId, room ? 'room' : 'chat', room ? undefined : message as StoredMessage, message))
-        if (accountChanged()) return decryptedCount
+        if (accountChanged()) return { count: decryptedCount, status: 'ran' }
         if (this.correctionRecoveries.get(key) !== request) continue
         if (!request.isCurrent()) { this.correctionRecoveries.delete(key); continue }
         if (outcome.kind === 'unavailable') {
@@ -322,7 +357,8 @@ export class DeferredDecryptEngine {
         } else if (outcome.kind === 'unsupported') {
           request.apply(guardedUpdates(message, { encryptedPayload: undefined, unsupportedEncryption: outcome.info }, accountScope))
         } else {
-          request.apply(guardedUpdates(message, { encryptedPayload: undefined, contentAvailability: { state: 'failed' as const, reason: 'signature-invalid' as const }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
+          const failureReason = outcome.kind === 'rejected' ? (outcome.failureReason ?? 'signature-invalid') : 'signature-invalid'
+          request.apply(guardedUpdates(message, { encryptedPayload: undefined, contentAvailability: { state: 'failed' as const, reason: failureReason }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
             ...(outcome.kind === 'rejected' && { securityContext: outcome.securityContext }) }, accountScope))
         }
       }
@@ -342,7 +378,7 @@ export class DeferredDecryptEngine {
           const outcome = unlessShown(msg, await this.decryptSingle(
             manager, msg.encryptedPayload, msg.from, conversationId, 'chat', msg,
           ))
-          if (accountChanged()) return decryptedCount
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           if (outcome.kind === 'decrypted') {
             chatBindings.updateMessage(conversationId, msg, recoveredUpdates(msg, outcome, accountScope))
             decryptedCount++
@@ -351,14 +387,14 @@ export class DeferredDecryptEngine {
             if (updates) chatBindings.updateMessage(conversationId, msg, guardedUpdates(msg, updates, accountScope))
           } else if (outcome.kind === 'modification') {
             if (!await this.dropChatPlaceholder(conversationId, msg, stores, accountScope, accountChanged, outcome)) continue
-            if (accountChanged()) return decryptedCount
+            if (accountChanged()) return { count: decryptedCount, status: 'ran' }
             decryptedCount++
           } else if (outcome.kind === 'rejected') {
             if (msg.body === COULD_NOT_DECRYPT_BODY) {
               await this.dropChatPlaceholder(conversationId, msg, stores, accountScope, accountChanged)
-              if (accountChanged()) return decryptedCount
+              if (accountChanged()) return { count: decryptedCount, status: 'ran' }
             } else {
-              this.rejectChatMessage(conversationId, msg, outcome.securityContext, chatBindings, accountScope)
+              this.rejectChatMessage(conversationId, msg, outcome.securityContext, chatBindings, accountScope, outcome.failureReason)
             }
           } else if (outcome.kind === 'unsupported') {
             chatBindings.updateMessage(conversationId, msg, guardedUpdates(msg, {
@@ -382,7 +418,7 @@ export class DeferredDecryptEngine {
           const outcome = unlessShown(msg, await this.decryptSingle(
             manager, msg.encryptedPayload, msg.from, roomJid, 'room', undefined, msg, peer,
           ))
-          if (accountChanged()) return decryptedCount
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           if (outcome.kind === 'decrypted') {
             roomBindings.updateMessage(roomJid, msg.id, recoveredUpdates(msg, outcome, accountScope))
             decryptedCount++
@@ -391,18 +427,18 @@ export class DeferredDecryptEngine {
             const updates = unavailableUpdates(msg, outcome)
             if (updates) roomBindings.updateMessage(roomJid, msg.id, guardedUpdates(msg, updates, accountScope))
             if (outcome.clearPayload) roomsToRecount.add(roomJid)
-          } else if (outcome.kind === 'modification' && outcome.modification.type === 'reactions') {
-            if (await this.settleRoomSignal(roomBindings, msg, outcome)) {
+          } else if (outcome.kind === 'modification') {
+            if (await this.settleRoomSignal(roomBindings, msg, outcome, accountScope, accountChanged, messages)) {
               decryptedCount++
               roomsWithSettledSignals.add(roomJid)
             }
-            if (accountChanged()) return decryptedCount
+            if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           } else if (outcome.kind === 'rejected' && outcome.bodiless && roomBindings.settleEncryptedReaction) {
-            if (await this.settleRoomSignal(roomBindings, msg, outcome)) roomsWithSettledSignals.add(roomJid)
-            if (accountChanged()) return decryptedCount
+            if (await this.settleRoomSignal(roomBindings, msg, outcome, accountScope, accountChanged, messages)) roomsWithSettledSignals.add(roomJid)
+            if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           } else if (outcome.kind === 'rejected') {
             roomBindings.updateMessage(roomJid, msg.id, guardedUpdates(msg, {
-              contentAvailability: { state: 'failed' as const, reason: 'signature-invalid' as const }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
+              contentAvailability: { state: 'failed' as const, reason: outcome.failureReason ?? 'signature-invalid' }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
               ...(outcome.securityContext && { securityContext: outcome.securityContext }),
               encryptedPayload: undefined,
             }, accountScope))
@@ -417,31 +453,87 @@ export class DeferredDecryptEngine {
         }
       }
 
-      if (roomBindings.settleEncryptedReaction) {
-        const cached = await this.deps.cache.getPendingRoomMessages?.(accountScope) ?? []
-        if (accountChanged()) return decryptedCount
-        cached.sort((left, right) => left.timestamp.getTime() - right.timestamp.getTime() ||
-          (left.receivedAt?.getTime() ?? 0) - (right.receivedAt?.getTime() ?? 0))
-        for (const message of cached) {
-          if (!message.encryptedPayload || handledRoomKeys.has(roomRecoveryKey(message))) continue
-          const outcome = await this.decryptSingle(manager, message.encryptedPayload, message.from,
-            message.roomJid, 'room', undefined, message, peer)
-          if (accountChanged()) return decryptedCount
-          if (await this.settleRoomSignal(roomBindings, message, outcome)) {
-            roomsWithSettledSignals.add(message.roomJid)
-            if (outcome.kind === 'modification') decryptedCount++
+      const cachedRoomMessages = await this.deps.cache.getPendingRoomMessages?.(accountScope) ?? []
+      if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+      cachedRoomMessages.sort((left, right) => left.timestamp.getTime() - right.timestamp.getTime() ||
+        (left.receivedAt?.getTime() ?? 0) - (right.receivedAt?.getTime() ?? 0))
+      for (const message of cachedRoomMessages) {
+        const key = roomRecoveryKey(message)
+        if (!message.encryptedPayload || handledRoomKeys.has(key)) continue
+        handledRoomKeys.add(key)
+        const outcome = unlessShown(message, await this.decryptSingle(
+          manager, message.encryptedPayload, message.from, message.roomJid, 'room', undefined, message, peer,
+        ))
+        if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+        if (outcome.kind === 'decrypted') {
+          const updates = recoveredUpdates(message, outcome, accountScope)
+          await this.deps.cache.updateMessage('room', message.roomJid, message.id, updates, message.from, accountScope, message)
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+          const updated: RoomMessage = { ...message, ...updates }
+          await this.deps.updateSearchIndex(updated, accountScope)
+            .catch(error => logWarn(`Failed to index recovered room message: ${String(error)}`))
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+          roomBindings.updateLastMessagePreview?.(message.roomJid, updated)
+          decryptedCount++
+          roomsToRecount.add(message.roomJid)
+        } else if (outcome.kind === 'unavailable') {
+          const unavailable = unavailableUpdates(message, outcome)
+          if (!unavailable) continue
+          const updates = guardedUpdates(message, unavailable, accountScope)
+          await this.deps.cache.updateMessage('room', message.roomJid, message.id, updates, message.from, accountScope, message)
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+          const updated: RoomMessage = { ...message, ...updates }
+          if (outcome.clearPayload) {
+            await this.deps.updateSearchIndex(updated, accountScope)
+              .catch(error => logWarn(`Failed to index recovered room message: ${String(error)}`))
+            if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+            roomsToRecount.add(message.roomJid)
           }
-          if (accountChanged()) return decryptedCount
+          roomBindings.updateLastMessagePreview?.(message.roomJid, updated)
+        } else if (outcome.kind === 'modification') {
+          if (await this.settleRoomSignal(roomBindings, message, outcome, accountScope, accountChanged)) {
+            decryptedCount++
+            roomsWithSettledSignals.add(message.roomJid)
+          }
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+        } else if (outcome.kind === 'rejected' && outcome.bodiless) {
+          if (await this.settleRoomSignal(roomBindings, message, outcome, accountScope, accountChanged)) {
+            roomsWithSettledSignals.add(message.roomJid)
+          }
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+        } else if (outcome.kind === 'rejected') {
+          const updates = guardedUpdates(message, {
+            contentAvailability: { state: 'failed' as const, reason: outcome.failureReason ?? 'signature-invalid' }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
+            ...(outcome.securityContext && { securityContext: outcome.securityContext }),
+            encryptedPayload: undefined,
+          }, accountScope)
+          await this.deps.cache.updateMessage('room', message.roomJid, message.id, updates, message.from, accountScope, message)
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+          const updated: RoomMessage = { ...message, ...updates }
+          await this.deps.updateSearchIndex(updated, accountScope)
+            .catch(error => logWarn(`Failed to index recovered room message: ${String(error)}`))
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+          roomBindings.updateLastMessagePreview?.(message.roomJid, updated)
+          roomsToRecount.add(message.roomJid)
+        } else if (outcome.kind === 'unsupported') {
+          const updates = guardedUpdates(message, {
+            encryptedPayload: undefined,
+            unsupportedEncryption: outcome.info,
+          }, accountScope)
+          await this.deps.cache.updateMessage('room', message.roomJid, message.id, updates, message.from, accountScope, message)
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
+          roomBindings.updateLastMessagePreview?.(message.roomJid, { ...message, ...updates })
+          roomsToRecount.add(message.roomJid)
         }
       }
       for (const roomJid of roomsWithSettledSignals) {
         roomsToRecount.delete(roomJid)
         await roomBindings.recomputeUnreadForRoom?.(roomJid, { allowActive: true })
-        if (accountChanged()) return decryptedCount
+        if (accountChanged()) return { count: decryptedCount, status: 'ran' }
       }
       for (const roomJid of roomsToRecount) {
         await roomBindings.recomputeUnreadForRoom?.(roomJid)
-        if (accountChanged()) return decryptedCount
+        if (accountChanged()) return { count: decryptedCount, status: 'ran' }
       }
 
       // --- Durable cache (web fresh-session reload) ---
@@ -452,9 +544,9 @@ export class DeferredDecryptEngine {
       // this O(pending), not a full-archive scan, and near-free when nothing
       // is pending (the steady state).
       const pendingMessages = await this.deps.cache.getMessagesWithEncryptedPayload(accountScope)
-      if (accountChanged()) return decryptedCount
+      if (accountChanged()) return { count: decryptedCount, status: 'ran' }
       for (const msg of pendingMessages) {
-        if (accountChanged()) return decryptedCount
+        if (accountChanged()) return { count: decryptedCount, status: 'ran' }
         const conversationId = msg.conversationId
         if (!msg.encryptedPayload || !conversationId || (peer && conversationId !== peer)) continue
         if (handledChatKeys.has(msg.cacheKey)) continue
@@ -464,14 +556,14 @@ export class DeferredDecryptEngine {
         const outcome = unlessShown(msg, await this.decryptSingle(
           manager, msg.encryptedPayload, msg.from, conversationId, 'chat', msg,
         ))
-        if (accountChanged()) return decryptedCount
+        if (accountChanged()) return { count: decryptedCount, status: 'ran' }
         if (outcome.kind === 'decrypted') {
           const updates = recoveredUpdates(msg, outcome, accountScope)
           await this.deps.cache.updateMessage('chat', conversationId, msg.id, updates, msg.from, accountScope, msg.cacheKey)
-          if (accountChanged()) return decryptedCount
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           await this.deps.updateSearchIndex({ ...msg, ...updates }, accountScope)
             .catch(error => logWarn(`Failed to index recovered message: ${String(error)}`))
-          if (accountChanged()) return decryptedCount
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           // The conversation's messages aren't loaded (durable path), so the
           // in-memory sidebar preview would keep the "[OpenPGP-encrypted
           // message]" fallback. Heal it when this message IS the preview.
@@ -482,32 +574,32 @@ export class DeferredDecryptEngine {
           if (!unavailable) continue
           const updates = guardedUpdates(msg, unavailable, accountScope)
           await this.deps.cache.updateMessage('chat', conversationId, msg.id, updates, msg.from, accountScope, msg.cacheKey)
-          if (accountChanged()) return decryptedCount
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           if (outcome.clearPayload) {
             await this.deps.updateSearchIndex({ ...msg, ...updates }, accountScope)
               .catch(error => logWarn(`Failed to index recovered message: ${String(error)}`))
-            if (accountChanged()) return decryptedCount
+            if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           }
           stores.chat.refreshLastMessageContent?.(conversationId, msg, updates)
         } else if (outcome.kind === 'modification') {
           if (!await this.dropChatPlaceholder(conversationId, msg, stores, accountScope, accountChanged, outcome)) continue
-          if (accountChanged()) return decryptedCount
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           decryptedCount++
         } else if (outcome.kind === 'rejected') {
           if (msg.body === COULD_NOT_DECRYPT_BODY) {
             await this.dropChatPlaceholder(conversationId, msg, stores, accountScope, accountChanged)
-            if (accountChanged()) return decryptedCount
+            if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           } else {
             const updates = guardedUpdates(msg, {
-              contentAvailability: { state: 'failed' as const, reason: 'signature-invalid' as const }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
+              contentAvailability: { state: 'failed' as const, reason: outcome.failureReason ?? 'signature-invalid' }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
               ...(outcome.securityContext && { securityContext: outcome.securityContext }),
               encryptedPayload: undefined,
             }, accountScope)
             await this.deps.cache.updateMessage('chat', conversationId, msg.id, updates, msg.from, accountScope, msg.cacheKey)
-            if (accountChanged()) return decryptedCount
+            if (accountChanged()) return { count: decryptedCount, status: 'ran' }
             await this.deps.updateSearchIndex({ ...msg, ...updates }, accountScope)
               .catch(error => logWarn(`Failed to index recovered message: ${String(error)}`))
-            if (accountChanged()) return decryptedCount
+            if (accountChanged()) return { count: decryptedCount, status: 'ran' }
             stores.chat.refreshLastMessageContent?.(conversationId, msg, updates)
           }
         } else if (outcome.kind === 'unsupported') {
@@ -516,7 +608,7 @@ export class DeferredDecryptEngine {
             unsupportedEncryption: outcome.info,
           }, accountScope)
           await this.deps.cache.updateMessage('chat', conversationId, msg.id, updates, msg.from, accountScope, msg.cacheKey)
-          if (accountChanged()) return decryptedCount
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           stores.chat.refreshLastMessageContent?.(conversationId, msg, updates)
         }
       }
@@ -541,7 +633,7 @@ export class DeferredDecryptEngine {
         const outcome = unlessShown(lastMessage, await this.decryptSingle(
           manager, lastMessage.encryptedPayload, lastMessage.from, conversationId, 'chat', lastMessage,
         ))
-        if (accountChanged()) return decryptedCount
+        if (accountChanged()) return { count: decryptedCount, status: 'ran' }
         if (outcome.kind === 'decrypted') {
           chatBindings.refreshLastMessageContent?.(conversationId, lastMessage, recoveredUpdates(lastMessage, outcome, accountScope))
           decryptedCount++
@@ -552,7 +644,7 @@ export class DeferredDecryptEngine {
           // Until decrypted, an outgoing signal can carry a fallback body and
           // become the preview even though it has no row in loaded history.
           if (!await this.dropChatPlaceholder(conversationId, lastMessage, stores, accountScope, accountChanged, outcome)) continue
-          if (accountChanged()) return decryptedCount
+          if (accountChanged()) return { count: decryptedCount, status: 'ran' }
           decryptedCount++
         } else if (outcome.kind === 'unsupported') {
           chatBindings.refreshLastMessageContent?.(conversationId, lastMessage, guardedUpdates(lastMessage, {
@@ -563,7 +655,7 @@ export class DeferredDecryptEngine {
           // A preview is always a real previewable message (bodiless-signal
           // placeholders are never previewable), so warn with the rejected body.
           chatBindings.refreshLastMessageContent?.(conversationId, lastMessage, guardedUpdates(lastMessage, {
-            contentAvailability: { state: 'failed' as const, reason: 'signature-invalid' as const }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
+            contentAvailability: { state: 'failed' as const, reason: outcome.failureReason ?? 'signature-invalid' }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
             ...(outcome.securityContext && { securityContext: outcome.securityContext }),
             encryptedPayload: undefined,
           }, accountScope))
@@ -578,26 +670,98 @@ export class DeferredDecryptEngine {
       this.isRetrying = false
       if (this.retryRequested) {
         this.retryRequested = false
-        decryptedCount += await this.retryPending()
+        decryptedCount += (await this.retryPendingMessages()).count
+      } else if (this.pendingLegacyUpgradePeers.size > 0) {
+        const queued = [...this.pendingLegacyUpgradePeers.entries()]
+        this.pendingLegacyUpgradePeers.clear()
+        for (const [queuedPeer, snapshot] of queued) {
+          await this.upgradeLegacyPeerTrust(queuedPeer, snapshot)
+        }
       }
     }
 
-    return decryptedCount
+    return { count: decryptedCount, status: 'ran' }
   }
 
-  private async settleRoomSignal(room: StoreBindings['room'], placeholder: RoomMessage, outcome: RetryOutcome): Promise<boolean> {
+  private async settleRoomSignal(
+    room: StoreBindings['room'],
+    placeholder: RoomMessage,
+    outcome: RetryOutcome,
+    accountScope: string | null,
+    accountChanged: () => boolean,
+    residentMessages?: RoomMessage[],
+  ): Promise<boolean> {
     if (outcome.kind === 'rejected' && outcome.bodiless) {
-      return await room.settleEncryptedReaction?.(placeholder) ?? false
+      if (room.settleEncryptedReaction) return await room.settleEncryptedReaction(placeholder)
+      await this.deps.cache.deleteMessage('room', placeholder.roomJid, placeholder.id, placeholder.from, placeholder.occupantId, accountScope)
+      return !accountChanged()
     }
-    if (outcome.kind !== 'modification' || outcome.modification.type !== 'reactions') return false
-    const nick = getResource(placeholder.from)
-    if (!nick) return false
-    return await room.settleEncryptedReaction?.(placeholder, {
-      targetId: outcome.modification.targetId,
-      nick,
-      emojis: outcome.modification.emojis,
-      timestamp: placeholder.timestamp.getTime(),
-    }) ?? false
+    if (outcome.kind !== 'modification') return false
+    const { modification } = outcome
+    if (modification.type === 'reactions') {
+      const nick = getResource(placeholder.from)
+      if (!nick) return false
+      return await room.settleEncryptedReaction?.(placeholder, {
+        targetId: modification.targetId,
+        nick,
+        emojis: modification.emojis,
+        timestamp: placeholder.timestamp.getTime(),
+      }) ?? false
+    }
+    if (modification.type === 'retract') {
+      if (room.settleEncryptedReaction) {
+        if (!await room.settleEncryptedReaction(placeholder)) return false
+      } else {
+        await this.deps.cache.deleteMessage('room', placeholder.roomJid, placeholder.id, placeholder.from, placeholder.occupantId, accountScope)
+      }
+      if (accountChanged()) return false
+      room.recordPendingRetraction?.(placeholder.roomJid, modification.targetId, placeholder.from, placeholder.occupantId)
+      return true
+    }
+    const actor = { actorJid: placeholder.from, actorOccupantId: placeholder.occupantId }
+    const placeholderKey = roomRecoveryKey(placeholder)
+    const matchesTarget = (message: RoomMessage) =>
+      roomRecoveryKey(message) !== placeholderKey &&
+      (!modification.authorOnly || roomMessageAuthor(message, actor))
+    const resolution = residentMessages
+      ? resolveMessageReference(residentMessages, modification.targetId, modification.authorOnly ? 'archive-first' : 'client-id-first')
+      : undefined
+    const residentTarget = resolution?.candidates.find(({ message }) => matchesTarget(message))?.message
+    let target = residentTarget
+    if (!target && modification.authorOnly && room.getMessageByReference) {
+      const cachedTarget = await room.getMessageByReference(placeholder.roomJid, modification.targetId, [], placeholder.from)
+      if (accountChanged()) return false
+      if (cachedTarget && matchesTarget(cachedTarget)) target = cachedTarget
+    }
+    if (room.settleEncryptedReaction) {
+      if (!await room.settleEncryptedReaction(placeholder)) return false
+    } else {
+      await this.deps.cache.deleteMessage('room', placeholder.roomJid, placeholder.id, placeholder.from, placeholder.occupantId, accountScope)
+    }
+    if (accountChanged()) return false
+    const { type: _chatType, conversationId: _convId, ...roomUpdateFields } = modification.updates
+    if (modification.authorOnly) {
+      if (target) {
+        const updates: Partial<RoomMessage> = {
+          ...(roomUpdateFields as Partial<RoomMessage>),
+          originalBody: target.originalBody ?? target.body,
+        }
+        if (residentTarget) {
+          room.updateMessage(placeholder.roomJid, residentTarget.id, updates)
+        } else {
+          await this.deps.cache.updateMessage('room', placeholder.roomJid, target.id, updates, target.from, accountScope, target)
+          if (accountChanged()) return false
+          const updated: RoomMessage = { ...target, ...updates }
+          await this.deps.updateSearchIndex(updated, accountScope)
+            .catch(error => logWarn(`Failed to index recovered room correction: ${String(error)}`))
+          if (accountChanged()) return false
+          room.updateLastMessagePreview?.(placeholder.roomJid, updated)
+        }
+      }
+    } else {
+      room.updateMessage(placeholder.roomJid, target?.id ?? modification.targetId, roomUpdateFields as Partial<RoomMessage>)
+    }
+    return true
   }
 
   private async dropChatPlaceholder(
@@ -674,9 +838,10 @@ export class DeferredDecryptEngine {
     securityContext: MessageSecurityContext | undefined,
     chatBindings: StoreBindings['chat'],
     accountScope: string | null,
+    failureReason: DecryptFailureReason = 'signature-invalid',
   ): void {
     chatBindings.updateMessage(conversationId, placeholder, guardedUpdates(placeholder, {
-      contentAvailability: { state: 'failed' as const, reason: 'signature-invalid' as const }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
+      contentAvailability: { state: 'failed' as const, reason: failureReason }, forwarded: undefined, body: MESSAGE_REJECTED_BODY,
       ...(securityContext && { securityContext }),
       encryptedPayload: undefined,
     }, accountScope))
@@ -725,12 +890,22 @@ export class DeferredDecryptEngine {
       const ownBareJid = this.deps.getOwnBareJid()
       const isSelfOutgoing = ownBareJid !== '' && getBareJid(senderJid) === ownBareJid
 
+      // Validate signcrypt <time/> against the message's received/archive
+      // timestamp (or the correction's timestamp when recovering an edit) for
+      // both 1:1 and room messages so stashed live messages never bypass clock
+      // skew checks on deferred retry.
+      const storedDiagnostic = diagnosticMessage as (StoredMessage | StoredRoomMessage) | undefined
+      const correctionTime = storedDiagnostic?.isEdited
+        ? (storedDiagnostic.correctionRevision?.archiveTimestamp ?? storedDiagnostic.correctionTimestamp)
+        : undefined
+      const archiveTimestamp = correctionTime !== undefined ? new Date(correctionTime) : diagnosticMessage?.timestamp
+
       // A late result is dropped with the abandoned call: `stanza` is a local
       // parse, and nothing below runs for it. The stash stays for a later pass.
       const pending = decryptStanzaInPlace(
         stanza, manager, peer, 'archive',
         { isSelfOutgoing, entityKind: messageContext, accountScope: scope.jid,
-          archiveTimestamp: stanza.attrs.type === 'groupchat' ? diagnosticMessage?.timestamp : undefined,
+          archiveTimestamp,
           onDecryptStart: () => {
           if (diagnosticMessage && scope.isCurrent()) endActivity = beginDecryptionActivity(peer, diagnosticMessage, scope)
         } },
@@ -785,6 +960,7 @@ export class DeferredDecryptEngine {
         return {
           kind: 'rejected',
           bodiless,
+          failureReason: result.securityContext.failureReason,
           securityContext: {
             protocolId: result.securityContext.protocolId,
             trust: result.securityContext.trust,
@@ -865,13 +1041,20 @@ export class DeferredDecryptEngine {
         ...(unverified && { unverified: true as const }),
       }
       const correction = parseCorrectionSignal(stanza)
-      if (correction?.targetId && archiveMessage && !archiveMessage.isEdited) {
+      if (correction?.targetId && diagnosticMessage && !diagnosticMessage.isEdited) {
+        const isRoom = messageContext === 'room'
+        const archiveId = isRoom
+          ? diagnosticMessage.stanzaId
+          : (archiveMessage && archiveMessage.ownArchiveBy === scope.jid ? archiveMessage.ownArchiveId : undefined)
         return {
           kind: 'modification', stanza: stanza.toString(), securityContext, authoredAt: outcome.authoredAt,
           modification: { type: 'update', targetId: correction.targetId, authorOnly: true, updates: {
-            ...applyCorrection(stanza, body, '', { archiveId: archiveMessage.ownArchiveBy === scope.jid ? archiveMessage.ownArchiveId : undefined,
-              delayEl: xml('delay', { xmlns: NS_DELAY, stamp: archiveMessage.timestamp.toISOString() }),
-              authoredAt: outcome.authoredAt }), securityContext,
+            ...applyCorrection(stanza, body, '', {
+              archiveId,
+              ...(isRoom && { expectedStanzaIdBy: peer, room: true }),
+              delayEl: xml('delay', { xmlns: NS_DELAY, stamp: diagnosticMessage.timestamp.toISOString() }),
+              authoredAt: outcome.authoredAt,
+            }), securityContext,
           } },
         }
       }
@@ -927,28 +1110,98 @@ export class DeferredDecryptEngine {
     const stores = this.deps.getStores()
     if (!stores) return
 
-    const storageScope = (this.deps.captureAccountScope ?? captureStorageScope)()
-    const ownJid = this.deps.getOwnBareJid()
-    const chatBindings = stores.chat
-    await this.retryPendingMessages(peer)
-    if (!storageScope.isCurrent() || this.deps.getOwnBareJid() !== ownJid ||
-        this.deps.getManager() !== manager || this.deps.getStores() !== stores) return
+    const snapshot = {
+      storageScope: (this.deps.captureAccountScope ?? captureStorageScope)(),
+      ownJid: this.deps.getOwnBareJid(),
+      manager,
+      stores,
+    }
+    const { status } = await this.retryPendingMessages(peer)
+    if (status === 'coalesced') {
+      // Do not prematurely upgrade legacy untrusted messages before the
+      // coalesced retry pass has actually run for this peer.
+      this.pendingLegacyUpgradePeers.set(peer, snapshot)
+      return
+    }
+    if (status !== 'ran') return
+    await this.upgradeLegacyPeerTrust(peer, snapshot)
+  }
 
-    let updated = 0
-    for (const msg of chatBindings.getConversationMessages(peer)) {
-      if (msg.encryptedPayload) continue
-      if (
-        msg.securityContext?.trust === 'untrusted' &&
-        msg.securityContext.notes?.some((n) => n.includes('not cached'))
-      ) {
-        chatBindings.updateMessage(peer, msg, {
-          securityContext: {
-            protocolId: msg.securityContext.protocolId,
-            trust: 'tofu',
-          },
-        })
-        updated++
+  private async canUpgradeLegacyPeerTrust(
+    manager: E2EEManager,
+    peer: string,
+    protocolId: string,
+    cache: Map<string, boolean>,
+  ): Promise<boolean> {
+    const cached = cache.get(protocolId)
+    if (cached !== undefined) return cached
+    const plugin = manager.getPlugin(protocolId)
+    if (!plugin) {
+      cache.set(protocolId, false)
+      return false
+    }
+    let allowed: boolean
+    if (plugin.listPeerIdentities) {
+      try {
+        const identities = await plugin.listPeerIdentities(peer)
+        allowed = identities.some(i => i.usedForEncryption) &&
+          !identities.some(i =>
+            i.notUsedReason === 'distrusted' ||
+            i.notUsedReason === 'awaiting-decision' ||
+            i.notUsedReason === 'trust-pending')
+      } catch {
+        allowed = false
       }
+    } else {
+      try {
+        const trust = await plugin.getPeerTrust(peer)
+        allowed = trust !== 'unknown'
+      } catch {
+        allowed = false
+      }
+    }
+    cache.set(protocolId, allowed)
+    return allowed
+  }
+
+  private async upgradeLegacyPeerTrust(
+    peer: string,
+    snapshot: {
+      storageScope: ReturnType<typeof captureStorageScope>
+      ownJid: string
+      manager: E2EEManager
+      stores: StoreBindings
+    },
+  ): Promise<void> {
+    const isCurrent = () =>
+      snapshot.storageScope.isCurrent() &&
+      this.deps.getOwnBareJid() === snapshot.ownJid &&
+      this.deps.getManager() === snapshot.manager &&
+      this.deps.getStores() === snapshot.stores
+    if (!isCurrent()) return
+
+    const chatBindings = snapshot.stores.chat
+    const candidates = chatBindings.getConversationMessages(peer).filter(msg =>
+      !msg.encryptedPayload &&
+      msg.securityContext?.trust === 'untrusted' &&
+      msg.securityContext.notes?.some((n) => n.includes('not cached')),
+    )
+    if (candidates.length === 0) return
+
+    const trustCache = new Map<string, boolean>()
+    let updated = 0
+    for (const msg of candidates) {
+      const protocolId = msg.securityContext!.protocolId
+      const allowed = await this.canUpgradeLegacyPeerTrust(snapshot.manager, peer, protocolId, trustCache)
+      if (!isCurrent()) return
+      if (!allowed) continue
+      chatBindings.updateMessage(peer, msg, {
+        securityContext: {
+          protocolId,
+          trust: 'tofu',
+        },
+      })
+      updated++
     }
     if (updated > 0) {
       logInfo(`E2EE peer key change: updated ${updated} message(s) for ${getDomain(peer)}`)

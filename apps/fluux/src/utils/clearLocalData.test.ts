@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { hasFastToken, getBareJid, connectionStore } from '@fluux/sdk'
+import { buildScopedStorageKey, hasFastToken, getBareJid, connectionStore } from '@fluux/sdk'
 import { ignoreStore } from '@fluux/sdk/stores'
-import { clearAutoReconnectCredentials, clearLocalData } from './clearLocalData'
+import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
+import { clearAccountLocalData, clearAutoReconnectCredentials, clearLocalData } from './clearLocalData'
 
 // Exercise real store reset ordering rather than the test setup's connection facade.
 vi.unmock('@fluux/sdk')
@@ -82,5 +83,70 @@ describe('clearLocalData room coordination failure', () => {
       await expect(clearLocalData({ allAccounts: true })).resolves.toBeUndefined()
       expect(hasFastToken(jid)).toBe(false)
     } finally { vi.stubGlobal('indexedDB', database) }
+  })
+})
+
+describe('clearAccountLocalData E2EE erasure completeness', () => {
+  const ALICE = 'alice@example.com'
+  const BOB = 'bob@example.com'
+
+  beforeEach(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+    useEncryptionSettingsStore.setState({
+      openpgpEnabled: false,
+      pluginRegisteredAt: 0,
+      pluginRegisteredAtByAccount: {},
+      registrationError: null,
+      registrationErrorByAccount: {},
+    })
+  })
+
+  it('erases the departing account E2EE settings, contact plaintext overrides, and local trust store without touching peer accounts', async () => {
+    for (const jid of [ALICE, BOB]) {
+      localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', jid), '1')
+      localStorage.setItem(buildScopedStorageKey('fluux-saved-sealing', jid), '1')
+      localStorage.setItem(
+        buildScopedStorageKey('fluux-e2ee-plaintext-overrides', jid),
+        JSON.stringify({ 'secret-contact@example.net': true }),
+      )
+      localStorage.setItem(`fluux-e2ee-store:${jid}:e2ee%2Fopenpgp%00trust-seal`, 'c2VhbA==')
+      localStorage.setItem(`fluux-e2ee-store:${jid}:e2ee%2Fopenpgp%00peer%3Acarol%40example.net`, 'ZGVjaXNpb24=')
+      useEncryptionSettingsStore.getState().notifyPluginRegistered(jid)
+    }
+
+    await clearAccountLocalData(`${BOB}/laptop`)
+
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', BOB))).toBeNull()
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-saved-sealing', BOB))).toBeNull()
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-e2ee-plaintext-overrides', BOB))).toBeNull()
+    expect(localStorage.getItem(`fluux-e2ee-store:${BOB}:e2ee%2Fopenpgp%00trust-seal`)).toBeNull()
+    expect(localStorage.getItem(`fluux-e2ee-store:${BOB}:e2ee%2Fopenpgp%00peer%3Acarol%40example.net`)).toBeNull()
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAtByAccount[BOB]).toBeUndefined()
+
+    // Peer account data remains untouched.
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE))).toBe('1')
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-saved-sealing', ALICE))).toBe('1')
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-e2ee-plaintext-overrides', ALICE))).toContain('secret-contact@example.net')
+    expect(localStorage.getItem(`fluux-e2ee-store:${ALICE}:e2ee%2Fopenpgp%00trust-seal`)).toBe('c2VhbA==')
+    expect(useEncryptionSettingsStore.getState().pluginRegisteredAtByAccount[ALICE]).toBeGreaterThan(0)
+  })
+
+  it('clears all E2EE settings, overrides, and local trust store entries on full wipe while keeping unrelated preferences', async () => {
+    localStorage.setItem('fluux-unrelated-theme', 'dark')
+    localStorage.setItem('fluux-e2ee-openpgp-enabled', '1')
+    localStorage.setItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE), '1')
+    localStorage.setItem(buildScopedStorageKey('fluux-saved-sealing', ALICE), '1')
+    localStorage.setItem(buildScopedStorageKey('fluux-e2ee-plaintext-overrides', ALICE), JSON.stringify({ 'peer@example.net': true }))
+    localStorage.setItem(`fluux-e2ee-store:${ALICE}:trust-seal`, 'c2VhbA==')
+
+    await clearLocalData({ allAccounts: true })
+
+    expect(localStorage.getItem('fluux-unrelated-theme')).toBe('dark')
+    expect(localStorage.getItem('fluux-e2ee-openpgp-enabled')).toBeNull()
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-e2ee-openpgp-enabled', ALICE))).toBeNull()
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-saved-sealing', ALICE))).toBeNull()
+    expect(localStorage.getItem(buildScopedStorageKey('fluux-e2ee-plaintext-overrides', ALICE))).toBeNull()
+    expect(localStorage.getItem(`fluux-e2ee-store:${ALICE}:trust-seal`)).toBeNull()
   })
 })

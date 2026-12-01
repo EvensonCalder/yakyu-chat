@@ -216,7 +216,7 @@ export function createReadTracker(kind: ReadTrackerKind, ports: ReadTrackerPorts
   const makeReadPointer = (message: PointerSource, pointerKind: ReadTrackerKind) =>
     createReadPointer(message, pointerKind, currentStorageScope())
   const roomArchiveId = (message: RoomMessage) =>
-    getRoomModerationId(message, ports.getScopeJid ? undefined : ownBareJid())
+    getRoomModerationId(message, ownBareJid(), currentStorageScope())
   const unboundScope = ports.getScopeJid ? `unbound:${++unboundTrackerSequence}` : ''
   const registryScope = () => currentStorageScope() ?? unboundScope
   // Latest-wins ordering for competing recounts of one entity. A recount bumps

@@ -1,7 +1,7 @@
 // @scope.file sdk.messages.room_authority
-// @hash sha256:ea4daaa36ce8ddd9
+// @hash sha256:6c76400772154ead
 // @implements spec.message_identity sha256:34ceb15f66c9e804
-// Room archive IDs constrain merges and moderation to their issuing room.
+// Room archive IDs constrain merges and moderation to their issuing room and account scope.
 
 import type { RoomMessage } from '../core/types/room'
 import type { MessageRowRef } from '../core/types/messageRow'
@@ -16,9 +16,25 @@ type RoomIdentity = Pick<RoomMessage, 'roomJid' | 'id' | 'from' | 'localRowRef'>
 
 export type RowIdentityFields = MessageRowRef & Partial<Pick<RoomMessage, 'roomJid' | 'from' | 'localRowRef'>>
 
-/** XEP-0359: room ingestion stores only the ID assigned by this room. */
-export function getRoomModerationId(message: RoomIdentity, accountJid: string | null = getStorageScopeJid()): string | undefined {
-  if ((accountJid ? getBareJid(accountJid) : null) !== getStorageScopeJid()) return undefined
+function normalizeAccountJid(jid: string | null): string | null {
+  if (!jid) return null
+  const bare = getBareJid(jid).trim()
+  return bare.length > 0 ? bare : null
+}
+
+/**
+ * XEP-0359: room ingestion stores only the ID assigned by this room.
+ *
+ * When a caller supplies `accountJid`, it must match `scopeJid` (defaulting to
+ * the global default storage scope, or the caller's explicit per-account
+ * `StorageScope` JID in multi-account runtimes).
+ */
+export function getRoomModerationId(
+  message: RoomIdentity,
+  accountJid: string | null = getStorageScopeJid(),
+  scopeJid: string | null = getStorageScopeJid(),
+): string | undefined {
+  if (normalizeAccountJid(accountJid) !== normalizeAccountJid(scopeJid)) return undefined
   return message.stanzaId && getBareJid(message.from) === message.roomJid ? message.stanzaId : undefined
 }
 

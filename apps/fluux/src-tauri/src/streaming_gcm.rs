@@ -5,16 +5,18 @@
 //! while keeping peak RAM at O(64 KiB) regardless of file size (200 MiB+ videos).
 
 // @scope.begin native.media.streaming_gcm kind=module
-// @hash sha256:aafc9d562a5d383d
+// @hash sha256:ba6dec17a58e8fbf
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
-// Authenticate before atomically committing a native download to its destination.
+// Authenticate and fsync a private staging file before atomically committing a native download, returning an error on AES-GCM counter overflow.
 use aes::Aes256;
 use cipher::{BlockCipherEncrypt, KeyInit, KeyIvInit, StreamCipher};
 use ctr::Ctr32BE;
 use ghash::universal_hash::UniversalHash;
 use ghash::GHash;
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::{self, BufWriter, Read, Write};
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use subtle::ConstantTimeEq;
 
@@ -163,7 +165,9 @@ impl<R: Read> Read for StreamingGcmEncryptReader<R> {
             let n = self.inner.read(buf)?;
             if n > 0 {
                 let slice = &mut buf[..n];
-                self.ctr.apply_keystream(slice);
+                self.ctr
+                    .try_apply_keystream(slice)
+                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "AES-GCM counter overflow"))?;
                 if let Some(ref mut g) = self.ghash {
                     g.update(slice);
                 }
@@ -216,10 +220,12 @@ impl<W: Write> StreamingGcmDecryptWriter<W> {
         if ciphertext_body.is_empty() {
             return Ok(());
         }
-        self.ghash.update(ciphertext_body);
         self.scratch.clear();
         self.scratch.extend_from_slice(ciphertext_body);
-        self.ctr.apply_keystream(&mut self.scratch);
+        self.ctr
+            .try_apply_keystream(&mut self.scratch)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "AES-GCM counter overflow"))?;
+        self.ghash.update(ciphertext_body);
         self.inner.write_all(&self.scratch)
     }
 
@@ -310,13 +316,19 @@ pub fn stream_to_file_atomic<R: Read, F: FnMut(u64)>(
     }
 
     let tmp_path = sibling_temp_path(dest_path);
+    let mut open_opts = OpenOptions::new();
+    open_opts.write(true).create_new(true);
+    #[cfg(unix)]
+    open_opts.mode(0o600);
+    let file = open_opts
+        .open(&tmp_path)
+        .map_err(|e| format!("download_file: failed to create temp file: {e}"))?;
+
     let result = (|| -> Result<u64, String> {
-        let file = File::create(&tmp_path)
-            .map_err(|e| format!("download_file: failed to create temp file: {e}"))?;
         let mut buf = [0u8; STREAM_CHUNK_BYTES];
         let mut received: u64 = 0;
 
-        match decrypt {
+        let file = match decrypt {
             Some((key, iv)) => {
                 let mut writer = StreamingGcmDecryptWriter::new(BufWriter::new(file), key, iv);
                 loop {
@@ -335,6 +347,8 @@ pub fn stream_to_file_atomic<R: Read, F: FnMut(u64)>(
                 let mut bw = writer.finalize()?;
                 bw.flush()
                     .map_err(|e| format!("download_file: flush failed: {e}"))?;
+                bw.into_inner()
+                    .map_err(|e| format!("download_file: flush failed: {}", e.error()))?
             }
             None => {
                 let mut bw = BufWriter::new(file);
@@ -352,8 +366,14 @@ pub fn stream_to_file_atomic<R: Read, F: FnMut(u64)>(
                 }
                 bw.flush()
                     .map_err(|e| format!("download_file: flush failed: {e}"))?;
+                bw.into_inner()
+                    .map_err(|e| format!("download_file: flush failed: {}", e.error()))?
             }
-        }
+        };
+
+        file.sync_all()
+            .map_err(|e| format!("download_file: sync failed: {e}"))?;
+        drop(file);
 
         fs::rename(&tmp_path, dest_path)
             .map_err(|e| format!("download_file: atomic commit rename failed: {e}"))?;
@@ -461,6 +481,51 @@ mod tests {
 
         let remaining: Vec<_> = fs::read_dir(&dir).unwrap().collect();
         assert!(remaining.is_empty(), "temp staging file must be deleted on failure");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn streaming_gcm_returns_io_error_instead_of_panicking_on_counter_overflow() {
+        use cipher::StreamCipherSeek;
+
+        let key = [0x33u8; 32];
+        let iv = [0x44u8; 12];
+        // Ctr32BE starts at counter=2; seeking near u32::MAX * 16 leaves fewer than 32 bytes.
+        let near_end_byte_pos: u64 = (u32::MAX as u64 - 2) * 16;
+
+        let mut enc_reader = StreamingGcmEncryptReader::new(Cursor::new(vec![0xaa; 64]), &key, &iv);
+        enc_reader.ctr.try_seek(near_end_byte_pos).unwrap();
+        let mut out = [0u8; 64];
+        let err = enc_reader
+            .read(&mut out)
+            .expect_err("encryptor must return InvalidData on counter overflow");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("AES-GCM counter overflow"));
+
+        let mut dec_writer = StreamingGcmDecryptWriter::new(Vec::new(), &key, &iv);
+        dec_writer.ctr.try_seek(near_end_byte_pos).unwrap();
+        // 64 ciphertext body bytes + 16 trailing tag bytes
+        let err = dec_writer
+            .write_chunk(&vec![0xbb; 80])
+            .expect_err("decryptor must return InvalidData on counter overflow");
+        assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+        assert!(err.to_string().contains("AES-GCM counter overflow"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stream_to_file_atomic_creates_file_with_owner_only_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = std::env::temp_dir().join(format!("fluux-stream-gcm-mode-{}", rand_u64()));
+        let dest = dir.join("private.bin");
+        let mut cursor = Cursor::new(b"secret payload".to_vec());
+
+        stream_to_file_atomic(&mut cursor, &dest, None, |_| {})
+            .expect("plaintext atomic stream must commit");
+
+        let mode = fs::metadata(&dest).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "staging/committed file must have 0o600 mode");
         let _ = fs::remove_dir_all(&dir);
     }
 }

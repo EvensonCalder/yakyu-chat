@@ -686,7 +686,7 @@ export class Chat extends BaseModule {
   }
 
   // @scope sdk.encryption.outbound_content
-  // @hash sha256:c70a14dda98befd5
+  // @hash sha256:e94efb2d7ceed687
   // @implements spec.stanza_encryption sha256:91990ba9c89725d2
   // @ref sdk.encryption.room_recipients sha256:675f4ef3e5228300 : Obtain the complete current affiliation set before sealing room content and recheck it before handing off to the writer.
   // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
@@ -729,15 +729,15 @@ export class Chat extends BaseModule {
       const encryptBody = options?.encryptBody ?? true
       const protectedChildren: Element[] = encryptBody ? [xml('body', {}, plaintextBody)] : []
       const protectedIndices: number[] = []
-      if (protectedChildKeys && protectedChildKeys.size > 0) {
+      if ((protectedChildKeys && protectedChildKeys.size > 0) || requiresRoomOpenPgp) {
         for (let i = 0; i < children.length; i++) {
           const c = children[i]
           if (typeof c === 'string') continue
           const el = c as Element
           const key = `${el.name}|${el.attrs?.xmlns ?? ''}`
           const keyForFallback = el.name === 'fallback' ? `${key}|${el.attrs?.for ?? ''}` : key
-          if (protectedChildKeys.has(key) || protectedChildKeys.has(keyForFallback) ||
-              (requiresRoomOpenPgp && Chat.E2EE_ROOM_CHILD_KEYS.has(keyForFallback))) {
+          if (protectedChildKeys?.has(key) || protectedChildKeys?.has(keyForFallback) ||
+              (requiresRoomOpenPgp && (Chat.E2EE_ROOM_CHILD_KEYS.has(key) || Chat.E2EE_ROOM_CHILD_KEYS.has(keyForFallback)))) {
             protectedChildren.push(el)
             protectedIndices.push(i)
           }
@@ -778,9 +778,10 @@ export class Chat extends BaseModule {
         // just moved into the encrypted payload). Leaving them would let the
         // XMPP server infer that an attachment was sent — the `for` attribute
         // names the feature namespace, which is now confidential.
-        if (protectedIndices.length > 0 && protectedChildKeys) {
+        if (protectedIndices.length > 0 && (protectedChildKeys || requiresRoomOpenPgp)) {
           const protectedNamespaces = new Set(
-            [...protectedChildKeys].filter(key => key.split('|').length === 2)
+            [...(protectedChildKeys ?? []), ...(requiresRoomOpenPgp ? Chat.E2EE_ROOM_CHILD_KEYS : [])]
+              .filter(key => key.split('|').length === 2)
               .map(key => key.split('|')[1]).filter(ns => ns.length > 0),
           )
           for (let i = children.length - 1; i >= 0; i--) {
@@ -1146,17 +1147,21 @@ export class Chat extends BaseModule {
       })
     }
 
+    const errorTarget = type === 'groupchat'
+      ? { kind: 'muc' as const, room: recipient, participants: [] }
+      : { kind: 'direct' as const, peer: recipient }
+
     // Guard: a forward whose source came from an encrypted chat carries that plaintext in its
     // body and copy; it never leaves unencrypted, whatever made the encryption step skip.
     if (options?.forwarded?.fromEncrypted && !outgoingSecurityContext) {
-      throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
+      throw new E2EEEncryptionRequiredError(errorTarget)
     }
 
     // Guard: an encrypted attachment's aesgcm:// OOB URL carries the AES
     // key. If stanza-level E2EE didn't move that element into the payload,
     // the key reaches the server in cleartext — abort rather than leak.
     if (attachment?.encryption && !outgoingSecurityContext) {
-      throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
+      throw new E2EEEncryptionRequiredError(errorTarget)
     }
 
     const message = xml('message', { to: recipient, type, id }, ...children)
@@ -1425,13 +1430,15 @@ export class Chat extends BaseModule {
     const manager = this.deps.getE2EEManager?.()
     let peerCanEncrypt = false
     if (type === 'chat' && manager) {
+      const directTarget = { kind: 'direct' as const, peer: recipient }
       peerCanEncrypt = await manager
-        .canEncryptTo({ kind: 'direct', peer: recipient })
+        .canEncryptTo(directTarget)
         .catch(() => false)
-      // Strict mode refuses to put even a bodiless reaction on the wire in
-      // cleartext when the peer should be reachable over E2EE.
-      if (!peerCanEncrypt && manager.getSendPolicy() === 'strict') {
-        throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
+      // Respect the full plaintext send policy (strict mode, per-peer
+      // established trust, and forced-plaintext overrides), matching
+      // sendMessage / sendCorrection / sendRetraction.
+      if (!peerCanEncrypt) {
+        await manager.assertPlaintextPermitted(directTarget)
       }
     }
 
@@ -1671,7 +1678,11 @@ export class Chat extends BaseModule {
     }
     if ((attachment?.encryption || (attachment && editedRow?.securityContext) ||
         (type === 'groupchat' && !isWhisper && editedRow?.securityContext?.protocolId)) && !correctionSecurityContext) {
-      throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: recipient })
+      throw new E2EEEncryptionRequiredError(
+        wireType === 'groupchat'
+          ? { kind: 'muc', room: recipient, participants: [] }
+          : { kind: 'direct', peer: recipient },
+      )
     }
 
     assertCurrent()

@@ -1,9 +1,9 @@
 // @scope.file sdk.encryption.inbound_stanza
-// @hash sha256:ea552eb0cb9fd1cb
+// @hash sha256:8a9dbc877d205cfc
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // @implements spec.stanza_encryption sha256:91990ba9c89725d2
 // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
-// Project authenticated payload fields into live and archived messages, stripping outer payload children on claimed room stanzas, binding room envelopes to the room, and verifying signers against disclosed occupant addresses.
+// Project authenticated payload fields into live and archived messages, permanently rejecting reflected/stale envelopes, stripping outer payload children on claimed and unclaimed room OpenPGP stanzas, binding room envelopes to the room, and verifying signers against disclosed occupant addresses.
 
 import { createBadgeMessageKey } from '../../diagnostics/badgeIdentity'
 /**
@@ -143,6 +143,21 @@ function isAllowedPayloadChild(child: Element): boolean {
   if (child.name === 'body') return true
   const xmlns = child.attrs?.xmlns as string | undefined
   return xmlns ? ALLOWED_PAYLOAD_CHILDREN.has(`${child.name}\0${xmlns}`) : false
+}
+
+const NS_OPENPGP = 'urn:xmpp:openpgp:0'
+
+function stripOuterRoomPayloadChildren(stanza: Element): void {
+  stanza.children = stanza.children.filter(child =>
+    typeof child !== 'string' && (!isAllowedPayloadChild(child) || child.name === 'body') && child.name !== 'subject')
+}
+
+function isRoomOpenPgpStanza(stanza: Element, targetNamespace?: string): boolean {
+  if (stanza.attrs.type !== 'groupchat') return false
+  if (targetNamespace === NS_OPENPGP) return true
+  return stanza.children.some(
+    child => typeof child !== 'string' && (child as Element).attrs?.xmlns === NS_OPENPGP,
+  )
 }
 
 /**
@@ -300,8 +315,7 @@ export async function decryptStanzaInPlace(
     ? senderPeer : undefined
   const roomSigner = roomJid ? readRoomOpenPgpSigner(stanza, roomJid) : undefined
   if (roomJid) {
-    stanza.children = stanza.children.filter(child =>
-      typeof child !== 'string' && (!isAllowedPayloadChild(child) || child.name === 'body') && child.name !== 'subject')
+    stripOuterRoomPayloadChildren(stanza)
   }
   report('decrypt-start', 'pending')
   options?.onDecryptStart?.()
@@ -397,9 +411,9 @@ export async function decryptStanzaInPlace(
     failureReason = err instanceof Error ? err.message : String(err)
     failureCode = isE2EEPluginError(err) ? err.code : undefined
     prerequisiteWaiting = isE2EEPluginError(err) && err.kind === 'transient' &&
-      ['key-locked', 'timeout', 'server-unreachable', 'server-error', 'signature-not-yet-valid'].includes(err.code)
+      ['key-locked', 'peer-key-missing', 'timeout', 'server-unreachable', 'server-error', 'signature-not-yet-valid'].includes(err.code)
     if (isE2EEPluginError(err) && (err.code === 'signature-failed' || err.code === 'signature-missing' ||
-        (roomJid && (err.code === 'envelope-reflection' || err.code === 'envelope-stale')))) {
+        err.code === 'envelope-reflection' || err.code === 'envelope-stale')) {
       securityContext = {
         protocolId: claim.plugin.descriptor.id,
         trust: 'rejected',
@@ -823,11 +837,14 @@ export function recordUnclaimedEME(
     return { kind: 'none' }
   }
 
+  const stripRoomOuter = isRoomOpenPgpStanza(stanza, target.namespace)
+
   if (isUnsupportedNamespace(pluginState, target.namespace)) {
     const name = EME_PROTOCOL_NAMES[target.namespace] ?? target.emeName ?? target.namespace
     const info: EMEIdentity = { namespace: target.namespace, name }
     ;(stanza as unknown as Record<string, EMEIdentity>)[UNSUPPORTED_ENC_STASH] = info
-    dropOuterForwardedCopy(stanza)
+    if (stripRoomOuter) stripOuterRoomPayloadChildren(stanza)
+    else dropOuterForwardedCopy(stanza)
     logInfo(`E2EE: message uses unsupported encryption (${name} / ${target.namespace})`)
     report('unsupported')
     return { kind: 'unsupported', info }
@@ -836,10 +853,14 @@ export function recordUnclaimedEME(
   // Not ready yet — stash for retryPendingDecrypts(). The full stanza is
   // kept (not just the encrypted child) so outer cleartext context like
   // XEP-0461 <reply> / XEP-0428 <fallback> ranges survives until the retry.
-  if (!target.child) return { kind: 'none' }
+  if (!target.child) {
+    if (stripRoomOuter) stripOuterRoomPayloadChildren(stanza)
+    return { kind: 'none' }
+  }
   const payloadXml = stanza.toString()
   stashPayload(stanza, payloadXml)
-  dropOuterForwardedCopy(stanza)
+  if (stripRoomOuter) stripOuterRoomPayloadChildren(stanza)
+  else dropOuterForwardedCopy(stanza)
   logInfo(`E2EE: stashed encrypted payload (ns=${target.namespace}) for deferred decrypt`)
   report('unavailable')
   return { kind: 'retry', encryptedPayloadXml: payloadXml }

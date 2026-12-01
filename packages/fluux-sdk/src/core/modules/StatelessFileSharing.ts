@@ -1,5 +1,5 @@
 // @scope.file sdk.media.file_sharing
-// @hash sha256:5febf0130eba05b3
+// @hash sha256:38db6d57a0d51ea0
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // Encode interoperable metadata and validate encrypted source parameters at the wire boundary.
 
@@ -242,11 +242,15 @@ export function parseFileSharingElement(stanza: Element): FileAttachment | undef
       const { uri, width: tw, height: th } = thumbEl.attrs
       const thumbMediaType = thumbEl.attrs['media-type']
       if (uri && thumbMediaType && tw && th && isAllowedHttpUrl(uri, false)) {
-        thumbnail = {
-          uri,
-          mediaType: thumbMediaType,
-          width: parseInt(tw, 10),
-          height: parseInt(th, 10),
+        const thumbWidth = parseInt(tw, 10)
+        const thumbHeight = parseInt(th, 10)
+        if (Number.isFinite(thumbWidth) && thumbWidth > 0 && Number.isFinite(thumbHeight) && thumbHeight > 0) {
+          thumbnail = {
+            uri,
+            mediaType: thumbMediaType,
+            width: thumbWidth,
+            height: thumbHeight,
+          }
         }
       }
     }

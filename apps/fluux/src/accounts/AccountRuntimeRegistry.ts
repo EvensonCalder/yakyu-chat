@@ -1,7 +1,7 @@
 // @scope.file app.accounts.registry
 // @hash sha256:01887c263abff542
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.erasure sha256:53c26f0f122a1199 : Erase explicit account data after retiring its client.
+// @ref app.accounts.erasure sha256:ff40be57721def34 : Erase explicit account data after retiring its client.
 // @ref app.startup.reconnect_intent sha256:7c669a9da3726feb : Record explicit sign-out before asynchronous cleanup.
 // @ref app.webpush.logout sha256:57792adf1d3c8830 : Revoke only the account's server-side Web Push registration.
 // @ref app.accounts.tab_claims sha256:50febe5a22fce82c : Coordinate one browser owner per JID, not one account per tab.

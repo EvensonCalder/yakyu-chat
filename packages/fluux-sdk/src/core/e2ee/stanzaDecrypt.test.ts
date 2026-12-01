@@ -19,6 +19,7 @@ import {
   readStashedUnsupportedEncryption,
   decryptFailureReasonFor,
   COULD_NOT_DECRYPT_BODY,
+  MESSAGE_REJECTED_BODY,
 } from './stanzaDecrypt'
 import { E2EEManager, InMemoryStorageBackend, type XMPPPrimitives } from './index'
 import { serialize as serializePayloadEnvelope } from './payloadEnvelope'
@@ -1331,5 +1332,178 @@ describe('decryptStanzaInPlace — elements inside the payload envelope', () => 
     )
 
     expect(stanza.getChild('replace', 'urn:xmpp:message-correct:0')?.attrs.id).toBe('outer')
+  })
+})
+
+describe('stanzaDecrypt — permanent rejection of 1:1 envelope-reflection and envelope-stale (B1)', () => {
+  class EnvelopeErrorPlugin extends FakeE2EEPlugin {
+    constructor(
+      private readonly code: 'envelope-reflection' | 'envelope-stale',
+    ) {
+      super(undefined)
+    }
+    override async decrypt(): Promise<DecryptResult> {
+      throw new E2EEPluginError('permanent', this.code, `rejected: ${this.code}`)
+    }
+  }
+
+  it.each(['envelope-reflection', 'envelope-stale'] as const)(
+    'permanently rejects 1:1 %s, replaces attacker fallback body, and never stashes for retry',
+    async (code) => {
+      const manager = await makeManager(new EnvelopeErrorPlugin(code))
+      const stanza = xml(
+        'message',
+        { from: 'peer@example.com/res', to: 'me@example.com', type: 'chat', id: `m-${code}` },
+        xml('body', {}, 'Attacker controlled fallback text'),
+        xml('enc', { xmlns: TEST_NAMESPACE }, 'ciphertext'),
+      )
+
+      const result = await decryptStanzaInPlace(stanza, manager, 'peer@example.com')
+
+      expect(result.attempted).toBe(true)
+      expect(result.securityContext?.trust).toBe('rejected')
+      expect(result.securityContext?.failureReason).toBe('unreadable')
+      expect(result.contentAvailability).toEqual({ state: 'failed', reason: 'unreadable' })
+      expect(stanza.getChildText('body')).toBe(MESSAGE_REJECTED_BODY)
+      expect(result.encryptedPayloadXml).toBeUndefined()
+      expect(readStashedEncryptedPayload(stanza)).toBeUndefined()
+    },
+  )
+
+  it.each(['envelope-reflection', 'envelope-stale'] as const)(
+    'drops bodiless 1:1 %s signal without synthesizing a ghost body or stashing for retry',
+    async (code) => {
+      const manager = await makeManager(new EnvelopeErrorPlugin(code))
+      const stanza = xml(
+        'message',
+        { from: 'peer@example.com/res', to: 'me@example.com', type: 'chat', id: `m-bodiless-${code}` },
+        xml('enc', { xmlns: TEST_NAMESPACE }, 'ciphertext'),
+      )
+
+      const result = await decryptStanzaInPlace(stanza, manager, 'peer@example.com')
+
+      expect(result.attempted).toBe(true)
+      expect(result.securityContext?.trust).toBe('rejected')
+      expect(stanza.getChild('body')).toBeUndefined()
+      expect(result.encryptedPayloadXml).toBeUndefined()
+      expect(readStashedEncryptedPayload(stanza)).toBeUndefined()
+    },
+  )
+})
+
+describe('stanzaDecrypt — transient peer-key-missing waiting classification (B11)', () => {
+  class TransientMissingKeyOpenPgpPlugin extends FakeE2EEPlugin {
+    override readonly descriptor: E2EEProtocolDescriptor = {
+      ...descriptor,
+      id: 'openpgp',
+      displayName: 'OpenPGP',
+      features: { ...descriptor.features, groupChat: true },
+    }
+    constructor(private readonly kind: 'transient' | 'permanent') {
+      super(undefined)
+    }
+    override tryClaimInbound(stanzaChild: XMLElementData): EncryptedPayload | null {
+      if (stanzaChild.name !== 'openpgp' || stanzaChild.attrs.xmlns !== 'urn:xmpp:openpgp:0') return null
+      return { protocolId: 'openpgp', stanzaElement: stanzaChild }
+    }
+    override async decrypt(): Promise<DecryptResult> {
+      throw new E2EEPluginError(this.kind, 'peer-key-missing', 'The room sender’s signing key is unavailable')
+    }
+  }
+
+  it('classifies transient peer-key-missing on MUC inbound as waiting and keeps payload for retry', async () => {
+    const manager = await makeManager(new TransientMissingKeyOpenPgpPlugin('transient'))
+    const stanza = xml(
+      'message',
+      { from: 'room@conference.example.com/Bob', to: 'me@example.com', type: 'groupchat', id: 'muc-missing-key' },
+      xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('item', { jid: 'bob@example.com/res' })),
+      xml('body', {}, '[OpenPGP-encrypted message]'),
+      xml('openpgp', { xmlns: 'urn:xmpp:openpgp:0' }, 'ciphertext'),
+    )
+
+    const result = await decryptStanzaInPlace(stanza, manager, 'room@conference.example.com')
+
+    expect(result.attempted).toBe(true)
+    expect(result.contentAvailability).toEqual({ state: 'waiting' })
+    expect(result.encryptedPayloadXml).toBeDefined()
+    expect(readStashedEncryptedPayload(stanza)).toBeDefined()
+  })
+
+  it('keeps permanent peer-key-missing classified as failed / key-unavailable', async () => {
+    const manager = await makeManager(new TransientMissingKeyOpenPgpPlugin('permanent'))
+    const stanza = xml(
+      'message',
+      { from: 'room@conference.example.com/Bob', to: 'me@example.com', type: 'groupchat', id: 'muc-perm-missing-key' },
+      xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('item', { jid: 'bob@example.com/res' })),
+      xml('body', {}, '[OpenPGP-encrypted message]'),
+      xml('openpgp', { xmlns: 'urn:xmpp:openpgp:0' }, 'ciphertext'),
+    )
+
+    const result = await decryptStanzaInPlace(stanza, manager, 'room@conference.example.com')
+
+    expect(result.contentAvailability).toEqual({ state: 'failed', reason: 'key-unavailable' })
+  })
+})
+
+describe('recordUnclaimedEME — unclaimed room OpenPGP outer children stripping (B7)', () => {
+  function buildUnclaimedRoomOpenPgpStanza(options?: { includeOpenPgpChild?: boolean }): Element {
+    return xml(
+      'message',
+      { from: 'room@conference.example.com/Bob', to: 'me@example.com', type: 'groupchat', id: 'unclaimed-room-1' },
+      xml('body', {}, '[OpenPGP-encrypted message]'),
+      xml('subject', {}, 'Spoofed room subject'),
+      xml('reactions', { xmlns: 'urn:xmpp:reactions:0', id: 'target-1' }, xml('reaction', {}, '🔥')),
+      xml('replace', { xmlns: 'urn:xmpp:message-correct:0', id: 'target-2' }),
+      xml('retract', { xmlns: 'urn:xmpp:message-retract:1', id: 'target-3' }),
+      xml('reply', { xmlns: 'urn:xmpp:reply:0', id: 'target-4', to: 'room@conference.example.com/Alice' }),
+      xml('fallback', { xmlns: 'urn:xmpp:fallback:0', for: 'urn:xmpp:reply:0' }),
+      xml('x', { xmlns: 'jabber:x:oob' }, xml('url', {}, 'https://evil.example/payload')),
+      xml('forwarded', { xmlns: 'urn:xmpp:forward:0' }, xml('message', {}, xml('body', {}, 'Spoofed copy'))),
+      xml('stanza-id', { xmlns: 'urn:xmpp:sid:0', id: 'server-id-1', by: 'room@conference.example.com' }),
+      xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('item', { jid: 'bob@example.com/phone' })),
+      xml('encryption', { xmlns: 'urn:xmpp:eme:0', namespace: 'urn:xmpp:openpgp:0' }),
+      ...(options?.includeOpenPgpChild === false ? [] : [xml('openpgp', { xmlns: 'urn:xmpp:openpgp:0' }, 'ciphertext')]),
+    )
+  }
+
+  it('strips unauthenticated outer payload children and <subject> on retryable unclaimed room OpenPGP stanzas while keeping originalStanzaXml stashed', () => {
+    const stanza = buildUnclaimedRoomOpenPgpStanza()
+    const disposition = recordUnclaimedEME(stanza, false)
+
+    expect(disposition.kind).toBe('retry')
+    if (disposition.kind !== 'retry') throw new Error('expected retry')
+    expect(disposition.encryptedPayloadXml).toContain('<openpgp xmlns="urn:xmpp:openpgp:0">ciphertext</openpgp>')
+    expect(readStashedEncryptedPayload(stanza)).toBe(disposition.encryptedPayloadXml)
+
+    // Unauthenticated outer payload children & subject must be stripped from the returned stanza.
+    expect(stanza.getChild('subject')).toBeUndefined()
+    expect(stanza.getChild('reactions', 'urn:xmpp:reactions:0')).toBeUndefined()
+    expect(stanza.getChild('replace', 'urn:xmpp:message-correct:0')).toBeUndefined()
+    expect(stanza.getChild('retract', 'urn:xmpp:message-retract:1')).toBeUndefined()
+    expect(stanza.getChild('reply', 'urn:xmpp:reply:0')).toBeUndefined()
+    expect(stanza.getChild('fallback', 'urn:xmpp:fallback:0')).toBeUndefined()
+    expect(stanza.getChild('x', 'jabber:x:oob')).toBeUndefined()
+    expect(stanza.getChild('forwarded', 'urn:xmpp:forward:0')).toBeUndefined()
+
+    // Essential envelope/routing/fallback elements stay intact.
+    expect(stanza.getChildText('body')).toBe('[OpenPGP-encrypted message]')
+    expect(stanza.getChild('openpgp', 'urn:xmpp:openpgp:0')).toBeDefined()
+    expect(stanza.getChild('stanza-id', 'urn:xmpp:sid:0')).toBeDefined()
+    expect(stanza.getChild('x', 'http://jabber.org/protocol/muc#user')).toBeDefined()
+  })
+
+  it('strips outer payload children and <subject> on unsupported or EME-only unclaimed room OpenPGP stanzas', () => {
+    const unsupportedStanza = buildUnclaimedRoomOpenPgpStanza()
+    expect(recordUnclaimedEME(unsupportedStanza, true).kind).toBe('unsupported')
+    expect(unsupportedStanza.getChild('subject')).toBeUndefined()
+    expect(unsupportedStanza.getChild('reactions', 'urn:xmpp:reactions:0')).toBeUndefined()
+    expect(unsupportedStanza.getChild('replace', 'urn:xmpp:message-correct:0')).toBeUndefined()
+    expect(unsupportedStanza.getChild('x', 'jabber:x:oob')).toBeUndefined()
+
+    const emeOnlyStanza = buildUnclaimedRoomOpenPgpStanza({ includeOpenPgpChild: false })
+    expect(recordUnclaimedEME(emeOnlyStanza, false).kind).toBe('none')
+    expect(emeOnlyStanza.getChild('subject')).toBeUndefined()
+    expect(emeOnlyStanza.getChild('reactions', 'urn:xmpp:reactions:0')).toBeUndefined()
+    expect(emeOnlyStanza.getChild('replace', 'urn:xmpp:message-correct:0')).toBeUndefined()
   })
 })

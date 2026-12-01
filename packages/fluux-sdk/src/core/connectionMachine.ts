@@ -1,5 +1,5 @@
 // @scope.file sdk.connection.state_machine
-// @hash sha256:5de15e097c1d1aae
+// @hash sha256:7cfcb003f230e836
 // @implements spec.connection sha256:695901b5840f8b1c
 // Owns retry transitions and receives the negotiated resume window from the transport.
 
@@ -207,8 +207,23 @@ export const connectionMachine = setup({
     events: {} as ConnectionMachineEvent,
   },
   actions: {
-    // Reset all reconnection-related context to defaults
+    // Reset all reconnection-related context and negotiated SM window to defaults
     resetReconnectState: assign({
+      reconnectAttempt: 0,
+      nextRetryDelayMs: 0,
+      reconnectTargetTime: null,
+      lastError: null,
+      smResumeViable: true,
+      sleepStartTime: null,
+      retryInitialFailure: false,
+      displayAsleep: false,
+      smResumeWindowMs: SM_SESSION_TIMEOUT_MS,
+    }),
+
+    // Reset reconnect bookkeeping on entering `connected`, preserving
+    // `smResumeWindowMs` which `SM_ENABLED` delivers during the handshake
+    // immediately before `CONNECTION_SUCCESS`.
+    clearReconnectState: assign({
       reconnectAttempt: 0,
       nextRetryDelayMs: 0,
       reconnectTargetTime: null,
@@ -315,26 +330,27 @@ export const connectionMachine = setup({
     }),
   },
   guards: {
-    // Did the sleep duration exceed the SM resume window (server max if known)?
+    // Did the sleep duration reach or exceed the SM resume window (server max if known)?
+    // Matches smResumptionPolicy.isWithinSmWindow: exact deadline is expired.
     sleepExceedsSMTimeout: ({ context, event }) => {
       if (event.type === 'WAKE') {
-        return (event.sleepDurationMs ?? 0) > context.smResumeWindowMs
+        return (event.sleepDurationMs ?? 0) >= context.smResumeWindowMs
       }
       return false
     },
 
-    // Did a display-off wake elapse past the SM resume window (server max if
+    // Did a display-off wake elapse to or past the SM resume window (server max if
     // known)? When the display comes back after a long off-period the server
     // has already discarded the SM session, so the next attempt must fresh-bind
     // rather than send a doomed <resume/>.
     displayWakeExceedsSMTimeout: ({ context, event }) =>
-      event.type === 'DISPLAY_ACTIVE' && (event.sleptMs ?? 0) > context.smResumeWindowMs,
+      event.type === 'DISPLAY_ACTIVE' && (event.sleptMs ?? 0) >= context.smResumeWindowMs,
 
-    // Did the sleep duration (computed from context) exceed the SM resume window?
+    // Did the sleep duration (computed from context) reach or exceed the SM resume window?
     // Used when SOCKET_DIED arrives in sleeping state before WAKE.
     sleepExceedsSMTimeoutFromContext: ({ context }) => {
       if (context.sleepStartTime == null) return false
-      return (Date.now() - context.sleepStartTime) > context.smResumeWindowMs
+      return (Date.now() - context.sleepStartTime) >= context.smResumeWindowMs
     },
 
     // Should CONNECTION_ERROR in the `connecting` state route into the
@@ -397,7 +413,7 @@ export const connectionMachine = setup({
       on: {
         CONNECTION_SUCCESS: {
           target: 'connected',
-          actions: 'resetReconnectState',
+          actions: 'clearReconnectState',
         },
         CONNECTION_ERROR: [
           {
@@ -413,7 +429,7 @@ export const connectionMachine = setup({
             // Default: first-time login / unknown-session — surface the
             // error to the user immediately.
             target: 'terminal.initialFailure',
-            actions: 'setError',
+            actions: ['resetReconnectState', 'setError'],
           },
         ],
         // CONFLICT / AUTH_ERROR are permanent failures and MUST be terminal
@@ -452,11 +468,11 @@ export const connectionMachine = setup({
         },
         CONFLICT: {
           target: 'terminal.conflict',
-          actions: 'setConflictError',
+          actions: ['resetReconnectState', 'setConflictError'],
         },
         AUTH_ERROR: {
           target: 'terminal.authFailed',
-          actions: 'setAuthError',
+          actions: ['resetReconnectState', 'setAuthError'],
         },
       },
       states: {
@@ -620,7 +636,7 @@ export const connectionMachine = setup({
             // (e.g., WAKE cancelled in-flight attempt but auth completed first).
             CONNECTION_SUCCESS: {
               target: '#connection.connected',
-              actions: 'resetReconnectState',
+              actions: 'clearReconnectState',
             },
             TRIGGER_RECONNECT: {
               target: 'attempting',
@@ -677,7 +693,7 @@ export const connectionMachine = setup({
           on: {
             CONNECTION_SUCCESS: {
               target: '#connection.connected',
-              actions: 'resetReconnectState',
+              actions: 'clearReconnectState',
             },
             CONNECTION_ERROR: {
               target: 'waiting',
@@ -738,6 +754,25 @@ export const connectionMachine = setup({
                 actions: ['clearDisplayAsleep', 'clearTargetTime'],
               },
             ],
+            // System wake while paused (e.g., DISPLAY_ACTIVE was missed or
+            // WAKE arrived first) — resume immediately and check SM viability.
+            WAKE: [
+              {
+                guard: 'sleepExceedsSMTimeout',
+                target: 'attempting',
+                actions: ['clearDisplayAsleep', 'clearTargetTime', 'markSmResumeNotViable'],
+              },
+              {
+                target: 'attempting',
+                actions: ['clearDisplayAsleep', 'clearTargetTime'],
+              },
+            ],
+            // Foregrounding the window/tab proves the display is active —
+            // release the display-off hold and resume immediately.
+            VISIBLE: {
+              target: 'attempting',
+              actions: ['clearDisplayAsleep', 'clearTargetTime'],
+            },
             // Explicit user-initiated retry deliberately overrides the display
             // gate: a manual retry wins over the "display off" hold and resumes
             // the attempt immediately (counter preserved).
@@ -759,7 +794,7 @@ export const connectionMachine = setup({
       on: {
         CONNECT: {
           target: 'connecting',
-          actions: ['resetReconnectState', 'clearError'],
+          actions: 'clearError',
         },
       },
       states: {

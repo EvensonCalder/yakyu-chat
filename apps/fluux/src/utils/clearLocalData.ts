@@ -8,6 +8,7 @@ import {
   consoleStore,
   adminStore,
   blockingStore,
+  buildScopedStorageKey,
   clearSavedLocalData,
   clearRoomReadMarkersLocalData,
   getBareJid,
@@ -26,6 +27,14 @@ import { endPushSession, type PushRegistrar } from '@/hooks/useNativePush'
 import { clearNotifiedEventMemory } from '@/utils/notifiedEventMemory'
 import { clearChatStatePreferences } from '@/accounts/chatStatePreference'
 import { clearRoomOpenPgpPreferences } from '@/accounts/roomOpenPgpPreference'
+import { clearAccountEncryptionState } from '@/stores/encryptionSettingsStore'
+
+const SCOPED_E2EE_LOCAL_STORAGE_BASES = [
+  'fluux-e2ee-openpgp-enabled',
+  'fluux-saved-sealing',
+  'fluux-e2ee-plaintext-overrides',
+] as const
+const E2EE_PLUGIN_STORE_PREFIX = 'fluux-e2ee-store:'
 
 /** localStorage keys containing user data (not app preferences) */
 const USER_DATA_KEYS = [
@@ -66,29 +75,35 @@ interface ClearLocalDataOptions {
 }
 
 // @scope app.accounts.erasure
-// @hash sha256:53c26f0f122a1199
+// @hash sha256:ff40be57721def34
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.openpgp.passkeys sha256:ee3180ac03516a83 : Revoke the erased account's browser enrollment.
-// @ref default app.privacy.erase_chat_state_preferences sha256:a29ecd8d872e8d3f
-// @ref default app.encryption.erase_room_preferences sha256:88bd5f16051d2598
-// Remove the retired account's session, store, message, read-marker, passkey, cached-passphrase, chat-state, and room-OpenPGP data from explicit storage namespaces.
+// @ref default app.privacy.erase_chat_state_preferences sha256:c5373b8c41df6178
+// @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
+// Remove the retired account's session, store, message, read-marker, passkey, cached-passphrase, E2EE settings/overrides/trust-store, chat-state, and room-OpenPGP data from explicit storage namespaces while preserving its OpenPGP private key storage.
 export async function clearAccountLocalData(jid: string): Promise<void> {
-  clearScopedFluuxSessionStorageKeys(jid)
-  sessionStorage.removeItem(`fluux:presence-machine:${jid}`)
-  sessionStorage.removeItem(`xmpp-account-route:${jid}`)
-  clearSession({ jid })
-  clearChatStoreLocalData(jid)
-  clearRoomStoreLocalData(jid)
-  clearIgnoreStoreLocalData(jid)
-  clearSavedLocalData(jid, false)
-  clearNotifiedEventMemory(jid)
+  const bareJid = getBareJid(jid)
+  clearScopedFluuxSessionStorageKeys(bareJid)
+  try {
+    sessionStorage.removeItem(`fluux:presence-machine:${bareJid}`)
+    sessionStorage.removeItem(`xmpp-account-route:${bareJid}`)
+  } catch {
+    // sessionStorage unavailable
+  }
+  clearSession({ jid: bareJid })
+  clearChatStoreLocalData(bareJid)
+  clearRoomStoreLocalData(bareJid)
+  clearIgnoreStoreLocalData(bareJid)
+  clearSavedLocalData(bareJid, false)
+  clearNotifiedEventMemory(bareJid)
+  clearE2EELocalStorage(bareJid)
   const [readMarkers, ...others] = await Promise.allSettled([
-    clearRoomReadMarkersLocalData(jid),
-    clearAllMessages(jid).then(() => clearSearchIndex(jid)),
-    clearCachedPassphrase(jid),
-    clearChatStatePreferences(jid),
-    clearRoomOpenPgpPreferences(jid),
-    typeof indexedDB === 'undefined' ? undefined : removeWebPasskey(jid),
+    clearRoomReadMarkersLocalData(bareJid),
+    clearAllMessages(bareJid).then(() => clearSearchIndex(bareJid)),
+    clearCachedPassphrase(bareJid),
+    clearChatStatePreferences(bareJid),
+    clearRoomOpenPgpPreferences(bareJid),
+    typeof indexedDB === 'undefined' ? undefined : removeWebPasskey(bareJid),
   ])
   if (readMarkers.status === 'rejected' || !readMarkers.value || others.some((result) => result.status === 'rejected')) {
     console.warn('[Fluux] Could not clear all account-local data')
@@ -169,6 +184,8 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
     if (allAccounts || scopedJid) await clearRoomOpenPgpPreferences(allAccounts ? undefined : scopedJid ?? undefined)
     if (allAccounts) clearNotifiedEventMemory()
     else if (scopedJid) clearNotifiedEventMemory(scopedJid)
+    if (allAccounts) clearE2EELocalStorage()
+    else if (scopedJid) clearE2EELocalStorage(scopedJid)
 
     // 5. Delete OS keychain credentials (desktop only, no-op on web)
     // Force deletion even if localStorage flags were already cleared above.
@@ -206,6 +223,44 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
 }
 
 /**
+ * Clear account-scoped E2EE settings, contact plaintext overrides, and local
+ * OpenPGP trust-store entries without touching OpenPGP private key storage.
+ */
+function clearE2EELocalStorage(jid?: string): void {
+  const bareJid = jid ? getBareJid(jid) : undefined
+  try {
+    if (bareJid) {
+      for (const base of SCOPED_E2EE_LOCAL_STORAGE_BASES) {
+        localStorage.removeItem(buildScopedStorageKey(base, bareJid))
+      }
+      const storePrefix = `${E2EE_PLUGIN_STORE_PREFIX}${bareJid}:`
+      const keysToRemove: string[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (key?.startsWith(storePrefix)) keysToRemove.push(key)
+      }
+      keysToRemove.forEach((key) => localStorage.removeItem(key))
+    } else {
+      const keysToRemove: string[] = []
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)
+        if (!key) continue
+        if (
+          key.startsWith(E2EE_PLUGIN_STORE_PREFIX) ||
+          SCOPED_E2EE_LOCAL_STORAGE_BASES.some((base) => key === base || key.startsWith(`${base}:`))
+        ) {
+          keysToRemove.push(key)
+        }
+      }
+      keysToRemove.forEach((key) => localStorage.removeItem(key))
+    }
+  } catch {
+    // localStorage unavailable — continue clearing remaining storage namespaces.
+  }
+  clearAccountEncryptionState(bareJid)
+}
+
+/**
  * Clear scoped SDK sessionStorage keys for one account.
  */
 function clearScopedFluuxSessionStorageKeys(jid: string | null): void {
@@ -219,7 +274,11 @@ function clearScopedFluuxSessionStorageKeys(jid: string | null): void {
     `fluux:profile:${jid}`,
   ]
 
-  keys.forEach((key) => sessionStorage.removeItem(key))
+  try {
+    keys.forEach((key) => sessionStorage.removeItem(key))
+  } catch {
+    // sessionStorage unavailable
+  }
 }
 
 /**

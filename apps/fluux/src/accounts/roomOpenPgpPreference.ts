@@ -20,20 +20,40 @@ export function roomRequiresOpenPgp(jid: string, room: string): boolean {
   }
 }
 
+export class RoomOpenPgpStorageError extends Error {
+  override readonly name = 'RoomOpenPgpStorageError'
+
+  constructor(cause?: unknown) {
+    super('Could not persist room OpenPGP preference', { cause })
+  }
+}
+
 export function setRoomRequiresOpenPgp(jid: string, room: string, enabled: boolean): void {
-  if (enabled) localStorage.setItem(key(jid, room), 'required')
-  else localStorage.removeItem(key(jid, room))
+  try {
+    if (enabled) localStorage.setItem(key(jid, room), 'required')
+    else localStorage.removeItem(key(jid, room))
+  } catch (cause) {
+    throw new RoomOpenPgpStorageError(cause)
+  }
   window.dispatchEvent(new Event(changed))
 }
 
 // @scope app.encryption.erase_room_preferences
-// @hash sha256:88bd5f16051d2598
+// @hash sha256:f77c9eef4125f08e
 // @implements spec.stanza_encryption sha256:91990ba9c89725d2
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// Remove the requested account's room OpenPGP requirements during erasure, or all accounts' entries during a full wipe.
+// Remove the requested account's room OpenPGP requirements during erasure, or all accounts' entries during a full wipe, tolerating inaccessible storage.
 export async function clearRoomOpenPgpPreferences(jid?: string): Promise<void> {
-  for (const item of Object.keys(localStorage)) {
-    if (item.startsWith(jid ? accountPrefix(jid) : prefix)) localStorage.removeItem(item)
+  const targetPrefix = jid ? accountPrefix(jid) : prefix
+  try {
+    const keysToRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const item = localStorage.key(i)
+      if (item?.startsWith(targetPrefix)) keysToRemove.push(item)
+    }
+    for (const item of keysToRemove) localStorage.removeItem(item)
+  } catch {
+    return
   }
   window.dispatchEvent(new Event(changed))
 }

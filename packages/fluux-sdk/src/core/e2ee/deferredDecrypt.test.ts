@@ -911,4 +911,325 @@ describe('DeferredDecryptEngine', () => {
     expect(count).toBe(0)
     expect(stores.chat.updateMessage).not.toHaveBeenCalled()
   })
+
+  // B1: deferred retries of 1:1 messages must pass archiveTimestamp so
+  // OpenPGP validates <time/> against received/archive time instead of
+  // skipping skew checks via fromRetry.
+  it('passes archiveTimestamp for 1:1 deferred retries and permanently rejects envelope-stale', async () => {
+    const receivedAt = new Date('2026-04-01T10:00:00Z')
+    const decryptSpy = vi.spyOn(manager, 'decryptArchive')
+      .mockRejectedValueOnce(new E2EEPluginError('permanent', 'envelope-stale', 'signcrypt <time/> is stale'))
+    const pending: Message = {
+      type: 'chat', id: 'stale-1to1', stanzaId: undefined, originId: undefined,
+      conversationId: 'bob@example.com', from: 'bob@example.com',
+      body: 'Attacker fallback body', timestamp: receivedAt, isOutgoing: false,
+      encryptedPayload: `<message from="bob@example.com" id="stale-1to1"><body>Attacker fallback body</body>${DUMMY_PAYLOAD_XML}</message>`,
+    }
+    stores.chat.getAllStoredMessages.mockReturnValue([{ id: 'bob@example.com', messages: [pending] }])
+
+    await engine.retryPending()
+
+    expect(decryptSpy).toHaveBeenCalledTimes(1)
+    expect(decryptSpy.mock.calls[0][2]).toMatchObject({
+      fromArchive: true,
+      archiveTimestamp: receivedAt,
+    })
+    expect(decryptSpy.mock.calls[0][2]?.fromRetry).toBeUndefined()
+    expect(stores.chat.updateMessage).toHaveBeenCalledWith('bob@example.com', pending, expect.objectContaining({
+      body: MESSAGE_REJECTED_BODY,
+      encryptedPayload: undefined,
+      contentAvailability: { state: 'failed', reason: 'unreadable' },
+      securityContext: expect.objectContaining({ trust: 'rejected' }),
+    }))
+  })
+
+  // B3: unopened rooms must persist recovered/rejected/unsupported messages back to messageCache & preview.
+  it('persists recovered, rejected, and unsupported room messages for unopened rooms', async () => {
+    const roomJid = 'team@conference.example.com'
+    const updateSearchIndex = vi.fn().mockResolvedValue(undefined)
+    engine = new DeferredDecryptEngine({
+      updateSearchIndex,
+      getManager: () => manager,
+      getStores: () => stores as unknown as StoreBindings,
+      getOwnBareJid: () => 'me@example.com',
+      cache,
+    })
+    const makeRoomMsg = (id: string, ts: number, encryptedPayload: string): StoredRoomMessage => ({
+      type: 'groupchat', roomJid, from: `${roomJid}/Bob`, nick: 'Bob', occupantId: 'bob',
+      id, originId: id, stanzaId: `stanza-${id}`, body: '[OpenPGP-encrypted message]',
+      timestamp: new Date(ts), isOutgoing: false, encryptedPayload,
+    })
+    const good = makeRoomMsg('m-good', 1000, `<message type="groupchat" from="${roomJid}/Bob" id="m-good"><body>[enc]</body>${DUMMY_PAYLOAD_XML}</message>`)
+    const bad = makeRoomMsg('m-bad', 2000, `<message type="groupchat" from="${roomJid}/Bob" id="m-bad"><body>[enc]</body>${DUMMY_PAYLOAD_XML}</message>`)
+    const omemo = makeRoomMsg('m-omemo', 3000, '<encrypted xmlns="eu.siacs.conversations.axolotl"><header sid="1"/><payload>ct</payload></encrypted>')
+
+    vi.spyOn(manager, 'decryptArchive')
+      .mockResolvedValueOnce({
+        plaintext: new TextEncoder().encode(serializePayloadEnvelope([xml('body', {}, 'Secret room hello')])),
+        senderDevice: { jid: 'bob@example.com', deviceId: 'test' },
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'verified' },
+      })
+      .mockRejectedValueOnce(new E2EEPluginError('permanent', 'signature-failed', 'forged'))
+
+    cache.getPendingRoomMessages = vi.fn().mockResolvedValue([good, bad, omemo])
+    stores.room.updateLastMessagePreview = vi.fn()
+    stores.room.recomputeUnreadForRoom = vi.fn().mockResolvedValue(undefined)
+
+    const count = await engine.retryPending()
+
+    expect(count).toBe(1)
+    expect(cache.updateMessage).toHaveBeenCalledWith(
+      'room', roomJid, 'm-good',
+      expect.objectContaining({ body: 'Secret room hello', encryptedPayload: undefined }),
+      good.from, 'deferred-decrypt@example.com', good,
+    )
+    expect(cache.updateMessage).toHaveBeenCalledWith(
+      'room', roomJid, 'm-bad',
+      expect.objectContaining({ body: MESSAGE_REJECTED_BODY, encryptedPayload: undefined }),
+      bad.from, 'deferred-decrypt@example.com', bad,
+    )
+    expect(cache.updateMessage).toHaveBeenCalledWith(
+      'room', roomJid, 'm-omemo',
+      expect.objectContaining({ encryptedPayload: undefined, unsupportedEncryption: { namespace: 'eu.siacs.conversations.axolotl', name: 'OMEMO' } }),
+      omemo.from, 'deferred-decrypt@example.com', omemo,
+    )
+    expect(updateSearchIndex).toHaveBeenCalledTimes(2)
+    expect(stores.room.updateLastMessagePreview).toHaveBeenCalledTimes(3)
+    expect(stores.room.recomputeUnreadForRoom).toHaveBeenCalledWith(roomJid)
+  })
+
+  // B3: in-memory rooms handle deferred retract and linkPreview fastening modifications.
+  it('applies deferred retract and fastening modifications for in-memory rooms', async () => {
+    const roomJid = 'team@conference.example.com'
+    const original: StoredRoomMessage = {
+      type: 'groupchat', roomJid, from: `${roomJid}/Bob`, nick: 'Bob', occupantId: 'bob-occ',
+      id: 'orig-1', originId: 'orig-1', stanzaId: 'stanza-orig-1', body: 'Original',
+      timestamp: new Date(1000), isOutgoing: false,
+    }
+    const retractPlaceholder: StoredRoomMessage = {
+      type: 'groupchat', roomJid, from: `${roomJid}/Bob`, nick: 'Bob', occupantId: 'bob-occ',
+      id: 'sig-retract', originId: 'sig-retract', stanzaId: 'stanza-retract', body: COULD_NOT_DECRYPT_BODY,
+      timestamp: new Date(2000), isOutgoing: false,
+      encryptedPayload: `<message type="groupchat" from="${roomJid}/Bob" id="sig-retract">${DUMMY_PAYLOAD_XML}</message>`,
+    }
+    const fastenPlaceholder: StoredRoomMessage = {
+      type: 'groupchat', roomJid, from: `${roomJid}/Alice`, nick: 'Alice', occupantId: 'alice-occ',
+      id: 'sig-fasten', originId: 'sig-fasten', stanzaId: 'stanza-fasten', body: COULD_NOT_DECRYPT_BODY,
+      timestamp: new Date(3000), isOutgoing: false,
+      encryptedPayload: `<message type="groupchat" from="${roomJid}/Alice" id="sig-fasten">${DUMMY_PAYLOAD_XML}</message>`,
+    }
+
+    vi.spyOn(manager, 'decryptArchive')
+      .mockResolvedValueOnce({
+        plaintext: new TextEncoder().encode(serializePayloadEnvelope([
+          xml('retract', { xmlns: 'urn:xmpp:message-retract:1', id: 'stanza-orig-1' }),
+        ])),
+        senderDevice: { jid: 'bob@example.com', deviceId: 'test' },
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'verified' },
+      })
+      .mockResolvedValueOnce({
+        plaintext: new TextEncoder().encode(serializePayloadEnvelope([
+          xml('apply-to', { xmlns: 'urn:xmpp:fasten:0', id: 'orig-1' },
+            xml('meta', { xmlns: 'http://www.w3.org/1999/xhtml', property: 'og:url', content: 'https://example.com' }),
+            xml('meta', { xmlns: 'http://www.w3.org/1999/xhtml', property: 'og:title', content: 'Example' }),
+          ),
+        ])),
+        senderDevice: { jid: 'alice@example.com', deviceId: 'test' },
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'verified' },
+      })
+
+    stores.room.getAllRoomMessages.mockReturnValue([{ jid: roomJid, messages: [original, retractPlaceholder, fastenPlaceholder] }])
+    stores.room.settleEncryptedReaction.mockResolvedValue(true)
+    stores.room.recordPendingRetraction = vi.fn()
+    stores.room.recomputeUnreadForRoom = vi.fn().mockResolvedValue(undefined)
+
+    const count = await engine.retryPending()
+
+    expect(count).toBe(2)
+    expect(stores.room.settleEncryptedReaction).toHaveBeenCalledWith(retractPlaceholder)
+    expect(stores.room.recordPendingRetraction).toHaveBeenCalledWith(roomJid, 'stanza-orig-1', retractPlaceholder.from, 'bob-occ')
+    expect(stores.room.settleEncryptedReaction).toHaveBeenCalledWith(fastenPlaceholder)
+    expect(stores.room.updateMessage).toHaveBeenCalledWith(roomJid, 'orig-1', expect.objectContaining({
+      linkPreview: expect.objectContaining({ url: 'https://example.com', title: 'Example' }),
+    }))
+    expect(stores.room.recomputeUnreadForRoom).toHaveBeenCalledWith(roomJid, { allowActive: true })
+  })
+
+  // B3: deferred encrypted room <replace> corrections update the target instead of creating a duplicate bubble.
+  it.each(['resident', 'cached'] as const)('applies a deferred encrypted room <replace> correction to the %s target and drops the placeholder', async location => {
+    const roomJid = 'team@conference.example.com'
+    const original: StoredRoomMessage = {
+      type: 'groupchat', roomJid, from: `${roomJid}/Bob`, nick: 'Bob', occupantId: 'bob-occ',
+      id: 'orig-1', originId: 'orig-1', stanzaId: 'stanza-orig-1', body: 'Typo text',
+      timestamp: new Date(1000), isOutgoing: false,
+    }
+    const editPlaceholder: StoredRoomMessage = {
+      type: 'groupchat', roomJid, from: `${roomJid}/Bob`, nick: 'Bob', occupantId: 'bob-occ',
+      id: 'edit-1', originId: 'edit-1', stanzaId: 'stanza-edit-1', body: '[OpenPGP-encrypted message]',
+      timestamp: new Date(2000), isOutgoing: false,
+      encryptedPayload: `<message type="groupchat" from="${roomJid}/Bob" id="edit-1"><body>[OpenPGP-encrypted message]</body>${DUMMY_PAYLOAD_XML}</message>`,
+    }
+    const forgedEdit: StoredRoomMessage = {
+      type: 'groupchat', roomJid, from: `${roomJid}/Mallory`, nick: 'Mallory', occupantId: 'mallory-occ',
+      id: 'forged-edit', originId: 'forged-edit', stanzaId: 'stanza-forged', body: '[OpenPGP-encrypted message]',
+      timestamp: new Date(2500), isOutgoing: false,
+      encryptedPayload: `<message type="groupchat" from="${roomJid}/Mallory" id="forged-edit"><body>[OpenPGP-encrypted message]</body>${DUMMY_PAYLOAD_XML}</message>`,
+    }
+
+    vi.spyOn(manager, 'decryptArchive')
+      .mockResolvedValueOnce({
+        plaintext: new TextEncoder().encode(serializePayloadEnvelope([
+          xml('body', {}, 'Fixed text'),
+          xml('replace', { xmlns: 'urn:xmpp:message-correct:0', id: 'orig-1' }),
+        ])),
+        senderDevice: { jid: 'bob@example.com', deviceId: 'test' },
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'verified' },
+      })
+      .mockResolvedValueOnce({
+        plaintext: new TextEncoder().encode(serializePayloadEnvelope([
+          xml('body', {}, 'Forged text'),
+          xml('replace', { xmlns: 'urn:xmpp:message-correct:0', id: 'orig-1' }),
+        ])),
+        senderDevice: { jid: 'mallory@example.com', deviceId: 'test' },
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'verified' },
+      })
+
+    stores.room.settleEncryptedReaction.mockResolvedValue(true)
+    stores.room.updateLastMessagePreview = vi.fn()
+    stores.room.recomputeUnreadForRoom = vi.fn().mockResolvedValue(undefined)
+    if (location === 'resident') {
+      stores.room.getAllRoomMessages.mockReturnValue([{ jid: roomJid, messages: [original, editPlaceholder, forgedEdit] }])
+    } else {
+      stores.room.getAllRoomMessages.mockReturnValue([])
+      stores.room.getMessageByReference = vi.fn().mockResolvedValue(original)
+      cache.getPendingRoomMessages = vi.fn().mockResolvedValue([editPlaceholder, forgedEdit])
+    }
+
+    const count = await engine.retryPending()
+
+    expect(count).toBe(2)
+    expect(stores.room.settleEncryptedReaction).toHaveBeenCalledWith(editPlaceholder)
+    expect(stores.room.settleEncryptedReaction).toHaveBeenCalledWith(forgedEdit)
+    if (location === 'resident') {
+      expect(stores.room.updateMessage).toHaveBeenCalledTimes(1)
+      expect(stores.room.updateMessage).toHaveBeenCalledWith(roomJid, 'orig-1', expect.objectContaining({
+        body: 'Fixed text',
+        isEdited: true,
+        originalBody: 'Typo text',
+        encryptedPayload: undefined,
+      }))
+    } else {
+      expect(cache.updateMessage).toHaveBeenCalledTimes(1)
+      expect(cache.updateMessage).toHaveBeenCalledWith(
+        'room', roomJid, 'orig-1',
+        expect.objectContaining({ body: 'Fixed text', isEdited: true, originalBody: 'Typo text' }),
+        original.from, 'deferred-decrypt@example.com', original,
+      )
+      expect(stores.room.updateLastMessagePreview).toHaveBeenCalledWith(roomJid, expect.objectContaining({
+        id: 'orig-1',
+        body: 'Fixed text',
+        isEdited: true,
+      }))
+    }
+  })
+
+  // B14: retryForPeer must not prematurely upgrade legacy untrusted messages while a pass is in flight,
+  // and must never upgrade when the peer is distrusted or awaiting a trust decision.
+  it('defers legacy peer trust upgrade until a coalesced retry pass actually finishes (B14)', async () => {
+    let releaseFirstPass!: () => void
+    const firstPassGate = new Promise<void>(resolve => { releaseFirstPass = resolve })
+    let enteredFirstPass!: () => void
+    const firstPassStarted = new Promise<void>(resolve => { enteredFirstPass = resolve })
+
+    const decryptSpy = vi.spyOn(manager, 'decryptArchive')
+      .mockImplementationOnce(async () => {
+        enteredFirstPass()
+        await firstPassGate
+        throw new E2EEPluginError('transient', 'key-locked', 'still locked')
+      })
+      .mockResolvedValue({
+        plaintext: new TextEncoder().encode('hello'),
+        senderDevice: { jid: 'bob@example.com', deviceId: 'test' },
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'verified' },
+      })
+
+    const lockedMsg: Message = {
+      type: 'chat', id: 'locked-1', stanzaId: undefined, originId: undefined,
+      conversationId: 'alice@example.com', from: 'alice@example.com',
+      body: '[enc]', timestamp: new Date(), isOutgoing: false, encryptedPayload: DUMMY_PAYLOAD_XML,
+    }
+    const legacyBobMsg: Message = {
+      type: 'chat', id: 'legacy-bob', stanzaId: undefined, originId: undefined,
+      conversationId: 'bob@example.com', from: 'bob@example.com',
+      body: 'old plaintext', timestamp: new Date(), isOutgoing: false,
+      securityContext: { protocolId: 'dummy-plaintext', trust: 'untrusted', notes: ['peer key not cached'] },
+    }
+    stores.chat.getAllStoredMessages.mockReturnValue([
+      { id: 'alice@example.com', messages: [lockedMsg] },
+      { id: 'bob@example.com', messages: [legacyBobMsg] },
+    ])
+    stores.chat.getConversationMessages.mockImplementation((id: string) =>
+      id === 'bob@example.com' ? [legacyBobMsg] : [lockedMsg],
+    )
+
+    const inFlight = engine.retryPending()
+    await firstPassStarted
+
+    // Coalesced while first pass is still in flight — must NOT upgrade prematurely!
+    await engine.retryForPeer('bob@example.com')
+    expect(stores.chat.updateMessage).not.toHaveBeenCalledWith('bob@example.com', legacyBobMsg, expect.anything())
+
+    // Once the in-flight pass and its coalesced follow-up complete, the upgrade runs.
+    releaseFirstPass()
+    await inFlight
+
+    expect(decryptSpy).toHaveBeenCalledTimes(2)
+    expect(stores.chat.updateMessage).toHaveBeenCalledWith('bob@example.com', legacyBobMsg, {
+      securityContext: { protocolId: 'dummy-plaintext', trust: 'tofu' },
+    })
+  })
+
+  it.each(['distrusted', 'awaiting-decision', 'trust-pending', 'empty'] as const)(
+    'does not upgrade legacy untrusted messages when peer identities are %s (B14)',
+    async (state) => {
+      const plugin = manager.getPlugin('dummy-plaintext')!
+      plugin.listPeerIdentities = vi.fn().mockResolvedValue(
+        state === 'empty'
+          ? []
+          : [{
+              id: 'fp-1',
+              fingerprint: 'AAAA',
+              trust: state === 'distrusted' ? 'untrusted' : 'unknown',
+              usedForEncryption: false,
+              notUsedReason: state,
+              allowedDecisions: ['verified', 'tofu', 'untrusted'],
+            }],
+      )
+      const legacyMsg: Message = {
+        type: 'chat', id: 'legacy-1', stanzaId: undefined, originId: undefined,
+        conversationId: 'bob@example.com', from: 'bob@example.com',
+        body: 'old plaintext', timestamp: new Date(), isOutgoing: false,
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'untrusted', notes: ['peer key not cached'] },
+      }
+      stores.chat.getConversationMessages.mockReturnValue([legacyMsg])
+
+      await engine.retryForPeer('bob@example.com')
+
+      expect(stores.chat.updateMessage).not.toHaveBeenCalled()
+
+      // Once a usable trusted identity is present and none are distrusted/awaiting-decision, upgrade succeeds.
+      plugin.listPeerIdentities = vi.fn().mockResolvedValue([{
+        id: 'fp-1',
+        fingerprint: 'AAAA',
+        trust: 'tofu',
+        usedForEncryption: true,
+        allowedDecisions: ['verified', 'untrusted'],
+      }])
+      await engine.retryForPeer('bob@example.com')
+
+      expect(stores.chat.updateMessage).toHaveBeenCalledWith('bob@example.com', legacyMsg, {
+        securityContext: { protocolId: 'dummy-plaintext', trust: 'tofu' },
+      })
+    },
+  )
 })

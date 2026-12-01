@@ -27,6 +27,17 @@ export interface E2EERegistrationFailure {
  * in memory so a subsequent re-enable reuses the same fingerprint within
  * the same process.
  */
+interface RehydrateEncryptionSettingsOptions {
+  /**
+   * Live OpenPGP registration status on the newly foregrounded client's E2EE
+   * manager, when known. Reconciles `pluginRegisteredAt` against the actual
+   * runtime so a background-registered plugin never leaves the UI spinning on
+   * "Decrypting…" and an unregistered client never inherits another account's
+   * registration count.
+   */
+  pluginRegistered?: boolean
+}
+
 interface EncryptionSettingsState {
   openpgpEnabled: boolean
   setOpenpgpEnabled: (enabled: boolean, account?: string | null) => void
@@ -37,7 +48,12 @@ interface EncryptionSettingsState {
    * `status === 'online'` and `registerE2EEPlugins` completing.
    */
   pluginRegisteredAt: number
-  notifyPluginRegistered: () => void
+  /** Per-account registration nonces so background completions survive foreground switches. */
+  pluginRegisteredAtByAccount: Record<string, number>
+  notifyPluginRegistered: (account?: string) => void
+  /** Record registration for `account` only if it is not yet marked registered. */
+  ensurePluginRegistered: (account?: string) => void
+  notifyPluginUnregistered: (account?: string) => void
   /**
    * Why the last `registerE2EEPlugins` attempt failed, or `null` when
    * registration never failed (or succeeded since). Lets the settings UI
@@ -46,8 +62,10 @@ interface EncryptionSettingsState {
    * and whenever the user flips the toggle (a new attempt starts fresh).
    */
   registrationError: E2EERegistrationFailure | null
-  notifyPluginRegistrationFailed: (failure: E2EERegistrationFailure) => void
-  rehydrate: () => void
+  /** Per-account registration failures so background failures surface on foreground switch. */
+  registrationErrorByAccount: Record<string, E2EERegistrationFailure | null>
+  notifyPluginRegistrationFailed: (failure: E2EERegistrationFailure, account?: string) => void
+  rehydrate: (options?: RehydrateEncryptionSettingsOptions) => void
 }
 
 const STORAGE_KEY_BASE = 'fluux-e2ee-openpgp-enabled'
@@ -76,6 +94,13 @@ function loadOpenpgpEnabled(account = getSecurityAccount()): boolean {
   }
 }
 
+function resolveTargetAccount(account?: string): { target: string | undefined; isForeground: boolean } {
+  const foreground = getSecurityAccount()
+  const target = account ?? (typeof foreground === 'string' ? foreground : undefined)
+  const isForeground = account === undefined || foreground === undefined || account === foreground
+  return { target, isForeground }
+}
+
 export const useEncryptionSettingsStore = create<EncryptionSettingsState>((set) => ({
   openpgpEnabled: loadOpenpgpEnabled(),
   setOpenpgpEnabled: (enabled, account = getSecurityAccount()) => {
@@ -92,17 +117,134 @@ export const useEncryptionSettingsStore = create<EncryptionSettingsState>((set) 
       // rest of the session behaves consistently.
     }
     if (account === undefined) setSavedSealing(enabled)
-    if (account === getSecurityAccount()) set({ openpgpEnabled: enabled, registrationError: null })
+    set((s) => {
+      const nextRegisteredByAccount = !enabled && account !== undefined
+        ? { ...s.pluginRegisteredAtByAccount, [account]: 0 }
+        : s.pluginRegisteredAtByAccount
+      const nextErrorByAccount = account !== undefined && account in s.registrationErrorByAccount
+        ? { ...s.registrationErrorByAccount, [account]: null }
+        : s.registrationErrorByAccount
+      const isForeground = account === getSecurityAccount()
+      return {
+        pluginRegisteredAtByAccount: nextRegisteredByAccount,
+        registrationErrorByAccount: nextErrorByAccount,
+        ...(isForeground
+          ? { openpgpEnabled: enabled, registrationError: null, ...(!enabled ? { pluginRegisteredAt: 0 } : {}) }
+          : {}),
+      }
+    })
   },
   pluginRegisteredAt: 0,
-  notifyPluginRegistered: () =>
-    set((s) => ({ pluginRegisteredAt: s.pluginRegisteredAt + 1, registrationError: null })),
+  pluginRegisteredAtByAccount: {},
+  notifyPluginRegistered: (account) =>
+    set((s) => {
+      const { target, isForeground } = resolveTargetAccount(account)
+      const prev = isForeground
+        ? s.pluginRegisteredAt
+        : (target ? (s.pluginRegisteredAtByAccount[target] ?? 0) : s.pluginRegisteredAt)
+      const next = prev + 1
+      const nextRegisteredByAccount = target
+        ? { ...s.pluginRegisteredAtByAccount, [target]: next }
+        : s.pluginRegisteredAtByAccount
+      const nextErrorByAccount = target && target in s.registrationErrorByAccount
+        ? { ...s.registrationErrorByAccount, [target]: null }
+        : s.registrationErrorByAccount
+      return {
+        pluginRegisteredAtByAccount: nextRegisteredByAccount,
+        registrationErrorByAccount: nextErrorByAccount,
+        ...(isForeground ? { pluginRegisteredAt: next, registrationError: null } : {}),
+      }
+    }),
+  ensurePluginRegistered: (account) =>
+    set((s) => {
+      const { target, isForeground } = resolveTargetAccount(account)
+      const alreadyTracked = target ? (s.pluginRegisteredAtByAccount[target] ?? 0) > 0 : false
+      const alreadyForeground = !isForeground || (s.pluginRegisteredAt > 0 && s.registrationError === null)
+      if ((target ? alreadyTracked : true) && alreadyForeground) return s
+      const next = Math.max(
+        1,
+        isForeground ? s.pluginRegisteredAt : 0,
+        target ? (s.pluginRegisteredAtByAccount[target] ?? 0) : 0,
+      )
+      const nextRegisteredByAccount = target
+        ? { ...s.pluginRegisteredAtByAccount, [target]: next }
+        : s.pluginRegisteredAtByAccount
+      const nextErrorByAccount = target && target in s.registrationErrorByAccount
+        ? { ...s.registrationErrorByAccount, [target]: null }
+        : s.registrationErrorByAccount
+      return {
+        pluginRegisteredAtByAccount: nextRegisteredByAccount,
+        registrationErrorByAccount: nextErrorByAccount,
+        ...(isForeground ? { pluginRegisteredAt: next, registrationError: null } : {}),
+      }
+    }),
+  notifyPluginUnregistered: (account) =>
+    set((s) => {
+      const { target, isForeground } = resolveTargetAccount(account)
+      const nextRegisteredByAccount = target
+        ? { ...s.pluginRegisteredAtByAccount, [target]: 0 }
+        : s.pluginRegisteredAtByAccount
+      const nextErrorByAccount = target && target in s.registrationErrorByAccount
+        ? { ...s.registrationErrorByAccount, [target]: null }
+        : s.registrationErrorByAccount
+      return {
+        pluginRegisteredAtByAccount: nextRegisteredByAccount,
+        registrationErrorByAccount: nextErrorByAccount,
+        ...(isForeground ? { pluginRegisteredAt: 0, registrationError: null } : {}),
+      }
+    }),
   registrationError: null,
-  notifyPluginRegistrationFailed: (failure) => set({ registrationError: failure }),
-  rehydrate: () => {
-    const enabled = loadOpenpgpEnabled()
-    if (getSecurityAccount() === undefined) setSavedSealing(enabled)
-    set({ openpgpEnabled: enabled, registrationError: null })
+  registrationErrorByAccount: {},
+  notifyPluginRegistrationFailed: (failure, account) =>
+    set((s) => {
+      const { target, isForeground } = resolveTargetAccount(account)
+      const nextErrorByAccount = target
+        ? { ...s.registrationErrorByAccount, [target]: failure }
+        : s.registrationErrorByAccount
+      return {
+        registrationErrorByAccount: nextErrorByAccount,
+        ...(isForeground ? { registrationError: failure } : {}),
+      }
+    }),
+  rehydrate: (options) => {
+    const account = getSecurityAccount()
+    const enabled = loadOpenpgpEnabled(account)
+    if (account === undefined) {
+      setSavedSealing(enabled)
+      set({ openpgpEnabled: enabled, registrationError: null })
+      return
+    }
+    if (account === null) {
+      set({ openpgpEnabled: false, pluginRegisteredAt: 0, registrationError: null })
+      return
+    }
+    set((s) => {
+      if (options?.pluginRegistered === true) {
+        const nextRegisteredAt = Math.max(1, s.pluginRegisteredAtByAccount[account] ?? 0)
+        return {
+          openpgpEnabled: enabled,
+          pluginRegisteredAt: nextRegisteredAt,
+          registrationError: null,
+          pluginRegisteredAtByAccount: { ...s.pluginRegisteredAtByAccount, [account]: nextRegisteredAt },
+          registrationErrorByAccount: account in s.registrationErrorByAccount
+            ? { ...s.registrationErrorByAccount, [account]: null }
+            : s.registrationErrorByAccount,
+        }
+      }
+      if (options?.pluginRegistered === false) {
+        return {
+          openpgpEnabled: enabled,
+          pluginRegisteredAt: 0,
+          registrationError: s.registrationErrorByAccount[account] ?? null,
+          pluginRegisteredAtByAccount: { ...s.pluginRegisteredAtByAccount, [account]: 0 },
+        }
+      }
+      return {
+        openpgpEnabled: enabled,
+        pluginRegisteredAt: s.pluginRegisteredAtByAccount[account] ?? 0,
+        registrationError: s.registrationErrorByAccount[account] ?? null,
+      }
+    })
   },
 }))
 
@@ -117,6 +259,28 @@ export function isOpenpgpEnabled(account?: string): boolean {
     : loadOpenpgpEnabled(account)
 }
 
-export function rehydrateEncryptionSettings(): void {
-  useEncryptionSettingsStore.getState().rehydrate()
+export function rehydrateEncryptionSettings(options?: RehydrateEncryptionSettingsOptions): void {
+  useEncryptionSettingsStore.getState().rehydrate(options)
+}
+
+export function clearAccountEncryptionState(account?: string): void {
+  useEncryptionSettingsStore.setState((s) => {
+    if (account === undefined) {
+      return {
+        openpgpEnabled: false,
+        pluginRegisteredAt: 0,
+        registrationError: null,
+        pluginRegisteredAtByAccount: {},
+        registrationErrorByAccount: {},
+      }
+    }
+    const { [account]: _reg, ...restRegistered } = s.pluginRegisteredAtByAccount
+    const { [account]: _err, ...restErrors } = s.registrationErrorByAccount
+    const isForeground = getSecurityAccount() === account
+    return {
+      pluginRegisteredAtByAccount: restRegistered,
+      registrationErrorByAccount: restErrors,
+      ...(isForeground ? { openpgpEnabled: false, pluginRegisteredAt: 0, registrationError: null } : {}),
+    }
+  })
 }

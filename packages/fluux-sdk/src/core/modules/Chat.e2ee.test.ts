@@ -1678,6 +1678,53 @@ describe('Chat E2EE wiring', () => {
       // Bodiless reaction still gets a store hint for MAM archival.
       expect(sent.getChild('store', 'urn:xmpp:hints')).toBeDefined()
     })
+
+    it('blocks plaintext reaction under opportunistic policy when peer has established trust (e.g. distrusted/changed key) (B2)', async () => {
+      const oppManager = new E2EEManager({
+        storage: new InMemoryStorageBackend(),
+        xmpp: stubXmppPrimitives(async () => {}),
+        account: { jid: 'me@example.com' },
+      })
+      const unreachableTrustedPlugin = new DummyPlaintextPlugin()
+      vi.spyOn(unreachableTrustedPlugin, 'probePeer').mockResolvedValue({ supported: false, ttl: 60 })
+      vi.spyOn(unreachableTrustedPlugin, 'getPeerTrust').mockResolvedValue('untrusted')
+      await oppManager.register(unreachableTrustedPlugin)
+      oppManager.setSendPolicy('opportunistic')
+
+      const built = makeDepsWithOriginal({
+        manager: oppManager,
+        originalBody: 'secret message',
+      })
+      const oppChat = new Chat(built.deps, new MAM(built.deps))
+
+      await expect(
+        oppChat.sendReaction('bob@example.com', 'orig-id', ['👍']),
+      ).rejects.toBeInstanceOf(E2EEEncryptionRequiredError)
+      expect(built.capturedStanzas).toHaveLength(0)
+    })
+
+    it('allows plaintext reaction under strict policy when forcedPlaintext is enabled for the peer (B2)', async () => {
+      const strictManager = new E2EEManager({
+        storage: new InMemoryStorageBackend(),
+        xmpp: stubXmppPrimitives(async () => {}),
+        account: { jid: 'me@example.com' },
+      })
+      strictManager.setSendPolicy('strict')
+      strictManager.setForcedPlaintext({ kind: 'direct', peer: 'bob@example.com' }, true)
+
+      const built = makeDepsWithOriginal({
+        manager: strictManager,
+        originalBody: 'forced plaintext chat',
+      })
+      const strictChat = new Chat(built.deps, new MAM(built.deps))
+
+      await strictChat.sendReaction('bob@example.com', 'orig-id', ['🔥'])
+
+      expect(built.capturedStanzas).toHaveLength(1)
+      const sent = built.capturedStanzas[0]
+      expect(sent.getChild('reactions', 'urn:xmpp:reactions:0')).toBeDefined()
+      expect(sent.getChild('store', 'urn:xmpp:hints')).toBeDefined()
+    })
   })
 
   describe('inbound encrypted reaction — rejected signature', () => {
@@ -2418,4 +2465,97 @@ it.each(['groupchat', 'chat'] as const)('keeps delayed room %s retrieval active 
     publish(false)
     connectionStore.getState().reset()
   }
+})
+
+describe('room E2EE outbound hardening (B15)', () => {
+  it('moves E2EE_ROOM_CHILD_KEYS into payload and strips matching <fallback> even when protectedChildKeys is omitted', async () => {
+    const roomJid = 'team@conference.example.com'
+    const capturedPlaintexts: string[] = []
+    class RoomOpenPgpTestPlugin extends FakeOpenPGPPlugin {
+      override readonly descriptor = {
+        ...new FakeOpenPGPPlugin().descriptor,
+        features: { ...new FakeOpenPGPPlugin().descriptor.features, groupChat: true },
+      }
+      override async encrypt(_h: ConversationHandle, plaintext: Uint8Array): Promise<EncryptedPayload> {
+        capturedPlaintexts.push(new TextDecoder().decode(plaintext))
+        return super.encrypt(_h, plaintext)
+      }
+    }
+    const mgr = new E2EEManager({
+      storage: new InMemoryStorageBackend(),
+      xmpp: stubXmppPrimitives(async () => {}),
+      account: { jid: 'me@example.com' },
+    })
+    await mgr.register(new RoomOpenPgpTestPlugin())
+    const built = makeDeps({ jid: 'me@example.com', manager: mgr, captureStanza: () => {} })
+    built.deps.requiresRoomOpenPgp = (jid) => jid === roomJid
+    built.deps.queryRoomOpenPgpRecipients = async () => ['me@example.com', 'bob@example.com']
+    const roomChat = new Chat(built.deps, new MAM(built.deps))
+
+    const children: Element[] = [
+      xml('body', {}, 'Updated room text'),
+      xml('replace', { xmlns: 'urn:xmpp:message-correct:0', id: 'orig-1' }),
+      xml('fallback', { xmlns: 'urn:xmpp:fallback:0', for: 'urn:xmpp:message-correct:0' }),
+      xml('mention-all', { xmlns: 'urn:fluux:mentions:0' }),
+    ]
+
+    const ctx = await (roomChat as unknown as {
+      applyE2EEToOutboundChat: (
+        recipient: string,
+        plaintextBody: string,
+        children: Element[],
+        protectedChildKeys?: ReadonlySet<string>,
+        options?: { room?: boolean },
+      ) => Promise<unknown>
+    }).applyE2EEToOutboundChat(roomJid, 'Updated room text', children, undefined, { room: true })
+
+    expect(ctx).toBeDefined()
+    expect(capturedPlaintexts).toHaveLength(1)
+    expect(capturedPlaintexts[0]).toContain('<replace xmlns="urn:xmpp:message-correct:0" id="orig-1"/>')
+    expect(capturedPlaintexts[0]).toContain('<mention-all xmlns="urn:fluux:mentions:0"/>')
+    // Outer stanza must not leak <replace>, <mention-all>, or <fallback for="urn:xmpp:message-correct:0">!
+    expect(children.some(c => c.name === 'replace')).toBe(false)
+    expect(children.some(c => c.name === 'mention-all')).toBe(false)
+    expect(children.some(c => c.name === 'fallback' && c.attrs.for === 'urn:xmpp:message-correct:0')).toBe(false)
+  })
+
+  it('passes MUC ConversationTarget to E2EEEncryptionRequiredError for groupchat sendMessage and sendCorrection guards', async () => {
+    const roomJid = 'team@conference.example.com'
+    const emptyManager = new E2EEManager({
+      storage: new InMemoryStorageBackend(),
+      xmpp: stubXmppPrimitives(async () => {}),
+      account: { jid: 'me@example.com' },
+    })
+    const built = makeDeps({ jid: 'me@example.com', manager: emptyManager, captureStanza: () => {} })
+    const stores = createMockStores()
+    stores.room.getRoom.mockReturnValue({ jid: roomJid, nickname: 'Me', occupants: new Map() } as never)
+    stores.room.getMessage.mockReturnValue({
+      type: 'groupchat', roomJid, id: 'orig-1', originId: 'orig-1', stanzaId: 's-1',
+      from: `${roomJid}/Me`, nick: 'Me', body: 'secret', timestamp: new Date(), isOutgoing: true,
+      securityContext: { protocolId: 'openpgp', trust: 'verified' },
+    } as never)
+    built.deps.stores = stores
+    const roomChat = new Chat(built.deps, new MAM(built.deps))
+
+    const sendErr = await roomChat.sendMessage(roomJid, 'caption', {
+      attachment: {
+        url: 'https://upload.example/file',
+        encryption: { cipher: 'aes-256-gcm', key: new Uint8Array(32), iv: new Uint8Array(12) },
+      },
+    }).catch(e => e)
+    expect(sendErr).toBeInstanceOf(E2EEEncryptionRequiredError)
+    expect((sendErr as E2EEEncryptionRequiredError).target).toEqual({
+      kind: 'muc',
+      room: roomJid,
+      participants: [],
+    })
+
+    const editErr = await roomChat.sendCorrection(roomJid, 'orig-1', 'edited secret').catch(e => e)
+    expect(editErr).toBeInstanceOf(E2EEEncryptionRequiredError)
+    expect((editErr as E2EEEncryptionRequiredError).target).toEqual({
+      kind: 'muc',
+      room: roomJid,
+      participants: [],
+    })
+  })
 })

@@ -1,7 +1,7 @@
 // @scope.file app.openpgp.unlock_settings
 // @hash sha256:a577f1815b7cdc4d
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
-// @ref openpgp.unlock_lease sha256:344a06dda9f659b3 : Read and update only the selected account's live lease.
+// @ref openpgp.unlock_lease sha256:b5f56ed110305946 : Read and update only the selected account's live lease.
 // @ref openpgp.save_cached_lease sha256:aed3a8166e9048e4 : Bind the saved choice to the account and current lease.
 // @ref app.openpgp.passkeys sha256:ee3180ac03516a83 : Manage browser passkey enrollment for this account.
 // Change a live account's browser authorization without locking the key.

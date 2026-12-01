@@ -7,7 +7,7 @@ import { Toggle } from '@/components/ui/Toggle'
 // @scope app.privacy.contact_presence
 // @hash sha256:cd555f17a9c9668d
 // @implements spec.activity_privacy sha256:b705b58a5f8c6954
-// @ref sdk.privacy.presence_sharing sha256:6ec6248ca4cf73bf : Change the active account's server authorization and surface confirmation failures.
+// @ref sdk.privacy.presence_sharing sha256:dd28c495723e7820 : Change the active account's server authorization and surface confirmation failures.
 // Render the current roster permission and let the user control only the contact's access to their own presence.
 export function PresencePrivacyCard({ contact, connected }: { contact: Contact; connected: boolean }) {
   const { t } = useTranslation()

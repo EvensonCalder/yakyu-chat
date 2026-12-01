@@ -104,6 +104,49 @@ describe('XEP-0447 Stateless File Sharing + XEP-0448 Encrypted SFS', () => {
 
       expect(parseFileSharingElement(stanza)).toBeUndefined()
     })
+
+    it('validates thumbnail width and height and drops malformed or non-positive dimensions', () => {
+      const makeThumbStanza = (width: string, height: string) =>
+        xml(
+          'message',
+          { from: 'alice@example.org', type: 'chat' },
+          xml(
+            'file-sharing',
+            { xmlns: NS_SFS },
+            xml(
+              'file',
+              { xmlns: NS_FILE_METADATA },
+              xml('name', {}, 'video.mp4'),
+              xml('media-type', {}, 'video/mp4'),
+              xml('thumbnail', {
+                xmlns: NS_THUMBS,
+                uri: 'https://upload.example.org/thumb.jpg',
+                'media-type': 'image/jpeg',
+                width,
+                height,
+              }),
+            ),
+            xml(
+              'sources',
+              {},
+              xml('url-data', { xmlns: NS_URL_DATA, target: 'https://upload.example.org/video.mp4' }),
+            ),
+          ),
+        )
+
+      expect(parseFileSharingElement(makeThumbStanza('320', '180'))?.thumbnail).toEqual({
+        uri: 'https://upload.example.org/thumb.jpg',
+        mediaType: 'image/jpeg',
+        width: 320,
+        height: 180,
+      })
+
+      for (const [w, h] of [['abc', '180'], ['320', 'NaN'], ['0', '180'], ['320', '-10']]) {
+        const parsed = parseFileSharingElement(makeThumbStanza(w, h))
+        expect(parsed).toBeDefined()
+        expect(parsed!.thumbnail).toBeUndefined()
+      }
+    })
   })
 
   describe('XEP-0448 Encrypted Stateless File Sharing (AES-256-GCM)', () => {

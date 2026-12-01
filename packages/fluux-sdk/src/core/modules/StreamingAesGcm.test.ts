@@ -4,6 +4,8 @@ import {
   decryptStream,
   StreamingAesGcmEncryptor,
   StreamingAesGcmDecryptor,
+  MAX_GCM_BLOCKS,
+  inc32By,
 } from './StreamingAesGcm'
 import { encryptFile, decryptFile } from './MediaEncryption'
 
@@ -136,5 +138,39 @@ describe('StreamingAesGcm (NIST SP 800-38D byte-identical to WebCrypto AES-256-G
     await expect(StreamingAesGcmEncryptor.create(new Uint8Array(32), new Uint8Array(8))).rejects.toThrow(/12/)
     await expect(StreamingAesGcmDecryptor.create(new Uint8Array(16), new Uint8Array(12))).rejects.toThrow(/32/)
     await expect(StreamingAesGcmDecryptor.create(new Uint8Array(32), new Uint8Array(16))).rejects.toThrow(/12/)
+  })
+
+  it('enforces the NIST SP 800-38D 32-bit counter limit without silent wraparound', async () => {
+    // inc32By advances up to 0xFFFFFFFF and throws before wrapping to 0.
+    const counter = new Uint8Array(16)
+    const view = new DataView(counter.buffer)
+    view.setUint32(12, 0xffff_fffe, false)
+    inc32By(counter, 1)
+    expect(view.getUint32(12, false)).toBe(0xffff_ffff)
+    expect(() => inc32By(counter, 1)).toThrow(/counter overflow/i)
+    expect(view.getUint32(12, false)).toBe(0xffff_ffff)
+
+    // Encryptor: last valid block (2^32 - 2) succeeds, any extra byte throws before wrap.
+    const key = makePattern(32, 0x51)
+    const iv = makePattern(12, 0x62)
+    const enc = await StreamingAesGcmEncryptor.create(key, iv)
+    const encInternal = enc as unknown as { blocksUsed: number; counter: Uint8Array }
+    encInternal.blocksUsed = MAX_GCM_BLOCKS - 1
+    new DataView(encInternal.counter.buffer).setUint32(12, 0xffff_ffff, false)
+
+    const lastBlock = await enc.update(makePattern(16, 0x73))
+    expect(lastBlock.length).toBe(16)
+    await expect(enc.update(new Uint8Array([0x01]))).rejects.toThrow(/counter overflow/i)
+    const tag = await enc.finalize()
+    expect(tag.length).toBe(16)
+
+    // Decryptor: exceeding MAX_GCM_BLOCKS throws an explicit counter overflow error.
+    const dec = await StreamingAesGcmDecryptor.create(key, iv)
+    const decInternal = dec as unknown as { blocksUsed: number; counter: Uint8Array }
+    decInternal.blocksUsed = MAX_GCM_BLOCKS - 1
+    new DataView(decInternal.counter.buffer).setUint32(12, 0xffff_ffff, false)
+
+    // 17 body bytes + 16 tag bytes = 33 bytes requires 2 blocks > 1 remaining block.
+    await expect(dec.update(makePattern(33, 0x84))).rejects.toThrow(/counter overflow/i)
   })
 })

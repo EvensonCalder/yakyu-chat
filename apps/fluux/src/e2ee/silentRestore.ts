@@ -40,7 +40,7 @@ export async function attemptCachedUnlockOrPrompt({
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
 // @ref openpgp.cached_lease sha256:7afc266fb2f97f96 : Read the authenticated lease for the exact JID without renewing it.
-// @ref openpgp.unlock_lease sha256:344a06dda9f659b3 : Reflect the restored lease's persistence in settings.
+// @ref openpgp.unlock_lease sha256:b5f56ed110305946 : Reflect the restored lease's persistence in settings.
 // Unlock existing local material without extending the account's lease; clear cached credentials on non-retryable failures.
 export async function tryCachedUnlock(
   accountJid: string,

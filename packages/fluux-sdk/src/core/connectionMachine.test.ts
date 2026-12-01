@@ -174,10 +174,16 @@ describe('connectionMachine', () => {
       actor.stop()
     })
 
-    it('should verify (not skip) on WAKE at exactly SM timeout boundary', () => {
-      // Guard is: sleepDurationMs > SM_SESSION_TIMEOUT_MS (strictly greater)
-      // At exactly the threshold, should still verify
+    it('should skip verification on WAKE at exact SM timeout boundary (aligned with smResumptionPolicy)', () => {
+      // Guard is: sleepDurationMs >= smResumeWindowMs (exact deadline is expired).
       actor.send({ type: 'WAKE', sleepDurationMs: SM_SESSION_TIMEOUT_MS })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'waiting' })
+      expect(actor.getSnapshot().context.smResumeViable).toBe(false)
+      actor.stop()
+    })
+
+    it('should verify on WAKE just below the SM timeout boundary', () => {
+      actor.send({ type: 'WAKE', sleepDurationMs: SM_SESSION_TIMEOUT_MS - 1 })
       expect(actor.getSnapshot().value).toEqual({ connected: 'verifying' })
       actor.stop()
     })
@@ -628,6 +634,59 @@ describe('connectionMachine', () => {
       actor.stop()
     })
 
+    it('should resume paused -> attempting on WAKE (short sleep), clearing displayAsleep and preserving attempt counter', () => {
+      actor.send({ type: 'TRIGGER_RECONNECT' })
+      actor.send({ type: 'CONNECTION_ERROR', error: 'fail' })
+      expect(actor.getSnapshot().context.reconnectAttempt).toBe(2)
+
+      actor.send({ type: 'DISPLAY_INACTIVE' })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'paused' })
+      expect(actor.getSnapshot().context.displayAsleep).toBe(true)
+
+      actor.send({ type: 'WAKE', sleepDurationMs: 30_000 })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'attempting' })
+      expect(actor.getSnapshot().context.displayAsleep).toBe(false)
+      expect(actor.getSnapshot().context.smResumeViable).toBe(true)
+      expect(actor.getSnapshot().context.reconnectAttempt).toBe(2)
+      expect(actor.getSnapshot().context.reconnectTargetTime).toBeNull()
+      actor.stop()
+    })
+
+    it('should resume paused -> attempting on WAKE (long sleep) and mark SM resume not viable', () => {
+      actor.send({ type: 'DISPLAY_INACTIVE' })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'paused' })
+
+      actor.send({ type: 'WAKE', sleepDurationMs: SM_SESSION_TIMEOUT_MS })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'attempting' })
+      expect(actor.getSnapshot().context.displayAsleep).toBe(false)
+      expect(actor.getSnapshot().context.smResumeViable).toBe(false)
+      actor.stop()
+    })
+
+    it('should resume paused -> attempting on VISIBLE, clearing displayAsleep and preserving attempt counter', () => {
+      actor.send({ type: 'TRIGGER_RECONNECT' })
+      actor.send({ type: 'CONNECTION_ERROR', error: 'fail' })
+      expect(actor.getSnapshot().context.reconnectAttempt).toBe(2)
+
+      actor.send({ type: 'DISPLAY_INACTIVE' })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'paused' })
+
+      actor.send({ type: 'VISIBLE' })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'attempting' })
+      expect(actor.getSnapshot().context.displayAsleep).toBe(false)
+      expect(actor.getSnapshot().context.reconnectAttempt).toBe(2)
+      expect(actor.getSnapshot().context.reconnectTargetTime).toBeNull()
+      actor.stop()
+    })
+
+    it('should mark SM resume not viable on DISPLAY_ACTIVE at exact SM timeout boundary', () => {
+      actor.send({ type: 'DISPLAY_INACTIVE' })
+      actor.send({ type: 'DISPLAY_ACTIVE', sleptMs: SM_SESSION_TIMEOUT_MS })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'attempting' })
+      expect(actor.getSnapshot().context.smResumeViable).toBe(false)
+      actor.stop()
+    })
+
     it('should still mark SM resume not viable on WAKE with a long sleep while waiting', () => {
       // WAKE (long) is orthogonal to the display gate — viability still flips.
       actor.send({ type: 'WAKE', sleepDurationMs: SM_SESSION_TIMEOUT_MS + 1000 })
@@ -844,6 +903,30 @@ describe('connectionMachine', () => {
       // No SM_ENABLED → default 600s window. A 400s sleep stays viable.
       actor.send({ type: 'WAKE', sleepDurationMs: 400_000 })
       expect(actor.getSnapshot().context.smResumeViable).toBe(true)
+      actor.stop()
+    })
+
+    it('should reset smResumeWindowMs to SM_SESSION_TIMEOUT_MS on DISCONNECT, CONFLICT, and AUTH_ERROR', () => {
+      for (const terminalEvent of ['DISCONNECT', 'CONFLICT', 'AUTH_ERROR'] as const) {
+        const actor = createActor(connectionMachine).start()
+        actor.send({ type: 'CONNECT' })
+        actor.send({ type: 'CONNECTION_SUCCESS' })
+        actor.send({ type: 'SM_ENABLED', maxMs: 300_000 })
+        expect(actor.getSnapshot().context.smResumeWindowMs).toBe(300_000)
+
+        actor.send({ type: terminalEvent })
+        expect(actor.getSnapshot().context.smResumeWindowMs).toBe(SM_SESSION_TIMEOUT_MS)
+        actor.stop()
+      }
+    })
+
+    it('should preserve smResumeWindowMs delivered before CONNECTION_SUCCESS during handshake', () => {
+      const actor = createActor(connectionMachine).start()
+      actor.send({ type: 'CONNECT' })
+      actor.send({ type: 'SM_ENABLED', maxMs: 300_000 })
+      actor.send({ type: 'CONNECTION_SUCCESS' })
+      expect(actor.getSnapshot().value).toEqual({ connected: 'healthy' })
+      expect(actor.getSnapshot().context.smResumeWindowMs).toBe(300_000)
       actor.stop()
     })
   })
@@ -1563,10 +1646,34 @@ describe('connectionMachine', () => {
       actor.stop()
     })
 
-    it('should handle CONFLICT from sleeping', () => {
+    it('should handle CONFLICT from sleeping and clear stale sleepStartTime', () => {
       actor.send({ type: 'SLEEP' })
+      expect(actor.getSnapshot().context.sleepStartTime).not.toBeNull()
       actor.send({ type: 'CONFLICT' })
       expect(actor.getSnapshot().value).toEqual({ terminal: 'conflict' })
+      expect(actor.getSnapshot().context.sleepStartTime).toBeNull()
+      expect(actor.getSnapshot().context.lastError).toBe('Session replaced by another client')
+      actor.stop()
+    })
+
+    it('should handle AUTH_ERROR from sleeping and clear stale sleepStartTime', () => {
+      actor.send({ type: 'SLEEP' })
+      expect(actor.getSnapshot().context.sleepStartTime).not.toBeNull()
+      actor.send({ type: 'AUTH_ERROR' })
+      expect(actor.getSnapshot().value).toEqual({ terminal: 'authFailed' })
+      expect(actor.getSnapshot().context.sleepStartTime).toBeNull()
+      expect(actor.getSnapshot().context.lastError).toBe('Authentication failed')
+      actor.stop()
+    })
+
+    it('should set smResumeViable false on SOCKET_DIED from sleeping at exact SM timeout boundary', () => {
+      vi.useFakeTimers()
+      actor.send({ type: 'SLEEP' })
+      vi.advanceTimersByTime(SM_SESSION_TIMEOUT_MS)
+      actor.send({ type: 'SOCKET_DIED' })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'waiting' })
+      expect(actor.getSnapshot().context.smResumeViable).toBe(false)
+      vi.useRealTimers()
       actor.stop()
     })
 
@@ -1887,6 +1994,22 @@ describe('connectionMachine', () => {
       expect(actor.getSnapshot().context.retryInitialFailure).toBe(true)
 
       // A transient failure should now route to reconnecting
+      actor.send({ type: 'CONNECTION_ERROR', error: 'ECONNERROR' })
+      expect(actor.getSnapshot().value).toEqual({ reconnecting: 'waiting' })
+      actor.stop()
+    })
+
+    it('should preserve retryInitialFailure when SET_RETRY_INITIAL is sent BEFORE CONNECT from terminal', () => {
+      const actor = createActor(connectionMachine).start()
+      actor.send({ type: 'CONNECT' })
+      actor.send({ type: 'CONNECTION_ERROR', error: 'first' })
+      expect(actor.getSnapshot().value).toEqual({ terminal: 'initialFailure' })
+
+      actor.send({ type: 'SET_RETRY_INITIAL', retry: true })
+      actor.send({ type: 'CONNECT' })
+      expect(actor.getSnapshot().value).toBe('connecting')
+      expect(actor.getSnapshot().context.retryInitialFailure).toBe(true)
+
       actor.send({ type: 'CONNECTION_ERROR', error: 'ECONNERROR' })
       expect(actor.getSnapshot().value).toEqual({ reconnecting: 'waiting' })
       actor.stop()

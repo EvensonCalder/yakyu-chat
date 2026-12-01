@@ -1,7 +1,7 @@
 // @scope.file sdk.media.streaming_aes_gcm
-// @hash sha256:04d4398b8b605616
+// @hash sha256:9c40a11e90a381ca
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
-// Keep the authentication tag at the end while encrypting or decrypting bounded chunks.
+// Keep the authentication tag at the end while encrypting or decrypting bounded chunks within the NIST 2^32-2 block counter limit.
 
 /**
  * Streaming AES-256-GCM (NIST SP 800-38D) compatible byte-for-byte with
@@ -17,6 +17,8 @@ const KEY_BYTES = 32
 const IV_BYTES = 12
 const BLOCK_BYTES = 16
 const TAG_BYTES = 16
+/** NIST SP 800-38D §5.2.1.1: max 2^32 - 2 payload blocks (counter values 2..2^32-1). */
+export const MAX_GCM_BLOCKS = 0xffff_fffe
 
 function getCrypto(): Crypto {
   if (typeof globalThis.crypto?.subtle === 'undefined') {
@@ -38,11 +40,27 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0
 }
 
-/** Add `blocks` to the big-endian 32-bit counter in bytes [12..16] (NIST inc_32). */
-function inc32By(counter: Uint8Array, blocks: number): void {
+/**
+ * Add `blocks` to the big-endian 32-bit counter in bytes [12..16] (NIST inc_32),
+ * throwing before 32-bit wraparound rather than silently wrapping into J0.
+ */
+export function inc32By(counter: Uint8Array, blocks: number): void {
+  if (!Number.isSafeInteger(blocks) || blocks < 0) {
+    throw new Error(`StreamingAesGcm: invalid counter block increment (${blocks})`)
+  }
   const view = new DataView(counter.buffer, counter.byteOffset, counter.byteLength)
   const current = view.getUint32(12, false)
-  view.setUint32(12, (current + blocks) >>> 0, false)
+  const next = current + blocks
+  if (next > 0xffff_ffff) {
+    throw new Error('StreamingAesGcm: AES-GCM counter overflow (exceeded 2^32 - 2 blocks limit)')
+  }
+  view.setUint32(12, next, false)
+}
+
+function assertCounterCapacity(blocksUsed: number, blocksNeeded: number): void {
+  if (blocksUsed + blocksNeeded > MAX_GCM_BLOCKS) {
+    throw new Error('StreamingAesGcm: AES-GCM counter overflow (exceeded 2^32 - 2 blocks limit)')
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +298,7 @@ async function initGcmPrimitives(key: Uint8Array, iv: Uint8Array): Promise<{
 export class StreamingAesGcmEncryptor {
   private readonly carry = new Uint8Array(BLOCK_BYTES)
   private carryLen = 0
+  private blocksUsed = 0
   private finalized = false
 
   private constructor(
@@ -301,6 +320,8 @@ export class StreamingAesGcmEncryptor {
     if (plaintextChunk.length === 0) return new Uint8Array(0)
 
     const totalLen = this.carryLen + plaintextChunk.length
+    assertCounterCapacity(this.blocksUsed, Math.ceil(totalLen / BLOCK_BYTES))
+
     const alignedLen = totalLen - (totalLen % BLOCK_BYTES)
     if (alignedLen === 0) {
       this.carry.set(plaintextChunk, this.carryLen)
@@ -330,7 +351,11 @@ export class StreamingAesGcmEncryptor {
         asBufferSource(toEncrypt),
       ),
     )
-    inc32By(this.counter, alignedLen / BLOCK_BYTES)
+    const blocks = alignedLen / BLOCK_BYTES
+    this.blocksUsed += blocks
+    if (this.blocksUsed < MAX_GCM_BLOCKS) {
+      inc32By(this.counter, blocks)
+    }
     this.ghash.update(encrypted)
     return encrypted
   }
@@ -343,6 +368,7 @@ export class StreamingAesGcmEncryptor {
 
     let tailCiphertext = new Uint8Array(0)
     if (this.carryLen > 0) {
+      assertCounterCapacity(this.blocksUsed, 1)
       const partial = this.carry.subarray(0, this.carryLen)
       tailCiphertext = new Uint8Array(
         await getCrypto().subtle.encrypt(
@@ -351,6 +377,7 @@ export class StreamingAesGcmEncryptor {
           asBufferSource(partial),
         ),
       )
+      this.blocksUsed += 1
       this.ghash.update(tailCiphertext)
       this.carryLen = 0
     }
@@ -379,6 +406,7 @@ export class StreamingAesGcmDecryptor {
   // 0..15 byte carry for 16-byte AES-CTR block alignment
   private readonly carry = new Uint8Array(BLOCK_BYTES)
   private carryLen = 0
+  private blocksUsed = 0
   private finalized = false
 
   private constructor(
@@ -397,6 +425,8 @@ export class StreamingAesGcmDecryptor {
     if (bodyBytes.length === 0) return new Uint8Array(0)
 
     const totalLen = this.carryLen + bodyBytes.length
+    assertCounterCapacity(this.blocksUsed, Math.ceil(totalLen / BLOCK_BYTES))
+
     const alignedLen = totalLen - (totalLen % BLOCK_BYTES)
     if (alignedLen === 0) {
       this.carry.set(bodyBytes, this.carryLen)
@@ -427,7 +457,11 @@ export class StreamingAesGcmDecryptor {
         asBufferSource(toDecrypt),
       ),
     )
-    inc32By(this.counter, alignedLen / BLOCK_BYTES)
+    const blocks = alignedLen / BLOCK_BYTES
+    this.blocksUsed += blocks
+    if (this.blocksUsed < MAX_GCM_BLOCKS) {
+      inc32By(this.counter, blocks)
+    }
     return decrypted
   }
 
@@ -480,6 +514,7 @@ export class StreamingAesGcmDecryptor {
 
     let finalPlaintext = new Uint8Array(0)
     if (this.carryLen > 0) {
+      assertCounterCapacity(this.blocksUsed, 1)
       const partial = this.carry.subarray(0, this.carryLen)
       this.ghash.update(partial)
       finalPlaintext = new Uint8Array(
@@ -489,6 +524,7 @@ export class StreamingAesGcmDecryptor {
           asBufferSource(partial),
         ),
       )
+      this.blocksUsed += 1
       this.carryLen = 0
     }
 

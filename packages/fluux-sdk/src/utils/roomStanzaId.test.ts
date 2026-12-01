@@ -79,3 +79,18 @@ it('preserves a cached occurrence with no room ID when its client ID is reused',
   expect(roomStanzaIdsMergeable(legacy, { ...message, body: 'Different message' })).toBe(false)
   expect(getRoomModerationId(legacy)).toBeUndefined()
 })
+
+it('validates multi-account room moderation IDs against an explicit per-account scope without regressing default isolation', () => {
+  setStorageScopeJid('primary@example.com')
+
+  // Legacy 2-arg call still enforces default storage scope isolation.
+  expect(getRoomModerationId(message, 'primary@example.com')).toBe('room-id')
+  expect(getRoomModerationId(message, 'secondary@example.com')).toBeUndefined()
+
+  // Explicit 3rd scopeJid argument validates against that account's StorageScope,
+  // even when the global defaultStorageScope belongs to another account.
+  expect(getRoomModerationId(message, 'secondary@example.com/mobile', 'secondary@example.com')).toBe('room-id')
+  expect(getRoomModerationId(message, 'secondary@example.com', 'other@example.com')).toBeUndefined()
+  expect(getRoomModerationId(message, 'secondary@example.com', null)).toBeUndefined()
+  expect(getRoomModerationId({ ...message, from: 'other@conference.example.com/Peer' }, 'secondary@example.com', 'secondary@example.com')).toBeUndefined()
+})

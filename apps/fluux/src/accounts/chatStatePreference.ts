@@ -15,22 +15,41 @@ export function sendsChatStates(jid: string): boolean {
   }
 }
 
+export class ChatStateStorageError extends Error {
+  override readonly name = 'ChatStateStorageError'
+
+  constructor(cause?: unknown) {
+    super('Could not persist chat-state preference', { cause })
+  }
+}
+
 export function setSendsChatStates(jid: string, enabled: boolean): void {
-  if (enabled) localStorage.removeItem(key(jid))
-  else localStorage.setItem(key(jid), 'off')
+  try {
+    if (enabled) localStorage.removeItem(key(jid))
+    else localStorage.setItem(key(jid), 'off')
+  } catch (cause) {
+    throw new ChatStateStorageError(cause)
+  }
 }
 
 // @scope app.privacy.erase_chat_state_preferences
-// @hash sha256:a29ecd8d872e8d3f
+// @hash sha256:c5373b8c41df6178
 // @implements spec.activity_privacy sha256:b705b58a5f8c6954
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// Remove the requested account preference during erasure, or all preferences during a full wipe.
+// Remove the requested account preference during erasure, or all preferences during a full wipe, tolerating inaccessible storage.
 export async function clearChatStatePreferences(jid?: string): Promise<void> {
-  if (jid) {
-    localStorage.removeItem(key(jid))
-    return
-  }
-  for (const item of Object.keys(localStorage)) {
-    if (item.startsWith(prefix)) localStorage.removeItem(item)
+  try {
+    if (jid) {
+      localStorage.removeItem(key(jid))
+      return
+    }
+    const keysToRemove: string[] = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const item = localStorage.key(i)
+      if (item?.startsWith(prefix)) keysToRemove.push(item)
+    }
+    for (const item of keysToRemove) localStorage.removeItem(item)
+  } catch {
+    // localStorage unavailable — do not abort account erasure.
   }
 }

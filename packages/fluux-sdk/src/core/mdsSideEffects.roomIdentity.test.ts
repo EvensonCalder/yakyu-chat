@@ -10,7 +10,8 @@ import { makeReadPointer, pointerRowRef, serializeReadPointer, deserializeReadPo
 import { flush } from '../stores/shared/throttledStorage'
 import { findMessageRowIndex, messageRowRef } from '../utils/messageIdentity'
 import { backfillRoomStanzaId } from '../utils/roomStanzaId'
-import { setStorageScopeJid } from '../utils/storageScope'
+import { createStorageScope, setStorageScopeJid } from '../utils/storageScope'
+import { createSDKStores } from '../stores/sdkStores'
 import * as cache from '../utils/messageCache'
 import type { RoomMessage } from './types'
 
@@ -355,4 +356,68 @@ it.each([true, false, undefined])('publishes a cached archive pointer with legac
   await drain()
   expect(publisher.publishDisplayed.mock.calls).toEqual([[ROOM, message.stanzaId, ROOM]])
   expect(roomStore.getState().roomMeta.get(ROOM)!.readPointer).toBe(saved)
+})
+
+it('publishes and orders room MDS markers for a secondary account with its own StorageScope while defaultStorageScope holds another account', async () => {
+  const secondaryJid = 'secondary@example.com'
+  const secondaryScope = createStorageScope()
+  secondaryScope.setJid(secondaryJid)
+  const runtime = createSDKStores(secondaryScope, undefined as never)
+
+  try {
+    // Global defaultStorageScope remains pinned to ACCOUNT (a different account).
+    setStorageScopeJid(ACCOUNT)
+    runtime.stores.connection.setState({ status: 'online', jid: `${secondaryJid}/desk`, windowVisible: true })
+    runtime.stores.room.getState().addRoom(createRoom(ROOM, { joined: true }))
+
+    const earlier = row('archive-1', 1000)
+    const later = row('archive-2', 2000)
+    runtime.stores.room.setState({ messages: new Map([[ROOM, [earlier, later]]]) })
+    runtime.stores.room.getState().updateRoom(ROOM, {
+      readPointer: makeReadPointer(later, 'room', secondaryJid),
+    })
+
+    const handlers = new Map<string, Array<(payload?: unknown) => void>>()
+    const subscribe = (event: string, handler: (payload?: unknown) => void) => {
+      handlers.set(event, [...handlers.get(event) ?? [], handler])
+      return () => handlers.set(event, (handlers.get(event) ?? []).filter(candidate => candidate !== handler))
+    }
+    const mds = {
+      // Seed node already at earlier ('archive-1'); publishDecision must order
+      // later ('archive-2') > earlier ('archive-1') via getRoomModerationId(row, ownBareJid(), getScopeJid()).
+      fetchAllDisplayedResult: vi.fn().mockResolvedValue({
+        status: 'authoritative',
+        markers: [{ conversationJid: ROOM, stanzaId: 'archive-1' }],
+      }),
+      publishDisplayed: vi.fn().mockResolvedValue(undefined),
+      retractDisplayed: vi.fn().mockResolvedValue(undefined),
+    }
+    const client = { subscribe, internal: { on: subscribe, mds } }
+    const stop = setupMdsSideEffects(client as never, { stores: runtime.stores, scope: secondaryScope })
+    try {
+      handlers.get('sessionPhase')?.forEach(handler => handler(sessionPhase.fresh()))
+      await drain()
+      expect(mds.publishDisplayed.mock.calls).toEqual([[ROOM, 'archive-2', ROOM]])
+
+      // Regressive or equal marker (node ahead at 'archive-2') must NOT republish.
+      mds.publishDisplayed.mockClear()
+      runtime.stores.room.getState().updateRoom(ROOM, { unreadCount: 1 })
+      await drain()
+      expect(mds.publishDisplayed).not.toHaveBeenCalled()
+
+      // If the secondary account's own scope mismatches its connection JID, publishing is withheld.
+      const third = row('archive-3', 3000)
+      runtime.stores.room.setState({ messages: new Map([[ROOM, [earlier, later, third]]]) })
+      secondaryScope.setJid('wrong@example.com')
+      runtime.stores.room.getState().updateRoom(ROOM, {
+        readPointer: makeReadPointer(third, 'room', secondaryJid),
+      })
+      await drain()
+      expect(mds.publishDisplayed).not.toHaveBeenCalled()
+    } finally {
+      stop()
+    }
+  } finally {
+    runtime.dispose()
+  }
 })

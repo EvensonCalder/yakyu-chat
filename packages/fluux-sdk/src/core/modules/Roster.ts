@@ -554,7 +554,7 @@ export class Roster extends BaseModule {
   }
 
   // @scope sdk.privacy.presence_sharing
-  // @hash sha256:6ec6248ca4cf73bf
+  // @hash sha256:dd28c495723e7820
   // @implements spec.activity_privacy sha256:b705b58a5f8c6954
   // Change one roster subscription direction and verify the server's state in the same authenticated session.
   async setPresenceSharing(jid: string, share: boolean): Promise<void> {
@@ -577,7 +577,9 @@ export class Roster extends BaseModule {
     const response = await this.deps.sendIQ(xml('iq', { type: 'get' }, xml('query', { xmlns: 'jabber:iq:roster' })), 6_000)
     request.assertCurrent()
     const query = response.getChild('query', 'jabber:iq:roster')
-    const item = query?.getChildren('item').find((entry: Element) => entry.attrs.jid === bareJid)
+    const item = query?.getChildren('item').find((entry: Element) =>
+      getBareJid(entry.attrs.jid ?? '').toLowerCase() === bareJid.toLowerCase(),
+    )
     const subscription = item?.attrs.subscription
     const confirmed = subscription === 'from' || subscription === 'both' || preApproved(item?.attrs.approved)
     if (!query || confirmed !== share) throw new Error('The server did not confirm the presence permission')

@@ -1,5 +1,5 @@
 // @scope.file openpgp.unlock_lease
-// @hash sha256:344a06dda9f659b3
+// @hash sha256:b5f56ed110305946
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
 // Maintain separate, independently expiring in-memory unlock leases per account.
@@ -54,7 +54,7 @@ function createSession() {
       return current
     },
     updatePolicy(expected: LiveWebUnlockLease, expiresAt: number | null, remembered: boolean): boolean {
-      if (activeLease() !== expected || (expiresAt !== null && expiresAt <= Date.now())) return false
+      if (activeLease() !== expected || (expiresAt !== null && (!Number.isFinite(expiresAt) || expiresAt <= Date.now()))) return false
       expected.expiresAt = expiresAt
       expected.remembered = remembered
       expire()
