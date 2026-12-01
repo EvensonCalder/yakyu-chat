@@ -161,7 +161,7 @@ while preserving the content and other protocols.
 <!-- @scope.end spec.activity_privacy -->
 
 <!-- @scope.begin spec.stanza_encryption kind=spec -->
-<!-- @hash sha256:91990ba9c89725d2 -->
+<!-- @hash sha256:675e698ae3feca9f -->
 <!-- Fail-closed stanza and room E2EE, authenticated envelope binding, and account-scoped deferred recovery. -->
 ## Stanza and room encryption
 
@@ -171,8 +171,12 @@ account on this device (failing closed when storage is inaccessible) and
 enforced both before sealing and at the transport boundary, including queued
 retransmissions after policy changes. Sending encrypted room content requires
 a joined, members-only, non-anonymous non-gateway room and a complete current
-affiliation set (including offline members) rechecked after encryption; any
-own-key conflict or incomplete sender keyset fails closed in rooms.
+affiliation set (including offline members) rechecked after encryption; room
+encryption targets all affiliated members who publish usable OpenPGP keys (plus
+the sender's own announced keys), skipping members confirmed to lack a
+published key while surfacing them to the UI, and fails closed on any own-key
+conflict, incomplete sender or peer keyset, distrusted key, or key awaiting
+user decision.
 
 Inbound stanza decryption projects only authenticated payload fields into live
 and archived messages, binds signcrypt addressees to the conversation or room,

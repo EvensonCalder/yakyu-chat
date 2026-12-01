@@ -3624,9 +3624,9 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   }
 
   // @scope openpgp.room_signcrypt
-  // @hash sha256:d3d6f64838b7cfc9
-  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
-  // Bind signcrypt to the direct peer or room address across authorized participants and own announced keys; reject on own-key conflict and fail closed on incomplete own keyset in rooms.
+  // @hash sha256:cf83a9b4277a087a
+  // @implements spec.stanza_encryption sha256:675e698ae3feca9f
+  // Bind signcrypt to the direct peer or room address across key-holding participants and own announced keys; skip MUC members confirmed without a published key while failing closed on own-key conflict, incomplete keysets, or distrusted/held keys.
   async encrypt(handle: ConversationHandle, plaintext: Uint8Array): Promise<EncryptedPayload> {
     const ctx = this.requireCtx()
     if (this._ownKeyConflict) {
@@ -3643,7 +3643,22 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     const participants = target.kind === 'muc'
       ? [...new Set(target.participants)].filter(jid => jid !== ownBareJid)
       : [peer]
-    const recipientKeys = await Promise.all(participants.map(jid => this.encryptionKeysForPeer(jid)))
+    const recipientKeys = await Promise.all(
+      participants.map(async (jid) => {
+        try {
+          return await this.encryptionKeysForPeer(jid)
+        } catch (err) {
+          // In MUC rooms, members who have not published any OpenPGP public key
+          // (freshly confirmed empty keyset) are skipped so key-holding members
+          // can still communicate; incomplete fetches, distrusted keys, and
+          // pending trust decisions still fail closed.
+          if (target.kind === 'muc' && err instanceof E2EEPluginError && err.code === 'peer-key-missing') {
+            return []
+          }
+          throw err
+        }
+      }),
+    )
     let recipients = recipientKeys.flat()
 
     if (!isSelfChat) {
@@ -3723,7 +3738,7 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
 
   // @scope openpgp.verify_signcrypt
   // @hash sha256:f81ad674ff728654
-  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // @implements spec.stanza_encryption sha256:675e698ae3feca9f
   // Verify direct and room signcrypt envelopes against expected addressee, sender JID, and timestamp skew (skipped on retry); fail transiently on missing room signer keys instead of exposing untrusted plaintext.
   async decrypt(
     handle: ConversationHandle,

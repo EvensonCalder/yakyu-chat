@@ -5,6 +5,25 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.15] - 2026-12-02
+
+### Added
+
+- Keep the room header encryption shield visible on joined rooms with actionable guidance: open **Encryption Settings** when OpenPGP is disabled, explain unmet requirements (`members-only` + `non-anonymous`) with a direct **Room Settings** shortcut for owners/admins, or display why encryption cannot be enabled for regular members.
+- Allow group chat OpenPGP encryption when some members have not published an OpenPGP public key: encrypt to all key-holding members plus your own devices (while still failing closed on incomplete keysets, own-key conflicts, distrusted keys, or keys awaiting decision), paired with a first-time dismissible notice banner and missing-member list inside the header shield popover.
+- Display per-member OpenPGP public key status shields (verified, public key available, needs review, or no OpenPGP key) for online occupants and offline affiliated members in the right-hand room members panel.
+
+### Changed
+
+- Replace the unvirtualized `emoji-mart` web component with a virtualized native-Paper `EmojiPicker` powered by `@tanstack/react-virtual` and `@emoji-mart/data` (~98 mounted DOM buttons total), eliminating open and scroll lag on desktop and WebKit.
+- Adopt a flush desktop pane grid in Paper that removes the hanging rounded content frame and extra bottom lines, aligning the left icon rail settings button, bottom-left account card, and chat composer onto one symmetric centerline.
+- Add an `8px` floating gap above the composer card for the emoji picker and attachment menu popovers, and tighten vertical padding around date separator pills.
+
+### Fixed
+
+- Re-query room disco features (`isMembersOnly` / `isNonAnonymous`) when undefined and lazily fetch `affiliatedMembers` on resumed sessions so upgraded web/PWA tabs recover room encryption eligibility and `online/total` counts without requiring a fresh login.
+- Localize the `The room did not establish the sender’s real JID` OpenPGP signature rejection note across all 34 locales.
+
 ## [0.19.0-yakyu.14] - 2026-12-02
 
 ### Changed

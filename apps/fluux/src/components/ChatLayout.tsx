@@ -1252,6 +1252,7 @@ function ChatLayoutContent() {
               onShowOccupantsChange={setShowRoomOccupants}
               onStartChat={handleStartChatWithJid}
               onShowProfile={handleShowProfileFromRoom}
+              onOpenEncryptionSettings={() => navigateToSettings('encryption')}
               findOnPageRef={findOnPageRef}
               onSearchInConversation={handleSearchInConversation}
               onShowSavedInConversation={handleShowSavedInConversation}

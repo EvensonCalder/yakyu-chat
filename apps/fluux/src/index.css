@@ -848,13 +848,8 @@
    theme. Only the structural vars live here — they reference the --fluux-*
    tokens, which already adapt per theme and mode. */
 em-emoji-picker {
-  --border-radius: var(--fluux-radius-l);
-  --color-border: var(--fluux-border-color);
-  --color-border-over: var(--fluux-border-color-strong);
-  --shadow: var(--fluux-shadow-overlay);
-  /* emoji-mart draws no outer border on :host; add the popover hairline so the
-     edge matches the menus (the shadow alone carries the lift otherwise). */
-  border: 1px solid var(--fluux-border-color);
+  display: flex;
+  flex-direction: column;
 }
 
 /* Text selection styling - uses brand color for consistent look */
@@ -1088,25 +1083,6 @@ select:-webkit-autofill:focus {
     border-radius: var(--fluux-radius-l);
     box-shadow: var(--fluux-shadow-panel);
     overflow: hidden;
-  }
-}
-
-/* Align the bottom-left account card, left icon rail bottom action, and
-   right-side composer card onto one horizontal baseline on desktop pointer
-   layouts (without interfering with mobile/tablet touch safe-area insets).
-   .content-panel sits 9px above the viewport bottom (8px margin + 1px border);
-   with 10px composer bottom inset, the 50px composer card sits at 19px from
-   bottom, matching the 50px account card (19px) and centering the 40px rail
-   settings icon (24px). */
-@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
-  .content-panel .composer-form.pb-safe {
-    padding-bottom: 10px;
-  }
-  .sidebar-account-footer.pb-safe-2 {
-    padding-bottom: 19px;
-  }
-  .icon-rail.pb-safe-2 {
-    padding-bottom: 24px;
   }
 }
 

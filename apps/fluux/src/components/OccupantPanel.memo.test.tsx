@@ -45,6 +45,8 @@ vi.mock('@fluux/sdk', async () => {
     generateConsistentColorHexSync: () => '#abc123',
     useBlocking: () => ({ blockedJids: [], isBlocked: () => false, blockJid: vi.fn(), unblockJid: vi.fn(), unblockAll: vi.fn(), fetchBlocklist: vi.fn() }),
     useRoomActions: () => ({ setAffiliation: vi.fn(), setRole: vi.fn(), queryAffiliationList: vi.fn() }),
+    useConnectionStatus: () => ({ status: 'offline', jid: null, error: null }),
+    useXMPPContext: () => ({ client: { e2ee: null } }),
   }
 })
 

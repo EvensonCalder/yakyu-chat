@@ -9,7 +9,7 @@ const key = (jid: string, room: string) => accountPrefix(jid) + encodeURICompone
 
 // @scope app.encryption.room_preference
 // @hash sha256:46469b66efc54c12
-// @implements spec.stanza_encryption sha256:91990ba9c89725d2
+// @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // Keep room encryption requirements local to the sending account, including background runtimes. Fail closed (require OpenPGP) when storage is inaccessible.
 export function roomRequiresOpenPgp(jid: string, room: string): boolean {
@@ -40,7 +40,7 @@ export function setRoomRequiresOpenPgp(jid: string, room: string, enabled: boole
 
 // @scope app.encryption.erase_room_preferences
 // @hash sha256:f77c9eef4125f08e
-// @implements spec.stanza_encryption sha256:91990ba9c89725d2
+// @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // Remove the requested account's room OpenPGP requirements during erasure, or all accounts' entries during a full wipe, tolerating inaccessible storage.
 export async function clearRoomOpenPgpPreferences(jid?: string): Promise<void> {

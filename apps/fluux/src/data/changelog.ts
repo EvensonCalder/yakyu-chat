@@ -14,6 +14,35 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.15',
+    date: '2026-12-02',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Always show the room header encryption shield with actionable guidance: open Encryption Settings when OpenPGP is off, jump to Room Settings for admins when a room is not members-only or non-anonymous, or explain why encryption is unavailable',
+          'Support partial-recipient OpenPGP encryption in group chats by encrypting to all members with published public keys alongside a first-time dismissible notice for members without keys',
+          'Show per-member OpenPGP public key status shields (verified, has key, needs review, or no key) in the right-hand room members panel',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Replace the unvirtualized emoji-mart web component with a virtualized native-Paper emoji picker (~98 DOM buttons vs ~6,000) for instant open and smooth scrolling',
+          'Use a flush symmetric desktop pane grid in Paper with aligned bottom baselines and an 8px floating gap above the composer for emoji and attachment popovers',
+          'Tighten vertical spacing around date separator pills in message timelines',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Self-heal missing room eligibility features and affiliated member lists on resumed web/PWA sessions after upgrades',
+          'Localize the missing room sender real JID OpenPGP rejection note across all 34 languages',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.14',
     date: '2026-12-02',
     sections: [

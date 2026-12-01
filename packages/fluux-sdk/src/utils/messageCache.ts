@@ -3629,7 +3629,7 @@ export async function getPendingRoomMessages(scopeJid: string | null): Promise<R
 
 // @scope sdk.encryption.settle_room_reaction
 // @hash sha256:828d6b10c710d116
-// @implements spec.stanza_encryption sha256:91990ba9c89725d2
+// @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref default sdk.messages.identity sha256:6ac27683f8a35f00
 // @ref.ignore isCurrent : Caller-supplied room cache freshness guard, not a tracked scope.
 // Replace one reactor's state and delete only the matching ciphertext in the same account-local transaction.

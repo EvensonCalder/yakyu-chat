@@ -76,10 +76,19 @@ export type ConversationEncryptionState =
       pending?: number
       canVerify?: true
       canClearVerification?: true
-      /** Non-self room members evaluated for a MUC. */
+      /** Non-self room members with usable encryption keys for a MUC. */
       memberCount?: number
       /** Non-self room members whose active keys are all verified. */
       verifiedMembers?: number
+      /** Non-self room members confirmed to have no published OpenPGP public key. */
+      missingKeyPeers?: string[]
+    }
+  | {
+      kind: 'roomUnavailable'
+      reason: 'plugin-disabled' | 'room-ineligible'
+      missingMembersOnly?: boolean
+      missingNonAnonymous?: boolean
+      isIrcGateway?: boolean
     }
   | { kind: 'blocked'; pinnedFingerprint: string; advertisedFingerprint: string }
   | {
@@ -272,6 +281,7 @@ async function resolveMucState(
         ...(security.pending > 0 ? { pending: security.pending } : {}),
         ...(security.memberCount !== undefined ? { memberCount: security.memberCount } : {}),
         ...(security.verifiedMembers !== undefined ? { verifiedMembers: security.verifiedMembers } : {}),
+        ...(security.missingKeyPeers?.length ? { missingKeyPeers: security.missingKeyPeers } : {}),
       }
   }
 }
@@ -403,6 +413,20 @@ export function useConversationEncryptionState(
 
   if (mucPluginDisabled && peerJid) {
     return { kind: 'rejected', reasons: [{ id: peerJid, code: 'plugin-disabled', detail: '' }] }
+  }
+  if (isGroup && !!peerJid && online && room?.joined && !requiresOpenPgp) {
+    if (!encryptionEnabled || !e2eeManager) {
+      return { kind: 'roomUnavailable', reason: 'plugin-disabled' }
+    }
+    if (!roomEligible) {
+      return {
+        kind: 'roomUnavailable',
+        reason: 'room-ineligible',
+        missingMembersOnly: room.isMembersOnly !== true,
+        missingNonAnonymous: room.isNonAnonymous !== true,
+        isIrcGateway: room.isIrcGateway === true,
+      }
+    }
   }
   if (!applicable) return { kind: 'disabled' }
   if (

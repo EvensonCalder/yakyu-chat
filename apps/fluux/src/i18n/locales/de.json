@@ -631,7 +631,31 @@
         "encryptionCheckingMembers": "Verschlüsselungsschlüssel der Mitglieder werden geprüft…",
         "encryptionMembersSummary": "Für {{count}} Mitglieder verschlüsselt",
         "encryptionAllVerified": "Alle {{count}} Mitglieder verifiziert",
-        "encryptionBlockedMembers": "Einige Mitglieder können keine verschlüsselten Nachrichten empfangen"
+        "encryptionBlockedMembers": "Einige Mitglieder können keine verschlüsselten Nachrichten empfangen",
+        "encryptionUnavailablePluginDisabledTooltip": "OpenPGP encryption is disabled",
+        "encryptionUnavailableRoomTooltip": "OpenPGP encryption unavailable in this room",
+        "encryptionUnavailablePluginTitle": "OpenPGP encryption is off",
+        "encryptionUnavailablePluginBody": "Enable OpenPGP in Settings first to use end-to-end encryption in eligible rooms.",
+        "encryptionUnavailableRoomTitle": "Cannot enable OpenPGP in this room",
+        "encryptionUnavailableIrcBody": "IRC bridge rooms do not support OpenPGP end-to-end encryption.",
+        "encryptionUnavailableRoomBody": "Room OpenPGP encryption requires a members-only, non-anonymous room so member real JIDs can be verified.",
+        "encryptionRequirementMembersOnly": "Room is not set to members-only",
+        "encryptionRequirementNonAnonymous": "Room is semi-anonymous (real JIDs are hidden)",
+        "encryptionUnavailableAskAdmin": "Only room owners or admins can change room settings.",
+        "encryptionOpenSettings": "Open Encryption Settings",
+        "encryptionOpenRoomSettings": "Open Room Settings",
+        "encryptionSelfOnlySummary": "Encrypted to your own devices only",
+        "encryptionPartialTooltip": "{{count}} member(s) without OpenPGP cannot read encrypted messages",
+        "encryptionPartialPopoverTitle": "Members without OpenPGP ({{count}})",
+        "encryptionPartialPopoverDesc": "Encrypted messages are only sent to members with OpenPGP keys. These members cannot read them:",
+        "encryptionPartialNotice": "{{names}} have not enabled OpenPGP and cannot read encrypted messages. Messages will only be encrypted for members with OpenPGP keys.",
+        "encryptionPartialNoticeSelfOnly": "No other members have enabled OpenPGP yet ({{names}}). Encrypted messages are currently only readable on your own devices.",
+        "encryptionPartialNoticeDismiss": "Got it",
+        "memberOpenPgpHasKey": "OpenPGP public key available",
+        "memberOpenPgpSelf": "Your OpenPGP key is active",
+        "memberOpenPgpVerified": "OpenPGP key verified",
+        "memberOpenPgpAttention": "OpenPGP key needs review",
+        "memberOpenPgpMissing": "No OpenPGP key (cannot read encrypted messages)"
     },
     "events": {
         "invitedBy": "Eingeladen von {{name}}",
@@ -850,7 +874,8 @@
                     "signerNotEligible": "Signatur verifiziert, aber der Unterzeichner ist nicht im zulässigen Schlüsselsatz",
                     "reverificationFailed": "Erneute Verifizierung fehlgeschlagen",
                     "sessionFailed": "Sitzung konnte nicht hergestellt werden",
-                    "staleIdentityKey": "Mit einem Identitätsschlüssel gesendet, der nicht mehr aktuell ist"
+                    "staleIdentityKey": "Mit einem Identitätsschlüssel gesendet, der nicht mehr aktuell ist",
+                    "roomMissingRealJid": "Der Raum hat die echte JID des Absenders nicht bestätigt"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Mit einem Schlüssel verschlüsselt, den dieses Gerät nicht hat",

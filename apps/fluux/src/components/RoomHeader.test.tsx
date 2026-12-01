@@ -1241,5 +1241,89 @@ describe('RoomHeader', () => {
       fireEvent.click(screen.getByText('chat.encryption.heldKeys.review'))
       expect(onReview).toHaveBeenCalledWith('bob@example.com')
     })
+
+    it('keeps shield visible when OpenPGP is off and opens Encryption Settings on click', () => {
+      const onOpenSettings = vi.fn()
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{ kind: 'roomUnavailable', reason: 'plugin-disabled' }}
+          onOpenEncryptionSettings={onOpenSettings}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'rooms.encryptionUnavailablePluginDisabledTooltip' }))
+      expect(screen.getByText('rooms.encryptionUnavailablePluginTitle')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('rooms.encryptionOpenSettings'))
+      expect(onOpenSettings).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows unmet requirements and Room Settings action for admins on ineligible rooms', () => {
+      const adminRoom = createRoom({
+        nickname: 'admin',
+        occupants: new Map([['admin', { nick: 'admin', affiliation: 'owner', role: 'moderator' }]]),
+      })
+      render(
+        <RoomHeader
+          room={adminRoom}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{
+            kind: 'roomUnavailable',
+            reason: 'room-ineligible',
+            missingMembersOnly: true,
+            missingNonAnonymous: true,
+          }}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'rooms.encryptionUnavailableRoomTooltip' }))
+      expect(screen.getByText('rooms.encryptionRequirementMembersOnly')).toBeInTheDocument()
+      expect(screen.getByText('rooms.encryptionRequirementNonAnonymous')).toBeInTheDocument()
+      expect(screen.getByText('rooms.encryptionOpenRoomSettings')).toBeInTheDocument()
+    })
+
+    it('shows partial-encryption missing-key member list inside encrypted shield popover', () => {
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{
+            kind: 'encrypted',
+            protocolId: 'openpgp',
+            displayName: 'OpenPGP',
+            trust: 'verified',
+            memberCount: 2,
+            verifiedMembers: 2,
+            missingKeyPeers: ['carol@example.com'],
+          }}
+          onDisableEncryptionClick={vi.fn()}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'chat.encryption.encryptedTo' }))
+      expect(screen.getByText('carol@example.com')).toBeInTheDocument()
+    })
   })
 })

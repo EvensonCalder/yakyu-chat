@@ -1236,7 +1236,7 @@ export function MessageComposer({
           )}
 
           {showAttachMenu && (
-            <div ref={attachPanelRef} className="absolute bottom-full start-0 mb-2 z-50 fluux-popover rounded-lg py-1 min-w-[180px]">
+            <div ref={attachPanelRef} className="absolute bottom-full start-0 mb-3.5 [@media(pointer:fine)]:mb-[18px] z-50 fluux-popover rounded-lg py-1 min-w-[180px]">
               <button
                 type="button"
                 onClick={() => {
@@ -1330,7 +1330,7 @@ export function MessageComposer({
 
           {/* Emoji picker popup (lazy-loaded) */}
           {showEmojiPicker && (
-            <div className="absolute bottom-full end-0 mb-2 z-50">
+            <div className="absolute bottom-full end-0 mb-3.5 [@media(pointer:fine)]:mb-[18px] z-50">
               <Suspense fallback={null}>
                 <EmojiPicker
                   onSelect={handleEmojiSelect}

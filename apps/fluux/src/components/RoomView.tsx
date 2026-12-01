@@ -3,6 +3,7 @@ import { editableForward } from '../utils/forwardMessage'
 import { isSpamModerated } from '@/utils/spamModeration'
 import { isEncryptedSource } from '@/utils/replyEncryption'
 import { RoomOpenPgpStorageError, roomRequiresOpenPgp, setRoomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
+import { dismissRoomPartialNotice, isRoomPartialNoticeDismissed } from '@/accounts/roomPartialEncryptionNotice'
 import { useConversationEncryptionState, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { checkEncryptionBeforeSend } from '@/e2ee/encryptionSendError'
 import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
@@ -29,7 +30,7 @@ import type { ReactorDetails } from './conversation/MessageReactorsSheet'
 import { format } from 'date-fns'
 import type { CopyMessageMeta } from '@/utils/buildCopyText'
 import { deriveCopyBody } from '@/utils/copyMessageBody'
-import { Shield, Crown, Loader2, LogIn, AlertCircle, MessageCircle, EyeOff, User, Settings, Ear, X, Hash } from 'lucide-react'
+import { Shield, ShieldAlert, Crown, Loader2, LogIn, AlertCircle, MessageCircle, EyeOff, User, Settings, Ear, X, Hash } from 'lucide-react'
 import { TextInput } from './ui/TextInput'
 import { MessageComposer, type ReplyInfo, type EditInfo, type MessageComposerHandle, type PendingAttachment, type ComposerAutocompleteAriaProps, type ComposerInputElement, type ComposerChangeEvent, type ComposerSelectEvent } from './MessageComposer'
 import { MentionAutocompleteMenu } from './composer/MentionAutocompleteMenu'
@@ -105,6 +106,8 @@ interface RoomViewProps {
   onStartChat?: (jid: string) => void
   // Callback to show user profile (from occupant panel)
   onShowProfile?: (jid: string) => void
+  /** Open the account's Encryption settings screen (e.g. from room shield when OpenPGP is off). */
+  onOpenEncryptionSettings?: () => void
   /** Ref for find-on-page handle (toggle, navigate from parent shortcuts) */
   findOnPageRef?: RefObject<FindOnPageHandle | null>
   /** Callback to open search scoped to a room */
@@ -126,7 +129,7 @@ const EMPTY_IGNORED_ARRAY: import('@fluux/sdk/stores').IgnoredUser[] = []
 // Stable empty fallback for the composer's NON-reactive occupants read.
 const EMPTY_OCCUPANTS: Map<string, RoomOccupant> = new Map()
 
-export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = false, onShowOccupantsChange, onStartChat, onShowProfile, findOnPageRef, onSearchInConversation, onShowSavedInConversation, covered = false, renderMobileOccupants, onCloseMobileOccupants, onRegisterDraftResume }: RoomViewProps) {
+export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = false, onShowOccupantsChange, onStartChat, onShowProfile, onOpenEncryptionSettings, findOnPageRef, onSearchInConversation, onShowSavedInConversation, covered = false, renderMobileOccupants, onCloseMobileOccupants, onRegisterDraftResume }: RoomViewProps) {
   const { ignore: ignoreStore, room: roomStore } = useSDKStores()
   const { client } = useXMPPContext()
   const { setTargetMessageId, triggerAnimation } = roomStore.getState()
@@ -368,6 +371,62 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
   }, [whisperTarget, activeRoom?.jid, composerHandleRef])
 
   const roomEncryptionState = useConversationEncryptionState(activeRoom?.jid ?? null, 'groupchat')
+  const connectionJid = useConnectionStore((s) => s.jid)
+  const ownBareJid = getBareJid(connectionJid ?? '')
+  const [partialNoticeDismissedSig, setPartialNoticeDismissedSig] = useState<string | null>(null)
+  const missingKeyPeers = roomEncryptionState.kind === 'encrypted' ? (roomEncryptionState.missingKeyPeers ?? []) : []
+  const missingKeySignature = activeRoom && missingKeyPeers.length > 0
+    ? `${ownBareJid}|${activeRoom.jid}|${missingKeyPeers.join(',')}`
+    : null
+  const showPartialEncryptionNotice = Boolean(
+    activeRoom &&
+    missingKeySignature &&
+    partialNoticeDismissedSig !== missingKeySignature &&
+    !isRoomPartialNoticeDismissed(ownBareJid, activeRoom.jid, missingKeyPeers),
+  )
+  const handleDismissPartialNotice = useCallback(() => {
+    if (!activeRoom || !missingKeySignature) return
+    dismissRoomPartialNotice(ownBareJid, activeRoom.jid, missingKeyPeers)
+    setPartialNoticeDismissedSig(missingKeySignature)
+  }, [activeRoom, missingKeySignature, ownBareJid, missingKeyPeers])
+  // Ensure resumed sessions or rooms hydrated from older versions still populate
+  // room eligibility flags (isMembersOnly/isNonAnonymous) and affiliatedMembers
+  // so OpenPGP shield state and online/total member counts self-heal without a fresh login.
+  const memberQueriedRef = useRef<Set<string>>(new Set())
+  const featureQueriedRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (!activeRoom?.joined || activeRoom.isQuickChat) return
+    if (activeRoom.affiliatedMembers === undefined && !memberQueriedRef.current.has(activeRoom.jid)) {
+      memberQueriedRef.current.add(activeRoom.jid)
+      void client.rooms?.queryRoomMembers?.(activeRoom.jid).catch(() => {})
+    }
+    if (
+      (activeRoom.isMembersOnly === undefined || activeRoom.isNonAnonymous === undefined) &&
+      !featureQueriedRef.current.has(activeRoom.jid)
+    ) {
+      featureQueriedRef.current.add(activeRoom.jid)
+      const targetRoomJid = activeRoom.jid
+      void client.rooms?.queryRoomFeatures?.(targetRoomJid).then((features) => {
+        if (!features) return
+        roomStore.getState().updateRoom(targetRoomJid, {
+          isMembersOnly: Boolean(features.isMembersOnly),
+          isNonAnonymous: Boolean(features.isNonAnonymous),
+          isPrivate: Boolean(features.isPrivate),
+          ...(features.isIrcGateway ? { isIrcGateway: true } : {}),
+        })
+      }).catch(() => {})
+    }
+  }, [
+    activeRoom?.jid,
+    activeRoom?.joined,
+    activeRoom?.isQuickChat,
+    activeRoom?.affiliatedMembers,
+    activeRoom?.isMembersOnly,
+    activeRoom?.isNonAnonymous,
+    client,
+    roomStore,
+  ])
+
   const [encryptionToggling, setEncryptionToggling] = useState(false)
   const [encryptionToggleError, setEncryptionToggleError] = useState<string | null>(null)
   useEffect(() => {
@@ -472,6 +531,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
                 : undefined
             }
             onReviewKeysClick={onShowProfile ? handleReviewRoomMemberKeys : undefined}
+            onOpenEncryptionSettings={onOpenEncryptionSettings}
             encryptionToggleError={encryptionToggleError}
             encryptionToggling={encryptionToggling}
             onBulkModeration={canBulkModerate(activeRoom) ? () => {
@@ -559,6 +619,50 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
             {/* Membership owns the footer; joining never replaces the reading area. */}
             {membershipPhase === 'joined' ? (
               <RoomVoiceControls room={activeRoom} isConnected={thread.isConnected} allowWhisper={!!whisperTarget}>
+                {showPartialEncryptionNotice && !whisperTarget && (
+                  <div
+                    role="status"
+                    className="mx-3 md:mx-4 mb-2 px-3 py-2 rounded-lg border border-fluux-yellow/35 bg-fluux-yellow/10 text-xs text-fluux-text flex items-start gap-2.5"
+                  >
+                    <ShieldAlert className="size-4 text-fluux-yellow shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="flex-1 min-w-0 leading-relaxed">
+                      {(() => {
+                        const displayNames = missingKeyPeers.map((peerJid) => {
+                          const contactName = contactsByJid.get(peerJid)?.name
+                          if (contactName) return contactName
+                          const affNick = activeRoom.affiliatedMembers?.find((m) => getBareJid(m.jid) === peerJid)?.nick
+                          if (affNick) return affNick
+                          for (const occ of activeRoom.occupants.values()) {
+                            if (occ.jid && getBareJid(occ.jid) === peerJid) return occ.nick
+                          }
+                          return peerJid.split('@')[0] || peerJid
+                        })
+                        const preview = displayNames.length <= 3
+                          ? displayNames.join(', ')
+                          : `${displayNames.slice(0, 3).join(', ')} (+${displayNames.length - 3})`
+                        const hasKeyHolders = roomEncryptionState.kind === 'encrypted' && (roomEncryptionState.memberCount ?? 0) > 0
+                        return hasKeyHolders
+                          ? t('rooms.encryptionPartialNotice', {
+                              names: preview,
+                              count: missingKeyPeers.length,
+                              defaultValue: '{{names}} have not enabled OpenPGP and cannot read encrypted messages. Messages will only be encrypted for members with OpenPGP keys.',
+                            })
+                          : t('rooms.encryptionPartialNoticeSelfOnly', {
+                              names: preview,
+                              count: missingKeyPeers.length,
+                              defaultValue: 'No other members have enabled OpenPGP yet ({{names}}). Encrypted messages are currently only readable on your own devices.',
+                            })
+                      })()}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleDismissPartialNotice}
+                      className="shrink-0 px-2 py-0.5 rounded text-xs font-medium text-fluux-text hover:bg-fluux-hover transition-colors cursor-pointer"
+                    >
+                      {t('rooms.encryptionPartialNoticeDismiss', 'Got it')}
+                    </button>
+                  </div>
+                )}
                 <RoomMessageInput
                   {...thread.composerProps}
                   key={activeRoom.jid}

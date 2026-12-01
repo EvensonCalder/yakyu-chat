@@ -78,6 +78,8 @@ vi.mock('@fluux/sdk', async () => {
       setRole: vi.fn(),
       queryAffiliationList: vi.fn(),
     }),
+    useConnectionStatus: () => ({ status: 'offline', jid: null, error: null }),
+    useXMPPContext: () => ({ client: { e2ee: null } }),
   }
 })
 

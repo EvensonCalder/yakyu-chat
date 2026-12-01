@@ -1180,6 +1180,8 @@ const ENCRYPTION_NOTE_KEYS: Record<string, string> = {
   'Re-verification failed': 'chat.encryption.tooltip.notes.reverificationFailed',
   'session could not be established': 'chat.encryption.tooltip.notes.sessionFailed',
   "sent with an identity key that is no longer the device's current one": 'chat.encryption.tooltip.notes.staleIdentityKey',
+  'The room did not establish the sender’s real JID': 'chat.encryption.tooltip.notes.roomMissingRealJid',
+  "The room did not establish the sender's real JID": 'chat.encryption.tooltip.notes.roomMissingRealJid',
 }
 
 function formatSecurityTooltip(

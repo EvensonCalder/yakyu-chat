@@ -1735,6 +1735,35 @@ describe('SequoiaPgpPlugin', () => {
       ).rejects.toMatchObject({ code: 'peer-key-missing' })
     })
 
+    it('in MUC rooms, skips members confirmed without OpenPGP keys while still failing closed on incomplete keysets', async () => {
+      const built = makeContext('me@example.com')
+      await plugin.init(built.ctx)
+      const ALICE = 'alice@example.com'
+      const CAROL = 'carol@example.com'
+      const alicePep = installPeerPep(built, ALICE)
+      const carolPep = installPeerPep(built, CAROL)
+      const aliceKey = validKey('AAAA000000000000000000000000000000000001')
+      alicePep.announce([aliceKey])
+      // Carol announces NO OpenPGP keys (definitive empty list).
+      carolPep.setAnnouncedFps([])
+
+      const handle = await plugin.openConversation({
+        kind: 'muc',
+        room: 'team@conference.example.com',
+        participants: ['me@example.com', ALICE, CAROL],
+      })
+      const encrypted = await plugin.encrypt(handle, encodeBodyAsPayload('hello room'))
+      expect(encrypted.protocolId).toBe('openpgp')
+
+      // If Carol instead fails to fetch (incomplete keyset), room encryption must still fail closed.
+      carolPep.failMetadata(true)
+      plugin.onPeerKeysChanged(CAROL)
+      await flush()
+      await expect(
+        plugin.encrypt(handle, encodeBodyAsPayload('must fail closed')),
+      ).rejects.toMatchObject({ code: 'peer-keyset-incomplete' })
+    })
+
     it('an incomplete keyset recovers mid-session without a restart (retry after backoff)', async () => {
       let clock = Date.now()
       plugin._setClockForTesting(() => clock)

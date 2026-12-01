@@ -376,5 +376,37 @@ describe('useConversationEncryptionState', () => {
       await waitFor(() => expect(result.current.kind).toBe('rejected'))
       expect(encryptionSendBlock(result.current)).toBe('peer-key-missing')
     })
+
+    it('returns roomUnavailable when OpenPGP is globally off or room is ineligible', () => {
+      roomFixture.rooms.set(ROOM, makeEligibleRoom())
+      const { manager } = fakeManager({ kind: 'plaintextForced' })
+      wire({ manager, enabled: false })
+      const { result: disabledRes } = renderHook(() => useConversationEncryptionState(ROOM, 'groupchat'))
+      expect(disabledRes.current).toEqual({ kind: 'roomUnavailable', reason: 'plugin-disabled' })
+
+      roomFixture.rooms.set(ROOM, makeEligibleRoom({ isMembersOnly: false, isNonAnonymous: false }))
+      wire({ manager, enabled: true })
+      const { result: ineligibleRes } = renderHook(() => useConversationEncryptionState(ROOM, 'groupchat'))
+      expect(ineligibleRes.current).toEqual({
+        kind: 'roomUnavailable',
+        reason: 'room-ineligible',
+        missingMembersOnly: true,
+        missingNonAnonymous: true,
+        isIrcGateway: false,
+      })
+    })
+
+    it('propagates missingKeyPeers on encrypted MUC rooms without blocking sends', async () => {
+      roomFixture.rooms.set(ROOM, makeEligibleRoom())
+      setRoomRequiresOpenPgp(ACCOUNT, ROOM, true)
+      const { manager } = fakeManager(
+        encrypted({ trust: 'verified', verified: 1, used: 1, memberCount: 1, verifiedMembers: 1, missingKeyPeers: [OTHER] }),
+      )
+      wire({ manager })
+      const { result } = renderHook(() => useConversationEncryptionState(ROOM, 'groupchat'))
+      await waitFor(() => expect(result.current.kind).toBe('encrypted'))
+      expect(result.current).toMatchObject({ kind: 'encrypted', memberCount: 1, missingKeyPeers: [OTHER] })
+      expect(encryptionSendBlock(result.current)).toBeNull()
+    })
   })
 })

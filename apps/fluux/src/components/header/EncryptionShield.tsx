@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Loader2, Lock, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react'
+import { Loader2, Lock, Settings, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react'
 import { useAnchoredMenu } from '@/hooks'
 import { waitsOnlyForTrustData, type ConversationEncryptionState, type EncryptionProblem } from '@/hooks/useConversationEncryptionState'
 import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
@@ -19,6 +19,10 @@ export interface EncryptionShieldProps {
   onEnableClick?: () => void | Promise<void>
   /** Open Security details for the contact (DM) or a specific blocking member (MUC). */
   onReviewKeysClick?: (peerJid?: string) => void
+  /** Jump to account Encryption settings when OpenPGP is turned off. */
+  onOpenEncryptionSettings?: () => void
+  /** Jump to Room settings (admins/owners) when the room does not meet OpenPGP requirements. */
+  onOpenRoomSettings?: () => void
   /** Inline error from an async room encryption toggle (e.g. room ineligible or storage failure). */
   toggleError?: string | null
   /** True while an async room encryption toggle is checking room eligibility/members. */
@@ -85,6 +89,8 @@ export function EncryptionShield({
   onDisableClick,
   onEnableClick,
   onReviewKeysClick,
+  onOpenEncryptionSettings,
+  onOpenRoomSettings,
   toggleError,
   toggling = false,
 }: EncryptionShieldProps) {
@@ -369,6 +375,101 @@ export function EncryptionShield({
     )
   }
 
+  // roomUnavailable — OpenPGP is off globally, or the room does not meet
+  // members-only + non-anonymous requirements. Keep the shield visible and
+  // explain why (with direct Settings / Room Settings shortcuts when allowed).
+  if (state.kind === 'roomUnavailable') {
+    const isPluginDisabled = state.reason === 'plugin-disabled'
+    const tooltipLabel = isPluginDisabled
+      ? t('rooms.encryptionUnavailablePluginDisabledTooltip', 'OpenPGP encryption is disabled')
+      : t('rooms.encryptionUnavailableRoomTooltip', 'OpenPGP encryption unavailable in this room')
+    return (
+      <div ref={containerRef} className="relative inline-flex items-center">
+        <Tooltip content={tooltipLabel} position="bottom" disabled={open}>
+          <button
+            ref={menu.triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className={`${btnClass} text-fluux-muted hover:text-fluux-text cursor-pointer`}
+            aria-label={tooltipLabel}
+            aria-expanded={open}
+          >
+            <ShieldOff className="size-4" />
+          </button>
+        </Tooltip>
+        {open && (
+          <div
+            ref={menu.menuRef}
+            style={{ left: menu.position.x, top: menu.position.y }}
+            className="fixed w-72 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-2 overflow-hidden"
+          >
+            <div className="px-3">
+              <div className="text-sm font-medium text-fluux-text mb-1">
+                {isPluginDisabled
+                  ? t('rooms.encryptionUnavailablePluginTitle', 'OpenPGP encryption is off')
+                  : t('rooms.encryptionUnavailableRoomTitle', 'Cannot enable OpenPGP in this room')}
+              </div>
+              {isPluginDisabled ? (
+                <p className="text-xs text-fluux-muted leading-relaxed">
+                  {t('rooms.encryptionUnavailablePluginBody', 'Enable OpenPGP in Settings first to use end-to-end encryption in eligible rooms.')}
+                </p>
+              ) : state.isIrcGateway ? (
+                <p className="text-xs text-fluux-muted leading-relaxed">
+                  {t('rooms.encryptionUnavailableIrcBody', 'IRC bridge rooms do not support OpenPGP end-to-end encryption.')}
+                </p>
+              ) : (
+                <>
+                  <p className="text-xs text-fluux-muted leading-relaxed">
+                    {t('rooms.encryptionUnavailableRoomBody', 'Room OpenPGP encryption requires a members-only, non-anonymous room so member real JIDs can be verified.')}
+                  </p>
+                  {(state.missingMembersOnly || state.missingNonAnonymous) && (
+                    <ul className="mt-1.5 space-y-1 text-xs text-fluux-muted list-disc ps-4">
+                      {state.missingMembersOnly && (
+                        <li>{t('rooms.encryptionRequirementMembersOnly', 'Room is not set to members-only')}</li>
+                      )}
+                      {state.missingNonAnonymous && (
+                        <li>{t('rooms.encryptionRequirementNonAnonymous', 'Room is semi-anonymous (real JIDs are hidden)')}</li>
+                      )}
+                    </ul>
+                  )}
+                  {!onOpenRoomSettings && (
+                    <p className="mt-1.5 text-xs text-fluux-muted/80">
+                      {t('rooms.encryptionUnavailableAskAdmin', 'Only room owners or admins can change room settings.')}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+            {isPluginDisabled && onOpenEncryptionSettings && (
+              <div className="mt-2 border-t border-[color:var(--fluux-surface-divider)] pt-1">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
+                  onClick={() => { setOpen(false); onOpenEncryptionSettings() }}
+                >
+                  <Settings className="size-4 flex-shrink-0 text-fluux-muted" />
+                  {t('rooms.encryptionOpenSettings', 'Open Encryption Settings')}
+                </button>
+              </div>
+            )}
+            {!isPluginDisabled && !state.isIrcGateway && onOpenRoomSettings && (
+              <div className="mt-2 border-t border-[color:var(--fluux-surface-divider)] pt-1">
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
+                  onClick={() => { setOpen(false); onOpenRoomSettings() }}
+                >
+                  <Settings className="size-4 flex-shrink-0 text-fluux-muted" />
+                  {t('rooms.encryptionOpenRoomSettings', 'Open Room Settings')}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   // plaintextForced — open shield icon + popover to enable.
   if (state.kind === 'plaintextForced') {
     const enableLabel = isGroup
@@ -420,21 +521,32 @@ export function EncryptionShield({
 
   // encrypted — shield/lock icon + popover with verify (DM) or member summary (MUC) + disable.
   const verified = state.kind === 'encrypted' && state.trust === 'verified'
+  const missingKeyPeers = isGroup && state.kind === 'encrypted' ? (state.missingKeyPeers ?? []) : []
+  const hasMissingKeyPeers = missingKeyPeers.length > 0
   const Icon = verified ? ShieldCheck : Shield
   const colorClass = verified
     ? trustVisual('verified').colorClass
     : `${trustVisual('trusted').colorClass} hover:text-fluux-text`
-  const hasActions = onVerifyClick || onDisableClick
+  const hasActions = onVerifyClick || onDisableClick || hasMissingKeyPeers
 
-  const groupSummary = isGroup && state.kind === 'encrypted' && (state.memberCount ?? 0) > 0
-    ? (verified
-        ? t('rooms.encryptionAllVerified', 'All {{count}} members verified', { count: state.memberCount })
-        : t('rooms.encryptionMembersSummary', 'Encrypted to {{count}} members', { count: state.memberCount }))
+  const groupSummary = isGroup && state.kind === 'encrypted'
+    ? (state.memberCount ?? 0) > 0
+      ? (verified
+          ? t('rooms.encryptionAllVerified', 'All {{count}} members verified', { count: state.memberCount })
+          : t('rooms.encryptionMembersSummary', 'Encrypted to {{count}} members', { count: state.memberCount }))
+      : hasMissingKeyPeers
+        ? t('rooms.encryptionSelfOnlySummary', 'Encrypted to your own devices only')
+        : null
     : null
 
   const tooltipContent = state.kind === 'encrypted' ? (
     <div>
       <div>{groupSummary ?? encryptionLabel(t, state, { withNewContact: !isGroup })}</div>
+      {hasMissingKeyPeers && (
+        <div className="text-xs mt-0.5 text-fluux-yellow">
+          {t('rooms.encryptionPartialTooltip', '{{count}} member(s) without OpenPGP cannot read encrypted messages', { count: missingKeyPeers.length })}
+        </div>
+      )}
       {state.fingerprint && (
         <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.fingerprint)}</div>
       )}
@@ -462,22 +574,44 @@ export function EncryptionShield({
           ref={menu.triggerRef}
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className={`${btnClass} ${colorClass} cursor-pointer`}
+          className={`relative ${btnClass} ${colorClass} cursor-pointer`}
           aria-label={ariaLabel}
           aria-expanded={open}
         >
           <Icon className="size-4" />
+          {hasMissingKeyPeers && (
+            <span
+              aria-hidden="true"
+              className="absolute top-1 end-1 size-1.5 rounded-full bg-fluux-yellow ring-1 ring-fluux-chat"
+            />
+          )}
         </button>
       </Tooltip>
       {open && (
         <div
           ref={menu.menuRef}
           style={{ left: menu.position.x, top: menu.position.y }}
-          className="fixed w-60 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden"
+          className={`fixed ${hasMissingKeyPeers ? 'w-72' : 'w-60'} max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden`}
         >
           {isGroup && (
             <div className="px-3 py-2 text-xs text-fluux-muted border-b border-[color:var(--fluux-surface-divider)]">
-              {groupSummary ?? (state.kind === 'encrypted' ? encryptionLabel(t, state) : '')}
+              <div>{groupSummary ?? (state.kind === 'encrypted' ? encryptionLabel(t, state) : '')}</div>
+              {hasMissingKeyPeers && (
+                <div className="mt-2 pt-2 border-t border-[color:var(--fluux-surface-divider)]">
+                  <div className="flex items-center gap-1.5 text-fluux-yellow font-medium">
+                    <ShieldAlert className="size-3.5 shrink-0" />
+                    <span>{t('rooms.encryptionPartialPopoverTitle', 'Members without OpenPGP ({{count}})', { count: missingKeyPeers.length })}</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-fluux-muted leading-snug">
+                    {t('rooms.encryptionPartialPopoverDesc', 'Encrypted messages are only sent to members with OpenPGP keys. These members cannot read them:')}
+                  </p>
+                  <ul className="mt-1 space-y-0.5 max-h-28 overflow-y-auto">
+                    {missingKeyPeers.map((peer) => (
+                      <li key={peer} className="font-mono text-[11px] text-fluux-text/80 truncate">{peer}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
           {!isGroup && onVerifyClick && (

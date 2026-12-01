@@ -313,7 +313,7 @@ describe('E2EEManager.getConversationSecurity for MUC rooms', () => {
     })
   })
 
-  it('reports unusable with member peer JID when a member lacks keys or is distrusted', async () => {
+  it('returns encrypted with missingKeyPeers when some members have no OpenPGP public key', async () => {
     const plugin = new GroupListingPlugin()
     plugin.identitiesByPeer.set(ALICE, [identity('a1', { trust: 'verified' })])
     plugin.supportedByPeer.set(BOB, false)
@@ -323,10 +323,36 @@ describe('E2EEManager.getConversationSecurity for MUC rooms', () => {
     expect(await manager.getConversationSecurity({
       kind: 'muc', room: ROOM, participants: [ALICE, BOB], required: true, eligible: true,
     })).toEqual({
+      kind: 'encrypted',
+      protocolId: 'openpgp',
+      displayName: 'OpenPGP',
+      trust: 'verified',
+      used: 1,
+      verified: 1,
+      waiting: 0,
+      pending: 0,
+      memberCount: 1,
+      verifiedMembers: 1,
+      missingKeyPeers: [BOB],
+    })
+  })
+
+  it('still reports unusable with member peer JID when a member is distrusted', async () => {
+    const plugin = new GroupListingPlugin()
+    plugin.identitiesByPeer.set(ALICE, [identity('a1', { trust: 'verified' })])
+    plugin.supportedByPeer.set(BOB, false)
+    plugin.identitiesByPeer.set(BOB, [
+      identity('b1', { trust: 'untrusted', usedForEncryption: false, notUsedReason: 'distrusted' }),
+    ])
+    const { manager } = await setupGroup(plugin)
+
+    expect(await manager.getConversationSecurity({
+      kind: 'muc', room: ROOM, participants: [ALICE, BOB], required: true, eligible: true,
+    })).toEqual({
       kind: 'unusable',
       protocolId: 'openpgp',
       displayName: 'OpenPGP',
-      problems: [{ id: BOB, peer: BOB, code: 'peer-key-missing', detail: BOB }],
+      problems: [{ id: 'b1', peer: BOB, code: 'distrusted', detail: '' }],
     })
   })
 })

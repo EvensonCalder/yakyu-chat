@@ -1561,7 +1561,7 @@ export class XMPPClient {
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
   // @ref sdk.accounts.stores sha256:7c3bae85629957cf : Dispose the stores created for this client.
   // @ref sdk.avatar.entity_state sha256:aff69684a68fab02 : Cancel the retiring client's avatar lookups.
-  // @ref default sdk.e2ee.manager sha256:40b95d3ed82ec2fe
+  // @ref default sdk.e2ee.manager sha256:b2c31415704447bf
   // Invalidate this client's asynchronous work before releasing stores, actors, bindings, and E2EE manager resources.
   /**
    * Clean up the client instance.
@@ -2234,7 +2234,7 @@ export class XMPPClient {
 
   // @scope sdk.encryption.room_send_guard
   // @hash sha256:3e84f0ebcef09c91
-  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // @implements spec.stanza_encryption sha256:675e698ae3feca9f
   // Identify unencrypted groupchat content (excluding exempt protocol-only children) when the room requires OpenPGP.
   private blocksPlaintextRoomMessage(stanza: Element, jid: string): boolean {
     if (stanza.name !== 'message' || stanza.attrs.type !== 'groupchat' ||
@@ -2252,7 +2252,7 @@ export class XMPPClient {
 
   // @scope sdk.transport.outbound_guard
   // @hash sha256:ac246c1b4e703a2c
-  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // @implements spec.stanza_encryption sha256:675e698ae3feca9f
   // @implements spec.activity_privacy sha256:b705b58a5f8c6954
   // @ref default sdk.encryption.room_send_guard sha256:3e84f0ebcef09c91
   // @ref default sdk.privacy.apply_chat_state_preference sha256:90f80702de2cc892

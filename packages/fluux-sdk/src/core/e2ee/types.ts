@@ -466,10 +466,12 @@ export type ConversationSecurity =
       partlyVerified?: true
       /** Set when the contact is not verified and a used key appeared recently without the user having seen it. */
       isNew?: true
-      /** Total non-self room members evaluated for a MUC target. */
+      /** Total non-self room members with usable encryption keys for a MUC target. */
       memberCount?: number
       /** Non-self room members whose active keys are all verified. */
       verifiedMembers?: number
+      /** Non-self room members confirmed to have no published OpenPGP public key (excluded from encryption). */
+      missingKeyPeers?: BareJID[]
     }
 
 /** A verification flow a plugin supports. */

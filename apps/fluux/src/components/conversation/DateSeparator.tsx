@@ -66,11 +66,10 @@ export function DateSeparator({ date, onSelect }: DateSeparatorProps) {
   useDayChange()
 
   return (
-    // Symmetric py-[11px] + the 26px pill keep the row at the 48px the virtualizer estimates for a
-    // date row before one has been measured (useRowMetrics FALLBACK_CHROME.date) while centering
-    // the pill vertically between the preceding and following messages.
-    // On touch, index.css uses 2px above and below the 44px target for the same row height.
-    <div className="date-separator flex justify-center py-[11px]">
+    // Symmetric py-1.5 keeps the date pill centered vertically with tighter,
+    // balanced breathing room between adjacent message groups.
+    // On touch, index.css uses 2px above and below the 44px target.
+    <div className="date-separator flex justify-center py-1.5">
       <DatePill date={date} label={formatDateHeader(date, t, currentLang)} onSelect={onSelect} />
     </div>
   )

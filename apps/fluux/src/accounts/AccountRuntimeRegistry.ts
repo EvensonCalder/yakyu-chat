@@ -52,7 +52,7 @@ type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => bool
 
 // @scope app.encryption.account_room_policy
 // @hash sha256:fa6d2c01978be68b
-// @implements spec.stanza_encryption sha256:91990ba9c89725d2
+// @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.privacy.chat_state_preference sha256:788e3bff3d951f96
 // @ref default app.accounts.native_proxy sha256:344a2c3b9fa42ac3

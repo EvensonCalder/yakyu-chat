@@ -612,10 +612,8 @@ export class MUC extends BaseModule {
         }
       }
 
-      // Re-query room capabilities if initial disco#info failed before join.
-      // Now that we've joined, the room definitely exists and should respond.
-      // This recovers from transient disco failures (e.g. IRC gateways that
-      // only respond after join) while keeping genuinely unsupported rooms disabled.
+      // Re-query room capabilities if initial disco#info failed before join (e.g., members-only
+      // rooms often reject disco#info from non-members, causing supportsReactions to default to false)
       if (room && room.supportsReactions === false) {
         this.queryRoomFeatures(roomJid).then(features => {
           if (features) {
@@ -3073,7 +3071,7 @@ export class MUC extends BaseModule {
 
   // @scope sdk.encryption.room_recipients
   // @hash sha256:675f4ef3e5228300
-  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // @implements spec.stanza_encryption sha256:675e698ae3feca9f
   // Read all eligible affiliations (owner, admin, member), including offline members, from a joined members-only non-anonymous non-gateway room and verify own and live-occupant coverage.
   async queryRoomOpenPgpRecipients(roomJid: string): Promise<string[]> {
     const request = this.captureQuery()

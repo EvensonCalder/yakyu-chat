@@ -1,5 +1,5 @@
 // @scope.file sdk.e2ee.manager
-// @hash sha256:40b95d3ed82ec2fe
+// @hash sha256:b2c31415704447bf
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
 // Own plugin publication, teardown and dispatch for a single account session.
 
@@ -972,10 +972,12 @@ export class E2EEManager {
     let pending = 0
     let blockedWaiting = 0
     let blockedPending = 0
+    let encryptedMembers = 0
     let verifiedMembers = 0
     let anyIntroduced = false
     let anyPartlyVerified = false
     const decisionPeers: BareJID[] = []
+    const missingKeyPeers: BareJID[] = []
     const problems: { id: string; code: string; detail: string; peer?: BareJID }[] = []
 
     for (const peer of peers) {
@@ -997,7 +999,7 @@ export class E2EEManager {
             continue
           }
         }
-        problems.push({ id: peer, peer, code: 'peer-key-missing', detail: peer })
+        missingKeyPeers.push(peer)
         continue
       }
 
@@ -1006,6 +1008,7 @@ export class E2EEManager {
         case 'locked':
           return { kind: 'locked', protocolId, displayName }
         case 'encrypted':
+          encryptedMembers += 1
           used += sec.used
           verified += sec.verified
           waiting += sec.waiting
@@ -1021,14 +1024,14 @@ export class E2EEManager {
           break
         case 'unusable':
           if (sec.problems.length === 0) {
-            problems.push({ id: peer, peer, code: 'peer-key-missing', detail: peer })
+            missingKeyPeers.push(peer)
           } else {
             for (const p of sec.problems) problems.push({ ...p, id: p.id || peer, peer })
           }
           break
         case 'unsupported':
         case 'plaintextForced':
-          problems.push({ id: peer, peer, code: 'peer-key-missing', detail: peer })
+          missingKeyPeers.push(peer)
           break
       }
     }
@@ -1048,8 +1051,8 @@ export class E2EEManager {
     }
 
     const trust: TrustState =
-      verifiedMembers === peers.length ? 'verified' : anyIntroduced ? 'introduced' : 'tofu'
-    const partlyVerified = verifiedMembers < peers.length && (verifiedMembers > 0 || anyPartlyVerified)
+      encryptedMembers > 0 && verifiedMembers === encryptedMembers ? 'verified' : anyIntroduced ? 'introduced' : 'tofu'
+    const partlyVerified = encryptedMembers > 0 && verifiedMembers < encryptedMembers && (verifiedMembers > 0 || anyPartlyVerified)
     return {
       kind: 'encrypted',
       protocolId,
@@ -1059,8 +1062,9 @@ export class E2EEManager {
       verified,
       waiting,
       pending,
-      memberCount: peers.length,
+      memberCount: encryptedMembers,
       verifiedMembers,
+      ...(missingKeyPeers.length > 0 ? { missingKeyPeers } : {}),
       ...(partlyVerified ? { partlyVerified: true as const } : {}),
     }
   }

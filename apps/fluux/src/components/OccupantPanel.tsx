@@ -31,7 +31,8 @@ import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { groupOccupantsByRole, type GroupedOccupant } from '@/utils/occupantGrouping'
 import { OccupantModerationModal } from './OccupantModerationModal'
 import { UserInfoPopover } from './conversation/UserInfoPopover'
-import { Shield, Crown, UserCheck, X, ArrowLeft, MessageCircle, EyeOff, User, Settings, Ear, ChevronRight, ChevronDown } from 'lucide-react'
+import { useRoomMemberKeyStatus, type RoomMemberKeyStatus } from '@/hooks/useRoomMemberKeyStatus'
+import { Shield, ShieldCheck, ShieldAlert, ShieldOff, Crown, UserCheck, X, ArrowLeft, MessageCircle, EyeOff, User, Settings, Ear, ChevronRight, ChevronDown } from 'lucide-react'
 
 export interface OccupantPanelProps {
   room: Room
@@ -68,6 +69,44 @@ function getAffiliationBadge(affiliation: string, t: (key: string) => string) {
   }
 }
 
+function MemberKeyBadge({
+  status,
+  t,
+}: {
+  status?: RoomMemberKeyStatus
+  t: ReturnType<typeof useTranslation>['t']
+}) {
+  if (!status) return null
+  let Icon = Shield
+  let colorClass = 'text-fluux-encryption/75'
+  let label = t('rooms.memberOpenPgpHasKey', 'OpenPGP public key available')
+  if (status === 'verified' || status === 'self') {
+    Icon = ShieldCheck
+    colorClass = 'text-fluux-encryption'
+    label = status === 'self'
+      ? t('rooms.memberOpenPgpSelf', 'Your OpenPGP key is active')
+      : t('rooms.memberOpenPgpVerified', 'OpenPGP key verified')
+  } else if (status === 'needs-attention') {
+    Icon = ShieldAlert
+    colorClass = 'text-fluux-yellow'
+    label = t('rooms.memberOpenPgpAttention', 'OpenPGP key needs review')
+  } else if (status === 'missing') {
+    Icon = ShieldOff
+    colorClass = 'text-fluux-muted/45'
+    label = t('rooms.memberOpenPgpMissing', 'No OpenPGP key (cannot read encrypted messages)')
+  }
+  return (
+    <span
+      className={`shrink-0 inline-flex items-center justify-center ${colorClass}`}
+      title={label}
+      aria-label={label}
+      data-member-key-status={status}
+    >
+      <Icon className="size-3.5" aria-hidden="true" />
+    </span>
+  )
+}
+
 interface OccupantRowProps {
   group: GroupedOccupant
   roomJid: string
@@ -77,6 +116,7 @@ interface OccupantRowProps {
   isDark: boolean
   contactsByJid: Map<string, ContactIdentity>
   ignored: boolean
+  encryptionKeyStatus?: RoomMemberKeyStatus
   onContextMenu: (group: GroupedOccupant, e: React.MouseEvent) => void
   onTouchStart: (group: GroupedOccupant, e: React.TouchEvent) => void
   onTouchEnd: (e: React.TouchEvent) => void
@@ -107,6 +147,7 @@ function occupantRowPropsEqual(prev: OccupantRowProps, next: OccupantRowProps): 
     prev.isDark === next.isDark &&
     prev.contactsByJid === next.contactsByJid &&
     prev.ignored === next.ignored &&
+    prev.encryptionKeyStatus === next.encryptionKeyStatus &&
     prev.onContextMenu === next.onContextMenu &&
     prev.onTouchStart === next.onTouchStart &&
     prev.onTouchEnd === next.onTouchEnd &&
@@ -124,6 +165,7 @@ const OccupantRow = memo(function OccupantRow({
   isDark,
   contactsByJid,
   ignored,
+  encryptionKeyStatus,
   onContextMenu,
   onTouchStart,
   onTouchEnd,
@@ -297,6 +339,7 @@ const OccupantRow = memo(function OccupantRow({
             <p className="text-xs text-fluux-muted truncate">{group.bareJid}</p>
           )}
         </div>
+        <MemberKeyBadge status={encryptionKeyStatus} t={t} />
       </div>
     </Tooltip>
   )
@@ -454,6 +497,7 @@ export function OccupantPanel({
   // occupants Map ref so a parent re-render (message activity, menu / connection state)
   // does NOT redo the O(n log n) work when the occupants are unchanged.
   const groupedOccupants = useMemo(() => groupOccupantsByRole(room.occupants), [room.occupants])
+  const memberKeyStatusByJid = useRoomMemberKeyStatus(room)
 
   // Affiliated members not currently online as occupants. Memoized on occupants +
   // member list so it is not recomputed on unrelated re-renders.
@@ -591,6 +635,7 @@ export function OccupantPanel({
             isDark={isDark}
             contactsByJid={contactsByJid}
             ignored={isOccupantIgnored(item.group)}
+            encryptionKeyStatus={item.group.bareJid ? memberKeyStatusByJid.get(item.group.bareJid) : undefined}
             onContextMenu={rowHandlers.onContextMenu}
             onTouchStart={rowHandlers.onTouchStart}
             onTouchEnd={rowHandlers.onTouchEnd}
@@ -641,6 +686,7 @@ export function OccupantPanel({
                 </div>
                 <p className="text-xs text-fluux-muted truncate">{member.jid}</p>
               </div>
+              <MemberKeyBadge status={memberKeyStatusByJid.get(getBareJid(member.jid))} t={t} />
             </div>
           </Tooltip>
         )

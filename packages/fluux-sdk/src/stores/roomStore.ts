@@ -2789,7 +2789,7 @@ function createRoomState(
 
   // @scope.begin sdk.encryption.apply_room_reaction
   // @hash sha256:b0c1b3974683b5e7
-  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // @implements spec.stanza_encryption sha256:675e698ae3feca9f
   // @ref default sdk.encryption.settle_room_reaction sha256:828d6b10c710d116
   // @ref default sdk.messages.identity sha256:6ac27683f8a35f00
   // @ref.ignore isCurrent : Local room cache freshness guard, not a tracked scope.

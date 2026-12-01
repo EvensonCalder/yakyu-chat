@@ -70,6 +70,7 @@ export interface RoomHeaderProps {
   onEnableEncryptionClick?: () => void | Promise<void>
   onDisableEncryptionClick?: () => void | Promise<void>
   onReviewKeysClick?: (peerJid?: string) => void
+  onOpenEncryptionSettings?: () => void
   encryptionToggleError?: string | null
   encryptionToggling?: boolean
 }
@@ -95,6 +96,7 @@ export function RoomHeader({
   onEnableEncryptionClick,
   onDisableEncryptionClick,
   onReviewKeysClick,
+  onOpenEncryptionSettings,
   encryptionToggleError,
   encryptionToggling,
 }: RoomHeaderProps) {
@@ -204,6 +206,8 @@ export function RoomHeader({
             onEnableClick={onEnableEncryptionClick}
             onDisableClick={onDisableEncryptionClick}
             onReviewKeysClick={onReviewKeysClick}
+            onOpenEncryptionSettings={onOpenEncryptionSettings}
+            onOpenRoomSettings={canManageRoom && !room.isIrcGateway ? openConfig : undefined}
             toggleError={encryptionToggleError}
             toggling={encryptionToggling}
           />

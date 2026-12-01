@@ -629,7 +629,31 @@
         "encryptionCheckingMembers": "正在检查成员加密密钥…",
         "encryptionMembersSummary": "已为 {{count}} 位成员加密",
         "encryptionAllVerified": "全部 {{count}} 位成员均已验证",
-        "encryptionBlockedMembers": "部分成员无法接收加密消息"
+        "encryptionBlockedMembers": "部分成员无法接收加密消息",
+        "encryptionUnavailablePluginDisabledTooltip": "OpenPGP 加密未开启",
+        "encryptionUnavailableRoomTooltip": "当前群聊无法使用 OpenPGP 加密",
+        "encryptionUnavailablePluginTitle": "OpenPGP 加密未开启",
+        "encryptionUnavailablePluginBody": "请先在设置中开启 OpenPGP 加密，之后即可在符合条件的群聊中使用端到端加密。",
+        "encryptionUnavailableRoomTitle": "当前群聊无法开启 OpenPGP 加密",
+        "encryptionUnavailableIrcBody": "IRC 桥接群聊不支持 OpenPGP 端到端加密。",
+        "encryptionUnavailableRoomBody": "群聊 OpenPGP 加密要求房间为“仅限成员”且“非匿名”（公开成员真实 JID），以确保能验证成员身份。",
+        "encryptionRequirementMembersOnly": "房间未开启“仅限成员”",
+        "encryptionRequirementNonAnonymous": "房间为半匿名（未公开成员真实 JID）",
+        "encryptionUnavailableAskAdmin": "仅群主或管理员可以修改群聊设置。",
+        "encryptionOpenSettings": "前往加密设置",
+        "encryptionOpenRoomSettings": "前往群聊设置",
+        "encryptionSelfOnlySummary": "仅加密发送给自己的设备",
+        "encryptionPartialTooltip": "{{count}} 位成员未开启 OpenPGP，无法查看加密消息",
+        "encryptionPartialPopoverTitle": "未开启 OpenPGP 的成员（{{count}}）",
+        "encryptionPartialPopoverDesc": "加密消息仅发送给已发布 OpenPGP 公钥的成员，以下成员无法阅读：",
+        "encryptionPartialNotice": "{{names}} 尚未开启 OpenPGP，无法查看加密消息。之后的加密消息将仅发送给已开启 OpenPGP 的成员。",
+        "encryptionPartialNoticeSelfOnly": "群内目前没有其他成员开启 OpenPGP（{{names}}），加密消息当前仅你自己的设备可见。",
+        "encryptionPartialNoticeDismiss": "知道了",
+        "memberOpenPgpHasKey": "已开启 OpenPGP（有公钥）",
+        "memberOpenPgpSelf": "你的 OpenPGP 密钥已启用",
+        "memberOpenPgpVerified": "OpenPGP 公钥已验证",
+        "memberOpenPgpAttention": "OpenPGP 密钥待确认或不可用",
+        "memberOpenPgpMissing": "未开启 OpenPGP（无法查看加密消息）"
     },
     "events": {
         "invitedBy": "邀请者 {{name}}",
@@ -848,7 +872,8 @@
                     "signerNotEligible": "签名已验证，但签名者不在允许的密钥集合中",
                     "reverificationFailed": "重新验证失败",
                     "sessionFailed": "无法建立加密会话",
-                    "staleIdentityKey": "发送所使用的身份密钥已不是该设备当前的密钥"
+                    "staleIdentityKey": "发送所使用的身份密钥已不是该设备当前的密钥",
+                    "roomMissingRealJid": "该群聊未提供发件人的真实 JID"
                 }
             },
             "couldNotDecryptKeyUnavailable": "使用本设备没有的密钥加密",

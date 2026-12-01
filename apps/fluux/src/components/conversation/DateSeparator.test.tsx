@@ -26,7 +26,7 @@ describe('DateSeparator', () => {
     const { container } = render(<DateSeparator date="2024-01-15" />)
 
     const wrapper = container.firstChild as HTMLElement
-    expect(wrapper).toHaveClass('flex', 'justify-center', 'py-[11px]')
+    expect(wrapper).toHaveClass('flex', 'justify-center', 'py-1.5')
     expect(wrapper.children).toHaveLength(1)
     expect(container.querySelectorAll('.h-px')).toHaveLength(0)
     expect(wrapper.firstElementChild).toHaveClass('rounded-full', 'border', 'bg-fluux-chat')

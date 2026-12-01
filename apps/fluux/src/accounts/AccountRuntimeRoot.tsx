@@ -3,7 +3,7 @@
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.accounts.registry sha256:01887c263abff542 : Bind React and navigation to the selected runtime.
 // @ref app.openpgp.registration sha256:2dffe59a30ebf975 : Register plugins for background and foreground clients.
-// @ref sdk.e2ee.manager sha256:40b95d3ed82ec2fe : Read the selected account's trust view.
+// @ref sdk.e2ee.manager sha256:b2c31415704447bf : Read the selected account's trust view.
 // Change the foreground presentation without replacing background clients.
 
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
