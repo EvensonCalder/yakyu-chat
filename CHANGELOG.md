@@ -5,6 +5,17 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.11] - 2026-12-01
+
+### Added
+
+- Use OpenPGP in members-only rooms that disclose member addresses, including room history and Yakyu encrypted attachments.
+
+### Fixed
+
+- Restore encrypted room reactions received while the OpenPGP key was locked and remove their temporary placeholders after unlock.
+- Preserve the contact's live device list when confirming changes to online-status sharing.
+
 ## [0.19.0-yakyu.10] - 2026-12-01
 
 ### Added
