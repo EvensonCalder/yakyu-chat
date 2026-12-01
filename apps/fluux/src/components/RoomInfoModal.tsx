@@ -45,7 +45,7 @@ export function RoomInfoModal({ room, peerReadMarkers, onClose }: RoomInfoModalP
         </div>
 
         {peerReadMarkers && <RoomReadSharing markers={peerReadMarkers} roomJid={room.jid} />}
-        {(requiresOpenPgp || (room.joined && room.isNonAnonymous)) && <RoomOpenPgpSetting key={room.jid} roomJid={room.jid} />}
+        {(requiresOpenPgp || room.joined) && <RoomOpenPgpSetting key={room.jid} roomJid={room.jid} />}
 
         {/* Topic — only when set */}
         {room.subject?.trim() && <RoomTopic subject={room.subject} />}

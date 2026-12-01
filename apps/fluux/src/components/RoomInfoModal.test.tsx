@@ -4,6 +4,15 @@ import { render, screen, fireEvent, within } from '@testing-library/react'
 import { RoomInfoModal } from './RoomInfoModal'
 import type { Room } from '@fluux/sdk'
 
+vi.mock('@fluux/sdk', async importActual => ({
+  ...await importActual<typeof import('@fluux/sdk')>(),
+  useXMPPContext: () => ({ client: {
+    sdkStores: { captureAccountScope: () => ({ jid: 'alice@example.com', isCurrent: () => true }) },
+    rooms: { queryRoomOpenPgpRecipients: vi.fn() },
+    e2ee: { getPlugin: vi.fn() },
+  } }),
+}))
+
 // Surface i18n keys verbatim so assertions target keys, not translated copy.
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -60,6 +69,11 @@ describe('RoomInfoModal', () => {
     expect(screen.queryByText('rooms.topic')).toBeNull()
     // Identity still renders.
     expect(screen.getByText('General')).toBeTruthy()
+  })
+
+  it('offers the OpenPGP setting for a joined room even while it is still semi-anonymous', () => {
+    render(<RoomInfoModal room={makeRoom({ joined: true, isNonAnonymous: false })} onClose={() => {}} />)
+    expect(screen.getByRole('switch', { name: 'rooms.openPgpRequire' })).toBeTruthy()
   })
 
   it('shows no Show more toggle when the topic fits', () => {
