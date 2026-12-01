@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page, type WebSocket, type WebSocketRoute } from '@playwright/test'
 // @ts-expect-error @xmpp/client does not distribute declarations.
@@ -169,6 +169,140 @@ test('two accounts receive on the same page and only the selected account suppli
     await expect(page.getByRole('menuitemradio')).toContainText(admin.jid)
   } finally {
     await peer.stop()
+  }
+})
+
+test('two accounts restore their own cached avatars and keep them through a stream resumption', async ({ page }) => {
+  test.skip(!fixture, 'FLUUX_ACCOUNT_ISOLATION_FIXTURE is not set')
+  const { ws, admin, member } = fixture!
+  const avatarMetadata = 'urn:xmpp:avatar:metadata'
+  const avatarData = 'urn:xmpp:avatar:data'
+  const pubsub = 'http://jabber.org/protocol/pubsub'
+  const routes: WebSocketRoute[] = []
+  const sockets: WebSocket[] = []
+  let blockAvatarReads = false
+  let blockedAvatarReads = 0
+  let holdNextConnection: Promise<void> | undefined
+  let reconnectWaiting = false
+  let resumed = false
+  let avatarRechecked = false
+  await page.clock.install()
+  await page.routeWebSocket(ws, async (route) => {
+    routes.push(route)
+    if (holdNextConnection) {
+      reconnectWaiting = true
+      await holdNextConnection
+    }
+    const server = route.connectToServer()
+    server.onMessage((frame) => {
+      if (typeof frame === 'string') {
+        if (/<resumed\b[^>]*xmlns=['"]urn:xmpp:sm:3/.test(frame)) resumed = true
+        if (resumed && frame.startsWith('<iq') && frame.includes(avatarMetadata)) avatarRechecked = true
+      }
+      route.send(frame)
+    })
+    route.onMessage((frame) => {
+      if (blockAvatarReads && typeof frame === 'string' && frame.startsWith('<iq')
+        && (frame.includes(avatarMetadata) || frame.includes(avatarData))) {
+        blockedAvatarReads++
+        return
+      }
+      server.send(frame)
+    })
+  })
+  page.on('websocket', (socket) => { if (socket.url() === ws) sockets.push(socket) })
+  await page.addInitScript(() => localStorage.setItem('i18nextLng', 'en'))
+  await page.goto('/')
+  const [red, green, blue] = await page.evaluate(() => ['#f00', '#0f0', '#00f'].map((color) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 16
+    const context = canvas.getContext('2d')!
+    context.fillStyle = color
+    context.fillRect(0, 0, 16, 16)
+    return canvas.toDataURL().split(',')[1]
+  }))
+  const publishers = [admin, member].map(({ jid, password }) => {
+    const [username, domain] = jid.split('@')
+    const peer = createXmppClient({ username, domain, password, service: ws, resource: `avatar-test-${randomUUID()}` })
+    peer.on('error', () => {})
+    return peer
+  })
+  const publish = async (peer: typeof publishers[number], data?: string) => {
+    const hash = data ? createHash('sha1').update(Buffer.from(data, 'base64')).digest('hex') : 'current'
+    const write = (node: string, payload: ReturnType<typeof xml>) => peer.iqCaller.request(
+      xml('iq', { type: 'set' }, xml('pubsub', { xmlns: pubsub },
+        xml('publish', { node }, xml('item', { id: hash }, payload)))),
+      5_000,
+    )
+    if (data) await write(avatarData, xml('data', { xmlns: avatarData }, data))
+    await write(avatarMetadata, xml('metadata', { xmlns: avatarMetadata },
+      ...(data ? [xml('info', { id: hash, type: 'image/png', bytes: String(Buffer.from(data, 'base64').length) })] : []),
+    ))
+  }
+  const avatar = accountRow(page).locator('img[data-avatar-image]')
+  const expectAvatar = async (base64: string) => {
+    await expect(avatar).toHaveJSProperty('naturalWidth', 16)
+    await expect.poll(() => avatar.evaluate(async (img) => {
+      const blob = await (await fetch((img as HTMLImageElement).src)).blob()
+      return new Promise<string | undefined>((resolve) => {
+        const reader = new FileReader()
+        reader.onload = () => resolve(String(reader.result).split(',')[1])
+        reader.readAsDataURL(blob)
+      })
+    })).toBe(base64)
+    return avatar.getAttribute('src')
+  }
+  try {
+    await Promise.all(publishers.map((peer) => peer.start()))
+    await publish(publishers[0], red)
+    await publish(publishers[1], green)
+    await signIn(page, admin, ws)
+    await expectAvatar(red)
+    await switcher(page).click()
+    await page.getByRole('menuitem', { name: 'Add account' }).click()
+    await signIn(page, member, ws)
+    const memberUrl = await expectAvatar(green)
+    const memberSocket = sockets.at(-1)!
+
+    let releaseReconnect!: () => void
+    holdNextConnection = new Promise<void>((resolve) => { releaseReconnect = resolve })
+    await routes[0].close({ code: 1012, reason: 'Test transport restart' })
+    await expect.poll(() => reconnectWaiting).toBe(true)
+    await page.clock.setSystemTime(new Date(Date.now() + 125_000))
+    holdNextConnection = undefined
+    releaseReconnect()
+    await expect.poll(() => resumed).toBe(true)
+    await expect.poll(() => avatarRechecked).toBe(true)
+    await selectAccount(page, admin.jid)
+    await expectAvatar(red)
+    await selectAccount(page, member.jid)
+    expect(await expectAvatar(green)).toBe(memberUrl)
+    expect(memberSocket.isClosed()).toBe(false)
+
+    await publish(publishers[1], blue)
+    await expectAvatar(blue)
+    await selectAccount(page, admin.jid)
+    await expectAvatar(red)
+
+    blockAvatarReads = true
+    await page.addInitScript(({ first, second }) => {
+      sessionStorage.removeItem(`fluux:session:${first}`)
+      sessionStorage.removeItem(`fluux:session:${second}`)
+      sessionStorage.removeItem(`fluux:profile:${second}`)
+    }, { first: admin.jid, second: member.jid })
+    await page.reload()
+    await expectAvatar(red)
+    await selectAccount(page, member.jid)
+    await expectAvatar(blue)
+    await expect.poll(() => blockedAvatarReads).toBeGreaterThanOrEqual(2)
+
+    blockAvatarReads = false
+    await publish(publishers[1])
+    await expect(avatar).toHaveCount(0)
+    await selectAccount(page, admin.jid)
+    await expectAvatar(red)
+  } finally {
+    await Promise.allSettled(publishers.map((peer) => peer.stop()))
   }
 })
 

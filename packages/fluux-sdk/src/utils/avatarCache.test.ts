@@ -313,22 +313,24 @@ describe('avatarCache blob URL pool', () => {
       }
     })
 
-    it('revokes previously pooled blob URLs when replacements are ready', async () => {
-      // Real SM-resumption case: the pool is STILL populated because WebKit did
-      // not reclaim the URLs (an ordinary network blip, not an OS sleep). Clearing
-      // without revoking would orphan these URLs and leak decoded-image memory on
-      // every resumption.
-      const urlA = await cacheAvatar(hashOf('imgA'), btoa('imgA'), 'image/png')
-      const urlB = await cacheAvatar(hashOf('imgB'), btoa('imgB'), 'image/png')
+    it('repairs reclaimed URLs while preserving readable URLs shared by other clients', async () => {
+      const recoveredHash = hashOf('imgA')
+      const sharedHash = hashOf('imgB')
+      const deadUrl = await cacheAvatar(recoveredHash, btoa('imgA'), 'image/png')
+      const liveUrl = await cacheAvatar(sharedHash, btoa('imgB'), 'image/png')
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        if (url === deadUrl) throw new TypeError('Blob backing storage was reclaimed')
+        return new Response()
+      }))
       revokeSpy.mockClear()
 
-      // Refresh WITHOUT first emptying the pool.
-      await refreshAllBlobUrls()
+      const fresh = await refreshAllBlobUrls()
 
-      // The stale pooled URLs must be revoked, not orphaned.
-      expect(revokeSpy).toHaveBeenCalledWith(urlA)
-      expect(revokeSpy).toHaveBeenCalledWith(urlB)
-      expect(revokeSpy).toHaveBeenCalledTimes(2)
+      expect(fresh.get(recoveredHash)).toMatch(/^blob:/)
+      expect(fresh.get(recoveredHash)).not.toBe(deadUrl)
+      expect(fresh.get(sharedHash)).toBe(liveUrl)
+      expect(await getCachedAvatar(sharedHash)).toBe(liveUrl)
+      expect(revokeSpy).toHaveBeenCalledExactlyOnceWith(deadUrl)
     })
   })
 

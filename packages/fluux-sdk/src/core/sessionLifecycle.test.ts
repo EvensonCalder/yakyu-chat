@@ -56,6 +56,7 @@ function makeMockModules() {
     },
     profile: {
       refreshAllAvatarBlobUrls: vi.fn().mockResolvedValue(undefined),
+      fetchOwnAvatar: vi.fn().mockResolvedValue(undefined),
       fetchOwnProfile: vi.fn().mockResolvedValue(undefined),
       restoreAllRoomAvatarHashes: vi.fn().mockResolvedValue(undefined),
     },
@@ -147,6 +148,7 @@ describe('SessionLifecycleEngine', () => {
 
     expect(modules.roster.fetchRoster).not.toHaveBeenCalled()
     expect(modules.roster.sendInitialPresence).toHaveBeenCalledTimes(1)
+    expect(modules.profile.fetchOwnAvatar).toHaveBeenCalledOnce()
     expect(modules.push.checkSupport).not.toHaveBeenCalled()
     expect(engine.isSmResumed()).toBe(true)
   })

@@ -92,7 +92,7 @@ account copies stay available for explicit recovery or erasure.
 <!-- @scope.end spec.native_recovery -->
 
 <!-- @scope.begin spec.avatar kind=spec -->
-<!-- @hash sha256:b91b8d050bf84e7f -->
+<!-- @hash sha256:fd553c19dd13d6db -->
 <!-- Avatar freshness across asynchronous lookups and transport changes. -->
 ## Avatar state
 
@@ -100,9 +100,13 @@ A pending avatar lookup belongs to the entity generation captured when it
 started. Only the current generation may update the visible avatar. The
 profile module owns retry scheduling and resnapshotting; writes are serialized
 per entity without holding up network lookups.
-An avatar refresh replaces each verified blob URL only when its successor
-exists. Losing access to IndexedDB preserves the current pool. The foreground
-recovery scan considers avatar elements only.
+Account startup restores the saved avatar from IndexedDB without delaying the
+transport. New records store verified image bytes directly and readers also
+accept legacy Blob records. XMPP avatar announcements and profile checks
+reconcile the cached avatar with the server. Recovery replaces an unreadable
+blob URL only when its verified successor exists. Readable URLs remain valid
+for every account sharing the pool. Losing access to IndexedDB preserves the
+current pool. The foreground recovery scan considers avatar elements only.
 
 See [XEP-0084 avatar compatibility](../protocol/avatars.md) for the wire format.
 <!-- @scope.end spec.avatar -->

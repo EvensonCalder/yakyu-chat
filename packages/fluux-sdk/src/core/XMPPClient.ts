@@ -1211,10 +1211,12 @@ export class XMPPClient {
   // ============================================================================
 
   // @scope sdk.accounts.connect
-  // @hash sha256:f12dda5933666316
+  // @hash sha256:e458f7d0c6e24639
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
   // @ref sdk.accounts.storage_scope sha256:357f042466b757da : Scope the snapshot and cache initialization before starting transport.
-  // Reject reassignment of an owned client and qualify its asynchronous initialization.
+  // @ref default sdk.avatar.restore_own sha256:f9b929ee758a29d7
+  // @ref.ignore sdk.connection.sm_session : Read the account's connection store, not the SM session.
+  // Scope startup data to the connecting account and restore its avatar without delaying transport.
   /**
    * Connect to an XMPP server.
    *
@@ -1296,6 +1298,10 @@ export class XMPPClient {
     // empty on resume the diffs are silently lost.
     if (this.stateSnapshot) {
       await this.stateSnapshot.hydrate(scopedJid)
+      const { jid, ownAvatar, ownAvatarHash } = stores.connection.getState()
+      if (!ownAvatar && getBareJid(jid ?? '') === scopedJid && this.connection.disconnectEpoch === requestEpoch) {
+        void this.profile.restoreOwnAvatarFromCache(ownAvatarHash ?? undefined)
+      }
     }
 
     return this.connection.connect(options, requestEpoch)

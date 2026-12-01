@@ -401,7 +401,7 @@ export class Profile extends BaseModule {
 
   // @scope.begin sdk.avatar.retry kind=method
   // @hash sha256:cf0e1db323404574
-  // @implements spec.avatar sha256:b91b8d050bf84e7f
+  // @implements spec.avatar sha256:fd553c19dd13d6db
   // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
   // Recheck the current entity before retrying a lookup for a captured avatar.
   private async runAvatarRetry(task: AvatarRetryTask): Promise<void> {
@@ -1061,9 +1061,11 @@ export class Profile extends BaseModule {
   }
 
   async removeContactAvatar(jid: string): Promise<void> {
-    this.clearAvatarRetry(`contact:${getBareJid(jid)}`)
-    const version = this.avatarState.capture(getBareJid(jid), null)
-    await this.completeProfileUpdate({ event: 'contacts:avatar', payload: { jid: getBareJid(jid), avatar: null } }, version)
+    const bareJid = getBareJid(jid)
+    this.clearAvatarRetry(`contact:${bareJid}`)
+    if (bareJid === getBareJid(this.deps.getCurrentJid() ?? '')) this.clearAvatarRetry('own')
+    const version = this.avatarState.capture(bareJid, null)
+    await this.updateAvatar(bareJid, null, null, version)
   }
 
   private async updateAvatar(jid: string, avatar: string | null, hash: string | null, version: AvatarVersion): Promise<void> {
@@ -1255,9 +1257,9 @@ export class Profile extends BaseModule {
       return
     }
     const meta = metaResult.status === 'ok' ? metaResult.items[0] : undefined
-    // `null` is a published "no avatar"; either way there is nothing to fetch.
     if (!meta) {
       this.clearAvatarRetry('own')
+      if (meta === null) await this.removeContactAvatar(bareJid)
       return
     }
     version = this.avatarState.capture(bareJid, meta.hash)
@@ -1375,20 +1377,31 @@ export class Profile extends BaseModule {
     return false
   }
 
-  async restoreOwnAvatarFromCache(avatarHash: string): Promise<boolean> {
+  // @scope.begin sdk.avatar.restore_own kind=method
+  // @hash sha256:f9b929ee758a29d7
+  // @implements spec.avatar sha256:fd553c19dd13d6db
+  // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
+  // Rebuild the signed-in account's blob URL from durable cache only while its snapshot remains current.
+  async restoreOwnAvatarFromCache(avatarHash?: string): Promise<boolean> {
     const currentJid = this.deps.getCurrentJid()
-    const accountJid = currentJid ? getBareJid(currentJid) : null
-    const version = this.avatarState.snapshot()(accountJid ?? '', avatarHash)
+    if (!currentJid) return false
+    const accountJid = getBareJid(currentJid)
+    const snapshot = this.avatarState.snapshot([accountJid])
     try {
-      const cachedUrl = await getCachedAvatar(avatarHash)
+      const hash = avatarHash ?? await getAvatarHash(accountJid)
+      if (!hash) return false
+      const version = snapshot(accountJid, hash)
+      if (!version.current()) return false
+      const cachedUrl = await getCachedAvatar(hash)
       if (cachedUrl) {
-        return this.completeProfileUpdate({ event: 'connection:own-avatar', accountJid, payload: { avatar: cachedUrl, hash: avatarHash } }, version)
+        return this.completeProfileUpdate({ event: 'connection:own-avatar', accountJid, payload: { avatar: cachedUrl, hash } }, version)
       }
     } catch (error) {
       console.error('Failed to restore own avatar from cache:', error)
     }
     return false
   }
+  // @scope.end sdk.avatar.restore_own
 
   async restoreRoomAvatarFromCache(roomJid: string, avatarHash: string): Promise<boolean> {
     const version = this.avatarState.snapshot()(getBareJid(roomJid), avatarHash)
@@ -1484,10 +1497,14 @@ export class Profile extends BaseModule {
     }
   }
 
+  // @scope.begin sdk.avatar.refresh kind=method
+  // @hash sha256:0f75c9a85b1f2b5d
+  // @ref default sdk.avatar.repair_blob_urls sha256:779500d9c8092754
+  // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
+  // Repoint this client's avatar stores after repairing shared blob URLs.
   /**
-   * Refresh all avatar blob URLs after events that invalidate them
-   * (e.g., WebKit reclaiming memory during sleep/SM resumption).
-   * Re-creates fresh blob URLs from IndexedDB and updates stores.
+   * Repair avatar blob URLs lost during sleep and update this client's stores.
+   * Readable URLs stay in the shared pool for the other account clients.
    */
   async refreshAllAvatarBlobUrls(): Promise<void> {
     const snapshot = this.avatarState.snapshot()
@@ -1618,6 +1635,7 @@ export class Profile extends BaseModule {
       console.warn('Failed to refresh avatar blob URLs:', error)
     }
   }
+  // @scope.end sdk.avatar.refresh
 
   /**
    * Fix every room (joined or only bookmarked) still showing a withdrawn blob:

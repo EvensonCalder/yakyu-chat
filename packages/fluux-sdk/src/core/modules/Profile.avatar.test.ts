@@ -284,7 +284,7 @@ describe('XMPPClient Own Avatar', () => {
       expect(emitSDKSpy).toHaveBeenCalledWith('connection:own-avatar', { avatar: 'blob:cached-url', hash: 'abc123hash' })
     })
 
-    it('should not fetch data if metadata has no avatar (empty)', async () => {
+    it('clears the cached avatar without fetching data when the server publishes empty metadata', async () => {
       // Clear any calls from connection setup
       mockXmppClientInstance.iqCaller.request.mockClear()
 
@@ -320,7 +320,7 @@ describe('XMPPClient Own Avatar', () => {
 
       // Should only make 1 request (metadata), not follow up with data request
       expect(mockXmppClientInstance.iqCaller.request).toHaveBeenCalledTimes(1)
-      expect(emitSDKSpy).not.toHaveBeenCalledWith('connection:own-avatar', expect.anything())
+      expect(emitSDKSpy).toHaveBeenCalledWith('connection:own-avatar', { avatar: null, hash: null })
     })
 
     it('should handle metadata fetch error gracefully', async () => {

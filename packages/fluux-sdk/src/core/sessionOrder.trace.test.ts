@@ -78,6 +78,7 @@ describe('session order trace', () => {
       },
       profile: {
         refreshAllAvatarBlobUrls: record('profile.refreshAllAvatarBlobUrls'),
+        fetchOwnAvatar: record('profile.fetchOwnAvatar'),
         fetchOwnProfile: record('profile.fetchOwnProfile'),
         restoreAllRoomAvatarHashes: record('profile.restoreAllRoomAvatarHashes'),
       },

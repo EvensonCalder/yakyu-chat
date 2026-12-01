@@ -36,7 +36,7 @@ const PEP_FORBIDDEN_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 interface CachedAvatar {
   hash: string // Primary key; see cacheAvatar for key semantics
-  data: Blob // Image blob
+  data: ArrayBuffer | Blob
   mimeType: string // e.g., "image/png"
   timestamp: number // When cached
 }
@@ -216,31 +216,46 @@ async function matchesAvatarKey(hash: string, bytes: ArrayBuffer): Promise<boole
   return actualHash === hash.toLowerCase()
 }
 
-async function validateCachedAvatar(db: IDBDatabase, avatar: CachedAvatar): Promise<boolean> {
-  if (!await matchesAvatarKey(avatar.hash, await avatar.data.arrayBuffer())) {
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readwrite')
-      transaction.objectStore(STORE_NAME).delete(avatar.hash)
-      transaction.oncomplete = () => resolve()
-      transaction.onerror = () => reject(transaction.error)
-      transaction.onabort = () => reject(transaction.error)
-    })
-    return false
+// @scope sdk.avatar.read_verified_blob
+// @hash sha256:7d1651d21fdf8cd3
+// Accept legacy Blob records, verify the stored bytes and discard records whose content does not match.
+async function readVerifiedAvatarBlob(db: IDBDatabase, avatar: CachedAvatar): Promise<Blob | null> {
+  const { data, hash, mimeType } = avatar
+  const storedBytes = data instanceof ArrayBuffer
+  const bytes = storedBytes ? data : await data.arrayBuffer()
+  if (await matchesAvatarKey(hash, bytes)) {
+    return storedBytes ? new Blob([data], { type: mimeType }) : data
   }
-  return true
+  await new Promise<void>((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, 'readwrite')
+    transaction.objectStore(STORE_NAME).delete(hash)
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = () => reject(transaction.error)
+    transaction.onabort = () => reject(transaction.error)
+  })
+  return null
 }
 
-function replaceAvatarUrl(avatar: CachedAvatar, previous?: string): string {
-  const url = URL.createObjectURL(avatar.data)
-  blobUrlPool.set(avatar.hash, url)
+function replaceAvatarUrl(hash: string, blob: Blob, previous?: string): string {
+  const url = URL.createObjectURL(blob)
+  blobUrlPool.set(hash, url)
   if (previous) URL.revokeObjectURL(previous)
   return url
 }
 
 async function restoreCachedAvatar(db: IDBDatabase, avatar: CachedAvatar): Promise<string | null> {
-  if (!await validateCachedAvatar(db, avatar)) return null
+  const blob = await readVerifiedAvatarBlob(db, avatar)
+  if (!blob) return null
   const existing = blobUrlPool.get(avatar.hash)
-  return existing ?? replaceAvatarUrl(avatar)
+  return existing ?? replaceAvatarUrl(avatar.hash, blob)
+}
+
+function readCachedAvatar(db: IDBDatabase, hash: string): Promise<CachedAvatar | undefined> {
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(hash)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => resolve(request.result as CachedAvatar | undefined)
+  })
 }
 
 /**
@@ -256,14 +271,7 @@ export async function getCachedAvatar(hash: string): Promise<string | null> {
 
   try {
     const db = await getDB()
-    const avatar = await new Promise<CachedAvatar | undefined>((resolve, reject) => {
-      const transaction = db.transaction(STORE_NAME, 'readonly')
-      const store = transaction.objectStore(STORE_NAME)
-      const request = store.get(hash)
-
-      request.onerror = () => reject(request.error)
-      request.onsuccess = () => resolve(request.result as CachedAvatar | undefined)
-    })
+    const avatar = await readCachedAvatar(db, hash)
     return avatar ? await restoreCachedAvatar(db, avatar) : null
   } catch (error) {
     // Only log if IndexedDB is available (skip in test environments)
@@ -274,6 +282,10 @@ export async function getCachedAvatar(hash: string): Promise<string | null> {
   }
 }
 
+// @scope sdk.avatar.persist_bytes
+// @hash sha256:86befffd56d4f1e1
+// @implements spec.avatar sha256:fd553c19dd13d6db
+// Save verified image bytes so the cache works in WebKit contexts that reject Blob writes.
 /**
  * Cache an avatar after checking its key against the decoded image bytes.
  * SHA-1 keys are compared case-insensitively. UUID-shaped keys identify locally
@@ -298,8 +310,6 @@ export async function cacheAvatar(
   for (let i = 0; i < binaryString.length; i++) {
     bytes[i] = binaryString.charCodeAt(i)
   }
-  const blob = new Blob([bytes], { type: mimeType })
-
   if (!await matchesAvatarKey(hash, bytes.buffer)) {
     return `data:${mimeType};base64,${base64}`
   }
@@ -322,17 +332,16 @@ export async function cacheAvatar(
     const db = await getDB()
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(STORE_NAME, 'readwrite')
-      const store = transaction.objectStore(STORE_NAME)
       const avatar: CachedAvatar = {
         hash,
-        data: blob,
+        data: bytes.buffer,
         mimeType,
         timestamp: Date.now(),
       }
-      const request = store.put(avatar)
-
-      request.onerror = () => reject(request.error)
-      request.onsuccess = () => resolve()
+      transaction.objectStore(STORE_NAME).put(avatar)
+      transaction.oncomplete = () => resolve()
+      transaction.onerror = () => reject(transaction.error)
+      transaction.onabort = () => reject(transaction.error)
     })
   } catch (error) {
     // Only log if IndexedDB is available (skip in test environments)
@@ -342,9 +351,9 @@ export async function cacheAvatar(
   }
 
   // Create blob URL, track in pool, and return
-  const url = URL.createObjectURL(blob)
-  blobUrlPool.set(hash, url)
-  return url
+  const concurrentUrl = blobUrlPool.get(hash)
+  if (concurrentUrl && !isLocalAvatarKey(hash)) return concurrentUrl
+  return replaceAvatarUrl(hash, new Blob([bytes], { type: mimeType }), concurrentUrl)
 }
 
 /**
@@ -948,35 +957,55 @@ export function revokeAllBlobUrls(): void {
   blobUrlPool.clear()
 }
 
-/**
- * Re-create avatar blob URLs from IndexedDB with {@link getCachedAvatar}'s
- * validation policy, omitting invalid entries.
- * Call after events that invalidate blob URLs (e.g., WebKit reclaiming
- * memory during sleep). Returns a map of hash → fresh blob URL.
- */
+async function isReadableBlobUrl(url: string): Promise<boolean> {
+  try {
+    const response = await fetch(url)
+    void response.body?.cancel().catch(() => {})
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+// @scope sdk.avatar.repair_blob_urls
+// @hash sha256:779500d9c8092754
+// @implements spec.avatar sha256:fd553c19dd13d6db
+// @ref default sdk.avatar.read_verified_blob sha256:7d1651d21fdf8cd3
+// Repair unreadable blob URLs from verified bytes and preserve readable URLs shared by other account views.
+/** Return usable cached avatar URLs, repairing backing storage reclaimed during sleep. */
 export async function refreshAllBlobUrls(): Promise<Map<string, string>> {
   const generation = blobPoolGeneration
-  const previousUrls = new Map(blobUrlPool)
   const freshUrls = new Map<string, string>()
   try {
     const db = await getDB()
     const transaction = db.transaction(STORE_NAME, 'readonly')
     const store = transaction.objectStore(STORE_NAME)
-    const allAvatars: CachedAvatar[] = await new Promise((resolve, reject) => {
-      const request = store.getAll()
+    const hashes: IDBValidKey[] = await new Promise((resolve, reject) => {
+      const request = store.getAllKeys()
       request.onerror = () => reject(request.error)
-      request.onsuccess = () => resolve(request.result as CachedAvatar[])
+      request.onsuccess = () => resolve(request.result)
     })
 
-    for (const avatar of allAvatars) {
-      const valid = await validateCachedAvatar(db, avatar)
+    for (const hash of hashes) {
+      if (typeof hash !== 'string') continue
+      const previous = blobUrlPool.get(hash)
+      const readable = previous && await isReadableBlobUrl(previous)
       if (generation !== blobPoolGeneration) return new Map()
-      if (!valid) continue
-      const current = blobUrlPool.get(avatar.hash)
-      const url = current && current !== previousUrls.get(avatar.hash)
+      if (previous && readable && blobUrlPool.get(hash) === previous) {
+        freshUrls.set(hash, previous)
+        continue
+      }
+      const avatar = await readCachedAvatar(db, hash)
+      if (generation !== blobPoolGeneration) return new Map()
+      if (!avatar) continue
+      const blob = await readVerifiedAvatarBlob(db, avatar)
+      if (generation !== blobPoolGeneration) return new Map()
+      if (!blob) continue
+      const current = blobUrlPool.get(hash)
+      const url = current && current !== previous
         ? current
-        : replaceAvatarUrl(avatar, current)
-      freshUrls.set(avatar.hash, url)
+        : replaceAvatarUrl(hash, blob, current)
+      freshUrls.set(hash, url)
     }
   } catch {}
   return freshUrls

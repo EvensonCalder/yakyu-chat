@@ -269,10 +269,16 @@ export class SessionLifecycleEngine {
     // surfaces as a long/unknown-duration resumption. Skip on short network blips:
     // the URLs are still live there, so refreshing would re-read every avatar from
     // IndexedDB and re-create its blob URL on every reconnection for no benefit.
+    // @scope.begin sdk.avatar.resume_repair kind=block
+    // @hash sha256:2b2c6d6f41aaa186
+    // @ref default sdk.avatar.refresh sha256:0f75c9a85b1f2b5d
+    // After an extended interruption, recover local pointers and reconcile the account's avatar with PEP.
     if (!isShortDisconnect) {
       bumpAvatarResumeCount() // diagnostic: count refresh-triggering resumes (memory probe)
       this.deps.profile.refreshAllAvatarBlobUrls().catch(() => {})
+      this.deps.profile.fetchOwnAvatar().catch(() => {})
     }
+    // @scope.end sdk.avatar.resume_repair
     // Lookups that stalled while the stream was down get a fresh budget.
     this.deps.profile.resumeAvatarRetries?.()
 
