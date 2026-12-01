@@ -3624,8 +3624,9 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   }
 
   // @scope openpgp.room_signcrypt
-  // @hash sha256:bf14d902e530d556
-  // Bind signcrypt to the conversation address and include every authorized participant plus the sender's usable keys.
+  // @hash sha256:d3d6f64838b7cfc9
+  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // Bind signcrypt to the direct peer or room address across authorized participants and own announced keys; reject on own-key conflict and fail closed on incomplete own keyset in rooms.
   async encrypt(handle: ConversationHandle, plaintext: Uint8Array): Promise<EncryptedPayload> {
     const ctx = this.requireCtx()
     if (this._ownKeyConflict) {
@@ -3721,8 +3722,9 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   }
 
   // @scope openpgp.verify_signcrypt
-  // @hash sha256:2749de39352fae58
-  // Verify group messages with the sender's real address and bind the signed addressee to the room, also for archive replays.
+  // @hash sha256:f81ad674ff728654
+  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // Verify direct and room signcrypt envelopes against expected addressee, sender JID, and timestamp skew (skipped on retry); fail transiently on missing room signer keys instead of exposing untrusted plaintext.
   async decrypt(
     handle: ConversationHandle,
     payload: EncryptedPayload,

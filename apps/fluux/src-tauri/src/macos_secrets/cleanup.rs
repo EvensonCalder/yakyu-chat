@@ -53,9 +53,9 @@ fn owned(name: &str, value: &str) -> bool {
                 .is_ok_and(|credentials| credentials.jid == account))
 }
 // @scope.begin native.keychain.cleanup kind=fn
-// @hash sha256:97e07f6ccce38763
+// @hash sha256:b4b261046db21889
 // @implements spec.native_recovery sha256:d8f223679d484ea7
-// Snapshot the exact item before removal and retain unknown or conflicting copies.
+// Verify each legacy item against the combined bundle, snapshot before exact-reference removal, and retain restored, unknown, or conflicting copies.
 fn clean(store: &impl Store) -> StoreResult<Summary> {
     let Some(json) = store.combined()? else {
         return Ok(Summary::default());

@@ -136,9 +136,10 @@ export async function loadCachedPassphrase(jid: string): Promise<string | null> 
 }
 
 // @scope openpgp.cached_lease
-// @hash sha256:2a1ee05dfd7779e9
+// @hash sha256:7afc266fb2f97f96
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// Authenticate the saved account and expiry before returning an unlock lease.
+// @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+// Authenticate v2 account and expiry AAD before returning an unlock lease; reject expired records and legacy v1 indefinite records.
 export async function loadCachedUnlock(jid: string): Promise<WebUnlockLease | null> {
   try {
     const record = await readRecord(jid)

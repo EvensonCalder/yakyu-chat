@@ -1,8 +1,9 @@
 // @scope.file sdk.encryption.inbound_stanza
-// @hash sha256:39ba19a0b7e25434
+// @hash sha256:ea552eb0cb9fd1cb
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
+// @implements spec.stanza_encryption sha256:91990ba9c89725d2
 // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
-// Project authenticated payload fields into live and archived messages. Bind a room envelope to the room and verify the signer against the disclosed occupant address.
+// Project authenticated payload fields into live and archived messages, stripping outer payload children on claimed room stanzas, binding room envelopes to the room, and verifying signers against disclosed occupant addresses.
 
 import { createBadgeMessageKey } from '../../diagnostics/badgeIdentity'
 /**

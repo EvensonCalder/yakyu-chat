@@ -1498,14 +1498,11 @@ export class Profile extends BaseModule {
   }
 
   // @scope.begin sdk.avatar.refresh kind=method
-  // @hash sha256:0f75c9a85b1f2b5d
+  // @hash sha256:0fd86191888d91d1
+  // @implements spec.avatar sha256:fd553c19dd13d6db
   // @ref default sdk.avatar.repair_blob_urls sha256:779500d9c8092754
   // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
-  // Repoint this client's avatar stores after repairing shared blob URLs.
-  /**
-   * Repair avatar blob URLs lost during sleep and update this client's stores.
-   * Readable URLs stay in the shared pool for the other account clients.
-   */
+  // Repair avatar blob URLs lost during sleep and repoint this client's avatar stores while preserving readable URLs in the shared pool for peer accounts.
   async refreshAllAvatarBlobUrls(): Promise<void> {
     const snapshot = this.avatarState.snapshot()
     try {

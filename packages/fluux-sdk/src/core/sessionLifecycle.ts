@@ -270,8 +270,9 @@ export class SessionLifecycleEngine {
     // the URLs are still live there, so refreshing would re-read every avatar from
     // IndexedDB and re-create its blob URL on every reconnection for no benefit.
     // @scope.begin sdk.avatar.resume_repair kind=block
-    // @hash sha256:2b2c6d6f41aaa186
-    // @ref default sdk.avatar.refresh sha256:0f75c9a85b1f2b5d
+    // @hash sha256:c2bec67aba14a2d5
+    // @implements spec.avatar sha256:fd553c19dd13d6db
+    // @ref default sdk.avatar.refresh sha256:0fd86191888d91d1
     // After an extended interruption, recover local pointers and reconcile the account's avatar with PEP.
     if (!isShortDisconnect) {
       bumpAvatarResumeCount() // diagnostic: count refresh-triggering resumes (memory probe)

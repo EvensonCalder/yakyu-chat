@@ -2783,9 +2783,11 @@ function createRoomState(
   },
 
   // @scope.begin sdk.encryption.apply_room_reaction
-  // @hash sha256:5230542abaf9fe53
-  // @ref default sdk.encryption.settle_room_reaction sha256:7730f76549a90bf6
+  // @hash sha256:b0c1b3974683b5e7
+  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // @ref default sdk.encryption.settle_room_reaction sha256:828d6b10c710d116
   // @ref default sdk.messages.identity sha256:6ac27683f8a35f00
+  // @ref.ignore isCurrent : Local room cache freshness guard, not a tracked scope.
   // Serialize recovery with hydration and keep the timeline, preview and unread state consistent.
   settleEncryptedReaction: async (placeholder, reaction) => {
     const { roomJid } = placeholder

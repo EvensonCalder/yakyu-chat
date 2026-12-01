@@ -1,13 +1,13 @@
 // @scope.file app.accounts.registry
 // @hash sha256:01887c263abff542
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.erasure sha256:29e0efbd571c7535 : Erase explicit account data after retiring its client.
+// @ref app.accounts.erasure sha256:53c26f0f122a1199 : Erase explicit account data after retiring its client.
 // @ref app.startup.reconnect_intent sha256:7c669a9da3726feb : Record explicit sign-out before asynchronous cleanup.
 // @ref app.webpush.logout sha256:57792adf1d3c8830 : Revoke only the account's server-side Web Push registration.
 // @ref app.accounts.tab_claims sha256:50febe5a22fce82c : Coordinate one browser owner per JID, not one account per tab.
-// @ref app.accounts.native_proxy sha256:23adbb9fe00498f2 : Give every client its own native transport owner.
+// @ref app.accounts.native_proxy sha256:344a2c3b9fa42ac3 : Give every client its own native transport owner.
 // @ref sdk.accounts.connect sha256:e458f7d0c6e24639 : Authenticate, hydrate and retain resources only for this client's JID.
-// @ref sdk.accounts.destroy sha256:7828acb7df0ca56e : Dispose only the departing client's resources.
+// @ref sdk.accounts.destroy sha256:778f570ad45d9485 : Dispose only the departing client's resources.
 // @ref app.privacy.chat_state_preference sha256:788e3bff3d951f96 : Apply chat activity preferences to each sending account, including in the background.
 // @ref.ignore sdk.connection.sm_session : getState here reads a Zustand store, not the SM session.
 // Bind connection lifetimes to accounts rather than the foreground view.
@@ -51,10 +51,12 @@ export interface AccountRuntime {
 type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => boolean) => XMPPClient
 
 // @scope app.encryption.account_room_policy
-// @hash sha256:b419e1e2385de20c
-// @ref default app.encryption.room_preference sha256:1dd6b1bec5c82520
-// @ref default app.accounts.native_proxy sha256:23adbb9fe00498f2
-// Give each client its own account-bound room encryption policy.
+// @hash sha256:fa6d2c01978be68b
+// @implements spec.stanza_encryption sha256:91990ba9c89725d2
+// @ref default app.encryption.room_preference sha256:46469b66efc54c12
+// @ref default app.privacy.chat_state_preference sha256:788e3bff3d951f96
+// @ref default app.accounts.native_proxy sha256:344a2c3b9fa42ac3
+// Wire each account's XMPPClient with its own native proxy owner, chat-state preference, room OpenPGP policy, and E2EE/SM configuration.
 function createClient(account: { jid?: string }, shouldAutoReconnect: () => boolean): XMPPClient {
   return new XMPPClient({
     account,

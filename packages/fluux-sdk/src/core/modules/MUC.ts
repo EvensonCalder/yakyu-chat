@@ -3069,8 +3069,9 @@ export class MUC extends BaseModule {
   }
 
   // @scope sdk.encryption.room_recipients
-  // @hash sha256:7ab8339c150710ba
-  // Read all eligible affiliations, including offline members, from a joined members-only room with disclosed addresses.
+  // @hash sha256:675f4ef3e5228300
+  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // Read all eligible affiliations (owner, admin, member), including offline members, from a joined members-only non-anonymous non-gateway room and verify own and live-occupant coverage.
   async queryRoomOpenPgpRecipients(roomJid: string): Promise<string[]> {
     const request = this.captureQuery()
     if (!this.deps.stores?.room.getRoom(roomJid)?.joined) throw new Error('Join the room before using OpenPGP')

@@ -66,11 +66,12 @@ interface ClearLocalDataOptions {
 }
 
 // @scope app.accounts.erasure
-// @hash sha256:29e0efbd571c7535
+// @hash sha256:53c26f0f122a1199
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.openpgp.passkeys sha256:ee3180ac03516a83 : Revoke the erased account's browser enrollment.
-// @ref default app.privacy.erase_chat_state_preferences sha256:6c8a47def13d6eda
-// Remove the retired account's data from explicit storage namespaces.
+// @ref default app.privacy.erase_chat_state_preferences sha256:a29ecd8d872e8d3f
+// @ref default app.encryption.erase_room_preferences sha256:88bd5f16051d2598
+// Remove the retired account's session, store, message, read-marker, passkey, cached-passphrase, chat-state, and room-OpenPGP data from explicit storage namespaces.
 export async function clearAccountLocalData(jid: string): Promise<void> {
   clearScopedFluuxSessionStorageKeys(jid)
   sessionStorage.removeItem(`fluux:presence-machine:${jid}`)

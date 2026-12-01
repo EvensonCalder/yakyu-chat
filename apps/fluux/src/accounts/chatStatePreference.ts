@@ -21,7 +21,9 @@ export function setSendsChatStates(jid: string, enabled: boolean): void {
 }
 
 // @scope app.privacy.erase_chat_state_preferences
-// @hash sha256:6c8a47def13d6eda
+// @hash sha256:a29ecd8d872e8d3f
+// @implements spec.activity_privacy sha256:b705b58a5f8c6954
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // Remove the requested account preference during erasure, or all preferences during a full wipe.
 export async function clearChatStatePreferences(jid?: string): Promise<void> {
   if (jid) {

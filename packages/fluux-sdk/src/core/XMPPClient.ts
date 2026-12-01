@@ -1557,11 +1557,12 @@ export class XMPPClient {
   }
 
   // @scope sdk.accounts.destroy
-  // @hash sha256:7828acb7df0ca56e
+  // @hash sha256:778f570ad45d9485
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
   // @ref sdk.accounts.stores sha256:7c3bae85629957cf : Dispose the stores created for this client.
   // @ref sdk.avatar.entity_state sha256:aff69684a68fab02 : Cancel the retiring client's avatar lookups.
-  // Invalidate this client's asynchronous work before releasing its resources.
+  // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
+  // Invalidate this client's asynchronous work before releasing stores, actors, bindings, and E2EE manager resources.
   /**
    * Clean up the client instance.
    *
@@ -2218,9 +2219,10 @@ export class XMPPClient {
   }
 
   // @scope sdk.privacy.apply_chat_state_preference
-  // @hash sha256:560c3c17fbb986af
+  // @hash sha256:90f80702de2cc892
+  // @implements spec.activity_privacy sha256:b705b58a5f8c6954
   // @ref default sdk.privacy.chat_states sha256:77a341afcce42469
-  // Consult the preference of the sending stream before new sends and retransmissions.
+  // Evaluate the sending stream's chat-state preference predicate before live sends and SM retransmissions.
   private omitChatStates(stanza: Element, jid: string): boolean {
     const allowed = this.shouldSendChatStates
     return !!allowed && omitChatStates(stanza, jid, allowed)
@@ -2231,8 +2233,9 @@ export class XMPPClient {
   }
 
   // @scope sdk.encryption.room_send_guard
-  // @hash sha256:63ae6b2be2f136fd
-  // Reject unencrypted room content at the transport boundary, including queued writes after policy changes.
+  // @hash sha256:3e84f0ebcef09c91
+  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // Identify unencrypted groupchat content (excluding exempt protocol-only children) when the room requires OpenPGP.
   private blocksPlaintextRoomMessage(stanza: Element, jid: string): boolean {
     if (stanza.name !== 'message' || stanza.attrs.type !== 'groupchat' ||
         !this.roomRequiresOpenPgp(getBareJid(stanza.attrs.to ?? ''), jid) ||
@@ -2247,6 +2250,14 @@ export class XMPPClient {
     })
   }
 
+  // @scope sdk.transport.outbound_guard
+  // @hash sha256:ac246c1b4e703a2c
+  // @implements spec.stanza_encryption sha256:91990ba9c89725d2
+  // @implements spec.activity_privacy sha256:b705b58a5f8c6954
+  // @ref default sdk.encryption.room_send_guard sha256:3e84f0ebcef09c91
+  // @ref default sdk.privacy.apply_chat_state_preference sha256:90f80702de2cc892
+  // @ref.ignore sdk.e2ee.manager : E2EEEncryptionRequiredError is an error class, not a runtime dependency on E2EEManager.
+  // Enforce fail-closed room OpenPGP rejection and chat-state suppression at the transport boundary before writing any stanza.
   protected async sendStanza(stanza: Element, beforeWrite?: () => void): Promise<void> {
     if (this.currentJid && this.blocksPlaintextRoomMessage(stanza, this.currentJid)) {
       throw new E2EEEncryptionRequiredError({ kind: 'muc', room: getBareJid(stanza.attrs.to), participants: [] })

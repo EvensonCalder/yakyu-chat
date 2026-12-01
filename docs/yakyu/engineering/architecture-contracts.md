@@ -159,3 +159,26 @@ sending stream for direct, room and private room messages, including stream
 resumption. Suppress standalone chat states and strip attached chat states
 while preserving the content and other protocols.
 <!-- @scope.end spec.activity_privacy -->
+
+<!-- @scope.begin spec.stanza_encryption kind=spec -->
+<!-- @hash sha256:91990ba9c89725d2 -->
+<!-- Fail-closed stanza and room E2EE, authenticated envelope binding, and account-scoped deferred recovery. -->
+## Stanza and room encryption
+
+Outbound stanza encryption seals protected payload children before replacing
+the outer plaintext body. Room OpenPGP requirements are stored per sending
+account on this device (failing closed when storage is inaccessible) and
+enforced both before sealing and at the transport boundary, including queued
+retransmissions after policy changes. Sending encrypted room content requires
+a joined, members-only, non-anonymous non-gateway room and a complete current
+affiliation set (including offline members) rechecked after encryption; any
+own-key conflict or incomplete sender keyset fails closed in rooms.
+
+Inbound stanza decryption projects only authenticated payload fields into live
+and archived messages, binds signcrypt addressees to the conversation or room,
+and verifies room signers against the disclosed occupant JID. Unverified room
+ciphertexts with missing signer keys fail transiently rather than surfacing
+untrusted plaintext. Deferred recovery resumes stashed ciphertext within its
+owning account and conversation generation, settling room reactions and
+removing matching ciphertext atomically in one account-local transaction.
+<!-- @scope.end spec.stanza_encryption -->

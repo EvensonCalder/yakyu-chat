@@ -1,9 +1,11 @@
 // @scope.file sdk.encryption.deferred_recovery
-// @hash sha256:beace518eb6bf5b9
-// @ref default sdk.encryption.inbound_stanza sha256:39ba19a0b7e25434
+// @hash sha256:962d909596525006
+// @implements spec.stanza_encryption sha256:91990ba9c89725d2
+// @ref default sdk.encryption.inbound_stanza sha256:ea552eb0cb9fd1cb
 // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
 // @ref default sdk.messages.identity sha256:6ac27683f8a35f00
-// Resume stored ciphertext in its owning account and route authenticated signals to their original targets.
+// @ref default sdk.accounts.storage_scope sha256:357f042466b757da
+// Resume stored ciphertext within its owning account and conversation generation, settling recovered direct messages, room reactions, and bodiless rejections.
 
 import { beginDecryptionActivity } from './decryptionActivity'
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'

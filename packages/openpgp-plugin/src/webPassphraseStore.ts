@@ -1,7 +1,8 @@
 // @scope.file openpgp.unlock_lease
-// @hash sha256:71b812c58d1281bd
+// @hash sha256:344a06dda9f659b3
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// Maintain separate, independently expiring in-memory unlock leases.
+// @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+// Maintain separate, independently expiring in-memory unlock leases per account.
 
 export const WEB_UNLOCK_DURATION_MS = 24 * 60 * 60 * 1000
 

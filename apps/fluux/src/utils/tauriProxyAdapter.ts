@@ -18,10 +18,9 @@ let documentGeneration: Promise<number> | undefined
 let proxyCommandOpId = 0
 
 // @scope app.accounts.native_proxy
-// @hash sha256:23adbb9fe00498f2
+// @hash sha256:344a2c3b9fa42ac3
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// Give native stream creation and disposal a client-owned identifier.
-/** Create a new proxy owner per XMPP client, not per server or reconnect. */
+// Give native stream creation and disposal a client-owned identifier rather than keying by server or reconnect.
 export function createTauriProxyAdapter(): TauriProxyAdapter {
   const ownerId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, '0')

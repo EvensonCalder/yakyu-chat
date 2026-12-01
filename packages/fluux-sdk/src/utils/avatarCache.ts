@@ -217,8 +217,9 @@ async function matchesAvatarKey(hash: string, bytes: ArrayBuffer): Promise<boole
 }
 
 // @scope sdk.avatar.read_verified_blob
-// @hash sha256:7d1651d21fdf8cd3
-// Accept legacy Blob records, verify the stored bytes and discard records whose content does not match.
+// @hash sha256:10e1b087fda9e035
+// @implements spec.avatar sha256:fd553c19dd13d6db
+// Accept legacy Blob records, verify the stored bytes against the hash key, and discard corrupted records.
 async function readVerifiedAvatarBlob(db: IDBDatabase, avatar: CachedAvatar): Promise<Blob | null> {
   const { data, hash, mimeType } = avatar
   const storedBytes = data instanceof ArrayBuffer
@@ -970,7 +971,7 @@ async function isReadableBlobUrl(url: string): Promise<boolean> {
 // @scope sdk.avatar.repair_blob_urls
 // @hash sha256:779500d9c8092754
 // @implements spec.avatar sha256:fd553c19dd13d6db
-// @ref default sdk.avatar.read_verified_blob sha256:7d1651d21fdf8cd3
+// @ref default sdk.avatar.read_verified_blob sha256:10e1b087fda9e035
 // Repair unreadable blob URLs from verified bytes and preserve readable URLs shared by other account views.
 /** Return usable cached avatar URLs, repairing backing storage reclaimed during sleep. */
 export async function refreshAllBlobUrls(): Promise<Map<string, string>> {

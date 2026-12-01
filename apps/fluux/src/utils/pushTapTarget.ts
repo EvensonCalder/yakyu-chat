@@ -13,10 +13,9 @@ function pushJid(value: unknown): string | null {
 }
 
 // @scope app.accounts.apns_recipient
-// @hash sha256:0d5ad9039eb449af
+// @hash sha256:e901dabe6134db1d
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// Distinguish a malformed recipient from a genuinely absent legacy field.
-/** APNs `to`: an absent legacy recipient is distinct from an invalid one. */
+// Distinguish a malformed APNs `to` recipient (`null`) from a genuinely absent legacy field (`undefined`).
 export function pushTapRecipient(payload: Record<string, unknown> | null | undefined): string | null | undefined {
   return payload && Object.prototype.hasOwnProperty.call(payload, 'to') ? pushJid(payload.to) : undefined
 }

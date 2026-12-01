@@ -727,8 +727,9 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   }
 
   // @scope openpgp.passkey_local_unlock
-  // @hash sha256:b637bd6ee9f93863
+  // @hash sha256:3af8f0ad5429a540
   // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+  // @ref openpgp.local_unlock_gate sha256:8ebeb76d667172ad : Enforce local-only unlock, enrollment currency, and abort guards under a 24h timed lease.
   // Use a passkey only to open the existing local key under a timed lease.
   async unlockWithPasskey(passphrase: string, guard: PasskeyUnlockGuard): Promise<void> {
     await this.unlockPrivateKey(passphrase, Date.now() + WEB_UNLOCK_DURATION_MS, true, guard)
@@ -742,6 +743,10 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     return key.getFingerprint()
   }
 
+  // @scope openpgp.local_unlock_gate
+  // @hash sha256:8ebeb76d667172ad
+  // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+  // Gate private-key unlock and subscription activation on active lease ownership, passkey abort/currency checks, and localOnly non-recovery rules.
   private async unlockPrivateKey(
     passphrase: string,
     expiresAt: number | null,
