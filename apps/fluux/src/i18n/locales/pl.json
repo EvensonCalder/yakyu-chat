@@ -20,7 +20,12 @@
         "back": "Wstecz",
         "forward": "Dalej",
         "copied": "Skopiowano",
-        "dismiss": "Odrzuć"
+        "dismiss": "Odrzuć",
+        "hideDetails": "Ukryj szczegóły",
+        "showDetails": "Pokaż szczegóły",
+        "loading": "Ładowanie…",
+        "remove": "Usuń",
+        "saved": "Zapisano"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -356,7 +361,8 @@
         "member": "Członek",
         "role": {
             "moderator": "Moderator",
-            "visitor": "Gość"
+            "visitor": "Gość",
+            "label": "Rola"
         },
         "connections": "połączeń",
         "mod": "mod.",
@@ -618,7 +624,16 @@
         "unreadMessages": "{{displayCount}} nieprzeczytana wiadomość",
         "unreadMessages_few": "{{displayCount}} nieprzeczytane wiadomości",
         "unreadMessages_many": "{{displayCount}} nieprzeczytanych wiadomości",
-        "unreadMessages_other": "{{displayCount}} nieprzeczytanej wiadomości"
+        "unreadMessages_other": "{{displayCount}} nieprzeczytanej wiadomości",
+        "affiliationLabel": "Przynależność",
+        "roomInfo": "Informacje o pokoju",
+        "openPgpStorageError": "Nie udało się zapisać ustawienia szyfrowania. Spróbuj ponownie.",
+        "encryptionEnable": "Włącz szyfrowanie OpenPGP",
+        "encryptionDisable": "Wyłącz szyfrowanie OpenPGP",
+        "encryptionCheckingMembers": "Sprawdzanie kluczy szyfrowania członków…",
+        "encryptionMembersSummary": "Zaszyfrowano dla {{count}} członków",
+        "encryptionAllVerified": "Zweryfikowano wszystkich {{count}} członków",
+        "encryptionBlockedMembers": "Niektórzy członkowie nie mogą odbierać zaszyfrowanych wiadomości"
     },
     "events": {
         "invitedBy": "Zaproszony przez {{name}}",
@@ -835,7 +850,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Zaszyfrowano kluczem, którego to urządzenie nie posiada",
             "couldNotDecryptSignature": "Ta wiadomość nie została wyświetlona, ponieważ nie można było zaufać jej podpisowi",
-            "couldNotDecryptUnreadable": "Nie udało się odczytać tej wiadomości"
+            "couldNotDecryptUnreadable": "Nie udało się odczytać tej wiadomości",
+            "sendBlockedKeyMissing": "Wiadomość nie została wysłana. Brak dostępnego klucza szyfrowania dla odbiorcy.",
+            "sendBlockedKeysetIncomplete": "Wiadomość nie została wysłana. Nie udało się teraz zweryfikować wszystkich kluczy szyfrowania. Spróbuj ponownie.",
+            "sendBlockedPluginDisabled": "Wiadomość nie została wysłana. Włącz OpenPGP w Ustawieniach, aby wysyłać wiadomości w tym szyfrowanym pokoju.",
+            "sendBlockedRoomIneligible": "Wiadomość nie została wysłana. Ten pokój musi być tylko dla członków i ujawniać prawdziwe adresy dla OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Szyfrowane do {{name}}. Kliknij, aby zweryfikować odcisk klucza",
@@ -869,7 +888,14 @@
         "showLinkImage": "Pokaż obraz",
         "emojiSuggestions": "Podpowiedzi emoji",
         "saveMessage": "Zapisz wiadomość",
-        "removeFromSaved": "Usuń z zapisanych"
+        "removeFromSaved": "Usuń z zapisanych",
+        "searchInConversation": "Szukaj w rozmowie",
+        "send": "Wyślij",
+        "replyingTo": "Odpowiedź do {{name}}",
+        "imageAttachment": "Załącznik graficzny",
+        "image": "Obraz",
+        "encryptedAriaLabel": "Zaszyfrowano za pomocą {{protocol}}, zaufanie {{trust}}",
+        "forwardFallbackHeader": "{{author}} napisał(a):"
     },
     "dates": {
         "today": "Dzisiaj",
@@ -1117,26 +1143,26 @@
             },
             "omemoDevices": {
                 "title": "Twoje urządzenia OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Urządzenia zarejestrowane na Twoim koncie przez inne aplikacje dla OMEMO. Yakyu Chat nie używa jeszcze OMEMO; ta lista pozwala jedynie je przeglądać i usuwać.",
+                "offline": "Połącz się, aby zobaczyć swoje urządzenia OMEMO.",
+                "loading": "Ładowanie urządzeń…",
+                "loadFailed": "Nie udało się odczytać Twoich urządzeń OMEMO.",
+                "retry": "Spróbuj ponownie",
+                "listUnreadable": "Nie udało się odczytać tej listy.",
+                "empty": "Brak urządzeń.",
+                "unnamed": "Urządzenie bez nazwy",
+                "deviceId": "ID urządzenia {{id}}",
+                "noFingerprint": "Klucz niedostępny",
+                "remove": "Usuń",
+                "removeDevice": "Usuń {{name}}",
+                "removeTitle": "Usunąć to urządzenie?",
+                "removeMessage": "Urządzenie {{name}} zostanie usunięte z listy urządzeń OMEMO Twojego konta, a kontakty przestaną szyfrować dla niego wiadomości. Może dodać się ponownie przy następnym połączeniu.",
+                "removeAction": "Usuń urządzenie",
+                "removed": "Urządzenie usunięte.",
+                "removeFailed": "Nie udało się usunąć urządzenia.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Starsze OMEMO"
                 }
             },
             "openpgpLabel": "Szyfrowanie end-to-end OpenPGP",
@@ -1367,7 +1393,8 @@
             "unlockPassphraseMismatch": "Hasła nie pasują do siebie",
             "unlockPassphraseTooShort": "Hasło musi mieć co najmniej 8 znaków",
             "lockedBannerBody": "Klucz szyfrowania jest zablokowany. Wprowadź hasło, aby aktywować szyfrowanie na tę sesję.",
-            "rotateNotSupportedWeb": "Rotacja klucza nie jest dostępna w przeglądarce. Użyj aplikacji desktopowej."
+            "rotateNotSupportedWeb": "Rotacja klucza nie jest dostępna w przeglądarce. Użyj aplikacji desktopowej.",
+            "confirmPassphraseLabel": "Potwierdź hasło"
         },
         "mediaAutoDownload": "Automatyczne pobieranie multimediów",
         "mediaAutoDownloadDescription": "Wybierz, kiedy obrazy, filmy i pliki ładują się automatycznie.",
@@ -1453,7 +1480,9 @@
         "checkForUpdates": "Sprawdź aktualizacje",
         "errorNoReleases": "Brak dostępnych wydań",
         "errorNetwork": "Nie można połączyć z serwerem aktualizacji. Sprawdź połączenie internetowe.",
-        "errorGeneric": "Nie udało się sprawdzić aktualizacji"
+        "errorGeneric": "Nie udało się sprawdzić aktualizacji",
+        "downloadFailed": "Nie udało się pobrać aktualizacji",
+        "relaunchFailed": "Nie udało się ponownie uruchomić aplikacji"
     },
     "menu": {
         "showConsole": "Pokaż konsolę",
@@ -1485,7 +1514,7 @@
         "contactUs": "Skontaktuj się z nami",
         "viewOnGithub": "Zobacz na GitHub",
         "copyVersionInfo": "Kopiuj informacje o wersji",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Oparte na Fluux Messenger autorstwa"
     },
     "profile": {
         "authentication": "Uwierzytelnianie",
@@ -1555,7 +1584,13 @@
         "showType": "Pokaż {{type}}",
         "hideType": "Ukryj {{type}}",
         "invalidXml": "Nieprawidłowa stanza XML",
-        "failedToSend": "Nie udało się wysłać"
+        "failedToSend": "Nie udało się wysłać",
+        "entry_one": "{{displayCount}} wpis",
+        "entry_other": "{{displayCount}} wpisów",
+        "domain": "Domena",
+        "identity": "Tożsamość",
+        "unknown": "Nieznany",
+        "features": "Funkcje ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1603,7 +1638,10 @@
         "dragOrClick": "Przeciągnij obraz tutaj lub kliknij, aby przesłać",
         "takePhotoDescription": "Zrób zdjęcie kamerą",
         "chooseDifferentSource": "Wybierz inne źródło",
-        "takePhoto": "Zrób zdjęcie"
+        "takePhoto": "Zrób zdjęcie",
+        "webcamPreviewFailed": "Nie udało się uruchomić podglądu kamery",
+        "canvasUnsupported": "Canvas nie jest obsługiwany",
+        "preview": "Podgląd"
     },
     "shortcuts": {
         "title": "Skróty klawiszowe",
@@ -1707,7 +1745,7 @@
             "justNow": "przed chwilą",
             "truncatedBanner": "Wyświetlanie pierwszych {{shown}} z {{total}} użytkowników. Zawęź wyszukiwanie, aby ograniczyć wyniki.",
             "truncatedBannerNoTotal": "Wyświetlanie pierwszych {{shown}} użytkowników. Zawęź wyszukiwanie, aby ograniczyć wyniki.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Ten serwer nie obsługuje wyświetlania wszystkich zarejestrowanych użytkowników; wyświetlani są tylko użytkownicy online."
         },
         "userView": {
             "title": "Użytkownik",
@@ -1755,8 +1793,9 @@
                 "onlineRooms": "Aktywne pokoje",
                 "vhosts": "Hosty wirtualne"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Ładowanie statystyk serwera…"
+        },
+        "breadcrumb": "Ścieżka nawigacji"
     },
     "commandPalette": {
         "drafts": "Wersje robocze",
@@ -1780,7 +1819,7 @@
         "filteringContacts": "Filtrowanie kontaktów...",
         "filteringRooms": "Filtrowanie pokoi...",
         "filteringCommands": "Filtrowanie poleceń...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Szukaj „{{query}}” w wiadomościach",
         "attention": "Wymaga uwagi"
     },
     "windowControls": {
@@ -2051,10 +2090,10 @@
         "tryAgain": "Spróbuj ponownie",
         "full": "Lista zapisanych wiadomości jest pełna ({{count}}). Usuń jedną, aby zapisać kolejną.",
         "refused": "Twój serwer odmówił zapisania tej wiadomości.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Zapisane wiadomości są zablokowane",
+        "lockedHint": "Są zapieczętowane Twoim kluczem OpenPGP. Odblokuj klucz, aby je przeczytać.",
+        "lockedSome": "{{count}} zapisanych wiadomości jest zablokowanych do czasu odblokowania klucza OpenPGP.",
+        "unverified": "Niezweryfikowane: niezapieczętowane Twoim kluczem",
         "headerButton": "Zapisane w tej rozmowie ({{count}}). Widzisz je tylko ty.",
         "scopeLabel": "W: {{name}}",
         "clearScope": "Pokaż wszystkie zapisane wiadomości",
@@ -2109,5 +2148,24 @@
         "saveFailed": "Nie udało się zapisać wyboru na tym urządzeniu. Udostępnianie jest tu wyłączone, ale może wznowić się po ponownym otwarciu aplikacji. Sprawdź dostęp do pamięci.",
         "sharedChoice": "Ustawienie synchronizuje się między zaktualizowanymi aplikacjami na tym koncie. Starsze aplikacje mogą używać własnego ustawienia lokalnego.",
         "syncFailed": "Udostępnianie jest wyłączone na tym urządzeniu. Nie udało się potwierdzić wyboru konta lub ostatniej zmiany. Inne urządzenia mogą nadal udostępniać."
+    },
+    "code": {
+        "copy": "Kopiuj kod",
+        "copied": "Skopiowano!",
+        "label": "Kod",
+        "expand": "Rozwiń kod"
+    },
+    "webPush": {
+        "permissionDenied": "Odmówiono uprawnień do powiadomień",
+        "permissionNotGranted": "Nie przyznano uprawnień do powiadomień ({{status}})",
+        "differentServerSubscription": "Przeglądarka ma już subskrypcję push dla innego serwera",
+        "missingEncryptionKeys": "Brak kluczy szyfrowania w subskrypcji push przeglądarki"
+    },
+    "preview": {
+        "fetchFailed": "Nie udało się pobrać podglądu",
+        "loadFailed": "Nie udało się wczytać podglądu"
+    },
+    "download": {
+        "failed": "Pobieranie nie powiodło się"
     }
 }

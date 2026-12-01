@@ -8,6 +8,7 @@ import {
   useRoomActions,
   useSDKStores,
   roomActivityTone,
+  getUniqueOccupantCount,
 } from '@fluux/sdk'
 import { useChatStore, useRoomStore, useIgnoreStore } from '@fluux/sdk/react'
 import { formatLocalizedPreview } from '@/utils/messagePreviewText'
@@ -333,7 +334,7 @@ export const RoomItem = memo(function RoomItem({
   // else would re-evaluate it after midnight.
   useDayChange()
   const menu = useContextMenu()
-  const currentLang = i18n.language.split('-')[0]
+  const currentLang = i18n.language
   const timeFormat = useSettingsStore((s) => s.timeFormat)
   const densityMode = useSettingsStore((s) => s.densityMode)
   // Per-row subscriptions: this row re-renders only when ITS room (messages,
@@ -345,6 +346,7 @@ export const RoomItem = memo(function RoomItem({
 
   if (!room) return null
 
+  const onlineCount = room.joined ? getUniqueOccupantCount(room.occupants.values()) : 0
   const avatarBox = densityMode === 'compact' ? 'size-8' : 'size-10'
 
   // Get last message for preview (uses pre-computed lastMessage from metadata for better performance)
@@ -447,8 +449,13 @@ export const RoomItem = memo(function RoomItem({
           )}
         </div>
         <div className="sidebar-row-content flex-1 min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
             <p dir="auto" className={`truncate ${room.unreadCount > 0 ? 'font-semibold text-fluux-text' : 'font-medium'}`}>{room.name}</p>
+            {onlineCount > 0 && (
+              <span className="shrink-0 text-xs text-fluux-muted font-normal" data-testid="room-online-count">
+                ({onlineCount})
+              </span>
+            )}
             {room.mentionsCount > 0 && (
               <span role="img" aria-label={t('rooms.mentionsCount', { count: room.mentionsCount })} className="min-w-5 h-5 px-1.5 bg-fluux-badge-strong text-white text-xs font-bold rounded-full flex-shrink-0 flex items-center justify-center">
                 @{room.mentionsCount}

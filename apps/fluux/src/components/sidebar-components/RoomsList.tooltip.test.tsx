@@ -191,4 +191,20 @@ describe('RoomItem unread indicators', () => {
     expect(name.parentElement!.contains(timestamp)).toBe(false)
     expect(timestamp.parentElement!.contains(preview)).toBe(true)
   })
+
+  it('shows deduplicated online count (N) beside joined room name and hides it when unjoined', () => {
+    const { unmount } = renderRoom(makeRoom({
+      joined: true,
+      occupants: new Map([
+        ['alice-1', { nick: 'alice-1', jid: 'alice@example.com/phone' }],
+        ['alice-2', { nick: 'alice-2', jid: 'alice@example.com/web' }],
+        ['bob', { nick: 'bob', jid: 'bob@example.com/desk' }],
+      ]) as unknown as Room['occupants'],
+    }))
+    expect(screen.getByTestId('room-online-count')).toHaveTextContent('(2)')
+    unmount()
+
+    renderRoom(makeRoom({ joined: false }))
+    expect(screen.queryByTestId('room-online-count')).toBeNull()
+  })
 })

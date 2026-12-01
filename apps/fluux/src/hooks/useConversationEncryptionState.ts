@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getBareJid, useConnectionStatus, useXMPPContext } from '@fluux/sdk'
+import { useRoomStore } from '@fluux/sdk/react'
 import type { ConversationSecurity, E2EEManager, PeerIdentity, PeerIdentityGroup, TrustState } from '@fluux/sdk'
+import { useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 
 /** Why an identity or certificate cannot receive messages, as the SDK reports it. */
@@ -8,6 +10,8 @@ export interface EncryptionProblem {
   id: string
   code: string
   detail: string
+  /** Member bare JID when this problem comes from a MUC room evaluation. */
+  peer?: string
 }
 
 /**
@@ -15,9 +19,8 @@ export interface EncryptionProblem {
  * header shield and the Security tab. The SDK computes it from the registered
  * protocols; the app holds no protocol branches.
  *
- * - `disabled`    — master toggle is off, we're not online, or the
- *                   conversation isn't a 1:1 chat (MUCs are not
- *                   E2EE-capable in this phase).
+ * - `disabled`    — master toggle is off (and room does not require encryption),
+ *                   we're not online, or there is no active conversation.
  * - `checking`    — waiting for the SDK to answer for this conversation.
  * - `encrypted`   — messages are encrypted. `trust` is the SDK's aggregate over
  *                   the keys that receive messages. `fingerprint` is the key
@@ -35,24 +38,24 @@ export interface EncryptionProblem {
  *                     surfaces that still draw it.
  * - `unsupported`   — no registered protocol can encrypt to this contact.
  *                     Composer falls back to plaintext. `needsDecision` marks a
- *                     contact whose keys all wait for the user's decision:
+ *                     contact (or room member) whose keys all wait for the user's decision:
  *                     nothing can be sent then (see {@link encryptionSendBlock});
  *                     `waiting` and `pending` count them as for `encrypted`;
  *                     `listError` marks keys that could not be read, with a way
  *                     to ask again. `groups` lists the keys known meanwhile.
- * - `rejected`      — keys exist but none can receive messages; `reasons`
- *                     carries one entry per problem so the UI can explain.
- *                     `distrusted` marks a contact whose usable keys the user
- *                     all refused: nothing can be sent then.
- * - `plaintextForced` — user has explicitly disabled encryption for
- *                     this conversation.
+ * - `rejected`      — keys exist (or a room requires encryption that cannot be satisfied)
+ *                     and none can receive messages; `reasons` carries one entry per
+ *                     problem so the UI can explain. `distrusted` marks keys the user
+ *                     refused: nothing can be sent then.
+ * - `plaintextForced` — user has explicitly disabled encryption for this conversation
+ *                       (or an eligible room has OpenPGP off and can be toggled on).
  * - `keyLocked`     — encryption would be used, but the local private key is
  *                     locked (web session passphrase not yet entered).
  */
 export type ConversationEncryptionState =
   | { kind: 'disabled' }
   | { kind: 'checking' }
-  | { kind: 'plaintextForced' }
+  | { kind: 'plaintextForced'; protocolId?: string; displayName?: string }
   | {
       kind: 'encrypted'
       protocolId: string
@@ -73,6 +76,10 @@ export type ConversationEncryptionState =
       pending?: number
       canVerify?: true
       canClearVerification?: true
+      /** Non-self room members evaluated for a MUC. */
+      memberCount?: number
+      /** Non-self room members whose active keys are all verified. */
+      verifiedMembers?: number
     }
   | { kind: 'blocked'; pinnedFingerprint: string; advertisedFingerprint: string }
   | {
@@ -81,6 +88,8 @@ export type ConversationEncryptionState =
       needsDecision?: true
       waiting?: number
       pending?: number
+      /** Blocking member bare JIDs when a MUC needs a trust decision. */
+      decisionPeers?: string[]
       listError?: { retry: () => void }
     }
   | { kind: 'rejected'; reasons: EncryptionProblem[]; groups?: PeerIdentityGroup[]; distrusted?: true }
@@ -94,19 +103,35 @@ export function waitsOnlyForTrustData(state: { waiting?: number; pending?: numbe
   return (state.pending ?? 0) > 0 && state.pending === state.waiting
 }
 
+export type EncryptionSendBlockReason =
+  | 'awaiting-decision'
+  | 'trust-pending'
+  | 'distrusted'
+  | 'plugin-disabled'
+  | 'room-ineligible'
+  | 'peer-key-missing'
+  | 'peer-keyset-incomplete'
+
 /**
- * Why nothing can be sent to this contact now, if so: every key waits for the
+ * Why nothing can be sent to this conversation now, if so: every key waits for the
  * user's decision, every key waits for the protocol to finish preparing its
- * trust data, or the user refused every key. The SDK then refuses to encrypt
- * and never sends plaintext, so a send must not start, nor an upload.
+ * trust data, the user refused every key, or a required encrypted room cannot
+ * satisfy its encryption requirements. The SDK then refuses to encrypt and
+ * never sends plaintext, so a send must not start, nor an upload.
  */
 export function encryptionSendBlock(
   state: ConversationEncryptionState,
-): 'awaiting-decision' | 'trust-pending' | 'distrusted' | null {
+): EncryptionSendBlockReason | null {
   if (state.kind === 'unsupported' && state.needsDecision) {
     return waitsOnlyForTrustData(state) ? 'trust-pending' : 'awaiting-decision'
   }
-  if (state.kind === 'rejected' && state.distrusted) return 'distrusted'
+  if (state.kind === 'rejected') {
+    if (state.reasons.some((r) => r.code === 'plugin-disabled')) return 'plugin-disabled'
+    if (state.reasons.some((r) => r.code === 'room-ineligible')) return 'room-ineligible'
+    if (state.distrusted) return 'distrusted'
+    if (state.reasons.some((r) => r.code === 'peer-key-missing')) return 'peer-key-missing'
+    if (state.reasons.some((r) => r.code === 'peer-keyset-incomplete' || !!r.peer)) return 'peer-keyset-incomplete'
+  }
   return null
 }
 
@@ -115,7 +140,7 @@ function shownIdentity(identities: PeerIdentity[]): PeerIdentity | undefined {
   return identities.find((i) => i.usedForEncryption)
 }
 
-async function resolveState(manager: E2EEManager, peer: string, retry: () => void): Promise<ConversationEncryptionState> {
+async function resolveDirectState(manager: E2EEManager, peer: string, retry: () => void): Promise<ConversationEncryptionState> {
   const listFailed: ConversationEncryptionState = { kind: 'unsupported', listError: { retry } }
   const security: ConversationSecurity = await manager.getConversationSecurity({ kind: 'direct', peer })
   switch (security.kind) {
@@ -195,15 +220,67 @@ async function resolveState(manager: E2EEManager, peer: string, retry: () => voi
   }
 }
 
+async function resolveMucState(
+  manager: E2EEManager,
+  room: string,
+  participants: string[],
+  required: boolean,
+  eligible: boolean,
+  retry: () => void,
+): Promise<ConversationEncryptionState> {
+  const security: ConversationSecurity = await manager.getConversationSecurity({
+    kind: 'muc',
+    room,
+    participants,
+    required,
+    eligible,
+  })
+  switch (security.kind) {
+    case 'plaintextForced':
+      return { kind: 'plaintextForced', protocolId: 'openpgp', displayName: 'OpenPGP' }
+    case 'unsupported':
+      return { kind: 'unsupported' }
+    case 'locked':
+      return { kind: 'keyLocked' }
+    case 'needsDecision':
+      return {
+        kind: 'unsupported',
+        needsDecision: true,
+        ...(security.waiting > 0 ? { waiting: security.waiting } : {}),
+        ...(security.pending > 0 ? { pending: security.pending } : {}),
+        ...(security.peers?.length ? { decisionPeers: security.peers } : {}),
+      }
+    case 'unusable': {
+      if (security.problems.some((p) => p.code === 'listing-failed') && security.problems.every((p) => p.code === 'listing-failed')) {
+        return { kind: 'encrypted', protocolId: security.protocolId, displayName: security.displayName, trust: 'unknown', listError: { retry } }
+      }
+      if (security.problems.length === 0) return { kind: 'unsupported' }
+      return {
+        kind: 'rejected',
+        reasons: security.problems,
+        ...(security.problems.some((p) => p.code === 'distrusted') ? { distrusted: true as const } : {}),
+      }
+    }
+    case 'encrypted':
+      return {
+        kind: 'encrypted',
+        protocolId: security.protocolId,
+        displayName: security.displayName,
+        trust: security.trust,
+        ...(security.partlyVerified ? { partlyVerified: true as const } : {}),
+        ...(security.waiting > 0 ? { waiting: security.waiting } : {}),
+        ...(security.pending > 0 ? { pending: security.pending } : {}),
+        ...(security.memberCount !== undefined ? { memberCount: security.memberCount } : {}),
+        ...(security.verifiedMembers !== undefined ? { verifiedMembers: security.verifiedMembers } : {}),
+      }
+  }
+}
+
 /**
- * Hook powering the composer's encryption chip. Asks the SDK's
- * E2EEManager for the conversation's security whenever the conversation
- * changes, and again whenever the manager reports that a peer's keys, a trust
- * decision or the own key's lock changed. The manager probes and caches, so a
- * repeated question is cheap.
- *
- * This hook resolves individual peer keys. Rooms have a separate
- * requirement that the room composer and share inbox supply.
+ * Hook powering the composer's encryption chip and header shield for both
+ * 1:1 chats and MUC rooms. Asks the SDK's E2EEManager for the conversation's
+ * security whenever the conversation, room policy/membership, or key state
+ * changes. The manager probes and caches, so a repeated question is cheap.
  */
 export function useConversationEncryptionState(
   peerJid: string | null,
@@ -223,44 +300,119 @@ export function useConversationEncryptionState(
   const pluginRegisteredAt = useEncryptionSettingsStore((s) => s.pluginRegisteredAt)
   const online = status === 'online'
 
+  const isGroup = conversationType === 'groupchat'
+  const requiresOpenPgp = useRoomRequiresOpenPgp(account, isGroup && peerJid ? peerJid : '')
+  const room = useRoomStore((s) => (isGroup && peerJid ? s.getRoom(peerJid) : undefined))
+
+  const roomEligible = Boolean(
+    room?.joined &&
+    room.isMembersOnly === true &&
+    room.isNonAnonymous === true &&
+    !room.isIrcGateway,
+  )
+
+  const participants = useMemo(() => {
+    if (!isGroup || !room) return [] as string[]
+    const set = new Set<string>()
+    for (const member of room.affiliatedMembers ?? []) {
+      if (member.jid) set.add(getBareJid(member.jid))
+    }
+    for (const occ of room.occupants?.values() ?? []) {
+      if (occ.jid) set.add(getBareJid(occ.jid))
+    }
+    if (account) set.delete(account)
+    return [...set].sort()
+  }, [isGroup, room, account])
+
+  const participantsKey = participants.join('\u0000')
+
   // Narrow dep from `client` (which some consumers re-create per render,
   // and every test mock re-creates per render) down to the one stable handle
   // we read. The manager keeps its reference for the session.
   const e2eeManager = client.e2ee ?? null
 
-  const applicable = encryptionEnabled && online && conversationType === 'chat' && !!peerJid && !!e2eeManager
+  // For a required-OpenPGP room where the global E2EE toggle is off or no manager exists,
+  // fail closed with `rejected` (plugin-disabled) — never `disabled` or a fake `encrypted`.
+  const mucPluginDisabled = isGroup && !!peerJid && online && requiresOpenPgp && (!encryptionEnabled || !e2eeManager)
 
-  // The SDK's last answer, tagged with the peer it answers for so a change of
+  const applicable =
+    online &&
+    !!peerJid &&
+    !!e2eeManager &&
+    encryptionEnabled &&
+    (!isGroup || requiresOpenPgp || roomEligible)
+
+  // The SDK's last answer, tagged with the conversation it answers for so a change of
   // conversation shows `checking` rather than the previous contact's state.
-  const [answer, setAnswer] = useState<{ account: string; manager: E2EEManager; peer: string; state: ConversationEncryptionState } | null>(null)
+  const [answer, setAnswer] = useState<{
+    account: string
+    manager: E2EEManager
+    peer: string
+    conversationType: 'chat' | 'groupchat'
+    state: ConversationEncryptionState
+  } | null>(null)
   const [revision, setRevision] = useState(0)
   const retry = useCallback(() => setRevision((r) => r + 1), [])
 
   useEffect(() => {
     if (!applicable || !e2eeManager || !peerJid) return
+    const participantSet = isGroup ? new Set(participantsKey ? participantsKey.split('\u0000') : []) : null
     return e2eeManager.onConversationSecurityChanged((changed) => {
-      if (changed === null || changed === peerJid) setRevision((r) => r + 1)
+      if (changed === null || changed === peerJid || participantSet?.has(changed)) {
+        setRevision((r) => r + 1)
+      }
     })
-  }, [account, applicable, e2eeManager, peerJid])
+  }, [account, applicable, e2eeManager, peerJid, isGroup, participantsKey])
 
   useEffect(() => {
     if (!applicable || !e2eeManager || !peerJid) return
     let cancelled = false
-    void resolveState(e2eeManager, peerJid, retry).then(
+    const query = isGroup
+      ? resolveMucState(
+          e2eeManager,
+          peerJid,
+          participantsKey ? participantsKey.split('\u0000') : [],
+          requiresOpenPgp,
+          roomEligible,
+          retry,
+        )
+      : resolveDirectState(e2eeManager, peerJid, retry)
+    void query.then(
       (state) => {
-        if (!cancelled) setAnswer({ account, manager: e2eeManager, peer: peerJid, state })
+        if (!cancelled) setAnswer({ account, manager: e2eeManager, peer: peerJid, conversationType, state })
       },
       // A failed question is not a correctness signal: we just cannot encrypt right now.
       () => {
-        if (!cancelled) setAnswer({ account, manager: e2eeManager, peer: peerJid, state: { kind: 'unsupported', listError: { retry } } })
+        if (!cancelled) {
+          setAnswer({
+            account,
+            manager: e2eeManager,
+            peer: peerJid,
+            conversationType,
+            state: isGroup && requiresOpenPgp
+              ? { kind: 'rejected', reasons: [{ id: peerJid, code: 'peer-keyset-incomplete', detail: '' }] }
+              : { kind: 'unsupported', listError: { retry } },
+          })
+        }
       },
     )
     return () => {
       cancelled = true
     }
-  }, [account, applicable, e2eeManager, peerJid, pluginRegisteredAt, revision, retry])
+  }, [account, applicable, e2eeManager, peerJid, conversationType, isGroup, participantsKey, requiresOpenPgp, roomEligible, pluginRegisteredAt, revision, retry])
 
+  if (mucPluginDisabled && peerJid) {
+    return { kind: 'rejected', reasons: [{ id: peerJid, code: 'plugin-disabled', detail: '' }] }
+  }
   if (!applicable) return { kind: 'disabled' }
-  if (answer === null || answer.account !== account || answer.manager !== e2eeManager || answer.peer !== peerJid) return { kind: 'checking' }
+  if (
+    answer === null ||
+    answer.account !== account ||
+    answer.manager !== e2eeManager ||
+    answer.peer !== peerJid ||
+    answer.conversationType !== conversationType
+  ) {
+    return { kind: 'checking' }
+  }
   return answer.state
 }

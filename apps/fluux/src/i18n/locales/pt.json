@@ -20,7 +20,12 @@
         "back": "Voltar",
         "forward": "Avançar",
         "copied": "Copiado",
-        "dismiss": "Dispensar"
+        "dismiss": "Dispensar",
+        "hideDetails": "Ocultar detalhes",
+        "showDetails": "Mostrar detalhes",
+        "loading": "A carregar…",
+        "remove": "Remover",
+        "saved": "Guardado"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -356,7 +361,8 @@
         "member": "Membro",
         "role": {
             "moderator": "Moderador",
-            "visitor": "Visitante"
+            "visitor": "Visitante",
+            "label": "Função"
         },
         "connections": "ligações",
         "mod": "mod.",
@@ -617,7 +623,16 @@
         "mentionsCount": "Menções: {{count}}",
         "unreadMessages": "{{displayCount}} mensagem não lida",
         "unreadMessages_many": "{{displayCount}} de mensagens não lidas",
-        "unreadMessages_other": "{{displayCount}} mensagens não lidas"
+        "unreadMessages_other": "{{displayCount}} mensagens não lidas",
+        "affiliationLabel": "Afiliação",
+        "roomInfo": "Informações da sala",
+        "openPgpStorageError": "Não foi possível guardar a definição de encriptação. Tente novamente.",
+        "encryptionEnable": "Ativar encriptação OpenPGP",
+        "encryptionDisable": "Desativar encriptação OpenPGP",
+        "encryptionCheckingMembers": "A verificar chaves de encriptação dos membros…",
+        "encryptionMembersSummary": "Encriptado para {{count}} membros",
+        "encryptionAllVerified": "Todos os {{count}} membros verificados",
+        "encryptionBlockedMembers": "Alguns membros não conseguem receber mensagens encriptadas"
     },
     "events": {
         "invitedBy": "Convidado por {{name}}",
@@ -833,7 +848,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Cifrado com uma chave que este dispositivo não tem",
             "couldNotDecryptSignature": "Esta mensagem não foi mostrada porque não foi possível confiar na sua assinatura",
-            "couldNotDecryptUnreadable": "Não foi possível ler esta mensagem"
+            "couldNotDecryptUnreadable": "Não foi possível ler esta mensagem",
+            "sendBlockedKeyMissing": "Mensagem não enviada. Nenhuma chave de encriptação está disponível para um destinatário.",
+            "sendBlockedKeysetIncomplete": "Mensagem não enviada. Não foi possível verificar todas as chaves de encriptação neste momento. Tente novamente.",
+            "sendBlockedPluginDisabled": "Mensagem não enviada. Ative o OpenPGP nas Definições para enviar mensagens nesta sala encriptada.",
+            "sendBlockedRoomIneligible": "Mensagem não enviada. Esta sala tem de ser exclusiva para membros e revelar endereços reais para OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Cifrado para {{name}}. Clica para verificar a impressão digital",
@@ -867,7 +886,14 @@
         "showLinkImage": "Mostrar imagem",
         "emojiSuggestions": "Sugestões de emojis",
         "saveMessage": "Guardar mensagem",
-        "removeFromSaved": "Remover das guardadas"
+        "removeFromSaved": "Remover das guardadas",
+        "searchInConversation": "Pesquisar na conversa",
+        "send": "Enviar",
+        "replyingTo": "A responder a {{name}}",
+        "imageAttachment": "Anexo de imagem",
+        "image": "Imagem",
+        "encryptedAriaLabel": "Encriptado com {{protocol}}, confiança {{trust}}",
+        "forwardFallbackHeader": "{{author}} escreveu:"
     },
     "dates": {
         "today": "Hoje",
@@ -1365,7 +1391,8 @@
             "unlockPassphraseMismatch": "As frases-passe não coincidem",
             "unlockPassphraseTooShort": "A frase-passe deve ter pelo menos 8 caracteres",
             "lockedBannerBody": "A sua chave de criptografia está bloqueada. Insira a frase-passe para ativar a criptografia para esta sessão.",
-            "rotateNotSupportedWeb": "A rotação de chaves não está disponível na web. Use a aplicação de secretária."
+            "rotateNotSupportedWeb": "A rotação de chaves não está disponível na web. Use a aplicação de secretária.",
+            "confirmPassphraseLabel": "Confirmar frase-passe"
         },
         "mediaAutoDownload": "Transferência automática de ficheiros multimédia",
         "mediaAutoDownloadDescription": "Escolha quando as imagens, vídeos e ficheiros são carregados automaticamente.",
@@ -1451,7 +1478,9 @@
         "checkForUpdates": "Verificar atualizações",
         "errorNoReleases": "Nenhuma versão disponível ainda",
         "errorNetwork": "Não foi possível contactar o servidor de atualizações. Verifique a sua ligação à internet.",
-        "errorGeneric": "Falha ao verificar atualizações"
+        "errorGeneric": "Falha ao verificar atualizações",
+        "downloadFailed": "Falha ao transferir a atualização",
+        "relaunchFailed": "Falha ao reiniciar a aplicação"
     },
     "menu": {
         "showConsole": "Mostrar consola",
@@ -1483,7 +1512,7 @@
         "contactUs": "Contacte-nos",
         "viewOnGithub": "Ver no GitHub",
         "copyVersionInfo": "Copiar informações de versão",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Baseado em Fluux Messenger por"
     },
     "profile": {
         "authentication": "Autenticação",
@@ -1553,7 +1582,13 @@
         "showType": "Mostrar {{type}}",
         "hideType": "Ocultar {{type}}",
         "invalidXml": "Stanza XML inválida",
-        "failedToSend": "Falha ao enviar"
+        "failedToSend": "Falha ao enviar",
+        "entry_one": "{{displayCount}} entrada",
+        "entry_other": "{{displayCount}} entradas",
+        "domain": "Domínio",
+        "identity": "Identidade",
+        "unknown": "Desconhecido",
+        "features": "Funcionalidades ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1601,7 +1636,10 @@
         "dragOrClick": "Arraste a imagem aqui ou clique para carregar",
         "takePhotoDescription": "Tirar uma fotografia com a câmara",
         "chooseDifferentSource": "Escolher outra origem",
-        "takePhoto": "Tirar fotografia"
+        "takePhoto": "Tirar fotografia",
+        "webcamPreviewFailed": "Não foi possível iniciar a pré-visualização da câmara",
+        "canvasUnsupported": "Canvas não suportado",
+        "preview": "Pré-visualização"
     },
     "shortcuts": {
         "title": "Atalhos de teclado",
@@ -1705,7 +1743,7 @@
             "justNow": "agora mesmo",
             "truncatedBanner": "A mostrar os primeiros {{shown}} de {{total}} utilizadores. Refine a sua pesquisa para restringir os resultados.",
             "truncatedBannerNoTotal": "A mostrar os primeiros {{shown}} utilizadores. Refine a sua pesquisa para restringir os resultados.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Este servidor não suporta listar todos os utilizadores registados; a mostrar os utilizadores atualmente online."
         },
         "userView": {
             "title": "Utilizador",
@@ -1753,8 +1791,9 @@
                 "onlineRooms": "Salas ativas",
                 "vhosts": "Anfitriões virtuais"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "A carregar estatísticas do servidor…"
+        },
+        "breadcrumb": "Caminho de navegação"
     },
     "commandPalette": {
         "drafts": "Rascunhos",
@@ -1778,7 +1817,7 @@
         "filteringContacts": "A filtrar contactos...",
         "filteringRooms": "A filtrar salas...",
         "filteringCommands": "A filtrar comandos...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Pesquisar «{{query}}» nas mensagens",
         "attention": "Requer atenção"
     },
     "windowControls": {
@@ -2049,10 +2088,10 @@
         "tryAgain": "Tentar novamente",
         "full": "A lista de mensagens guardadas está cheia ({{count}}). Remova uma para guardar outra.",
         "refused": "O seu servidor recusou armazenar esta mensagem.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "As mensagens guardadas estão bloqueadas",
+        "lockedHint": "Estão seladas com a sua chave OpenPGP. Desbloqueie a chave para as ler.",
+        "lockedSome": "{{count}} mensagens guardadas estão bloqueadas até desbloquear a sua chave OpenPGP.",
+        "unverified": "Não verificado: não está selado com a sua chave",
         "headerButton": "Guardadas nesta conversa ({{count}}). Só você as vê.",
         "scopeLabel": "Em {{name}}",
         "clearScope": "Mostrar todas as mensagens guardadas",
@@ -2103,5 +2142,24 @@
         "saveFailed": "Não foi possível guardar esta escolha neste dispositivo. A partilha está desativada aqui, mas pode ser retomada ao reabrir a aplicação. Verifique o acesso ao armazenamento.",
         "sharedChoice": "A definição é sincronizada entre as aplicações atualizadas desta conta. As aplicações antigas podem usar a sua definição local.",
         "syncFailed": "A partilha está desativada neste dispositivo. Não foi possível confirmar a escolha da conta ou a última alteração. Outros dispositivos podem continuar a partilhar."
+    },
+    "code": {
+        "copy": "Copiar código",
+        "copied": "Copiado!",
+        "label": "Código",
+        "expand": "Expandir código"
+    },
+    "webPush": {
+        "permissionDenied": "A permissão de notificações foi negada",
+        "permissionNotGranted": "Permissão de notificações não concedida ({{status}})",
+        "differentServerSubscription": "O navegador já tem uma subscrição push para outro servidor",
+        "missingEncryptionKeys": "Faltam chaves de encriptação na subscrição push do navegador"
+    },
+    "preview": {
+        "fetchFailed": "Falha ao obter a pré-visualização",
+        "loadFailed": "Falha ao carregar a pré-visualização"
+    },
+    "download": {
+        "failed": "Falha na transferência"
     }
 }

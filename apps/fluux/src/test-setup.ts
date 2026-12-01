@@ -33,6 +33,35 @@ void i18n.use(initReactI18next).init({
           back: 'Back',
           forward: 'Forward',
           options: 'Options',
+          remove: 'Remove',
+        },
+        code: {
+          copy: 'Copy code',
+          copied: 'Copied!',
+          label: 'Code',
+          expand: 'Expand code',
+        },
+        avatar: {
+          preview: 'Preview',
+          webcamPreviewFailed: 'Could not start webcam preview',
+          canvasUnsupported: 'Canvas not supported',
+        },
+        download: {
+          failed: 'Download failed',
+        },
+        webPush: {
+          permissionDenied: 'Notification permission is denied',
+          permissionNotGranted: 'Notification permission not granted ({{status}})',
+          differentServerSubscription: 'The browser already has a push subscription for another server',
+          missingEncryptionKeys: 'Browser push subscription missing encryption keys',
+        },
+        update: {
+          downloadFailed: 'Failed to download update',
+          relaunchFailed: 'Failed to relaunch app',
+        },
+        preview: {
+          fetchFailed: 'Failed to fetch preview',
+          loadFailed: 'Failed to load preview',
         },
         // Sidebar labels reused by the AppBar (search / settings)
         sidebar: {
@@ -127,6 +156,13 @@ void i18n.use(initReactI18next).init({
           copyLinkChoose: 'Copy which link?',
           openInBrowser: 'Open in browser',
           copyMessage: 'Copy text',
+          send: 'Send',
+          replyingTo: 'Replying to {{name}}',
+          imageAttachment: 'Image attachment',
+          image: 'Image',
+          encryptedAriaLabel: 'Encrypted with {{protocol}}, trust {{trust}}',
+          forwardFallbackHeader: '{{author}} wrote:',
+          forwardedCopyUnknownAuthor: 'an unknown sender',
         },
         // Empty state primary actions (ChatLayout EmptyState tests)
         emptyState: {
@@ -146,6 +182,7 @@ void i18n.use(initReactI18next).init({
         },
         // Admin server overview (ServerOverview component tests)
         admin: {
+          breadcrumb: 'Breadcrumb',
           overview: {
             title: 'Server overview',
             refresh: 'Refresh',

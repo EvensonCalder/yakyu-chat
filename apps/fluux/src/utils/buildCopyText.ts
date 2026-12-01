@@ -19,6 +19,7 @@
  * what is empty and how lines are laid out.
  */
 import { format, parseISO } from 'date-fns'
+import i18n from 'i18next'
 
 export interface CopyMessageMeta {
   id: string
@@ -31,7 +32,7 @@ export interface CopyMessageMeta {
 
 export function buildCopyText(
   messages: CopyMessageMeta[],
-  opts: { fallbackDate?: string } = {},
+  opts: { fallbackDate?: string; locale?: string } = {},
 ): string | null {
   // Only messages that carry text participate; a single message is left to the
   // native browser copy. Whitespace-only counts as absent — a message that would
@@ -47,6 +48,7 @@ export function buildCopyText(
   const dated = withBody.map((m) => m.date).filter((d) => d.length > 0)
   const earliestDate = dated.length ? dated.reduce((a, b) => (b < a ? b : a)) : undefined
   const fallbackDate = opts.fallbackDate ?? earliestDate ?? format(new Date(), 'yyyy-MM-dd')
+  const locale = opts.locale || i18n.language || 'en'
 
   const byDate = new Map<string, CopyMessageMeta[]>()
   for (const msg of withBody) {
@@ -62,7 +64,14 @@ export function buildCopyText(
     if (dateIndex > 0) lines.push('')
     let header: string
     try {
-      header = format(parseISO(dateStr), 'EEEE, MMMM d, yyyy')
+      const parsed = parseISO(dateStr)
+      if (Number.isNaN(parsed.getTime())) throw new Error('Invalid date')
+      header = new Intl.DateTimeFormat(locale, {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }).format(parsed)
     } catch {
       header = dateStr
     }

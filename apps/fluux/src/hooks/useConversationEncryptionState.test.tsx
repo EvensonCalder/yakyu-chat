@@ -6,13 +6,21 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
-import type { ConversationSecurity, PeerIdentity, PeerIdentityGroup } from '@fluux/sdk'
+import type { ConversationSecurity, PeerIdentity, PeerIdentityGroup, Room } from '@fluux/sdk'
+import { setRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { encryptionSendBlock, useConversationEncryptionState } from './useConversationEncryptionState'
+
+const roomFixture = vi.hoisted(() => ({ rooms: new Map<string, Room>() }))
 
 vi.mock('@fluux/sdk', async (importOriginal) => ({
   ...((await importOriginal()) as Record<string, unknown>),
   useConnectionStatus: vi.fn(),
   useXMPPContext: vi.fn(),
+}))
+vi.mock('@fluux/sdk/react', async (importOriginal) => ({
+  ...((await importOriginal()) as Record<string, unknown>),
+  useRoomStore: (selector: (s: { getRoom: (jid: string) => Room | undefined }) => unknown) =>
+    selector({ getRoom: (jid: string) => roomFixture.rooms.get(jid) }),
 }))
 vi.mock('@/stores/encryptionSettingsStore', () => ({ useEncryptionSettingsStore: vi.fn() }))
 
@@ -21,6 +29,8 @@ import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 
 const PEER = 'bob@example.com'
 const OTHER = 'carol@example.com'
+const ROOM = 'team@conference.example.com'
+const ACCOUNT = 'me@example.com'
 
 function identity(id: string, over: Partial<PeerIdentity> = {}): PeerIdentity {
   return { id, fingerprint: `FP${id}`, trust: 'tofu', usedForEncryption: true, allowedDecisions: ['verified'], ...over }
@@ -45,8 +55,8 @@ function fakeManager(security: ConversationSecurity | (() => Promise<Conversatio
   return { manager, emit: (peer: string | null) => act(async () => { listener?.(peer) }) }
 }
 
-function wire(opts: { manager?: unknown; online?: boolean; enabled?: boolean }) {
-  vi.mocked(useConnectionStatus).mockReturnValue({ status: opts.online === false ? 'offline' : 'online' } as never)
+function wire(opts: { manager?: unknown; online?: boolean; enabled?: boolean; jid?: string }) {
+  vi.mocked(useConnectionStatus).mockReturnValue({ status: opts.online === false ? 'offline' : 'online', jid: opts.jid ?? ACCOUNT } as never)
   vi.mocked(useXMPPContext).mockReturnValue({ client: { e2ee: opts.manager ?? null } } as never)
   vi.mocked(useEncryptionSettingsStore).mockImplementation(((selector: (s: object) => unknown) =>
     selector({ openpgpEnabled: opts.enabled ?? true, pluginRegisteredAt: 1 })) as never)
@@ -65,7 +75,11 @@ async function stateFor(security: ConversationSecurity | (() => Promise<Conversa
 }
 
 describe('useConversationEncryptionState', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    roomFixture.rooms.clear()
+  })
 
   it('subscribes to connection via the narrow useConnectionStatus', () => {
     wire({ manager: fakeManager(encrypted()).manager })
@@ -76,7 +90,7 @@ describe('useConversationEncryptionState', () => {
   it.each([
     ['the master toggle is off', { enabled: false }, 'chat'],
     ['the account is offline', { online: false }, 'chat'],
-    ['it is a group chat', {}, 'groupchat'],
+    ['a non-required ineligible group chat', {}, 'groupchat'],
   ] as const)('stays disabled and asks nothing when %s', (_name, opts, type) => {
     const { manager } = fakeManager(encrypted())
     wire({ manager, ...opts })
@@ -277,5 +291,90 @@ describe('useConversationEncryptionState', () => {
     rerender({ jid: OTHER })
     await act(async () => { release(encrypted()) })
     expect(result.current).toEqual({ kind: 'checking' })
+  })
+
+  describe('group chat (MUC) rooms', () => {
+    function makeEligibleRoom(over: Partial<Room> = {}): Room {
+      return {
+        jid: ROOM,
+        name: 'Team',
+        nickname: 'me',
+        joined: true,
+        isBookmarked: true,
+        isMembersOnly: true,
+        isNonAnonymous: true,
+        isIrcGateway: false,
+        occupants: new Map([
+          ['me', { nick: 'me', jid: `${ACCOUNT}/desk`, affiliation: 'owner', role: 'moderator' }],
+          ['bob', { nick: 'bob', jid: `${PEER}/phone`, affiliation: 'member', role: 'participant' }],
+        ]),
+        affiliatedMembers: [
+          { jid: ACCOUNT, affiliation: 'owner' },
+          { jid: PEER, affiliation: 'member' },
+          { jid: OTHER, affiliation: 'member' },
+        ],
+        unreadCount: 0,
+        mentionsCount: 0,
+        typingUsers: new Set(),
+        ...over,
+      }
+    }
+
+    it('returns plaintextForced for an eligible room with OpenPGP off so the shield offers a 1-click toggle', async () => {
+      roomFixture.rooms.set(ROOM, makeEligibleRoom())
+      const { manager } = fakeManager({ kind: 'plaintextForced' })
+      wire({ manager })
+      const { result } = renderHook(() => useConversationEncryptionState(ROOM, 'groupchat'))
+      await waitFor(() => expect(result.current.kind).toBe('plaintextForced'))
+      expect(result.current).toEqual({ kind: 'plaintextForced', protocolId: 'openpgp', displayName: 'OpenPGP' })
+      expect(manager.getConversationSecurity).toHaveBeenCalledWith({
+        kind: 'muc',
+        room: ROOM,
+        participants: [PEER, OTHER],
+        required: false,
+        eligible: true,
+      })
+    })
+
+    it('returns rejected plugin-disabled (never disabled or fake encrypted) when room requires OpenPGP but master toggle is off', () => {
+      roomFixture.rooms.set(ROOM, makeEligibleRoom())
+      setRoomRequiresOpenPgp(ACCOUNT, ROOM, true)
+      const { manager } = fakeManager(encrypted())
+      wire({ manager, enabled: false })
+      const { result } = renderHook(() => useConversationEncryptionState(ROOM, 'groupchat'))
+      expect(result.current).toEqual({ kind: 'rejected', reasons: [{ id: ROOM, code: 'plugin-disabled', detail: '' }] })
+      expect(encryptionSendBlock(result.current)).toBe('plugin-disabled')
+    })
+
+    it('queries MUC security with member counts and re-queries when a room member key changes', async () => {
+      roomFixture.rooms.set(ROOM, makeEligibleRoom())
+      setRoomRequiresOpenPgp(ACCOUNT, ROOM, true)
+      const { manager, emit } = fakeManager(encrypted({ trust: 'verified', verified: 2, used: 2, memberCount: 2, verifiedMembers: 2 }))
+      wire({ manager })
+      const { result } = renderHook(() => useConversationEncryptionState(ROOM, 'groupchat'))
+      await waitFor(() => expect(result.current.kind).toBe('encrypted'))
+      expect(result.current).toMatchObject({ kind: 'encrypted', trust: 'verified', memberCount: 2, verifiedMembers: 2 })
+
+      const before = manager.getConversationSecurity.mock.calls.length
+      manager.getConversationSecurity.mockResolvedValueOnce({ kind: 'locked', protocolId: 'openpgp', displayName: 'OpenPGP' })
+      await emit(PEER)
+      await waitFor(() => expect(manager.getConversationSecurity.mock.calls.length).toBe(before + 1))
+      await waitFor(() => expect(result.current.kind).toBe('keyLocked'))
+    })
+
+    it('blocks sending when a required room reports peer-key-missing or room-ineligible', async () => {
+      roomFixture.rooms.set(ROOM, makeEligibleRoom())
+      setRoomRequiresOpenPgp(ACCOUNT, ROOM, true)
+      const { manager } = fakeManager({
+        kind: 'unusable',
+        protocolId: 'openpgp',
+        displayName: 'OpenPGP',
+        problems: [{ id: PEER, peer: PEER, code: 'peer-key-missing', detail: PEER }],
+      })
+      wire({ manager })
+      const { result } = renderHook(() => useConversationEncryptionState(ROOM, 'groupchat'))
+      await waitFor(() => expect(result.current.kind).toBe('rejected'))
+      expect(encryptionSendBlock(result.current)).toBe('peer-key-missing')
+    })
   })
 })

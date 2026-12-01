@@ -20,7 +20,12 @@
         "block": "Заблакаваць",
         "copied": "Скапіравана",
         "comingSoon": "Хутка",
-        "dismiss": "Адхіліць"
+        "dismiss": "Адхіліць",
+        "hideDetails": "Схаваць падрабязнасці",
+        "showDetails": "Паказаць падрабязнасці",
+        "loading": "Загрузка…",
+        "remove": "Выдаліць",
+        "saved": "Захавана"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Забанены",
         "role": {
             "moderator": "Мадэратар",
-            "visitor": "Наведвальнік"
+            "visitor": "Наведвальнік",
+            "label": "Роля"
         },
         "connections": "падключэнняў",
         "mod": "мад",
@@ -616,7 +622,16 @@
         "unreadMessages": "{{displayCount}} непрачытанае паведамленне",
         "unreadMessages_few": "{{displayCount}} непрачытаныя паведамленні",
         "unreadMessages_many": "{{displayCount}} непрачытаных паведамленняў",
-        "unreadMessages_other": "{{displayCount}} непрачытанага паведамлення"
+        "unreadMessages_other": "{{displayCount}} непрачытанага паведамлення",
+        "affiliationLabel": "Прыналежнасць",
+        "roomInfo": "Інфармацыя пра пакой",
+        "openPgpStorageError": "Не ўдалося захаваць наладу шыфравання. Паспрабуйце яшчэ раз.",
+        "encryptionEnable": "Уключыць шыфраванне OpenPGP",
+        "encryptionDisable": "Адключыць шыфраванне OpenPGP",
+        "encryptionCheckingMembers": "Праверка ключоў шыфравання ўдзельнікаў…",
+        "encryptionMembersSummary": "Зашыфравана для {{count}} удзельнікаў",
+        "encryptionAllVerified": "Усе {{count}} удзельнікаў правераны",
+        "encryptionBlockedMembers": "Некаторыя ўдзельнікі не могуць атрымліваць зашыфраваныя паведамленні"
     },
     "events": {
         "invitedBy": "Запрошаны {{name}}",
@@ -833,7 +848,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Зашыфравана ключом, якога няма на гэтай прыладзе",
             "couldNotDecryptSignature": "Гэта паведамленне не паказана, бо не ўдалося давяраць яго подпісу",
-            "couldNotDecryptUnreadable": "Не ўдалося прачытаць гэта паведамленне"
+            "couldNotDecryptUnreadable": "Не ўдалося прачытаць гэта паведамленне",
+            "sendBlockedKeyMissing": "Паведамленне не адпраўлена. Для атрымальніка няма даступнага ключа шыфравання.",
+            "sendBlockedKeysetIncomplete": "Паведамленне не адпраўлена. Зараз не ўдалося праверыць усе ключы шыфравання. Паспрабуйце яшчэ раз.",
+            "sendBlockedPluginDisabled": "Паведамленне не адпраўлена. Уключыце OpenPGP у Наладах, каб адпраўляць паведамленні ў гэтым зашыфраваным пакоі.",
+            "sendBlockedRoomIneligible": "Паведамленне не адпраўлена. Для OpenPGP пакой павінен быць толькі для ўдзельнікаў і раскрываць рэальныя адрасы."
         },
         "verifyPeer": {
             "chipAriaLabel": "Зашыфравана для {{name}}. Націсніце, каб праверыць адбітак",
@@ -867,7 +886,14 @@
         "showLinkImage": "Паказаць выяву",
         "emojiSuggestions": "Прапановы эмодзі",
         "saveMessage": "Захаваць паведамленне",
-        "removeFromSaved": "Выдаліць са захаваных"
+        "removeFromSaved": "Выдаліць са захаваных",
+        "searchInConversation": "Пошук у размове",
+        "send": "Адправіць",
+        "replyingTo": "Адказ для {{name}}",
+        "imageAttachment": "Укладзеная выява",
+        "image": "Выява",
+        "encryptedAriaLabel": "Зашыфравана з {{protocol}}, давер {{trust}}",
+        "forwardFallbackHeader": "{{author}} напісаў(ла):"
     },
     "dates": {
         "today": "Сёння",
@@ -1115,26 +1141,26 @@
             },
             "omemoDevices": {
                 "title": "Вашы прылады OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Прылады, зарэгістраваныя іншымі праграмамі ў вашым уліковым запісе для OMEMO. Yakyu Chat пакуль не выкарыстоўвае OMEMO; гэты спіс дазваляе толькі праглядаць і выдаляць іх.",
+                "offline": "Падключыцеся, каб убачыць вашы прылады OMEMO.",
+                "loading": "Загрузка прылад…",
+                "loadFailed": "Не ўдалося прачытаць вашы прылады OMEMO.",
+                "retry": "Паўтарыць",
+                "listUnreadable": "Не ўдалося прачытаць гэты спіс.",
+                "empty": "Няма прылад.",
+                "unnamed": "Прылада без назвы",
+                "deviceId": "ID прылады {{id}}",
+                "noFingerprint": "Ключ недаступны",
+                "remove": "Выдаліць",
+                "removeDevice": "Выдаліць {{name}}",
+                "removeTitle": "Выдаліць гэту прыладу?",
+                "removeMessage": "{{name}} будзе выдалена са спісу прылад OMEMO вашага ўліковага запісу, і кантакты перастануць шыфраваць паведамленні для яе. Яна можа дадацца зноў пры наступным падключэнні.",
+                "removeAction": "Выдаліць прыладу",
+                "removed": "Прылада выдалена.",
+                "removeFailed": "Не ўдалося выдаліць прыладу.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Састарэлы OMEMO"
                 }
             },
             "openpgpLabel": "Скразное шыфраванне OpenPGP",
@@ -1365,7 +1391,8 @@
             "unlockPassphraseMismatch": "Паролі не супадаюць",
             "unlockPassphraseTooShort": "Пароль мусіць мець не менш за 8 сімвалаў",
             "lockedBannerBody": "Ваш ключ шыфравання заблакаваны. Увядзіце пароль, каб уключыць шыфраванне для гэтага сеансу.",
-            "rotateNotSupportedWeb": "Ратацыя ключа недаступная ў вэб. Выкарыстоўвайце дэсктопнае прыкладанне."
+            "rotateNotSupportedWeb": "Ратацыя ключа недаступная ў вэб. Выкарыстоўвайце дэсктопнае прыкладанне.",
+            "confirmPassphraseLabel": "Пацвердзіце парольную фразу"
         },
         "mediaAutoDownload": "Аўтаматычная загрузка медыя",
         "mediaAutoDownloadDescription": "Выберыце, калі выявы, відэа і файлы загружаюцца аўтаматычна.",
@@ -1451,7 +1478,9 @@
         "checkForUpdates": "Праверыць абнаўленні",
         "errorNoReleases": "Пакуль няма даступных рэлізаў",
         "errorNetwork": "Не атрымалася злучыцца з серверам абнаўленняў. Праверце падключэнне да інтэрнэту.",
-        "errorGeneric": "Не атрымалася праверыць абнаўленні"
+        "errorGeneric": "Не атрымалася праверыць абнаўленні",
+        "downloadFailed": "Не ўдалося спампаваць абнаўленне",
+        "relaunchFailed": "Не ўдалося перазапусціць праграму"
     },
     "menu": {
         "showConsole": "Паказаць кансоль",
@@ -1483,7 +1512,7 @@
         "contactUs": "Звязацца з намі",
         "viewOnGithub": "Паглядзець на GitHub",
         "copyVersionInfo": "Скапіяваць інфармацыю пра версію",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "На аснове Fluux Messenger ад"
     },
     "profile": {
         "authentication": "Аўтэнтыфікацыя",
@@ -1539,8 +1568,8 @@
         "serverInformation": "Інфармацыя пра сервер",
         "close": "Закрыць кансоль",
         "filter": "Фільтр...",
-        "sendStanza": "Адправіць станзу (Ctrl+Enter)",
-        "enterStanza": "Увядзіце XML станзу для адпраўкі... (Ctrl+Enter для адпраўкі)",
+        "sendStanza": "Адправіць станзу ({{modifier}}+Enter)",
+        "enterStanza": "Увядзіце XML станзу для адпраўкі... ({{modifier}}+Enter для адпраўкі)",
         "connectToSend": "Падлучайцеся, каб адпраўляць станзы",
         "noEntries": "Яшчэ няма запісаў",
         "trafficWillAppear": "Трафік з'явіцца тут",
@@ -1553,7 +1582,13 @@
         "hideType": "Схаваць {{type}}",
         "goToLive": "Аднавіць аўтапракрутку",
         "invalidXml": "Няправільны XML-строфа",
-        "failedToSend": "Не атрымалася адправіць"
+        "failedToSend": "Не атрымалася адправіць",
+        "entry_one": "{{displayCount}} запіс",
+        "entry_other": "{{displayCount}} запісаў",
+        "domain": "Дамен",
+        "identity": "Ідэнтыфікацыя",
+        "unknown": "Невядома",
+        "features": "Магчымасці ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1601,7 +1636,10 @@
         "dragOrClick": "Перацягніце выяву сюды альбо пстрыкніце для загрузкі",
         "takePhotoDescription": "Зрабіць фота вашай камерай",
         "chooseDifferentSource": "Выбраць іншую крыніцу",
-        "takePhoto": "Зрабіць фота"
+        "takePhoto": "Зрабіць фота",
+        "webcamPreviewFailed": "Не ўдалося запусціць прагляд вэб-камеры",
+        "canvasUnsupported": "Canvas не падтрымліваецца",
+        "preview": "Прагляд"
     },
     "shortcuts": {
         "title": "Гарачыя клавішы",
@@ -1705,7 +1743,7 @@
             "justNow": "толькі што",
             "truncatedBanner": "Паказана першых {{shown}} з {{total}} карыстальнікаў. Удакладніце пошук для звужэння вынікаў.",
             "truncatedBannerNoTotal": "Паказана першых {{shown}} карыстальнікаў. Удакладніце пошук для звужэння вынікаў.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Гэты сервер не падтрымлівае спіс усіх зарэгістраваных карыстальнікаў; паказаны карыстальнікі ў сетцы."
         },
         "userView": {
             "title": "Карыстальнік",
@@ -1753,8 +1791,9 @@
                 "onlineRooms": "Актыўныя пакоі",
                 "vhosts": "Віртуальныя хасты"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Загрузка статыстыкі сервера…"
+        },
+        "breadcrumb": "Навігацыйны шлях"
     },
     "commandPalette": {
         "drafts": "Чарнавікі",
@@ -1778,7 +1817,7 @@
         "filteringContacts": "Фільтрацыя кантактаў...",
         "filteringRooms": "Фільтрацыя пакояў...",
         "filteringCommands": "Фільтрацыя каманд...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Шукаць «{{query}}» у паведамленнях",
         "attention": "Патрабуе ўвагі"
     },
     "windowControls": {
@@ -2049,10 +2088,10 @@
         "tryAgain": "Паспрабаваць зноў",
         "full": "Спіс захаваных паведамленняў запоўнены ({{count}}). Выдаліце адно, каб захаваць іншае.",
         "refused": "Ваш сервер адмовіўся захаваць гэта паведамленне.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Захаваныя паведамленні заблакаваныя",
+        "lockedHint": "Яны запячатаны вашым ключом OpenPGP. Разблакуйце ключ, каб прачытаць іх.",
+        "lockedSome": "{{count}} захаваных паведамленняў заблакавана, пакуль вы не разблакуеце свой ключ OpenPGP.",
+        "unverified": "Не праверана: не запячатана вашым ключом",
         "headerButton": "Захавана ў гэтай размове ({{count}}). Іх бачыце толькі вы.",
         "scopeLabel": "У {{name}}",
         "clearScope": "Паказаць усе захаваныя паведамленні",
@@ -2107,5 +2146,24 @@
         "saveFailed": "Не ўдалося захаваць выбар на гэтай прыладзе. Абмен тут выключаны, але можа аднавіцца пасля паўторнага адкрыцця праграмы. Праверце доступ да сховішча.",
         "sharedChoice": "Налада сінхранізуецца паміж абноўленымі праграмамі гэтага ўліковага запісу. Старыя праграмы могуць выкарыстоўваць сваю лакальную наладу.",
         "syncFailed": "Абмен на гэтай прыладзе выключаны. Не ўдалося пацвердзіць выбар уліковага запісу або апошнюю змену. Іншыя прылады могуць працягваць абмен."
+    },
+    "code": {
+        "copy": "Скапіяваць код",
+        "copied": "Скапіявана!",
+        "label": "Код",
+        "expand": "Разгарнуць код"
+    },
+    "webPush": {
+        "permissionDenied": "Дазвол на апавяшчэнні адхілены",
+        "permissionNotGranted": "Дазвол на апавяшчэнні не прадастаўлены ({{status}})",
+        "differentServerSubscription": "У браўзеры ўжо ёсць push-падпіска для іншага сервера",
+        "missingEncryptionKeys": "У push-падпісцы браўзера адсутнічаюць ключы шыфравання"
+    },
+    "preview": {
+        "fetchFailed": "Не ўдалося атрымаць прагляд",
+        "loadFailed": "Не ўдалося загрузіць прагляд"
+    },
+    "download": {
+        "failed": "Памылка спампоўвання"
     }
 }

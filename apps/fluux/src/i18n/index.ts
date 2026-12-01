@@ -9,10 +9,12 @@ export { supportedLanguages, languageNames, type SupportedLanguage } from './lan
 const RTL_LANGUAGES = new Set(['ar', 'he'])
 
 export function isRTL(lang: string): boolean {
-  return RTL_LANGUAGES.has(lang)
+  const base = lang.toLowerCase().split('-')[0]
+  return RTL_LANGUAGES.has(base)
 }
 
 function applyDirection(lang: string) {
+  if (typeof document === 'undefined') return
   const dir = isRTL(lang) ? 'rtl' : 'ltr'
   document.documentElement.dir = dir
   document.documentElement.lang = lang

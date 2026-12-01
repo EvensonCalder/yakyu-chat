@@ -20,7 +20,12 @@
         "block": "Blokovať",
         "copied": "Skopírované",
         "comingSoon": "Už čoskoro",
-        "dismiss": "Zamietnuť"
+        "dismiss": "Zamietnuť",
+        "hideDetails": "Skryť podrobnosti",
+        "showDetails": "Zobraziť podrobnosti",
+        "loading": "Načítava sa…",
+        "remove": "Odstrániť",
+        "saved": "Uložené"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -356,7 +361,8 @@
         "outcast": "Vylúčený",
         "role": {
             "moderator": "Moderátor",
-            "visitor": "Návštevník"
+            "visitor": "Návštevník",
+            "label": "Rola"
         },
         "connections": "pripojenia",
         "mod": "mod.",
@@ -617,7 +623,16 @@
         "unreadMessages": "{{displayCount}} neprečítaná správa",
         "unreadMessages_few": "{{displayCount}} neprečítané správy",
         "unreadMessages_many": "{{displayCount}} neprečítanej správy",
-        "unreadMessages_other": "{{displayCount}} neprečítaných správ"
+        "unreadMessages_other": "{{displayCount}} neprečítaných správ",
+        "affiliationLabel": "Príslušnosť",
+        "roomInfo": "Informácie o miestnosti",
+        "openPgpStorageError": "Nastavenie šifrovania sa nepodarilo uložiť. Skúste to znova.",
+        "encryptionEnable": "Zapnúť šifrovanie OpenPGP",
+        "encryptionDisable": "Vypnúť šifrovanie OpenPGP",
+        "encryptionCheckingMembers": "Kontrolujú sa šifrovacie kľúče členov…",
+        "encryptionMembersSummary": "Šifrované pre {{count}} členov",
+        "encryptionAllVerified": "Všetkých {{count}} členov je overených",
+        "encryptionBlockedMembers": "Niektorí členovia nemôžu prijímať šifrované správy"
     },
     "events": {
         "invitedBy": "Pozval {{name}}",
@@ -834,7 +849,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Zašifrované kľúčom, ktorý toto zariadenie nemá",
             "couldNotDecryptSignature": "Táto správa sa nezobrazila, pretože jej podpisu nebolo možné dôverovať",
-            "couldNotDecryptUnreadable": "Túto správu sa nepodarilo prečítať"
+            "couldNotDecryptUnreadable": "Túto správu sa nepodarilo prečítať",
+            "sendBlockedKeyMissing": "Správa nebola odoslaná. Pre príjemcu nie je dostupný žiadny šifrovací kľúč.",
+            "sendBlockedKeysetIncomplete": "Správa nebola odoslaná. Momentálne sa nepodarilo overiť všetky šifrovacie kľúče. Skúste to znova.",
+            "sendBlockedPluginDisabled": "Správa nebola odoslaná. Zapnite OpenPGP v Nastaveniach, aby ste mohli posielať správy v tejto šifrovanej miestnosti.",
+            "sendBlockedRoomIneligible": "Správa nebola odoslaná. Táto miestnosť musí byť len pre členov a sprístupňovať skutočné adresy pre OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Šifrované pre {{name}}. Kliknutím overíte odtlačok",
@@ -868,7 +887,14 @@
         "showLinkImage": "Zobraziť obrázok",
         "emojiSuggestions": "Návrhy emoji",
         "saveMessage": "Uložiť správu",
-        "removeFromSaved": "Odstrániť z uložených"
+        "removeFromSaved": "Odstrániť z uložených",
+        "searchInConversation": "Hľadať v konverzácii",
+        "send": "Odoslať",
+        "replyingTo": "Odpoveď pre {{name}}",
+        "imageAttachment": "Obrázková príloha",
+        "image": "Obrázok",
+        "encryptedAriaLabel": "Šifrované pomocou {{protocol}}, dôvera {{trust}}",
+        "forwardFallbackHeader": "{{author}} napísal(a):"
     },
     "dates": {
         "today": "Dnes",
@@ -1116,26 +1142,26 @@
             },
             "omemoDevices": {
                 "title": "Vaše zariadenia OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Zariadenia zaregistrované vo vašom účte inými aplikáciami pre OMEMO. Yakyu Chat zatiaľ OMEMO nepoužíva; tento zoznam slúži len na ich zobrazenie a odstránenie.",
+                "offline": "Pripojte sa pre zobrazenie vašich zariadení OMEMO.",
+                "loading": "Načítavajú sa zariadenia…",
+                "loadFailed": "Nepodarilo sa prečítať vaše zariadenia OMEMO.",
+                "retry": "Skúsiť znova",
+                "listUnreadable": "Tento zoznam sa nepodarilo prečítať.",
+                "empty": "Žiadne zariadenia.",
+                "unnamed": "Nepomenované zariadenie",
+                "deviceId": "ID zariadenia {{id}}",
+                "noFingerprint": "Kľúč nedostupný",
+                "remove": "Odstrániť",
+                "removeDevice": "Odstrániť {{name}}",
+                "removeTitle": "Odstrániť toto zariadenie?",
+                "removeMessage": "Zariadenie {{name}} bude odstránené zo zoznamu zariadení OMEMO vášho účtu a kontakty mu prestanú šifrovať správy. Pri ďalšom pripojení sa môže pridať znova.",
+                "removeAction": "Odstrániť zariadenie",
+                "removed": "Zariadenie bolo odstránené.",
+                "removeFailed": "Zariadenie sa nepodarilo odstrániť.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Staršie OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP šifrovanie medzi koncovými bodmi",
@@ -1366,7 +1392,8 @@
             "unlockPassphraseMismatch": "Heslá sa nezhodujú",
             "unlockPassphraseTooShort": "Heslo musí mať aspoň 8 znakov",
             "lockedBannerBody": "Šifrovací kľúč je uzamknutý. Zadaj heslo na aktiváciu šifrovania pre toto sedenie.",
-            "rotateNotSupportedWeb": "Rotácia kľúča nie je na webe k dispozícii. Použi desktopovú aplikáciu."
+            "rotateNotSupportedWeb": "Rotácia kľúča nie je na webe k dispozícii. Použi desktopovú aplikáciu.",
+            "confirmPassphraseLabel": "Potvrdiť prístupovú frázu"
         },
         "mediaAutoDownload": "Automatické sťahovanie médií",
         "mediaAutoDownloadDescription": "Vyberte, kedy sa obrázky, videá a súbory načítavajú automaticky.",
@@ -1452,7 +1479,9 @@
         "checkForUpdates": "Skontrolovať aktualizácie",
         "errorNoReleases": "Zatiaľ nie sú dostupné žiadne vydania",
         "errorNetwork": "Nedá sa dosiahnuť server aktualizácií. Skontrolujte vaše internetové pripojenie.",
-        "errorGeneric": "Nepodarilo sa skontrolovať aktualizácie"
+        "errorGeneric": "Nepodarilo sa skontrolovať aktualizácie",
+        "downloadFailed": "Stiahnutie aktualizácie zlyhalo",
+        "relaunchFailed": "Reštartovanie aplikácie zlyhalo"
     },
     "menu": {
         "showConsole": "Zobraziť konzolu",
@@ -1484,7 +1513,7 @@
         "contactUs": "Kontaktujte nás",
         "viewOnGithub": "Zobraziť na GitHub",
         "copyVersionInfo": "Kopírovať informácie o verzii",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Založené na Fluux Messenger od"
     },
     "profile": {
         "authentication": "Overenie",
@@ -1554,7 +1583,13 @@
         "hideType": "Skryť {{type}}",
         "goToLive": "Obnoviť automatické posúvanie",
         "invalidXml": "Neplatná XML stanza",
-        "failedToSend": "Nepodarilo sa odoslať"
+        "failedToSend": "Nepodarilo sa odoslať",
+        "entry_one": "{{displayCount}} záznam",
+        "entry_other": "{{displayCount}} záznamov",
+        "domain": "Doména",
+        "identity": "Identita",
+        "unknown": "Neznámy",
+        "features": "Funkcie ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1602,7 +1637,10 @@
         "dragOrClick": "Pretiahnite obrázok sem alebo kliknite pre nahranie",
         "takePhotoDescription": "Urobte si fotografiu vašou kamerou",
         "chooseDifferentSource": "Vybrať iný zdroj",
-        "takePhoto": "Urobiť fotografiu"
+        "takePhoto": "Urobiť fotografiu",
+        "webcamPreviewFailed": "Nepodarilo sa spustiť náhľad webkamery",
+        "canvasUnsupported": "Canvas nie je podporovaný",
+        "preview": "Náhľad"
     },
     "shortcuts": {
         "title": "Klávesové skratky",
@@ -1706,7 +1744,7 @@
             "justNow": "práve teraz",
             "truncatedBanner": "Zobrazuje sa prvých {{shown}} z {{total}} používateľov. Spresnite hľadanie pre zúženie výsledkov.",
             "truncatedBannerNoTotal": "Zobrazuje sa prvých {{shown}} používateľov. Spresnite hľadanie pre zúženie výsledkov.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Tento server nepodporuje zobrazenie všetkých registrovaných používateľov; zobrazujú sa aktuálne online používatelia."
         },
         "userView": {
             "title": "Používateľ",
@@ -1754,8 +1792,9 @@
                 "onlineRooms": "Aktívne miestnosti",
                 "vhosts": "Virtuálne hostiteľské servery"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Načítavajú sa štatistiky servera…"
+        },
+        "breadcrumb": "Navigačná cesta"
     },
     "commandPalette": {
         "drafts": "Koncepty",
@@ -1779,7 +1818,7 @@
         "filteringContacts": "Filtrujú sa kontakty...",
         "filteringRooms": "Filtrujú sa miestnosti...",
         "filteringCommands": "Filtrujú sa príkazy...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Hľadať „{{query}}“ v správach",
         "attention": "Vyžaduje pozornosť"
     },
     "windowControls": {
@@ -2050,10 +2089,10 @@
         "tryAgain": "Skúsiť znova",
         "full": "Zoznam uložených správ je plný ({{count}}). Odstráňte jednu, aby ste mohli uložiť ďalšiu.",
         "refused": "Váš server odmietol túto správu uložiť.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Uložené správy sú uzamknuté",
+        "lockedHint": "Sú zapečatené vaším kľúčom OpenPGP. Odomknite kľúč, aby ste si ich mohli prečítať.",
+        "lockedSome": "{{count}} uložených správ je uzamknutých, kým neodomknete svoj kľúč OpenPGP.",
+        "unverified": "Neoverené: nezapečatené vaším kľúčom",
         "headerButton": "Uložené v tejto konverzácii ({{count}}). Vidíte ich len vy.",
         "scopeLabel": "V: {{name}}",
         "clearScope": "Zobraziť všetky uložené správy",
@@ -2108,5 +2147,24 @@
         "saveFailed": "Voľbu sa na tomto zariadení nepodarilo uložiť. Zdieľanie je tu vypnuté, ale po opätovnom otvorení aplikácie môže pokračovať. Skontrolujte prístup k úložisku.",
         "sharedChoice": "Nastavenie sa synchronizuje medzi aktualizovanými aplikáciami tohto účtu. Staršie aplikácie môžu používať vlastné miestne nastavenie.",
         "syncFailed": "Zdieľanie je na tomto zariadení vypnuté. Voľbu účtu alebo poslednú zmenu sa nepodarilo potvrdiť. Iné zariadenia môžu naďalej zdieľať."
+    },
+    "code": {
+        "copy": "Kopírovať kód",
+        "copied": "Skopírované!",
+        "label": "Kód",
+        "expand": "Rozbaliť kód"
+    },
+    "webPush": {
+        "permissionDenied": "Povolenie na upozornenia je zamietnuté",
+        "permissionNotGranted": "Povolenie na upozornenia nebolo udelené ({{status}})",
+        "differentServerSubscription": "Prehliadač už má odber push upozornení pre iný server",
+        "missingEncryptionKeys": "V odbere push upozornení prehliadača chýbajú šifrovacie kľúče"
+    },
+    "preview": {
+        "fetchFailed": "Načítanie náhľadu zlyhalo",
+        "loadFailed": "Zobrazenie náhľadu zlyhalo"
+    },
+    "download": {
+        "failed": "Sťahovanie zlyhalo"
     }
 }

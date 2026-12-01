@@ -20,7 +20,12 @@
         "block": "Blokker",
         "copied": "Kopiert",
         "comingSoon": "Kommer snart",
-        "dismiss": "Avvis"
+        "dismiss": "Avvis",
+        "hideDetails": "Skjul detaljer",
+        "showDetails": "Vis detaljer",
+        "loading": "Laster…",
+        "remove": "Fjern",
+        "saved": "Lagret"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Utestengt",
         "role": {
             "moderator": "Moderator",
-            "visitor": "Besøkende"
+            "visitor": "Besøkende",
+            "label": "Rolle"
         },
         "connections": "tilkoblinger",
         "mod": "mod.",
@@ -614,7 +620,16 @@
         "mentionSuggestions": "Omtaleforslag",
         "mentionsCount": "Omtaler: {{count}}",
         "unreadMessages": "{{displayCount}} ulest melding",
-        "unreadMessages_other": "{{displayCount}} uleste meldinger"
+        "unreadMessages_other": "{{displayCount}} uleste meldinger",
+        "affiliationLabel": "Tilknytning",
+        "roomInfo": "Rominfo",
+        "openPgpStorageError": "Kunne ikke lagre krypteringsinnstillingen. Prøv igjen.",
+        "encryptionEnable": "Aktiver OpenPGP-kryptering",
+        "encryptionDisable": "Deaktiver OpenPGP-kryptering",
+        "encryptionCheckingMembers": "Sjekker medlemmers krypteringsnøkler…",
+        "encryptionMembersSummary": "Kryptert for {{count}} medlemmer",
+        "encryptionAllVerified": "Alle {{count}} medlemmer verifisert",
+        "encryptionBlockedMembers": "Noen medlemmer kan ikke motta krypterte meldinger"
     },
     "events": {
         "invitedBy": "Invitert av {{name}}",
@@ -829,7 +844,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Kryptert med en nøkkel denne enheten ikke har",
             "couldNotDecryptSignature": "Meldingen ble ikke vist fordi signaturen ikke kunne stoles på",
-            "couldNotDecryptUnreadable": "Meldingen kunne ikke leses"
+            "couldNotDecryptUnreadable": "Meldingen kunne ikke leses",
+            "sendBlockedKeyMissing": "Meldingen ble ikke sendt. Ingen krypteringsnøkkel er tilgjengelig for en mottaker.",
+            "sendBlockedKeysetIncomplete": "Meldingen ble ikke sendt. Kunne ikke verifisere alle krypteringsnøkler akkurat nå. Prøv igjen.",
+            "sendBlockedPluginDisabled": "Meldingen ble ikke sendt. Aktiver OpenPGP i Innstillinger for å sende meldinger i dette krypterte rommet.",
+            "sendBlockedRoomIneligible": "Meldingen ble ikke sendt. For OpenPGP må rommet kun være for medlemmer og vise virkelige adresser."
         },
         "verifyPeer": {
             "chipAriaLabel": "Kryptert til {{name}}. Klikk for å verifisere fingeravtrykket",
@@ -863,7 +882,14 @@
         "showLinkImage": "Vis bilde",
         "emojiSuggestions": "Emoji-forslag",
         "saveMessage": "Lagre melding",
-        "removeFromSaved": "Fjern fra lagrede"
+        "removeFromSaved": "Fjern fra lagrede",
+        "searchInConversation": "Søk i samtalen",
+        "send": "Send",
+        "replyingTo": "Svarer {{name}}",
+        "imageAttachment": "Bildevedlegg",
+        "image": "Bilde",
+        "encryptedAriaLabel": "Kryptert med {{protocol}}, tillit {{trust}}",
+        "forwardFallbackHeader": "{{author}} skrev:"
     },
     "dates": {
         "today": "I dag",
@@ -1111,26 +1137,26 @@
             },
             "omemoDevices": {
                 "title": "Dine OMEMO-enheter",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Enheter som andre apper har registrert på kontoen din for OMEMO. Yakyu Chat bruker ikke OMEMO ennå; denne listen lar deg bare se gjennom og fjerne dem.",
+                "offline": "Koble til for å se OMEMO-enhetene dine.",
+                "loading": "Laster enheter…",
+                "loadFailed": "Kunne ikke lese OMEMO-enhetene dine.",
+                "retry": "Prøv igjen",
+                "listUnreadable": "Denne listen kunne ikke leses.",
+                "empty": "Ingen enheter.",
+                "unnamed": "Navnløs enhet",
+                "deviceId": "Enhets-ID {{id}}",
+                "noFingerprint": "Nøkkel utilgjengelig",
+                "remove": "Fjern",
+                "removeDevice": "Fjern {{name}}",
+                "removeTitle": "Fjerne denne enheten?",
+                "removeMessage": "{{name}} blir fjernet fra kontoens OMEMO-enhetsliste, og kontakter vil slutte å kryptere meldinger til den. Den kan legge seg til igjen neste gang den kobler til.",
+                "removeAction": "Fjern enhet",
+                "removed": "Enhet fjernet.",
+                "removeFailed": "Kunne ikke fjerne enheten.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Eldre OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP ende-til-ende-kryptering",
@@ -1361,7 +1387,8 @@
             "unlockPassphraseMismatch": "Passfrasene stemmer ikke overens",
             "unlockPassphraseTooShort": "Passfrasen må være minst 8 tegn",
             "lockedBannerBody": "Krypteringsnøkkelen din er låst. Oppgi passfrasen din for å aktivere kryptering for denne økt.",
-            "rotateNotSupportedWeb": "Nøkkelrotering er ikke tilgjengelig på nettet. Bruk skrivebordsappen."
+            "rotateNotSupportedWeb": "Nøkkelrotering er ikke tilgjengelig på nettet. Bruk skrivebordsappen.",
+            "confirmPassphraseLabel": "Bekreft passordfrase"
         },
         "mediaAutoDownload": "Automatisk nedlasting av medier",
         "mediaAutoDownloadDescription": "Velg når bilder, videoer og filer lastes inn automatisk.",
@@ -1447,7 +1474,9 @@
         "checkForUpdates": "Se etter oppdateringer",
         "errorNoReleases": "Ingen utgivelser tilgjengelig ennå",
         "errorNetwork": "Kunne ikke nå oppdateringsserveren. Sjekk internettforbindelsen din.",
-        "errorGeneric": "Kunne ikke se etter oppdateringer"
+        "errorGeneric": "Kunne ikke se etter oppdateringer",
+        "downloadFailed": "Kunne ikke laste ned oppdateringen",
+        "relaunchFailed": "Kunne ikke starte appen på nytt"
     },
     "menu": {
         "showConsole": "Vis konsoll",
@@ -1479,7 +1508,7 @@
         "contactUs": "Kontakt oss",
         "viewOnGithub": "Se på GitHub",
         "copyVersionInfo": "Kopier versjonsinformasjon",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Basert på Fluux Messenger av"
     },
     "profile": {
         "authentication": "Autentisering",
@@ -1549,7 +1578,13 @@
         "hideType": "Skjul {{type}}",
         "goToLive": "Gjenoppta automatisk rulling",
         "invalidXml": "Ugyldig XML-stanza",
-        "failedToSend": "Kunne ikke sende"
+        "failedToSend": "Kunne ikke sende",
+        "entry_one": "{{displayCount}} oppføring",
+        "entry_other": "{{displayCount}} oppføringer",
+        "domain": "Domene",
+        "identity": "Identitet",
+        "unknown": "Ukjent",
+        "features": "Funksjoner ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1597,7 +1632,10 @@
         "dragOrClick": "Dra et bilde hit eller klikk for å laste opp",
         "takePhotoDescription": "Ta et bilde med kameraet ditt",
         "chooseDifferentSource": "Velg en annen kilde",
-        "takePhoto": "Ta bilde"
+        "takePhoto": "Ta bilde",
+        "webcamPreviewFailed": "Kunne ikke starte forhåndsvisning av webkamera",
+        "canvasUnsupported": "Canvas støttes ikke",
+        "preview": "Forhåndsvisning"
     },
     "shortcuts": {
         "title": "Hurtigtaster",
@@ -1701,7 +1739,7 @@
             "justNow": "akkurat nå",
             "truncatedBanner": "Viser de første {{shown}} av {{total}} brukere. Presis søket for å begrense resultatene.",
             "truncatedBannerNoTotal": "Viser de første {{shown}} brukere. Presis søket for å begrense resultatene.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Denne tjeneren støtter ikke å liste alle registrerte brukere; viser brukere som er pålogget nå."
         },
         "userView": {
             "title": "Bruker",
@@ -1749,8 +1787,9 @@
                 "onlineRooms": "Aktive rom",
                 "vhosts": "Virtuelle verter"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Laster tjenerstatistikk…"
+        },
+        "breadcrumb": "Brødsmulesti"
     },
     "commandPalette": {
         "drafts": "Utkast",
@@ -1774,7 +1813,7 @@
         "filteringContacts": "Filtrerer kontakter...",
         "filteringRooms": "Filtrerer rom...",
         "filteringCommands": "Filtrerer kommandoer...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Søk etter «{{query}}» i meldinger",
         "attention": "Krever oppmerksomhet"
     },
     "windowControls": {
@@ -2045,10 +2084,10 @@
         "tryAgain": "Prøv igjen",
         "full": "Listen over lagrede meldinger er full ({{count}}). Fjern én for å lagre en annen.",
         "refused": "Serveren din nektet å lagre denne meldingen.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Lagrede meldinger er låst",
+        "lockedHint": "De er forseglet med OpenPGP-nøkkelen din. Lås opp nøkkelen for å lese dem.",
+        "lockedSome": "{{count}} lagrede meldinger er låst til OpenPGP-nøkkelen din låses opp.",
+        "unverified": "Ikke verifisert: ikke forseglet med nøkkelen din",
         "headerButton": "Lagret i denne samtalen ({{count}}). Bare du ser dem.",
         "scopeLabel": "I {{name}}",
         "clearScope": "Vis alle lagrede meldinger",
@@ -2099,5 +2138,24 @@
         "saveFailed": "Valget kunne ikke lagres på denne enheten. Deling er av her, men kan gjenopptas når appen åpnes igjen. Kontroller tilgangen til lagringen.",
         "sharedChoice": "Innstillingen synkroniseres mellom oppdaterte apper på denne kontoen. Eldre apper kan bruke sin lokale innstilling.",
         "syncFailed": "Deling er av på denne enheten. Kontoens valg eller den siste endringen kunne ikke bekreftes. Andre enheter kan fortsatt dele."
+    },
+    "code": {
+        "copy": "Kopier kode",
+        "copied": "Kopiert!",
+        "label": "Kode",
+        "expand": "Utvid kode"
+    },
+    "webPush": {
+        "permissionDenied": "Tillatelse til varsler er avslått",
+        "permissionNotGranted": "Tillatelse til varsler ikke gitt ({{status}})",
+        "differentServerSubscription": "Nettleseren har allerede et push-abonnement for en annen tjener",
+        "missingEncryptionKeys": "Nettleserens push-abonnement mangler krypteringsnøkler"
+    },
+    "preview": {
+        "fetchFailed": "Kunne ikke hente forhåndsvisning",
+        "loadFailed": "Kunne ikke laste inn forhåndsvisning"
+    },
+    "download": {
+        "failed": "Nedlastingen mislyktes"
     }
 }

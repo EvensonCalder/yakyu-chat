@@ -20,7 +20,12 @@
         "block": "חסום",
         "copied": "הועתק",
         "comingSoon": "בקרוב",
-        "dismiss": "בטל"
+        "dismiss": "בטל",
+        "hideDetails": "הסתר פרטים",
+        "showDetails": "הצג פרטים",
+        "loading": "טוען…",
+        "remove": "הסר",
+        "saved": "נשמר"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "מורחק",
         "role": {
             "moderator": "מנהל שיחה",
-            "visitor": "מבקר"
+            "visitor": "מבקר",
+            "label": "תפקיד"
         },
         "connections": "חיבורים",
         "mod": "מנהל",
@@ -613,9 +619,18 @@
         "nickHiddenChars": "השם מכיל תווים נסתרים",
         "mentionSuggestions": "הצעות אזכור",
         "mentionsCount": "אזכורים: {{count}}",
-        "unreadMessages": "הודעה אחת שלא נקראה",
-        "unreadMessages_two": "2 הודעות שלא נקראו",
-        "unreadMessages_other": "{{displayCount}} הודעות שלא נקראו"
+        "unreadMessages": "הודעה {{displayCount}} שלא נקראה",
+        "unreadMessages_two": "{{displayCount}} הודעות שלא נקראו",
+        "unreadMessages_other": "{{displayCount}} הודעות שלא נקראו",
+        "affiliationLabel": "שיוך",
+        "roomInfo": "פרטי החדר",
+        "openPgpStorageError": "לא ניתן היה לשמור את הגדרת ההצפנה. נסה שוב.",
+        "encryptionEnable": "הפעל הצפנת OpenPGP",
+        "encryptionDisable": "השבת הצפנת OpenPGP",
+        "encryptionCheckingMembers": "בודק את מפתחות ההצפנה של החברים…",
+        "encryptionMembersSummary": "מוצפן עבור {{count}} חברים",
+        "encryptionAllVerified": "כל {{count}} החברים מאומתים",
+        "encryptionBlockedMembers": "חלק מהחברים אינם יכולים לקבל הודעות מוצפנות"
     },
     "events": {
         "invitedBy": "הוזמן על ידי {{name}}",
@@ -690,8 +705,8 @@
         "loadingMessages": "טוען הודעות...",
         "updatingLocalHistory": "מעדכן את ההיסטוריה המקומית…",
         "newMessages": "הודעות חדשות",
-        "newMessagesCount": "הודעה חדשה אחת",
-        "newMessagesCount_two": "2 הודעות חדשות",
+        "newMessagesCount": "הודעה חדשה {{displayCount}}",
+        "newMessagesCount_two": "{{displayCount}} הודעות חדשות",
         "newMessagesCount_other": "{{displayCount}} הודעות חדשות",
         "youWereAway": "לא היית כאן",
         "jumpToLastRead": "עבור להודעה האחרונה שנקראה",
@@ -831,7 +846,11 @@
             },
             "couldNotDecryptKeyUnavailable": "מוצפן במפתח שאין במכשיר הזה",
             "couldNotDecryptSignature": "ההודעה לא הוצגה משום שלא ניתן היה לסמוך על החתימה שלה",
-            "couldNotDecryptUnreadable": "לא ניתן היה לקרוא את ההודעה הזאת"
+            "couldNotDecryptUnreadable": "לא ניתן היה לקרוא את ההודעה הזאת",
+            "sendBlockedKeyMissing": "ההודעה לא נשלחה. אין מפתח הצפנה זמין עבור נמען.",
+            "sendBlockedKeysetIncomplete": "ההודעה לא נשלחה. לא ניתן היה לאמת את כל מפתחות ההצפנה כעת. נסה שוב.",
+            "sendBlockedPluginDisabled": "ההודעה לא נשלחה. הפעל את OpenPGP בהגדרות כדי לשלוח הודעות בחדר מוצפן זה.",
+            "sendBlockedRoomIneligible": "ההודעה לא נשלחה. לשימוש ב-OpenPGP, החדר חייב להיות לחברים בלבד ולחשוף כתובות אמיתיות."
         },
         "verifyPeer": {
             "chipAriaLabel": "מוצפן ל-{{name}}. לחץ כדי לאמת את טביעת האצבע",
@@ -865,7 +884,14 @@
         "showLinkImage": "הצג תמונה",
         "emojiSuggestions": "הצעות אמוג'י",
         "saveMessage": "שמירת ההודעה",
-        "removeFromSaved": "הסרה מהשמורות"
+        "removeFromSaved": "הסרה מהשמורות",
+        "searchInConversation": "חיפוש בשיחה",
+        "send": "שלח",
+        "replyingTo": "משיב אל {{name}}",
+        "imageAttachment": "קובץ תמונה מצורף",
+        "image": "תמונה",
+        "encryptedAriaLabel": "מוצפן באמצעות {{protocol}}, רמת אמון {{trust}}",
+        "forwardFallbackHeader": "{{author}} כתב/ה:"
     },
     "dates": {
         "today": "היום",
@@ -1113,26 +1139,26 @@
             },
             "omemoDevices": {
                 "title": "מכשירי ה-OMEMO שלך",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "מכשירים שאפליקציות אחרות רשמו בחשבון שלך עבור OMEMO. Yakyu Chat עדיין לא משתמש ב-OMEMO; רשימה זו מאפשרת לך רק לעיין בהם ולהסיר אותם.",
+                "offline": "התחבר כדי לראות את מכשירי ה-OMEMO שלך.",
+                "loading": "טוען מכשירים…",
+                "loadFailed": "לא ניתן היה לקרוא את מכשירי ה-OMEMO שלך.",
+                "retry": "נסה שוב",
+                "listUnreadable": "לא ניתן היה לקרוא רשימה זו.",
+                "empty": "אין מכשירים.",
+                "unnamed": "מכשיר ללא שם",
+                "deviceId": "מזהה מכשיר {{id}}",
+                "noFingerprint": "המפתח אינו זמין",
+                "remove": "הסר",
+                "removeDevice": "הסר את {{name}}",
+                "removeTitle": "להסיר מכשיר זה?",
+                "removeMessage": "{{name}} יוסר מרשימת מכשירי ה-OMEMO של חשבונך, ואנשי קשר יפסיקו להצפין אליו הודעות. הוא עשוי להוסיף את עצמו מחדש בפעם הבאה שיתחבר.",
+                "removeAction": "הסר מכשיר",
+                "removed": "המכשיר הוסר.",
+                "removeFailed": "לא ניתן היה להסיר את המכשיר.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "OMEMO ישן"
                 }
             },
             "openpgpLabel": "הצפנה מקצה לקצה OpenPGP",
@@ -1363,7 +1389,8 @@
             "unlockPassphraseMismatch": "ביטויי הסיסמה אינם תואמים",
             "unlockPassphraseTooShort": "ביטוי הסיסמה חייב להכיל לפחות 8 תווים",
             "lockedBannerBody": "מפתח ההצפנה שלך נעול. הזן את ביטוי הסיסמה כדי לאפשר הצפנה לסשן זה.",
-            "rotateNotSupportedWeb": "סיבוב מפתחות אינו זמין באינטרנט. השתמש ביישום שולחן העבודה."
+            "rotateNotSupportedWeb": "סיבוב מפתחות אינו זמין באינטרנט. השתמש ביישום שולחן העבודה.",
+            "confirmPassphraseLabel": "אשר ביטוי סיסמה"
         },
         "mediaAutoDownload": "הורדה אוטומטית של מדיה",
         "mediaAutoDownloadDescription": "בחר מתי תמונות, סרטונים וקבצים נטענים אוטומטית.",
@@ -1449,7 +1476,9 @@
         "checkForUpdates": "בדוק עדכונים",
         "errorNoReleases": "אין גרסאות זמינות עדיין",
         "errorNetwork": "לא ניתן להגיע לשרת העדכונים. בדוק את חיבור האינטרנט.",
-        "errorGeneric": "בדיקת עדכונים נכשלה"
+        "errorGeneric": "בדיקת עדכונים נכשלה",
+        "downloadFailed": "הורדת העדכון נכשלה",
+        "relaunchFailed": "הפעלת האפליקציה מחדש נכשלה"
     },
     "menu": {
         "showConsole": "הצג קונסולה",
@@ -1481,7 +1510,7 @@
         "contactUs": "צור קשר",
         "viewOnGithub": "צפה ב-GitHub",
         "copyVersionInfo": "העתק פרטי גרסה",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "מבוסס על Fluux Messenger מאת"
     },
     "profile": {
         "authentication": "אימות",
@@ -1551,7 +1580,13 @@
         "hideType": "הסתר {{type}}",
         "goToLive": "חזור לגלילה אוטומטית",
         "invalidXml": "stanza ב-XML לא תקין",
-        "failedToSend": "השליחה נכשלה"
+        "failedToSend": "השליחה נכשלה",
+        "entry_one": "רשומה {{displayCount}}",
+        "entry_other": "{{displayCount}} רשומות",
+        "domain": "דומיין",
+        "identity": "זהות",
+        "unknown": "לא ידוע",
+        "features": "תכונות ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1599,7 +1634,10 @@
         "dragOrClick": "גרור תמונה לכאן או לחץ להעלאה",
         "takePhotoDescription": "צלם תמונה עם המצלמה שלך",
         "chooseDifferentSource": "בחר מקור אחר",
-        "takePhoto": "צלם תמונה"
+        "takePhoto": "צלם תמונה",
+        "webcamPreviewFailed": "לא ניתן היה להפעיל תצוגה מקדימה של המצלמה",
+        "canvasUnsupported": "Canvas אינו נתמך",
+        "preview": "תצוגה מקדימה"
     },
     "shortcuts": {
         "title": "קיצורי מקלדת",
@@ -1703,7 +1741,7 @@
             "justNow": "הרגע",
             "truncatedBanner": "מוצגים {{shown}} הראשונים מתוך {{total}} משתמשים. צמצם את החיפוש לתוצאות מדויקות יותר.",
             "truncatedBannerNoTotal": "מוצגים {{shown}} הראשונים. צמצם את החיפוש לתוצאות מדויקות יותר.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "שרת זה אינו תומך בהצגת כל המשתמשים הרשומים; מוצגים המשתמשים המחוברים כעת."
         },
         "userView": {
             "title": "משתמש",
@@ -1751,8 +1789,9 @@
                 "onlineRooms": "חדרים פעילים",
                 "vhosts": "מארחים וירטואליים"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "טוען סטטיסטיקות שרת…"
+        },
+        "breadcrumb": "נתיב ניווט"
     },
     "commandPalette": {
         "drafts": "טיוטות",
@@ -2047,10 +2086,10 @@
         "tryAgain": "נסו שוב",
         "full": "רשימת ההודעות השמורות מלאה ({{count}}). הסירו הודעה כדי לשמור אחרת.",
         "refused": "השרת שלכם סירב לאחסן הודעה זו.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "ההודעות השמורות נעולות",
+        "lockedHint": "הן חתומות במפתח ה-OpenPGP שלך. בטל את נעילת המפתח כדי לקרוא אותן.",
+        "lockedSome": "{{count}} הודעות שמורות נעולות עד שתבטל את נעילת מפתח ה-OpenPGP שלך.",
+        "unverified": "לא מאומת: לא נחתם במפתח שלך",
         "headerButton": "שמורות בשיחה זו ({{count}}). רק אתם רואים אותן.",
         "scopeLabel": "ב-{{name}}",
         "clearScope": "הצגת כל ההודעות השמורות",
@@ -2103,5 +2142,24 @@
         "saveFailed": "לא ניתן היה לשמור את הבחירה במכשיר הזה. השיתוף כבוי כאן, אך עשוי להתחדש לאחר פתיחה מחדש של האפליקציה. יש לבדוק את הגישה לאחסון.",
         "sharedChoice": "ההגדרה מסתנכרנת בין אפליקציות מעודכנות בחשבון הזה. אפליקציות ישנות עשויות להשתמש בהגדרה המקומית שלהן.",
         "syncFailed": "השיתוף כבוי במכשיר הזה. לא ניתן היה לאשר את בחירת החשבון או את השינוי האחרון. מכשירים אחרים עשויים עדיין לשתף."
+    },
+    "code": {
+        "copy": "העתק קוד",
+        "copied": "הועתק!",
+        "label": "קוד",
+        "expand": "הרחב קוד"
+    },
+    "webPush": {
+        "permissionDenied": "הרשאת ההתראות נדחתה",
+        "permissionNotGranted": "הרשאת ההתראות לא ניתנה ({{status}})",
+        "differentServerSubscription": "לדפדפן כבר יש מנוי דחיפה עבור שרת אחר",
+        "missingEncryptionKeys": "במנוי הדחיפה של הדפדפן חסרים מפתחות הצפנה"
+    },
+    "preview": {
+        "fetchFailed": "אחזור התצוגה המקדימה נכשל",
+        "loadFailed": "טעינת התצוגה המקדימה נכשלה"
+    },
+    "download": {
+        "failed": "ההורדה נכשלה"
     }
 }

@@ -20,7 +20,12 @@
         "block": "Bloca",
         "copied": "Copiat",
         "comingSoon": "Properament",
-        "dismiss": "Descarta"
+        "dismiss": "Descarta",
+        "hideDetails": "Amaga els detalls",
+        "showDetails": "Mostra els detalls",
+        "loading": "S’està carregant…",
+        "remove": "Elimina",
+        "saved": "Desat"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -357,7 +362,8 @@
         "outcast": "Expulsat",
         "role": {
             "moderator": "Moderador",
-            "visitor": "Visitant"
+            "visitor": "Visitant",
+            "label": "Rol"
         },
         "connections": "connexions",
         "mod": "mod.",
@@ -617,7 +623,16 @@
         "mentionsCount": "Mencions: {{count}}",
         "unreadMessages": "{{displayCount}} missatge sense llegir",
         "unreadMessages_many": "{{displayCount}} de missatges sense llegir",
-        "unreadMessages_other": "{{displayCount}} missatges sense llegir"
+        "unreadMessages_other": "{{displayCount}} missatges sense llegir",
+        "affiliationLabel": "Afiliació",
+        "roomInfo": "Informació de la sala",
+        "openPgpStorageError": "No s’ha pogut desar la configuració de xifratge. Torna-ho a provar.",
+        "encryptionEnable": "Activa el xifratge OpenPGP",
+        "encryptionDisable": "Desactiva el xifratge OpenPGP",
+        "encryptionCheckingMembers": "S’estan comprovant les claus de xifratge dels membres…",
+        "encryptionMembersSummary": "Xifrat per a {{count}} membres",
+        "encryptionAllVerified": "Tots els {{count}} membres verificats",
+        "encryptionBlockedMembers": "Alguns membres no poden rebre missatges xifrats"
     },
     "events": {
         "invitedBy": "Convidat per {{name}}",
@@ -833,7 +848,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Xifrat amb una clau que aquest dispositiu no té",
             "couldNotDecryptSignature": "Aquest missatge no s'ha mostrat perquè no s'ha pogut confiar en la seva signatura",
-            "couldNotDecryptUnreadable": "No s'ha pogut llegir aquest missatge"
+            "couldNotDecryptUnreadable": "No s'ha pogut llegir aquest missatge",
+            "sendBlockedKeyMissing": "Missatge no enviat. No hi ha cap clau de xifratge disponible per a un destinatari.",
+            "sendBlockedKeysetIncomplete": "Missatge no enviat. No s’han pogut verificar totes les claus de xifratge ara mateix. Torna-ho a provar.",
+            "sendBlockedPluginDisabled": "Missatge no enviat. Activa OpenPGP a la configuració per enviar missatges en aquesta sala xifrada.",
+            "sendBlockedRoomIneligible": "Missatge no enviat. Aquesta sala ha de ser només per a membres i mostrar les adreces reals per a OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Xifrat per a {{name}}. Fes clic per verificar l'empremta",
@@ -867,7 +886,14 @@
         "showLinkImage": "Mostra la imatge",
         "emojiSuggestions": "Suggeriments d'emoji",
         "saveMessage": "Desa el missatge",
-        "removeFromSaved": "Treu dels desats"
+        "removeFromSaved": "Treu dels desats",
+        "searchInConversation": "Cerca a la conversa",
+        "send": "Envia",
+        "replyingTo": "Responent a {{name}}",
+        "imageAttachment": "Imatge adjunta",
+        "image": "Imatge",
+        "encryptedAriaLabel": "Xifrat amb {{protocol}}, confiança {{trust}}",
+        "forwardFallbackHeader": "{{author}} ha escrit:"
     },
     "dates": {
         "today": "Avui",
@@ -1115,26 +1141,26 @@
             },
             "omemoDevices": {
                 "title": "Els teus dispositius OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Dispositius que altres aplicacions han registrat al teu compte per a OMEMO. Yakyu Chat encara no utilitza OMEMO; aquesta llista només et permet revisar-los i eliminar-los.",
+                "offline": "Connecta’t per veure els teus dispositius OMEMO.",
+                "loading": "S’estan carregant els dispositius…",
+                "loadFailed": "No s’han pogut llegir els teus dispositius OMEMO.",
+                "retry": "Torna-ho a provar",
+                "listUnreadable": "No s’ha pogut llegir aquesta llista.",
+                "empty": "Cap dispositiu.",
+                "unnamed": "Dispositiu sense nom",
+                "deviceId": "ID del dispositiu {{id}}",
+                "noFingerprint": "Clau no disponible",
+                "remove": "Elimina",
+                "removeDevice": "Elimina {{name}}",
+                "removeTitle": "Vols eliminar aquest dispositiu?",
+                "removeMessage": "{{name}} s’eliminarà de la llista de dispositius OMEMO del teu compte i els contactes deixaran de xifrar-hi missatges. Pot tornar-se a afegir la pròxima vegada que es connecti.",
+                "removeAction": "Elimina el dispositiu",
+                "removed": "Dispositiu eliminat.",
+                "removeFailed": "No s’ha pogut eliminar el dispositiu.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "OMEMO heretat"
                 }
             },
             "openpgpLabel": "Xifratge d'extrem a extrem OpenPGP",
@@ -1365,7 +1391,8 @@
             "unlockPassphraseMismatch": "Les contrasenyes no coincideixen",
             "unlockPassphraseTooShort": "La contrasenya ha de tenir almenys 8 caràcters",
             "lockedBannerBody": "La teva clau de xifratge està bloquejada. Introdueix la contrasenya per activar el xifratge per a aquesta sessió.",
-            "rotateNotSupportedWeb": "La rotació de claus no està disponible al web. Utilitza l'aplicació d'escriptori."
+            "rotateNotSupportedWeb": "La rotació de claus no està disponible al web. Utilitza l'aplicació d'escriptori.",
+            "confirmPassphraseLabel": "Confirma la frase de pas"
         },
         "mediaAutoDownload": "Descàrrega automàtica de multimèdia",
         "mediaAutoDownloadDescription": "Trieu quan es carreguen automàticament les imatges, els vídeos i els fitxers.",
@@ -1451,7 +1478,9 @@
         "checkForUpdates": "Comprova actualitzacions",
         "errorNoReleases": "Encara no hi ha versions disponibles",
         "errorNetwork": "No es pot contactar el servidor d'actualitzacions. Comprova la connexió a internet.",
-        "errorGeneric": "No s'han pogut comprovar les actualitzacions"
+        "errorGeneric": "No s'han pogut comprovar les actualitzacions",
+        "downloadFailed": "No s’ha pogut baixar l’actualització",
+        "relaunchFailed": "No s’ha pogut reiniciar l’aplicació"
     },
     "menu": {
         "showConsole": "Mostra la consola",
@@ -1483,7 +1512,7 @@
         "contactUs": "Contacta'ns",
         "viewOnGithub": "Veure a GitHub",
         "copyVersionInfo": "Copia informació de versió",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Basat en Fluux Messenger per"
     },
     "profile": {
         "authentication": "Autenticació",
@@ -1553,7 +1582,13 @@
         "hideType": "Amaga {{type}}",
         "goToLive": "Reprèn el desplaçament automàtic",
         "invalidXml": "Stanza XML no vàlida",
-        "failedToSend": "No s'ha pogut enviar"
+        "failedToSend": "No s'ha pogut enviar",
+        "entry_one": "{{displayCount}} entrada",
+        "entry_other": "{{displayCount}} entrades",
+        "domain": "Domini",
+        "identity": "Identitat",
+        "unknown": "Desconegut",
+        "features": "Funcions ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1601,7 +1636,10 @@
         "dragOrClick": "Arrossega la imatge aquí o clica per pujar",
         "takePhotoDescription": "Fes una foto amb la teva càmera",
         "chooseDifferentSource": "Tria una altra font",
-        "takePhoto": "Fes una foto"
+        "takePhoto": "Fes una foto",
+        "webcamPreviewFailed": "No s’ha pogut iniciar la previsualització de la càmera",
+        "canvasUnsupported": "Canvas no compatible",
+        "preview": "Previsualització"
     },
     "shortcuts": {
         "title": "Dreceres de teclat",
@@ -1705,7 +1743,7 @@
             "justNow": "ara mateix",
             "truncatedBanner": "Es mostren els primers {{shown}} de {{total}} usuaris. Refineu la cerca per reduir els resultats.",
             "truncatedBannerNoTotal": "Es mostren els primers {{shown}} usuaris. Refineu la cerca per reduir els resultats.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Aquest servidor no permet llistar tots els usuaris registrats; es mostren els usuaris connectats actualment."
         },
         "userView": {
             "title": "Usuari",
@@ -1753,8 +1791,9 @@
                 "onlineRooms": "Sales actives",
                 "vhosts": "Amfitrions virtuals"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "S’estan carregant les estadístiques del servidor…"
+        },
+        "breadcrumb": "Fil d’Ariadna"
     },
     "commandPalette": {
         "drafts": "Esborranys",
@@ -1778,7 +1817,7 @@
         "filteringContacts": "Filtrant contactes...",
         "filteringRooms": "Filtrant sales...",
         "filteringCommands": "Filtrant comandes...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Cerca «{{query}}» als missatges",
         "attention": "Requereix atenció"
     },
     "windowControls": {
@@ -2049,10 +2088,10 @@
         "tryAgain": "Torna-ho a provar",
         "full": "La llista de missatges desats és plena ({{count}}). Traieu-ne un per desar-ne un altre.",
         "refused": "El vostre servidor ha refusat emmagatzemar aquest missatge.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Els missatges desats estan bloquejats",
+        "lockedHint": "Estan segellats amb la teva clau OpenPGP. Desbloqueja la clau per llegir-los.",
+        "lockedSome": "{{count}} missatges desats estan bloquejats fins que desbloquegis la teva clau OpenPGP.",
+        "unverified": "Sense verificar: no està segellat amb la teva clau",
         "headerButton": "Desats en aquesta conversa ({{count}}). Només tu els veus.",
         "scopeLabel": "A {{name}}",
         "clearScope": "Mostra tots els missatges desats",
@@ -2103,5 +2142,24 @@
         "saveFailed": "No s’ha pogut desar aquesta elecció en aquest dispositiu. Aquí no es comparteix, però es podria reprendre en tornar a obrir l’aplicació. Comprova l’accés a l’emmagatzematge.",
         "sharedChoice": "L’ajust se sincronitza entre les aplicacions actualitzades d’aquest compte. Les més antigues poden fer servir el seu ajust local.",
         "syncFailed": "Aquí no es comparteix. No s’ha pogut confirmar l’elecció del compte o l’últim canvi. Altres dispositius podrien continuar compartint."
+    },
+    "code": {
+        "copy": "Copia el codi",
+        "copied": "Copiat!",
+        "label": "Codi",
+        "expand": "Amplia el codi"
+    },
+    "webPush": {
+        "permissionDenied": "S’ha denegat el permís de notificacions",
+        "permissionNotGranted": "Permís de notificacions no concedit ({{status}})",
+        "differentServerSubscription": "El navegador ja té una subscripció push per a un altre servidor",
+        "missingEncryptionKeys": "Falten claus de xifratge a la subscripció push del navegador"
+    },
+    "preview": {
+        "fetchFailed": "No s’ha pogut obtenir la previsualització",
+        "loadFailed": "No s’ha pogut carregar la previsualització"
+    },
+    "download": {
+        "failed": "Ha fallat la baixada"
     }
 }

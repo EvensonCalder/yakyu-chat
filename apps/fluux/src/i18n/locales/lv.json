@@ -20,7 +20,12 @@
         "block": "Bloķēt",
         "copied": "Nokopēts",
         "comingSoon": "Drīzumā",
-        "dismiss": "Noraidīt"
+        "dismiss": "Noraidīt",
+        "hideDetails": "Paslēpt detaļas",
+        "showDetails": "Rādīt detaļas",
+        "loading": "Ielādē…",
+        "remove": "Noņemt",
+        "saved": "Saglabāts"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -356,7 +361,8 @@
         "outcast": "Bloķēts",
         "role": {
             "moderator": "Moderators",
-            "visitor": "Apmeklētājs"
+            "visitor": "Apmeklētājs",
+            "label": "Loma"
         },
         "connections": "savienojumi",
         "mod": "mod.",
@@ -616,7 +622,16 @@
         "unreadMessages_zero": "{{displayCount}} neizlasītu ziņojumu",
         "mentionsCount": "Pieminējumi: {{count}}",
         "unreadMessages": "{{displayCount}} neizlasīts ziņojums",
-        "unreadMessages_other": "{{displayCount}} neizlasīti ziņojumi"
+        "unreadMessages_other": "{{displayCount}} neizlasīti ziņojumi",
+        "affiliationLabel": "Piederība",
+        "roomInfo": "Istabas informācija",
+        "openPgpStorageError": "Neizdevās saglabāt šifrēšanas iestatījumu. Mēģiniet vēlreiz.",
+        "encryptionEnable": "Iespējot OpenPGP šifrēšanu",
+        "encryptionDisable": "Atspējot OpenPGP šifrēšanu",
+        "encryptionCheckingMembers": "Pārbauda dalībnieku šifrēšanas atslēgas…",
+        "encryptionMembersSummary": "Šifrēts {{count}} dalībniekiem",
+        "encryptionAllVerified": "Visi {{count}} dalībnieki apstiprināti",
+        "encryptionBlockedMembers": "Daži dalībnieki nevar saņemt šifrētus ziņojumus"
     },
     "events": {
         "invitedBy": "Uzaicināja {{name}}",
@@ -832,7 +847,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Šifrēts ar atslēgu, kuras šai ierīcei nav",
             "couldNotDecryptSignature": "Šis ziņojums netika parādīts, jo tā parakstam nevarēja uzticēties",
-            "couldNotDecryptUnreadable": "Šo ziņojumu neizdevās izlasīt"
+            "couldNotDecryptUnreadable": "Šo ziņojumu neizdevās izlasīt",
+            "sendBlockedKeyMissing": "Ziņojums nav nosūtīts. Saņēmējam nav pieejama šifrēšanas atslēga.",
+            "sendBlockedKeysetIncomplete": "Ziņojums nav nosūtīts. Pašlaik neizdevās pārbaudīt visas šifrēšanas atslēgas. Mēģiniet vēlreiz.",
+            "sendBlockedPluginDisabled": "Ziņojums nav nosūtīts. Iespējojiet OpenPGP Iestatījumos, lai sūtītu ziņojumus šajā šifrētajā istabā.",
+            "sendBlockedRoomIneligible": "Ziņojums nav nosūtīts. OpenPGP lietošanai istabai jābūt tikai dalībniekiem un jāatklāj reālās adreses."
         },
         "verifyPeer": {
             "chipAriaLabel": "Šifrēts {{name}}. Noklikšķiniet, lai pārbaudītu pirkstu nospiedumu",
@@ -866,7 +885,14 @@
         "showLinkImage": "Rādīt attēlu",
         "emojiSuggestions": "Emoji ieteikumi",
         "saveMessage": "Saglabāt ziņojumu",
-        "removeFromSaved": "Noņemt no saglabātajiem"
+        "removeFromSaved": "Noņemt no saglabātajiem",
+        "searchInConversation": "Meklēt sarunā",
+        "send": "Nosūtīt",
+        "replyingTo": "Atbilde lietotājam {{name}}",
+        "imageAttachment": "Attēla pielikums",
+        "image": "Attēls",
+        "encryptedAriaLabel": "Šifrēts ar {{protocol}}, uzticamība {{trust}}",
+        "forwardFallbackHeader": "{{author}} rakstīja:"
     },
     "dates": {
         "today": "Šodien",
@@ -1114,26 +1140,26 @@
             },
             "omemoDevices": {
                 "title": "Jūsu OMEMO ierīces",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Ierīces, ko citas lietotnes reģistrējušas jūsu kontā OMEMO lietošanai. Yakyu Chat vēl neizmanto OMEMO; šis saraksts ļauj tās tikai pārskatīt un noņemt.",
+                "offline": "Savienojieties, lai skatītu savas OMEMO ierīces.",
+                "loading": "Ielādē ierīces…",
+                "loadFailed": "Neizdevās nolasīt jūsu OMEMO ierīces.",
+                "retry": "Mēģināt vēlreiz",
+                "listUnreadable": "Šo sarakstu neizdevās nolasīt.",
+                "empty": "Nav ierīču.",
+                "unnamed": "Nenosaukta ierīce",
+                "deviceId": "Ierīces ID {{id}}",
+                "noFingerprint": "Atslēga nav pieejama",
+                "remove": "Noņemt",
+                "removeDevice": "Noņemt {{name}}",
+                "removeTitle": "Noņemt šo ierīci?",
+                "removeMessage": "{{name}} tiks noņemta no jūsu konta OMEMO ierīču saraksta, un kontakti pārtrauks šifrēt tai ziņojumus. Tā var pievienot sevi atkārtoti nākamreiz savienojoties.",
+                "removeAction": "Noņemt ierīci",
+                "removed": "Ierīce noņemta.",
+                "removeFailed": "Neizdevās noņemt ierīci.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Vecais OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP galapunkta šifrēšana",
@@ -1364,7 +1390,8 @@
             "unlockPassphraseMismatch": "Paroles nesakrīt",
             "unlockPassphraseTooShort": "Parole jābūt vismaz 8 rakstzīmēm",
             "lockedBannerBody": "Jūsu šifrēšanas atslēga ir bloķēta. Ievadiet paroli, lai aktivizētu šifrēšanu šai sesijai.",
-            "rotateNotSupportedWeb": "Atslēgas rotācija nav pieejama tīmeklī. Izmantojiet darbvirsmas lietotni."
+            "rotateNotSupportedWeb": "Atslēgas rotācija nav pieejama tīmeklī. Izmantojiet darbvirsmas lietotni.",
+            "confirmPassphraseLabel": "Apstiprināt paroles frāzi"
         },
         "mediaAutoDownload": "Automātiska multivides lejupielāde",
         "mediaAutoDownloadDescription": "Izvēlieties, kad attēli, videoklipi un faili tiek ielādēti automātiski.",
@@ -1450,7 +1477,9 @@
         "checkForUpdates": "Pārbaudīt atjauninājumus",
         "errorNoReleases": "Vēl nav pieejamu laidienu",
         "errorNetwork": "Nevar sasniegt atjauninājumu serveri. Pārbaudiet interneta savienojumu.",
-        "errorGeneric": "Neizdevās pārbaudīt atjauninājumus"
+        "errorGeneric": "Neizdevās pārbaudīt atjauninājumus",
+        "downloadFailed": "Neizdevās lejupielādēt atjauninājumu",
+        "relaunchFailed": "Neizdevās restartēt lietotni"
     },
     "menu": {
         "showConsole": "Rādīt konsoli",
@@ -1482,7 +1511,7 @@
         "contactUs": "Sazinieties ar mums",
         "viewOnGithub": "Skatīt GitHub",
         "copyVersionInfo": "Kopēt versijas informāciju",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Balstīts uz Fluux Messenger, autors:"
     },
     "profile": {
         "authentication": "Autentifikācija",
@@ -1552,7 +1581,13 @@
         "hideType": "Slēpt {{type}}",
         "goToLive": "Atsākt automātisko ritināšanu",
         "invalidXml": "Nederīga XML stanza",
-        "failedToSend": "Neizdevās nosūtīt"
+        "failedToSend": "Neizdevās nosūtīt",
+        "entry_one": "{{displayCount}} ieraksts",
+        "entry_other": "{{displayCount}} ieraksti",
+        "domain": "Domēns",
+        "identity": "Identitāte",
+        "unknown": "Nezināms",
+        "features": "Funkcijas ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1600,7 +1635,10 @@
         "dragOrClick": "Velciet attēlu šeit vai noklikšķiniet, lai augšupielādētu",
         "takePhotoDescription": "Uzņemiet fotoattēlu ar kameru",
         "chooseDifferentSource": "Izvēlieties citu avotu",
-        "takePhoto": "Uzņemt fotoattēlu"
+        "takePhoto": "Uzņemt fotoattēlu",
+        "webcamPreviewFailed": "Neizdevās palaist tīmekļa kameras priekšskatījumu",
+        "canvasUnsupported": "Canvas netiek atbalstīts",
+        "preview": "Priekšskatījums"
     },
     "shortcuts": {
         "title": "Tastatūras īsceļi",
@@ -1704,7 +1742,7 @@
             "justNow": "tikko",
             "truncatedBanner": "Rāda pirmos {{shown}} no {{total}} lietotājiem. Precizējiet meklēšanu, lai sašaurinātu rezultātus.",
             "truncatedBannerNoTotal": "Rāda pirmos {{shown}} lietotājus. Precizējiet meklēšanu, lai sašaurinātu rezultātus.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Šis serveris neatbalsta visu reģistrēto lietotāju sarakstu; tiek rādīti pašlaik tiešsaistē esošie lietotāji."
         },
         "userView": {
             "title": "Lietotājs",
@@ -1752,8 +1790,9 @@
                 "onlineRooms": "Aktīvās istabas",
                 "vhosts": "Virtuālie saimnieki"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Ielādē servera statistiku…"
+        },
+        "breadcrumb": "Navigācijas ceļš"
     },
     "commandPalette": {
         "drafts": "Melnraksti",
@@ -1777,7 +1816,7 @@
         "filteringContacts": "Filtrē kontaktus...",
         "filteringRooms": "Filtrē istabas...",
         "filteringCommands": "Filtrē komandas...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Meklēt „{{query}}” ziņojumos",
         "attention": "Nepieciešama uzmanība"
     },
     "windowControls": {
@@ -2048,10 +2087,10 @@
         "tryAgain": "Mēģināt vēlreiz",
         "full": "Saglabāto ziņojumu saraksts ir pilns ({{count}}). Noņemiet vienu, lai saglabātu citu.",
         "refused": "Jūsu serveris atteicās glabāt šo ziņojumu.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Saglabātie ziņojumi ir bloķēti",
+        "lockedHint": "Tie ir aizzīmogoti ar jūsu OpenPGP atslēgu. Atbloķējiet atslēgu, lai tos lasītu.",
+        "lockedSome": "{{count}} saglabātie ziņojumi ir bloķēti, līdz atbloķēsiet savu OpenPGP atslēgu.",
+        "unverified": "Nav verificēts: nav aizzīmogots ar jūsu atslēgu",
         "headerButton": "Saglabāts šajā sarunā ({{count}}). Tos redzat tikai jūs.",
         "scopeLabel": "Sarunā {{name}}",
         "clearScope": "Rādīt visas saglabātās ziņas",
@@ -2104,5 +2143,24 @@
         "saveFailed": "Neizdevās saglabāt izvēli šajā ierīcē. Kopīgošana šeit ir izslēgta, taču pēc lietotnes atkārtotas atvēršanas tā var atsākties. Pārbaudiet piekļuvi krātuvei.",
         "sharedChoice": "Iestatījums tiek sinhronizēts starp šī konta atjauninātajām lietotnēm. Vecākas lietotnes var izmantot savu lokālo iestatījumu.",
         "syncFailed": "Kopīgošana šajā ierīcē ir izslēgta. Konta izvēli vai pēdējās izmaiņas neizdevās apstiprināt. Citas ierīces joprojām var kopīgot."
+    },
+    "code": {
+        "copy": "Kopēt kodu",
+        "copied": "Nokopēts!",
+        "label": "Kods",
+        "expand": "Izvērst kodu"
+    },
+    "webPush": {
+        "permissionDenied": "Paziņojumu atļauja ir noraidīta",
+        "permissionNotGranted": "Paziņojumu atļauja nav piešķirta ({{status}})",
+        "differentServerSubscription": "Pārlūkprogrammai jau ir push abonements citam serverim",
+        "missingEncryptionKeys": "Pārlūkprogrammas push abonementam trūkst šifrēšanas atslēgu"
+    },
+    "preview": {
+        "fetchFailed": "Neizdevās iegūt priekšskatījumu",
+        "loadFailed": "Neizdevās ielādēt priekšskatījumu"
+    },
+    "download": {
+        "failed": "Lejupielāde neizdevās"
     }
 }

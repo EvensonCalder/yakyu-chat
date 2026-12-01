@@ -1,5 +1,5 @@
 // @scope.file sdk.e2ee.manager
-// @hash sha256:90b1a3fdbe821231
+// @hash sha256:40b95d3ed82ec2fe
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
 // Own plugin publication, teardown and dispatch for a single account session.
 
@@ -566,22 +566,23 @@ export class E2EEManager {
     return out
   }
 
+  private async probeParticipant(plugin: E2EEPlugin, peer: BareJID): Promise<boolean> {
+    const cached = this.capabilityCache.get(plugin.descriptor.id, peer)
+    if (cached) return cached.supported
+    try {
+      const session = this.capabilitySession
+      const support = await plugin.probePeer(peer)
+      if (session === this.capabilitySession) this.capabilityCache.put(plugin.descriptor.id, peer, support)
+      return support.supported
+    } catch (err) {
+      this.logger.warn(`Capability probe failed: ${plugin.descriptor.id} ${getDomain(peer)}`, err)
+      return false
+    }
+  }
+
   private async peersAllSupport(plugin: E2EEPlugin, peers: BareJID[]): Promise<boolean> {
     for (const peer of peers) {
-      const cached = this.capabilityCache.get(plugin.descriptor.id, peer)
-      if (cached) {
-        if (!cached.supported) return false
-        continue
-      }
-      try {
-        const session = this.capabilitySession
-        const support = await plugin.probePeer(peer)
-        if (session === this.capabilitySession) this.capabilityCache.put(plugin.descriptor.id, peer, support)
-        if (!support.supported) return false
-      } catch (err) {
-        this.logger.warn(`Capability probe failed: ${plugin.descriptor.id} ${getDomain(peer)}`, err)
-        return false
-      }
+      if (!(await this.probeParticipant(plugin, peer))) return false
     }
     return true
   }
@@ -896,10 +897,10 @@ export class E2EEManager {
     return groups
   }
 
-  /** The encryption state of a conversation. Group chats report `unsupported` until a plugin lists identities for them. */
+  /** The encryption state of a conversation (direct chat or MUC room). */
   async getConversationSecurity(target: ConversationTarget): Promise<ConversationSecurity> {
     if (this.isForcedPlaintext(target)) return { kind: 'plaintextForced' }
-    if (target.kind !== 'direct') return { kind: 'unsupported' }
+    if (target.kind === 'muc') return this.mucSecurityFor(target)
     const peer = target.peer
     const chosen = await this.selectStrategy(target).catch(() => null)
     if (chosen) return this.securityFor(chosen, peer)
@@ -911,6 +912,157 @@ export class E2EEManager {
       return { kind: 'unusable', protocolId: id, displayName, problems: problemsOf(identities) }
     }
     return { kind: 'unsupported' }
+  }
+
+  private groupChatPluginFor(target: Extract<ConversationTarget, { kind: 'muc' }>): E2EEPlugin | null {
+    const pin = this.getPinnedStrategy(target)
+    if (pin) {
+      const pinned = this.plugins.get(pin)
+      if (pinned?.descriptor.features.groupChat) return pinned
+    }
+    return this.sortedPlugins().find((p) => p.descriptor.features.groupChat) ?? null
+  }
+
+  private async mucSecurityFor(
+    target: Extract<ConversationTarget, { kind: 'muc' }>,
+  ): Promise<ConversationSecurity> {
+    const plugin = this.groupChatPluginFor(target)
+    if (!target.required) {
+      return target.eligible !== false && plugin ? { kind: 'plaintextForced' } : { kind: 'unsupported' }
+    }
+    if (!plugin) {
+      return {
+        kind: 'unusable',
+        protocolId: 'openpgp',
+        displayName: 'OpenPGP',
+        problems: [{ id: target.room, code: 'plugin-disabled', detail: '' }],
+      }
+    }
+    const { id: protocolId, displayName } = plugin.descriptor
+    if (plugin.isLocked?.()) return { kind: 'locked', protocolId, displayName }
+    if (target.eligible === false) {
+      return {
+        kind: 'unusable',
+        protocolId,
+        displayName,
+        problems: [{ id: target.room, code: 'room-ineligible', detail: target.ineligibilityReason ?? '' }],
+      }
+    }
+
+    const ownJid = this.account.jid
+    const peers = [...new Set(target.participants.filter((jid) => jid && jid !== ownJid))]
+    if (peers.length === 0) {
+      return {
+        kind: 'encrypted',
+        protocolId,
+        displayName,
+        trust: 'tofu',
+        used: 0,
+        verified: 0,
+        waiting: 0,
+        pending: 0,
+        memberCount: 0,
+        verifiedMembers: 0,
+      }
+    }
+
+    let used = 0
+    let verified = 0
+    let waiting = 0
+    let pending = 0
+    let blockedWaiting = 0
+    let blockedPending = 0
+    let verifiedMembers = 0
+    let anyIntroduced = false
+    let anyPartlyVerified = false
+    const decisionPeers: BareJID[] = []
+    const problems: { id: string; code: string; detail: string; peer?: BareJID }[] = []
+
+    for (const peer of peers) {
+      const supported = await this.probeParticipant(plugin, peer)
+      if (!supported) {
+        const identities = await this.pluginIdentities(plugin, peer)
+        if (identities && identities.length > 0) {
+          const peerPending = identities.filter((i) => !i.usedForEncryption && i.notUsedReason === 'trust-pending').length
+          const peerWaiting = identities.filter((i) => !i.usedForEncryption && i.notUsedReason === 'awaiting-decision').length + peerPending
+          if (peerWaiting > 0) {
+            blockedWaiting += peerWaiting
+            blockedPending += peerPending
+            decisionPeers.push(peer)
+            continue
+          }
+          const peerProblems = problemsOf(identities)
+          if (peerProblems.length > 0) {
+            for (const p of peerProblems) problems.push({ ...p, id: p.id || peer, peer })
+            continue
+          }
+        }
+        problems.push({ id: peer, peer, code: 'peer-key-missing', detail: peer })
+        continue
+      }
+
+      const sec = await this.securityFor(plugin, peer)
+      switch (sec.kind) {
+        case 'locked':
+          return { kind: 'locked', protocolId, displayName }
+        case 'encrypted':
+          used += sec.used
+          verified += sec.verified
+          waiting += sec.waiting
+          pending += sec.pending
+          if (sec.trust === 'verified') verifiedMembers += 1
+          else if (sec.trust === 'introduced') anyIntroduced = true
+          if (sec.partlyVerified) anyPartlyVerified = true
+          break
+        case 'needsDecision':
+          blockedWaiting += sec.waiting
+          blockedPending += sec.pending
+          decisionPeers.push(peer)
+          break
+        case 'unusable':
+          if (sec.problems.length === 0) {
+            problems.push({ id: peer, peer, code: 'peer-key-missing', detail: peer })
+          } else {
+            for (const p of sec.problems) problems.push({ ...p, id: p.id || peer, peer })
+          }
+          break
+        case 'unsupported':
+        case 'plaintextForced':
+          problems.push({ id: peer, peer, code: 'peer-key-missing', detail: peer })
+          break
+      }
+    }
+
+    if (problems.length > 0) {
+      return { kind: 'unusable', protocolId, displayName, problems }
+    }
+    if (decisionPeers.length > 0) {
+      return {
+        kind: 'needsDecision',
+        protocolId,
+        displayName,
+        waiting: blockedWaiting + waiting,
+        pending: blockedPending + pending,
+        peers: decisionPeers,
+      }
+    }
+
+    const trust: TrustState =
+      verifiedMembers === peers.length ? 'verified' : anyIntroduced ? 'introduced' : 'tofu'
+    const partlyVerified = verifiedMembers < peers.length && (verifiedMembers > 0 || anyPartlyVerified)
+    return {
+      kind: 'encrypted',
+      protocolId,
+      displayName,
+      trust,
+      used,
+      verified,
+      waiting,
+      pending,
+      memberCount: peers.length,
+      verifiedMembers,
+      ...(partlyVerified ? { partlyVerified: true as const } : {}),
+    }
   }
 
   private async securityFor(plugin: E2EEPlugin, peer: BareJID): Promise<ConversationSecurity> {

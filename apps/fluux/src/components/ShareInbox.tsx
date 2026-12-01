@@ -6,6 +6,7 @@ import { platform } from '@/platform'
 import { useFileUpload } from '@/hooks/useFileUpload'
 import { usePendingAttachment } from '@/hooks/usePendingAttachment'
 import { encryptionSendBlock, useConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
+import { checkEncryptionBeforeSend } from '@/e2ee/encryptionSendError'
 import { useNavigateToTarget } from '@/hooks/useNavigateToTarget'
 import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
 import { nativeShareInbox, deliverShare, resolveShareDestination, type ShareInbox as InboxAPI, type SharedItem } from '@/utils/shareInbox'
@@ -15,7 +16,6 @@ import { MessageComposer } from './MessageComposer'
 import { donateIOSConversation } from '@/platform/ios/shareSuggestions'
 import { trackSend } from '@/utils/pendingSends'
 import { roomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
-import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 
 /**
  * Imports require recipient confirmation, including account-bound system suggestions.
@@ -84,11 +84,8 @@ function SharedItemDialog({ item, api, onRemoved }: {
   // A large photo is prepared from the import in place; only the representation chosen is loaded.
   const { pendingAttachment, stageShared, choosePhoto, clear } = usePendingAttachment(upload.maxFileSize)
   const file = pendingAttachment?.file
-  const directEncryption = useConversationEncryptionState(target?.jid ?? null, target?.type ?? 'chat')
+  const encryption = useConversationEncryptionState(target?.jid ?? null, target?.type ?? 'chat')
   const encryptRoom = useRoomRequiresOpenPgp(account.current.scope.jid, target?.type === 'groupchat' ? target.jid : '')
-  const encryption: ConversationEncryptionState = target?.type === 'groupchat' && encryptRoom
-    ? { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'unknown' }
-    : directEncryption
   const current = useRef({ connectionStore, jid, isConnected, encryption, target })
   useEffect(() => {
     current.current = { connectionStore, jid, isConnected, encryption, target }
@@ -113,7 +110,12 @@ function SharedItemDialog({ item, api, onRemoved }: {
   }
   const send = async (body: string) => {
     if (!target || busyRef.current || sent) return false
-    if (encryption.kind === 'keyLocked') { unlock(); return false }
+    const gate = checkEncryptionBeforeSend(encryption)
+    if (gate.blocked) {
+      if (gate.needsUnlock) unlock()
+      else setError(true)
+      return false
+    }
     busyRef.current = true
     setBusy(true)
     setError(false)

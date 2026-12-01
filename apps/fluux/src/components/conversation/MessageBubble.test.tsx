@@ -24,7 +24,10 @@ vi.mock('@/platform/ios/haptics', () => ({ iosHaptic: haptic }))
 // Mock i18next
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string) => key,
+    t: (key: string, opts?: Record<string, unknown>) =>
+      key === 'chat.encryptedAriaLabel' && opts
+        ? `Encrypted with ${opts.protocol}, trust ${opts.trust}`
+        : key,
     i18n: { language: 'en' },
   }),
 }))

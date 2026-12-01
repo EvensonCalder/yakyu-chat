@@ -34,4 +34,13 @@ describe('roomTooltip', () => {
   it('prompts to join an unjoined room', () => {
     expect(roomTooltip(makeRoom({ joined: false }), t)).toBe('rooms.doubleClickToJoin')
   })
+
+  it('deduplicates occupants sharing the same bare JID across multiple devices', () => {
+    const dupOccupants = new Map([
+      ['alice-phone', { jid: 'alice@example.com/phone' }],
+      ['alice-web', { jid: 'alice@example.com/web' }],
+      ['bob', { jid: 'bob@example.com/desktop' }],
+    ]) as unknown as RoomTooltipRoom['occupants']
+    expect(roomTooltip(makeRoom({ occupants: dupOccupants }), t)).toBe('2 rooms.users • me')
+  })
 })

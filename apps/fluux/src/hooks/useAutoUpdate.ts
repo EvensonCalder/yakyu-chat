@@ -3,6 +3,7 @@ import { createDownloadProgressTracker, type UpdaterDownloadEvent } from './down
 import { platform } from '@/platform'
 import { openInBrowser } from '@/utils/openInBrowser'
 import { checkYakyuRelease, isNewerYakyuVersion, ReleaseCheckError } from './yakyuReleases'
+import i18n from 'i18next'
 
 
 // Cap download-progress re-renders to ~10/sec. The updater emits a Progress
@@ -133,7 +134,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
         ...prev,
         downloading: false,
         downloaded: false,
-        error: err instanceof Error ? err.message : 'Failed to download update',
+        error: err instanceof Error ? err.message : i18n.t('update.downloadFailed'),
       }))
     }
   }
@@ -147,7 +148,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
     } catch (err) {
       setState(prev => ({
         ...prev,
-        error: err instanceof Error ? err.message : 'Failed to relaunch app',
+        error: err instanceof Error ? err.message : i18n.t('update.relaunchFailed'),
       }))
     }
   }

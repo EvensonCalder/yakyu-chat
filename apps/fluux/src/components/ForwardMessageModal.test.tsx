@@ -5,14 +5,17 @@ import { sendsSettled } from '@/utils/pendingSends'
 import { formatShortcutKey } from '@/hooks/useKeyboardShortcuts'
 import { setPlatformForTesting } from '@/platform'
 import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
+import { setRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { ForwardMessageProvider, useForwardMessage } from './conversation/forwardMessageContext'
 
 const fixture = vi.hoisted(() => ({
   chatSend: vi.fn(), roomSend: vi.fn(),
   rooms: new Map(), conversations: new Map(),
+  account: 'me@fluux.chat',
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@fluux/sdk', async () => ({
+  getBareJid: (await vi.importActual<typeof import('@fluux/sdk')>('@fluux/sdk')).getBareJid,
   E2EEEncryptionRequiredError: (await vi.importActual<typeof import('@fluux/sdk')>('@fluux/sdk')).E2EEEncryptionRequiredError,
   E2EEPluginError: (await vi.importActual<typeof import('@fluux/sdk')>('@fluux/sdk')).E2EEPluginError,
   isE2EEPluginError: (await vi.importActual<typeof import('@fluux/sdk')>('@fluux/sdk')).isE2EEPluginError,
@@ -24,6 +27,7 @@ vi.mock('@fluux/sdk', async () => ({
   useSDKStores: () => ({
     chat: { getState: () => ({ conversations: fixture.conversations }) },
     room: { getState: () => ({ rooms: fixture.rooms }) },
+    captureAccountScope: () => ({ jid: fixture.account, isCurrent: () => true }),
   }),
 }))
 vi.mock('@fluux/sdk/react', () => ({
@@ -61,6 +65,7 @@ function SourceRow() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  localStorage.clear()
   fixture.chatSend.mockReset().mockResolvedValue('sent-chat-message')
   fixture.roomSend.mockReset().mockResolvedValue('sent-room-message')
   fixture.rooms = new Map([[roomJid, { jid: roomJid, name: 'Design', joined: true }]])
@@ -227,6 +232,16 @@ describe('ForwardMessageModal', () => {
       await waitFor(() => expect(fixture.chatSend).toHaveBeenCalledOnce())
       expect(fixture.chatSend.mock.calls[0][2].forwarded).toMatchObject({ fromEncrypted: true })
       expect(fixture.roomSend).not.toHaveBeenCalled()
+    })
+
+    it('allows forwarding an encrypted source to a joined room that requires OpenPGP', async () => {
+      setRoomRequiresOpenPgp(fixture.account, roomJid, true)
+      render(<ForwardMessageModal quote={{ ...direct, fromEncrypted: true }} onClose={vi.fn()} />)
+      fireEvent.focus(picker())
+      expect(Array.from(suggestions(), row => row.textContent).join()).toContain('Design')
+      pickAndSend('design')
+      await waitFor(() => expect(fixture.roomSend).toHaveBeenCalledOnce())
+      expect(fixture.roomSend.mock.calls[0][0]).toBe(roomJid)
     })
 
     // FLM-336 finding 4: the file itself goes along, never only its link or caption.

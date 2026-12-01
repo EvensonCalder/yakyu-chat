@@ -351,7 +351,7 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
           {mode === 'setup' && (
             <>
               <label className="block text-sm text-fluux-text mb-1">
-                {t('settings.encryption.restorePassphraseLabel')} (confirm)
+                {t('settings.encryption.confirmPassphraseLabel')}
               </label>
               <input
                 type="password"

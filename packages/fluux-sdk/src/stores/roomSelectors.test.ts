@@ -210,10 +210,11 @@ describe('roomSelectors', () => {
   })
 
   describe('occupantCountFor', () => {
-    it('should return occupant count for room', () => {
+    it('should return deduplicated occupant count for room', () => {
       const occupants = new Map<string, RoomOccupant>([
-        ['user1', createMockOccupant('user1')],
-        ['user2', createMockOccupant('user2')],
+        ['user1-phone', createMockOccupant('user1-phone', { jid: 'user1@example.com/phone' })],
+        ['user1-web', createMockOccupant('user1-web', { jid: 'user1@example.com/web' })],
+        ['user2', createMockOccupant('user2', { jid: 'user2@example.com/desk' })],
       ])
       const room = createMockRoom('room@conference.example.com', { occupants })
       const rooms = new Map([['room@conference.example.com', room]])
@@ -725,11 +726,12 @@ describe('roomSelectors', () => {
   })
 
   describe('runtimeOccupantCountFor', () => {
-    it('should return the occupant count from runtime', () => {
+    it('should return the deduplicated occupant count from runtime', () => {
       const runtime: RoomRuntime = {
         occupants: new Map([
-          ['alice', { nick: 'alice', affiliation: 'member', role: 'participant' }],
-          ['bob', { nick: 'bob', affiliation: 'member', role: 'participant' }],
+          ['alice-1', { nick: 'alice-1', jid: 'alice@example.com/phone', affiliation: 'member', role: 'participant' }],
+          ['alice-2', { nick: 'alice-2', jid: 'alice@example.com/web', affiliation: 'member', role: 'participant' }],
+          ['bob', { nick: 'bob', jid: 'bob@example.com/desk', affiliation: 'member', role: 'participant' }],
         ]),
       }
       const roomRuntime = new Map([['room@conference.example.com', runtime]])

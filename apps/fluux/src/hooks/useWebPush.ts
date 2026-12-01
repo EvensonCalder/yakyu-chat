@@ -4,6 +4,7 @@ import type { ServerInfo, WebPushService } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { NS_P1_PUSH_WEBPUSH } from '@fluux/sdk/xmpp'
 import { platform } from '@/platform'
+import i18n from 'i18next'
 
 /**
  * Whether Web Push is supported in the current environment.
@@ -119,7 +120,7 @@ async function configurePushRegistration(
     console.log('[WebPush] Notification.permission =', Notification.permission)
     if (Notification.permission === 'denied') {
       console.warn('[WebPush] Notification permission denied, aborting')
-      return 'Notification permission is denied'
+      return i18n.t('webPush.permissionDenied')
     }
     if (Notification.permission === 'default') {
       if (skipIfNoPermission) {
@@ -128,7 +129,7 @@ async function configurePushRegistration(
       }
       const perm = await Notification.requestPermission()
       console.log('[WebPush] Permission request result:', perm)
-      if (perm !== 'granted') return `Notification permission not granted (${perm})`
+      if (perm !== 'granted') return i18n.t('webPush.permissionNotGranted', { status: perm })
     }
 
     console.log('[WebPush] Waiting for service worker ready...')
@@ -140,7 +141,7 @@ async function configurePushRegistration(
 
     const vapidKeyBytes = urlBase64ToUint8Array(service.vapidKey)
     if (subscription && !usesVapidKey(subscription, vapidKeyBytes)) {
-      return 'The browser already has a push subscription for another server'
+      return i18n.t('webPush.differentServerSubscription')
     }
     if (endingSessions.has(client.push)) return null
     if (!subscription) {
@@ -158,7 +159,7 @@ async function configurePushRegistration(
     const auth = json.keys?.auth
     if (!p256dh || !auth) {
       console.error('[WebPush] Missing subscription keys')
-      return 'Browser push subscription missing encryption keys'
+      return i18n.t('webPush.missingEncryptionKeys')
     }
 
     if (endingSessions.has(client.push)) return null

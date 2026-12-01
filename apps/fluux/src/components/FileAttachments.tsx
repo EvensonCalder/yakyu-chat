@@ -244,7 +244,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
         <div style={reserveBox ? { aspectRatio, maxHeight: '300px' } : undefined}>
           <img
             src={effectiveSrc}
-            alt={attachment.name || 'Image attachment'}
+            alt={attachment.name || t('chat.imageAttachment')}
             width={width}
             height={height}
             className="max-w-full rounded-lg object-contain"
@@ -282,7 +282,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
         <ImageLightbox
           src={attachment.url}
           placeholderSrc={effectiveSrc ?? undefined}
-          alt={attachment.name || 'Image attachment'}
+          alt={attachment.name || t('chat.imageAttachment')}
           downloadUrl={attachment.url}
           encryption={attachment.encryption}
           filename={attachment.name}

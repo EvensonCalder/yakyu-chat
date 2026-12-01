@@ -1,5 +1,6 @@
 import { forwardedCopyQuoteRange } from '@fluux/sdk'
 import type { BaseMessage, ForwardedCopy, DataReference, MentionReference, MessageReference } from '@fluux/sdk'
+import i18n from 'i18next'
 
 /** The source text a forward quotes: who wrote it and what it said. */
 export interface ForwardQuote {
@@ -56,7 +57,9 @@ export function forwardableText(displayedBody: string, copy?: Pick<ForwardedCopy
   const comment = displayedBody.trim()
   const copied = copy?.text.trim()
   if (!copied) return comment
-  return [comment, `${copy!.author || 'Unknown sender'} wrote:\n${copied}`].filter(Boolean).join('\n')
+  const author = copy!.author || i18n.t('chat.forwardedCopyUnknownAuthor', { defaultValue: 'Unknown sender' })
+  const header = i18n.t('chat.forwardFallbackHeader', { author, defaultValue: '{{author}} wrote:' })
+  return [comment, `${header}\n${copied}`].filter(Boolean).join('\n')
 }
 
 const MAX_QUOTE_CHARACTERS = 500

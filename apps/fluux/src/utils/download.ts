@@ -2,6 +2,7 @@ import { platform } from '@/platform'
 import { useToastStore } from '@/stores/toastStore'
 import type { FileAttachment } from '@fluux/sdk'
 import { cachedMediaFilePath, resolveEncryptedMediaUrl, resolveWebEncryptedMediaUrl, resolveMediaUrl } from './mediaCache'
+import i18n from 'i18next'
 
 /**
  * Download a file from a URL.
@@ -47,7 +48,7 @@ export async function downloadFile(
     }
   } catch (error) {
     console.warn('[download] Failed to save file:', error)
-    useToastStore.getState().addToast('error', options?.errorMessage ?? 'Download failed')
+    useToastStore.getState().addToast('error', options?.errorMessage ?? i18n.t('download.failed'))
   }
 }
 
@@ -108,6 +109,6 @@ export async function downloadAttachment(
     await downloadFile(resolvedUrl, filename, options)
   } catch (error) {
     console.warn('[download] Failed to resolve attachment:', error)
-    useToastStore.getState().addToast('error', options?.errorMessage ?? 'Download failed')
+    useToastStore.getState().addToast('error', options?.errorMessage ?? i18n.t('download.failed'))
   }
 }

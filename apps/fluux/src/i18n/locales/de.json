@@ -20,7 +20,12 @@
         "back": "Zurück",
         "forward": "Vorwärts",
         "copied": "Kopiert",
-        "dismiss": "Verwerfen"
+        "dismiss": "Verwerfen",
+        "hideDetails": "Details ausblenden",
+        "showDetails": "Details anzeigen",
+        "loading": "Wird geladen…",
+        "remove": "Entfernen",
+        "saved": "Gespeichert"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -356,7 +361,8 @@
         "member": "Mitglied",
         "role": {
             "moderator": "Moderator",
-            "visitor": "Besucher"
+            "visitor": "Besucher",
+            "label": "Rolle"
         },
         "connections": "Verbindungen",
         "mod": "Mod",
@@ -616,7 +622,16 @@
         "mentionSuggestions": "Erwähnungsvorschläge",
         "mentionsCount": "Erwähnungen: {{count}}",
         "unreadMessages": "{{displayCount}} ungelesene Nachricht",
-        "unreadMessages_other": "{{displayCount}} ungelesene Nachrichten"
+        "unreadMessages_other": "{{displayCount}} ungelesene Nachrichten",
+        "affiliationLabel": "Zugehörigkeit",
+        "roomInfo": "Rauminformationen",
+        "openPgpStorageError": "Verschlüsselungseinstellung konnte nicht gespeichert werden. Bitte erneut versuchen.",
+        "encryptionEnable": "OpenPGP-Verschlüsselung aktivieren",
+        "encryptionDisable": "OpenPGP-Verschlüsselung deaktivieren",
+        "encryptionCheckingMembers": "Verschlüsselungsschlüssel der Mitglieder werden geprüft…",
+        "encryptionMembersSummary": "Für {{count}} Mitglieder verschlüsselt",
+        "encryptionAllVerified": "Alle {{count}} Mitglieder verifiziert",
+        "encryptionBlockedMembers": "Einige Mitglieder können keine verschlüsselten Nachrichten empfangen"
     },
     "events": {
         "invitedBy": "Eingeladen von {{name}}",
@@ -831,7 +846,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Mit einem Schlüssel verschlüsselt, den dieses Gerät nicht hat",
             "couldNotDecryptSignature": "Diese Nachricht wurde nicht angezeigt, weil ihrer Signatur nicht vertraut werden konnte",
-            "couldNotDecryptUnreadable": "Diese Nachricht konnte nicht gelesen werden"
+            "couldNotDecryptUnreadable": "Diese Nachricht konnte nicht gelesen werden",
+            "sendBlockedKeyMissing": "Nachricht nicht gesendet. Für einen Empfänger ist kein Verschlüsselungsschlüssel verfügbar.",
+            "sendBlockedKeysetIncomplete": "Nachricht nicht gesendet. Derzeit konnten nicht alle Verschlüsselungsschlüssel geprüft werden. Bitte erneut versuchen.",
+            "sendBlockedPluginDisabled": "Nachricht nicht gesendet. Aktiviere OpenPGP in den Einstellungen, um in diesem verschlüsselten Raum zu senden.",
+            "sendBlockedRoomIneligible": "Nachricht nicht gesendet. Dieser Raum muss nur für Mitglieder zugänglich sein und echte Adressen für OpenPGP offenlegen."
         },
         "verifyPeer": {
             "chipAriaLabel": "Verschlüsselt an {{name}}. Klicken, um Fingerabdruck zu verifizieren",
@@ -865,7 +884,14 @@
         "showLinkImage": "Bild anzeigen",
         "emojiSuggestions": "Emoji-Vorschläge",
         "saveMessage": "Nachricht speichern",
-        "removeFromSaved": "Aus Gespeicherten entfernen"
+        "removeFromSaved": "Aus Gespeicherten entfernen",
+        "searchInConversation": "In Unterhaltung suchen",
+        "send": "Senden",
+        "replyingTo": "Antwort an {{name}}",
+        "imageAttachment": "Bildanhang",
+        "image": "Bild",
+        "encryptedAriaLabel": "Verschlüsselt mit {{protocol}}, Vertrauensstatus {{trust}}",
+        "forwardFallbackHeader": "{{author}} schrieb:"
     },
     "dates": {
         "today": "Heute",
@@ -1363,7 +1389,8 @@
             "unlockPassphraseMismatch": "Passphrasen stimmen nicht überein",
             "unlockPassphraseTooShort": "Die Passphrase muss mindestens 8 Zeichen lang sein",
             "lockedBannerBody": "Dein Verschlüsselungsschlüssel ist gesperrt. Gib deine Passphrase ein, um die Verschlüsselung für diese Sitzung zu aktivieren.",
-            "rotateNotSupportedWeb": "Schlüsselrotation ist im Web nicht verfügbar. Verwende die Desktop-App."
+            "rotateNotSupportedWeb": "Schlüsselrotation ist im Web nicht verfügbar. Verwende die Desktop-App.",
+            "confirmPassphraseLabel": "Passphrase bestätigen"
         },
         "mediaAutoDownload": "Medien automatisch herunterladen",
         "mediaAutoDownloadDescription": "Legen Sie fest, wann Bilder, Videos und Dateien automatisch geladen werden.",
@@ -1449,7 +1476,9 @@
         "checkForUpdates": "Nach Updates suchen",
         "errorNoReleases": "Noch keine Versionen verfügbar",
         "errorNetwork": "Update-Server nicht erreichbar. Überprüfen Sie Ihre Internetverbindung.",
-        "errorGeneric": "Suche nach Updates fehlgeschlagen"
+        "errorGeneric": "Suche nach Updates fehlgeschlagen",
+        "downloadFailed": "Update konnte nicht heruntergeladen werden",
+        "relaunchFailed": "App konnte nicht neu gestartet werden"
     },
     "menu": {
         "showConsole": "Konsole anzeigen",
@@ -1481,7 +1510,7 @@
         "contactUs": "Kontaktieren Sie uns",
         "viewOnGithub": "Auf GitHub ansehen",
         "copyVersionInfo": "Versionsinformationen kopieren",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Basierend auf Fluux Messenger von"
     },
     "profile": {
         "authentication": "Authentifizierung",
@@ -1551,7 +1580,13 @@
         "showType": "{{type}} anzeigen",
         "hideType": "{{type}} ausblenden",
         "invalidXml": "Ungültige XML-Stanza",
-        "failedToSend": "Senden fehlgeschlagen"
+        "failedToSend": "Senden fehlgeschlagen",
+        "entry_one": "{{displayCount}} Eintrag",
+        "entry_other": "{{displayCount}} Einträge",
+        "domain": "Domain",
+        "identity": "Identität",
+        "unknown": "Unbekannt",
+        "features": "Funktionen ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1599,7 +1634,10 @@
         "dragOrClick": "Bild hierher ziehen oder klicken zum Hochladen",
         "takePhotoDescription": "Ein Foto mit Ihrer Kamera aufnehmen",
         "chooseDifferentSource": "Andere Quelle wählen",
-        "takePhoto": "Foto aufnehmen"
+        "takePhoto": "Foto aufnehmen",
+        "webcamPreviewFailed": "Webcam-Vorschau konnte nicht gestartet werden",
+        "canvasUnsupported": "Canvas wird nicht unterstützt",
+        "preview": "Vorschau"
     },
     "shortcuts": {
         "title": "Tastaturkürzel",
@@ -1703,7 +1741,7 @@
             "justNow": "gerade eben",
             "truncatedBanner": "Die ersten {{shown}} von {{total}} Benutzern werden angezeigt. Verfeinern Sie Ihre Suche, um die Ergebnisse einzugrenzen.",
             "truncatedBannerNoTotal": "Die ersten {{shown}} Benutzer werden angezeigt. Verfeinern Sie Ihre Suche, um die Ergebnisse einzugrenzen.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Dieser Server unterstützt das Auflisten aller registrierten Benutzer nicht; es werden derzeit nur Online-Benutzer angezeigt."
         },
         "userView": {
             "title": "Benutzer",
@@ -1751,8 +1789,9 @@
                 "onlineRooms": "Aktive Räume",
                 "vhosts": "Virtuelle Hosts"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Serverstatistiken werden geladen…"
+        },
+        "breadcrumb": "Brotkrumennavigation"
     },
     "commandPalette": {
         "drafts": "Entwürfe",
@@ -1776,7 +1815,7 @@
         "filteringContacts": "Kontakte werden gefiltert...",
         "filteringRooms": "Räume werden gefiltert...",
         "filteringCommands": "Befehle werden gefiltert...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Nachrichten nach „{{query}}“ durchsuchen",
         "attention": "Benötigt Aufmerksamkeit"
     },
     "windowControls": {
@@ -2047,10 +2086,10 @@
         "tryAgain": "Erneut versuchen",
         "full": "Die gespeicherten Nachrichten sind voll ({{count}}). Entfernen Sie eine, um eine weitere zu speichern.",
         "refused": "Ihr Server hat die Speicherung dieser Nachricht abgelehnt.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Gespeicherte Nachrichten sind gesperrt",
+        "lockedHint": "Sie sind mit deinem OpenPGP-Schlüssel versiegelt. Entsperre deinen Schlüssel, um sie zu lesen.",
+        "lockedSome": "{{count}} gespeicherte Nachrichten sind gesperrt, bis dein OpenPGP-Schlüssel entsperrt wird.",
+        "unverified": "Nicht verifiziert: nicht mit deinem Schlüssel versiegelt",
         "headerButton": "In dieser Unterhaltung gespeichert ({{count}}). Nur Sie sehen sie.",
         "scopeLabel": "In {{name}}",
         "clearScope": "Alle gespeicherten Nachrichten anzeigen",
@@ -2101,5 +2140,24 @@
         "saveFailed": "Diese Auswahl konnte auf diesem Gerät nicht gespeichert werden. Die Freigabe ist hier aus, kann nach erneutem Öffnen der App aber wieder aktiv sein. Prüfen Sie den Speicherzugriff.",
         "sharedChoice": "Die Einstellung wird zwischen aktuellen Apps dieses Kontos synchronisiert. Ältere Apps können ihre lokale Einstellung nutzen.",
         "syncFailed": "Die Freigabe ist auf diesem Gerät aus. Die Kontoeinstellung oder die letzte Änderung konnte nicht bestätigt werden. Andere Geräte geben möglicherweise weiterhin Daten frei."
+    },
+    "code": {
+        "copy": "Code kopieren",
+        "copied": "Kopiert!",
+        "label": "Code",
+        "expand": "Code vergrößern"
+    },
+    "webPush": {
+        "permissionDenied": "Benachrichtigungsberechtigung wurde verweigert",
+        "permissionNotGranted": "Benachrichtigungsberechtigung nicht erteilt ({{status}})",
+        "differentServerSubscription": "Der Browser hat bereits ein Push-Abonnement für einen anderen Server",
+        "missingEncryptionKeys": "Im Browser-Push-Abonnement fehlen Verschlüsselungsschlüssel"
+    },
+    "preview": {
+        "fetchFailed": "Vorschau konnte nicht abgerufen werden",
+        "loadFailed": "Vorschau konnte nicht geladen werden"
+    },
+    "download": {
+        "failed": "Download fehlgeschlagen"
     }
 }

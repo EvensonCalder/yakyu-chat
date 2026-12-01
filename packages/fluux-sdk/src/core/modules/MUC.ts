@@ -627,6 +627,7 @@ export class MUC extends BaseModule {
             // these to false; the post-join re-query is authoritative.
             if (features.isNonAnonymous !== room.isNonAnonymous) updates.isNonAnonymous = features.isNonAnonymous
             if (features.isPrivate !== room.isPrivate) updates.isPrivate = features.isPrivate
+            if (Boolean(features.isMembersOnly) !== Boolean(room.isMembersOnly)) updates.isMembersOnly = Boolean(features.isMembersOnly)
             if (features.isIrcGateway === true && !room.isIrcGateway) updates.isIrcGateway = true
             if (Object.keys(updates).length > 0) {
               this.deps.emitSDK('room:updated', { roomJid, updates })
@@ -1029,6 +1030,7 @@ export class MUC extends BaseModule {
     const supportsHats = roomFeatures?.supportsHats ?? false
     const isNonAnonymous = roomFeatures?.isNonAnonymous ?? false
     const isPrivate = roomFeatures?.isPrivate ?? false
+    const isMembersOnly = Boolean(roomFeatures?.isMembersOnly)
     const isIrcGateway = roomFeatures?.isIrcGateway ?? false
     // Tri-state (F3): deliberately NOT `?? false` like the flags above. Keep
     // `undefined` when disco didn't resolve so the moderation affordance stays
@@ -1045,6 +1047,7 @@ export class MUC extends BaseModule {
       supportsHats,
       isNonAnonymous,
       isPrivate,
+      ...(roomFeatures?.isMembersOnly !== undefined ? { isMembersOnly: roomFeatures.isMembersOnly } : existingRoom?.isMembersOnly ? { isMembersOnly: false } : {}),
       isIrcGateway,
       supportsModeration,
       occupants: new Map() as Map<string, RoomOccupant>,
@@ -1625,7 +1628,7 @@ export class MUC extends BaseModule {
    * - Invitations are sent automatically with quick chat marker
    * - Room name is auto-generated from invitee names and date
    */
-  async createQuickChat(nickname: string, topic?: string, invitees?: string[]): Promise<string> {
+  async createQuickChat(nickname: string, topic?: string, invitees?: string[], locale?: string): Promise<string> {
     const currentJid = this.deps.getCurrentJid()
     if (!currentJid) throw new Error('Not connected')
 
@@ -1640,7 +1643,7 @@ export class MUC extends BaseModule {
 
     // 3. Generate room name based on all participants (creator + invitees)
     // Try to fetch XEP-0172 nicknames, fall back to JID local parts
-    const roomName = await this.generateQuickChatName(currentJid, invitees)
+    const roomName = await this.generateQuickChatName(currentJid, invitees, locale)
 
     // 4. Create room in store with isQuickChat flag
     const room: Room = {
@@ -1680,10 +1683,10 @@ export class MUC extends BaseModule {
    * Note: We intentionally avoid using roster names (contact.name) to prevent
    * leaking private labels the user may have assigned to contacts.
    */
-  private async generateQuickChatName(creatorJid: string, invitees?: string[]): Promise<string> {
+  private async generateQuickChatName(creatorJid: string, invitees?: string[], locale?: string): Promise<string> {
     const now = new Date()
-    const dateStr = now.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    const timeStr = now.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+    const dateStr = now.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
+    const timeStr = now.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
 
     // Build list of all participants (creator + invitees)
     const names: string[] = []

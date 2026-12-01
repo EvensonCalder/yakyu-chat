@@ -20,7 +20,12 @@
         "block": "حظر",
         "copied": "تم النسخ",
         "comingSoon": "قريبًا",
-        "dismiss": "تجاهل"
+        "dismiss": "تجاهل",
+        "hideDetails": "إخفاء التفاصيل",
+        "showDetails": "إظهار التفاصيل",
+        "loading": "جارٍ التحميل…",
+        "remove": "إزالة",
+        "saved": "محفوظ"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "محظور",
         "role": {
             "moderator": "مشرف",
-            "visitor": "زائر"
+            "visitor": "زائر",
+            "label": "الدور"
         },
         "connections": "اتصالات",
         "mod": "مشرف",
@@ -612,13 +618,22 @@
         "nickEdgeWhitespace": "يحتوي الاسم على مسافات إضافية في الأطراف",
         "nickHiddenChars": "يحتوي الاسم على أحرف مخفية",
         "mentionSuggestions": "اقتراحات الإشارات",
-        "unreadMessages_zero": "لا رسائل غير مقروءة",
+        "unreadMessages_zero": "{{displayCount}} رسائل غير مقروءة",
         "mentionsCount": "الإشارات: {{count}}",
-        "unreadMessages": "رسالة واحدة غير مقروءة",
-        "unreadMessages_two": "رسالتان غير مقروءتين",
+        "unreadMessages": "{{displayCount}} رسالة غير مقروءة",
+        "unreadMessages_two": "{{displayCount}} رسالتان غير مقروءتين",
         "unreadMessages_few": "{{displayCount}} رسائل غير مقروءة",
         "unreadMessages_many": "{{displayCount}} رسالة غير مقروءة",
-        "unreadMessages_other": "{{displayCount}} رسالة غير مقروءة"
+        "unreadMessages_other": "{{displayCount}} رسالة غير مقروءة",
+        "affiliationLabel": "الانتماء",
+        "roomInfo": "معلومات الغرفة",
+        "openPgpStorageError": "تعذر حفظ إعداد التشفير. حاول مرة أخرى.",
+        "encryptionEnable": "تفعيل تشفير OpenPGP",
+        "encryptionDisable": "تعطيل تشفير OpenPGP",
+        "encryptionCheckingMembers": "جارٍ التحقق من مفاتيح تشفير الأعضاء…",
+        "encryptionMembersSummary": "مشفر لـ {{count}} أعضاء",
+        "encryptionAllVerified": "تم التحقق من جميع الأعضاء ({{count}})",
+        "encryptionBlockedMembers": "لا يمكن لبعض الأعضاء استلام الرسائل المشفرة"
     },
     "events": {
         "invitedBy": "دعوة من {{name}}",
@@ -693,9 +708,9 @@
         "loadingMessages": "جارٍ تحميل الرسائل...",
         "updatingLocalHistory": "جارٍ تحديث السجل المحلي…",
         "newMessages": "رسائل جديدة",
-        "newMessagesCount_zero": "لا رسائل جديدة",
-        "newMessagesCount": "رسالة جديدة واحدة",
-        "newMessagesCount_two": "رسالتان جديدتان",
+        "newMessagesCount_zero": "{{displayCount}} رسائل جديدة",
+        "newMessagesCount": "{{displayCount}} رسالة جديدة",
+        "newMessagesCount_two": "{{displayCount}} رسالتان جديدتان",
         "newMessagesCount_few": "{{displayCount}} رسائل جديدة",
         "newMessagesCount_many": "{{displayCount}} رسالة جديدة",
         "newMessagesCount_other": "{{displayCount}} رسالة جديدة",
@@ -837,7 +852,11 @@
             },
             "couldNotDecryptKeyUnavailable": "مشفَّرة بمفتاح لا يملكه هذا الجهاز",
             "couldNotDecryptSignature": "لم تُعرض هذه الرسالة لأنه تعذّر الوثوق بتوقيعها",
-            "couldNotDecryptUnreadable": "تعذّرت قراءة هذه الرسالة"
+            "couldNotDecryptUnreadable": "تعذّرت قراءة هذه الرسالة",
+            "sendBlockedKeyMissing": "لم تُرسل الرسالة. لا يوجد مفتاح تشفير متاح لأحد المستلمين.",
+            "sendBlockedKeysetIncomplete": "لم تُرسل الرسالة. تعذر التحقق من جميع مفاتيح التشفير الآن. حاول مرة أخرى.",
+            "sendBlockedPluginDisabled": "لم تُرسل الرسالة. فعّل OpenPGP في الإعدادات لإرسال الرسائل في هذه الغرفة المشفرة.",
+            "sendBlockedRoomIneligible": "لم تُرسل الرسالة. يجب أن تكون هذه الغرفة للأعضاء فقط وأن تكشف العناوين الحقيقية لاستخدام OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "مشفّر إلى {{name}}. انقر للتحقق من البصمة",
@@ -871,7 +890,14 @@
         "showLinkImage": "عرض الصورة",
         "emojiSuggestions": "اقتراحات الرموز التعبيرية",
         "saveMessage": "حفظ الرسالة",
-        "removeFromSaved": "إزالة من المحفوظات"
+        "removeFromSaved": "إزالة من المحفوظات",
+        "searchInConversation": "البحث في المحادثة",
+        "send": "إرسال",
+        "replyingTo": "الرد على {{name}}",
+        "imageAttachment": "مرفق صورة",
+        "image": "صورة",
+        "encryptedAriaLabel": "مشفر باستخدام {{protocol}}، مستوى الثقة {{trust}}",
+        "forwardFallbackHeader": "كتب {{author}}:"
     },
     "dates": {
         "today": "اليوم",
@@ -1119,26 +1145,26 @@
             },
             "omemoDevices": {
                 "title": "أجهزة OMEMO الخاصة بك",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "الأجهزة التي سجلتها تطبيقات أخرى على حسابك لـ OMEMO. لا يستخدم Yakyu Chat بروتوكول OMEMO بعد؛ تتيح لك هذه القائمة مراجعتها وإزالتها فقط.",
+                "offline": "اتصل لعرض أجهزة OMEMO الخاصة بك.",
+                "loading": "جارٍ تحميل الأجهزة…",
+                "loadFailed": "تعذرت قراءة أجهزة OMEMO الخاصة بك.",
+                "retry": "حاول مرة أخرى",
+                "listUnreadable": "تعذرت قراءة هذه القائمة.",
+                "empty": "لا توجد أجهزة.",
+                "unnamed": "جهاز بدون اسم",
+                "deviceId": "معرّف الجهاز {{id}}",
+                "noFingerprint": "المفتاح غير متاح",
+                "remove": "إزالة",
+                "removeDevice": "إزالة {{name}}",
+                "removeTitle": "إزالة هذا الجهاز؟",
+                "removeMessage": "ستتم إزالة {{name}} من قائمة أجهزة OMEMO لحسابك، وسيتوقف المراسلون عن تشفير الرسائل إليه. قد يضيف نفسه مجددًا في المرة القادمة التي يتصل فيها.",
+                "removeAction": "إزالة الجهاز",
+                "removed": "تمت إزالة الجهاز.",
+                "removeFailed": "تعذرت إزالة الجهاز.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "OMEMO القديم"
                 }
             },
             "openpgpLabel": "تشفير OpenPGP من طرف إلى طرف",
@@ -1369,7 +1395,8 @@
             "unlockPassphraseMismatch": "عبارتا المرور غير متطابقتين",
             "unlockPassphraseTooShort": "يجب أن تتكون عبارة المرور من 8 أحرف على الأقل",
             "lockedBannerBody": "مفتاح التشفير مقفل. أدخل عبارة المرور لتفعيل التشفير لهذه الجلسة.",
-            "rotateNotSupportedWeb": "دوران المفتاح غير متاح على الويب. استخدم تطبيق سطح المكتب."
+            "rotateNotSupportedWeb": "دوران المفتاح غير متاح على الويب. استخدم تطبيق سطح المكتب.",
+            "confirmPassphraseLabel": "تأكيد عبارة المرور"
         },
         "mediaAutoDownload": "تنزيل الوسائط تلقائيًا",
         "mediaAutoDownloadDescription": "اختر متى يتم تحميل الصور ومقاطع الفيديو والملفات تلقائيًا.",
@@ -1455,7 +1482,9 @@
         "checkForUpdates": "البحث عن تحديثات",
         "errorNoReleases": "لا توجد إصدارات متاحة بعد",
         "errorNetwork": "تعذر الوصول إلى خادم التحديث. تحقق من اتصالك بالإنترنت.",
-        "errorGeneric": "فشل البحث عن تحديثات"
+        "errorGeneric": "فشل البحث عن تحديثات",
+        "downloadFailed": "فشل تنزيل التحديث",
+        "relaunchFailed": "فشل إعادة تشغيل التطبيق"
     },
     "menu": {
         "showConsole": "إظهار وحدة التحكم",
@@ -1487,7 +1516,7 @@
         "contactUs": "تواصل معنا",
         "viewOnGithub": "عرض على GitHub",
         "copyVersionInfo": "نسخ معلومات الإصدار",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "مبني على Fluux Messenger من تطوير"
     },
     "profile": {
         "authentication": "المصادقة",
@@ -1557,7 +1586,13 @@
         "hideType": "إخفاء {{type}}",
         "goToLive": "استئناف التمرير التلقائي",
         "invalidXml": "مقطع XML غير صالح",
-        "failedToSend": "فشل الإرسال"
+        "failedToSend": "فشل الإرسال",
+        "entry_one": "{{displayCount}} إدخال",
+        "entry_other": "{{displayCount}} إدخالات",
+        "domain": "النطاق",
+        "identity": "الهوية",
+        "unknown": "غير معروف",
+        "features": "الميزات ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1605,7 +1640,10 @@
         "dragOrClick": "اسحب صورة هنا أو انقر للرفع",
         "takePhotoDescription": "التقط صورة بالكاميرا",
         "chooseDifferentSource": "اختيار مصدر مختلف",
-        "takePhoto": "التقاط صورة"
+        "takePhoto": "التقاط صورة",
+        "webcamPreviewFailed": "تعذر بدء معاينة الكاميرا",
+        "canvasUnsupported": "العنصر Canvas غير مدعوم",
+        "preview": "معاينة"
     },
     "shortcuts": {
         "title": "اختصارات لوحة المفاتيح",
@@ -1709,7 +1747,7 @@
             "justNow": "الآن",
             "truncatedBanner": "عرض أول {{shown}} من {{total}} مستخدم. قم بتحسين البحث لتضييق النتائج.",
             "truncatedBannerNoTotal": "عرض أول {{shown}} مستخدم. قم بتحسين البحث لتضييق النتائج.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "لا يدعم هذا الخادم عرض جميع المستخدمين المسجلين؛ يتم عرض المستخدمين المتصلين حاليًا فقط."
         },
         "userView": {
             "title": "المستخدم",
@@ -1757,8 +1795,9 @@
                 "onlineRooms": "الغرف النشطة",
                 "vhosts": "المضيفون الافتراضيون"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "جارٍ تحميل إحصائيات الخادم…"
+        },
+        "breadcrumb": "مسار التنقل"
     },
     "commandPalette": {
         "drafts": "المسودات",
@@ -2053,10 +2092,10 @@
         "tryAgain": "إعادة المحاولة",
         "full": "قائمة الرسائل المحفوظة ممتلئة ({{count}}). أزل رسالة لتتمكن من حفظ أخرى.",
         "refused": "رفض خادمك تخزين هذه الرسالة.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "الرسائل المحفوظة مقفلة",
+        "lockedHint": "إنها مختومة بمفتاح OpenPGP الخاص بك. افتح قفل مفتاحك لقراءتها.",
+        "lockedSome": "{{count}} رسالة محفوظة مقفلة حتى تفتح قفل مفتاح OpenPGP الخاص بك.",
+        "unverified": "غير موثقة: لم تُختم بمفتاحك",
         "headerButton": "المحفوظة في هذه المحادثة ({{count}}). أنت وحدك تراها.",
         "scopeLabel": "في {{name}}",
         "clearScope": "عرض كل الرسائل المحفوظة",
@@ -2115,5 +2154,24 @@
         "saveFailed": "تعذّر حفظ هذا الاختيار على هذا الجهاز. المشاركة متوقفة هنا، لكنها قد تُستأنف بعد إعادة فتح التطبيق. تحقّق من إمكانية الوصول إلى التخزين.",
         "sharedChoice": "يتزامن هذا الإعداد بين التطبيقات المحدّثة على هذا الحساب. قد تستخدم التطبيقات القديمة إعداداتها المحلية.",
         "syncFailed": "المشاركة متوقفة على هذا الجهاز. تعذّر تأكيد اختيار الحساب أو آخر تغيير. قد تستمر الأجهزة الأخرى في المشاركة."
+    },
+    "code": {
+        "copy": "نسخ الشيفرة",
+        "copied": "تم النسخ!",
+        "label": "شيفرة",
+        "expand": "توسيع الشيفرة"
+    },
+    "webPush": {
+        "permissionDenied": "تم رفض إذن الإشعارات",
+        "permissionNotGranted": "لم يُمنح إذن الإشعارات ({{status}})",
+        "differentServerSubscription": "يمتلك المتصفح بالفعل اشتراك إشعارات لخادم آخر",
+        "missingEncryptionKeys": "اشتراك إشعارات المتصفح يفتقد مفاتيح التشفير"
+    },
+    "preview": {
+        "fetchFailed": "فشل جلب المعاينة",
+        "loadFailed": "فشل تحميل المعاينة"
+    },
+    "download": {
+        "failed": "فشل التنزيل"
     }
 }

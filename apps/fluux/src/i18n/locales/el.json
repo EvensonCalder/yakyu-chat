@@ -20,7 +20,12 @@
         "block": "Αποκλεισμός",
         "copied": "Αντιγράφηκε",
         "comingSoon": "Σύντομα διαθέσιμο",
-        "dismiss": "Απόρριψη"
+        "dismiss": "Απόρριψη",
+        "hideDetails": "Απόκρυψη λεπτομερειών",
+        "showDetails": "Εμφάνιση λεπτομερειών",
+        "loading": "Φόρτωση…",
+        "remove": "Αφαίρεση",
+        "saved": "Αποθηκεύτηκε"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -356,7 +361,8 @@
         "outcast": "Αποκλεισμένος",
         "role": {
             "moderator": "Συντονιστής",
-            "visitor": "Επισκέπτης"
+            "visitor": "Επισκέπτης",
+            "label": "Ρόλος"
         },
         "connections": "συνδέσεις",
         "mod": "συντ.",
@@ -615,7 +621,16 @@
         "mentionSuggestions": "Προτάσεις αναφορών",
         "mentionsCount": "Αναφορές: {{count}}",
         "unreadMessages": "{{displayCount}} μη αναγνωσμένο μήνυμα",
-        "unreadMessages_other": "{{displayCount}} μη αναγνωσμένα μηνύματα"
+        "unreadMessages_other": "{{displayCount}} μη αναγνωσμένα μηνύματα",
+        "affiliationLabel": "Σχέση μέλους",
+        "roomInfo": "Πληροφορίες δωματίου",
+        "openPgpStorageError": "Δεν ήταν δυνατή η αποθήκευση της ρύθμισης κρυπτογράφησης. Δοκιμάστε ξανά.",
+        "encryptionEnable": "Ενεργοποίηση κρυπτογράφησης OpenPGP",
+        "encryptionDisable": "Απενεργοποίηση κρυπτογράφησης OpenPGP",
+        "encryptionCheckingMembers": "Έλεγχος κλειδιών κρυπτογράφησης μελών…",
+        "encryptionMembersSummary": "Κρυπτογραφημένο για {{count}} μέλη",
+        "encryptionAllVerified": "Και τα {{count}} μέλη επαληθεύτηκαν",
+        "encryptionBlockedMembers": "Ορισμένα μέλη δεν μπορούν να λάβουν κρυπτογραφημένα μηνύματα"
     },
     "events": {
         "invitedBy": "Πρόσκληση από {{name}}",
@@ -830,7 +845,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Κρυπτογραφήθηκε με κλειδί που δεν διαθέτει αυτή η συσκευή",
             "couldNotDecryptSignature": "Το μήνυμα δεν εμφανίστηκε επειδή δεν ήταν δυνατή η εμπιστοσύνη στην υπογραφή του",
-            "couldNotDecryptUnreadable": "Δεν ήταν δυνατή η ανάγνωση αυτού του μηνύματος"
+            "couldNotDecryptUnreadable": "Δεν ήταν δυνατή η ανάγνωση αυτού του μηνύματος",
+            "sendBlockedKeyMissing": "Το μήνυμα δεν στάλθηκε. Δεν υπάρχει διαθέσιμο κλειδί κρυπτογράφησης για έναν παραλήπτη.",
+            "sendBlockedKeysetIncomplete": "Το μήνυμα δεν στάλθηκε. Δεν ήταν δυνατή η επαλήθευση όλων των κλειδιών κρυπτογράφησης αυτή τη στιγμή. Δοκιμάστε ξανά.",
+            "sendBlockedPluginDisabled": "Το μήνυμα δεν στάλθηκε. Ενεργοποιήστε το OpenPGP στις Ρυθμίσεις για να στέλνετε μηνύματα σε αυτό το κρυπτογραφημένο δωμάτιο.",
+            "sendBlockedRoomIneligible": "Το μήνυμα δεν στάλθηκε. Αυτό το δωμάτιο πρέπει να είναι μόνο για μέλη και να εμφανίζει πραγματικές διευθύνσεις για το OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Κρυπτογραφημένο προς {{name}}. Κάντε κλικ για επαλήθευση του αποτυπώματος",
@@ -864,7 +883,14 @@
         "showLinkImage": "Εμφάνιση εικόνας",
         "emojiSuggestions": "Προτάσεις emoji",
         "saveMessage": "Αποθήκευση μηνύματος",
-        "removeFromSaved": "Αφαίρεση από τα αποθηκευμένα"
+        "removeFromSaved": "Αφαίρεση από τα αποθηκευμένα",
+        "searchInConversation": "Αναζήτηση στη συνομιλία",
+        "send": "Αποστολή",
+        "replyingTo": "Απάντηση στον/στην {{name}}",
+        "imageAttachment": "Συνημμένη εικόνα",
+        "image": "Εικόνα",
+        "encryptedAriaLabel": "Κρυπτογραφημένο με {{protocol}}, εμπιστοσύνη {{trust}}",
+        "forwardFallbackHeader": "Ο/Η {{author}} έγραψε:"
     },
     "dates": {
         "today": "Σήμερα",
@@ -1112,26 +1138,26 @@
             },
             "omemoDevices": {
                 "title": "Οι συσκευές σας OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Συσκευές που καταχώρισαν άλλες εφαρμογές στον λογαριασμό σας για το OMEMO. Το Yakyu Chat δεν χρησιμοποιεί ακόμη OMEMO· αυτή η λίστα σάς επιτρέπει μόνο να τις ελέγχετε και να τις αφαιρείτε.",
+                "offline": "Συνδεθείτε για να δείτε τις συσκευές OMEMO σας.",
+                "loading": "Φόρτωση συσκευών…",
+                "loadFailed": "Δεν ήταν δυνατή η ανάγνωση των συσκευών OMEMO σας.",
+                "retry": "Δοκιμάστε ξανά",
+                "listUnreadable": "Δεν ήταν δυνατή η ανάγνωση αυτής της λίστας.",
+                "empty": "Καμία συσκευή.",
+                "unnamed": "Συσκευή χωρίς όνομα",
+                "deviceId": "Αναγνωριστικό συσκευής {{id}}",
+                "noFingerprint": "Μη διαθέσιμο κλειδί",
+                "remove": "Αφαίρεση",
+                "removeDevice": "Αφαίρεση {{name}}",
+                "removeTitle": "Αφαίρεση αυτής της συσκευής;",
+                "removeMessage": "Η συσκευή {{name}} θα αφαιρεθεί από τη λίστα συσκευών OMEMO του λογαριασμού σας και οι επαφές θα σταματήσουν να κρυπτογραφούν μηνύματα προς αυτήν. Ενδέχεται να προστεθεί ξανά την επόμενη φορά που θα συνδεθεί.",
+                "removeAction": "Αφαίρεση συσκευής",
+                "removed": "Η συσκευή αφαιρέθηκε.",
+                "removeFailed": "Δεν ήταν δυνατή η αφαίρεση της συσκευής.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Παλαιό OMEMO"
                 }
             },
             "openpgpLabel": "Κρυπτογράφηση από άκρο σε άκρο OpenPGP",
@@ -1362,7 +1388,8 @@
             "unlockPassphraseMismatch": "Οι φράσεις πρόσβασης δεν ταιριάζουν",
             "unlockPassphraseTooShort": "Η φράση πρόσβασης πρέπει να έχει τουλάχιστον 8 χαρακτήρες",
             "lockedBannerBody": "Το κλειδί κρυπτογράφησής σας είναι κλειδωμένο. Εισάγετε τη φράση πρόσβασης για να ενεργοποιήσετε την κρυπτογράφηση αυτής της συνεδρίας.",
-            "rotateNotSupportedWeb": "Η εναλλαγή κλειδιού δεν είναι διαθέσιμη στο web. Χρησιμοποιήστε την εφαρμογή επιφάνειας εργασίας."
+            "rotateNotSupportedWeb": "Η εναλλαγή κλειδιού δεν είναι διαθέσιμη στο web. Χρησιμοποιήστε την εφαρμογή επιφάνειας εργασίας.",
+            "confirmPassphraseLabel": "Επιβεβαίωση συνθηματικής φράσης"
         },
         "mediaAutoDownload": "Αυτόματη λήψη πολυμέσων",
         "mediaAutoDownloadDescription": "Επιλέξτε πότε θα φορτώνονται αυτόματα οι εικόνες, τα βίντεο και τα αρχεία.",
@@ -1448,7 +1475,9 @@
         "checkForUpdates": "Έλεγχος για ενημερώσεις",
         "errorNoReleases": "Δεν υπάρχουν διαθέσιμες εκδόσεις ακόμα",
         "errorNetwork": "Αδυναμία σύνδεσης με τον διακομιστή ενημερώσεων. Ελέγξτε τη σύνδεσή σας στο διαδίκτυο.",
-        "errorGeneric": "Αποτυχία ελέγχου για ενημερώσεις"
+        "errorGeneric": "Αποτυχία ελέγχου για ενημερώσεις",
+        "downloadFailed": "Αποτυχία λήψης ενημέρωσης",
+        "relaunchFailed": "Αποτυχία επανεκκίνησης της εφαρμογής"
     },
     "menu": {
         "showConsole": "Εμφάνιση κονσόλας",
@@ -1480,7 +1509,7 @@
         "contactUs": "Επικοινωνήστε μαζί μας",
         "viewOnGithub": "Προβολή στο GitHub",
         "copyVersionInfo": "Αντιγραφή πληροφοριών έκδοσης",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Βασισμένο στο Fluux Messenger από"
     },
     "profile": {
         "authentication": "Ταυτοποίηση",
@@ -1550,7 +1579,13 @@
         "hideType": "Απόκρυψη {{type}}",
         "goToLive": "Συνέχιση αυτόματης κύλισης",
         "invalidXml": "Μη έγκυρο XML stanza",
-        "failedToSend": "Αποτυχία αποστολής"
+        "failedToSend": "Αποτυχία αποστολής",
+        "entry_one": "{{displayCount}} καταχώριση",
+        "entry_other": "{{displayCount}} καταχωρίσεις",
+        "domain": "Τομέας",
+        "identity": "Ταυτότητα",
+        "unknown": "Άγνωστο",
+        "features": "Δυνατότητες ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1598,7 +1633,10 @@
         "dragOrClick": "Σύρετε μια εικόνα εδώ ή κάντε κλικ για μεταφόρτωση",
         "takePhotoDescription": "Τραβήξτε μια φωτογραφία με την κάμερά σας",
         "chooseDifferentSource": "Επιλογή διαφορετικής πηγής",
-        "takePhoto": "Λήψη φωτογραφίας"
+        "takePhoto": "Λήψη φωτογραφίας",
+        "webcamPreviewFailed": "Δεν ήταν δυνατή η έναρξη προεπισκόπησης κάμερας",
+        "canvasUnsupported": "Το Canvas δεν υποστηρίζεται",
+        "preview": "Προεπισκόπηση"
     },
     "shortcuts": {
         "title": "Συντομεύσεις πληκτρολογίου",
@@ -1702,7 +1740,7 @@
             "justNow": "μόλις τώρα",
             "truncatedBanner": "Εμφάνιση των πρώτων {{shown}} από {{total}} χρήστες. Βελτιώστε την αναζήτησή σας για να περιορίσετε τα αποτελέσματα.",
             "truncatedBannerNoTotal": "Εμφάνιση των πρώτων {{shown}} χρηστών. Βελτιώστε την αναζήτησή σας για να περιορίσετε τα αποτελέσματα.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Αυτός ο διακομιστής δεν υποστηρίζει την εμφάνιση όλων των εγγεγραμμένων χρηστών· εμφανίζονται οι συνδεδεμένοι χρήστες."
         },
         "userView": {
             "title": "Χρήστης",
@@ -1750,8 +1788,9 @@
                 "onlineRooms": "Ενεργά δωμάτια",
                 "vhosts": "Εικονικοί κεντρικοί υπολογιστές"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Φόρτωση στατιστικών διακομιστή…"
+        },
+        "breadcrumb": "Διαδρομή πλοήγησης"
     },
     "commandPalette": {
         "drafts": "Πρόχειρα",
@@ -1775,7 +1814,7 @@
         "filteringContacts": "Φιλτράρισμα επαφών...",
         "filteringRooms": "Φιλτράρισμα δωματίων...",
         "filteringCommands": "Φιλτράρισμα εντολών...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Αναζήτηση «{{query}}» στα μηνύματα",
         "attention": "Χρειάζεται προσοχή"
     },
     "windowControls": {
@@ -2046,10 +2085,10 @@
         "tryAgain": "Δοκιμή ξανά",
         "full": "Η λίστα αποθηκευμένων μηνυμάτων είναι γεμάτη ({{count}}). Αφαιρέστε ένα για να αποθηκεύσετε άλλο.",
         "refused": "Ο διακομιστής σας αρνήθηκε να αποθηκεύσει αυτό το μήνυμα.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Τα αποθηκευμένα μηνύματα είναι κλειδωμένα",
+        "lockedHint": "Είναι σφραγισμένα με το κλειδί OpenPGP σας. Ξεκλειδώστε το κλειδί σας για να τα διαβάσετε.",
+        "lockedSome": "{{count}} αποθηκευμένα μηνύματα είναι κλειδωμένα μέχρι να ξεκλειδώσετε το κλειδί OpenPGP σας.",
+        "unverified": "Μη επαληθευμένο: δεν έχει σφραγιστεί με το κλειδί σας",
         "headerButton": "Αποθηκευμένα σε αυτή τη συνομιλία ({{count}}). Τα βλέπετε μόνο εσείς.",
         "scopeLabel": "Σε {{name}}",
         "clearScope": "Εμφάνιση όλων των αποθηκευμένων μηνυμάτων",
@@ -2100,5 +2139,24 @@
         "saveFailed": "Δεν ήταν δυνατή η αποθήκευση της επιλογής σε αυτή τη συσκευή. Η κοινοποίηση είναι ανενεργή εδώ, αλλά μπορεί να συνεχιστεί όταν ανοίξετε ξανά την εφαρμογή. Ελέγξτε την πρόσβαση στον αποθηκευτικό χώρο.",
         "sharedChoice": "Η ρύθμιση συγχρονίζεται μεταξύ των ενημερωμένων εφαρμογών του λογαριασμού σας. Οι παλιότερες μπορεί να χρησιμοποιούν τη δική τους τοπική ρύθμιση.",
         "syncFailed": "Η κοινοποίηση είναι ανενεργή σε αυτή τη συσκευή. Δεν επιβεβαιώθηκε η επιλογή του λογαριασμού ή η τελευταία αλλαγή. Άλλες συσκευές μπορεί να συνεχίζουν την κοινοποίηση."
+    },
+    "code": {
+        "copy": "Αντιγραφή κώδικα",
+        "copied": "Αντιγράφηκε!",
+        "label": "Κώδικας",
+        "expand": "Επέκταση κώδικα"
+    },
+    "webPush": {
+        "permissionDenied": "Η άδεια ειδοποιήσεων απορρίφθηκε",
+        "permissionNotGranted": "Η άδεια ειδοποιήσεων δεν χορηγήθηκε ({{status}})",
+        "differentServerSubscription": "Το πρόγραμμα περιήγησης έχει ήδη συνδρομή push για άλλον διακομιστή",
+        "missingEncryptionKeys": "Λείπουν κλειδιά κρυπτογράφησης από τη συνδρομή push του προγράμματος περιήγησης"
+    },
+    "preview": {
+        "fetchFailed": "Αποτυχία ανάκτησης προεπισκόπησης",
+        "loadFailed": "Αποτυχία φόρτωσης προεπισκόπησης"
+    },
+    "download": {
+        "failed": "Η λήψη απέτυχε"
     }
 }

@@ -20,7 +20,12 @@
         "block": "Letiltás",
         "copied": "Másolva",
         "comingSoon": "Hamarosan",
-        "dismiss": "Elutasítás"
+        "dismiss": "Elutasítás",
+        "hideDetails": "Részletek elrejtése",
+        "showDetails": "Részletek megjelenítése",
+        "loading": "Betöltés…",
+        "remove": "Eltávolítás",
+        "saved": "Mentve"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Kitiltva",
         "role": {
             "moderator": "Moderátor",
-            "visitor": "Látogató"
+            "visitor": "Látogató",
+            "label": "Szerepkör"
         },
         "connections": "kapcsolatok",
         "mod": "mod.",
@@ -614,7 +620,16 @@
         "mentionSuggestions": "Említésjavaslatok",
         "mentionsCount": "Említések: {{count}}",
         "unreadMessages": "{{displayCount}} olvasatlan üzenet",
-        "unreadMessages_other": "{{displayCount}} olvasatlan üzenet"
+        "unreadMessages_other": "{{displayCount}} olvasatlan üzenet",
+        "affiliationLabel": "Tagsági szint",
+        "roomInfo": "Szoba adatai",
+        "openPgpStorageError": "Nem sikerült menteni a titkosítási beállítást. Próbáld újra.",
+        "encryptionEnable": "OpenPGP titkosítás bekapcsolása",
+        "encryptionDisable": "OpenPGP titkosítás kikapcsolása",
+        "encryptionCheckingMembers": "Tagok titkosítási kulcsainak ellenőrzése…",
+        "encryptionMembersSummary": "Titkosítva {{count}} tag számára",
+        "encryptionAllVerified": "Mind a(z) {{count}} tag ellenőrizve",
+        "encryptionBlockedMembers": "Egyes tagok nem tudnak titkosított üzeneteket fogadni"
     },
     "events": {
         "invitedBy": "Meghívta: {{name}}",
@@ -829,7 +844,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Olyan kulccsal titkosítva, amellyel ez az eszköz nem rendelkezik",
             "couldNotDecryptSignature": "Ez az üzenet nem jelent meg, mert az aláírása nem volt megbízható",
-            "couldNotDecryptUnreadable": "Ezt az üzenetet nem sikerült elolvasni"
+            "couldNotDecryptUnreadable": "Ezt az üzenetet nem sikerült elolvasni",
+            "sendBlockedKeyMissing": "Az üzenet nem lett elküldve. Egy címzettnek nincs elérhető titkosítási kulcsa.",
+            "sendBlockedKeysetIncomplete": "Az üzenet nem lett elküldve. Most nem sikerült minden titkosítási kulcsot ellenőrizni. Próbáld újra.",
+            "sendBlockedPluginDisabled": "Az üzenet nem lett elküldve. Kapcsold be az OpenPGP-t a Beállításokban, hogy üzenetet küldhess ebbe a titkosított szobába.",
+            "sendBlockedRoomIneligible": "Az üzenet nem lett elküldve. Az OpenPGP használatához a szobának csak tagok számára nyitottnak kell lennie, és fel kell fednie a valódi címeket."
         },
         "verifyPeer": {
             "chipAriaLabel": "Titkosítva {{name}} számára. Kattintson a ujjlenyomat ellenőrzéséhez",
@@ -863,7 +882,14 @@
         "showLinkImage": "Kép megjelenítése",
         "emojiSuggestions": "Emoji javaslatok",
         "saveMessage": "Üzenet mentése",
-        "removeFromSaved": "Eltávolítás a mentettek közül"
+        "removeFromSaved": "Eltávolítás a mentettek közül",
+        "searchInConversation": "Keresés a beszélgetésben",
+        "send": "Küldés",
+        "replyingTo": "Válasz neki: {{name}}",
+        "imageAttachment": "Képmelléklet",
+        "image": "Kép",
+        "encryptedAriaLabel": "Titkosítva: {{protocol}}, megbízhatóság: {{trust}}",
+        "forwardFallbackHeader": "{{author}} írta:"
     },
     "dates": {
         "today": "Ma",
@@ -1111,26 +1137,26 @@
             },
             "omemoDevices": {
                 "title": "Az Ön OMEMO-eszközei",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Más alkalmazások által a fiókodhoz OMEMO-hoz regisztrált eszközök. A Yakyu Chat még nem használ OMEMO-t; ez a lista csak az áttekintésükre és eltávolításukra szolgál.",
+                "offline": "Csatlakozz az OMEMO eszközeid megtekintéséhez.",
+                "loading": "Eszközök betöltése…",
+                "loadFailed": "Nem sikerült beolvasni az OMEMO eszközeidet.",
+                "retry": "Újra",
+                "listUnreadable": "Ez a lista nem olvasható.",
+                "empty": "Nincsenek eszközök.",
+                "unnamed": "Névtelen eszköz",
+                "deviceId": "Eszközazonosító: {{id}}",
+                "noFingerprint": "A kulcs nem érhető el",
+                "remove": "Eltávolítás",
+                "removeDevice": "{{name}} eltávolítása",
+                "removeTitle": "Eltávolítod ezt az eszközt?",
+                "removeMessage": "A(z) {{name}} eltávolításra kerül a fiókod OMEMO eszközlistájáról, és a partnerek nem titkosítanak többé üzeneteket rá. A következő csatlakozáskor újra hozzáadhatja magát.",
+                "removeAction": "Eszköz eltávolítása",
+                "removed": "Eszköz eltávolítva.",
+                "removeFailed": "Nem sikerült eltávolítani az eszközt.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Régi OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP végpontok közötti titkosítás",
@@ -1361,7 +1387,8 @@
             "unlockPassphraseMismatch": "A jelszavak nem egyeznek",
             "unlockPassphraseTooShort": "A jelszónak legalább 8 karakterből kell állnia",
             "lockedBannerBody": "A titkosítási kulcs zárolva van. Add meg a jelszavad a titkosítás aktiválásához erre a munkamenetre.",
-            "rotateNotSupportedWeb": "A kulcsrotáció nem elérhető weben. Használd az asztali alkalmazást."
+            "rotateNotSupportedWeb": "A kulcsrotáció nem elérhető weben. Használd az asztali alkalmazást.",
+            "confirmPassphraseLabel": "Jelmondat megerősítése"
         },
         "mediaAutoDownload": "Médiatartalmak automatikus letöltése",
         "mediaAutoDownloadDescription": "Válassza meg, mikor töltődjön be automatikusan a kép, videó és a fájl.",
@@ -1447,7 +1474,9 @@
         "checkForUpdates": "Frissítések keresése",
         "errorNoReleases": "Még nincsenek elérhető kiadások",
         "errorNetwork": "Nem sikerült elérni a frissítési szervert. Ellenőrizze az internetkapcsolatot.",
-        "errorGeneric": "Nem sikerült ellenőrizni a frissítéseket"
+        "errorGeneric": "Nem sikerült ellenőrizni a frissítéseket",
+        "downloadFailed": "A frissítés letöltése sikertelen",
+        "relaunchFailed": "Az alkalmazás újraindítása sikertelen"
     },
     "menu": {
         "showConsole": "Konzol megjelenítése",
@@ -1479,7 +1508,7 @@
         "contactUs": "Lépjen kapcsolatba velünk",
         "viewOnGithub": "Megtekintés a GitHubon",
         "copyVersionInfo": "Verzióinformáció másolása",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "A Fluux Messenger alapján, készítette:"
     },
     "profile": {
         "authentication": "Hitelesítés",
@@ -1549,7 +1578,13 @@
         "hideType": "{{type}} elrejtése",
         "goToLive": "Automatikus görgetés folytatása",
         "invalidXml": "Érvénytelen XML stanza",
-        "failedToSend": "Nem sikerült elküldeni"
+        "failedToSend": "Nem sikerült elküldeni",
+        "entry_one": "{{displayCount}} bejegyzés",
+        "entry_other": "{{displayCount}} bejegyzés",
+        "domain": "Tartomány",
+        "identity": "Azonosító",
+        "unknown": "Ismeretlen",
+        "features": "Funkciók ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1597,7 +1632,10 @@
         "dragOrClick": "Húzzon ide egy képet, vagy kattintson a feltöltéshez",
         "takePhotoDescription": "Készítsen fényképet a kamerával",
         "chooseDifferentSource": "Másik forrás választása",
-        "takePhoto": "Fénykép készítése"
+        "takePhoto": "Fénykép készítése",
+        "webcamPreviewFailed": "Nem sikerült elindítani a webkamera előnézetét",
+        "canvasUnsupported": "A Canvas nem támogatott",
+        "preview": "Előnézet"
     },
     "shortcuts": {
         "title": "Billentyűparancsok",
@@ -1701,7 +1739,7 @@
             "justNow": "éppen most",
             "truncatedBanner": "Az első {{shown}} felhasználó látható {{total}}-ből. Szűkítse le a keresést a találatok csökkentéséhez.",
             "truncatedBannerNoTotal": "Az első {{shown}} felhasználó látható. Szűkítse le a keresést a találatok csökkentéséhez.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Ez a szerver nem támogatja az összes regisztrált felhasználó listázását; csak a jelenleg online felhasználók láthatók."
         },
         "userView": {
             "title": "Felhasználó",
@@ -1749,8 +1787,9 @@
                 "onlineRooms": "Aktív szobák",
                 "vhosts": "Virtuális gazdagépek"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Szerverstatisztikák betöltése…"
+        },
+        "breadcrumb": "Navigációs útvonal"
     },
     "commandPalette": {
         "drafts": "Piszkozatok",
@@ -1774,7 +1813,7 @@
         "filteringContacts": "Névjegyek szűrése...",
         "filteringRooms": "Szobák szűrése...",
         "filteringCommands": "Parancsok szűrése...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "„{{query}}” keresése az üzenetekben",
         "attention": "Figyelmet igényel"
     },
     "windowControls": {
@@ -2045,10 +2084,10 @@
         "tryAgain": "Próbálja újra",
         "full": "A mentett üzenetek listája megtelt ({{count}}). Távolítson el egyet, hogy másikat menthessen.",
         "refused": "A szerver megtagadta az üzenet tárolását.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "A mentett üzenetek zárolva vannak",
+        "lockedHint": "Az OpenPGP kulcsoddal vannak lezárva. Oldd fel a kulcsod az olvasásukhoz.",
+        "lockedSome": "{{count}} mentett üzenet zárolva van az OpenPGP kulcsod feloldásáig.",
+        "unverified": "Nem ellenőrzött: nem a te kulcsoddal van lezárva",
         "headerButton": "Mentve ebben a beszélgetésben ({{count}}). Csak te látod őket.",
         "scopeLabel": "Itt: {{name}}",
         "clearScope": "Az összes mentett üzenet megjelenítése",
@@ -2099,5 +2138,24 @@
         "saveFailed": "A választást nem sikerült menteni ezen az eszközön. A megosztás itt ki van kapcsolva, de az alkalmazás újbóli megnyitásakor folytatódhat. Ellenőrizze a tárhelyhez való hozzáférést.",
         "sharedChoice": "A beállítás szinkronizálódik a fiók frissített alkalmazásai között. A régebbi alkalmazások a helyi beállításukat használhatják.",
         "syncFailed": "A megosztás ezen az eszközön ki van kapcsolva. A fiók választását vagy a legutóbbi módosítást nem sikerült megerősíteni. Más eszközök továbbra is megoszthatnak."
+    },
+    "code": {
+        "copy": "Kód másolása",
+        "copied": "Másolva!",
+        "label": "Kód",
+        "expand": "Kód kinyitása"
+    },
+    "webPush": {
+        "permissionDenied": "Az értesítési engedély megtagadva",
+        "permissionNotGranted": "Az értesítési engedély nincs megadva ({{status}})",
+        "differentServerSubscription": "A böngészőnek már van push-feliratkozása egy másik szerverhez",
+        "missingEncryptionKeys": "Hiányoznak a titkosítási kulcsok a böngésző push-feliratkozásából"
+    },
+    "preview": {
+        "fetchFailed": "Az előnézet lekérése sikertelen",
+        "loadFailed": "Az előnézet betöltése sikertelen"
+    },
+    "download": {
+        "failed": "A letöltés sikertelen"
     }
 }

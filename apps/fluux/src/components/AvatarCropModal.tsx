@@ -136,12 +136,12 @@ export function AvatarCropModal({ isOpen, onClose, onSave }: AvatarCropModalProp
       video.onloadedmetadata = () => {
         video.play().catch(() => {
           // Autoplay may be blocked by browser policy - user can retry
-          setError('Could not start webcam preview')
+          setError(t('avatar.webcamPreviewFailed'))
         })
         setWebcamReady(true)
       }
     }
-  }, [webcamMode, webcamStream])
+  }, [webcamMode, webcamStream, t])
 
   // Capture photo from webcam
   const capturePhoto = () => {
@@ -301,7 +301,7 @@ export function AvatarCropModal({ isOpen, onClose, onSave }: AvatarCropModalProp
       const canvas = canvasRef.current
       const ctx = canvas.getContext('2d')
       if (!ctx) {
-        setError('Canvas not supported')
+        setError(t('avatar.canvasUnsupported'))
         return
       }
 
@@ -502,7 +502,7 @@ export function AvatarCropModal({ isOpen, onClose, onSave }: AvatarCropModalProp
                   return (
                     <img
                       src={imageUrl}
-                      alt="Preview"
+                      alt={t('avatar.preview')}
                       className="absolute pointer-events-none"
                       style={{
                         width: scaledSize,

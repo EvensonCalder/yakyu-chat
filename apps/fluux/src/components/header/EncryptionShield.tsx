@@ -1,0 +1,510 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Loader2, Lock, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react'
+import { useAnchoredMenu } from '@/hooks'
+import { waitsOnlyForTrustData, type ConversationEncryptionState, type EncryptionProblem } from '@/hooks/useConversationEncryptionState'
+import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
+import { trustVisual } from '@/e2ee/trustVisual'
+import { encryptionLabel } from '@/e2ee/encryptionLabel'
+import { Tooltip } from '../Tooltip'
+
+export interface EncryptionShieldProps {
+  state: ConversationEncryptionState
+  peerName: string
+  /** 'chat' for 1:1 DMs (default), 'groupchat' for MUC rooms. */
+  conversationType?: 'chat' | 'groupchat'
+  onVerifyClick?: () => void
+  onDisableClick?: () => void | Promise<void>
+  onEnableClick?: () => void | Promise<void>
+  /** Open Security details for the contact (DM) or a specific blocking member (MUC). */
+  onReviewKeysClick?: (peerJid?: string) => void
+  /** Inline error from an async room encryption toggle (e.g. room ineligible or storage failure). */
+  toggleError?: string | null
+  /** True while an async room encryption toggle is checking room eligibility/members. */
+  toggling?: boolean
+}
+
+/** Whether the header should render the encryption shield for `state`. */
+export function shouldShowEncryptionShield(state?: ConversationEncryptionState): state is ConversationEncryptionState {
+  return !!state && state.kind !== 'disabled' && (state.kind !== 'unsupported' || state.needsDecision === true)
+}
+
+function formatFingerprint(fp: string): string {
+  return fp.match(/.{1,4}/g)?.join(' ') ?? fp
+}
+
+function problemText(t: ReturnType<typeof useTranslation>['t'], r: EncryptionProblem): string {
+  switch (r.code) {
+    case 'plugin-disabled':
+      return t('chat.encryption.sendBlockedPluginDisabled', 'Enable OpenPGP in Settings to send messages in this encrypted room.')
+    case 'room-ineligible':
+      return t('chat.encryption.sendBlockedRoomIneligible', 'This room must be members-only and disclose real addresses for OpenPGP.')
+    case 'peer-key-missing':
+      return t('chat.encryption.sendBlockedKeyMissing', 'No encryption key is available for a recipient.')
+    case 'peer-keyset-incomplete':
+      return t('chat.encryption.sendBlockedKeysetIncomplete', 'Could not verify all encryption keys right now. Try again.')
+    case 'distrusted':
+      return t('contacts.encryption.distrustedTitle')
+    default:
+      return t(`chat.encryption.rejectionCode.${r.code}`)
+  }
+}
+
+export function KeyLockedIcon({ fingerprint }: { fingerprint?: string }) {
+  const { t } = useTranslation()
+  const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
+  const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
+  const tooltip = (
+    <div>
+      <div>{t('chat.encryption.keyLockedTooltip')}</div>
+      {fingerprint && (
+        <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(fingerprint)}</div>
+      )}
+    </div>
+  )
+  return (
+    <Tooltip content={tooltip} position="bottom">
+      <button
+        type="button"
+        onClick={() => openWebUnlockDialog()}
+        className={`${btnClass} ${trustVisual('keyLocked').colorClass} hover:text-fluux-text cursor-pointer`}
+        aria-label={t('chat.encryption.keyLocked')}
+      >
+        <Lock className="size-4" />
+      </button>
+    </Tooltip>
+  )
+}
+
+export function EncryptionShield({
+  state,
+  peerName,
+  conversationType = 'chat',
+  onVerifyClick,
+  onDisableClick,
+  onEnableClick,
+  onReviewKeysClick,
+  toggleError,
+  toggling = false,
+}: EncryptionShieldProps) {
+  const { t } = useTranslation()
+  const isGroup = conversationType === 'groupchat'
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const menu = useAnchoredMenu(open)
+  const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
+
+  useEffect(() => {
+    if (!open) return
+    function handleOutsideClick(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick)
+    return () => document.removeEventListener('mousedown', handleOutsideClick)
+  }, [open])
+
+  const triggerEnable = async () => {
+    if (!onEnableClick || toggling) return
+    if (!isGroup) {
+      setOpen(false)
+      await onEnableClick()
+      return
+    }
+    const result = await Promise.resolve(onEnableClick()).then(() => true, () => false)
+    if (result) setOpen(false)
+  }
+
+  const triggerDisable = async () => {
+    if (!onDisableClick || toggling) return
+    if (!isGroup) {
+      setOpen(false)
+      await onDisableClick()
+      return
+    }
+    const result = await Promise.resolve(onDisableClick()).then(() => true, () => false)
+    if (result) setOpen(false)
+  }
+
+  // Non-interactive states — no popover.
+  if (state.kind === 'checking') {
+    const label = isGroup
+      ? t('rooms.encryptionCheckingMembers', 'Checking room members…')
+      : t('chat.encryption.checking')
+    return (
+      <Tooltip content={label} position="bottom">
+        <div className={`${btnClass} text-fluux-muted`} role="status" aria-live="polite" aria-label={label}>
+          <Loader2 className="size-4 animate-spin" />
+        </div>
+      </Tooltip>
+    )
+  }
+
+  if (state.kind === 'blocked') {
+    const tooltip = (
+      <div>
+        <div>{t('chat.encryption.blockedTooltip')}</div>
+        <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.advertisedFingerprint)}</div>
+      </div>
+    )
+    if (onVerifyClick) {
+      return (
+        <Tooltip content={tooltip} position="bottom">
+          <button
+            type="button"
+            className={`${btnClass} ${trustVisual('keyChanged').colorClass} cursor-pointer`}
+            aria-label={t('chat.encryption.blockedTooltip')}
+            onClick={onVerifyClick}
+          >
+            <ShieldAlert className="size-4" />
+          </button>
+        </Tooltip>
+      )
+    }
+    return (
+      <Tooltip content={tooltip} position="bottom">
+        <div className={`${btnClass} ${trustVisual('keyChanged').colorClass}`} role="status">
+          <ShieldAlert className="size-4" />
+        </div>
+      </Tooltip>
+    )
+  }
+
+  if (state.kind === 'keyLocked') {
+    return <KeyLockedIcon fingerprint={state.fingerprint} />
+  }
+
+  // Every key waits for the person's decision, or for trust data from an earlier
+  // version or another device. Nothing can be sent, so the header must not look
+  // like a conversation without keys.
+  if (state.kind === 'unsupported') {
+    const pending = waitsOnlyForTrustData(state)
+    const label = t(pending ? 'contacts.encryption.trustPendingTitle' : 'contacts.encryption.needsDecisionTitle')
+    const colorClass = trustVisual('keyChanged').colorClass
+
+    if (isGroup) {
+      const peers = state.decisionPeers ?? []
+      return (
+        <div ref={containerRef} className="relative inline-flex items-center">
+          <Tooltip content={label} position="bottom" disabled={open}>
+            <button
+              ref={menu.triggerRef}
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className={`${btnClass} ${colorClass} cursor-pointer`}
+              aria-label={label}
+              aria-expanded={open}
+            >
+              <ShieldAlert className="size-4" />
+            </button>
+          </Tooltip>
+          {open && (
+            <div
+              ref={menu.menuRef}
+              style={{ left: menu.position.x, top: menu.position.y }}
+              className="fixed w-72 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-2 overflow-hidden"
+            >
+              <div className="px-3 pb-1.5">
+                <div className="text-sm font-medium text-fluux-yellow">{label}</div>
+                <p className="text-xs text-fluux-muted mt-0.5">
+                  {t('rooms.encryptionBlockedMembers', 'Some members cannot receive encrypted messages')}
+                </p>
+              </div>
+              {peers.length > 0 && (
+                <ul className="px-3 pb-1.5 space-y-1.5">
+                  {peers.map((peer) => (
+                    <li key={peer} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-mono text-fluux-text truncate">{peer}</span>
+                      {onReviewKeysClick && (
+                        <button
+                          type="button"
+                          onClick={() => { setOpen(false); onReviewKeysClick(peer) }}
+                          className="shrink-0 text-fluux-brand hover:underline"
+                        >
+                          {t('chat.encryption.heldKeys.review')}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {toggleError && (
+                <p role="alert" className="px-3 py-1.5 text-xs text-fluux-error">{toggleError}</p>
+              )}
+              {onDisableClick && (
+                <div className="mt-1 border-t border-fluux-border pt-1">
+                  <button
+                    type="button"
+                    disabled={toggling}
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
+                    onClick={() => { void triggerDisable() }}
+                  >
+                    <ShieldOff className="size-4 flex-shrink-0 text-fluux-muted" />
+                    {t('rooms.encryptionDisable', 'Disable OpenPGP encryption')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    const tooltip = (
+      <div>
+        <div>{label}</div>
+        <div className="text-xs mt-0.5 opacity-75">
+          {t(pending ? 'contacts.encryption.trustPendingDescription' : 'contacts.encryption.needsDecisionDescription')}
+        </div>
+      </div>
+    )
+    return (
+      <Tooltip content={tooltip} position="bottom">
+        {onReviewKeysClick ? (
+          <button
+            type="button"
+            onClick={() => onReviewKeysClick()}
+            className={`${btnClass} ${colorClass} cursor-pointer`}
+            aria-label={label}
+          >
+            <ShieldAlert className="size-4" />
+          </button>
+        ) : (
+          <div className={`${btnClass} ${colorClass}`} role="status" aria-label={label}>
+            <ShieldAlert className="size-4" />
+          </div>
+        )}
+      </Tooltip>
+    )
+  }
+
+  if (state.kind === 'rejected') {
+    const distrusted = !isGroup && state.distrusted === true
+    const hasMemberProblem = isGroup && state.reasons.some((r) => !!r.peer)
+    const title = isGroup && hasMemberProblem
+      ? t('rooms.encryptionBlockedMembers', 'Some members cannot receive encrypted messages')
+      : t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTitle')
+    const tooltipLabel = isGroup && hasMemberProblem
+      ? t('rooms.encryptionBlockedMembers', 'Some members cannot receive encrypted messages')
+      : t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTooltip')
+    return (
+      <div ref={containerRef} className="relative inline-flex items-center">
+        <Tooltip content={tooltipLabel} position="bottom" disabled={open}>
+          <button
+            ref={menu.triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className={`${btnClass} ${trustVisual('rejected').colorClass} cursor-pointer`}
+            aria-label={isGroup ? title : t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejected')}
+            aria-expanded={open}
+          >
+            <ShieldX className="size-4" />
+          </button>
+        </Tooltip>
+        {open && (
+          <div
+            ref={menu.menuRef}
+            style={{ left: menu.position.x, top: menu.position.y }}
+            className="fixed w-72 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-2 overflow-hidden"
+          >
+            <div className="px-3">
+              <div className="text-sm font-medium text-fluux-error mb-1.5">
+                {title}
+              </div>
+              {distrusted ? (
+                <p className="text-xs text-fluux-muted">{t('contacts.encryption.distrustedDescription')}</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {state.reasons.map((r, i) => (
+                    <li key={i} className="text-xs text-fluux-muted">
+                      <span className="font-medium text-fluux-text">
+                        {problemText(t, r)}
+                      </span>
+                      {(r.peer || r.detail) && (
+                        <div className="flex items-center justify-between gap-2 mt-0.5">
+                          <span className="block text-xs text-fluux-muted font-mono break-all">
+                            {r.peer ?? r.detail}
+                          </span>
+                          {isGroup && r.peer && onReviewKeysClick && (
+                            <button
+                              type="button"
+                              onClick={() => { setOpen(false); onReviewKeysClick(r.peer) }}
+                              className="shrink-0 text-fluux-brand hover:underline"
+                            >
+                              {t('chat.encryption.heldKeys.review')}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {toggleError && (
+                <p role="alert" className="mt-1.5 text-xs text-fluux-error">{toggleError}</p>
+              )}
+            </div>
+            {isGroup && onDisableClick && (
+              <div className="mt-2 border-t border-fluux-border pt-1">
+                <button
+                  type="button"
+                  disabled={toggling}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
+                  onClick={() => { void triggerDisable() }}
+                >
+                  <ShieldOff className="size-4 flex-shrink-0 text-fluux-muted" />
+                  {t('rooms.encryptionDisable', 'Disable OpenPGP encryption')}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // plaintextForced — open shield icon + popover to enable.
+  if (state.kind === 'plaintextForced') {
+    const enableLabel = isGroup
+      ? (toggling
+          ? t('rooms.encryptionCheckingMembers', 'Checking room members…')
+          : t('rooms.encryptionEnable', 'Enable OpenPGP encryption'))
+      : t('chat.encryption.enableEncryption')
+    return (
+      <div ref={containerRef} className="relative inline-flex items-center">
+        <Tooltip content={t('chat.encryption.plaintextForcedTooltip')} position="bottom" disabled={open}>
+          <button
+            ref={menu.triggerRef}
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            className={`${btnClass} text-fluux-muted hover:text-fluux-text cursor-pointer`}
+            aria-label={t('chat.encryption.plaintextForced')}
+            aria-expanded={open}
+          >
+            <ShieldOff className="size-4" />
+          </button>
+        </Tooltip>
+        {open && (
+          <div
+            ref={menu.menuRef}
+            style={{ left: menu.position.x, top: menu.position.y }}
+            className="fixed w-64 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden"
+          >
+            {onEnableClick && (
+              <button
+                type="button"
+                disabled={toggling}
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-60"
+                onClick={() => { void triggerEnable() }}
+              >
+                {toggling
+                  ? <Loader2 className="size-4 flex-shrink-0 animate-spin text-fluux-muted" />
+                  : <Shield className="size-4 flex-shrink-0 text-fluux-muted" />}
+                {enableLabel}
+              </button>
+            )}
+            {toggleError && (
+              <p role="alert" className="px-3 py-1.5 text-xs text-fluux-error">{toggleError}</p>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // encrypted — shield/lock icon + popover with verify (DM) or member summary (MUC) + disable.
+  const verified = state.kind === 'encrypted' && state.trust === 'verified'
+  const Icon = verified ? ShieldCheck : Shield
+  const colorClass = verified
+    ? trustVisual('verified').colorClass
+    : `${trustVisual('trusted').colorClass} hover:text-fluux-text`
+  const hasActions = onVerifyClick || onDisableClick
+
+  const groupSummary = isGroup && state.kind === 'encrypted' && (state.memberCount ?? 0) > 0
+    ? (verified
+        ? t('rooms.encryptionAllVerified', 'All {{count}} members verified', { count: state.memberCount })
+        : t('rooms.encryptionMembersSummary', 'Encrypted to {{count}} members', { count: state.memberCount }))
+    : null
+
+  const tooltipContent = state.kind === 'encrypted' ? (
+    <div>
+      <div>{groupSummary ?? encryptionLabel(t, state, { withNewContact: !isGroup })}</div>
+      {state.fingerprint && (
+        <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.fingerprint)}</div>
+      )}
+    </div>
+  ) : null
+
+  if (!hasActions) {
+    return (
+      <Tooltip content={tooltipContent} position="bottom">
+        <div className={`${btnClass} ${colorClass}`} role="status">
+          <Icon className="size-4" />
+        </div>
+      </Tooltip>
+    )
+  }
+
+  const ariaLabel = verified
+    ? t('chat.encryption.encryptedTo', { name: peerName })
+    : t('chat.verifyPeer.chipAriaLabel', { name: peerName })
+
+  return (
+    <div ref={containerRef} className="relative inline-flex items-center">
+      <Tooltip content={tooltipContent} position="bottom" disabled={open}>
+        <button
+          ref={menu.triggerRef}
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className={`${btnClass} ${colorClass} cursor-pointer`}
+          aria-label={ariaLabel}
+          aria-expanded={open}
+        >
+          <Icon className="size-4" />
+        </button>
+      </Tooltip>
+      {open && (
+        <div
+          ref={menu.menuRef}
+          style={{ left: menu.position.x, top: menu.position.y }}
+          className="fixed w-60 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden"
+        >
+          {isGroup && (
+            <div className="px-3 py-2 text-xs text-fluux-muted border-b border-fluux-border">
+              {groupSummary ?? (state.kind === 'encrypted' ? encryptionLabel(t, state) : '')}
+            </div>
+          )}
+          {!isGroup && onVerifyClick && (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
+              onClick={() => { setOpen(false); onVerifyClick() }}
+            >
+              <ShieldCheck className={`size-4 flex-shrink-0 ${verified ? 'text-fluux-encryption' : 'text-fluux-muted'}`} />
+              {verified
+                ? t('chat.verifyPeer.menuViewVerified', { name: peerName })
+                : t('chat.verifyPeer.dialogTitle', { name: peerName })}
+            </button>
+          )}
+          {onDisableClick && (
+            <button
+              type="button"
+              disabled={toggling}
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors disabled:opacity-50"
+              onClick={() => { void triggerDisable() }}
+            >
+              <ShieldOff className="size-4 flex-shrink-0 text-fluux-muted" />
+              {isGroup
+                ? t('rooms.encryptionDisable', 'Disable OpenPGP encryption')
+                : t('chat.encryption.disableEncryption')}
+            </button>
+          )}
+          {toggleError && (
+            <p role="alert" className="px-3 py-1.5 text-xs text-fluux-error">{toggleError}</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

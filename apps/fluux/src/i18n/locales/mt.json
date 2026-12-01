@@ -20,7 +20,12 @@
         "block": "Imblokka",
         "copied": "Ikkupjat",
         "comingSoon": "Dalwaqt",
-        "dismiss": "Warrab"
+        "dismiss": "Warrab",
+        "hideDetails": "Aħbi d-dettalji",
+        "showDetails": "Uri d-dettalji",
+        "loading": "Qed jillowdja…",
+        "remove": "Neħħi",
+        "saved": "Salvat"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -357,7 +362,8 @@
         "outcast": "Imblokkut",
         "role": {
             "moderator": "Moderatur",
-            "visitor": "Viżitatur"
+            "visitor": "Viżitatur",
+            "label": "Rwol"
         },
         "connections": "konnessjonijiet",
         "mod": "mod.",
@@ -619,7 +625,16 @@
         "unreadMessages_two": "{{displayCount}} messaġġi mhux moqrija",
         "unreadMessages_few": "{{displayCount}} messaġġi mhux moqrija",
         "unreadMessages_many": "{{displayCount}} messaġġ mhux moqri",
-        "unreadMessages_other": "{{displayCount}} messaġġ mhux moqri"
+        "unreadMessages_other": "{{displayCount}} messaġġ mhux moqri",
+        "affiliationLabel": "Affiljazzjoni",
+        "roomInfo": "Informazzjoni tal-kamra",
+        "openPgpStorageError": "Ma setax jiġi salvat is-setting tal-encryption. Erġa’ pprova.",
+        "encryptionEnable": "Attiva l-encryption OpenPGP",
+        "encryptionDisable": "Iddiżattiva l-encryption OpenPGP",
+        "encryptionCheckingMembers": "Qed jiġu vverifikati ċ-ċwievet tal-membri…",
+        "encryptionMembersSummary": "Kriptat għal {{count}} membri",
+        "encryptionAllVerified": "Il-{{count}} membri kollha vverifikati",
+        "encryptionBlockedMembers": "Xi membri ma jistgħux jirċievu messaġġi kriptati"
     },
     "events": {
         "invitedBy": "Mistieden minn {{name}}",
@@ -837,7 +852,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Ikkriptat b'ċavetta li dan l-apparat ma għandux",
             "couldNotDecryptSignature": "Dan il-messaġġ ma ntweriex għax ma setax ikun fdat il-firma tiegħu",
-            "couldNotDecryptUnreadable": "Dan il-messaġġ ma setax jinqara"
+            "couldNotDecryptUnreadable": "Dan il-messaġġ ma setax jinqara",
+            "sendBlockedKeyMissing": "Il-messaġġ ma ntbagħatx. M’hemmx ċavetta tal-encryption disponibbli għal riċevitur.",
+            "sendBlockedKeysetIncomplete": "Il-messaġġ ma ntbagħatx. Ma setgħux jiġu vverifikati ċ-ċwievet kollha bħalissa. Erġa’ pprova.",
+            "sendBlockedPluginDisabled": "Il-messaġġ ma ntbagħatx. Attiva OpenPGP fis-Settings biex tibgħat messaġġi f’din il-kamra kriptata.",
+            "sendBlockedRoomIneligible": "Il-messaġġ ma ntbagħatx. Din il-kamra trid tkun għall-membri biss u turi l-indirizzi veri għal OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Ikkriptat lil {{name}}. Ikklikkja biex tivverifika l-marka tas-saba'",
@@ -871,7 +890,14 @@
         "showLinkImage": "Uri l-immaġni",
         "emojiSuggestions": "Suġġerimenti ta' emoji",
         "saveMessage": "Issejvja l-messaġġ",
-        "removeFromSaved": "Neħħi mill-imsejvin"
+        "removeFromSaved": "Neħħi mill-imsejvin",
+        "searchInConversation": "Fittex fil-konverżazzjoni",
+        "send": "Ibgħat",
+        "replyingTo": "Qed twieġeb lil {{name}}",
+        "imageAttachment": "Immaġni mehmuża",
+        "image": "Immaġni",
+        "encryptedAriaLabel": "Kriptat b’{{protocol}}, fiduċja {{trust}}",
+        "forwardFallbackHeader": "{{author}} kiteb:"
     },
     "dates": {
         "today": "Illum",
@@ -1119,26 +1145,26 @@
             },
             "omemoDevices": {
                 "title": "L-apparati OMEMO tiegħek",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Apparati li apps oħra rreġistraw fuq il-kont tiegħek għal OMEMO. Yakyu Chat għadu ma jużax OMEMO; din il-lista tħallik biss tirrevedihom u tneħħihom.",
+                "offline": "Qabbad biex tara l-apparati OMEMO tiegħek.",
+                "loading": "Qed jillowdja l-apparati…",
+                "loadFailed": "Ma setgħux jinqraw l-apparati OMEMO tiegħek.",
+                "retry": "Erġa’ pprova",
+                "listUnreadable": "Din il-lista ma setgħetx tinqara.",
+                "empty": "L-ebda apparat.",
+                "unnamed": "Apparat bla isem",
+                "deviceId": "ID tal-apparat {{id}}",
+                "noFingerprint": "Ċavetta mhux disponibbli",
+                "remove": "Neħħi",
+                "removeDevice": "Neħħi {{name}}",
+                "removeTitle": "Tneħħi dan l-apparat?",
+                "removeMessage": "{{name}} se jitneħħa mil-lista ta’ apparati OMEMO tal-kont tiegħek, u l-kuntatti jieqfu jikkriptaw messaġġi għalih. Jista’ jerġa’ jżid lilu nnifsu d-darba li jmiss li jikkonnettja.",
+                "removeAction": "Neħħi l-apparat",
+                "removed": "Apparat imneħħi.",
+                "removeFailed": "Ma setax jitneħħa l-apparat.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "OMEMO antik"
                 }
             },
             "openpgpLabel": "Kriptaġġ minn tarf sa tarf OpenPGP",
@@ -1369,7 +1395,8 @@
             "unlockPassphraseMismatch": "Il-passphrase ma jaqblux",
             "unlockPassphraseTooShort": "Il-passphrase għandu jkollu mill-inqas 8 karattri",
             "lockedBannerBody": "Iċ-ċavetta tal-kriptaġġ tiegħek hija msakkar. Daħħal il-passphrase biex tattiva l-kriptaġġ għal din is-sessjoni.",
-            "rotateNotSupportedWeb": "Ir-rotazzjoni taċ-ċavetta mhix disponibbli fuq il-web. Uża l-applikazzjoni tal-desktop."
+            "rotateNotSupportedWeb": "Ir-rotazzjoni taċ-ċavetta mhix disponibbli fuq il-web. Uża l-applikazzjoni tal-desktop.",
+            "confirmPassphraseLabel": "Ikkonferma l-frażi sigrieta"
         },
         "mediaAutoDownload": "Tniżżil awtomatiku tal-midja",
         "mediaAutoDownloadDescription": "Agħżel meta l-immagini, il-vidjows u l-fajls jitgħabbew awtomatikament.",
@@ -1455,7 +1482,9 @@
         "checkForUpdates": "Iċċekkja għal Aġġornamenti",
         "errorNoReleases": "Għad m'hemmx releases disponibbli",
         "errorNetwork": "Ma stajtx tilħaq is-server tal-aġġornamenti. Iċċekkja l-konnessjoni tal-internet tiegħek.",
-        "errorGeneric": "Ma rnexxiex jiċċekkja għal aġġornamenti"
+        "errorGeneric": "Ma rnexxiex jiċċekkja għal aġġornamenti",
+        "downloadFailed": "It-tniżżil tal-aġġornament falla",
+        "relaunchFailed": "Ir-riavvjar tal-app falla"
     },
     "menu": {
         "showConsole": "Uri Console",
@@ -1487,7 +1516,7 @@
         "contactUs": "Ikkuntattjana",
         "viewOnGithub": "Ara fuq GitHub",
         "copyVersionInfo": "Ikkopja informazzjoni tal-verżjoni",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Ibbażat fuq Fluux Messenger minn"
     },
     "profile": {
         "authentication": "Awtentikazzjoni",
@@ -1557,7 +1586,13 @@
         "hideType": "Aħbi {{type}}",
         "goToLive": "Erġa' ibda autoscroll",
         "invalidXml": "XML stanza invalida",
-        "failedToSend": "Ma rnexxiex tintbagħat"
+        "failedToSend": "Ma rnexxiex tintbagħat",
+        "entry_one": "{{displayCount}} entrata",
+        "entry_other": "{{displayCount}} entrati",
+        "domain": "Dominju",
+        "identity": "Identità",
+        "unknown": "Mhux magħruf",
+        "features": "Karatteristiċi ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1605,7 +1640,10 @@
         "dragOrClick": "Iġbed l-immaġni hawn jew ikklikkja biex ittella'",
         "takePhotoDescription": "Ħu ritratt bil-camera tiegħek",
         "chooseDifferentSource": "Agħżel sors differenti",
-        "takePhoto": "Ħu Ritratt"
+        "takePhoto": "Ħu Ritratt",
+        "webcamPreviewFailed": "Ma setgħetx tinbeda l-previżjoni tal-webcam",
+        "canvasUnsupported": "Canvas mhux appoġġjat",
+        "preview": "Previżjoni"
     },
     "shortcuts": {
         "title": "Shortcuts tat-Tastiera",
@@ -1709,7 +1747,7 @@
             "justNow": "bħalissa",
             "truncatedBanner": "Qed jintwerew l-ewwel {{shown}} minn {{total}} utenti. Irfina t-tfittxija tiegħek biex tnaqqas ir-riżultati.",
             "truncatedBannerNoTotal": "Qed jintwerew l-ewwel {{shown}} utenti. Irfina t-tfittxija tiegħek biex tnaqqas ir-riżultati.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Dan is-server ma jappoġġjax lista tal-utenti reġistrati kollha; qed jintwerew l-utenti bħalissa onlajn."
         },
         "userView": {
             "title": "Utent",
@@ -1757,8 +1795,9 @@
                 "onlineRooms": "Kmamar attivi",
                 "vhosts": "Hosts virtwali"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Qed jillowdja l-istatistika tas-server…"
+        },
+        "breadcrumb": "Mogħdija ta’ navigazzjoni"
     },
     "commandPalette": {
         "drafts": "Abbozzi",
@@ -1782,7 +1821,7 @@
         "filteringContacts": "Qed jiffiltra kuntatti...",
         "filteringRooms": "Qed jiffiltra kmamar...",
         "filteringCommands": "Qed jiffiltra kmandi...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Fittex “{{query}}” fil-messaġġi",
         "attention": "Jeħtieġ attenzjoni"
     },
     "windowControls": {
@@ -2053,10 +2092,10 @@
         "tryAgain": "Erġa' pprova",
         "full": "Il-lista tal-messaġġi msejvin hija mimlija ({{count}}). Neħħi wieħed biex tsejvja ieħor.",
         "refused": "Is-server tiegħek irrifjuta li jaħżen dan il-messaġġ.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Il-messaġġi salvati huma msakkrin",
+        "lockedHint": "Huma ssiġillati biċ-ċavetta OpenPGP tiegħek. Iftaħ iċ-ċavetta biex taqrahom.",
+        "lockedSome": "{{count}} messaġġi salvati huma msakkrin sakemm tiftaħ iċ-ċavetta OpenPGP tiegħek.",
+        "unverified": "Mhux ivverifikat: mhux issiġillat biċ-ċavetta tiegħek",
         "headerButton": "Ssejvjati f'din il-konversazzjoni ({{count}}). Inti biss tarahom.",
         "scopeLabel": "F'{{name}}",
         "clearScope": "Uri l-messaġġi ssejvjati kollha",
@@ -2113,5 +2152,24 @@
         "saveFailed": "Ma setgħetx tiġi ssejvjata din l-għażla fuq dan l-apparat. Il-qsim huwa mitfi hawn, iżda jista’ jerġa’ jibda meta terġa’ tiftaħ l-app. Iċċekkja l-aċċess għall-ħażna.",
         "sharedChoice": "L-issettjar jissinkronizza bejn l-apps aġġornati ta’ dan il-kont. Apps eqdem jistgħu jużaw l-issettjar lokali tagħhom.",
         "syncFailed": "Il-qsim huwa mitfi fuq dan l-apparat. L-għażla tal-kont jew l-aħħar bidla ma setgħetx tiġi kkonfermata. Apparati oħra jistgħu jkunu għadhom jaqsmu."
+    },
+    "code": {
+        "copy": "Ikkopja l-kodiċi",
+        "copied": "Ikkupjat!",
+        "label": "Kodiċi",
+        "expand": "Espandi l-kodiċi"
+    },
+    "webPush": {
+        "permissionDenied": "Il-permess għan-notifiki ġie miċħud",
+        "permissionNotGranted": "Il-permess għan-notifiki ma ngħatax ({{status}})",
+        "differentServerSubscription": "Il-browser diġà għandu abbonament push għal server ieħor",
+        "missingEncryptionKeys": "Ċwievet tal-encryption neqsin mill-abbonament push tal-browser"
+    },
+    "preview": {
+        "fetchFailed": "Ma setgħetx tinġieb il-previżjoni",
+        "loadFailed": "Ma setgħetx titgħabba l-previżjoni"
+    },
+    "download": {
+        "failed": "It-tniżżil falla"
     }
 }

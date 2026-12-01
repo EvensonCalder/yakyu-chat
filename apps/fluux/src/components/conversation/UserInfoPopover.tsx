@@ -71,7 +71,7 @@ function getDeviceIcon(clientName: string) {
 }
 
 export function UserInfoPopover({ contact, jid, occupantJid, role, affiliation, children, className = '' }: UserInfoPopoverProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { client } = useXMPP()
   const connectionStatus = useConnectionStore((s) => s.status)
   const forceOffline = connectionStatus !== 'online'
@@ -174,7 +174,7 @@ export function UserInfoPopover({ contact, jid, occupantJid, role, affiliation, 
   // Query entity time using the real JID (not occupant nick JID)
   // Only query when the popover is open to avoid unnecessary traffic
   const realJid = contact?.jid || jid
-  const contactTime = useContactTime(isOpen && realJid ? realJid : null)
+  const contactTime = useContactTime(isOpen && realJid ? realJid : null, i18n.language)
   useLastActivity(isOpen && realJid ? realJid : null)
 
   const displayJid = realJid || (occupantJid?.split('/').pop())

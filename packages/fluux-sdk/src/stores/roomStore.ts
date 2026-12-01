@@ -773,7 +773,7 @@ const ROOM_ENTITY_FIELDS = Object.keys({
   isBookmarked: true, autojoin: true, password: true, bookmarkNick: true, bookmarkExtensions: true, isQuickChat: true,
   supportsMAM: true, supportsReactions: true, supportsHats: true,
   supportsModeration: true, isIrcGateway: true, isNonAnonymous: true,
-  isPrivate: true, muted: true,
+  isPrivate: true, isMembersOnly: true, muted: true,
 } satisfies Record<keyof RoomEntity, true>) as readonly (keyof RoomEntity)[]
 
 const ROOM_META_FIELDS = Object.keys({
@@ -1752,6 +1752,7 @@ function createRoomState(
         isIrcGateway: room.isIrcGateway,
         isNonAnonymous: room.isNonAnonymous,
         isPrivate: room.isPrivate,
+        isMembersOnly: room.isMembersOnly,
         muted: room.muted,
       }
       const existingMeta = state.roomMeta.get(room.jid)

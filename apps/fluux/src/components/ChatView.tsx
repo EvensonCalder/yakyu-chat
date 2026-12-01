@@ -21,7 +21,7 @@ import { useDraftResumeTarget, type RegisterDraftResume } from '@/hooks/useDraft
 import { Loader2 } from 'lucide-react'
 import { MessageBubble, MessageList as MessageListComponent, shouldShowAvatar, groupHeaderIndex, buildReplyContext } from './conversation'
 import type { FindOnPageHandle } from '@/hooks/useFindOnPage'
-import { useConversationEncryptionState, encryptionSendBlock, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
+import { useConversationEncryptionState, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { HeldKeysBanner } from './HeldKeysBanner'
 import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
 import { useConversationFileDropStore } from '@/stores/conversationFileDropStore'
@@ -41,7 +41,7 @@ import { auroraSenderColor } from '@/utils/senderColor'
 import type { MessageListHandle } from './conversation/messageListBoundary'
 import { donateIOSConversation } from '@/platform/ios/shareSuggestions'
 import { trackSend } from '@/utils/pendingSends'
-import { encryptionSendErrorKey } from '@/e2ee/encryptionSendError'
+import { checkEncryptionBeforeSend, encryptionSendErrorKey } from '@/e2ee/encryptionSendError'
 
 interface ChatViewProps {
   onRegisterDraftResume?: RegisterDraftResume
@@ -1029,32 +1029,12 @@ export const MessageInput = memo(function MessageInput({
 
   const handleSend = async (text: string): Promise<boolean> => {
     const sendingScope = captureAccountScope()
-    // Refuse to send while the local OpenPGP key is locked for an
-    // encrypted conversation. Without the guard, the file upload would
-    // happen plaintext-or-ciphertext-with-no-recipient (depending on
-    // `encryptAttachment` below) and the send would fail at encrypt
-    // time, leaving an orphaned upload on the server. Opening the
-    // unlock dialog routes the user to the passphrase prompt. Returning
-    // `false` restores the draft through the composer's rollback after
-    // it was cleared at submission.
-    if (encryptionState.kind === 'keyLocked') {
-      openWebUnlockDialog()
-      return false
-    }
-
-    // Nothing can be sent while every key of the contact waits for the user's
-    // decision or for trust data of an earlier version or of the account's
-    // other devices, or was refused:
-    // the SDK refuses to encrypt and never falls back to plaintext. Stop here
-    // so a staged file is not uploaded unencrypted.
-    const sendBlock = encryptionSendBlock(encryptionState)
-    if (sendBlock) {
-      const toast = {
-        'distrusted': 'chat.encryption.sendBlockedKeysDistrusted',
-        'trust-pending': 'chat.encryption.sendBlockedTrustPending',
-        'awaiting-decision': 'chat.encryption.sendBlockedKeyChanged',
-      }[sendBlock]
-      useToastStore.getState().addToast('error', t(toast))
+    const gate = checkEncryptionBeforeSend(encryptionState)
+    if (gate.blocked) {
+      if (gate.needsUnlock) openWebUnlockDialog()
+      else if (gate.errorKey) {
+        useToastStore.getState().addToast('error', gate.fallback ? t(gate.errorKey, gate.fallback) : t(gate.errorKey))
+      }
       return false
     }
 

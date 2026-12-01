@@ -20,7 +20,12 @@
         "block": "Block",
         "copied": "Copied",
         "comingSoon": "Coming soon",
-        "dismiss": "Dismiss"
+        "dismiss": "Dismiss",
+        "hideDetails": "Hide details",
+        "showDetails": "Show details",
+        "loading": "Loading…",
+        "remove": "Remove",
+        "saved": "Saved"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Banned",
         "role": {
             "moderator": "Moderator",
-            "visitor": "Visitor"
+            "visitor": "Visitor",
+            "label": "Role"
         },
         "connections": "connections",
         "mod": "mod",
@@ -614,7 +620,16 @@
         "mentionSuggestions": "Mention suggestions",
         "mentionsCount": "Mentions: {{count}}",
         "unreadMessages": "{{displayCount}} unread message",
-        "unreadMessages_other": "{{displayCount}} unread messages"
+        "unreadMessages_other": "{{displayCount}} unread messages",
+        "affiliationLabel": "Affiliation",
+        "roomInfo": "Room info",
+        "openPgpStorageError": "Could not save the encryption setting. Try again.",
+        "encryptionEnable": "Enable OpenPGP encryption",
+        "encryptionDisable": "Disable OpenPGP encryption",
+        "encryptionCheckingMembers": "Checking member encryption keys…",
+        "encryptionMembersSummary": "Encrypted to {{count}} members",
+        "encryptionAllVerified": "All {{count}} members verified",
+        "encryptionBlockedMembers": "Some members cannot receive encrypted messages"
     },
     "events": {
         "invitedBy": "Invited by {{name}}",
@@ -829,7 +844,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Encrypted to a key this device doesn't have",
             "couldNotDecryptSignature": "This message wasn't shown because its signature could not be trusted",
-            "couldNotDecryptUnreadable": "This message could not be read"
+            "couldNotDecryptUnreadable": "This message could not be read",
+            "sendBlockedKeyMissing": "Message not sent. No encryption key is available for a recipient.",
+            "sendBlockedKeysetIncomplete": "Message not sent. Could not verify all encryption keys right now. Try again.",
+            "sendBlockedPluginDisabled": "Message not sent. Enable OpenPGP in Settings to send messages in this encrypted room.",
+            "sendBlockedRoomIneligible": "Message not sent. This room must be members-only and disclose real addresses for OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Encrypted to {{name}}. Click to verify fingerprint",
@@ -863,7 +882,14 @@
         "showLinkImage": "Show image",
         "emojiSuggestions": "Emoji suggestions",
         "saveMessage": "Save message",
-        "removeFromSaved": "Remove from saved"
+        "removeFromSaved": "Remove from saved",
+        "searchInConversation": "Search in conversation",
+        "send": "Send",
+        "replyingTo": "Replying to {{name}}",
+        "imageAttachment": "Image attachment",
+        "image": "Image",
+        "encryptedAriaLabel": "Encrypted with {{protocol}}, trust {{trust}}",
+        "forwardFallbackHeader": "{{author}} wrote:"
     },
     "dates": {
         "today": "Today",
@@ -1223,7 +1249,8 @@
             "unlockPassphraseMismatch": "Passphrases don't match",
             "unlockPassphraseTooShort": "Passphrase must be at least 8 characters",
             "lockedBannerBody": "Your encryption key is locked. Enter your passphrase to enable encryption for this session.",
-            "rotateNotSupportedWeb": "Key rotation is not available on the web. Use the desktop app."
+            "rotateNotSupportedWeb": "Key rotation is not available on the web. Use the desktop app.",
+            "confirmPassphraseLabel": "Confirm passphrase"
         },
         "blocked": {
             "title": "Blocked Users",
@@ -1447,7 +1474,9 @@
         "checkForUpdates": "Check for Updates",
         "errorNoReleases": "No releases available yet",
         "errorNetwork": "Unable to reach update server. Check your internet connection.",
-        "errorGeneric": "Failed to check for updates"
+        "errorGeneric": "Failed to check for updates",
+        "downloadFailed": "Failed to download update",
+        "relaunchFailed": "Failed to relaunch app"
     },
     "menu": {
         "showConsole": "Show Console",
@@ -1549,7 +1578,13 @@
         "hideType": "Hide {{type}}",
         "goToLive": "Resume autoscroll",
         "invalidXml": "Invalid XML stanza",
-        "failedToSend": "Failed to send"
+        "failedToSend": "Failed to send",
+        "entry_one": "{{displayCount}} entry",
+        "entry_other": "{{displayCount}} entries",
+        "domain": "Domain",
+        "identity": "Identity",
+        "unknown": "Unknown",
+        "features": "Features ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1597,7 +1632,10 @@
         "dragOrClick": "Drag image here or click to upload",
         "takePhotoDescription": "Take a photo with your camera",
         "chooseDifferentSource": "Choose different source",
-        "takePhoto": "Take Photo"
+        "takePhoto": "Take Photo",
+        "webcamPreviewFailed": "Could not start webcam preview",
+        "canvasUnsupported": "Canvas not supported",
+        "preview": "Preview"
     },
     "shortcuts": {
         "title": "Keyboard Shortcuts",
@@ -1750,7 +1788,8 @@
                 "vhosts": "Virtual hosts"
             },
             "loading": "Loading server statistics..."
-        }
+        },
+        "breadcrumb": "Breadcrumb"
     },
     "commandPalette": {
         "drafts": "Drafts",
@@ -2099,5 +2138,24 @@
         "saveFailed": "Could not save this choice on this device. Sharing is off here, but may resume after reopening the app. Check storage access.",
         "sharedChoice": "Syncs across updated apps on this account. Older apps may use their own setting.",
         "syncFailed": "Sharing is off on this device. Your account choice or latest change could not be confirmed. Other devices may still share."
+    },
+    "code": {
+        "copy": "Copy code",
+        "copied": "Copied!",
+        "label": "Code",
+        "expand": "Expand code"
+    },
+    "webPush": {
+        "permissionDenied": "Notification permission is denied",
+        "permissionNotGranted": "Notification permission not granted ({{status}})",
+        "differentServerSubscription": "The browser already has a push subscription for another server",
+        "missingEncryptionKeys": "Browser push subscription missing encryption keys"
+    },
+    "preview": {
+        "fetchFailed": "Failed to fetch preview",
+        "loadFailed": "Failed to load preview"
+    },
+    "download": {
+        "failed": "Download failed"
     }
 }

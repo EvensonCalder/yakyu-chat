@@ -57,3 +57,17 @@ it('keeps encryption off when affiliation discovery fails', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('rooms.openPgpRoomUnavailable')
   expect(toggle()).not.toBeChecked()
 })
+
+it('reports a storage error separately from room unavailability when localStorage rejects writes', async () => {
+  const spy = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new DOMException('Quota exceeded', 'QuotaExceededError')
+  })
+  try {
+    render(<RoomOpenPgpSetting roomJid={roomJid} />)
+    fireEvent.click(toggle())
+    expect(await screen.findByRole('alert')).toHaveTextContent('rooms.openPgpStorageError')
+    expect(toggle()).not.toBeChecked()
+  } finally {
+    spy.mockRestore()
+  }
+})

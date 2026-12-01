@@ -76,7 +76,7 @@ function CopyCardView({ message, formatTime, isDarkMode, onMediaLoad, isOwnMessa
     const when = new Date(timestamp)
     const day = format(when, 'yyyy-MM-dd')
     return day === dayKey ? formatTime(when)
-      : `${formatDateHeader(day, t, i18n.language.split('-')[0])} ${formatTime(when)}`
+      : `${formatDateHeader(day, t, i18n.language)} ${formatTime(when)}`
   }, [timestamp, dayKey, formatTime, t, i18n.language])
 
   const currentLookupScope = useRef<symbol | null>(null)

@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { supportedLanguages, languageNames } from './languages'
+import { isRTL } from './index'
 import { newMessagesText, serviceWorkerNotificationBaseLanguages } from '@/utils/swMessages'
 
 // Auto-discover all locale files via Vite eager glob
@@ -117,6 +118,29 @@ describe('i18n', () => {
       'chat.encryption.plaintextForced',
       'chat.encryption.plaintextForcedTooltip',
       'reactions.mentionNoPreview',
+      'saved.locked',
+      'saved.lockedHint',
+      'saved.lockedSome',
+      'saved.unverified',
+      'settings.encryption.omemoDevices.description',
+      'settings.encryption.omemoDevices.offline',
+      'settings.encryption.omemoDevices.loading',
+      'settings.encryption.omemoDevices.loadFailed',
+      'settings.encryption.omemoDevices.listUnreadable',
+      'settings.encryption.omemoDevices.unnamed',
+      'settings.encryption.omemoDevices.deviceId',
+      'settings.encryption.omemoDevices.noFingerprint',
+      'settings.encryption.omemoDevices.removeDevice',
+      'settings.encryption.omemoDevices.removeTitle',
+      'settings.encryption.omemoDevices.removeMessage',
+      'settings.encryption.omemoDevices.removeAction',
+      'settings.encryption.omemoDevices.removed',
+      'settings.encryption.omemoDevices.removeFailed',
+      'settings.encryption.omemoDevices.protocol.legacy',
+      'about.basedOn',
+      'admin.overview.loading',
+      'admin.users.onlineOnlyBanner',
+      'commandPalette.searchMessages',
     ]
     const sameAsEnglish: Record<string, string[]> = { da: ['chat.forwardSend'], nb: ['chat.forwardSend'] }
     it.each(nonEnglish)('%s should translate every string first copied from English', (code) => {
@@ -125,6 +149,43 @@ describe('i18n', () => {
       const english = copiedFromEnglish.filter(key => !sameAsEnglish[code]?.includes(key) &&
         resolveKey(locales[code], key) === resolveKey(locales['en'], key))
       expect(english).toEqual([])
+    })
+
+    const extractPlaceholders = (value: unknown): string[] => {
+      if (typeof value !== 'string') return []
+      return [...new Set([...value.matchAll(/\{\{(\w+)\}\}/g)].map(m => m[1]))].sort()
+    }
+
+    it.each(nonEnglish)('%s should preserve all interpolation placeholders from English', (code) => {
+      const mismatches: string[] = []
+      for (const key of keysByLang[code]) {
+        const baseKey = key.replace(/_(zero|one|two|few|many|other)$/, '')
+        const enValue = resolveKey(locales['en'], key) ?? resolveKey(locales['en'], baseKey)
+        if (typeof enValue !== 'string') continue
+        const locValue = resolveKey(locales[code], key)
+        const enPlaceholders = extractPlaceholders(enValue)
+        const locPlaceholders = extractPlaceholders(locValue)
+        if (enPlaceholders.join(',') !== locPlaceholders.join(',')) {
+          mismatches.push(`${key}: expected [${enPlaceholders.join(', ')}], got [${locPlaceholders.join(', ')}]`)
+        }
+      }
+      expect(mismatches).toEqual([])
+    })
+  })
+
+  describe('RTL detection', () => {
+    it('detects RTL languages regardless of regional subtag or casing', () => {
+      expect(isRTL('ar')).toBe(true)
+      expect(isRTL('ar-SA')).toBe(true)
+      expect(isRTL('ar-EG')).toBe(true)
+      expect(isRTL('AR-MA')).toBe(true)
+      expect(isRTL('he')).toBe(true)
+      expect(isRTL('he-IL')).toBe(true)
+      expect(isRTL('HE-il')).toBe(true)
+      expect(isRTL('en')).toBe(false)
+      expect(isRTL('en-US')).toBe(false)
+      expect(isRTL('zh-CN')).toBe(false)
+      expect(isRTL('fr-CA')).toBe(false)
     })
   })
 
@@ -518,7 +579,7 @@ describe('i18n', () => {
     it('should have correct Simplified Chinese translations for key UI elements', async () => {
       await testI18n.changeLanguage('zh-CN')
       expect(testI18n.t('sidebar.messages')).toBe('消息')
-      expect(testI18n.t('sidebar.rooms')).toBe('房间')
+      expect(testI18n.t('sidebar.rooms')).toBe('群聊')
       expect(testI18n.t('presence.online')).toBe('在线')
       expect(testI18n.t('common.save')).toBe('保存')
       expect(testI18n.t('common.cancel')).toBe('取消')

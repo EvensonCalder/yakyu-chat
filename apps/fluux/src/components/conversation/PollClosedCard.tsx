@@ -9,6 +9,8 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BarChart3, Lock } from 'lucide-react'
 import { generateConsistentColorHexSync, type PollClosedData } from '@fluux/sdk'
+import { useSettingsStore } from '@/stores/settingsStore'
+import { getEffectiveTimeFormat } from '@/utils/dateFormat'
 import { useRequestMessageTarget } from './messageTargetContext'
 
 export interface PollClosedCardProps {
@@ -21,7 +23,8 @@ function getResultColor(label: string, emoji: string): string {
 }
 
 export function PollClosedCard({ pollClosed, closedAt }: PollClosedCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const timeFormat = useSettingsStore((s) => s.timeFormat)
   // Rendered inside a message row, so the jump belongs to the enclosing list (see MessageBubble).
   const requestMessageTarget = useRequestMessageTarget()
 
@@ -65,7 +68,13 @@ export function PollClosedCard({ pollClosed, closedAt }: PollClosedCardProps) {
       <span className="text-xs text-fluux-muted">
         {t('poll.closed', 'Poll closed')}
         {closedAt && (
-          <> — {closedAt.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</>
+          <> — {closedAt.toLocaleString(i18n.language, {
+            month: 'short',
+            day: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: getEffectiveTimeFormat(timeFormat) === '12h',
+          })}</>
         )}
       </span>
 

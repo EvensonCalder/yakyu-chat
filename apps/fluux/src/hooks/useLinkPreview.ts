@@ -9,6 +9,7 @@ import { useState, useCallback, useRef } from 'react'
 import { getBareJid, useSDKStores, useXMPP } from '@fluux/sdk'
 import { fetchUrlMetadata, extractFirstUrl, isImageUrl } from '@/utils/linkPreview'
 import type { LinkPreview, ChatMessageTarget } from '@fluux/sdk'
+import i18n from 'i18next'
 
 interface LinkPreviewState {
   isFetching: boolean
@@ -80,7 +81,7 @@ export function useLinkPreview() {
       console.error('Failed to fetch link preview:', err)
       setState({
         isFetching: false,
-        error: err instanceof Error ? err.message : 'Failed to fetch preview',
+        error: err instanceof Error ? err.message : i18n.t('preview.fetchFailed'),
       })
     }
   }, [client, stores, chatStore, connection])

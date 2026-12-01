@@ -8,6 +8,7 @@ import {
   subscribeDecryptionActivity,
   isMessageDecrypting,
   isPreviewableMessage,
+  getUniqueOccupantCount,
   type Conversation,
 } from '@fluux/sdk'
 import { useWebKeyLocked } from '@/hooks/useWebKeyLocked'
@@ -232,7 +233,7 @@ export const ConversationItem = memo(function ConversationItem({
   const connectionStatus = useConnectionStore((s) => s.status)
   const forceOffline = connectionStatus !== 'online'
   const { getItemMenuProps, isOpen, longPressTriggered, targetItem } = useSidebarListMenu<Conversation>()
-  const currentLang = i18n.language.split('-')[0]
+  const currentLang = i18n.language
   const timeFormat = useSettingsStore((s) => s.timeFormat)
   const densityMode = useSettingsStore((s) => s.densityMode)
 
@@ -270,6 +271,7 @@ export const ConversationItem = memo(function ConversationItem({
 
   if (!conversation) return null
   const isGroupChat = conversation.type === 'groupchat'
+  const onlineCount = isGroupChat && room?.joined ? getUniqueOccupantCount(room.occupants.values()) : 0
   const avatarSize = densityMode === 'compact' ? 'sm' : 'md'
   const hasPreview = !!conversation.lastMessage && isPreviewableMessage(conversation.lastMessage)
   // Fit the name and empty preview's time within the existing compact avatar height.
@@ -372,8 +374,13 @@ export const ConversationItem = memo(function ConversationItem({
           <AvatarUnreadBadge count={conversation.unreadCount} />
         </div>
         <div className="sidebar-row-content flex-1 min-w-0">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
             <p dir="auto" className={`truncate ${compactTimestampOnly ? 'leading-5' : ''} ${conversation.unreadCount > 0 ? 'font-semibold text-fluux-text' : 'font-medium'}`}>{conversation.name}</p>
+            {onlineCount > 0 && (
+              <span className="shrink-0 text-xs text-fluux-muted font-normal" data-testid="room-online-count">
+                ({onlineCount})
+              </span>
+            )}
           </div>
           <div className="flex items-center justify-end gap-2">
             <div className="flex-1 min-w-0">

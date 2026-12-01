@@ -43,7 +43,7 @@ export function useMessageRangeSelection<T extends { id: string }>({
   conversationId,
   enabled = true,
 }: Options<T>) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [range, setRange] = useState<CopyRange | null>(null)
   const [container, setContainer] = useState<HTMLElement | null>(null)
 
@@ -104,7 +104,7 @@ export function useMessageRangeSelection<T extends { id: string }>({
       const only = msgs.find((message) => identify(message) === ids[0])
       text = only ? format(only).body || null : null
     } else {
-      text = buildCopyText(collectRangeMeta(msgs, r, format, identify))
+      text = buildCopyText(collectRangeMeta(msgs, r, format, identify), { locale: i18n?.language })
     }
     if (!text) return
     void navigator.clipboard

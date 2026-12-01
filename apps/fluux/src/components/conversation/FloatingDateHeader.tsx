@@ -33,7 +33,7 @@ export interface FloatingDateHeaderProps {
  */
 export function FloatingDateHeader({ scrollerRef, getTopDate, suppressed = false, onSelect }: FloatingDateHeaderProps) {
   const { t, i18n } = useTranslation()
-  const lang = i18n.language.split('-')[0]
+  const lang = i18n.language
   // Re-render when the local day rolls over, so the relative label below does not
   // stay frozen on "Today" / "Yesterday" after midnight.
   useDayChange()

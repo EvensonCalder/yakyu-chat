@@ -1,8 +1,11 @@
 /**
- * Pure, dependency-free value formatters — the reusable "friendly kit" shared
- * by admin functions (and beyond). No i18n coupling: callers pass localized
- * unit labels where wording matters (e.g. formatDuration).
+ * Reusable value formatters — shared by admin views and general UI.
+ * Localized formatters follow the active i18n language and user's timeFormat
+ * preference by default, with an optional explicit locale override.
  */
+import i18n from 'i18next'
+import { useSettingsStore } from '@/stores/settingsStore'
+import { getEffectiveTimeFormat } from '@/utils/dateFormat'
 
 export interface DurationUnits {
   d: string
@@ -32,8 +35,8 @@ export function formatDuration(totalSeconds: number, units: DurationUnits = DEFA
 }
 
 /** Localized integer (thousands separators). */
-export function formatCount(n: number): string {
-  return n.toLocaleString()
+export function formatCount(n: number, locale?: string): string {
+  return n.toLocaleString(locale ?? (i18n.language || undefined))
 }
 
 /** Human-readable byte size. */
@@ -52,14 +55,26 @@ export function formatBoolean(value: boolean): string {
   return value ? '✓' : '—'
 }
 
-/** Epoch ms → locale date-time string. */
-export function formatDateTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleString()
+/** Epoch ms → locale date-time string respecting active language and timeFormat. */
+export function formatDateTime(epochMs: number, locale?: string): string {
+  const lang = locale ?? (i18n.language || undefined)
+  const hour12 = getEffectiveTimeFormat(useSettingsStore.getState().timeFormat) === '12h'
+  return new Date(epochMs).toLocaleString(lang, {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    hour12,
+  })
 }
 
-/** Epoch ms → locale time string (hours:minutes, no date). */
-export function formatTime(epochMs: number): string {
-  return new Date(epochMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+/** Epoch ms → locale time string (hours:minutes, no date) respecting active language and timeFormat. */
+export function formatTime(epochMs: number, locale?: string): string {
+  const lang = locale ?? (i18n.language || undefined)
+  const hour12 = getEffectiveTimeFormat(useSettingsStore.getState().timeFormat) === '12h'
+  return new Date(epochMs).toLocaleTimeString(lang, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12,
+  })
 }
 
 /**

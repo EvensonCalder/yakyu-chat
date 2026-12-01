@@ -20,7 +20,12 @@
         "block": "Estä",
         "copied": "Kopioitu",
         "comingSoon": "Tulossa pian",
-        "dismiss": "Hylkää"
+        "dismiss": "Hylkää",
+        "hideDetails": "Piilota tiedot",
+        "showDetails": "Näytä tiedot",
+        "loading": "Ladataan…",
+        "remove": "Poista",
+        "saved": "Tallennettu"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Estetty",
         "role": {
             "moderator": "Moderaattori",
-            "visitor": "Vierailija"
+            "visitor": "Vierailija",
+            "label": "Rooli"
         },
         "connections": "yhteyksiä",
         "mod": "mod.",
@@ -614,7 +620,16 @@
         "mentionSuggestions": "Mainintaehdotukset",
         "mentionsCount": "Maininnat: {{count}}",
         "unreadMessages": "{{displayCount}} lukematon viesti",
-        "unreadMessages_other": "{{displayCount}} lukematonta viestiä"
+        "unreadMessages_other": "{{displayCount}} lukematonta viestiä",
+        "affiliationLabel": "Jäsenyys",
+        "roomInfo": "Huoneen tiedot",
+        "openPgpStorageError": "Salausasetusta ei voitu tallentaa. Yritä uudelleen.",
+        "encryptionEnable": "Ota OpenPGP-salaus käyttöön",
+        "encryptionDisable": "Poista OpenPGP-salaus käytöstä",
+        "encryptionCheckingMembers": "Tarkistetaan jäsenten salausavaimia…",
+        "encryptionMembersSummary": "Salattu {{count}} jäsenelle",
+        "encryptionAllVerified": "Kaikki {{count}} jäsentä vahvistettu",
+        "encryptionBlockedMembers": "Osa jäsenistä ei voi vastaanottaa salattuja viestejä"
     },
     "events": {
         "invitedBy": "Kutsuja: {{name}}",
@@ -829,7 +844,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Salattu avaimella, jota tällä laitteella ei ole",
             "couldNotDecryptSignature": "Viestiä ei näytetty, koska sen allekirjoitukseen ei voitu luottaa",
-            "couldNotDecryptUnreadable": "Viestiä ei voitu lukea"
+            "couldNotDecryptUnreadable": "Viestiä ei voitu lukea",
+            "sendBlockedKeyMissing": "Viestiä ei lähetetty. Vastaanottajalle ei ole saatavilla salausavainta.",
+            "sendBlockedKeysetIncomplete": "Viestiä ei lähetetty. Kaikkia salausavaimia ei voitu vahvistaa juuri nyt. Yritä uudelleen.",
+            "sendBlockedPluginDisabled": "Viestiä ei lähetetty. Ota OpenPGP käyttöön Asetuksissa lähettääksesi viestejä tässä salatussa huoneessa.",
+            "sendBlockedRoomIneligible": "Viestiä ei lähetetty. OpenPGP:tä varten huoneen on oltava vain jäsenille ja näytettävä todelliset osoitteet."
         },
         "verifyPeer": {
             "chipAriaLabel": "Salattu vastaanottajalle {{name}}. Napsauta vahvistaaksesi sormenjäljen",
@@ -863,7 +882,14 @@
         "showLinkImage": "Näytä kuva",
         "emojiSuggestions": "Emoji-ehdotukset",
         "saveMessage": "Tallenna viesti",
-        "removeFromSaved": "Poista tallennetuista"
+        "removeFromSaved": "Poista tallennetuista",
+        "searchInConversation": "Hae keskustelusta",
+        "send": "Lähetä",
+        "replyingTo": "Vastataan käyttäjälle {{name}}",
+        "imageAttachment": "Kuvaliite",
+        "image": "Kuva",
+        "encryptedAriaLabel": "Salattu protokollalla {{protocol}}, luottamus {{trust}}",
+        "forwardFallbackHeader": "{{author}} kirjoitti:"
     },
     "dates": {
         "today": "Tänään",
@@ -1111,26 +1137,26 @@
             },
             "omemoDevices": {
                 "title": "OMEMO-laitteesi",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Laitteet, jotka muut sovellukset ovat rekisteröineet tilillesi OMEMO:a varten. Yakyu Chat ei vielä käytä OMEMO:a; tästä luettelosta voit vain tarkastella ja poistaa niitä.",
+                "offline": "Yhdistä nähdäksesi OMEMO-laitteesi.",
+                "loading": "Ladataan laitteita…",
+                "loadFailed": "OMEMO-laitteitasi ei voitu lukea.",
+                "retry": "Yritä uudelleen",
+                "listUnreadable": "Tätä luetteloa ei voitu lukea.",
+                "empty": "Ei laitteita.",
+                "unnamed": "Nimetön laite",
+                "deviceId": "Laitetunnus {{id}}",
+                "noFingerprint": "Avain ei saatavilla",
+                "remove": "Poista",
+                "removeDevice": "Poista {{name}}",
+                "removeTitle": "Poistetaanko tämä laite?",
+                "removeMessage": "{{name}} poistetaan tilisi OMEMO-laiteluettelosta, eivätkä yhteystiedot enää salaa viestejä sille. Se voi lisätä itsensä uudelleen seuraavan yhteydenoton yhteydessä.",
+                "removeAction": "Poista laite",
+                "removed": "Laite poistettu.",
+                "removeFailed": "Laitetta ei voitu poistaa.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Vanha OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP-päästä-päähän-salaus",
@@ -1361,7 +1387,8 @@
             "unlockPassphraseMismatch": "Salasanat eivät täsmää",
             "unlockPassphraseTooShort": "Salasanassa on oltava vähintään 8 merkkiä",
             "lockedBannerBody": "Salausavaimesi on lukittu. Syötä salasana ottaaksesi salauksen käyttöön tässä istunnossa.",
-            "rotateNotSupportedWeb": "Avaimen kierto ei ole käytettävissä verkossa. Käytä työpöytäsovellusta."
+            "rotateNotSupportedWeb": "Avaimen kierto ei ole käytettävissä verkossa. Käytä työpöytäsovellusta.",
+            "confirmPassphraseLabel": "Vahvista tunnuslause"
         },
         "mediaAutoDownload": "Median automaattinen lataus",
         "mediaAutoDownloadDescription": "Valitse, milloin kuvat, videot ja tiedostot ladataan automaattisesti.",
@@ -1447,7 +1474,9 @@
         "checkForUpdates": "Tarkista päivitykset",
         "errorNoReleases": "Julkaisuja ei ole vielä saatavilla",
         "errorNetwork": "Päivityspalvelimeen ei saada yhteyttä. Tarkista internet-yhteytesi.",
-        "errorGeneric": "Päivitysten tarkistus epäonnistui"
+        "errorGeneric": "Päivitysten tarkistus epäonnistui",
+        "downloadFailed": "Päivityksen lataaminen epäonnistui",
+        "relaunchFailed": "Sovelluksen uudelleenkäynnistys epäonnistui"
     },
     "menu": {
         "showConsole": "Näytä konsoli",
@@ -1479,7 +1508,7 @@
         "contactUs": "Ota yhteyttä",
         "viewOnGithub": "Katso GitHubissa",
         "copyVersionInfo": "Kopioi versiotiedot",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Perustuu Fluux Messengeriin, tekijä:"
     },
     "profile": {
         "authentication": "Todennus",
@@ -1549,7 +1578,13 @@
         "hideType": "Piilota {{type}}",
         "goToLive": "Jatka automaattista vieritystä",
         "invalidXml": "Virheellinen XML-stanza",
-        "failedToSend": "Lähetys epäonnistui"
+        "failedToSend": "Lähetys epäonnistui",
+        "entry_one": "{{displayCount}} merkintä",
+        "entry_other": "{{displayCount}} merkintää",
+        "domain": "Verkkotunnus",
+        "identity": "Identiteetti",
+        "unknown": "Tuntematon",
+        "features": "Ominaisuudet ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1597,7 +1632,10 @@
         "dragOrClick": "Vedä kuva tähän tai napsauta ladataksesi",
         "takePhotoDescription": "Ota kuva kamerallasi",
         "chooseDifferentSource": "Valitse eri lähde",
-        "takePhoto": "Ota kuva"
+        "takePhoto": "Ota kuva",
+        "webcamPreviewFailed": "Web-kameran esikatselua ei voitu käynnistää",
+        "canvasUnsupported": "Canvas ei ole tuettu",
+        "preview": "Esikatselu"
     },
     "shortcuts": {
         "title": "Pikanäppäimet",
@@ -1701,7 +1739,7 @@
             "justNow": "juuri nyt",
             "truncatedBanner": "Näytetään ensimmäiset {{shown}} käyttäjää {{total}}:stä. Rajaa hakua tarkentaaksesi tuloksia.",
             "truncatedBannerNoTotal": "Näytetään ensimmäiset {{shown}} käyttäjää. Rajaa hakua tarkentaaksesi tuloksia.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Tämä palvelin ei tue kaikkien rekisteröityneiden käyttäjien listaamista; näytetään tällä hetkellä paikalla olevat käyttäjät."
         },
         "userView": {
             "title": "Käyttäjä",
@@ -1749,8 +1787,9 @@
                 "onlineRooms": "Aktiiviset huoneet",
                 "vhosts": "Virtuaalipalvelimet"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Ladataan palvelimen tilastoja…"
+        },
+        "breadcrumb": "Murupolku"
     },
     "commandPalette": {
         "drafts": "Luonnokset",
@@ -1774,7 +1813,7 @@
         "filteringContacts": "Suodatetaan yhteystietoja...",
         "filteringRooms": "Suodatetaan huoneita...",
         "filteringCommands": "Suodatetaan komentoja...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Hae viesteistä ”{{query}}”",
         "attention": "Vaatii huomiota"
     },
     "windowControls": {
@@ -2045,10 +2084,10 @@
         "tryAgain": "Yritä uudelleen",
         "full": "Tallennettujen viestien lista on täynnä ({{count}}). Poista yksi tallentaaksesi toisen.",
         "refused": "Palvelimesi kieltäytyi tallentamasta tätä viestiä.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Tallennetut viestit ovat lukittuja",
+        "lockedHint": "Ne on sinetöity OpenPGP-avaimellasi. Avaa avaimesi lukitus lukeaksesi ne.",
+        "lockedSome": "{{count}} tallennettua viestiä on lukittuna, kunnes avaat OpenPGP-avaimesi lukituksen.",
+        "unverified": "Vahvistamaton: ei sinetöity avaimellasi",
         "headerButton": "Tallennettu tähän keskusteluun ({{count}}). Vain sinä näet ne.",
         "scopeLabel": "Keskustelussa {{name}}",
         "clearScope": "Näytä kaikki tallennetut viestit",
@@ -2099,5 +2138,24 @@
         "saveFailed": "Valintaa ei voitu tallentaa tälle laitteelle. Jakaminen on tässä pois käytöstä, mutta voi jatkua sovelluksen uudelleenavaamisen jälkeen. Tarkista tallennustilan käyttöoikeus.",
         "sharedChoice": "Asetus synkronoituu tilin päivitettyjen sovellusten välillä. Vanhemmat sovellukset voivat käyttää paikallista asetustaan.",
         "syncFailed": "Jakaminen on tällä laitteella pois käytöstä. Tilin valintaa tai viimeisintä muutosta ei voitu vahvistaa. Muut laitteet saattavat yhä jakaa."
+    },
+    "code": {
+        "copy": "Kopioi koodi",
+        "copied": "Kopioitu!",
+        "label": "Koodi",
+        "expand": "Laajenna koodi"
+    },
+    "webPush": {
+        "permissionDenied": "Ilmoituslupa on estetty",
+        "permissionNotGranted": "Ilmoituslupaa ei myönnetty ({{status}})",
+        "differentServerSubscription": "Selaimella on jo push-tilaus toiselle palvelimelle",
+        "missingEncryptionKeys": "Selaimen push-tilauksesta puuttuu salausavaimia"
+    },
+    "preview": {
+        "fetchFailed": "Esikatselun hakeminen epäonnistui",
+        "loadFailed": "Esikatselun lataaminen epäonnistui"
+    },
+    "download": {
+        "failed": "Lataus epäonnistui"
     }
 }

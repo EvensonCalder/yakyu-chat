@@ -20,7 +20,12 @@
         "back": "Indietro",
         "forward": "Avanti",
         "copied": "Copiato",
-        "dismiss": "Scarta"
+        "dismiss": "Scarta",
+        "hideDetails": "Nascondi dettagli",
+        "showDetails": "Mostra dettagli",
+        "loading": "Caricamento…",
+        "remove": "Rimuovi",
+        "saved": "Salvato"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -356,7 +361,8 @@
         "member": "Membro",
         "role": {
             "moderator": "Moderatore",
-            "visitor": "Visitatore"
+            "visitor": "Visitatore",
+            "label": "Ruolo"
         },
         "connections": "connessioni",
         "mod": "mod.",
@@ -617,7 +623,16 @@
         "mentionsCount": "Menzioni: {{count}}",
         "unreadMessages": "{{displayCount}} messaggio non letto",
         "unreadMessages_many": "{{displayCount}} di messaggi non letti",
-        "unreadMessages_other": "{{displayCount}} messaggi non letti"
+        "unreadMessages_other": "{{displayCount}} messaggi non letti",
+        "affiliationLabel": "Affiliazione",
+        "roomInfo": "Informazioni sulla stanza",
+        "openPgpStorageError": "Impossibile salvare l’impostazione di cifratura. Riprova.",
+        "encryptionEnable": "Attiva cifratura OpenPGP",
+        "encryptionDisable": "Disattiva cifratura OpenPGP",
+        "encryptionCheckingMembers": "Verifica delle chiavi di cifratura dei membri…",
+        "encryptionMembersSummary": "Cifrato per {{count}} membri",
+        "encryptionAllVerified": "Tutti i {{count}} membri sono verificati",
+        "encryptionBlockedMembers": "Alcuni membri non possono ricevere messaggi cifrati"
     },
     "events": {
         "invitedBy": "Invitato da {{name}}",
@@ -833,7 +848,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Cifrato con una chiave che questo dispositivo non ha",
             "couldNotDecryptSignature": "Questo messaggio non è stato mostrato perché non è stato possibile fidarsi della sua firma",
-            "couldNotDecryptUnreadable": "Non è stato possibile leggere questo messaggio"
+            "couldNotDecryptUnreadable": "Non è stato possibile leggere questo messaggio",
+            "sendBlockedKeyMissing": "Messaggio non inviato. Nessuna chiave di cifratura disponibile per un destinatario.",
+            "sendBlockedKeysetIncomplete": "Messaggio non inviato. Impossibile verificare tutte le chiavi di cifratura in questo momento. Riprova.",
+            "sendBlockedPluginDisabled": "Messaggio non inviato. Attiva OpenPGP nelle Impostazioni per inviare messaggi in questa stanza cifrata.",
+            "sendBlockedRoomIneligible": "Messaggio non inviato. Questa stanza deve essere solo per membri e mostrare gli indirizzi reali per OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Cifrato per {{name}}. Fai clic per verificare l'impronta",
@@ -867,7 +886,14 @@
         "showLinkImage": "Mostra immagine",
         "emojiSuggestions": "Suggerimenti emoji",
         "saveMessage": "Salva messaggio",
-        "removeFromSaved": "Rimuovi dai salvati"
+        "removeFromSaved": "Rimuovi dai salvati",
+        "searchInConversation": "Cerca nella conversazione",
+        "send": "Invia",
+        "replyingTo": "In risposta a {{name}}",
+        "imageAttachment": "Allegato immagine",
+        "image": "Immagine",
+        "encryptedAriaLabel": "Cifrato con {{protocol}}, attendibilità {{trust}}",
+        "forwardFallbackHeader": "{{author}} ha scritto:"
     },
     "dates": {
         "today": "Oggi",
@@ -1365,7 +1391,8 @@
             "unlockPassphraseMismatch": "Le passphrase non corrispondono",
             "unlockPassphraseTooShort": "La passphrase deve avere almeno 8 caratteri",
             "lockedBannerBody": "La tua chiave di crittografia è bloccata. Inserisci la tua passphrase per attivare la crittografia per questa sessione.",
-            "rotateNotSupportedWeb": "La rotazione delle chiavi non è disponibile sul web. Usa l'app desktop."
+            "rotateNotSupportedWeb": "La rotazione delle chiavi non è disponibile sul web. Usa l'app desktop.",
+            "confirmPassphraseLabel": "Conferma passphrase"
         },
         "mediaAutoDownload": "Download automatico dei media",
         "mediaAutoDownloadDescription": "Scegli quando immagini, video e file vengono caricati automaticamente.",
@@ -1451,7 +1478,9 @@
         "checkForUpdates": "Verifica aggiornamenti",
         "errorNoReleases": "Nessuna versione disponibile",
         "errorNetwork": "Impossibile raggiungere il server aggiornamenti. Verifica la connessione internet.",
-        "errorGeneric": "Verifica aggiornamenti fallita"
+        "errorGeneric": "Verifica aggiornamenti fallita",
+        "downloadFailed": "Download dell’aggiornamento non riuscito",
+        "relaunchFailed": "Riavvio dell’app non riuscito"
     },
     "menu": {
         "showConsole": "Mostra console",
@@ -1483,7 +1512,7 @@
         "contactUs": "Contattaci",
         "viewOnGithub": "Vedi su GitHub",
         "copyVersionInfo": "Copia info versione",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Basato su Fluux Messenger di"
     },
     "profile": {
         "authentication": "Autenticazione",
@@ -1553,7 +1582,13 @@
         "showType": "Mostra {{type}}",
         "hideType": "Nascondi {{type}}",
         "invalidXml": "Stanza XML non valida",
-        "failedToSend": "Invio non riuscito"
+        "failedToSend": "Invio non riuscito",
+        "entry_one": "{{displayCount}} voce",
+        "entry_other": "{{displayCount}} voci",
+        "domain": "Dominio",
+        "identity": "Identità",
+        "unknown": "Sconosciuto",
+        "features": "Funzionalità ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1601,7 +1636,10 @@
         "dragOrClick": "Trascina l'immagine qui o clicca per caricare",
         "takePhotoDescription": "Scatta una foto con la fotocamera",
         "chooseDifferentSource": "Scegli altra sorgente",
-        "takePhoto": "Scatta foto"
+        "takePhoto": "Scatta foto",
+        "webcamPreviewFailed": "Impossibile avviare l’anteprima della webcam",
+        "canvasUnsupported": "Canvas non supportato",
+        "preview": "Anteprima"
     },
     "shortcuts": {
         "title": "Scorciatoie da tastiera",
@@ -1705,7 +1743,7 @@
             "justNow": "proprio adesso",
             "truncatedBanner": "Mostra i primi {{shown}} di {{total}} utenti. Affina la ricerca per restringere i risultati.",
             "truncatedBannerNoTotal": "Mostra i primi {{shown}} utenti. Affina la ricerca per restringere i risultati.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Questo server non supporta l’elenco di tutti gli utenti registrati; vengono mostrati gli utenti attualmente online."
         },
         "userView": {
             "title": "Utente",
@@ -1753,8 +1791,9 @@
                 "onlineRooms": "Stanze attive",
                 "vhosts": "Host virtuali"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Caricamento statistiche del server…"
+        },
+        "breadcrumb": "Percorso di navigazione"
     },
     "commandPalette": {
         "drafts": "Bozze",
@@ -1778,7 +1817,7 @@
         "filteringContacts": "Filtraggio contatti...",
         "filteringRooms": "Filtraggio stanze...",
         "filteringCommands": "Filtraggio comandi...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Cerca «{{query}}» nei messaggi",
         "attention": "Richiede attenzione"
     },
     "windowControls": {
@@ -2049,10 +2088,10 @@
         "tryAgain": "Riprova",
         "full": "L'elenco dei messaggi salvati è pieno ({{count}}). Rimuovine uno per salvarne un altro.",
         "refused": "Il tuo server ha rifiutato di archiviare questo messaggio.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "I messaggi salvati sono bloccati",
+        "lockedHint": "Sono sigillati con la tua chiave OpenPGP. Sblocca la chiave per leggerli.",
+        "lockedSome": "{{count}} messaggi salvati sono bloccati finché non sblocchi la tua chiave OpenPGP.",
+        "unverified": "Non verificato: non sigillato con la tua chiave",
         "headerButton": "Salvati in questa conversazione ({{count}}). Solo tu li vedi.",
         "scopeLabel": "In {{name}}",
         "clearScope": "Mostra tutti i messaggi salvati",
@@ -2103,5 +2142,24 @@
         "saveFailed": "Impossibile salvare questa scelta sul dispositivo. La condivisione è disattivata qui, ma potrebbe riprendere riaprendo l’app. Controlla l’accesso alla memoria.",
         "sharedChoice": "L’impostazione si sincronizza tra le app aggiornate di questo account. Le app meno recenti possono usare la propria impostazione locale.",
         "syncFailed": "La condivisione è disattivata su questo dispositivo. Non è stato possibile confermare la scelta dell’account o l’ultima modifica. Altri dispositivi potrebbero ancora condividere."
+    },
+    "code": {
+        "copy": "Copia codice",
+        "copied": "Copiato!",
+        "label": "Codice",
+        "expand": "Espandi codice"
+    },
+    "webPush": {
+        "permissionDenied": "Autorizzazione alle notifiche negata",
+        "permissionNotGranted": "Autorizzazione alle notifiche non concessa ({{status}})",
+        "differentServerSubscription": "Il browser ha già un’iscrizione push per un altro server",
+        "missingEncryptionKeys": "Chiavi di cifratura mancanti nell’iscrizione push del browser"
+    },
+    "preview": {
+        "fetchFailed": "Impossibile recuperare l’anteprima",
+        "loadFailed": "Impossibile caricare l’anteprima"
+    },
+    "download": {
+        "failed": "Download non riuscito"
     }
 }

@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { formatDuration, formatCount, formatBytes, formatBoolean, formatDateTime, formatTime, formatRelativeTime } from './format'
+import { useSettingsStore } from '@/stores/settingsStore'
+
+afterEach(() => {
+  useSettingsStore.setState({ timeFormat: 'auto' })
+})
 
 describe('formatDuration', () => {
   it('formats multi-unit durations, largest two units', () => {
@@ -15,7 +20,8 @@ describe('formatDuration', () => {
 
 describe('formatCount', () => {
   it('localizes thousands', () => {
-    expect(formatCount(1234567)).toBe((1234567).toLocaleString())
+    expect(formatCount(1234567, 'en-US')).toBe('1,234,567')
+    expect(formatCount(1234567, 'de-DE')).toBe('1.234.567')
     expect(formatCount(0)).toBe('0')
   })
 })
@@ -36,16 +42,30 @@ describe('formatBoolean', () => {
 })
 
 describe('formatDateTime', () => {
-  it('renders a locale string for an epoch ms', () => {
+  it('renders a locale string for an epoch ms respecting timeFormat', () => {
     const ts = 1718880000000
-    expect(formatDateTime(ts)).toBe(new Date(ts).toLocaleString())
+    useSettingsStore.setState({ timeFormat: '24h' })
+    expect(formatDateTime(ts, 'en-US')).toBe(
+      new Date(ts).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short', hour12: false }),
+    )
+    useSettingsStore.setState({ timeFormat: '12h' })
+    expect(formatDateTime(ts, 'en-US')).toBe(
+      new Date(ts).toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short', hour12: true }),
+    )
   })
 })
 
 describe('formatTime', () => {
-  it('renders hour:minute for an epoch ms', () => {
+  it('renders hour:minute for an epoch ms respecting timeFormat', () => {
     const ts = 1718900000000
-    expect(formatTime(ts)).toBe(new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+    useSettingsStore.setState({ timeFormat: '24h' })
+    expect(formatTime(ts, 'en-US')).toBe(
+      new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false }),
+    )
+    useSettingsStore.setState({ timeFormat: '12h' })
+    expect(formatTime(ts, 'en-US')).toBe(
+      new Date(ts).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+    )
   })
 })
 

@@ -20,7 +20,12 @@
         "back": "Terug",
         "forward": "Vooruit",
         "copied": "Gekopieerd",
-        "dismiss": "Verwerpen"
+        "dismiss": "Verwerpen",
+        "hideDetails": "Details verbergen",
+        "showDetails": "Details weergeven",
+        "loading": "Laden…",
+        "remove": "Verwijderen",
+        "saved": "Opgeslagen"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -354,7 +359,8 @@
         "member": "Lid",
         "role": {
             "moderator": "Moderator",
-            "visitor": "Bezoeker"
+            "visitor": "Bezoeker",
+            "label": "Rol"
         },
         "connections": "verbindingen",
         "mod": "mod.",
@@ -614,7 +620,16 @@
         "mentionSuggestions": "Vermeldingssuggesties",
         "mentionsCount": "Vermeldingen: {{count}}",
         "unreadMessages": "{{displayCount}} ongelezen bericht",
-        "unreadMessages_other": "{{displayCount}} ongelezen berichten"
+        "unreadMessages_other": "{{displayCount}} ongelezen berichten",
+        "affiliationLabel": "Lidmaatschap",
+        "roomInfo": "Groepsinformatie",
+        "openPgpStorageError": "Kan de versleutelingsinstelling niet opslaan. Probeer het opnieuw.",
+        "encryptionEnable": "OpenPGP-versleuteling inschakelen",
+        "encryptionDisable": "OpenPGP-versleuteling uitschakelen",
+        "encryptionCheckingMembers": "Versleutelingssleutels van leden controleren…",
+        "encryptionMembersSummary": "Versleuteld voor {{count}} leden",
+        "encryptionAllVerified": "Alle {{count}} leden geverifieerd",
+        "encryptionBlockedMembers": "Sommige leden kunnen geen versleutelde berichten ontvangen"
     },
     "events": {
         "invitedBy": "Uitgenodigd door {{name}}",
@@ -829,7 +844,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Versleuteld met een sleutel die dit apparaat niet heeft",
             "couldNotDecryptSignature": "Dit bericht is niet weergegeven omdat de handtekening niet vertrouwd kon worden",
-            "couldNotDecryptUnreadable": "Dit bericht kon niet gelezen worden"
+            "couldNotDecryptUnreadable": "Dit bericht kon niet gelezen worden",
+            "sendBlockedKeyMissing": "Bericht niet verzonden. Er is geen versleutelingssleutel beschikbaar voor een ontvanger.",
+            "sendBlockedKeysetIncomplete": "Bericht niet verzonden. Kan nu niet alle versleutelingssleutels controleren. Probeer het opnieuw.",
+            "sendBlockedPluginDisabled": "Bericht niet verzonden. Schakel OpenPGP in via Instellingen om berichten in deze versleutelde groep te versturen.",
+            "sendBlockedRoomIneligible": "Bericht niet verzonden. Deze groep moet alleen voor leden zijn en echte adressen tonen voor OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Versleuteld naar {{name}}. Klik om vingerafdruk te verifiëren",
@@ -863,7 +882,14 @@
         "showLinkImage": "Afbeelding tonen",
         "emojiSuggestions": "Emoji-suggesties",
         "saveMessage": "Bericht bewaren",
-        "removeFromSaved": "Verwijderen uit bewaard"
+        "removeFromSaved": "Verwijderen uit bewaard",
+        "searchInConversation": "Zoeken in gesprek",
+        "send": "Verzenden",
+        "replyingTo": "Antwoord aan {{name}}",
+        "imageAttachment": "Afbeeldingsbijlage",
+        "image": "Afbeelding",
+        "encryptedAriaLabel": "Versleuteld met {{protocol}}, vertrouwen {{trust}}",
+        "forwardFallbackHeader": "{{author}} schreef:"
     },
     "dates": {
         "today": "Vandaag",
@@ -1361,7 +1387,8 @@
             "unlockPassphraseMismatch": "Wachtwoordzinnen komen niet overeen",
             "unlockPassphraseTooShort": "De wachtwoordzin moet minimaal 8 tekens bevatten",
             "lockedBannerBody": "Je versleutelingssleutel is vergrendeld. Voer je wachtwoordzin in om versleuteling voor deze sessie te activeren.",
-            "rotateNotSupportedWeb": "Sleutelrotatie is niet beschikbaar op het web. Gebruik de desktopapp."
+            "rotateNotSupportedWeb": "Sleutelrotatie is niet beschikbaar op het web. Gebruik de desktopapp.",
+            "confirmPassphraseLabel": "Wachtwoordzin bevestigen"
         },
         "mediaAutoDownload": "Media automatisch downloaden",
         "mediaAutoDownloadDescription": "Kies wanneer afbeeldingen, video's en bestanden automatisch worden geladen.",
@@ -1447,7 +1474,9 @@
         "checkForUpdates": "Controleren op updates",
         "errorNoReleases": "Nog geen releases beschikbaar",
         "errorNetwork": "Kan updateserver niet bereiken. Controleer je internetverbinding.",
-        "errorGeneric": "Controleren op updates mislukt"
+        "errorGeneric": "Controleren op updates mislukt",
+        "downloadFailed": "Downloaden van update mislukt",
+        "relaunchFailed": "Herstarten van app mislukt"
     },
     "menu": {
         "showConsole": "Console tonen",
@@ -1479,7 +1508,7 @@
         "contactUs": "Neem contact op",
         "viewOnGithub": "Bekijk op GitHub",
         "copyVersionInfo": "Versie-info kopieren",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Gebaseerd op Fluux Messenger door"
     },
     "profile": {
         "authentication": "Authenticatie",
@@ -1549,7 +1578,13 @@
         "showType": "{{type}} tonen",
         "hideType": "{{type}} verbergen",
         "invalidXml": "Ongeldige XML-stanza",
-        "failedToSend": "Verzenden mislukt"
+        "failedToSend": "Verzenden mislukt",
+        "entry_one": "{{displayCount}} item",
+        "entry_other": "{{displayCount}} items",
+        "domain": "Domein",
+        "identity": "Identiteit",
+        "unknown": "Onbekend",
+        "features": "Functies ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1597,7 +1632,10 @@
         "dragOrClick": "Sleep afbeelding hierheen of klik om te uploaden",
         "takePhotoDescription": "Maak een foto met je camera",
         "chooseDifferentSource": "Kies andere bron",
-        "takePhoto": "Foto maken"
+        "takePhoto": "Foto maken",
+        "webcamPreviewFailed": "Kan webcamvoorbeeld niet starten",
+        "canvasUnsupported": "Canvas wordt niet ondersteund",
+        "preview": "Voorbeeld"
     },
     "shortcuts": {
         "title": "Sneltoetsen",
@@ -1701,7 +1739,7 @@
             "justNow": "zojuist",
             "truncatedBanner": "De eerste {{shown}} van {{total}} gebruikers worden weergegeven. Verfijn uw zoekopdracht om de resultaten te beperken.",
             "truncatedBannerNoTotal": "De eerste {{shown}} gebruikers worden weergegeven. Verfijn uw zoekopdracht om de resultaten te beperken.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Deze server ondersteunt het weergeven van alle geregistreerde gebruikers niet; alleen momenteel online gebruikers worden getoond."
         },
         "userView": {
             "title": "Gebruiker",
@@ -1749,8 +1787,9 @@
                 "onlineRooms": "Actieve groepen",
                 "vhosts": "Virtuele hosts"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Serverstatistieken laden…"
+        },
+        "breadcrumb": "Broodkruimelpad"
     },
     "commandPalette": {
         "drafts": "Concepten",
@@ -1774,7 +1813,7 @@
         "filteringContacts": "Contacten filteren...",
         "filteringRooms": "Groepen filteren...",
         "filteringCommands": "Commando's filteren...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Zoek berichten met \"{{query}}\"",
         "attention": "Vereist aandacht"
     },
     "windowControls": {
@@ -2045,10 +2084,10 @@
         "tryAgain": "Opnieuw proberen",
         "full": "De lijst met bewaarde berichten is vol ({{count}}). Verwijder er een om een ander te bewaren.",
         "refused": "Je server weigerde dit bericht op te slaan.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Opgeslagen berichten zijn vergrendeld",
+        "lockedHint": "Ze zijn verzegeld met je OpenPGP-sleutel. Ontgrendel je sleutel om ze te lezen.",
+        "lockedSome": "{{count}} opgeslagen berichten zijn vergrendeld totdat je OpenPGP-sleutel is ontgrendeld.",
+        "unverified": "Niet geverifieerd: niet verzegeld met je sleutel",
         "headerButton": "Opgeslagen in dit gesprek ({{count}}). Alleen jij ziet ze.",
         "scopeLabel": "In {{name}}",
         "clearScope": "Alle opgeslagen berichten tonen",
@@ -2099,5 +2138,24 @@
         "saveFailed": "Deze keuze kon niet op dit apparaat worden opgeslagen. Delen staat hier uit, maar kan na het opnieuw openen van de app hervatten. Controleer de toegang tot de opslag.",
         "sharedChoice": "De instelling wordt gesynchroniseerd tussen bijgewerkte apps van dit account. Oudere apps kunnen hun lokale instelling gebruiken.",
         "syncFailed": "Delen staat op dit apparaat uit. Je accountkeuze of laatste wijziging kon niet worden bevestigd. Andere apparaten kunnen nog delen."
+    },
+    "code": {
+        "copy": "Code kopiëren",
+        "copied": "Gekopieerd!",
+        "label": "Code",
+        "expand": "Code uitvouwen"
+    },
+    "webPush": {
+        "permissionDenied": "Meldingstoestemming is geweigerd",
+        "permissionNotGranted": "Meldingstoestemming niet verleend ({{status}})",
+        "differentServerSubscription": "De browser heeft al een push-abonnement voor een andere server",
+        "missingEncryptionKeys": "Versleutelingssleutels ontbreken in browser-push-abonnement"
+    },
+    "preview": {
+        "fetchFailed": "Ophalen van voorbeeld mislukt",
+        "loadFailed": "Laden van voorbeeld mislukt"
+    },
+    "download": {
+        "failed": "Downloaden mislukt"
     }
 }

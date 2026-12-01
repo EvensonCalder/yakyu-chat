@@ -99,7 +99,7 @@ export function ImageLightbox({ src, alt, downloadUrl, filename, encryption, pla
       {displaySrc ? (
         <img
           src={displaySrc}
-          alt={alt || 'Image'}
+          alt={alt || t('chat.image')}
           className="relative z-10 max-w-[90vw] max-h-[calc((100vh-var(--fluux-window-titlebar-height))*0.85)] object-contain rounded-lg select-none"
           draggable={false}
           onContextMenu={imageMenu.handleContextMenu}

@@ -1,4 +1,9 @@
 import { E2EEEncryptionRequiredError, isE2EEPluginError } from '@fluux/sdk'
+import {
+  encryptionSendBlock,
+  type ConversationEncryptionState,
+  type EncryptionSendBlockReason,
+} from '@/hooks/useConversationEncryptionState'
 
 /**
  * Map a thrown send error to an i18n key for a user-facing toast, or `null`
@@ -26,6 +31,14 @@ export function encryptionSendErrorKey(err: unknown): string | null {
         return 'chat.encryption.sendBlockedTrustPending'
       case 'peer-keys-distrusted':
         return 'chat.encryption.sendBlockedKeysDistrusted'
+      case 'peer-key-missing':
+        return 'chat.encryption.sendBlockedKeyMissing'
+      case 'peer-keyset-incomplete':
+        return 'chat.encryption.sendBlockedKeysetIncomplete'
+      case 'plugin-disabled':
+        return 'chat.encryption.sendBlockedPluginDisabled'
+      case 'room-ineligible':
+        return 'chat.encryption.sendBlockedRoomIneligible'
       case 'key-locked':
         return 'chat.encryption.sendBlockedKeyLocked'
       case 'own-key-conflict':
@@ -40,4 +53,56 @@ export function encryptionSendErrorKey(err: unknown): string | null {
 /** True when every key of the contact waits for the user's decision, so Review keys can unblock the send. */
 export function isKeysAwaitingDecision(err: unknown): boolean {
   return isE2EEPluginError(err) && err.code === 'peer-keys-awaiting-decision'
+}
+
+export interface EncryptionSendGateResult {
+  blocked: boolean
+  /** Local private key is locked — caller should open UnlockEncryptionDialog. */
+  needsUnlock?: boolean
+  /** i18n key explaining the block when `blocked && !needsUnlock`. */
+  errorKey?: string
+  /** English fallback for `errorKey`. */
+  fallback?: string
+}
+
+const SEND_BLOCK_MESSAGES: Record<EncryptionSendBlockReason, { key: string; fallback?: string }> = {
+  distrusted: { key: 'chat.encryption.sendBlockedKeysDistrusted' },
+  'trust-pending': { key: 'chat.encryption.sendBlockedTrustPending' },
+  'awaiting-decision': { key: 'chat.encryption.sendBlockedKeyChanged' },
+  'peer-key-missing': {
+    key: 'chat.encryption.sendBlockedKeyMissing',
+    fallback: 'No encryption key is available for a recipient.',
+  },
+  'peer-keyset-incomplete': {
+    key: 'chat.encryption.sendBlockedKeysetIncomplete',
+    fallback: 'Could not verify all encryption keys right now. Try again.',
+  },
+  'plugin-disabled': {
+    key: 'chat.encryption.sendBlockedPluginDisabled',
+    fallback: 'Enable OpenPGP in Settings to send messages in this encrypted room.',
+  },
+  'room-ineligible': {
+    key: 'chat.encryption.sendBlockedRoomIneligible',
+    fallback: 'This room must be members-only and disclose real addresses for OpenPGP.',
+  },
+}
+
+/**
+ * Shared pre-send gate for ChatView, RoomView, and ShareInbox.
+ * Run before HTTP Upload so a locked or blocked conversation never uploads
+ * an unencrypted or orphaned attachment.
+ */
+export function checkEncryptionBeforeSend(state: ConversationEncryptionState): EncryptionSendGateResult {
+  if (state.kind === 'keyLocked') {
+    return { blocked: true, needsUnlock: true }
+  }
+  if (state.kind === 'blocked') {
+    return { blocked: true, errorKey: 'chat.encryption.sendBlockedKeyChanged' }
+  }
+  const reason = encryptionSendBlock(state)
+  if (reason) {
+    const msg = SEND_BLOCK_MESSAGES[reason]
+    return { blocked: true, errorKey: msg.key, fallback: msg.fallback }
+  }
+  return { blocked: false }
 }

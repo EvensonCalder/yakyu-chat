@@ -20,7 +20,12 @@
         "block": "Blokeeri",
         "copied": "Kopeeritud",
         "comingSoon": "Tulemas",
-        "dismiss": "Loobu"
+        "dismiss": "Loobu",
+        "hideDetails": "Peida üksikasjad",
+        "showDetails": "Kuva üksikasjad",
+        "loading": "Laadimine…",
+        "remove": "Eemalda",
+        "saved": "Salvestatud"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -357,7 +362,8 @@
         "outcast": "Blokeeritud",
         "role": {
             "moderator": "Moderaator",
-            "visitor": "Külastaja"
+            "visitor": "Külastaja",
+            "label": "Roll"
         },
         "connections": "ühendust",
         "mod": "mod.",
@@ -616,7 +622,16 @@
         "mentionSuggestions": "Mainimiste soovitused",
         "mentionsCount": "Mainimised: {{count}}",
         "unreadMessages": "{{displayCount}} lugemata sõnum",
-        "unreadMessages_other": "{{displayCount}} lugemata sõnumit"
+        "unreadMessages_other": "{{displayCount}} lugemata sõnumit",
+        "affiliationLabel": "Kuuluvus",
+        "roomInfo": "Toa teave",
+        "openPgpStorageError": "Krüpteerimisseadet ei saanud salvestada. Proovi uuesti.",
+        "encryptionEnable": "Luba OpenPGP krüpteerimine",
+        "encryptionDisable": "Keela OpenPGP krüpteerimine",
+        "encryptionCheckingMembers": "Liikmete krüpteerimisvõtmete kontrollimine…",
+        "encryptionMembersSummary": "Krüpteeritud {{count}} liikmele",
+        "encryptionAllVerified": "Kõik {{count}} liiget on kinnitatud",
+        "encryptionBlockedMembers": "Mõned liikmed ei saa krüpteeritud sõnumeid vastu võtta"
     },
     "events": {
         "invitedBy": "Kutsuja {{name}}",
@@ -831,7 +846,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Krüpteeritud võtmega, mida sellel seadmel pole",
             "couldNotDecryptSignature": "Seda sõnumit ei kuvatud, sest selle allkirja ei saanud usaldada",
-            "couldNotDecryptUnreadable": "Seda sõnumit ei õnnestunud lugeda"
+            "couldNotDecryptUnreadable": "Seda sõnumit ei õnnestunud lugeda",
+            "sendBlockedKeyMissing": "Sõnumit ei saadetud. Ühe saaja jaoks puudub krüpteerimisvõti.",
+            "sendBlockedKeysetIncomplete": "Sõnumit ei saadetud. Kõiki krüpteerimisvõtmeid ei saanud praegu kontrollida. Proovi uuesti.",
+            "sendBlockedPluginDisabled": "Sõnumit ei saadetud. Luba OpenPGP seadetes, et selles krüpteeritud toas sõnumeid saata.",
+            "sendBlockedRoomIneligible": "Sõnumit ei saadetud. OpenPGP jaoks peab tuba olema ainult liikmetele ja kuvama tegelikke aadresse."
         },
         "verifyPeer": {
             "chipAriaLabel": "Krüpteeritud {{name}}-le. Klõpsa sõrmejälje kinnitamiseks",
@@ -865,7 +884,14 @@
         "showLinkImage": "Kuva pilt",
         "emojiSuggestions": "Emoji soovitused",
         "saveMessage": "Salvesta sõnum",
-        "removeFromSaved": "Eemalda salvestatutest"
+        "removeFromSaved": "Eemalda salvestatutest",
+        "searchInConversation": "Otsi vestlusest",
+        "send": "Saada",
+        "replyingTo": "Vastus kasutajale {{name}}",
+        "imageAttachment": "Pildimanus",
+        "image": "Pilt",
+        "encryptedAriaLabel": "Krüpteeritud protokolliga {{protocol}}, usaldus {{trust}}",
+        "forwardFallbackHeader": "{{author}} kirjutas:"
     },
     "dates": {
         "today": "Täna",
@@ -1113,26 +1139,26 @@
             },
             "omemoDevices": {
                 "title": "Teie OMEMO seadmed",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Seadmed, mille teised rakendused registreerisid sinu kontol OMEMO jaoks. Yakyu Chat ei kasuta veel OMEMO-d; see loend võimaldab neid ainult vaadata ja eemaldada.",
+                "offline": "Ühendu oma OMEMO seadmete nägemiseks.",
+                "loading": "Seadmete laadimine…",
+                "loadFailed": "Sinu OMEMO seadmeid ei õnnestunud lugeda.",
+                "retry": "Proovi uuesti",
+                "listUnreadable": "Seda loendit ei õnnestunud lugeda.",
+                "empty": "Seadmeid pole.",
+                "unnamed": "Nimetu seade",
+                "deviceId": "Seadme ID {{id}}",
+                "noFingerprint": "Võti pole saadaval",
+                "remove": "Eemalda",
+                "removeDevice": "Eemalda {{name}}",
+                "removeTitle": "Eemaldada see seade?",
+                "removeMessage": "{{name}} eemaldatakse sinu konto OMEMO seadmete loendist ja kontaktid lõpetavad sellele sõnumite krüpteerimise. See võib järgmisel ühendumisel end uuesti lisada.",
+                "removeAction": "Eemalda seade",
+                "removed": "Seade eemaldatud.",
+                "removeFailed": "Seadet ei õnnestunud eemaldada.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Vana OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP otspunktkrüpteering",
@@ -1363,7 +1389,8 @@
             "unlockPassphraseMismatch": "Paroolid ei ühti",
             "unlockPassphraseTooShort": "Parool peab olema vähemalt 8 märki pikk",
             "lockedBannerBody": "Sinu krüpteerimisvõti on lukustatud. Sisesta parool krüpteerimise aktiveerimiseks selle seansi jaoks.",
-            "rotateNotSupportedWeb": "Võtme rotatsioon ei ole veebis saadaval. Kasuta lauaarvutirakendust."
+            "rotateNotSupportedWeb": "Võtme rotatsioon ei ole veebis saadaval. Kasuta lauaarvutirakendust.",
+            "confirmPassphraseLabel": "Kinnita paroolifraas"
         },
         "mediaAutoDownload": "Meedia automaatne allalaadimine",
         "mediaAutoDownloadDescription": "Valige, millal pildid, videod ja failid automaatselt laaditakse.",
@@ -1449,7 +1476,9 @@
         "checkForUpdates": "Kontrolli värskendusi",
         "errorNoReleases": "Väljalaskeid pole veel saadaval",
         "errorNetwork": "Värskendusserveriga ei saa ühendust. Kontrolli internetiühendust.",
-        "errorGeneric": "Värskenduste kontrollimine ebaõnnestus"
+        "errorGeneric": "Värskenduste kontrollimine ebaõnnestus",
+        "downloadFailed": "Uuenduse allalaadimine ebaõnnestus",
+        "relaunchFailed": "Rakenduse taaskäivitamine ebaõnnestus"
     },
     "menu": {
         "showConsole": "Näita konsooli",
@@ -1481,7 +1510,7 @@
         "contactUs": "Võta meiega ühendust",
         "viewOnGithub": "Vaata GitHubis",
         "copyVersionInfo": "Kopeeri versiooni teave",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Põhineb Fluux Messengeril, autor:"
     },
     "profile": {
         "authentication": "Autentimine",
@@ -1551,7 +1580,13 @@
         "hideType": "Peida {{type}}",
         "goToLive": "Jätka automaatset kerimist",
         "invalidXml": "Vigane XML stanza",
-        "failedToSend": "Saatmine ebaõnnestus"
+        "failedToSend": "Saatmine ebaõnnestus",
+        "entry_one": "{{displayCount}} kirje",
+        "entry_other": "{{displayCount}} kirjet",
+        "domain": "Domeen",
+        "identity": "Identiteet",
+        "unknown": "Teadmata",
+        "features": "Funktsioonid ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1599,7 +1634,10 @@
         "dragOrClick": "Lohista pilt siia või klõpsa üleslaadimiseks",
         "takePhotoDescription": "Tee kaameraga foto",
         "chooseDifferentSource": "Vali teine allikas",
-        "takePhoto": "Tee foto"
+        "takePhoto": "Tee foto",
+        "webcamPreviewFailed": "Veebikaamera eelvaadet ei saanud käivitada",
+        "canvasUnsupported": "Canvas ei ole toetatud",
+        "preview": "Eelvaade"
     },
     "shortcuts": {
         "title": "Klaviatuuri otseteed",
@@ -1703,7 +1741,7 @@
             "justNow": "just nüüd",
             "truncatedBanner": "Kuvatakse esimesed {{shown}} kasutajat {{total}}-st. Täpsustage otsingut tulemuste kitsendamiseks.",
             "truncatedBannerNoTotal": "Kuvatakse esimesed {{shown}} kasutajat. Täpsustage otsingut tulemuste kitsendamiseks.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "See server ei toeta kõigi registreeritud kasutajate kuvamist; kuvatakse hetkel võrgus olevad kasutajad."
         },
         "userView": {
             "title": "Kasutaja",
@@ -1751,8 +1789,9 @@
                 "onlineRooms": "Aktiivsed toad",
                 "vhosts": "Virtuaalsed hostid"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Serveri statistika laadimine…"
+        },
+        "breadcrumb": "Jäljerida"
     },
     "commandPalette": {
         "drafts": "Mustandid",
@@ -1776,7 +1815,7 @@
         "filteringContacts": "Kontaktide filtreerimine...",
         "filteringRooms": "Tubade filtreerimine...",
         "filteringCommands": "Käskude filtreerimine...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Otsi sõnumitest „{{query}}“",
         "attention": "Vajab tähelepanu"
     },
     "windowControls": {
@@ -2047,10 +2086,10 @@
         "tryAgain": "Proovi uuesti",
         "full": "Salvestatud sõnumite loend on täis ({{count}}). Eemaldage üks, et salvestada järgmine.",
         "refused": "Teie server keeldus selle sõnumi salvestamisest.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Salvestatud sõnumid on lukus",
+        "lockedHint": "Need on pitseeritud sinu OpenPGP võtmega. Ava oma võti nende lugemiseks.",
+        "lockedSome": "{{count}} salvestatud sõnumit on lukus, kuni avad oma OpenPGP võtme.",
+        "unverified": "Kinnitamata: pole pitseeritud sinu võtmega",
         "headerButton": "Salvestatud selles vestluses ({{count}}). Näed neid ainult sina.",
         "scopeLabel": "Vestluses {{name}}",
         "clearScope": "Näita kõiki salvestatud sõnumeid",
@@ -2101,5 +2140,24 @@
         "saveFailed": "Valikut ei saanud sellesse seadmesse salvestada. Jagamine on siin väljas, kuid võib pärast rakenduse taasavamist jätkuda. Kontrolli juurdepääsu salvestusruumile.",
         "sharedChoice": "Seadistus sünkroonitakse selle konto uuendatud rakenduste vahel. Vanemad rakendused võivad kasutada oma kohalikku seadistust.",
         "syncFailed": "Jagamine on selles seadmes väljas. Konto valikut või viimast muudatust ei saanud kinnitada. Teised seadmed võivad endiselt jagada."
+    },
+    "code": {
+        "copy": "Kopeeri kood",
+        "copied": "Kopeeritud!",
+        "label": "Kood",
+        "expand": "Laienda kood"
+    },
+    "webPush": {
+        "permissionDenied": "Teavituste luba on keelatud",
+        "permissionNotGranted": "Teavituste luba ei antud ({{status}})",
+        "differentServerSubscription": "Brauseril on juba teise serveri tõuketellimus",
+        "missingEncryptionKeys": "Brauseri tõuketellimusel puuduvad krüpteerimisvõtmed"
+    },
+    "preview": {
+        "fetchFailed": "Eelvaate toomine ebaõnnestus",
+        "loadFailed": "Eelvaate laadimine ebaõnnestus"
+    },
+    "download": {
+        "failed": "Allalaadimine ebaõnnestus"
     }
 }

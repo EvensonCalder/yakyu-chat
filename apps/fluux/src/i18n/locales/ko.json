@@ -20,7 +20,12 @@
         "block": "차단",
         "copied": "복사됨",
         "comingSoon": "곧 출시",
-        "dismiss": "닫기"
+        "dismiss": "닫기",
+        "hideDetails": "세부 정보 숨기기",
+        "showDetails": "세부 정보 보기",
+        "loading": "불러오는 중…",
+        "remove": "제거",
+        "saved": "저장됨"
     },
     "login": {
         "title": "Yakyu Chat 메신저",
@@ -355,7 +360,8 @@
         "outcast": "차단됨",
         "role": {
             "moderator": "중재자",
-            "visitor": "방문자"
+            "visitor": "방문자",
+            "label": "역할"
         },
         "connections": "연결",
         "mod": "중재자",
@@ -614,7 +620,16 @@
         "mentionSuggestions": "멘션 제안",
         "mentionsCount": "멘션: {{count}}",
         "unreadMessages": "읽지 않은 메시지 {{displayCount}}개",
-        "unreadMessages_other": "읽지 않은 메시지 {{displayCount}}개"
+        "unreadMessages_other": "읽지 않은 메시지 {{displayCount}}개",
+        "affiliationLabel": "소속",
+        "roomInfo": "대화방 정보",
+        "openPgpStorageError": "암호화 설정을 저장할 수 없습니다. 다시 시도해 주세요.",
+        "encryptionEnable": "OpenPGP 암호화 사용",
+        "encryptionDisable": "OpenPGP 암호화 사용 안 함",
+        "encryptionCheckingMembers": "멤버 암호화 키 확인 중…",
+        "encryptionMembersSummary": "{{count}}명의 멤버에게 암호화됨",
+        "encryptionAllVerified": "전체 {{count}}명 멤버 확인됨",
+        "encryptionBlockedMembers": "일부 멤버는 암호화된 메시지를 받을 수 없습니다"
     },
     "events": {
         "invitedBy": "{{name}}이(가) 초대함",
@@ -829,7 +844,11 @@
             },
             "couldNotDecryptKeyUnavailable": "이 기기에 없는 키로 암호화됨",
             "couldNotDecryptSignature": "이 메시지는 서명을 신뢰할 수 없어 표시되지 않았습니다",
-            "couldNotDecryptUnreadable": "이 메시지를 읽을 수 없습니다"
+            "couldNotDecryptUnreadable": "이 메시지를 읽을 수 없습니다",
+            "sendBlockedKeyMissing": "메시지가 전송되지 않았습니다. 수신자의 암호화 키를 찾을 수 없습니다.",
+            "sendBlockedKeysetIncomplete": "메시지가 전송되지 않았습니다. 지금 모든 암호화 키를 확인할 수 없습니다. 다시 시도해 주세요.",
+            "sendBlockedPluginDisabled": "메시지가 전송되지 않았습니다. 이 암호화 대화방에서 메시지를 보내려면 설정에서 OpenPGP를 활성화하세요.",
+            "sendBlockedRoomIneligible": "메시지가 전송되지 않았습니다. OpenPGP를 사용하려면 대화방이 멤버 전용이어야 하며 실제 주소가 공개되어야 합니다."
         },
         "verifyPeer": {
             "chipAriaLabel": "{{name}}에게 암호화됨. 지문을 확인하려면 클릭",
@@ -863,7 +882,14 @@
         "showLinkImage": "이미지 표시",
         "emojiSuggestions": "이모지 제안",
         "saveMessage": "메시지 저장",
-        "removeFromSaved": "저장 목록에서 제거"
+        "removeFromSaved": "저장 목록에서 제거",
+        "searchInConversation": "대화에서 검색",
+        "send": "보내기",
+        "replyingTo": "{{name}}에게 답장 중",
+        "imageAttachment": "이미지 첨부 파일",
+        "image": "이미지",
+        "encryptedAriaLabel": "{{protocol}}로 암호화됨, 신뢰 수준 {{trust}}",
+        "forwardFallbackHeader": "{{author}} 작성:"
     },
     "dates": {
         "today": "오늘",
@@ -976,26 +1002,26 @@
             },
             "omemoDevices": {
                 "title": "내 OMEMO 기기",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "다른 앱이 OMEMO를 위해 내 계정에 등록한 기기입니다. Yakyu Chat은 아직 OMEMO를 사용하지 않으며, 이 목록에서는 확인 및 제거만 할 수 있습니다.",
+                "offline": "OMEMO 기기를 보려면 연결하세요.",
+                "loading": "기기 불러오는 중…",
+                "loadFailed": "OMEMO 기기를 읽을 수 없습니다.",
+                "retry": "다시 시도",
+                "listUnreadable": "이 목록을 읽을 수 없습니다.",
+                "empty": "기기가 없습니다.",
+                "unnamed": "이름 없는 기기",
+                "deviceId": "기기 ID {{id}}",
+                "noFingerprint": "키를 사용할 수 없음",
+                "remove": "제거",
+                "removeDevice": "{{name}} 제거",
+                "removeTitle": "이 기기를 제거할까요?",
+                "removeMessage": "{{name}}이(가) 계정의 OMEMO 기기 목록에서 제거되며, 연락처에서 더 이상 이 기기로 암호화하지 않습니다. 다음에 연결할 때 다시 추가될 수 있습니다.",
+                "removeAction": "기기 제거",
+                "removed": "기기가 제거되었습니다.",
+                "removeFailed": "기기를 제거할 수 없습니다.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "레거시 OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP 종단간 암호화",
@@ -1226,7 +1252,8 @@
             "unlockPassphraseMismatch": "암호문이 일치하지 않습니다",
             "unlockPassphraseTooShort": "암호문은 8자 이상이어야 합니다",
             "lockedBannerBody": "암호화 키가 잠겼습니다. 이 세션에 대한 암호화를 활성화하려면 암호문을 입력하세요.",
-            "rotateNotSupportedWeb": "웹에서는 키 교체를 사용할 수 없습니다. 데스크톱 앱을 사용하세요."
+            "rotateNotSupportedWeb": "웹에서는 키 교체를 사용할 수 없습니다. 데스크톱 앱을 사용하세요.",
+            "confirmPassphraseLabel": "암호 문구 확인"
         },
         "blocked": {
             "title": "차단된 사용자",
@@ -1447,7 +1474,9 @@
         "checkForUpdates": "업데이트 확인",
         "errorNoReleases": "아직 릴리스가 없습니다",
         "errorNetwork": "업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인하세요.",
-        "errorGeneric": "업데이트 확인 실패"
+        "errorGeneric": "업데이트 확인 실패",
+        "downloadFailed": "업데이트 다운로드에 실패했습니다",
+        "relaunchFailed": "앱을 다시 시작하지 못했습니다"
     },
     "menu": {
         "showConsole": "콘솔 표시",
@@ -1479,7 +1508,7 @@
         "contactUs": "문의하기",
         "viewOnGithub": "GitHub에서 보기",
         "copyVersionInfo": "버전 정보 복사",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Fluux Messenger 기반, 제작:"
     },
     "profile": {
         "authentication": "인증",
@@ -1549,7 +1578,13 @@
         "hideType": "{{type}} 숨기기",
         "goToLive": "자동 스크롤 재개",
         "invalidXml": "잘못된 XML 스탠자",
-        "failedToSend": "전송 실패"
+        "failedToSend": "전송 실패",
+        "entry_one": "{{displayCount}}개 항목",
+        "entry_other": "{{displayCount}}개 항목",
+        "domain": "도메인",
+        "identity": "아이덴티티",
+        "unknown": "알 수 없음",
+        "features": "기능 ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1597,7 +1632,10 @@
         "dragOrClick": "여기에 이미지를 드래그하거나 클릭하여 업로드",
         "takePhotoDescription": "카메라로 사진 찍기",
         "chooseDifferentSource": "다른 소스 선택",
-        "takePhoto": "사진 찍기"
+        "takePhoto": "사진 찍기",
+        "webcamPreviewFailed": "웹캠 미리보기를 시작할 수 없습니다",
+        "canvasUnsupported": "캔버스가 지원되지 않습니다",
+        "preview": "미리보기"
     },
     "shortcuts": {
         "title": "키보드 단축키",
@@ -1701,7 +1739,7 @@
             "justNow": "방금",
             "truncatedBanner": "총 {{total}}명 중 처음 {{shown}}명을 표시합니다. 검색을 세분화하여 결과를 좁히세요.",
             "truncatedBannerNoTotal": "처음 {{shown}}명의 사용자를 표시합니다. 검색을 세분화하여 결과를 좁히세요.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "이 서버는 등록된 모든 사용자 목록 조회를 지원하지 않아 현재 온라인 사용자만 표시합니다."
         },
         "userView": {
             "title": "사용자",
@@ -1749,8 +1787,9 @@
                 "onlineRooms": "활성 대화방",
                 "vhosts": "가상 호스트"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "서버 통계 불러오는 중…"
+        },
+        "breadcrumb": "탐색 경로"
     },
     "commandPalette": {
         "drafts": "임시 메시지",
@@ -2045,10 +2084,10 @@
         "tryAgain": "다시 시도",
         "full": "저장된 메시지 목록이 가득 찼습니다({{count}}개). 하나를 제거해야 다른 메시지를 저장할 수 있습니다.",
         "refused": "서버가 이 메시지의 저장을 거부했습니다.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "저장된 메시지가 잠겨 있습니다",
+        "lockedHint": "OpenPGP 키로 봉인되어 있습니다. 읽으려면 키 잠금을 해제하세요.",
+        "lockedSome": "OpenPGP 키 잠금을 해제할 때까지 저장된 메시지 {{count}}개가 잠겨 있습니다.",
+        "unverified": "확인되지 않음: 내 키로 봉인되지 않음",
         "headerButton": "이 대화에 저장됨 ({{count}}). 나만 볼 수 있습니다.",
         "scopeLabel": "{{name}}에서",
         "clearScope": "저장한 메시지 모두 보기",
@@ -2099,5 +2138,24 @@
         "saveFailed": "이 기기에 선택을 저장하지 못했습니다. 여기서는 공유가 꺼져 있지만 앱을 다시 열면 공유가 재개될 수 있습니다. 저장소 접근 권한을 확인하세요.",
         "sharedChoice": "이 계정의 업데이트된 앱 간에 설정이 동기화됩니다. 이전 버전 앱은 자체 설정을 사용할 수 있습니다.",
         "syncFailed": "이 기기에서는 공유가 꺼져 있습니다. 계정의 선택 또는 최근 변경 사항을 확인하지 못했습니다. 다른 기기에서는 계속 공유할 수 있습니다."
+    },
+    "code": {
+        "copy": "코드 복사",
+        "copied": "복사됨!",
+        "label": "코드",
+        "expand": "코드 펼치기"
+    },
+    "webPush": {
+        "permissionDenied": "알림 권한이 거부되었습니다",
+        "permissionNotGranted": "알림 권한이 허용되지 않았습니다 ({{status}})",
+        "differentServerSubscription": "브라우저에 이미 다른 서버의 푸시 구독이 있습니다",
+        "missingEncryptionKeys": "브라우저 푸시 구독에 암호화 키가 없습니다"
+    },
+    "preview": {
+        "fetchFailed": "미리보기를 가져오지 못했습니다",
+        "loadFailed": "미리보기를 불러오지 못했습니다"
+    },
+    "download": {
+        "failed": "다운로드에 실패했습니다"
     }
 }

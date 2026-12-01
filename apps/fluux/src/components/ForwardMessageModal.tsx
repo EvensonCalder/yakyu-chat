@@ -4,6 +4,7 @@ import type { FileAttachment } from '@fluux/sdk'
 import { useChatActions, useRoomActions, useRoster, useSDKStores } from '@fluux/sdk'
 import { useChatStore, useRoomStore } from '@fluux/sdk/react'
 import { encryptionSendErrorKey, isKeysAwaitingDecision } from '@/e2ee/encryptionSendError'
+import { roomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { formatShortcutKey } from '@/hooks/useKeyboardShortcuts'
 import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
 import { trackSend } from '@/utils/pendingSends'
@@ -25,7 +26,8 @@ interface ForwardMessageModalProps {
 
 /** Forward a message as a comment, an attributed quote and, for a room message, its link. */
 export function ForwardMessageModal({ link, quote, attachment, onClose }: ForwardMessageModalProps) {
-  const { room: roomStore } = useSDKStores()
+  const { room: roomStore, captureAccountScope } = useSDKStores()
+  const accountJid = captureAccountScope?.().jid ?? ''
   const { t } = useTranslation()
   const { contacts } = useRoster()
   const conversations = useChatStore(s => s.conversations)
@@ -51,9 +53,14 @@ export function ForwardMessageModal({ link, quote, attachment, onClose }: Forwar
       chats.set(conversation.id, conversation.name || conversation.id)
     }
   }
-  // Encrypted quotes use the direct forward path, where the SDK enforces encryption.
+  // Encrypted quotes may go to direct chats (where the SDK enforces encryption) or
+  // joined rooms that require OpenPGP for this account.
   const encryptedSource = !!quote?.fromEncrypted
-  const joinedRooms = encryptedSource ? [] : Array.from(rooms.values()).filter(item => item.joined && item.selfOccupant?.role !== 'visitor')
+  const joinedRooms = Array.from(rooms.values()).filter(item =>
+    item.joined &&
+    item.selfOccupant?.role !== 'visitor' &&
+    (!encryptedSource || (Boolean(accountJid) && roomRequiresOpenPgp(accountJid, item.jid))),
+  )
   const validDestination = destination.startsWith('room:')
     ? joinedRooms.some(item => item.jid === destination.slice(5))
     : destination.startsWith('chat:') && chats.has(destination.slice(5))
@@ -84,7 +91,9 @@ export function ForwardMessageModal({ link, quote, attachment, onClose }: Forwar
       // The quote and link are marked as fallback: Fluux hides them when it can show the source.
       const jid = destination.slice(5)
       if (destination.startsWith('room:')) {
-        if (encryptedSource) throw new Error('Encrypted source cannot go to a room')
+        if (encryptedSource && (!accountJid || !roomRequiresOpenPgp(accountJid, jid))) {
+          throw new Error('Encrypted source cannot go to an unencrypted room')
+        }
         const liveRoom = roomStore.getState().rooms.get(jid)
         if (!liveRoom?.joined || liveRoom.selfOccupant?.role === 'visitor') throw new Error('Room unavailable')
         const { body, references } = composeForward(comment, link, quote)

@@ -6,7 +6,8 @@ import {
   getDateLocale,
   formatTime,
 } from './dateFormat'
-import { enUS, fr, pt, de, es } from 'date-fns/locale'
+import { enUS, fr, pt, de, es, zhCN, ar, ko, ru } from 'date-fns/locale'
+import { supportedLanguages } from '@/i18n/languages'
 
 describe('dateFormat', () => {
   // ------------------------------
@@ -36,6 +37,27 @@ describe('dateFormat', () => {
     it('should fall back to English for unsupported languages', () => {
       expect(getDateLocale('unknown')).toBe(enUS)
     })
+
+    it('should normalize BCP-47 tags and stripped base tags for zh-CN, ar, ko, ru, en-US', () => {
+      expect(getDateLocale('zh-CN')).toBe(zhCN)
+      expect(getDateLocale('zh-cn')).toBe(zhCN)
+      expect(getDateLocale('zh')).toBe(zhCN)
+      expect(getDateLocale('en-US')).toBe(enUS)
+      expect(getDateLocale('ar')).toBe(ar)
+      expect(getDateLocale('ar-SA')).toBe(ar)
+      expect(getDateLocale('ko')).toBe(ko)
+      expect(getDateLocale('ko-KR')).toBe(ko)
+      expect(getDateLocale('ru')).toBe(ru)
+      expect(getDateLocale('de-DE')).toBe(de)
+      expect(getDateLocale('fr-FR')).toBe(fr)
+    })
+
+    it('should resolve a dedicated locale for every supported language except Intl-backed ga', () => {
+      for (const lang of supportedLanguages) {
+        if (lang === 'en' || lang === 'ga') continue
+        expect(getDateLocale(lang)).not.toBe(enUS)
+      }
+    })
   })
 
   // ------------------------------
@@ -62,6 +84,20 @@ describe('dateFormat', () => {
     it('should fall back to English for unsupported language', () => {
       const result = formatLocalizedDate(testDate, 'unknown')
       expect(result).toBe('December 23rd, 2025')
+    })
+
+    it('should format dates naturally in zh-CN, zh, ko, ar, ru, de, and ga', () => {
+      const date = new Date(2026, 10, 29) // Nov 29, 2026
+      expect(formatLocalizedDate(date, 'zh-CN')).toBe('2026年11月29日')
+      expect(formatLocalizedDate(date, 'zh')).toBe('2026年11月29日')
+      expect(formatLocalizedDate(date, 'ko')).toBe('2026년 11월 29일')
+      expect(formatLocalizedDate(date, 'ar')).toBe('29 نوفمبر 2026')
+      expect(formatLocalizedDate(date, 'ru')).toBe('29 ноября 2026 г.')
+      expect(formatLocalizedDate(date, 'de')).toBe('29. November 2026')
+      const gaFormatted = formatLocalizedDate(date, 'ga')
+      expect(gaFormatted).toContain('2026')
+      expect(gaFormatted).toContain('29')
+      expect(gaFormatted).not.toContain('November')
     })
   })
 
@@ -340,6 +376,19 @@ describe('dateFormat', () => {
       const date = new Date('2025-12-23T15:00:00')
       const result = formatConversationTime(date, mockTPt, 'pt', '24h')
       expect(result).toBe('dez 23')
+    })
+
+    it('should format idiomatic CJK and localized short dates for zh-CN, zh, ko, ar, ru, de, and ga', () => {
+      const date = new Date(2025, 10, 29, 15, 0) // Nov 29, 2025
+      expect(formatConversationTime(date, mockTEn, 'zh-CN', '24h')).toBe('11月29日')
+      expect(formatConversationTime(date, mockTEn, 'zh', '24h')).toBe('11月29日')
+      expect(formatConversationTime(date, mockTEn, 'ko', '24h')).toBe('11월 29일')
+      expect(formatConversationTime(date, mockTEn, 'ar', '24h')).toBe('نوفمبر 29')
+      expect(formatConversationTime(date, mockTEn, 'ru', '24h')).toBe('нояб. 29')
+      expect(formatConversationTime(date, mockTEn, 'de', '24h')).toBe('Nov. 29')
+      const gaShort = formatConversationTime(date, mockTEn, 'ga', '24h')
+      expect(gaShort).toContain('29')
+      expect(gaShort).not.toContain('Nov')
     })
   })
 })

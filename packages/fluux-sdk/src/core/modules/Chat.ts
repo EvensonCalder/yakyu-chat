@@ -689,7 +689,7 @@ export class Chat extends BaseModule {
   // @hash sha256:e94efb2d7ceed687
   // @implements spec.stanza_encryption sha256:91990ba9c89725d2
   // @ref sdk.encryption.room_recipients sha256:675f4ef3e5228300 : Obtain the complete current affiliation set before sealing room content and recheck it before handing off to the writer.
-  // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
+  // @ref default sdk.e2ee.manager sha256:40b95d3ed82ec2fe
   // Seal selected children before replacing the plaintext stanza body, and fail closed when a room requires OpenPGP.
   private async applyE2EEToOutboundChat(
     recipient: string,

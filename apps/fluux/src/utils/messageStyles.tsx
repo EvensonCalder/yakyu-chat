@@ -367,6 +367,7 @@ import { copyToClipboard } from './clipboard'
 
 /** Copy button with checkmark feedback */
 function CopyButton({ text, className = '' }: { text: string; className?: string }) {
+  const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
 
   const handleCopy = async () => {
@@ -380,7 +381,7 @@ function CopyButton({ text, className = '' }: { text: string; className?: string
       type="button"
       onClick={handleCopy}
       className={`p-1 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors ${className}`}
-      title={copied ? 'Copied!' : 'Copy code'}
+      title={copied ? t('code.copied') : t('code.copy')}
     >
       {copied ? (
         <svg className="size-3.5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -449,6 +450,7 @@ function CodeExpandModal({
   onToggleWrap: () => void
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const mobile = isMobileDevice()
   // A phone's full-screen reading default must not change the inline block's
   // session preference or the desktop view of that block.
@@ -464,7 +466,7 @@ function CodeExpandModal({
   return createPortal(
     <div style={{ display: 'contents' }} onClick={stopRowClick}>
     <ModalShell
-      title={language || 'Code'}
+      title={language || t('code.label')}
       onClose={onClose}
       width="max-w-5xl"
       panelClassName={`max-h-dvh md:max-h-[90vh] h-dvh md:h-auto !mx-0 !rounded-none md:!mx-4 md:!rounded-lg flex flex-col ${mobile ? 'pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]' : ''}`}
@@ -488,6 +490,7 @@ function CodeExpandModal({
  * Code block component with copy button, expand button, and syntax highlighting
  */
 function CodeBlock({ code, language, keyProp, wrapIdentity, blockIndex }: { code: string; language?: string; keyProp: string; wrapIdentity?: WrapIdentity; blockIndex: number }): React.ReactElement {
+  const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   // Wrapping is remembered per message block in the session store; without a
   // message id (previews, console) it is plain local state.
@@ -521,7 +524,7 @@ function CodeBlock({ code, language, keyProp, wrapIdentity, blockIndex }: { code
               type="button"
               onClick={() => setExpanded(true)}
               className="p-1 rounded hover:bg-fluux-hover text-fluux-muted hover:text-fluux-text transition-colors"
-              title="Expand code"
+              title={t('code.expand')}
             >
               <Maximize2 className="size-3.5" />
             </button>

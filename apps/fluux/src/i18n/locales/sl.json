@@ -20,7 +20,12 @@
         "block": "Blokiraj",
         "copied": "Kopirano",
         "comingSoon": "Kmalu na voljo",
-        "dismiss": "Opusti"
+        "dismiss": "Opusti",
+        "hideDetails": "Skrij podrobnosti",
+        "showDetails": "Prikaži podrobnosti",
+        "loading": "Nalaganje…",
+        "remove": "Odstrani",
+        "saved": "Shranjeno"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -357,7 +362,8 @@
         "outcast": "Izobčen",
         "role": {
             "moderator": "Moderator",
-            "visitor": "Obiskovalec"
+            "visitor": "Obiskovalec",
+            "label": "Vloga"
         },
         "connections": "povezav",
         "mod": "mod",
@@ -618,7 +624,16 @@
         "unreadMessages": "{{displayCount}} neprebrano sporočilo",
         "unreadMessages_two": "{{displayCount}} neprebrani sporočili",
         "unreadMessages_few": "{{displayCount}} neprebrana sporočila",
-        "unreadMessages_other": "{{displayCount}} neprebranih sporočil"
+        "unreadMessages_other": "{{displayCount}} neprebranih sporočil",
+        "affiliationLabel": "Pripadnost",
+        "roomInfo": "Podatki o sobi",
+        "openPgpStorageError": "Nastavitve šifriranja ni bilo mogoče shraniti. Poskusite znova.",
+        "encryptionEnable": "Omogoči šifriranje OpenPGP",
+        "encryptionDisable": "Onemogoči šifriranje OpenPGP",
+        "encryptionCheckingMembers": "Preverjanje šifrirnih ključev članov…",
+        "encryptionMembersSummary": "Šifrirano za {{count}} članov",
+        "encryptionAllVerified": "Vseh {{count}} članov je preverjenih",
+        "encryptionBlockedMembers": "Nekateri člani ne morejo prejemati šifriranih sporočil"
     },
     "events": {
         "invitedBy": "Povabil {{name}}",
@@ -835,7 +850,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Šifrirano s ključem, ki ga ta naprava nima",
             "couldNotDecryptSignature": "To sporočilo ni bilo prikazano, ker njegovemu podpisu ni bilo mogoče zaupati",
-            "couldNotDecryptUnreadable": "Tega sporočila ni bilo mogoče prebrati"
+            "couldNotDecryptUnreadable": "Tega sporočila ni bilo mogoče prebrati",
+            "sendBlockedKeyMissing": "Sporočilo ni bilo poslano. Za prejemnika ni na voljo nobenega šifrirnega ključa.",
+            "sendBlockedKeysetIncomplete": "Sporočilo ni bilo poslano. Trenutno ni bilo mogoče preveriti vseh šifrirnih ključev. Poskusite znova.",
+            "sendBlockedPluginDisabled": "Sporočilo ni bilo poslano. Omogočite OpenPGP v Nastavitvah za pošiljanje sporočil v tej šifrirani sobi.",
+            "sendBlockedRoomIneligible": "Sporočilo ni bilo poslano. Ta soba mora biti samo za člane in razkrivati prave naslove za OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Šifrirano za {{name}}. Kliknite za preverjanje prstnega odtisa",
@@ -869,7 +888,14 @@
         "showLinkImage": "Prikaži sliko",
         "emojiSuggestions": "Predlogi emojijev",
         "saveMessage": "Shrani sporočilo",
-        "removeFromSaved": "Odstrani iz shranjenih"
+        "removeFromSaved": "Odstrani iz shranjenih",
+        "searchInConversation": "Išči v pogovoru",
+        "send": "Pošlji",
+        "replyingTo": "Odgovor za {{name}}",
+        "imageAttachment": "Slikovna priloga",
+        "image": "Slika",
+        "encryptedAriaLabel": "Šifrirano z {{protocol}}, zaupanje {{trust}}",
+        "forwardFallbackHeader": "{{author}} je napisal(a):"
     },
     "dates": {
         "today": "Danes",
@@ -1117,26 +1143,26 @@
             },
             "omemoDevices": {
                 "title": "Vaše naprave OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Naprave, ki so jih druge aplikacije registrirale v vašem računu za OMEMO. Yakyu Chat še ne uporablja OMEMO; ta seznam vam omogoča le pregled in odstranjevanje.",
+                "offline": "Povežite se za ogled svojih naprav OMEMO.",
+                "loading": "Nalaganje naprav…",
+                "loadFailed": "Vaših naprav OMEMO ni bilo mogoče prebrati.",
+                "retry": "Poskusi znova",
+                "listUnreadable": "Tega seznama ni bilo mogoče prebrati.",
+                "empty": "Ni naprav.",
+                "unnamed": "Neimenovana naprava",
+                "deviceId": "ID naprave {{id}}",
+                "noFingerprint": "Ključ ni na voljo",
+                "remove": "Odstrani",
+                "removeDevice": "Odstrani {{name}}",
+                "removeTitle": "Odstraniti to napravo?",
+                "removeMessage": "Naprava {{name}} bo odstranjena s seznama naprav OMEMO vašega računa in stiki zanjo ne bodo več šifrirali sporočil. Ob naslednji povezavi se lahko ponovno doda.",
+                "removeAction": "Odstrani napravo",
+                "removed": "Naprava je odstranjena.",
+                "removeFailed": "Naprave ni bilo mogoče odstraniti.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Starejši OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP šifriranje od konca do konca",
@@ -1367,7 +1393,8 @@
             "unlockPassphraseMismatch": "Gesli se ne ujemata",
             "unlockPassphraseTooShort": "Geslo mora imeti vsaj 8 znakov",
             "lockedBannerBody": "Šifrirni ključ je zaklenjen. Vnesite geslo za aktivacijo šifriranja za to sejo.",
-            "rotateNotSupportedWeb": "Rotacija ključev v spletu ni na voljo. Uporabite namizno aplikacijo."
+            "rotateNotSupportedWeb": "Rotacija ključev v spletu ni na voljo. Uporabite namizno aplikacijo.",
+            "confirmPassphraseLabel": "Potrdi geslo"
         },
         "mediaAutoDownload": "Samodejni prenos predstavnosti",
         "mediaAutoDownloadDescription": "Izberite, kdaj se slike, videi in datoteke naložijo samodejno.",
@@ -1453,7 +1480,9 @@
         "checkForUpdates": "Preveri posodobitve",
         "errorNoReleases": "Še ni na voljo izdaj",
         "errorNetwork": "Ni mogoče doseči strežnika za posodobitve. Preverite internetno povezavo.",
-        "errorGeneric": "Preverjanje posodobitev ni uspelo"
+        "errorGeneric": "Preverjanje posodobitev ni uspelo",
+        "downloadFailed": "Prenos posodobitve ni uspel",
+        "relaunchFailed": "Ponovni zagon aplikacije ni uspel"
     },
     "menu": {
         "showConsole": "Prikaži konzolo",
@@ -1485,7 +1514,7 @@
         "contactUs": "Kontaktirajte nas",
         "viewOnGithub": "Poglej na GitHub",
         "copyVersionInfo": "Kopiraj informacije o različici",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Temelji na Fluux Messenger avtorja"
     },
     "profile": {
         "authentication": "Preverjanje pristnosti",
@@ -1555,7 +1584,13 @@
         "hideType": "Skrij {{type}}",
         "goToLive": "Nadaljuj samodejno drsenje",
         "invalidXml": "Neveljavna XML stanza",
-        "failedToSend": "Pošiljanje ni uspelo"
+        "failedToSend": "Pošiljanje ni uspelo",
+        "entry_one": "{{displayCount}} vnos",
+        "entry_other": "{{displayCount}} vnosov",
+        "domain": "Domena",
+        "identity": "Identiteta",
+        "unknown": "Neznano",
+        "features": "Funkcije ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1603,7 +1638,10 @@
         "dragOrClick": "Povlecite sliko sem ali kliknite za nalaganje",
         "takePhotoDescription": "Posnemite fotografijo s svojo kamero",
         "chooseDifferentSource": "Izberite drug vir",
-        "takePhoto": "Posnemi fotografijo"
+        "takePhoto": "Posnemi fotografijo",
+        "webcamPreviewFailed": "Predogleda spletne kamere ni bilo mogoče zagnati",
+        "canvasUnsupported": "Canvas ni podprt",
+        "preview": "Predogled"
     },
     "shortcuts": {
         "title": "Bližnjice na tipkovnici",
@@ -1707,7 +1745,7 @@
             "justNow": "pravkar",
             "truncatedBanner": "Prikazanih je prvih {{shown}} od {{total}} uporabnikov. Natančneje določite iskanje za zožitev rezultatov.",
             "truncatedBannerNoTotal": "Prikazanih je prvih {{shown}} uporabnikov. Natančneje določite iskanje za zožitev rezultatov.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Ta strežnik ne podpira seznama vseh registriranih uporabnikov; prikazani so trenutno povezani uporabniki."
         },
         "userView": {
             "title": "Uporabnik",
@@ -1755,8 +1793,9 @@
                 "onlineRooms": "Aktivne sobe",
                 "vhosts": "Navidezni gostitelji"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Nalaganje statistike strežnika…"
+        },
+        "breadcrumb": "Drobtinice"
     },
     "commandPalette": {
         "drafts": "Osnutki",
@@ -1780,7 +1819,7 @@
         "filteringContacts": "Filtriranje stikov...",
         "filteringRooms": "Filtriranje sob...",
         "filteringCommands": "Filtriranje ukazov...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Išči »{{query}}« v sporočilih",
         "attention": "Zahteva pozornost"
     },
     "windowControls": {
@@ -2051,10 +2090,10 @@
         "tryAgain": "Poskusi znova",
         "full": "Seznam shranjenih sporočil je poln ({{count}}). Odstranite eno, da shranite drugo.",
         "refused": "Vaš strežnik je zavrnil shranjevanje tega sporočila.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Shranjena sporočila so zaklenjena",
+        "lockedHint": "Zapečatena so z vašim ključem OpenPGP. Odklenite ključ za branje.",
+        "lockedSome": "{{count}} shranjenih sporočil je zaklenjenih, dokler ne odklenete svojega ključa OpenPGP.",
+        "unverified": "Nepreverjeno: ni zapečateno z vašim ključem",
         "headerButton": "Shranjeno v tem pogovoru ({{count}}). Vidite jih samo vi.",
         "scopeLabel": "V: {{name}}",
         "clearScope": "Prikaži vsa shranjena sporočila",
@@ -2109,5 +2148,24 @@
         "saveFailed": "Izbire ni bilo mogoče shraniti v tej napravi. Skupna raba je tukaj izklopljena, vendar se lahko po ponovnem odprtju aplikacije nadaljuje. Preverite dostop do shrambe.",
         "sharedChoice": "Nastavitev se sinhronizira med posodobljenimi aplikacijami tega računa. Starejše aplikacije lahko uporabljajo svojo lokalno nastavitev.",
         "syncFailed": "Skupna raba je v tej napravi izklopljena. Izbire računa ali zadnje spremembe ni bilo mogoče potrditi. Druge naprave lahko še vedno delijo."
+    },
+    "code": {
+        "copy": "Kopiraj kodo",
+        "copied": "Kopirano!",
+        "label": "Koda",
+        "expand": "Razširi kodo"
+    },
+    "webPush": {
+        "permissionDenied": "Dovoljenje za obvestila je zavrnjeno",
+        "permissionNotGranted": "Dovoljenje za obvestila ni odobreno ({{status}})",
+        "differentServerSubscription": "Brskalnik že ima potisno naročnino za drug strežnik",
+        "missingEncryptionKeys": "V potisni naročnini brskalnika manjkajo šifrirni ključi"
+    },
+    "preview": {
+        "fetchFailed": "Pridobivanje predogleda ni uspelo",
+        "loadFailed": "Nalaganje predogleda ni uspelo"
+    },
+    "download": {
+        "failed": "Prenos ni uspel"
     }
 }

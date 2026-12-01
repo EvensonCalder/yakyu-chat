@@ -20,7 +20,12 @@
         "back": "Retour",
         "forward": "Suivant",
         "copied": "Copié",
-        "dismiss": "Rejeter"
+        "dismiss": "Rejeter",
+        "hideDetails": "Masquer les détails",
+        "showDetails": "Afficher les détails",
+        "loading": "Chargement…",
+        "remove": "Supprimer",
+        "saved": "Enregistré"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "member": "Membre",
         "role": {
             "moderator": "Modérateur",
-            "visitor": "Visiteur"
+            "visitor": "Visiteur",
+            "label": "Rôle"
         },
         "connections": "connexions",
         "mod": "modér.",
@@ -616,7 +622,16 @@
         "mentionsCount": "Mentions: {{count}}",
         "unreadMessages": "{{displayCount}} message non lu",
         "unreadMessages_many": "{{displayCount}} de messages non lus",
-        "unreadMessages_other": "{{displayCount}} messages non lus"
+        "unreadMessages_other": "{{displayCount}} messages non lus",
+        "affiliationLabel": "Affiliation",
+        "roomInfo": "Informations du salon",
+        "openPgpStorageError": "Impossible d’enregistrer le paramètre de chiffrement. Réessayez.",
+        "encryptionEnable": "Activer le chiffrement OpenPGP",
+        "encryptionDisable": "Désactiver le chiffrement OpenPGP",
+        "encryptionCheckingMembers": "Vérification des clés de chiffrement des membres…",
+        "encryptionMembersSummary": "Chiffré pour {{count}} membres",
+        "encryptionAllVerified": "Les {{count}} membres sont vérifiés",
+        "encryptionBlockedMembers": "Certains membres ne peuvent pas recevoir de messages chiffrés"
     },
     "events": {
         "invitedBy": "Invité par {{name}}",
@@ -832,7 +847,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Chiffré avec une clé que cet appareil ne possède pas",
             "couldNotDecryptSignature": "Ce message n'a pas été affiché car sa signature n'a pas pu être validée",
-            "couldNotDecryptUnreadable": "Ce message n'a pas pu être lu"
+            "couldNotDecryptUnreadable": "Ce message n'a pas pu être lu",
+            "sendBlockedKeyMissing": "Message non envoyé. Aucune clé de chiffrement n’est disponible pour un destinataire.",
+            "sendBlockedKeysetIncomplete": "Message non envoyé. Impossible de vérifier toutes les clés de chiffrement pour le moment. Réessayez.",
+            "sendBlockedPluginDisabled": "Message non envoyé. Activez OpenPGP dans les paramètres pour envoyer des messages dans ce salon chiffré.",
+            "sendBlockedRoomIneligible": "Message non envoyé. Ce salon doit être réservé aux membres et exposer les adresses réelles pour OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Chiffré à destination de {{name}}. Cliquez pour vérifier l'empreinte",
@@ -866,7 +885,14 @@
         "showLinkImage": "Afficher l'image",
         "emojiSuggestions": "Suggestions d'emoji",
         "saveMessage": "Enregistrer le message",
-        "removeFromSaved": "Retirer des enregistrés"
+        "removeFromSaved": "Retirer des enregistrés",
+        "searchInConversation": "Rechercher dans la conversation",
+        "send": "Envoyer",
+        "replyingTo": "Réponse à {{name}}",
+        "imageAttachment": "Pièce jointe image",
+        "image": "Image",
+        "encryptedAriaLabel": "Chiffré avec {{protocol}}, confiance {{trust}}",
+        "forwardFallbackHeader": "{{author}} a écrit :"
     },
     "dates": {
         "today": "Aujourd'hui",
@@ -1396,7 +1422,8 @@
             "unlockPassphraseMismatch": "Les phrases de passe ne correspondent pas",
             "unlockPassphraseTooShort": "La phrase de passe doit comporter au moins 8 caractères",
             "lockedBannerBody": "Votre clé de chiffrement est verrouillée. Saisissez votre phrase de passe pour activer le chiffrement pour cette session.",
-            "rotateNotSupportedWeb": "La rotation de clé n'est pas disponible sur le web. Utilisez l'application de bureau."
+            "rotateNotSupportedWeb": "La rotation de clé n'est pas disponible sur le web. Utilisez l'application de bureau.",
+            "confirmPassphraseLabel": "Confirmer la phrase secrète"
         },
         "mediaAutoDownload": "Téléchargement automatique des médias",
         "mediaAutoDownloadDescription": "Choisissez quand les images, vidéos et fichiers se chargent automatiquement.",
@@ -1450,7 +1477,9 @@
         "checkForUpdates": "Vérifier les mises à jour",
         "errorNoReleases": "Aucune version disponible pour le moment",
         "errorNetwork": "Impossible de contacter le serveur de mise à jour. Vérifiez votre connexion internet.",
-        "errorGeneric": "Échec de la vérification des mises à jour"
+        "errorGeneric": "Échec de la vérification des mises à jour",
+        "downloadFailed": "Échec du téléchargement de la mise à jour",
+        "relaunchFailed": "Échec du redémarrage de l’application"
     },
     "menu": {
         "showConsole": "Afficher la console",
@@ -1482,7 +1511,7 @@
         "contactUs": "Contactez-nous",
         "viewOnGithub": "Voir sur GitHub",
         "copyVersionInfo": "Copier les infos de version",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Basé sur Fluux Messenger par"
     },
     "profile": {
         "authentication": "Authentification",
@@ -1552,7 +1581,13 @@
         "hideType": "Masquer {{type}}",
         "goToLive": "Reprendre le défilement auto",
         "invalidXml": "Stanza XML invalide",
-        "failedToSend": "Échec de l'envoi"
+        "failedToSend": "Échec de l'envoi",
+        "entry_one": "{{displayCount}} entrée",
+        "entry_other": "{{displayCount}} entrées",
+        "domain": "Domaine",
+        "identity": "Identité",
+        "unknown": "Inconnu",
+        "features": "Fonctionnalités ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1600,7 +1635,10 @@
         "dragOrClick": "Glissez une image ici ou cliquez pour téléverser",
         "takePhotoDescription": "Prenez une photo avec votre caméra",
         "chooseDifferentSource": "Choisir une autre source",
-        "takePhoto": "Prendre une photo"
+        "takePhoto": "Prendre une photo",
+        "webcamPreviewFailed": "Impossible de démarrer l’aperçu de la webcam",
+        "canvasUnsupported": "Canvas non pris en charge",
+        "preview": "Aperçu"
     },
     "shortcuts": {
         "title": "Raccourcis clavier",
@@ -1704,7 +1742,7 @@
             "justNow": "à l'instant",
             "truncatedBanner": "Affichage des {{shown}} premiers utilisateurs sur {{total}}. Affinez votre recherche pour réduire les résultats.",
             "truncatedBannerNoTotal": "Affichage des {{shown}} premiers utilisateurs. Affinez votre recherche pour réduire les résultats.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Ce serveur ne prend pas en charge la liste de tous les utilisateurs inscrits ; affichage des utilisateurs actuellement en ligne."
         },
         "userView": {
             "title": "Utilisateur",
@@ -1752,8 +1790,9 @@
                 "onlineRooms": "Salons actifs",
                 "vhosts": "Hôtes virtuels"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Chargement des statistiques du serveur…"
+        },
+        "breadcrumb": "Fil d’Ariane"
     },
     "commandPalette": {
         "drafts": "Brouillons",
@@ -2102,5 +2141,24 @@
         "saveFailed": "Impossible d’enregistrer ce choix sur cet appareil. Le partage y est désactivé, mais peut reprendre après la réouverture de l’application. Vérifiez l’accès au stockage.",
         "sharedChoice": "Réglage synchronisé entre les applications à jour de ce compte. Les anciennes peuvent garder leur réglage local.",
         "syncFailed": "Le partage est désactivé sur cet appareil. Le choix de votre compte ou votre dernière modification n’a pas pu être confirmé. D’autres appareils peuvent encore partager."
+    },
+    "code": {
+        "copy": "Copier le code",
+        "copied": "Copié !",
+        "label": "Code",
+        "expand": "Agrandir le code"
+    },
+    "webPush": {
+        "permissionDenied": "L’autorisation de notification est refusée",
+        "permissionNotGranted": "Autorisation de notification non accordée ({{status}})",
+        "differentServerSubscription": "Le navigateur possède déjà un abonnement push pour un autre serveur",
+        "missingEncryptionKeys": "Clés de chiffrement manquantes dans l’abonnement push du navigateur"
+    },
+    "preview": {
+        "fetchFailed": "Échec de la récupération de l’aperçu",
+        "loadFailed": "Échec du chargement de l’aperçu"
+    },
+    "download": {
+        "failed": "Échec du téléchargement"
     }
 }

@@ -59,7 +59,7 @@ export interface DateSeparatorProps {
  */
 export function DateSeparator({ date, onSelect }: DateSeparatorProps) {
   const { t, i18n } = useTranslation()
-  const currentLang = i18n.language.split('-')[0]
+  const currentLang = i18n.language
 
   // Re-render when the local day rolls over, so the relative label below does not
   // stay frozen on "Today" / "Yesterday" after midnight.

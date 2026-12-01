@@ -21,6 +21,7 @@
  */
 
 import type { RoomState } from './roomStore'
+import { getUniqueOccupantCount } from '../core/jid'
 import { hasBadgeActivity, notifiesForAllMessages, resolveNotifyLevel, type NotifyLevel } from '../core/notifyLevel'
 import type { MessageRowRef } from '../utils/messageIdentity'
 import type { Room, RoomEntity, RoomMetadata, RoomRuntime, RoomOccupant, RoomMessage, HistoryQueryState } from '../core/types'
@@ -179,10 +180,11 @@ export const roomSelectors = {
   },
 
   /**
-   * Get occupant count for a specific room.
+   * Get occupant count for a specific room (deduplicated by bare JID).
    */
   occupantCountFor: (roomJid: string) => (state: RoomState): number => {
-    return state.rooms.get(roomJid)?.occupants.size ?? 0
+    const occupants = state.rooms.get(roomJid)?.occupants
+    return occupants ? getUniqueOccupantCount(occupants.values()) : 0
   },
 
   /**
@@ -517,7 +519,7 @@ export const roomSelectors = {
         mentionsCount: meta?.mentionsCount ?? 0,
         notifyAll: notifiesForAllMessages(meta),
         draft: state.drafts.get(jid),
-        occupantCount: runtime?.occupants.size ?? 0,
+        occupantCount: runtime ? getUniqueOccupantCount(runtime.occupants.values()) : 0,
         lastMessage: meta?.lastMessage,
       })
     }
@@ -586,7 +588,7 @@ export const roomSelectors = {
         mentionsCount: meta?.mentionsCount ?? 0,
         notifyAll: notifiesForAllMessages(meta),
         draft: state.drafts.get(jid),
-        occupantCount: runtime?.occupants.size ?? 0,
+        occupantCount: runtime ? getUniqueOccupantCount(runtime.occupants.values()) : 0,
         lastMessage: meta?.lastMessage,
       })
     }
@@ -620,6 +622,7 @@ export const roomSelectors = {
    * only changes on join/leave, so a count subscription bails on metadata churn.
    */
   runtimeOccupantCountFor: (roomJid: string) => (state: RoomState): number => {
-    return state.roomRuntime.get(roomJid)?.occupants.size ?? 0
+    const occupants = state.roomRuntime.get(roomJid)?.occupants
+    return occupants ? getUniqueOccupantCount(occupants.values()) : 0
   },
 }

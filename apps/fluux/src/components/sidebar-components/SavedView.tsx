@@ -85,7 +85,7 @@ function SavedRow({ entry, problem, onOpen, onSelect, onRemove, showConversation
   const senderName = outgoing ? t('chat.you') : isRoom ? (getResource(entry.from) || conversationName) : conversationName
   const text = useRowText(entry)
   const stamp = new Date(entry.sentAt ?? entry.savedAt)
-  const language = i18n.language.split('-')[0]
+  const language = i18n.language
 
   return (
     <div

@@ -100,7 +100,17 @@ export interface IdentityInfo {
 /** What kind of conversation a plugin is asked to operate on. */
 export type ConversationTarget =
   | { kind: 'direct'; peer: BareJID }
-  | { kind: 'muc'; room: BareJID; participants: BareJID[] }
+  | {
+      kind: 'muc'
+      room: BareJID
+      participants: BareJID[]
+      /** Whether room-level E2EE is required by local policy (used by security queries). */
+      required?: boolean
+      /** Whether the room satisfies protocol eligibility (members-only, non-anonymous, non-gateway). */
+      eligible?: boolean
+      /** Optional detail when `eligible === false`. */
+      ineligibilityReason?: string
+    }
 
 /**
  * Opaque handle returned by a plugin from {@link E2EEPlugin.openConversation}.
@@ -439,8 +449,8 @@ export interface PeerIdentityGroup {
 export type ConversationSecurity =
   | { kind: 'plaintextForced' }
   | { kind: 'unsupported' }
-  | { kind: 'unusable'; protocolId: string; displayName: string; problems: { id: string; code: string; detail: string }[] }
-  | { kind: 'needsDecision'; protocolId: string; displayName: string; waiting: number; pending: number }
+  | { kind: 'unusable'; protocolId: string; displayName: string; problems: { id: string; code: string; detail: string; peer?: BareJID }[] }
+  | { kind: 'needsDecision'; protocolId: string; displayName: string; waiting: number; pending: number; peers?: BareJID[] }
   | { kind: 'locked'; protocolId: string; displayName: string }
   | {
       kind: 'encrypted'
@@ -456,6 +466,10 @@ export type ConversationSecurity =
       partlyVerified?: true
       /** Set when the contact is not verified and a used key appeared recently without the user having seen it. */
       isNew?: true
+      /** Total non-self room members evaluated for a MUC target. */
+      memberCount?: number
+      /** Non-self room members whose active keys are all verified. */
+      verifiedMembers?: number
     }
 
 /** A verification flow a plugin supports. */

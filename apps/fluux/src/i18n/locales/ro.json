@@ -20,7 +20,12 @@
         "block": "Blochează",
         "copied": "Copiat",
         "comingSoon": "În curând",
-        "dismiss": "Respinge"
+        "dismiss": "Respinge",
+        "hideDetails": "Ascunde detaliile",
+        "showDetails": "Afișează detaliile",
+        "loading": "Se încarcă…",
+        "remove": "Elimină",
+        "saved": "Salvat"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -357,7 +362,8 @@
         "outcast": "Banat",
         "role": {
             "moderator": "Moderator",
-            "visitor": "Vizitator"
+            "visitor": "Vizitator",
+            "label": "Rol"
         },
         "connections": "conexiuni",
         "mod": "mod.",
@@ -617,7 +623,16 @@
         "mentionsCount": "Mențiuni: {{count}}",
         "unreadMessages": "{{displayCount}} mesaj necitit",
         "unreadMessages_few": "{{displayCount}} mesaje necitite",
-        "unreadMessages_other": "{{displayCount}} de mesaje necitite"
+        "unreadMessages_other": "{{displayCount}} de mesaje necitite",
+        "affiliationLabel": "Afiliere",
+        "roomInfo": "Informații cameră",
+        "openPgpStorageError": "Nu s-a putut salva setarea de criptare. Încearcă din nou.",
+        "encryptionEnable": "Activează criptarea OpenPGP",
+        "encryptionDisable": "Dezactivează criptarea OpenPGP",
+        "encryptionCheckingMembers": "Se verifică cheile de criptare ale membrilor…",
+        "encryptionMembersSummary": "Criptat pentru {{count}} membri",
+        "encryptionAllVerified": "Toți cei {{count}} membri sunt verificați",
+        "encryptionBlockedMembers": "Unii membri nu pot primi mesaje criptate"
     },
     "events": {
         "invitedBy": "Invitat de {{name}}",
@@ -833,7 +848,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Criptat cu o cheie pe care acest dispozitiv nu o are",
             "couldNotDecryptSignature": "Acest mesaj nu a fost afișat deoarece semnătura sa nu a putut fi considerată de încredere",
-            "couldNotDecryptUnreadable": "Acest mesaj nu a putut fi citit"
+            "couldNotDecryptUnreadable": "Acest mesaj nu a putut fi citit",
+            "sendBlockedKeyMissing": "Mesaj netrimis. Nu există nicio cheie de criptare disponibilă pentru un destinatar.",
+            "sendBlockedKeysetIncomplete": "Mesaj netrimis. Nu s-au putut verifica toate cheile de criptare acum. Încearcă din nou.",
+            "sendBlockedPluginDisabled": "Mesaj netrimis. Activează OpenPGP în Setări pentru a trimite mesaje în această cameră criptată.",
+            "sendBlockedRoomIneligible": "Mesaj netrimis. Această cameră trebuie să fie doar pentru membri și să dezvăluie adresele reale pentru OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Criptat către {{name}}. Faceți clic pentru a verifica amprenta",
@@ -867,7 +886,14 @@
         "showLinkImage": "Afișează imaginea",
         "emojiSuggestions": "Sugestii de emoji",
         "saveMessage": "Salvează mesajul",
-        "removeFromSaved": "Elimină din salvate"
+        "removeFromSaved": "Elimină din salvate",
+        "searchInConversation": "Caută în conversație",
+        "send": "Trimite",
+        "replyingTo": "Răspuns către {{name}}",
+        "imageAttachment": "Imagine atașată",
+        "image": "Imagine",
+        "encryptedAriaLabel": "Criptat cu {{protocol}}, încredere {{trust}}",
+        "forwardFallbackHeader": "{{author}} a scris:"
     },
     "dates": {
         "today": "Astăzi",
@@ -1115,26 +1141,26 @@
             },
             "omemoDevices": {
                 "title": "Dispozitivele tale OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Dispozitive pe care alte aplicații le-au înregistrat în contul tău pentru OMEMO. Yakyu Chat nu folosește încă OMEMO; această listă îți permite doar să le verifici și să le elimini.",
+                "offline": "Conectează-te pentru a vedea dispozitivele tale OMEMO.",
+                "loading": "Se încarcă dispozitivele…",
+                "loadFailed": "Nu s-au putut citi dispozitivele tale OMEMO.",
+                "retry": "Încearcă din nou",
+                "listUnreadable": "Această listă nu a putut fi citită.",
+                "empty": "Niciun dispozitiv.",
+                "unnamed": "Dispozitiv fără nume",
+                "deviceId": "ID dispozitiv {{id}}",
+                "noFingerprint": "Cheie indisponibilă",
+                "remove": "Elimină",
+                "removeDevice": "Elimină {{name}}",
+                "removeTitle": "Elimini acest dispozitiv?",
+                "removeMessage": "{{name}} va fi eliminat din lista de dispozitive OMEMO a contului tău, iar contactele nu vor mai cripta mesaje pentru el. Se poate adăuga din nou la următoarea conectare.",
+                "removeAction": "Elimină dispozitivul",
+                "removed": "Dispozitiv eliminat.",
+                "removeFailed": "Nu s-a putut elimina dispozitivul.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "OMEMO vechi"
                 }
             },
             "openpgpLabel": "Criptare end-to-end OpenPGP",
@@ -1365,7 +1391,8 @@
             "unlockPassphraseMismatch": "Parolele nu se potrivesc",
             "unlockPassphraseTooShort": "Parola trebuie să aibă cel puțin 8 caractere",
             "lockedBannerBody": "Cheia de criptare este blocată. Introdu parola pentru a activa criptarea pentru această sesiune.",
-            "rotateNotSupportedWeb": "Rotația cheii nu este disponibilă pe web. Folosește aplicația desktop."
+            "rotateNotSupportedWeb": "Rotația cheii nu este disponibilă pe web. Folosește aplicația desktop.",
+            "confirmPassphraseLabel": "Confirmă fraza de acces"
         },
         "mediaAutoDownload": "Descărcare automată a conținutului media",
         "mediaAutoDownloadDescription": "Alegeți când imaginile, videoclipurile și fișierele se încarcă automat.",
@@ -1451,7 +1478,9 @@
         "checkForUpdates": "Verifică actualizările",
         "errorNoReleases": "Nicio versiune disponibilă încă",
         "errorNetwork": "Nu se poate contacta serverul de actualizări. Verifică conexiunea la internet.",
-        "errorGeneric": "Verificarea actualizărilor a eșuat"
+        "errorGeneric": "Verificarea actualizărilor a eșuat",
+        "downloadFailed": "Descărcarea actualizării a eșuat",
+        "relaunchFailed": "Repornirea aplicației a eșuat"
     },
     "menu": {
         "showConsole": "Arată consola",
@@ -1483,7 +1512,7 @@
         "contactUs": "Contactează-ne",
         "viewOnGithub": "Vezi pe GitHub",
         "copyVersionInfo": "Copiază informațiile despre versiune",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Bazat pe Fluux Messenger de"
     },
     "profile": {
         "authentication": "Autentificare",
@@ -1553,7 +1582,13 @@
         "hideType": "Ascunde {{type}}",
         "goToLive": "Reia derularea automată",
         "invalidXml": "Stanza XML invalidă",
-        "failedToSend": "Trimiterea a eșuat"
+        "failedToSend": "Trimiterea a eșuat",
+        "entry_one": "{{displayCount}} intrare",
+        "entry_other": "{{displayCount}} intrări",
+        "domain": "Domeniu",
+        "identity": "Identitate",
+        "unknown": "Necunoscut",
+        "features": "Funcții ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1601,7 +1636,10 @@
         "dragOrClick": "Trage imaginea aici sau apasă pentru a încărca",
         "takePhotoDescription": "Fă o fotografie cu camera ta",
         "chooseDifferentSource": "Alege o altă sursă",
-        "takePhoto": "Fă o fotografie"
+        "takePhoto": "Fă o fotografie",
+        "webcamPreviewFailed": "Nu s-a putut porni previzualizarea camerei web",
+        "canvasUnsupported": "Canvas nu este acceptat",
+        "preview": "Previzualizare"
     },
     "shortcuts": {
         "title": "Scurtături de tastatură",
@@ -1705,7 +1743,7 @@
             "justNow": "chiar acum",
             "truncatedBanner": "Se afișează primii {{shown}} din {{total}} utilizatori. Rafinați căutarea pentru a reduce rezultatele.",
             "truncatedBannerNoTotal": "Se afișează primii {{shown}} utilizatori. Rafinați căutarea pentru a reduce rezultatele.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Acest server nu acceptă afișarea tuturor utilizatorilor înregistrați; se afișează utilizatorii conectați în prezent."
         },
         "userView": {
             "title": "Utilizator",
@@ -1753,8 +1791,9 @@
                 "onlineRooms": "Camere active",
                 "vhosts": "Gazde virtuale"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Se încarcă statisticile serverului…"
+        },
+        "breadcrumb": "Cale de navigare"
     },
     "commandPalette": {
         "drafts": "Ciorne",
@@ -1778,7 +1817,7 @@
         "filteringContacts": "Se filtrează contactele...",
         "filteringRooms": "Se filtrează camerele...",
         "filteringCommands": "Se filtrează comenzile...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Caută „{{query}}” în mesaje",
         "attention": "Necesită atenție"
     },
     "windowControls": {
@@ -2049,10 +2088,10 @@
         "tryAgain": "Încearcă din nou",
         "full": "Lista mesajelor salvate este plină ({{count}}). Eliminați unul pentru a salva altul.",
         "refused": "Serverul dvs. a refuzat să stocheze acest mesaj.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Mesajele salvate sunt blocate",
+        "lockedHint": "Sunt sigilate cu cheia ta OpenPGP. Deblochează cheia pentru a le citi.",
+        "lockedSome": "{{count}} mesaje salvate sunt blocate până când îți deblochezi cheia OpenPGP.",
+        "unverified": "Neverificat: nu este sigilat cu cheia ta",
         "headerButton": "Salvate în această conversație ({{count}}). Doar tu le vezi.",
         "scopeLabel": "În {{name}}",
         "clearScope": "Arată toate mesajele salvate",
@@ -2105,5 +2144,24 @@
         "saveFailed": "Alegerea nu a putut fi salvată pe acest dispozitiv. Partajarea este oprită aici, dar poate reîncepe la redeschiderea aplicației. Verifică accesul la stocare.",
         "sharedChoice": "Setarea se sincronizează între aplicațiile actualizate ale acestui cont. Aplicațiile mai vechi pot folosi setarea lor locală.",
         "syncFailed": "Partajarea este oprită pe acest dispozitiv. Alegerea contului sau ultima modificare nu a putut fi confirmată. Alte dispozitive pot partaja în continuare."
+    },
+    "code": {
+        "copy": "Copiază codul",
+        "copied": "Copiat!",
+        "label": "Cod",
+        "expand": "Extinde codul"
+    },
+    "webPush": {
+        "permissionDenied": "Permisiunea pentru notificări este refuzată",
+        "permissionNotGranted": "Permisiunea pentru notificări nu a fost acordată ({{status}})",
+        "differentServerSubscription": "Browserul are deja un abonament push pentru un alt server",
+        "missingEncryptionKeys": "Lipsesc cheile de criptare din abonamentul push al browserului"
+    },
+    "preview": {
+        "fetchFailed": "Preluarea previzualizării a eșuat",
+        "loadFailed": "Încărcarea previzualizării a eșuat"
+    },
+    "download": {
+        "failed": "Descărcarea a eșuat"
     }
 }

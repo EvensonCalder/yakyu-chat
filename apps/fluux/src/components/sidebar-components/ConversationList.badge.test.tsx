@@ -43,7 +43,7 @@ vi.mock('@/stores/settingsStore', () => ({
 
 // ConversationItem self-subscribes to its conversation / contact / room by id, so
 // the mock returns the conversation under test via conversations.get(id).
-const h = vi.hoisted(() => ({ conversation: null as Conversation | null }))
+const h = vi.hoisted(() => ({ conversation: null as Conversation | null, room: undefined as unknown }))
 
 vi.mock('@fluux/sdk/react', () => ({
   useConnectionStore: (selector: (s: { status: string }) => unknown) =>
@@ -60,8 +60,8 @@ vi.mock('@fluux/sdk/react', () => ({
     }),
   useRosterStore: (selector: (s: { contacts: Map<string, unknown> }) => unknown) =>
     selector({ contacts: new Map() }),
-  useRoomStore: (selector: (s: { getRoom: (jid: string) => undefined }) => unknown) =>
-    selector({ getRoom: () => undefined }),
+  useRoomStore: (selector: (s: { getRoom: (jid: string) => unknown }) => unknown) =>
+    selector({ getRoom: () => h.room }),
 }))
 
 const makeConversation = (over: Partial<Conversation> = {}): Conversation => ({
@@ -133,5 +133,23 @@ describe('ConversationItem unread badge placement', () => {
   it('caps a count past the store cap (1000) at "999+" too', () => {
     const { getByText } = renderItem(makeConversation({ unreadCount: 1000 }))
     expect(getByText('999+')).toBeInTheDocument()
+  })
+
+  it('shows deduplicated online count (N) beside joined group chats and omits it for 1:1 chats', () => {
+    h.room = {
+      joined: true,
+      occupants: new Map([
+        ['a1', { jid: 'alice@example.com/phone' }],
+        ['a2', { jid: 'alice@example.com/web' }],
+        ['b1', { jid: 'bob@example.com/desk' }],
+      ]),
+    }
+    const { unmount } = renderItem(makeConversation({ id: 'team@conference.fluux.chat', name: 'Team Chat', type: 'groupchat', unreadCount: 0 }))
+    expect(screen.getByTestId('room-online-count')).toHaveTextContent('(2)')
+    unmount()
+
+    renderItem(makeConversation({ id: 'emma@fluux.chat', name: 'Emma', type: 'chat', unreadCount: 0 }))
+    expect(screen.queryByTestId('room-online-count')).toBeNull()
+    h.room = undefined
   })
 })

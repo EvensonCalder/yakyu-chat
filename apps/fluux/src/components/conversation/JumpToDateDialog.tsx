@@ -70,7 +70,7 @@ export function JumpToDateDialog({ kind, conversationId, initialDay, readLoaded,
     if (busy || closed.current) return
     const bounds = localDayBounds(day)
     if (!bounds || day > today) { setError(t('chat.jumpToDate.invalid')); return }
-    const lang = i18n.language.split('-')[0]
+    const lang = i18n.language
     setBusy(true)
     setError(null)
     const loaded = readLoaded?.() ?? []

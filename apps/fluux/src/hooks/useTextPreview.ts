@@ -3,6 +3,7 @@ import { platform } from '@/platform'
 import { resolveEncryptedMediaUrl, resolveWebEncryptedMediaUrl } from '@/utils/mediaCache'
 import { useSDKStores, type FileEncryption } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
+import i18n from 'i18next'
 
 /** Maximum bytes to fetch for text preview */
 const MAX_PREVIEW_BYTES = 1024
@@ -159,7 +160,7 @@ export function useTextPreview(url: string | undefined,
           state: {
             content: null,
             isLoading: false,
-            error: err instanceof Error ? err.message : 'Failed to load preview',
+            error: err instanceof Error ? err.message : i18n.t('preview.loadFailed'),
             isTruncated: false,
           },
         })

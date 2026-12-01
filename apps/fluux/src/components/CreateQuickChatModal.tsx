@@ -13,7 +13,7 @@ interface CreateQuickChatModalProps {
 }
 
 export function CreateQuickChatModal({ onClose }: CreateQuickChatModalProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { jid: userJid, ownNickname } = useConnection()
   const { createQuickChat, setActiveRoom } = useRoomActions()
   // NOTE: Use direct store subscription to avoid re-renders from activeMessages changes
@@ -51,7 +51,12 @@ export function CreateQuickChatModal({ onClose }: CreateQuickChatModalProps) {
     setCreating(true)
     try {
       const invitees = Array.from(selectedContacts)
-      const roomJid = await createQuickChat(trimmedNickname, trimmedTopic || undefined, invitees.length > 0 ? invitees : undefined)
+      const roomJid = await createQuickChat(
+        trimmedNickname,
+        trimmedTopic || undefined,
+        invitees.length > 0 ? invitees : undefined,
+        i18n.language,
+      )
       void setActiveConversation(null)
       void setActiveRoom(roomJid)
       onClose()

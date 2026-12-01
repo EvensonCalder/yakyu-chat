@@ -78,6 +78,9 @@ describe('imported shares', () => {
   it.each([false, true])('uses the selected room encryption policy when uploading an imported file (%s)', async (encrypt) => {
     rooms.set('room@example.com', { jid: 'room@example.com', name: 'Room', joined: true })
     setRoomRequiresOpenPgp(mocks.account, 'room@example.com', encrypt)
+    mocks.encryption = encrypt
+      ? { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'tofu' }
+      : { kind: 'disabled' }
     const api = inbox()
     vi.mocked(api.file).mockResolvedValue(new File(['x'], 'test.pdf'))
     const attachment = { url: 'https://upload.example/test.pdf' }
@@ -91,6 +94,19 @@ describe('imported shares', () => {
     expect(mocks.upload).toHaveBeenCalledWith(expect.any(File), { encrypt })
     expect(mocks.send).toHaveBeenCalledWith('room@example.com', 'https://fluux.io', { attachment })
     expect(mocks.toRoom).toHaveBeenCalledWith('room@example.com')
+  })
+
+  it('blocks uploading to a required-OpenPGP room when encryption state is rejected or keyLocked', async () => {
+    rooms.set('room@example.com', { jid: 'room@example.com', name: 'Room', joined: true })
+    setRoomRequiresOpenPgp(mocks.account, 'room@example.com', true)
+    mocks.encryption = { kind: 'rejected', reasons: [{ id: 'room@example.com', code: 'plugin-disabled', detail: '' }] }
+    const api = inbox()
+    vi.mocked(api.file).mockResolvedValue(new File(['x'], 'test.pdf'))
+    render(<ShareInbox api={api} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Room' }))
+    const send = await screen.findByRole('button', { name: 'Send https://fluux.io' })
+    expect(send).toBeDisabled()
+    expect(mocks.upload).not.toHaveBeenCalled()
   })
 
   it('preselects a valid suggestion but waits for Send and allows changing it', async () => {

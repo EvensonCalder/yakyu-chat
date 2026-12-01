@@ -20,7 +20,12 @@
         "block": "Заблокировать",
         "copied": "Скопировано",
         "comingSoon": "Скоро",
-        "dismiss": "Скрыть"
+        "dismiss": "Скрыть",
+        "hideDetails": "Скрыть подробности",
+        "showDetails": "Показать подробности",
+        "loading": "Загрузка…",
+        "remove": "Удалить",
+        "saved": "Сохранено"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Забанен",
         "role": {
             "moderator": "Модератор",
-            "visitor": "Гость"
+            "visitor": "Гость",
+            "label": "Роль"
         },
         "connections": "подключения",
         "mod": "мод",
@@ -616,7 +622,16 @@
         "unreadMessages": "{{displayCount}} непрочитанное сообщение",
         "unreadMessages_few": "{{displayCount}} непрочитанных сообщения",
         "unreadMessages_many": "{{displayCount}} непрочитанных сообщений",
-        "unreadMessages_other": "{{displayCount}} непрочитанного сообщения"
+        "unreadMessages_other": "{{displayCount}} непрочитанного сообщения",
+        "affiliationLabel": "Статус участника",
+        "roomInfo": "О конференции",
+        "openPgpStorageError": "Не удалось сохранить настройку шифрования. Попробуйте снова.",
+        "encryptionEnable": "Включить шифрование OpenPGP",
+        "encryptionDisable": "Отключить шифрование OpenPGP",
+        "encryptionCheckingMembers": "Проверка ключей шифрования участников…",
+        "encryptionMembersSummary": "Зашифровано для {{count}} участников",
+        "encryptionAllVerified": "Все {{count}} участников проверены",
+        "encryptionBlockedMembers": "Некоторые участники не могут получать зашифрованные сообщения"
     },
     "events": {
         "invitedBy": "Пригласил(а) {{name}}",
@@ -833,7 +848,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Зашифровано ключом, которого нет на этом устройстве",
             "couldNotDecryptSignature": "Это сообщение не показано, так как его подписи нельзя доверять",
-            "couldNotDecryptUnreadable": "Не удалось прочитать это сообщение"
+            "couldNotDecryptUnreadable": "Не удалось прочитать это сообщение",
+            "sendBlockedKeyMissing": "Сообщение не отправлено. Для получателя нет доступного ключа шифрования.",
+            "sendBlockedKeysetIncomplete": "Сообщение не отправлено. Сейчас не удалось проверить все ключи шифрования. Попробуйте снова.",
+            "sendBlockedPluginDisabled": "Сообщение не отправлено. Включите OpenPGP в настройках, чтобы отправлять сообщения в этой зашифрованной конференции.",
+            "sendBlockedRoomIneligible": "Сообщение не отправлено. Для OpenPGP конференция должна быть только для участников и раскрывать реальные адреса."
         },
         "verifyPeer": {
             "chipAriaLabel": "Зашифровано для {{name}}. Нажмите, чтобы проверить отпечаток",
@@ -867,7 +886,14 @@
         "showLinkImage": "Показать изображение",
         "emojiSuggestions": "Предложения эмодзи",
         "saveMessage": "Сохранить сообщение",
-        "removeFromSaved": "Убрать из сохранённых"
+        "removeFromSaved": "Убрать из сохранённых",
+        "searchInConversation": "Поиск в переписке",
+        "send": "Отправить",
+        "replyingTo": "Ответ для {{name}}",
+        "imageAttachment": "Вложенное изображение",
+        "image": "Изображение",
+        "encryptedAriaLabel": "Зашифровано с {{protocol}}, доверие: {{trust}}",
+        "forwardFallbackHeader": "{{author}} написал(а):"
     },
     "dates": {
         "today": "Сегодня",
@@ -1115,26 +1141,26 @@
             },
             "omemoDevices": {
                 "title": "Ваши устройства OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Устройства, зарегистрированные другими приложениями в вашей учётной записи для OMEMO. Yakyu Chat пока не использует OMEMO; этот список позволяет только просматривать и удалять их.",
+                "offline": "Подключитесь, чтобы увидеть ваши устройства OMEMO.",
+                "loading": "Загрузка устройств…",
+                "loadFailed": "Не удалось прочитать список устройств OMEMO.",
+                "retry": "Повторить",
+                "listUnreadable": "Не удалось прочитать этот список.",
+                "empty": "Нет устройств.",
+                "unnamed": "Устройство без имени",
+                "deviceId": "ID устройства {{id}}",
+                "noFingerprint": "Ключ недоступен",
+                "remove": "Удалить",
+                "removeDevice": "Удалить {{name}}",
+                "removeTitle": "Удалить это устройство?",
+                "removeMessage": "{{name}} будет удалено из списка устройств OMEMO вашей учётной записи, и контакты перестанут шифровать сообщения для него. Оно может снова добавиться при следующем подключении.",
+                "removeAction": "Удалить устройство",
+                "removed": "Устройство удалено.",
+                "removeFailed": "Не удалось удалить устройство.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Устаревший OMEMO"
                 }
             },
             "openpgpLabel": "Сквозное шифрование OpenPGP",
@@ -1365,7 +1391,8 @@
             "unlockPassphraseMismatch": "Пароли не совпадают",
             "unlockPassphraseTooShort": "Пароль должен содержать не менее 8 символов",
             "lockedBannerBody": "Ключ шифрования заблокирован. Введите пароль, чтобы активировать шифрование на этот сеанс.",
-            "rotateNotSupportedWeb": "Ротация ключей недоступна в браузере. Используйте приложение для рабочего стола."
+            "rotateNotSupportedWeb": "Ротация ключей недоступна в браузере. Используйте приложение для рабочего стола.",
+            "confirmPassphraseLabel": "Подтвердите парольную фразу"
         },
         "mediaAutoDownload": "Автоматическая загрузка медиа",
         "mediaAutoDownloadDescription": "Выберите, когда изображения, видео и файлы загружаются автоматически.",
@@ -1451,7 +1478,9 @@
         "checkForUpdates": "Проверить обновления",
         "errorNoReleases": "Пока нет доступных релизов",
         "errorNetwork": "Не удалось связаться с сервером обновлений. Проверьте интернет-соединение.",
-        "errorGeneric": "Не удалось проверить обновления"
+        "errorGeneric": "Не удалось проверить обновления",
+        "downloadFailed": "Не удалось загрузить обновление",
+        "relaunchFailed": "Не удалось перезапустить приложение"
     },
     "menu": {
         "showConsole": "Показать консоль",
@@ -1483,7 +1512,7 @@
         "contactUs": "Связаться с нами",
         "viewOnGithub": "Посмотреть на GitHub",
         "copyVersionInfo": "Скопировать информацию о версии",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "На основе Fluux Messenger от"
     },
     "profile": {
         "authentication": "Аутентификация",
@@ -1539,8 +1568,8 @@
         "serverInformation": "Информация о сервере",
         "close": "Закрыть консоль",
         "filter": "Фильтр...",
-        "sendStanza": "Отправить stanza (Ctrl+Enter)",
-        "enterStanza": "Введите XML stanza для отправки... (Ctrl+Enter для отправки)",
+        "sendStanza": "Отправить stanza ({{modifier}}+Enter)",
+        "enterStanza": "Введите XML stanza для отправки... ({{modifier}}+Enter для отправки)",
         "connectToSend": "Подключитесь, чтобы отправлять stanza",
         "noEntries": "Пока нет записей",
         "trafficWillAppear": "Трафик будет отображаться здесь",
@@ -1553,7 +1582,13 @@
         "hideType": "Скрыть {{type}}",
         "goToLive": "Возобновить автопрокрутку",
         "invalidXml": "Недопустимая XML-строка",
-        "failedToSend": "Не удалось отправить"
+        "failedToSend": "Не удалось отправить",
+        "entry_one": "{{displayCount}} запись",
+        "entry_other": "{{displayCount}} записей",
+        "domain": "Домен",
+        "identity": "Идентификатор",
+        "unknown": "Неизвестно",
+        "features": "Возможности ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1601,7 +1636,10 @@
         "dragOrClick": "Перетащите изображение или кликните для загрузки",
         "takePhotoDescription": "Сделать фото с помощью камеры",
         "chooseDifferentSource": "Выбрать другой источник",
-        "takePhoto": "Сделать фото"
+        "takePhoto": "Сделать фото",
+        "webcamPreviewFailed": "Не удалось запустить предпросмотр веб-камеры",
+        "canvasUnsupported": "Canvas не поддерживается",
+        "preview": "Предпросмотр"
     },
     "shortcuts": {
         "title": "Горячие клавиши",
@@ -1705,7 +1743,7 @@
             "justNow": "только что",
             "truncatedBanner": "Показаны первые {{shown}} из {{total}} пользователей. Уточните поиск для сужения результатов.",
             "truncatedBannerNoTotal": "Показаны первые {{shown}} пользователей. Уточните поиск для сужения результатов.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Этот сервер не поддерживает список всех зарегистрированных пользователей; показаны пользователи в сети."
         },
         "userView": {
             "title": "Пользователь",
@@ -1753,8 +1791,9 @@
                 "onlineRooms": "Активные конференции",
                 "vhosts": "Виртуальные хосты"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Загрузка статистики сервера…"
+        },
+        "breadcrumb": "Навигационная цепочка"
     },
     "commandPalette": {
         "drafts": "Черновики",
@@ -1778,7 +1817,7 @@
         "filteringContacts": "Фильтр контактов...",
         "filteringRooms": "Фильтр конференций...",
         "filteringCommands": "Фильтр команд...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Искать «{{query}}» в сообщениях",
         "attention": "Требует внимания"
     },
     "windowControls": {
@@ -2049,10 +2088,10 @@
         "tryAgain": "Повторить",
         "full": "Список сохранённых сообщений заполнен ({{count}}). Уберите одно, чтобы сохранить другое.",
         "refused": "Ваш сервер отказался сохранить это сообщение.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Сохранённые сообщения заблокированы",
+        "lockedHint": "Они запечатаны вашим ключом OpenPGP. Разблокируйте ключ, чтобы прочитать их.",
+        "lockedSome": "{{count}} сохранённых сообщений заблокировано, пока вы не разблокируете ключ OpenPGP.",
+        "unverified": "Не проверено: не запечатано вашим ключом",
         "headerButton": "Сохранено в этом разговоре ({{count}}). Видите их только вы.",
         "scopeLabel": "В {{name}}",
         "clearScope": "Показать все сохранённые сообщения",
@@ -2107,5 +2146,24 @@
         "saveFailed": "Не удалось сохранить выбор на этом устройстве. Обмен здесь отключён, но может возобновиться после повторного открытия приложения. Проверьте доступ к хранилищу.",
         "sharedChoice": "Настройка синхронизируется между обновлёнными приложениями этого аккаунта. Старые приложения могут использовать свою локальную настройку.",
         "syncFailed": "Обмен на этом устройстве отключён. Не удалось подтвердить выбор аккаунта или последнее изменение. Другие устройства могут продолжать обмен."
+    },
+    "code": {
+        "copy": "Копировать код",
+        "copied": "Скопировано!",
+        "label": "Код",
+        "expand": "Развернуть код"
+    },
+    "webPush": {
+        "permissionDenied": "Разрешение на уведомления отклонено",
+        "permissionNotGranted": "Разрешение на уведомления не предоставлено ({{status}})",
+        "differentServerSubscription": "В браузере уже есть push-подписка для другого сервера",
+        "missingEncryptionKeys": "В push-подписке браузера отсутствуют ключи шифрования"
+    },
+    "preview": {
+        "fetchFailed": "Не удалось получить предпросмотр",
+        "loadFailed": "Не удалось загрузить предпросмотр"
+    },
+    "download": {
+        "failed": "Ошибка загрузки"
     }
 }

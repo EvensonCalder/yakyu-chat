@@ -1561,7 +1561,7 @@ export class XMPPClient {
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
   // @ref sdk.accounts.stores sha256:7c3bae85629957cf : Dispose the stores created for this client.
   // @ref sdk.avatar.entity_state sha256:aff69684a68fab02 : Cancel the retiring client's avatar lookups.
-  // @ref default sdk.e2ee.manager sha256:90b1a3fdbe821231
+  // @ref default sdk.e2ee.manager sha256:40b95d3ed82ec2fe
   // Invalidate this client's asynchronous work before releasing stores, actors, bindings, and E2EE manager resources.
   /**
    * Clean up the client instance.

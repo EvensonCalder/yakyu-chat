@@ -20,7 +20,12 @@
         "block": "Blockera",
         "copied": "Kopierat",
         "comingSoon": "Kommer snart",
-        "dismiss": "Avfärda"
+        "dismiss": "Avfärda",
+        "hideDetails": "Dölj detaljer",
+        "showDetails": "Visa detaljer",
+        "loading": "Laddar…",
+        "remove": "Ta bort",
+        "saved": "Sparat"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Bannlyst",
         "role": {
             "moderator": "Moderator",
-            "visitor": "Besökare"
+            "visitor": "Besökare",
+            "label": "Roll"
         },
         "connections": "anslutningar",
         "mod": "mod.",
@@ -614,7 +620,16 @@
         "mentionSuggestions": "Omnämnandeförslag",
         "mentionsCount": "Omnämnanden: {{count}}",
         "unreadMessages": "{{displayCount}} oläst meddelande",
-        "unreadMessages_other": "{{displayCount}} olästa meddelanden"
+        "unreadMessages_other": "{{displayCount}} olästa meddelanden",
+        "affiliationLabel": "Tillhörighet",
+        "roomInfo": "Rumsinfo",
+        "openPgpStorageError": "Det gick inte att spara krypteringsinställningen. Försök igen.",
+        "encryptionEnable": "Aktivera OpenPGP-kryptering",
+        "encryptionDisable": "Inaktivera OpenPGP-kryptering",
+        "encryptionCheckingMembers": "Kontrollerar medlemmars krypteringsnycklar…",
+        "encryptionMembersSummary": "Krypterat för {{count}} medlemmar",
+        "encryptionAllVerified": "Alla {{count}} medlemmar verifierade",
+        "encryptionBlockedMembers": "Vissa medlemmar kan inte ta emot krypterade meddelanden"
     },
     "events": {
         "invitedBy": "Inbjuden av {{name}}",
@@ -829,7 +844,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Krypterat med en nyckel som den här enheten inte har",
             "couldNotDecryptSignature": "Meddelandet visades inte eftersom dess signatur inte gick att lita på",
-            "couldNotDecryptUnreadable": "Meddelandet gick inte att läsa"
+            "couldNotDecryptUnreadable": "Meddelandet gick inte att läsa",
+            "sendBlockedKeyMissing": "Meddelandet skickades inte. Ingen krypteringsnyckel är tillgänglig för en mottagare.",
+            "sendBlockedKeysetIncomplete": "Meddelandet skickades inte. Kunde inte verifiera alla krypteringsnycklar just nu. Försök igen.",
+            "sendBlockedPluginDisabled": "Meddelandet skickades inte. Aktivera OpenPGP i Inställningar för att skicka meddelanden i detta krypterade rum.",
+            "sendBlockedRoomIneligible": "Meddelandet skickades inte. För OpenPGP måste rummet vara endast för medlemmar och visa riktiga adresser."
         },
         "verifyPeer": {
             "chipAriaLabel": "Krypterat till {{name}}. Klicka för att verifiera fingeravtrycket",
@@ -863,7 +882,14 @@
         "showLinkImage": "Visa bild",
         "emojiSuggestions": "Emoji-förslag",
         "saveMessage": "Spara meddelande",
-        "removeFromSaved": "Ta bort från sparade"
+        "removeFromSaved": "Ta bort från sparade",
+        "searchInConversation": "Sök i konversationen",
+        "send": "Skicka",
+        "replyingTo": "Svarar {{name}}",
+        "imageAttachment": "Bildbilaga",
+        "image": "Bild",
+        "encryptedAriaLabel": "Krypterad med {{protocol}}, förtroende {{trust}}",
+        "forwardFallbackHeader": "{{author}} skrev:"
     },
     "dates": {
         "today": "Idag",
@@ -1111,26 +1137,26 @@
             },
             "omemoDevices": {
                 "title": "Dina OMEMO-enheter",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Enheter som andra appar registrerat på ditt konto för OMEMO. Yakyu Chat använder inte OMEMO ännu; denna lista låter dig bara granska och ta bort dem.",
+                "offline": "Anslut för att se dina OMEMO-enheter.",
+                "loading": "Laddar enheter…",
+                "loadFailed": "Kunde inte läsa dina OMEMO-enheter.",
+                "retry": "Försök igen",
+                "listUnreadable": "Denna lista kunde inte läsas.",
+                "empty": "Inga enheter.",
+                "unnamed": "Namnlös enhet",
+                "deviceId": "Enhets-ID {{id}}",
+                "noFingerprint": "Nyckel otillgänglig",
+                "remove": "Ta bort",
+                "removeDevice": "Ta bort {{name}}",
+                "removeTitle": "Ta bort den här enheten?",
+                "removeMessage": "{{name}} tas bort från kontots OMEMO-enhetslista, och kontakter slutar kryptera meddelanden till den. Den kan lägga till sig själv igen nästa gång den ansluter.",
+                "removeAction": "Ta bort enhet",
+                "removed": "Enhet borttagen.",
+                "removeFailed": "Kunde inte ta bort enheten.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Äldre OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP end-to-end-kryptering",
@@ -1361,7 +1387,8 @@
             "unlockPassphraseMismatch": "Lösenfraser matchar inte",
             "unlockPassphraseTooShort": "Lösenfrasen måste vara minst 8 tecken",
             "lockedBannerBody": "Din krypteringsnyckel är låst. Ange lösenfrasen för att aktivera kryptering för den här sessionen.",
-            "rotateNotSupportedWeb": "Nyckelrotering är inte tillgänglig på webben. Använd skrivbordsappen."
+            "rotateNotSupportedWeb": "Nyckelrotering är inte tillgänglig på webben. Använd skrivbordsappen.",
+            "confirmPassphraseLabel": "Bekräfta lösenfras"
         },
         "mediaAutoDownload": "Ladda ned media automatiskt",
         "mediaAutoDownloadDescription": "Välj när bilder, videor och filer läses in automatiskt.",
@@ -1447,7 +1474,9 @@
         "checkForUpdates": "Sök efter uppdateringar",
         "errorNoReleases": "Inga utgåvor tillgängliga ännu",
         "errorNetwork": "Kunde inte nå uppdateringsservern. Kontrollera din internetanslutning.",
-        "errorGeneric": "Kunde inte söka efter uppdateringar"
+        "errorGeneric": "Kunde inte söka efter uppdateringar",
+        "downloadFailed": "Det gick inte att ladda ner uppdateringen",
+        "relaunchFailed": "Det gick inte att starta om appen"
     },
     "menu": {
         "showConsole": "Visa konsol",
@@ -1479,7 +1508,7 @@
         "contactUs": "Kontakta oss",
         "viewOnGithub": "Visa på GitHub",
         "copyVersionInfo": "Kopiera versionsinformation",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Baserad på Fluux Messenger av"
     },
     "profile": {
         "authentication": "Autentisering",
@@ -1549,7 +1578,13 @@
         "hideType": "Dölj {{type}}",
         "goToLive": "Återuppta autoscroll",
         "invalidXml": "Ogiltig XML-stanza",
-        "failedToSend": "Kunde inte skicka"
+        "failedToSend": "Kunde inte skicka",
+        "entry_one": "{{displayCount}} post",
+        "entry_other": "{{displayCount}} poster",
+        "domain": "Domän",
+        "identity": "Identitet",
+        "unknown": "Okänd",
+        "features": "Funktioner ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1597,7 +1632,10 @@
         "dragOrClick": "Dra en bild hit eller klicka för att ladda upp",
         "takePhotoDescription": "Ta ett foto med din kamera",
         "chooseDifferentSource": "Välj annan källa",
-        "takePhoto": "Ta foto"
+        "takePhoto": "Ta foto",
+        "webcamPreviewFailed": "Kunde inte starta webbkamerans förhandsvisning",
+        "canvasUnsupported": "Canvas stöds inte",
+        "preview": "Förhandsvisning"
     },
     "shortcuts": {
         "title": "Kortkommandon",
@@ -1701,7 +1739,7 @@
             "justNow": "just nu",
             "truncatedBanner": "Visar de första {{shown}} av {{total}} användare. Förfina din sökning för att begränsa resultaten.",
             "truncatedBannerNoTotal": "Visar de första {{shown}} användare. Förfina din sökning för att begränsa resultaten.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Den här servern stöder inte visning av alla registrerade användare; visar för närvarande inloggade användare."
         },
         "userView": {
             "title": "Användare",
@@ -1749,8 +1787,9 @@
                 "onlineRooms": "Aktiva rum",
                 "vhosts": "Virtuella värdar"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Laddar serverstatistik…"
+        },
+        "breadcrumb": "Navigeringsstig"
     },
     "commandPalette": {
         "drafts": "Utkast",
@@ -1774,7 +1813,7 @@
         "filteringContacts": "Filtrerar kontakter...",
         "filteringRooms": "Filtrerar rum...",
         "filteringCommands": "Filtrerar kommandon...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Sök i meddelanden efter ”{{query}}”",
         "attention": "Kräver uppmärksamhet"
     },
     "windowControls": {
@@ -2045,10 +2084,10 @@
         "tryAgain": "Försök igen",
         "full": "Listan över sparade meddelanden är full ({{count}}). Ta bort ett för att spara ett annat.",
         "refused": "Din server vägrade lagra det här meddelandet.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Sparade meddelanden är låsta",
+        "lockedHint": "De är förseglade med din OpenPGP-nyckel. Lås upp nyckeln för att läsa dem.",
+        "lockedSome": "{{count}} sparade meddelanden är låsta tills din OpenPGP-nyckel låses upp.",
+        "unverified": "Overifierad: inte förseglad med din nyckel",
         "headerButton": "Sparade i den här konversationen ({{count}}). Bara du ser dem.",
         "scopeLabel": "I {{name}}",
         "clearScope": "Visa alla sparade meddelanden",
@@ -2099,5 +2138,24 @@
         "saveFailed": "Valet kunde inte sparas på enheten. Delning är av här, men kan återupptas när appen öppnas igen. Kontrollera åtkomsten till lagringen.",
         "sharedChoice": "Inställningen synkas mellan uppdaterade appar på det här kontot. Äldre appar kan använda sin lokala inställning.",
         "syncFailed": "Delning är av på den här enheten. Kontots val eller den senaste ändringen kunde inte bekräftas. Andra enheter kan fortfarande dela."
+    },
+    "code": {
+        "copy": "Kopiera kod",
+        "copied": "Kopierad!",
+        "label": "Kod",
+        "expand": "Expandera kod"
+    },
+    "webPush": {
+        "permissionDenied": "Aviseringsbehörighet har nekats",
+        "permissionNotGranted": "Aviseringsbehörighet inte beviljad ({{status}})",
+        "differentServerSubscription": "Webbläsaren har redan en push-prenumeration för en annan server",
+        "missingEncryptionKeys": "Webbläsarens push-prenumeration saknar krypteringsnycklar"
+    },
+    "preview": {
+        "fetchFailed": "Det gick inte att hämta förhandsvisningen",
+        "loadFailed": "Det gick inte att läsa in förhandsvisningen"
+    },
+    "download": {
+        "failed": "Nedladdningen misslyckades"
     }
 }

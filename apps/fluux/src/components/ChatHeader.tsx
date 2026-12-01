@@ -11,7 +11,7 @@ import { useSavedCountInConversation } from '@fluux/sdk'
 import { useRosterStore, useContactTime, useLastActivity } from '@fluux/sdk/react'
 import { Avatar } from './Avatar'
 import { SelfChatAvatar, SelfChatStatus, useIsSelfChat } from './SelfChatPresence'
-import { useWindowDrag, useAnchoredMenu } from '@/hooks'
+import { useWindowDrag } from '@/hooks'
 import { useContextMenu } from '@/hooks/useContextMenu'
 import { copyToClipboard } from '@/utils/clipboard'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -22,13 +22,11 @@ import { getTranslatedStatusText } from '@/utils/statusText'
 import { Tooltip } from './Tooltip'
 import { ConnectionStepSlot } from './ConnectionStep'
 import { UpdateStatus } from './UpdateStatus'
-import { Archive, ArchiveRestore, ArrowLeft, Ban, CalendarDays, Clock, Copy, Hash, Bookmark, Loader2, Lock, Pencil, Search, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX, Trash2, User, UserPlus } from 'lucide-react'
-import { waitsOnlyForTrustData, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
-import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
+import { Archive, ArchiveRestore, ArrowLeft, Ban, CalendarDays, Clock, Copy, Hash, Bookmark, Pencil, Search, Trash2, User, UserPlus } from 'lucide-react'
+import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { HeaderOverflowKebab, type OverflowEntry } from './header/HeaderOverflowKebab'
+import { EncryptionShield, shouldShowEncryptionShield } from './header/EncryptionShield'
 import { inlineClass, kebabClass } from './header/headerOverflow'
-import { trustVisual } from '@/e2ee/trustVisual'
-import { encryptionLabel } from '@/e2ee/encryptionLabel'
 
 export interface ChatHeaderProps {
   name: string
@@ -257,13 +255,12 @@ export function ChatHeader({
       {/* Trailing action cluster — grouped tightly on mobile (gap-1) so the
           shield reads as part of the menu; desktop keeps the header's md gap. */}
       <div className="flex items-center gap-1 md:gap-3" data-header-actions="">
-        {/* Encryption status icon — only for 1:1 chats with E2EE on. A contact
-            without keys shows none; one whose every key waits shows a warning. */}
-        {encryptionState && encryptionState.kind !== 'disabled' &&
-          (encryptionState.kind !== 'unsupported' || encryptionState.needsDecision === true) && (
-          <EncryptionIcon
+        {/* Encryption status icon — only for chats with E2EE active/applicable. */}
+        {shouldShowEncryptionShield(encryptionState) && (
+          <EncryptionShield
             state={encryptionState}
             peerName={name}
+            conversationType={type}
             onVerifyClick={onEncryptionClick}
             onDisableClick={onDisableEncryptionClick}
             onEnableClick={onEnableEncryptionClick}
@@ -307,327 +304,5 @@ export function ChatHeader({
       <RenameContactModal contact={{ jid, name }} onRename={onRenameContact} onClose={() => setPending(null)} />
     )}
     </>
-  )
-}
-
-function formatFingerprint(fp: string): string {
-  return fp.match(/.{1,4}/g)?.join(' ') ?? fp
-}
-
-function KeyLockedIcon({ fingerprint }: { fingerprint?: string }) {
-  const { t } = useTranslation()
-  const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
-  const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
-  const tooltip = (
-    <div>
-      <div>{t('chat.encryption.keyLockedTooltip')}</div>
-      {fingerprint && (
-        <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(fingerprint)}</div>
-      )}
-    </div>
-  )
-  return (
-    <Tooltip content={tooltip} position="bottom">
-      <button
-        type="button"
-        onClick={() => openWebUnlockDialog()}
-        className={`${btnClass} ${trustVisual('keyLocked').colorClass} hover:text-fluux-text cursor-pointer`}
-        aria-label={t('chat.encryption.keyLocked')}
-      >
-        <Lock className="size-4" />
-      </button>
-    </Tooltip>
-  )
-}
-
-function EncryptionIcon({
-  state,
-  peerName,
-  onVerifyClick,
-  onDisableClick,
-  onEnableClick,
-  onReviewKeysClick,
-}: {
-  state: ConversationEncryptionState
-  peerName: string
-  onVerifyClick?: () => void
-  onDisableClick?: () => void
-  onEnableClick?: () => void
-  onReviewKeysClick?: () => void
-}) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const containerRef = useRef<HTMLDivElement>(null)
-  const menu = useAnchoredMenu(open)
-  const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
-
-  useEffect(() => {
-    if (!open) return
-    function handleOutsideClick(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handleOutsideClick)
-    return () => document.removeEventListener('mousedown', handleOutsideClick)
-  }, [open])
-
-  // Non-interactive states — no popover.
-  if (state.kind === 'checking') {
-    return (
-      <Tooltip content={t('chat.encryption.checking')} position="bottom">
-        <div className={`${btnClass} text-fluux-muted`} role="status" aria-live="polite">
-          <Loader2 className="size-4 animate-spin" />
-        </div>
-      </Tooltip>
-    )
-  }
-
-  if (state.kind === 'blocked') {
-    const tooltip = (
-      <div>
-        <div>{t('chat.encryption.blockedTooltip')}</div>
-        <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.advertisedFingerprint)}</div>
-      </div>
-    )
-    if (onVerifyClick) {
-      return (
-        <Tooltip content={tooltip} position="bottom">
-          <button
-            type="button"
-            className={`${btnClass} ${trustVisual('keyChanged').colorClass} cursor-pointer`}
-            aria-label={t('chat.encryption.blockedTooltip')}
-            onClick={onVerifyClick}
-          >
-            <ShieldAlert className="size-4" />
-          </button>
-        </Tooltip>
-      )
-    }
-    return (
-      <Tooltip content={tooltip} position="bottom">
-        <div className={`${btnClass} ${trustVisual('keyChanged').colorClass}`} role="status">
-          <ShieldAlert className="size-4" />
-        </div>
-      </Tooltip>
-    )
-  }
-
-  if (state.kind === 'keyLocked') {
-    return <KeyLockedIcon fingerprint={state.fingerprint} />
-  }
-
-  // Every key of the contact waits for the person's decision, or for trust
-  // data from an earlier version or another device. Nothing can be sent, so
-  // the header must not look like a contact without keys.
-  if (state.kind === 'unsupported') {
-    const pending = waitsOnlyForTrustData(state)
-    const label = t(pending ? 'contacts.encryption.trustPendingTitle' : 'contacts.encryption.needsDecisionTitle')
-    const tooltip = (
-      <div>
-        <div>{label}</div>
-        <div className="text-xs mt-0.5 opacity-75">
-          {t(pending ? 'contacts.encryption.trustPendingDescription' : 'contacts.encryption.needsDecisionDescription')}
-        </div>
-      </div>
-    )
-    const colorClass = trustVisual('keyChanged').colorClass
-    return (
-      <Tooltip content={tooltip} position="bottom">
-        {onReviewKeysClick ? (
-          <button
-            type="button"
-            onClick={onReviewKeysClick}
-            className={`${btnClass} ${colorClass} cursor-pointer`}
-            aria-label={label}
-          >
-            <ShieldAlert className="size-4" />
-          </button>
-        ) : (
-          <div className={`${btnClass} ${colorClass}`} role="status" aria-label={label}>
-            <ShieldAlert className="size-4" />
-          </div>
-        )}
-      </Tooltip>
-    )
-  }
-
-  if (state.kind === 'rejected') {
-    // Every key refused by the person, rather than certificates that failed validation.
-    const distrusted = state.distrusted === true
-    return (
-      <div ref={containerRef} className="relative inline-flex items-center">
-        <Tooltip content={t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTooltip')} position="bottom" disabled={open}>
-          <button
-            ref={menu.triggerRef}
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className={`${btnClass} ${trustVisual('rejected').colorClass} cursor-pointer`}
-            aria-label={t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejected')}
-            aria-expanded={open}
-          >
-            <ShieldX className="size-4" />
-          </button>
-        </Tooltip>
-        {open && (
-          <div
-            ref={menu.menuRef}
-            style={{ left: menu.position.x, top: menu.position.y }}
-            className="fixed w-72 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-2 px-3 overflow-hidden">
-            <div className="text-sm font-medium text-fluux-error mb-1.5">
-              {t(distrusted ? 'contacts.encryption.distrustedTitle' : 'chat.encryption.rejectedTitle')}
-            </div>
-            {distrusted ? (
-              <p className="text-xs text-fluux-muted">{t('contacts.encryption.distrustedDescription')}</p>
-            ) : (
-              <ul className="space-y-1.5">
-                {state.reasons.map((r, i) => (
-                  <li key={i} className="text-xs text-fluux-muted">
-                    <span className="font-medium text-fluux-text">
-                      {t(`chat.encryption.rejectionCode.${r.code}`)}
-                    </span>
-                    {r.detail && (
-                      <span className="block text-xs text-fluux-muted mt-0.5 font-mono break-all">
-                        {r.detail}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // plaintextForced — open lock icon + popover to re-enable.
-  if (state.kind === 'plaintextForced') {
-    return (
-      <div ref={containerRef} className="relative inline-flex items-center">
-        <Tooltip content={t('chat.encryption.plaintextForcedTooltip')} position="bottom" disabled={open}>
-          <button
-            ref={menu.triggerRef}
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            className={`${btnClass} text-fluux-muted hover:text-fluux-text cursor-pointer`}
-            aria-label={t('chat.encryption.plaintextForced')}
-            aria-expanded={open}
-          >
-            <ShieldOff className="size-4" />
-          </button>
-        </Tooltip>
-        {open && (
-          <div
-            ref={menu.menuRef}
-            style={{ left: menu.position.x, top: menu.position.y }}
-            className="fixed w-56 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden">
-            {onEnableClick && (
-              <button
-                type="button"
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
-                onClick={() => { setOpen(false); onEnableClick() }}
-              >
-                <Shield className="size-4 flex-shrink-0 text-fluux-muted" />
-                {t('chat.encryption.enableEncryption')}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  // encrypted — shield/lock icon + popover with verify + disable options.
-  const verified = state.kind === 'encrypted' && state.trust === 'verified'
-  // A contact met recently and not yet verified renders the same neutral gray
-  // Shield as any other unverified contact — homogeneous with the Settings
-  // → Encryption screen and the Security tab. The flag only picks a gentler
-  // tooltip below. The yellow ShieldAlert is reserved for keys that wait for
-  // a decision (and the retired `blocked` alert), so the two states do not
-  // share an alarming icon.
-  const Icon = verified ? ShieldCheck : Shield
-  const colorClass = verified
-    ? trustVisual('verified').colorClass
-    : `${trustVisual('trusted').colorClass} hover:text-fluux-text`
-  const hasActions = onVerifyClick || onDisableClick
-
-  if (!hasActions) {
-    const tooltip = (
-      <div>
-        <div>{state.kind === 'encrypted' && encryptionLabel(t, state, { withNewContact: true })}</div>
-        {state.kind === 'encrypted' && state.fingerprint && (
-          <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.fingerprint)}</div>
-        )}
-      </div>
-    )
-    return (
-      <Tooltip content={tooltip} position="bottom">
-        <div className={`${btnClass} ${colorClass}`} role="status">
-          <Icon className="size-4" />
-        </div>
-      </Tooltip>
-    )
-  }
-
-  const ariaLabel = verified
-    ? t('chat.encryption.encryptedTo', { name: peerName })
-    : t('chat.verifyPeer.chipAriaLabel', { name: peerName })
-
-  return (
-    <div ref={containerRef} className="relative inline-flex items-center">
-      <Tooltip
-        content={state.kind === 'encrypted' ? (
-          <div>
-            <div>{encryptionLabel(t, state, { withNewContact: true })}</div>
-            {state.fingerprint && (
-              <div className="font-mono text-xs mt-0.5 opacity-75">{formatFingerprint(state.fingerprint)}</div>
-            )}
-          </div>
-        ) : null}
-        position="bottom"
-        disabled={open}
-      >
-        <button
-          ref={menu.triggerRef}
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className={`${btnClass} ${colorClass} cursor-pointer`}
-          aria-label={ariaLabel}
-          aria-expanded={open}
-        >
-          <Icon className="size-4" />
-        </button>
-      </Tooltip>
-      {open && (
-        <div
-          ref={menu.menuRef}
-          style={{ left: menu.position.x, top: menu.position.y }}
-          className="fixed w-56 max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden">
-          {onVerifyClick && (
-            <button
-              type="button"
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
-              onClick={() => { setOpen(false); onVerifyClick() }}
-            >
-              <ShieldCheck className={`size-4 flex-shrink-0 ${verified ? 'text-fluux-encryption' : 'text-fluux-muted'}`} />
-              {verified
-                ? t('chat.verifyPeer.menuViewVerified', { name: peerName })
-                : t('chat.verifyPeer.dialogTitle', { name: peerName })}
-            </button>
-          )}
-          {onDisableClick && (
-            <button
-              type="button"
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
-              onClick={() => { setOpen(false); onDisableClick() }}
-            >
-              <ShieldOff className="size-4 flex-shrink-0 text-fluux-muted" />
-              {t('chat.encryption.disableEncryption')}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
   )
 }

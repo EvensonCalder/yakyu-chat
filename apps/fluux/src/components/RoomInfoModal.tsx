@@ -1,29 +1,27 @@
 import { useState, useRef, useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import type { Room, RoomReadMarkers } from '@fluux/sdk'
+import type { Room } from '@fluux/sdk'
 import { useSDKStores } from '@fluux/sdk'
 import { useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { ModalShell } from './ModalShell'
 import { RoomAvatar } from './RoomAvatar'
-import { RoomReadSharing } from './RoomReadMarkers'
 import { RoomOpenPgpSetting } from './RoomOpenPgpSetting'
 import { renderTextWithLinks } from '@/utils/messageStyles'
 
 interface RoomInfoModalProps {
   room: Room
-  peerReadMarkers?: RoomReadMarkers
   onClose: () => void
 }
 
 /**
- * Room details for any member: avatar, name (modal title), JID, read-sharing consent, and
+ * Room details for any member: avatar, name (modal title), JID, OpenPGP setting, and
  * the full topic/description (`room.subject`). Long topics collapse to six lines
  * behind a Show more / Show less toggle. Kept independent of the message-list
  * collapse machinery (which needs a messageId + width context) so it stays
  * self-contained and testable.
  */
-export function RoomInfoModal({ room, peerReadMarkers, onClose }: RoomInfoModalProps) {
+export function RoomInfoModal({ room, onClose }: RoomInfoModalProps) {
   const { captureAccountScope } = useSDKStores()
   const requiresOpenPgp = useRoomRequiresOpenPgp(captureAccountScope().jid, room.jid)
   return (
@@ -33,7 +31,7 @@ export function RoomInfoModal({ room, peerReadMarkers, onClose }: RoomInfoModalP
       onClose={onClose}
       width="max-w-md"
       panelClassName="max-h-[80vh] flex flex-col"
-      // Land focus on the panel; Tab reaches the room-sharing switch and topic links.
+      // Land focus on the panel; Tab reaches the room encryption switch and topic links.
       initialFocus="panel"
     >
       {/* Reserve the custom scrollbar even when content fits; WebKit can otherwise narrow the scrollport on expansion. */}
@@ -44,7 +42,6 @@ export function RoomInfoModal({ room, peerReadMarkers, onClose }: RoomInfoModalP
           <p className="text-sm text-fluux-muted break-all select-text max-w-full">{room.jid}</p>
         </div>
 
-        {peerReadMarkers && <RoomReadSharing markers={peerReadMarkers} roomJid={room.jid} />}
         {(requiresOpenPgp || room.joined) && <RoomOpenPgpSetting key={room.jid} roomJid={room.jid} />}
 
         {/* Topic — only when set */}

@@ -22,10 +22,13 @@ import { RoomConfigModal } from './RoomConfigModal'
 import { RoomMembersModal } from './RoomMembersModal'
 import { RoomHatsModal } from './RoomHatsModal'
 import { RoomInfoModal } from './RoomInfoModal'
+import { RoomReadSharing } from './RoomReadMarkers'
 import { HeaderSubmenuButton } from './header/HeaderSubmenuButton'
 import { HeaderOverflowKebab, type OverflowEntry } from './header/HeaderOverflowKebab'
+import { EncryptionShield, shouldShowEncryptionShield } from './header/EncryptionShield'
 import { buildNotifyGroup, buildManagementGroup, notifyModeOf, notifyIconOf } from './header/roomHeaderActions'
 import { inlineClass, kebabClass } from './header/headerOverflow'
+import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
 import { useRoomUiStore } from '../stores/roomUiStore'
 import { useToastStore } from '@/stores/toastStore'
 import {
@@ -38,6 +41,8 @@ import {
   Search,
   Bookmark,
   CalendarDays,
+  Info,
+  CheckCheck,
 } from 'lucide-react'
 
 export interface RoomHeaderProps {
@@ -60,6 +65,12 @@ export interface RoomHeaderProps {
   /** Open the Saved tab narrowed to this room. The button shows only where something is saved. */
   onShowSavedInConversation?: () => void
   onBulkModeration?: () => void
+  encryptionState?: ConversationEncryptionState
+  onEnableEncryptionClick?: () => void | Promise<void>
+  onDisableEncryptionClick?: () => void | Promise<void>
+  onReviewKeysClick?: (peerJid?: string) => void
+  encryptionToggleError?: string | null
+  encryptionToggling?: boolean
 }
 
 export function RoomHeader({
@@ -79,6 +90,12 @@ export function RoomHeader({
   onJumpToDate,
   onShowSavedInConversation,
   onBulkModeration,
+  encryptionState,
+  onEnableEncryptionClick,
+  onDisableEncryptionClick,
+  onReviewKeysClick,
+  encryptionToggleError,
+  encryptionToggling,
 }: RoomHeaderProps) {
   const { t } = useTranslation()
   const [showAvatarModal, setShowAvatarModal] = useState(false)
@@ -149,25 +166,14 @@ export function RoomHeader({
         className={showOccupants ? 'lg:hidden lg:@[16rem]:block' : undefined}
       />
 
-      {/* The room-info button covers the original full free area. Content is
-          hit-transparent except links and the separate explanation control. */}
-      <div className="relative flex-1 min-w-0 py-0.5" data-testid="room-info-area">
-        <Tooltip content={t('rooms.showRoomInfo')} position="bottom" className="absolute inset-0 -mx-1 flex">
-          <button
-            type="button"
-            onClick={() => setShowInfoModal(true)}
-            aria-label={`${t('rooms.showRoomInfo')}: ${room.name}`}
-            className="flex-1 min-w-0 rounded-md hover:bg-fluux-hover transition-colors"
-          />
-        </Tooltip>
-        <div className="relative pointer-events-none min-w-0 [&_a]:pointer-events-auto">
-          <span aria-hidden="true" className="block type-view-title text-fluux-text truncate !leading-tight">{room.name}</span>
-          <ConnectionStepSlot>
-            <UpdateStatus scope={`room:${room.jid}`} target={room.name} visible={!covered}>
-              {room.subject?.trim() ? renderTextWithLinks(room.subject) : room.jid}
-            </UpdateStatus>
-          </ConnectionStepSlot>
-        </div>
+      {/* Name and topic — intentionally not clickable, matching 1:1 ChatHeader; "Room info" lives in the kebab menu */}
+      <div className="flex-1 min-w-0">
+        <h2 className="type-view-title text-fluux-text truncate !leading-tight">{room.name}</h2>
+        <ConnectionStepSlot>
+          <UpdateStatus scope={`room:${room.jid}`} target={room.name} visible={!covered}>
+            {room.subject?.trim() ? renderTextWithLinks(room.subject) : room.jid}
+          </UpdateStatus>
+        </ConnectionStepSlot>
       </div>
 
       {/* Compact spacing preserves the title beside a dock at larger text sizes.
@@ -188,6 +194,20 @@ export function RoomHeader({
           </div>
         )}
 
+        {/* Shared encryption shield — unified with 1:1 ChatHeader */}
+        {shouldShowEncryptionShield(encryptionState) && (
+          <EncryptionShield
+            state={encryptionState}
+            peerName={room.name}
+            conversationType="groupchat"
+            onEnableClick={onEnableEncryptionClick}
+            onDisableClick={onDisableEncryptionClick}
+            onReviewKeysClick={onReviewKeysClick}
+            toggleError={encryptionToggleError}
+            toggling={encryptionToggling}
+          />
+        )}
+
         {/* Search — inline copy (search tier) */}
         {onSearchInConversation && (
           <div className={inlineClass('search')}>
@@ -204,8 +224,7 @@ export function RoomHeader({
           </div>
         )}
 
-        {/* Overflow kebab — always shown: invite always lives here, and search and a
-            changed notification level fold in on a narrow header. */}
+        {/* Overflow kebab — always shown: Room info, invite, read-position submenu, notifications, and management live here. */}
         <div className="flex">
           <HeaderOverflowKebab
             ariaLabel={t('rooms.roomActions', 'Room actions')}
@@ -213,6 +232,7 @@ export function RoomHeader({
               ...(showSaved
                 ? [{ kind: 'action', key: 'saved', label: `${t('saved.title')} (${savedCount})`, icon: Bookmark, onSelect: onShowSavedInConversation } as OverflowEntry]
                 : []),
+              { kind: 'action', key: 'roomInfo', label: t('rooms.roomInfo', 'Room info'), icon: Info, onSelect: () => setShowInfoModal(true) },
               ...(onSearchInConversation
                 ? [{ kind: 'action', key: 'search', label: t('chat.searchInConversation', 'Search in conversation'), icon: Search, onSelect: onSearchInConversation, kebabClassName: kebabClass('search') } as OverflowEntry]
                 : []),
@@ -220,6 +240,15 @@ export function RoomHeader({
                 ? [{ kind: 'action', key: 'jumpToDate', label: t('chat.jumpToDate.title'), icon: CalendarDays, onSelect: onJumpToDate } as OverflowEntry]
                 : []),
               { kind: 'action', key: 'invite', label: t('rooms.inviteMember'), icon: UserPlus, onSelect: openInvite },
+              ...(peerReadMarkers
+                ? [{
+                    kind: 'panel-submenu',
+                    key: 'readSharing',
+                    label: t('readMarkers.shareInRoom'),
+                    icon: CheckCheck,
+                    renderContent: () => <RoomReadSharing markers={peerReadMarkers} roomJid={room.jid} compact />,
+                  } as OverflowEntry]
+                : []),
               { kind: 'submenu', key: 'notify', label: t('rooms.notificationSettings'), icon: NotifyIcon, group: notifyGroup, kebabClassName: notifyChanged ? kebabClass('search') : undefined },
               ...(managementGroup
                 ? [{ kind: 'submenu', key: 'manage', label: t('rooms.manageRoom'), icon: Settings, group: managementGroup } as OverflowEntry]
@@ -318,7 +347,6 @@ export function RoomHeader({
 
       {showInfoModal && (
         <RoomInfoModal
-          peerReadMarkers={peerReadMarkers}
           room={room}
           onClose={() => setShowInfoModal(false)}
         />

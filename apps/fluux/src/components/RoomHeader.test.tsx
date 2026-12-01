@@ -29,6 +29,15 @@ vi.mock('react-i18next', () => ({
         'rooms.hideMembers': 'Hide members',
         'rooms.showMembers': 'Show members',
         'rooms.showRoomInfo': 'Show room info',
+        'rooms.roomInfo': 'Room info',
+        'readMarkers.shareInRoom': 'Share my read position',
+        'readMarkers.metadata': 'Metadata notice',
+        'readMarkers.offHidesReaders': 'Off hides readers',
+        'readMarkers.sharedChoice': 'Shared choice',
+        'readMarkers.sharingRequirements': 'Sharing requirements',
+        'readMarkers.roomDescription': 'Room eligibility rules',
+        'readMarkers.saveFailed': 'Save failed',
+        'common.back': 'Back',
         'rooms.avatarClearFailed': 'Failed to clear avatar',
         'rooms.avatarChangeFailed': 'Failed to change avatar',
         'rooms.manageHats': 'Manage Hats',
@@ -200,8 +209,8 @@ describe('RoomHeader', () => {
       expect(screen.getByText('My Room')).toBeInTheDocument()
     })
 
-    it('labels the room name button as the room info trigger', () => {
-      render(
+    it('renders room name as a non-clickable heading and opens Room info from the kebab menu', () => {
+      const { container } = render(
         <RoomHeader
           room={createRoom({ name: 'My Room' })}
           showOccupants={false}
@@ -215,38 +224,9 @@ describe('RoomHeader', () => {
         />
       )
 
-      expect(screen.getByLabelText('Show room info: My Room')).toBeInTheDocument()
-    })
-
-    it('shows a "Show room info" tooltip when hovering the room name', async () => {
-      vi.useFakeTimers()
-      try {
-        render(
-          <RoomHeader
-            room={createRoom({ name: 'My Room' })}
-            showOccupants={false}
-            onToggleOccupants={mockOnToggleOccupants}
-            setRoomNotifyLevel={mockSetRoomNotifyLevel}
-            setRoomAvatar={mockSetRoomAvatar}
-            clearRoomAvatar={mockClearRoomAvatar}
-            submitRoomConfig={mockSubmitRoomConfig}
-            setSubject={mockSetSubject}
-            destroyRoom={mockDestroyRoom}
-          />
-        )
-
-        // The tooltip listens on the wrapper around the trigger button
-        const infoButton = screen.getByLabelText('Show room info: My Room')
-        fireEvent.mouseEnter(infoButton.parentElement!)
-
-        await act(async () => {
-          await vi.advanceTimersByTimeAsync(1000)
-        })
-
-        expect(screen.getByRole('tooltip')).toHaveTextContent('Show room info')
-      } finally {
-        vi.useRealTimers()
-      }
+      expect(screen.getByRole('heading', { level: 2, name: 'My Room' })).toBeInTheDocument()
+      expect(container.querySelector('[data-testid="room-info-area"]')).toBeNull()
+      expect(openRoomMenu().getByText('Room info')).toBeInTheDocument()
     })
 
     it('carries the aurora horizon hairline', () => {
@@ -1118,6 +1098,146 @@ describe('RoomHeader', () => {
       saveHere('other@conference.example.com')
       renderHeader()
       expect(openRoomMenu().queryByText(/saved\.title/)).toBeNull()
+    })
+  })
+
+  describe('Share my read position submenu', () => {
+    function fakeMarkers(initial = false) {
+      const listeners = new Set<() => void>()
+      let enabled = initial
+      let error: 'local' | 'remote' | undefined
+      const notify = () => { for (const l of listeners) l() }
+      return {
+        subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } },
+        isEnabledFor: () => enabled,
+        sharingState: () => ({ enabled, saving: false, error }),
+        watchConsent: () => () => {},
+        setRoomEnabled: vi.fn(async (_jid: string, next: boolean) => { enabled = next; error = undefined; notify(); return true }),
+        setError: (e: typeof error) => { error = e; notify() },
+      }
+    }
+
+    it('hosts RoomReadSharing in the kebab submenu, preserves focus and busy state during async save, and surfaces alerts inline without closing', async () => {
+      const markers = fakeMarkers(false)
+      let release!: () => void
+      const held = new Promise<void>(r => { release = r })
+      markers.setRoomEnabled.mockImplementationOnce(async () => {
+        await held
+        markers.setError('local')
+        return false
+      })
+      render(
+        <RoomHeader
+          room={createRoom()}
+          peerReadMarkers={markers as never}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+        />
+      )
+
+      pickRoomMenuEntry('Share my read position')
+      const toggle = screen.getByRole('switch', { name: 'Share my read position' })
+      expect(toggle).toHaveAttribute('aria-checked', 'false')
+
+      // Opening eligibility disclosure does not close the submenu or change sharing
+      fireEvent.click(screen.getByText('Sharing requirements'))
+      expect(screen.getByText('Room eligibility rules')).toBeInTheDocument()
+      expect(toggle).toHaveAttribute('aria-checked', 'false')
+
+      // Async save preserves focus and busy state without closing the submenu
+      toggle.focus()
+      fireEvent.click(toggle)
+      expect(toggle).toHaveAttribute('aria-busy', 'true')
+      expect(toggle).toHaveFocus()
+
+      await act(async () => { release(); await held })
+      expect(await screen.findByRole('alert')).toHaveTextContent('Save failed')
+      expect(toggle).toBeInTheDocument()
+      expect(toggle).toHaveFocus()
+    })
+  })
+
+  describe('Shared EncryptionShield in RoomHeader', () => {
+    it('renders ShieldOff for plaintextForced and calls onEnableEncryptionClick from popover', async () => {
+      const onEnable = vi.fn().mockResolvedValue(undefined)
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{ kind: 'plaintextForced', protocolId: 'openpgp', displayName: 'OpenPGP' }}
+          onEnableEncryptionClick={onEnable}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'chat.encryption.plaintextForced' }))
+      fireEvent.click(screen.getByText('rooms.encryptionEnable'))
+      await waitFor(() => expect(onEnable).toHaveBeenCalledTimes(1))
+    })
+
+    it('renders member summary and disable action when room is encrypted', async () => {
+      const onDisable = vi.fn().mockResolvedValue(undefined)
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{ kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'verified', memberCount: 3, verifiedMembers: 3 }}
+          onDisableEncryptionClick={onDisable}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'chat.encryption.encryptedTo' }))
+      expect(screen.getByText('rooms.encryptionAllVerified')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('rooms.encryptionDisable'))
+      await waitFor(() => expect(onDisable).toHaveBeenCalledTimes(1))
+    })
+
+    it('renders blocking member JID with Review keys and disable option when rejected', () => {
+      const onReview = vi.fn()
+      const onDisable = vi.fn()
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{
+            kind: 'rejected',
+            reasons: [{ id: 'bob@example.com', peer: 'bob@example.com', code: 'peer-key-missing', detail: 'bob@example.com' }],
+          }}
+          onReviewKeysClick={onReview}
+          onDisableEncryptionClick={onDisable}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'rooms.encryptionBlockedMembers' }))
+      expect(screen.getByText('bob@example.com')).toBeInTheDocument()
+      fireEvent.click(screen.getByText('chat.encryption.heldKeys.review'))
+      expect(onReview).toHaveBeenCalledWith('bob@example.com')
     })
   })
 })

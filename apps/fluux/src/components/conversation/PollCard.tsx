@@ -15,6 +15,8 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, BarChart3, Clock, Square } from 'lucide-react'
 import { tallyPollResults, getTotalVoters, isPollExpired, generateConsistentColorHexSync, type PollData, type PollTally } from '@fluux/sdk'
+import { useSettingsStore } from '@/stores/settingsStore'
+import { getEffectiveTimeFormat } from '@/utils/dateFormat'
 
 export interface PollCardProps {
   poll: PollData
@@ -35,7 +37,8 @@ function getOptionColor(label: string): string {
 }
 
 export function PollCard({ poll, reactions, myReactions, onVote, onClosePoll, isClosed, getReactorName }: PollCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const timeFormat = useSettingsStore((s) => s.timeFormat)
   const [closing, setClosing] = useState(false)
 
   const tally = useMemo(() => tallyPollResults(poll, reactions), [poll, reactions])
@@ -116,8 +119,12 @@ export function PollCard({ poll, reactions, myReactions, onVote, onClosePoll, is
             <span className="flex items-center gap-1 text-xs text-fluux-muted">
               <Clock className="size-3" />
               {t('poll.deadlineDisplay', 'Ends {{date}}', {
-                date: new Date(poll.deadline).toLocaleString(undefined, {
-                  month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+                date: new Date(poll.deadline).toLocaleString(i18n.language, {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: getEffectiveTimeFormat(timeFormat) === '12h',
                 }),
               })}
             </span>

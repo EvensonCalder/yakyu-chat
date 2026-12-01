@@ -98,7 +98,7 @@ export function SearchView() {
   const [inPrefixHighlight, setInPrefixHighlight] = useState(-1)
   // The query whose operator suggestions Escape dismissed; typing brings them back
   const [dismissedFor, setDismissedFor] = useState<string | null>(null)
-  const currentLang = i18n.language.split('-')[0]
+  const currentLang = i18n.language
   const timeFormat = useSettingsStore((s) => s.timeFormat)
   const zoneRef = useSidebarZone()
 

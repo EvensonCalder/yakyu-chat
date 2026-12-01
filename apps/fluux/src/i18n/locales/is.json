@@ -20,7 +20,12 @@
         "block": "Loka á",
         "copied": "Afritað",
         "comingSoon": "Væntanlegt",
-        "dismiss": "Vísa frá"
+        "dismiss": "Vísa frá",
+        "hideDetails": "Fela upplýsingar",
+        "showDetails": "Sýna upplýsingar",
+        "loading": "Hleður…",
+        "remove": "Fjarlægja",
+        "saved": "Vistað"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Útilokaður",
         "role": {
             "moderator": "Umsjónarmaður",
-            "visitor": "Gestur"
+            "visitor": "Gestur",
+            "label": "Hlutverk"
         },
         "connections": "tengingar",
         "mod": "umsjón.",
@@ -614,7 +620,16 @@
         "mentionSuggestions": "Tillögur að tilvísunum",
         "mentionsCount": "Tilvísanir: {{count}}",
         "unreadMessages": "{{displayCount}} ólesið skilaboð",
-        "unreadMessages_other": "{{displayCount}} ólesin skilaboð"
+        "unreadMessages_other": "{{displayCount}} ólesin skilaboð",
+        "affiliationLabel": "Tengsl",
+        "roomInfo": "Herbergisupplýsingar",
+        "openPgpStorageError": "Ekki tókst að vista dulkóðunarstillinguna. Reyndu aftur.",
+        "encryptionEnable": "Virkja OpenPGP dulkóðun",
+        "encryptionDisable": "Slökkva á OpenPGP dulkóðun",
+        "encryptionCheckingMembers": "Athuga dulkóðunarlykla meðlima…",
+        "encryptionMembersSummary": "Dulkóðað fyrir {{count}} meðlimi",
+        "encryptionAllVerified": "Allir {{count}} meðlimir staðfestir",
+        "encryptionBlockedMembers": "Sumir meðlimir geta ekki tekið við dulkóðuðum skilaboðum"
     },
     "events": {
         "invitedBy": "Boðið af {{name}}",
@@ -829,7 +844,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Dulkóðað með lykli sem þetta tæki hefur ekki",
             "couldNotDecryptSignature": "Þessi skilaboð voru ekki sýnd því ekki var hægt að treysta undirskrift þeirra",
-            "couldNotDecryptUnreadable": "Ekki tókst að lesa þessi skilaboð"
+            "couldNotDecryptUnreadable": "Ekki tókst að lesa þessi skilaboð",
+            "sendBlockedKeyMissing": "Skilaboð ekki send. Enginn dulkóðunarlykill er tiltækur fyrir viðtakanda.",
+            "sendBlockedKeysetIncomplete": "Skilaboð ekki send. Ekki tókst að staðfesta alla dulkóðunarlykla núna. Reyndu aftur.",
+            "sendBlockedPluginDisabled": "Skilaboð ekki send. Virkjaðu OpenPGP í Stillingum til að senda skilaboð í þessu dulkóðaða herbergi.",
+            "sendBlockedRoomIneligible": "Skilaboð ekki send. Fyrir OpenPGP verður herbergið að vera aðeins fyrir meðlimi og sýna raunveruleg vistföng."
         },
         "verifyPeer": {
             "chipAriaLabel": "Dulritað til {{name}}. Smelltu til að staðfesta fingrafarið",
@@ -863,7 +882,14 @@
         "showLinkImage": "Sýna mynd",
         "emojiSuggestions": "Emoji-tillögur",
         "saveMessage": "Vista skilaboð",
-        "removeFromSaved": "Fjarlægja úr vistuðum"
+        "removeFromSaved": "Fjarlægja úr vistuðum",
+        "searchInConversation": "Leita í samtali",
+        "send": "Senda",
+        "replyingTo": "Svara {{name}}",
+        "imageAttachment": "Myndviðhengi",
+        "image": "Mynd",
+        "encryptedAriaLabel": "Dulkóðað með {{protocol}}, traust {{trust}}",
+        "forwardFallbackHeader": "{{author}} skrifaði:"
     },
     "dates": {
         "today": "Í dag",
@@ -1111,26 +1137,26 @@
             },
             "omemoDevices": {
                 "title": "OMEMO-tækin þín",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Tæki sem önnur forrit skráðu á reikninginn þinn fyrir OMEMO. Yakyu Chat notar ekki OMEMO ennþá; þessi listi gerir þér aðeins kleift að skoða og fjarlægja þau.",
+                "offline": "Tengstu til að sjá OMEMO-tækin þín.",
+                "loading": "Hleður tækjum…",
+                "loadFailed": "Ekki tókst að lesa OMEMO-tækin þín.",
+                "retry": "Reyna aftur",
+                "listUnreadable": "Ekki tókst að lesa þennan lista.",
+                "empty": "Engin tæki.",
+                "unnamed": "Ónefnt tæki",
+                "deviceId": "Tækjaauðkenni {{id}}",
+                "noFingerprint": "Lykill ekki tiltækur",
+                "remove": "Fjarlægja",
+                "removeDevice": "Fjarlægja {{name}}",
+                "removeTitle": "Fjarlægja þetta tæki?",
+                "removeMessage": "{{name}} verður fjarlægt af OMEMO-tækjalista reikningsins þíns og tengiliðir munu hætta að dulkóða skilaboð til þess. Það getur bætt sér við aftur næst þegar það tengist.",
+                "removeAction": "Fjarlægja tæki",
+                "removed": "Tæki fjarlægt.",
+                "removeFailed": "Ekki tókst að fjarlægja tækið.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Eldra OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP enda-í-enda dulkóðun",
@@ -1361,7 +1387,8 @@
             "unlockPassphraseMismatch": "Aðgangsorðin stemma ekki",
             "unlockPassphraseTooShort": "Aðgangsorðið verður að vera að minnsta kosti 8 stafir",
             "lockedBannerBody": "Dulkóðunarlykillinn þinn er læstur. Sláðu inn aðgangsorð til að virkja dulkóðun fyrir þessa lotu.",
-            "rotateNotSupportedWeb": "Lyklaskipti eru ekki tiltæk á vefnum. Notaðu skjáborðsforritið."
+            "rotateNotSupportedWeb": "Lyklaskipti eru ekki tiltæk á vefnum. Notaðu skjáborðsforritið.",
+            "confirmPassphraseLabel": "Staðfesta lykilsetningu"
         },
         "mediaAutoDownload": "Sjálfvirk niðurhal miðla",
         "mediaAutoDownloadDescription": "Veldu hvenær myndir, myndbönd og skrár hlaðast inn sjálfvirkt.",
@@ -1447,7 +1474,9 @@
         "checkForUpdates": "Leita að uppfærslum",
         "errorNoReleases": "Engar útgáfur tiltækar enn",
         "errorNetwork": "Náði ekki sambandi við uppfærsluþjón. Athugaðu nettengingu.",
-        "errorGeneric": "Ekki tókst að athuga með uppfærslur"
+        "errorGeneric": "Ekki tókst að athuga með uppfærslur",
+        "downloadFailed": "Mistókst að sækja uppfærslu",
+        "relaunchFailed": "Mistókst að endurræsa forritið"
     },
     "menu": {
         "showConsole": "Sýna stjórnborð",
@@ -1479,7 +1508,7 @@
         "contactUs": "Hafðu samband",
         "viewOnGithub": "Skoða á GitHub",
         "copyVersionInfo": "Afrita útgáfuupplýsingar",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Byggt á Fluux Messenger eftir"
     },
     "profile": {
         "authentication": "Auðkenning",
@@ -1549,7 +1578,13 @@
         "hideType": "Fela {{type}}",
         "goToLive": "Halda áfram sjálfvirkri skrunun",
         "invalidXml": "Ógild XML stanza",
-        "failedToSend": "Ekki tókst að senda"
+        "failedToSend": "Ekki tókst að senda",
+        "entry_one": "{{displayCount}} færsla",
+        "entry_other": "{{displayCount}} færslur",
+        "domain": "Lén",
+        "identity": "Auðkenni",
+        "unknown": "Óþekkt",
+        "features": "Eiginleikar ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1597,7 +1632,10 @@
         "dragOrClick": "Dragðu mynd hingað eða smelltu til að hlaða upp",
         "takePhotoDescription": "Taktu mynd með myndavélinni þinni",
         "chooseDifferentSource": "Veldu annan uppruna",
-        "takePhoto": "Taka mynd"
+        "takePhoto": "Taka mynd",
+        "webcamPreviewFailed": "Ekki tókst að hefja forskoðun vefmyndavélar",
+        "canvasUnsupported": "Canvas er ekki stutt",
+        "preview": "Forskoðun"
     },
     "shortcuts": {
         "title": "Flýtilyklar",
@@ -1701,7 +1739,7 @@
             "justNow": "rétt í þessu",
             "truncatedBanner": "Sýnir fyrstu {{shown}} af {{total}} notendum. Þrengdu leitina til að fá færri niðurstöður.",
             "truncatedBannerNoTotal": "Sýnir fyrstu {{shown}} notendum. Þrengdu leitina til að fá færri niðurstöður.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Þessi þjónn styður ekki lista yfir alla skráða notendur; sýnir notendur sem eru tengdir núna."
         },
         "userView": {
             "title": "Notandi",
@@ -1749,8 +1787,9 @@
                 "onlineRooms": "Virk herbergi",
                 "vhosts": "Sýndarþjónar"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Hleður tölfræði þjóns…"
+        },
+        "breadcrumb": "Brauðmolaslóð"
     },
     "commandPalette": {
         "drafts": "Drög",
@@ -1774,7 +1813,7 @@
         "filteringContacts": "Sía tengiliði...",
         "filteringRooms": "Sía herbergi...",
         "filteringCommands": "Sía skipanir...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Leita að „{{query}}“ í skilaboðum",
         "attention": "Þarfnast athygli"
     },
     "windowControls": {
@@ -2045,10 +2084,10 @@
         "tryAgain": "Reyna aftur",
         "full": "Listi vistaðra skilaboða er fullur ({{count}}). Fjarlægðu eitt til að vista annað.",
         "refused": "Þjónninn þinn neitaði að geyma þessi skilaboð.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Vistuð skilaboð eru læst",
+        "lockedHint": "Þau eru innsigluð með OpenPGP lyklinum þínum. Opnaðu lykilinn til að lesa þau.",
+        "lockedSome": "{{count}} vistuð skilaboð eru læst þar til OpenPGP lykillinn þinn er opnaður.",
+        "unverified": "Óstaðfest: ekki innsiglað með lyklinum þínum",
         "headerButton": "Vistað í þessu samtali ({{count}}). Aðeins þú sérð þau.",
         "scopeLabel": "Í {{name}}",
         "clearScope": "Sýna öll vistuð skilaboð",
@@ -2099,5 +2138,24 @@
         "saveFailed": "Ekki tókst að vista valið á þessu tæki. Slökkt er á deilingu hér, en hún gæti hafist aftur þegar forritið er opnað á ný. Athugaðu aðgang að geymslu.",
         "sharedChoice": "Stillingin samstillist milli uppfærðra forrita á þessum reikningi. Eldri forrit kunna að nota eigin staðbundna stillingu.",
         "syncFailed": "Slökkt er á deilingu á þessu tæki. Ekki tókst að staðfesta val reikningsins eða síðustu breytingu. Önnur tæki gætu enn deilt."
+    },
+    "code": {
+        "copy": "Afrita kóða",
+        "copied": "Afritað!",
+        "label": "Kóði",
+        "expand": "Stækka kóða"
+    },
+    "webPush": {
+        "permissionDenied": "Heimild til tilkynninga var hafnað",
+        "permissionNotGranted": "Heimild til tilkynninga ekki veitt ({{status}})",
+        "differentServerSubscription": "Vafrinn er þegar með tilkynningaáskrift fyrir annan þjón",
+        "missingEncryptionKeys": "Dulkóðunarlykla vantar í tilkynningaáskrift vafrans"
+    },
+    "preview": {
+        "fetchFailed": "Mistókst að sækja forskoðun",
+        "loadFailed": "Mistókst að hlaða forskoðun"
+    },
+    "download": {
+        "failed": "Niðurhal mistókst"
     }
 }

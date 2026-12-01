@@ -186,6 +186,151 @@ describe('E2EEManager.getConversationSecurity', () => {
   })
 })
 
+describe('E2EEManager.getConversationSecurity for MUC rooms', () => {
+  const ROOM = 'team@conference.example.com'
+  const ALICE = 'alice@example.com'
+  const BOB = 'bob@example.com'
+
+  class GroupListingPlugin extends ListingPlugin {
+    override readonly descriptor: DummyPlaintextPlugin['descriptor']
+    identitiesByPeer = new Map<string, PeerIdentity[]>()
+    supportedByPeer = new Map<string, boolean>()
+
+    constructor(id = 'openpgp', groupChat = true, level = 30) {
+      super(id, level)
+      const base = new DummyPlaintextPlugin().descriptor
+      this.descriptor = {
+        ...base,
+        id,
+        displayName: id === 'openpgp' ? 'OpenPGP' : id,
+        securityLevel: level,
+        features: { ...base.features, groupChat },
+      }
+    }
+
+    override async probePeer(peer = '') {
+      const supported = this.supportedByPeer.get(peer) ?? this.supported
+      return { supported, ttl: 60 }
+    }
+
+    override async listPeerIdentities(peer = '') {
+      return this.identitiesByPeer.get(peer) ?? this.identities
+    }
+  }
+
+  async function setupGroup(plugin?: GroupListingPlugin) {
+    const manager = new E2EEManager({ storage: new InMemoryStorageBackend(), xmpp: xmpp(), account: { jid: 'me@example.com' } })
+    if (plugin) await manager.register(plugin)
+    return { manager, plugin }
+  }
+
+  it('returns plaintextForced when not required, room is eligible, and a groupChat plugin is registered', async () => {
+    const { manager } = await setupGroup(new GroupListingPlugin())
+    expect(await manager.getConversationSecurity({ kind: 'muc', room: ROOM, participants: [ALICE], required: false, eligible: true }))
+      .toEqual({ kind: 'plaintextForced' })
+  })
+
+  it('returns unsupported when not required and either room is ineligible or no groupChat plugin exists', async () => {
+    const { manager } = await setupGroup(new GroupListingPlugin())
+    expect(await manager.getConversationSecurity({ kind: 'muc', room: ROOM, participants: [ALICE], required: false, eligible: false }))
+      .toEqual({ kind: 'unsupported' })
+
+    const { manager: noGroup } = await setupGroup(new GroupListingPlugin('omemo:2', false, 80))
+    expect(await noGroup.getConversationSecurity({ kind: 'muc', room: ROOM, participants: [ALICE], required: false, eligible: true }))
+      .toEqual({ kind: 'unsupported' })
+  })
+
+  it('returns plugin-disabled unusable when required but no groupChat plugin is registered', async () => {
+    const { manager } = await setupGroup()
+    expect(await manager.getConversationSecurity({ kind: 'muc', room: ROOM, participants: [ALICE], required: true, eligible: true }))
+      .toEqual({
+        kind: 'unusable',
+        protocolId: 'openpgp',
+        displayName: 'OpenPGP',
+        problems: [{ id: ROOM, code: 'plugin-disabled', detail: '' }],
+      })
+  })
+
+  it('returns locked when required and the groupChat plugin key is locked', async () => {
+    const plugin = new GroupListingPlugin()
+    plugin.locked = true
+    const { manager } = await setupGroup(plugin)
+    expect(await manager.getConversationSecurity({ kind: 'muc', room: ROOM, participants: [ALICE], required: true, eligible: true }))
+      .toEqual({ kind: 'locked', protocolId: 'openpgp', displayName: 'OpenPGP' })
+  })
+
+  it('returns room-ineligible unusable when required and room is ineligible', async () => {
+    const { manager } = await setupGroup(new GroupListingPlugin())
+    expect(await manager.getConversationSecurity({
+      kind: 'muc', room: ROOM, participants: [ALICE], required: true, eligible: false, ineligibilityReason: 'semi-anonymous',
+    })).toEqual({
+      kind: 'unusable',
+      protocolId: 'openpgp',
+      displayName: 'OpenPGP',
+      problems: [{ id: ROOM, code: 'room-ineligible', detail: 'semi-anonymous' }],
+    })
+  })
+
+  it('returns encrypted tofu when required and no other participants exist (alone in room)', async () => {
+    const { manager } = await setupGroup(new GroupListingPlugin())
+    expect(await manager.getConversationSecurity({
+      kind: 'muc', room: ROOM, participants: ['me@example.com'], required: true, eligible: true,
+    })).toMatchObject({ kind: 'encrypted', protocolId: 'openpgp', trust: 'tofu', memberCount: 0, verifiedMembers: 0 })
+  })
+
+  it('aggregates verified and tofu members accurately across participants', async () => {
+    const plugin = new GroupListingPlugin()
+    plugin.identitiesByPeer.set(ALICE, [identity('a1', { trust: 'verified' })])
+    plugin.identitiesByPeer.set(BOB, [identity('b1', { trust: 'verified' })])
+    const { manager } = await setupGroup(plugin)
+
+    expect(await manager.getConversationSecurity({
+      kind: 'muc', room: ROOM, participants: ['me@example.com', ALICE, BOB], required: true, eligible: true,
+    })).toEqual({
+      kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'verified',
+      used: 2, verified: 2, waiting: 0, pending: 0, memberCount: 2, verifiedMembers: 2,
+    })
+
+    plugin.identitiesByPeer.set(BOB, [identity('b1', { trust: 'tofu' })])
+    expect(await manager.getConversationSecurity({
+      kind: 'muc', room: ROOM, participants: [ALICE, BOB], required: true, eligible: true,
+    })).toEqual({
+      kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'tofu',
+      used: 2, verified: 1, waiting: 0, pending: 0, memberCount: 2, verifiedMembers: 1, partlyVerified: true,
+    })
+  })
+
+  it('reports needsDecision with the blocking member JIDs when a member awaits trust decision', async () => {
+    const plugin = new GroupListingPlugin()
+    plugin.identitiesByPeer.set(ALICE, [identity('a1', { trust: 'verified' })])
+    plugin.identitiesByPeer.set(BOB, [identity('b1', { trust: 'unknown', usedForEncryption: false, notUsedReason: 'awaiting-decision' })])
+    const { manager } = await setupGroup(plugin)
+
+    expect(await manager.getConversationSecurity({
+      kind: 'muc', room: ROOM, participants: [ALICE, BOB], required: true, eligible: true,
+    })).toEqual({
+      kind: 'needsDecision', protocolId: 'openpgp', displayName: 'OpenPGP', waiting: 1, pending: 0, peers: [BOB],
+    })
+  })
+
+  it('reports unusable with member peer JID when a member lacks keys or is distrusted', async () => {
+    const plugin = new GroupListingPlugin()
+    plugin.identitiesByPeer.set(ALICE, [identity('a1', { trust: 'verified' })])
+    plugin.supportedByPeer.set(BOB, false)
+    plugin.identitiesByPeer.set(BOB, [])
+    const { manager } = await setupGroup(plugin)
+
+    expect(await manager.getConversationSecurity({
+      kind: 'muc', room: ROOM, participants: [ALICE, BOB], required: true, eligible: true,
+    })).toEqual({
+      kind: 'unusable',
+      protocolId: 'openpgp',
+      displayName: 'OpenPGP',
+      problems: [{ id: BOB, peer: BOB, code: 'peer-key-missing', detail: BOB }],
+    })
+  })
+})
+
 describe('E2EEManager.getConversationSecurity with failing or empty listings', () => {
   it('an empty listing from a supporting plugin is unusable, not encrypted', async () => {
     const { manager } = await setup()

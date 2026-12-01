@@ -1148,7 +1148,10 @@ function TrustBadge({ securityContext, displayTrust }: {
             ? 'decryptFailed'
             : 'trusted'
         ).colorClass}`}
-        aria-label={`Encrypted with ${securityContext.protocolId}, trust ${displayTrust}`}
+        aria-label={t('chat.encryptedAriaLabel', {
+          protocol: securityContext.protocolId,
+          trust: displayTrust ?? securityContext.trust,
+        })}
       >
         {displayTrust === 'verified'
           ? <ShieldCheck className="size-3" />

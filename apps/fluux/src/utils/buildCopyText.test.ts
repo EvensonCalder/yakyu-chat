@@ -88,4 +88,15 @@ describe('buildCopyText', () => {
     ])
     expect(out).toBe(['— Today —', 'Alice 14:30', 'One', 'Bob 14:31', 'Two'].join('\n'))
   })
+
+  it('localizes the date header when a locale is provided', () => {
+    const messages = [
+      { id: '1', from: 'Alice', time: '14:30', body: 'One', date: '2024-01-15' },
+      { id: '2', from: 'Bob', time: '14:31', body: 'Two', date: '2024-01-15' },
+    ]
+    const zh = buildCopyText(messages, { locale: 'zh-CN' })!
+    expect(zh.split('\n')[0]).toContain('2024年1月15日')
+    const fr = buildCopyText(messages, { locale: 'fr' })!
+    expect(fr.split('\n')[0]).toBe('— lundi 15 janvier 2024 —')
+  })
 })

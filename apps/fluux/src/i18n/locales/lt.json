@@ -20,7 +20,12 @@
         "block": "Blokuoti",
         "copied": "Nukopijuota",
         "comingSoon": "Greitai",
-        "dismiss": "Atmesti"
+        "dismiss": "Atmesti",
+        "hideDetails": "Slėpti išsamią informaciją",
+        "showDetails": "Rodyti išsamią informaciją",
+        "loading": "Įkeliama…",
+        "remove": "Pašalinti",
+        "saved": "Išsaugota"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Pašalintas",
         "role": {
             "moderator": "Moderatorius",
-            "visitor": "Lankytojas"
+            "visitor": "Lankytojas",
+            "label": "Vaidmuo"
         },
         "connections": "ryšiai",
         "mod": "mod.",
@@ -616,7 +622,16 @@
         "unreadMessages": "{{displayCount}} neperskaitytas pranešimas",
         "unreadMessages_few": "{{displayCount}} neperskaityti pranešimai",
         "unreadMessages_many": "{{displayCount}} neperskaityto pranešimo",
-        "unreadMessages_other": "{{displayCount}} neperskaitytų pranešimų"
+        "unreadMessages_other": "{{displayCount}} neperskaitytų pranešimų",
+        "affiliationLabel": "Priklausomybė",
+        "roomInfo": "Kambario informacija",
+        "openPgpStorageError": "Nepavyko išsaugoti šifravimo nustatymo. Bandykite dar kartą.",
+        "encryptionEnable": "Įjungti OpenPGP šifravimą",
+        "encryptionDisable": "Išjungti OpenPGP šifravimą",
+        "encryptionCheckingMembers": "Tikrinami narių šifravimo raktai…",
+        "encryptionMembersSummary": "Užšifruota {{count}} nariams",
+        "encryptionAllVerified": "Visi {{count}} nariai patvirtinti",
+        "encryptionBlockedMembers": "Kai kurie nariai negali gauti šifruotų žinučių"
     },
     "events": {
         "invitedBy": "Pakvietė {{name}}",
@@ -833,7 +848,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Užšifruota raktu, kurio šis įrenginys neturi",
             "couldNotDecryptSignature": "Ši žinutė nebuvo parodyta, nes jos parašu nepavyko pasitikėti",
-            "couldNotDecryptUnreadable": "Šios žinutės nepavyko perskaityti"
+            "couldNotDecryptUnreadable": "Šios žinutės nepavyko perskaityti",
+            "sendBlockedKeyMissing": "Pranešimas neišsiųstas. Gavėjui nėra pasiekiamo šifravimo rakto.",
+            "sendBlockedKeysetIncomplete": "Pranešimas neišsiųstas. Šiuo metu nepavyko patvirtinti visų šifravimo raktų. Bandykite dar kartą.",
+            "sendBlockedPluginDisabled": "Pranešimas neišsiųstas. Įjunkite OpenPGP Nustatymuose, kad galėtumėte siųsti žinutes šiame šifruotame kambaryje.",
+            "sendBlockedRoomIneligible": "Pranešimas neišsiųstas. OpenPGP šifravimui kambarys turi būti tik nariams ir atskleisti tikrus adresus."
         },
         "verifyPeer": {
             "chipAriaLabel": "Užšifruota {{name}}. Spustelėkite norėdami patvirtinti pirštų atspaudą",
@@ -867,7 +886,14 @@
         "showLinkImage": "Rodyti nuotrauką",
         "emojiSuggestions": "Emoji pasiūlymai",
         "saveMessage": "Išsaugoti žinutę",
-        "removeFromSaved": "Pašalinti iš išsaugotų"
+        "removeFromSaved": "Pašalinti iš išsaugotų",
+        "searchInConversation": "Ieškoti pokalbyje",
+        "send": "Siųsti",
+        "replyingTo": "Atsakoma {{name}}",
+        "imageAttachment": "Vaizdo priedas",
+        "image": "Vaizdas",
+        "encryptedAriaLabel": "Užšifruota naudojant {{protocol}}, pasitikėjimas {{trust}}",
+        "forwardFallbackHeader": "{{author}} parašė:"
     },
     "dates": {
         "today": "Šiandien",
@@ -1115,26 +1141,26 @@
             },
             "omemoDevices": {
                 "title": "Jūsų OMEMO įrenginiai",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Įrenginiai, kuriuos kitos programos užregistravo jūsų paskyroje OMEMO šifravimui. „Yakyu Chat“ dar nenaudoja OMEMO; šis sąrašas leidžia tik juos peržiūrėti ir pašalinti.",
+                "offline": "Prisijunkite, kad matytumėte savo OMEMO įrenginius.",
+                "loading": "Įkeliami įrenginiai…",
+                "loadFailed": "Nepavyko perskaityti jūsų OMEMO įrenginių.",
+                "retry": "Bandyti dar kartą",
+                "listUnreadable": "Nepavyko perskaityti šio sąrašo.",
+                "empty": "Įrenginių nėra.",
+                "unnamed": "Įrenginys be pavadinimo",
+                "deviceId": "Įrenginio ID {{id}}",
+                "noFingerprint": "Raktas nepasiekiamas",
+                "remove": "Pašalinti",
+                "removeDevice": "Pašalinti {{name}}",
+                "removeTitle": "Pašalinti šį įrenginį?",
+                "removeMessage": "{{name}} bus pašalintas iš jūsų paskyros OMEMO įrenginių sąrašo, o kontaktai nebešifruos jam žinučių. Kitą kartą prisijungęs jis gali vėl pasidėti.",
+                "removeAction": "Pašalinti įrenginį",
+                "removed": "Įrenginys pašalintas.",
+                "removeFailed": "Nepavyko pašalinti įrenginio.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "Senasis OMEMO"
                 }
             },
             "openpgpLabel": "OpenPGP visapusis šifravimas",
@@ -1365,7 +1391,8 @@
             "unlockPassphraseMismatch": "Slaptažodžiai nesutampa",
             "unlockPassphraseTooShort": "Slaptažodį turi sudaryti ne mažiau kaip 8 simboliai",
             "lockedBannerBody": "Šifravimo raktas užrakintas. Įveskite slaptažodį, kad įjungtumėte šifravimą šiai sesijai.",
-            "rotateNotSupportedWeb": "Rakto rotacija internete negalima. Naudokite darbalaukio programą."
+            "rotateNotSupportedWeb": "Rakto rotacija internete negalima. Naudokite darbalaukio programą.",
+            "confirmPassphraseLabel": "Patvirtinkite slaptafrazę"
         },
         "mediaAutoDownload": "Automatinis medijos atsisiuntimas",
         "mediaAutoDownloadDescription": "Pasirinkite, kada nuotraukos, vaizdo įrašai ir failai įkeliami automatiškai.",
@@ -1451,7 +1478,9 @@
         "checkForUpdates": "Tikrinti atnaujinimus",
         "errorNoReleases": "Kol kas nėra pasiekiamų leidimų",
         "errorNetwork": "Nepavyko pasiekti atnaujinimų serverio. Patikrinkite interneto ryšį.",
-        "errorGeneric": "Nepavyko patikrinti atnaujinimų"
+        "errorGeneric": "Nepavyko patikrinti atnaujinimų",
+        "downloadFailed": "Nepavyko atsisiųsti naujinio",
+        "relaunchFailed": "Nepavyko iš naujo paleisti programos"
     },
     "menu": {
         "showConsole": "Rodyti konsolę",
@@ -1483,7 +1512,7 @@
         "contactUs": "Susisiekite su mumis",
         "viewOnGithub": "Peržiūrėti GitHub",
         "copyVersionInfo": "Kopijuoti versijos informaciją",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Sukurta pagal Fluux Messenger, autorius:"
     },
     "profile": {
         "authentication": "Tapatybės patvirtinimas",
@@ -1553,7 +1582,13 @@
         "hideType": "Slėpti {{type}}",
         "goToLive": "Tęsti automatinį slinkimą",
         "invalidXml": "Neteisinga XML stanza",
-        "failedToSend": "Nepavyko išsiųsti"
+        "failedToSend": "Nepavyko išsiųsti",
+        "entry_one": "{{displayCount}} įrašas",
+        "entry_other": "{{displayCount}} įrašų",
+        "domain": "Domenas",
+        "identity": "Tapatybė",
+        "unknown": "Nežinoma",
+        "features": "Funkcijos ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1601,7 +1636,10 @@
         "dragOrClick": "Vilkite paveikslėlį čia arba spustelėkite įkelti",
         "takePhotoDescription": "Nufotografuokite savo kamera",
         "chooseDifferentSource": "Pasirinkti kitą šaltinį",
-        "takePhoto": "Fotografuoti"
+        "takePhoto": "Fotografuoti",
+        "webcamPreviewFailed": "Nepavyko paleisti kameros peržiūros",
+        "canvasUnsupported": "Canvas nepalaikomas",
+        "preview": "Peržiūra"
     },
     "shortcuts": {
         "title": "Spartieji klavišai",
@@ -1705,7 +1743,7 @@
             "justNow": "ką tik",
             "truncatedBanner": "Rodomi pirmieji {{shown}} iš {{total}} vartotojų. Patikslinkite paiešką, kad susiaurintumėte rezultatus.",
             "truncatedBannerNoTotal": "Rodomi pirmieji {{shown}} vartotojų. Patikslinkite paiešką, kad susiaurintumėte rezultatus.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Šis serveris nepalaiko visų registruotų naudotojų sąrašo; rodomi šiuo metu prisijungę naudotojai."
         },
         "userView": {
             "title": "Vartotojas",
@@ -1753,8 +1791,9 @@
                 "onlineRooms": "Aktyvūs kambariai",
                 "vhosts": "Virtualūs serveriai"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Įkeliama serverio statistika…"
+        },
+        "breadcrumb": "Naršymo kelias"
     },
     "commandPalette": {
         "drafts": "Juodraščiai",
@@ -1778,7 +1817,7 @@
         "filteringContacts": "Filtruojami kontaktai...",
         "filteringRooms": "Filtruojami kambariai...",
         "filteringCommands": "Filtruojamos komandos...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Ieškoti „{{query}}“ žinutėse",
         "attention": "Reikia dėmesio"
     },
     "windowControls": {
@@ -2049,10 +2088,10 @@
         "tryAgain": "Bandyti dar kartą",
         "full": "Išsaugotų žinučių sąrašas pilnas ({{count}}). Pašalinkite vieną, kad išsaugotumėte kitą.",
         "refused": "Jūsų serveris atsisakė saugoti šią žinutę.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Išsaugotos žinutės yra užrakintos",
+        "lockedHint": "Jos užantspauduotos jūsų OpenPGP raktu. Atrakinkite raktą, kad jas perskaitytumėte.",
+        "lockedSome": "{{count}} išsaugotų žinučių užrakinta, kol atrakinsite savo OpenPGP raktą.",
+        "unverified": "Nepatvirtinta: neužantspauduota jūsų raktu",
         "headerButton": "Išsaugota šiame pokalbyje ({{count}}). Jas matote tik jūs.",
         "scopeLabel": "Pokalbyje {{name}}",
         "clearScope": "Rodyti visas išsaugotas žinutes",
@@ -2107,5 +2146,24 @@
         "saveFailed": "Nepavyko išsaugoti pasirinkimo šiame įrenginyje. Bendrinimas čia išjungtas, bet gali būti tęsiamas vėl atidarius programėlę. Patikrinkite prieigą prie saugyklos.",
         "sharedChoice": "Nustatymas sinchronizuojamas tarp atnaujintų šios paskyros programėlių. Senesnės programėlės gali naudoti savo vietinį nustatymą.",
         "syncFailed": "Bendrinimas šiame įrenginyje išjungtas. Nepavyko patvirtinti paskyros pasirinkimo arba paskutinio pakeitimo. Kiti įrenginiai vis dar gali bendrinti."
+    },
+    "code": {
+        "copy": "Kopijuoti kodą",
+        "copied": "Nukopijuota!",
+        "label": "Kodas",
+        "expand": "Išplėsti kodą"
+    },
+    "webPush": {
+        "permissionDenied": "Pranešimų leidimas atmestas",
+        "permissionNotGranted": "Pranešimų leidimas nesuteiktas ({{status}})",
+        "differentServerSubscription": "Naršyklė jau turi tiesioginių pranešimų prenumeratą kitam serveriui",
+        "missingEncryptionKeys": "Naršyklės tiesioginių pranešimų prenumeratoje trūksta šifravimo raktų"
+    },
+    "preview": {
+        "fetchFailed": "Nepavyko gauti peržiūros",
+        "loadFailed": "Nepavyko įkelti peržiūros"
+    },
+    "download": {
+        "failed": "Atsisiųsti nepavyko"
     }
 }

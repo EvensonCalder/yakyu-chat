@@ -143,6 +143,34 @@ describe('HeaderOverflowKebab', () => {
     // root actions visible again
     expect(screen.getByText('Search')).toBeInTheDocument()
   })
+
+  it.each([['hover', true], ['touch', false]])('%s: panel-submenu keeps panel open on internal clicks and returns on Back/Escape', (_name, hover) => {
+    mockHasHover.mockReturnValue(hover)
+    const onInternal = vi.fn()
+    const entries: OverflowEntry[] = [
+      { kind: 'action', key: 'search', label: 'Search', icon: Search, onSelect: vi.fn() },
+      {
+        kind: 'panel-submenu',
+        key: 'panel',
+        label: 'Read sharing',
+        icon: Bell,
+        renderContent: () => (
+          <button type="button" onClick={onInternal}>Toggle inside panel</button>
+        ),
+      },
+    ]
+    render(<HeaderOverflowKebab ariaLabel="More" entries={entries} />)
+    fireEvent.click(screen.getByLabelText('More'))
+    fireEvent.click(screen.getByText('Read sharing'))
+    const innerBtn = screen.getByRole('button', { name: 'Toggle inside panel' })
+    fireEvent.click(innerBtn)
+    expect(onInternal).toHaveBeenCalledTimes(1)
+    // Panel stays open after internal interaction
+    expect(screen.getByRole('button', { name: 'Toggle inside panel' })).toBeInTheDocument()
+    // Back returns to root list
+    fireEvent.click(screen.getByLabelText('Back'))
+    expect(screen.getByText('Search')).toBeInTheDocument()
+  })
 })
 
 it('touch: Escape returns from a submenu with focus on its opener', () => {

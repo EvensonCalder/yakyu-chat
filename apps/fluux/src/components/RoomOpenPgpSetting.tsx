@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useXMPPContext } from '@fluux/sdk'
-import { setRoomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
+import { RoomOpenPgpStorageError, setRoomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { Toggle } from './ui/Toggle'
 
 export function RoomOpenPgpSetting({ roomJid }: { roomJid: string }) {
@@ -27,8 +27,8 @@ export function RoomOpenPgpSetting({ roomJid }: { roomJid: string }) {
         await client.rooms.queryRoomOpenPgpRecipients(roomJid)
       }
       if (scope.isCurrent()) setRoomRequiresOpenPgp(scope.jid, roomJid, required)
-    } catch {
-      setError('rooms.openPgpRoomUnavailable')
+    } catch (err) {
+      setError(err instanceof RoomOpenPgpStorageError ? 'rooms.openPgpStorageError' : 'rooms.openPgpRoomUnavailable')
     } finally {
       setChecking(false)
     }
@@ -42,7 +42,13 @@ export function RoomOpenPgpSetting({ roomJid }: { roomJid: string }) {
           disabled={!scope.jid} loading={checking} onChange={change} preserveFocusWhileLoading />
       </div>
       <p id={descriptionId} className="text-xs text-fluux-muted">{t('rooms.openPgpDescription')}</p>
-      {error && <p role="alert" className="text-xs text-fluux-error">{t(error)}</p>}
+      {error && (
+        <p role="alert" className="text-xs text-fluux-error">
+          {error === 'rooms.openPgpStorageError'
+            ? t('rooms.openPgpStorageError', 'Could not save the encryption setting on this device.')
+            : t(error)}
+        </p>
+      )}
     </section>
   )
 }

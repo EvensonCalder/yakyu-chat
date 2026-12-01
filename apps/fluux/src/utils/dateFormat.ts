@@ -5,24 +5,98 @@
  */
 
 import { format, isToday, isYesterday, type Locale } from 'date-fns'
-import { ca, cs, de, el, enUS, es, fr, hu, it, nl, pl, pt, ro } from 'date-fns/locale'
-import type { TimeFormat } from '@/stores/settingsStore'
-
-// Map language codes to date-fns locales
-const dateLocales: Record<string, Locale> = {
-  en: enUS,
+import {
+  ar,
+  be,
+  bg,
   ca,
   cs,
+  da,
   de,
   el,
+  enUS,
   es,
+  et,
+  fi,
   fr,
+  he,
+  hr,
   hu,
+  is,
   it,
+  ko,
+  lt,
+  lv,
+  mt,
+  nb,
   nl,
   pl,
   pt,
   ro,
+  ru,
+  sk,
+  sl,
+  sv,
+  uk,
+  zhCN,
+} from 'date-fns/locale'
+import type { TimeFormat } from '@/stores/settingsStore'
+
+// Map normalized language codes (both full BCP-47 tags and base subtags) to date-fns locales.
+// Covers 33 of 34 supported languages; Irish ('ga') lacks a date-fns locale and uses Intl fallback.
+const dateLocales: Record<string, Locale> = {
+  ar,
+  be,
+  bg,
+  ca,
+  cs,
+  da,
+  de,
+  el,
+  en: enUS,
+  'en-us': enUS,
+  es,
+  et,
+  fi,
+  fr,
+  he,
+  hr,
+  hu,
+  is,
+  it,
+  ko,
+  lt,
+  lv,
+  mt,
+  nb,
+  nl,
+  pl,
+  pt,
+  ro,
+  ru,
+  sk,
+  sl,
+  sv,
+  uk,
+  zh: zhCN,
+  'zh-cn': zhCN,
+}
+
+// Languages supported by the app that lack a date-fns locale and format via Intl.DateTimeFormat
+const INTL_ONLY_LOCALES = new Set(['ga'])
+
+/**
+ * Normalize a BCP-47 or underscore-delimited language tag into lowercase form and base subtag.
+ */
+function parseLang(lang: string): { normalized: string; base: string } {
+  const normalized = (lang || 'en').trim().replace(/_/g, '-').toLowerCase()
+  const base = normalized.split('-')[0] || 'en'
+  return { normalized, base }
+}
+
+function usesIntlFallback(lang: string): boolean {
+  const { base } = parseLang(lang)
+  return INTL_ONLY_LOCALES.has(base)
 }
 
 // Cache for system locale 12-hour detection
@@ -30,10 +104,12 @@ let _systemUses12Hour: boolean | null = null
 
 /**
  * Get the date-fns locale for a given language code.
- * Falls back to English if the language is not supported.
+ * Accepts both full BCP-47 tags (e.g. 'zh-CN', 'en-US') and stripped base tags ('zh', 'en').
+ * Falls back to English if the language is not supported by date-fns.
  */
 export function getDateLocale(lang: string): Locale {
-  return dateLocales[lang] || enUS
+  const { normalized, base } = parseLang(lang)
+  return dateLocales[normalized] || dateLocales[base] || enUS
 }
 
 /**
@@ -114,6 +190,14 @@ export function formatTime(
   }
 
   if (use12Hour) {
+    if (usesIntlFallback(lang)) {
+      const { normalized } = parseLang(lang)
+      return new Intl.DateTimeFormat(normalized, {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }).format(date)
+    }
     // 12-hour format with AM/PM (e.g., "2:30 PM")
     return format(date, 'h:mm a', { locale })
   } else {
@@ -129,7 +213,7 @@ export function formatTime(
  *
  * @param dateStr - Date string in 'yyyy-MM-dd' format
  * @param t - Translation function from i18next
- * @param lang - Current language code (e.g., 'en', 'fr', 'pt')
+ * @param lang - Current language code (e.g., 'en', 'fr', 'zh-CN')
  * @returns Formatted date string
  */
 export function formatDateHeader(
@@ -146,20 +230,28 @@ export function formatDateHeader(
   if (isToday(date)) return t('dates.today')
   if (isYesterday(date)) return t('dates.yesterday')
 
-  const locale = getDateLocale(lang)
-  return format(date, 'PPP', { locale })
+  return formatLocalizedDate(date, lang)
 }
 
 /**
  * Format a date for display with locale support.
- * Uses the 'PPP' format pattern which produces localized long dates
- * like "December 23, 2025" (en) or "23 décembre 2025" (fr).
+ * Uses date-fns 'PPP' (producing e.g. "December 23rd, 2025", "23 décembre 2025",
+ * "2026年11月29日", "2026년 11월 29일") or Intl.DateTimeFormat for locales
+ * without a date-fns bundle (such as Irish 'ga').
  *
  * @param date - Date to format
  * @param lang - Current language code
  * @returns Formatted date string
  */
 export function formatLocalizedDate(date: Date, lang: string): string {
+  if (usesIntlFallback(lang)) {
+    const { normalized } = parseLang(lang)
+    return new Intl.DateTimeFormat(normalized, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }).format(date)
+  }
   const locale = getDateLocale(lang)
   return format(date, 'PPP', { locale })
 }
@@ -184,7 +276,6 @@ export function formatConversationTime(
   const now = new Date()
   const diffMs = now.getTime() - date.getTime()
   const diffHours = diffMs / (1000 * 60 * 60)
-  const locale = getDateLocale(lang)
 
   // If within last 12 hours or today, show time
   if (diffHours < 12 || isToday(date)) {
@@ -196,6 +287,21 @@ export function formatConversationTime(
     return t('dates.yesterday')
   }
 
-  // Otherwise show short date (e.g., "Dec 23" or "23 déc.")
+  // Otherwise show natural short date
+  const { normalized, base } = parseLang(lang)
+  if (usesIntlFallback(lang)) {
+    return new Intl.DateTimeFormat(normalized, {
+      month: 'short',
+      day: 'numeric',
+    }).format(date)
+  }
+
+  const locale = getDateLocale(lang)
+  if (base === 'zh') {
+    return format(date, 'M月d日', { locale })
+  }
+  if (base === 'ko') {
+    return format(date, 'M월 d일', { locale })
+  }
   return format(date, 'MMM d', { locale })
 }

@@ -514,9 +514,13 @@ export function XmppConsole() {
         <div className="flex items-center gap-4">
           <h3 className="font-semibold text-fluux-text">{t('console.title')}</h3>
           <span className="text-xs text-fluux-muted">
-            {filteredEntries.length !== entries.length
-              ? `${filteredEntries.length}/${entries.length}`
-              : entries.length} entr{entries.length !== 1 ? 'ies' : 'y'}
+            {t('console.entry', {
+              count: entries.length,
+              displayCount:
+                filteredEntries.length !== entries.length
+                  ? `${filteredEntries.length}/${entries.length}`
+                  : String(entries.length),
+            })}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -759,18 +763,18 @@ export function XmppConsole() {
             <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {/* Domain */}
               <div>
-                <h3 className="text-sm font-medium text-fluux-muted mb-1">Domain</h3>
+                <h3 className="text-sm font-medium text-fluux-muted mb-1">{t('console.domain')}</h3>
                 <p className="text-fluux-text font-mono">{serverInfo.domain}</p>
               </div>
 
               {/* Identities */}
               {serverInfo.identities.length > 0 && (
                 <div>
-                  <h3 className="text-sm font-medium text-fluux-muted mb-2">Identity</h3>
+                  <h3 className="text-sm font-medium text-fluux-muted mb-2">{t('console.identity')}</h3>
                   <div className="space-y-1">
                     {serverInfo.identities.map((identity, idx) => (
                       <div key={idx} className="text-fluux-text">
-                        <span className="font-medium">{identity.name || 'Unknown'}</span>
+                        <span className="font-medium">{identity.name || t('console.unknown')}</span>
                         <span className="text-fluux-muted ms-2">({identity.category}/{identity.type})</span>
                       </div>
                     ))}
@@ -781,7 +785,7 @@ export function XmppConsole() {
               {/* Features */}
               <div>
                 <h3 className="text-sm font-medium text-fluux-muted mb-2">
-                  Features ({serverInfo.features.length})
+                  {t('console.features', { count: serverInfo.features.length })}
                 </h3>
                 <div className="bg-fluux-bg rounded p-3 max-h-64 overflow-y-auto">
                   <div className="grid gap-1">

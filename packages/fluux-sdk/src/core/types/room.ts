@@ -268,6 +268,9 @@ export interface RoomEntity {
   /** True if the room is deliberately private — members-only or hidden
    *  (`muc_membersonly`/`muc_hidden`). Used to suppress the exposure warning. */
   isPrivate?: boolean
+  /** True if the room explicitly advertises `muc_membersonly` without `muc_open`.
+   *  Required alongside `isNonAnonymous` and `!isIrcGateway` for room OpenPGP. */
+  isMembersOnly?: boolean
   /** True if the room is an IRC gateway channel (Biboumi et al.), detected via a
    *  conference/irc disco#info identity. IRC has no concept of reactions
    *  (XEP-0444), retractions (XEP-0424) or corrections (XEP-0308), so the UI

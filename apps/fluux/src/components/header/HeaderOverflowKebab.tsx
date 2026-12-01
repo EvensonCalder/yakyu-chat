@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MoreVertical, ChevronLeft, ChevronRight, Check, type LucideIcon } from 'lucide-react'
 import { TouchMenu } from '../ui/TouchMenu'
@@ -28,6 +28,17 @@ export type OverflowEntry =
       label: string
       icon: LucideIcon
       group: HeaderActionGroup
+      kebabClassName?: string
+    }
+  | {
+      kind: 'panel-submenu'
+      key: string
+      label: string
+      /** Optional header title inside the submenu panel; defaults to `label`. */
+      title?: string
+      icon: LucideIcon
+      /** Custom React content rendered inside the submenu without auto-closing on internal clicks. */
+      renderContent: () => ReactNode
       kebabClassName?: string
     }
 
@@ -81,8 +92,14 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
   useClickOutside(containerRef, () => setIsOpen(false), isOpen && hasHover)
 
   const close = () => { setIsOpen(false); setMenuView('root'); setLastSubmenu(null) }
-  const activeSubmenu = entries.find((e) => e.kind === 'submenu' && e.key === menuView)
-  const inSub = activeSubmenu?.kind === 'submenu'
+  const activeSubmenu = entries.find((e) => (e.kind === 'submenu' || e.kind === 'panel-submenu') && e.key === menuView)
+  const inSub = activeSubmenu?.kind === 'submenu' || activeSubmenu?.kind === 'panel-submenu'
+  const isPanelSub = activeSubmenu?.kind === 'panel-submenu'
+  const subTitle = activeSubmenu?.kind === 'submenu'
+    ? activeSubmenu.group.title
+    : activeSubmenu?.kind === 'panel-submenu'
+      ? (activeSubmenu.title ?? activeSubmenu.label)
+      : undefined
   const backToRoot = () => setMenuView('root')
 
   // Consume Escape only while open so it can't also fire the window-level
@@ -129,26 +146,31 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
         {isOpen && (
           <div
             ref={menu.menuRef}
-            role="menu"
+            role={isPanelSub ? 'dialog' : 'menu'}
+            aria-label={isPanelSub ? subTitle : undefined}
             style={{ left: menu.position.x, top: menu.position.y }}
-            className="fixed w-64 max-w-[calc(100vw-1rem)] fluux-popover rounded-lg z-50 py-1"
+            className={`fixed ${isPanelSub ? 'w-72' : 'w-64'} max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto fluux-popover rounded-lg z-50 py-1`}
           >
             {inSub ? (
               <>
                 <button
                   ref={backRowRef}
                   type="button"
-                  role="menuitem"
+                  role={isPanelSub ? undefined : 'menuitem'}
                   onClick={backToRoot}
                   aria-label={t('common.back')}
                   className={`${ROW} text-fluux-muted mb-1 border-b border-fluux-border`}
                 >
                   <ChevronLeft className="size-4 flex-shrink-0 rtl-mirror" />
-                  <span className="flex-1 text-xs font-semibold">{activeSubmenu.group.title}</span>
+                  <span className="flex-1 text-xs font-semibold">{subTitle}</span>
                 </button>
-                {activeSubmenu.group.items.map((item) => (
-                  <ItemRow key={item.key} item={item} onPick={() => { close(); item.onSelect() }} />
-                ))}
+                {activeSubmenu.kind === 'submenu' ? (
+                  activeSubmenu.group.items.map((item) => (
+                    <ItemRow key={item.key} item={item} onPick={() => { close(); item.onSelect() }} />
+                  ))
+                ) : (
+                  <div className="py-1">{activeSubmenu.renderContent()}</div>
+                )}
               </>
             ) : entries.map((e) =>
               e.kind === 'action' ? (
@@ -163,7 +185,7 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
                   <button
                     type="button"
                     role="menuitem"
-                    aria-haspopup="menu"
+                    aria-haspopup={e.kind === 'panel-submenu' ? 'dialog' : 'menu'}
                     ref={lastSubmenu === e.key ? submenuTriggerRef : undefined}
                     onClick={() => { setLastSubmenu(e.key); setMenuView(e.key) }}
                     className={`${ROW} text-fluux-text`}
@@ -186,15 +208,19 @@ export function HeaderOverflowKebab({ ariaLabel, entries, triggerClassName }: He
     <div className="relative" ref={containerRef} onKeyDown={preserveActivation}>
       {trigger}
       <TouchMenu anchor={menu.triggerRef.current} open={isOpen} onClose={close}
-        title={inSub ? activeSubmenu.group.title : ariaLabel} ariaLabel={ariaLabel}
+        title={inSub ? subTitle : ariaLabel} ariaLabel={ariaLabel}
         viewKey={menuView} onBack={inSub ? () => setMenuView('root') : undefined}
         returnFocusRef={submenuTriggerRef}>
         {inSub ? (
-          <div role="menu" className="py-1">
-            {activeSubmenu.group.items.map((item) => (
-              <ItemRow key={item.key} item={item} onPick={() => { close(); item.onSelect() }} />
-            ))}
-          </div>
+          activeSubmenu.kind === 'submenu' ? (
+            <div role="menu" className="py-1">
+              {activeSubmenu.group.items.map((item) => (
+                <ItemRow key={item.key} item={item} onPick={() => { close(); item.onSelect() }} />
+              ))}
+            </div>
+          ) : (
+            <div className="py-1">{activeSubmenu.renderContent()}</div>
+          )
         ) : (
           <div role="menu" className="py-1">
             {entries.map((e) =>

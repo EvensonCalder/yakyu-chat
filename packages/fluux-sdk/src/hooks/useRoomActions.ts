@@ -103,8 +103,8 @@ export function useRoomActions() {
   }, [roomStore])
 
   const createQuickChat = useCallback(
-    async (nickname: string, topic?: string, invitees?: string[]): Promise<string> => {
-      return await client.rooms.createQuickChat(nickname, topic, invitees)
+    async (nickname: string, topic?: string, invitees?: string[], locale?: string): Promise<string> => {
+      return await client.rooms.createQuickChat(nickname, topic, invitees, locale)
     },
     [client]
   )

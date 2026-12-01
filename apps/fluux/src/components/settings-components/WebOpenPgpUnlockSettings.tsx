@@ -1,5 +1,5 @@
 // @scope.file app.openpgp.unlock_settings
-// @hash sha256:a577f1815b7cdc4d
+// @hash sha256:baaa208ff58266d0
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
 // @ref openpgp.unlock_lease sha256:b5f56ed110305946 : Read and update only the selected account's live lease.
 // @ref openpgp.save_cached_lease sha256:aed3a8166e9048e4 : Bind the saved choice to the account and current lease.
@@ -12,6 +12,8 @@ import { clearCachedPassphrase, saveCachedUnlock, WEB_UNLOCK_DURATION_MS, webPas
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { ModalOverlay } from '@/components/ModalOverlay'
 import { WebUnlockPolicyFields } from '@/components/WebUnlockPolicyFields'
+import { useSettingsStore } from '@/stores/settingsStore'
+import { getEffectiveTimeFormat } from '@/utils/dateFormat'
 import {
   enrollWebPasskey,
   getWebPasskey,
@@ -40,6 +42,7 @@ function WebOpenPgpUnlockAccountSettings({
   onLockAndForget,
 }: WebOpenPgpUnlockSettingsProps) {
   const { t, i18n } = useTranslation()
+  const timeFormat = useSettingsStore((s) => s.timeFormat)
   const session = webPassphraseSession(accountJid)
   const expiresAt = useSyncExternalStore(
     session.subscribe,
@@ -198,7 +201,11 @@ function WebOpenPgpUnlockAccountSettings({
             </p>
             {typeof expiresAt === 'number' && <p className="mt-1 text-xs text-fluux-muted">
               {t('settings.encryption.autoLockAt', {
-                time: new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' }).format(expiresAt),
+                time: new Intl.DateTimeFormat(i18n.language, {
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                  hour12: getEffectiveTimeFormat(timeFormat) === '12h',
+                }).format(expiresAt),
               })}
             </p>}
             {currentPolicy === 'trusted' && <p className="mt-1 text-xs text-fluux-muted">

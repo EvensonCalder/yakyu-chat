@@ -20,7 +20,12 @@
         "block": "Blocáil",
         "copied": "Cóipeáilte",
         "comingSoon": "Ag teacht go luath",
-        "dismiss": "Diúltaigh"
+        "dismiss": "Diúltaigh",
+        "hideDetails": "Folaigh mionsonraí",
+        "showDetails": "Taispeáin mionsonraí",
+        "loading": "Ag lódáil…",
+        "remove": "Bain",
+        "saved": "Sábháilte"
     },
     "login": {
         "title": "Yakyu Chat",
@@ -355,7 +360,8 @@
         "outcast": "Coiscthe",
         "role": {
             "moderator": "Modhnóir",
-            "visitor": "Cuairteoir"
+            "visitor": "Cuairteoir",
+            "label": "Ról"
         },
         "connections": "ceangail",
         "mod": "mod.",
@@ -617,7 +623,16 @@
         "unreadMessages_two": "{{displayCount}} theachtaireacht gan léamh",
         "unreadMessages_few": "{{displayCount}} theachtaireacht gan léamh",
         "unreadMessages_many": "{{displayCount}} dteachtaireacht gan léamh",
-        "unreadMessages_other": "{{displayCount}} teachtaireacht gan léamh"
+        "unreadMessages_other": "{{displayCount}} teachtaireacht gan léamh",
+        "affiliationLabel": "Cleamhnacht",
+        "roomInfo": "Eolas an tseomra",
+        "openPgpStorageError": "Níorbh fhéidir an socrú criptithe a shábháil. Bain triail eile as.",
+        "encryptionEnable": "Cumasaigh criptiú OpenPGP",
+        "encryptionDisable": "Díchumasaigh criptiú OpenPGP",
+        "encryptionCheckingMembers": "Ag seiceáil eochracha criptithe na mball…",
+        "encryptionMembersSummary": "Criptithe do {{count}} ball",
+        "encryptionAllVerified": "Gach {{count}} ball fíoraithe",
+        "encryptionBlockedMembers": "Ní féidir le roinnt ball teachtaireachtaí criptithe a fháil"
     },
     "events": {
         "invitedBy": "Cuireadh ag {{name}}",
@@ -835,7 +850,11 @@
             },
             "couldNotDecryptKeyUnavailable": "Criptithe le heochair nach bhfuil ag an ngléas seo",
             "couldNotDecryptSignature": "Níor taispeánadh an teachtaireacht seo toisc nárbh fhéidir muinín a chur ina síniú",
-            "couldNotDecryptUnreadable": "Níorbh fhéidir an teachtaireacht seo a léamh"
+            "couldNotDecryptUnreadable": "Níorbh fhéidir an teachtaireacht seo a léamh",
+            "sendBlockedKeyMissing": "Níor seoladh an teachtaireacht. Níl aon eochair chriptithe ar fáil d’fhaighteoir.",
+            "sendBlockedKeysetIncomplete": "Níor seoladh an teachtaireacht. Níorbh fhéidir gach eochair chriptithe a fhíorú faoi láthair. Bain triail eile as.",
+            "sendBlockedPluginDisabled": "Níor seoladh an teachtaireacht. Cumasaigh OpenPGP sna Socruithe chun teachtaireachtaí a sheoladh sa seomra criptithe seo.",
+            "sendBlockedRoomIneligible": "Níor seoladh an teachtaireacht. Ní mór don seomra seo bheith do bhaill amháin agus fíorsheoltaí a nochtadh le haghaidh OpenPGP."
         },
         "verifyPeer": {
             "chipAriaLabel": "Criptithe go {{name}}. Cliceáil chun méarlorg a fhíorú",
@@ -869,7 +888,14 @@
         "showLinkImage": "Taispeáin íomhá",
         "emojiSuggestions": "Moltaí emoji",
         "saveMessage": "Sábháil an teachtaireacht",
-        "removeFromSaved": "Bain de na cinn shábháilte"
+        "removeFromSaved": "Bain de na cinn shábháilte",
+        "searchInConversation": "Cuardaigh sa chomhrá",
+        "send": "Seol",
+        "replyingTo": "Ag freagairt do {{name}}",
+        "imageAttachment": "Ceangaltán íomhá",
+        "image": "Íomhá",
+        "encryptedAriaLabel": "Criptithe le {{protocol}}, muinín {{trust}}",
+        "forwardFallbackHeader": "Scríobh {{author}}:"
     },
     "dates": {
         "today": "Inniu",
@@ -1117,26 +1143,26 @@
             },
             "omemoDevices": {
                 "title": "Do ghléasanna OMEMO",
-                "description": "Devices that other apps registered on your account for OMEMO. Yakyu Chat does not use OMEMO yet; this list only lets you review and remove them.",
-                "offline": "Connect to see your OMEMO devices.",
-                "loading": "Loading devices…",
-                "loadFailed": "Couldn't read your OMEMO devices.",
-                "retry": "Try again",
-                "listUnreadable": "This list couldn't be read.",
-                "empty": "No devices.",
-                "unnamed": "Unnamed device",
-                "deviceId": "Device ID {{id}}",
-                "noFingerprint": "Key unavailable",
-                "remove": "Remove",
-                "removeDevice": "Remove {{name}}",
-                "removeTitle": "Remove this device?",
-                "removeMessage": "{{name}} will be removed from your account's OMEMO device list, and contacts will stop encrypting messages to it. It may add itself again the next time it connects.",
-                "removeAction": "Remove device",
-                "removed": "Device removed.",
-                "removeFailed": "Couldn't remove the device.",
+                "description": "Gléasanna a chláraigh aipeanna eile ar do chuntas le haghaidh OMEMO. Ní úsáideann Yakyu Chat OMEMO fós; ní cheadaíonn an liosta seo ach iad a athbhreithniú agus a bhaint.",
+                "offline": "Ceangail chun do ghléasanna OMEMO a fheiceáil.",
+                "loading": "Ag lódáil gléasanna…",
+                "loadFailed": "Níorbh fhéidir do ghléasanna OMEMO a léamh.",
+                "retry": "Bain triail eile as",
+                "listUnreadable": "Níorbh fhéidir an liosta seo a léamh.",
+                "empty": "Gan aon ghléas.",
+                "unnamed": "Gléas gan ainm",
+                "deviceId": "Aitheantas gléis {{id}}",
+                "noFingerprint": "Eochair nach bhfuil ar fáil",
+                "remove": "Bain",
+                "removeDevice": "Bain {{name}}",
+                "removeTitle": "Bain an gléas seo?",
+                "removeMessage": "Bainfear {{name}} ó liosta gléasanna OMEMO do chuntais, agus stopfaidh teagmhálaithe de theachtaireachtaí a chriptiú chuige. D’fhéadfadh sé é féin a chur leis arís an chéad uair eile a cheanglóidh sé.",
+                "removeAction": "Bain an gléas",
+                "removed": "Baineadh an gléas.",
+                "removeFailed": "Níorbh fhéidir an gléas a bhaint.",
                 "protocol": {
                     "omemo2": "OMEMO 2",
-                    "legacy": "Legacy OMEMO"
+                    "legacy": "OMEMO oidhreachta"
                 }
             },
             "openpgpLabel": "Criptiúchán ceann-go-ceann OpenPGP",
@@ -1367,7 +1393,8 @@
             "unlockPassphraseMismatch": "Ní hionann na pasfhrásaí",
             "unlockPassphraseTooShort": "Caithfidh an pasfhrása a bheith ar a laghad 8 gcarachtar",
             "lockedBannerBody": "Tá d'eochair criptiúcháin glasáilte. Cuir isteach do phasfhrása chun criptiú a chumasú don seisiún seo.",
-            "rotateNotSupportedWeb": "Níl rothlú eochrach ar fáil ar an ngréasán. Úsáid an aip deisce."
+            "rotateNotSupportedWeb": "Níl rothlú eochrach ar fáil ar an ngréasán. Úsáid an aip deisce.",
+            "confirmPassphraseLabel": "Deimhnigh an pasfhrása"
         },
         "mediaAutoDownload": "Íoslódáil uathoibríoch meán",
         "mediaAutoDownloadDescription": "Roghnaigh cathain a luchtaítear íomhánna, físeáin agus comhaid go huathoibríoch.",
@@ -1453,7 +1480,9 @@
         "checkForUpdates": "Seiceáil Nuashonruithe",
         "errorNoReleases": "Níl aon eisiúintí ar fáil fós",
         "errorNetwork": "Ní féidir an freastalaí nuashonraithe a shroicheadh. Seiceáil do cheangal idirlín.",
-        "errorGeneric": "Theip ar sheiceáil nuashonruithe"
+        "errorGeneric": "Theip ar sheiceáil nuashonruithe",
+        "downloadFailed": "Theip ar an nuashonrú a íoslódáil",
+        "relaunchFailed": "Theip ar an aip a atosú"
     },
     "menu": {
         "showConsole": "Taispeáin Consól",
@@ -1485,7 +1514,7 @@
         "contactUs": "Déan teagmháil linn",
         "viewOnGithub": "Féach ar GitHub",
         "copyVersionInfo": "Cóipeáil faisnéis leagain",
-        "basedOn": "Based on Fluux Messenger by"
+        "basedOn": "Bunaithe ar Fluux Messenger le"
     },
     "profile": {
         "authentication": "Fíordheimhniú",
@@ -1555,7 +1584,13 @@
         "hideType": "Folaigh {{type}}",
         "goToLive": "Atosaigh uathscrollú",
         "invalidXml": "Stanza XML neamhbhailí",
-        "failedToSend": "Theip ar sheoladh"
+        "failedToSend": "Theip ar sheoladh",
+        "entry_one": "{{displayCount}} iontráil",
+        "entry_other": "{{displayCount}} iontráil",
+        "domain": "Fearann",
+        "identity": "Aitheantas",
+        "unknown": "Anaithnid",
+        "features": "Gnéithe ({{count}})"
     },
     "emptyState": {
         "messages": {
@@ -1603,7 +1638,10 @@
         "dragOrClick": "Tarraing íomhá anseo nó cliceáil le huaslódáil",
         "takePhotoDescription": "Glac grianghraf le do cheamara",
         "chooseDifferentSource": "Roghnaigh foinse difriúil",
-        "takePhoto": "Glac Grianghraf"
+        "takePhoto": "Glac Grianghraf",
+        "webcamPreviewFailed": "Níorbh fhéidir réamhamharc an cheamara ghréasáin a thosú",
+        "canvasUnsupported": "Ní thacaítear le Canvas",
+        "preview": "Réamhamharc"
     },
     "shortcuts": {
         "title": "Aicearraí Méarchláir",
@@ -1707,7 +1745,7 @@
             "justNow": "ar ball beag",
             "truncatedBanner": "Ag taispeáint na chéad {{shown}} as {{total}} úsáideoir. Caolú do chuardach chun torthaí a chúngú.",
             "truncatedBannerNoTotal": "Ag taispeáint na chéad {{shown}} úsáideoir. Caolú do chuardach chun torthaí a chúngú.",
-            "onlineOnlyBanner": "This server does not support listing all registered users; showing currently online users."
+            "onlineOnlyBanner": "Ní thacaíonn an freastalaí seo le gach úsáideoir cláraithe a liostú; ag taispeáint úsáideoirí atá ar líne faoi láthair."
         },
         "userView": {
             "title": "Úsáideoir",
@@ -1755,8 +1793,9 @@
                 "onlineRooms": "Seomraí gníomhacha",
                 "vhosts": "Óstaigh fhíorúla"
             },
-            "loading": "Loading server statistics..."
-        }
+            "loading": "Ag lódáil staitisticí an fhreastalaí…"
+        },
+        "breadcrumb": "Cosán nascleanúna"
     },
     "commandPalette": {
         "drafts": "Dréachtaí",
@@ -1780,7 +1819,7 @@
         "filteringContacts": "Ag scagadh teagmhálacha...",
         "filteringRooms": "Ag scagadh seomraí...",
         "filteringCommands": "Ag scagadh orduithe...",
-        "searchMessages": "Search messages for \"{{query}}\"",
+        "searchMessages": "Cuardaigh “{{query}}” sna teachtaireachtaí",
         "attention": "Teastaíonn aird"
     },
     "windowControls": {
@@ -2051,10 +2090,10 @@
         "tryAgain": "Bain triail eile as",
         "full": "Tá liosta na dteachtaireachtaí sábháilte lán ({{count}}). Bain ceann amach chun ceann eile a shábháil.",
         "refused": "Dhiúltaigh do fhreastalaí an teachtaireacht seo a stóráil.",
-        "locked": "Saved messages are locked",
-        "lockedHint": "They are sealed with your OpenPGP key. Unlock your key to read them.",
-        "lockedSome": "{{count}} saved messages are locked until your OpenPGP key is unlocked.",
-        "unverified": "Not verified: not sealed with your key",
+        "locked": "Tá teachtaireachtaí sábháilte faoi ghlas",
+        "lockedHint": "Tá siad séalaithe le d’eochair OpenPGP. Díghlasáil d’eochair chun iad a léamh.",
+        "lockedSome": "Tá {{count}} teachtaireacht sábháilte faoi ghlas go dtí go ndíghlasálann tú d’eochair OpenPGP.",
+        "unverified": "Neamhfhíoraithe: gan séalú le d’eochair",
         "headerButton": "Sábháilte sa chomhrá seo ({{count}}). Ní fheiceann ach tusa iad.",
         "scopeLabel": "I {{name}}",
         "clearScope": "Taispeáin gach teachtaireacht shábháilte",
@@ -2107,5 +2146,24 @@
         "saveFailed": "Níorbh fhéidir an rogha seo a shábháil ar an ngléas seo. Tá comhroinnt múchta anseo, ach d’fhéadfadh sí tosú arís nuair a athosclaítear an aip. Seiceáil rochtain ar an stóras.",
         "sharedChoice": "Sioncronaítear an socrú idir aipeanna nuashonraithe an chuntais seo. Seans go n-úsáidfidh aipeanna níos sine a socrú áitiúil féin.",
         "syncFailed": "Tá comhroinnt múchta ar an ngléas seo. Níorbh fhéidir rogha an chuntais nó an t-athrú is déanaí a dheimhniú. D’fhéadfadh gléasanna eile a bheith ag comhroinnt fós."
+    },
+    "code": {
+        "copy": "Cóipeáil an cód",
+        "copied": "Cóipeáilte!",
+        "label": "Cód",
+        "expand": "Leathnaigh an cód"
+    },
+    "webPush": {
+        "permissionDenied": "Diúltaíodh do chead fógraí",
+        "permissionNotGranted": "Níor deonaíodh cead fógraí ({{status}})",
+        "differentServerSubscription": "Tá síntiús brú ag an mbrabhsálaí do fhreastalaí eile cheana féin",
+        "missingEncryptionKeys": "Eochracha criptithe in easnamh i síntiús brú an bhrabhsálaí"
+    },
+    "preview": {
+        "fetchFailed": "Theip ar an réamhamharc a fháil",
+        "loadFailed": "Theip ar an réamhamharc a lódáil"
+    },
+    "download": {
+        "failed": "Theip ar an íoslódáil"
     }
 }

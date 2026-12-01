@@ -2,7 +2,12 @@ import { iosHaptic } from '@/platform/ios/haptics'
 import { editableForward } from '../utils/forwardMessage'
 import { isSpamModerated } from '@/utils/spamModeration'
 import { isEncryptedSource } from '@/utils/replyEncryption'
-import { roomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
+import { RoomOpenPgpStorageError, roomRequiresOpenPgp, setRoomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
+import { useConversationEncryptionState, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'
+import { checkEncryptionBeforeSend } from '@/e2ee/encryptionSendError'
+import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
+import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
+import { getDateLocale } from '@/utils/dateFormat'
 import { SpamModerationOption } from './SpamModerationOption'
 import { RoomReadBadge } from './RoomReadMarkers'
 import type { GapInterval, MessageRowRef, RoomReadMarkers } from '@fluux/sdk'
@@ -13,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { getRoomModerationId, archiveReference, senderReference, useRoomActive, usePolls, useRoomModeration, useRoomManagement, useRoomEntity, useContactIdentities, getBareJid, generateConsistentColorHexSync, createMessageLookup, useReferencedMessage, useRoomMessageSnapshots, resolveRoomMessageSnapshot, isMessageFromIgnoredUser, isReplyToIgnoredUser, filterIgnoredReactions, canKick, canBan, getAvailableAffiliations, getAvailableRoles, getMyReactions, WhisperCounterpartGoneError, type RoomMessage, type Room, type RoomOccupant, type MentionReference, type ChatStateNotification, type ContactIdentity, type FileAttachment, type RoomAffiliation, type RoomRole, type PollData } from '@fluux/sdk'
 import { useConnectionStore, useIgnoreStore, useRoomStore } from '@fluux/sdk/react'
-import { useSDKStores } from '@fluux/sdk'
+import { useSDKStores, useXMPPContext } from '@fluux/sdk'
 import type { IgnoredUser } from '@fluux/sdk/stores'
 import { useMentionAutocomplete, useMessageHoverState, useConversationDraft, useTimeFormat, useContextMenu, useWhisperCounterpartPresent, useRoomOccupantCountBelow, isSmallScreen } from '@/hooks'
 import { MessageBubble, MessageList, RoomSystemLine, shouldShowAvatar, groupHeaderIndex, whisperThreadPosition, whisperCounterpartPresent, resolveWhisperTarget, decideWhisperSend, decideChatStateRoute, buildReplyContext, canClosePoll, PollBanner, type WhisperThreadPosition, type WhisperTarget } from './conversation'
@@ -123,9 +128,11 @@ const EMPTY_OCCUPANTS: Map<string, RoomOccupant> = new Map()
 
 export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = false, onShowOccupantsChange, onStartChat, onShowProfile, findOnPageRef, onSearchInConversation, onShowSavedInConversation, covered = false, renderMobileOccupants, onCloseMobileOccupants, onRegisterDraftResume }: RoomViewProps) {
   const { ignore: ignoreStore, room: roomStore } = useSDKStores()
+  const { client } = useXMPPContext()
   const { setTargetMessageId, triggerAnimation } = roomStore.getState()
   const readActiveRoomMessages = useCallback(() => roomStore.getState().activeMessages(), [roomStore])
   const { t } = useTranslation()
+  const requestContactSecurity = useContactSecurityRequestStore((s) => s.requestContactSecurity)
   // Active-room state + messaging/scroll actions. Poll / moderation /
   // management actions come from the focused hooks below (they subscribe to no
   // store, so they add no re-render triggers).
@@ -360,6 +367,66 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     if (activeRoom?.jid === roomJid) composerHandleRef.current?.focus()
   }, [whisperTarget, activeRoom?.jid, composerHandleRef])
 
+  const roomEncryptionState = useConversationEncryptionState(activeRoom?.jid ?? null, 'groupchat')
+  const [encryptionToggling, setEncryptionToggling] = useState(false)
+  const [encryptionToggleError, setEncryptionToggleError] = useState<string | null>(null)
+  useEffect(() => {
+    setEncryptionToggleError(null)
+    setEncryptionToggling(false)
+  }, [activeRoom?.jid])
+
+  const handleEnableRoomEncryption = useCallback(async () => {
+    if (!activeRoom) return
+    const scope = client.sdkStores.captureAccountScope()
+    if (!scope.jid) return
+    setEncryptionToggleError(null)
+    setEncryptionToggling(true)
+    try {
+      if (!client.e2ee?.getPlugin('openpgp')) {
+        const msg = t('rooms.openPgpEnableAccount')
+        setEncryptionToggleError(msg)
+        throw new Error(msg)
+      }
+      await client.rooms.queryRoomOpenPgpRecipients(activeRoom.jid)
+      if (scope.isCurrent()) setRoomRequiresOpenPgp(scope.jid, activeRoom.jid, true)
+    } catch (err) {
+      const msg = err instanceof RoomOpenPgpStorageError
+        ? t('rooms.openPgpStorageError', 'Could not save the encryption setting on this device.')
+        : err instanceof Error && err.message === t('rooms.openPgpEnableAccount')
+          ? err.message
+          : t('rooms.openPgpRoomUnavailable')
+      setEncryptionToggleError(msg)
+      throw err
+    } finally {
+      setEncryptionToggling(false)
+    }
+  }, [activeRoom, client, t])
+
+  const handleDisableRoomEncryption = useCallback(async () => {
+    if (!activeRoom) return
+    const scope = client.sdkStores.captureAccountScope()
+    if (!scope.jid) return
+    setEncryptionToggleError(null)
+    setEncryptionToggling(true)
+    try {
+      if (scope.isCurrent()) setRoomRequiresOpenPgp(scope.jid, activeRoom.jid, false)
+    } catch (err) {
+      const msg = err instanceof RoomOpenPgpStorageError
+        ? t('rooms.openPgpStorageError', 'Could not save the encryption setting on this device.')
+        : t('rooms.openPgpRoomUnavailable')
+      setEncryptionToggleError(msg)
+      throw err
+    } finally {
+      setEncryptionToggling(false)
+    }
+  }, [activeRoom, client, t])
+
+  const handleReviewRoomMemberKeys = useCallback((peerJid?: string) => {
+    if (!peerJid || !onShowProfile) return
+    requestContactSecurity(peerJid)
+    onShowProfile(peerJid)
+  }, [requestContactSecurity, onShowProfile])
+
   if (!activeRoom) return null
 
   const membershipPhase = selectRoomMembershipPhase(activeRoom)
@@ -395,6 +462,18 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
             onSearchInConversation={thread.handleSearchInConversation}
             onJumpToDate={thread.handleJumpToDate}
             onShowSavedInConversation={thread.handleShowSaved}
+            encryptionState={roomEncryptionState}
+            onEnableEncryptionClick={roomEncryptionState.kind === 'plaintextForced' ? handleEnableRoomEncryption : undefined}
+            onDisableEncryptionClick={
+              roomEncryptionState.kind === 'encrypted' ||
+              roomEncryptionState.kind === 'rejected' ||
+              (roomEncryptionState.kind === 'unsupported' && roomEncryptionState.needsDecision)
+                ? handleDisableRoomEncryption
+                : undefined
+            }
+            onReviewKeysClick={onShowProfile ? handleReviewRoomMemberKeys : undefined}
+            encryptionToggleError={encryptionToggleError}
+            encryptionToggling={encryptionToggling}
             onBulkModeration={canBulkModerate(activeRoom) ? () => {
               setBulkModerationSender(undefined)
               setBulkModerationReason(undefined)
@@ -497,6 +576,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
                   whisperTarget={whisperTarget}
                   onClearWhisper={handleClearWhisperTarget}
                   sendWhisper={sendWhisper}
+                  encryptionState={roomEncryptionState}
                 />
               </RoomVoiceControls>
             ) : membershipPhase === 'joining' ? (
@@ -859,7 +939,7 @@ export const RoomMessageList = memo(function RoomMessageList({
   const sharingSnapshot = useCallback(() => peerReadMarkers?.isEnabledFor(room.jid) ?? false, [peerReadMarkers, room.jid])
   const collectViews = useSyncExternalStore(peerReadMarkers?.subscribe ?? noPeerMarkerSubscription, sharingSnapshot)
   useEffect(() => peerReadMarkers?.watchConsent(room.jid), [peerReadMarkers, room.jid])
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { formatTime, effectiveTimeFormat } = useTimeFormat()
 
   // Selection-aware, hover-intent toolbar hover state (stable handler identities)
@@ -962,7 +1042,7 @@ export const RoomMessageList = memo(function RoomMessageList({
       <AlertCircle className="size-4 flex-shrink-0" />
       <span className="text-sm">
         {t('rooms.cachedHistoryWarning', {
-          date: format(messages[messages.length - 1].timestamp, 'PPp'),
+          date: format(messages[messages.length - 1].timestamp, 'PPp', { locale: getDateLocale(i18n.language) }),
         })}
       </span>
     </div>
@@ -1697,6 +1777,8 @@ interface RoomMessageInputProps {
   sendWhisper: (roomJid: string, nick: string, body: string, options?: { attachment?: FileAttachment }) => Promise<string>
   /** Whether the app is in dark mode -- used to compute the per-person reply-chip color. */
   isDarkMode?: boolean
+  /** Resolved room encryption state from the shared hook. */
+  encryptionState?: ConversationEncryptionState
 }
 
 export const RoomMessageInput = memo(function RoomMessageInput(props: RoomMessageInputProps & { ref?: React.Ref<MessageComposerHandle> }) {
@@ -1739,11 +1821,13 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
   onClearWhisper,
   sendWhisper,
   isDarkMode,
+  encryptionState = { kind: 'disabled' },
   ref,
 }: RoomMessageInputProps & { ref?: React.Ref<MessageComposerHandle> }) {
   const stores = useSDKStores()
   const { room: roomStore, captureAccountScope } = stores
   const requiresOpenPgp = useRoomRequiresOpenPgp(captureAccountScope().jid, roomJid)
+  const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
   detectRenderLoop('RoomMessageInput')
   const { t, i18n } = useTranslation()
   // Narrow, reference-stable subscriptions: the composer re-renders on entity
@@ -2086,6 +2170,14 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
     }
 
     const encryptRoomMessage = !!scope.jid && roomRequiresOpenPgp(scope.jid, roomJid)
+    if (encryptRoomMessage) {
+      const gate = checkEncryptionBeforeSend(encryptionState)
+      if (gate.blocked) {
+        if (gate.needsUnlock) openWebUnlockDialog()
+        else if (gate.errorKey) addToast('error', gate.fallback ? t(gate.errorKey, gate.fallback) : t(gate.errorKey))
+        return false
+      }
+    }
     // If there's a pending attachment, upload it first (privacy: only upload when user explicitly sends)
     let attachment: FileAttachment | null | undefined
     if (pendingAttachment && uploadFile) {
@@ -2374,6 +2466,15 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
         placeholder={whisperTarget ? t('rooms.whisperPlaceholder', { nick: whisperTarget.nick }) : t('chat.messageRoom', { name: roomName })}
         replyingTo={replyInfo}
         onCancelReply={onCancelReply}
+        replyQuoteHidden={
+          !whisperTarget &&
+          !!activeReply &&
+          encryptionState.kind !== 'encrypted' &&
+          encryptionState.kind !== 'keyLocked' &&
+          encryptionState.kind !== 'blocked' &&
+          encryptionState.kind !== 'checking' &&
+          isEncryptedSource(activeReply)
+        }
         editingMessage={editInfo}
         onCancelEdit={onCancelEdit}
         onSendCorrection={handleCorrection}
@@ -2406,9 +2507,8 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
         onChoosePhoto={onChoosePhoto}
         disabled={!isConnected}
         sendDisabled={whisperCounterpartGone}
-        encryptionState={!whisperTarget && requiresOpenPgp
-          ? { kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', trust: 'unknown' }
-          : undefined}
+        encryptionState={!whisperTarget ? encryptionState : undefined}
+        onEncryptionClick={!whisperTarget && encryptionState.kind === 'keyLocked' ? openWebUnlockDialog : undefined}
         sendBadge={whisperTarget
           ? <Ear className={`absolute bottom-2 end-2 size-2.5 ${whisperCounterpartGone ? 'text-fluux-muted' : 'text-fluux-private'}`} />
           : undefined}

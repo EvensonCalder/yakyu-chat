@@ -15,6 +15,7 @@ import { useXMPPContext } from '../provider'
  * is sent automatically.
  *
  * @param bareJid - The contact's bare JID, or null to skip
+ * @param locale - Optional BCP-47 locale tag for formatting (defaults to runtime locale)
  * @returns The contact's formatted local time, or null if unavailable
  *
  * @example
@@ -25,7 +26,7 @@ import { useXMPPContext } from '../provider'
  * }
  * ```
  */
-export function useContactTime(bareJid: string | null): string | null {
+export function useContactTime(bareJid: string | null, locale?: string): string | null {
   const { client } = useXMPPContext()
   const [offsetMinutes, setOffsetMinutes] = useState<number | null>(null)
   const [time, setTime] = useState<string | null>(null)
@@ -60,32 +61,25 @@ export function useContactTime(bareJid: string | null): string | null {
     }
 
     const computeTime = () => {
-      // Contact's local time = UTC + their offset (in minutes)
+      // Contact's local time = UTC + their offset (in minutes).
+      // Format in UTC timezone so the already-shifted wall-clock fields render
+      // directly in the target locale without double-applying the host timezone.
       const contactLocalMs = Date.now() + offsetMinutes * 60000
       const contactDate = new Date(contactLocalMs)
 
-      // Use UTC methods to read the already-adjusted time,
-      // avoiding any double-application of browser timezone
-      const hours = contactDate.getUTCHours()
-      const minutes = contactDate.getUTCMinutes()
-
-      // Respect locale's 12h/24h preference
-      // Check if locale uses 12h format by formatting a known time
-      const probe = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(new Date(2000, 0, 1, 15))
-      const use12h = probe.includes('3')
-      if (use12h) {
-        const h12 = hours % 12 || 12
-        const ampm = hours < 12 ? 'AM' : 'PM'
-        setTime(`${h12}:${minutes.toString().padStart(2, '0')} ${ampm}`)
-      } else {
-        setTime(`${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`)
-      }
+      setTime(
+        new Intl.DateTimeFormat(locale, {
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZone: 'UTC',
+        }).format(contactDate),
+      )
     }
 
     computeTime()
     const interval = setInterval(computeTime, 60000)
     return () => clearInterval(interval)
-  }, [offsetMinutes])
+  }, [offsetMinutes, locale])
 
   return time
 }

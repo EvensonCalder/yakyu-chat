@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 interface Crumb {
   label: string
@@ -10,8 +11,9 @@ interface AdminBreadcrumbProps {
 }
 
 export function AdminBreadcrumb({ crumbs }: AdminBreadcrumbProps) {
+  const { t } = useTranslation()
   return (
-    <nav className="flex items-center gap-1 min-w-0" aria-label="breadcrumb">
+    <nav className="flex items-center gap-1 min-w-0" aria-label={t('admin.breadcrumb')}>
       {crumbs.map((crumb, index) => {
         const isLast = index === crumbs.length - 1
         return (

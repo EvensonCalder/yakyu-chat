@@ -1084,7 +1084,7 @@ export function MessageComposer({
           <Reply className="rtl-mirror size-4 flex-shrink-0 mt-0.5" style={{ color: replyColor }} />
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium" style={{ color: replyColor }}>
-              Replying to {replyingTo.senderName}
+              {t('chat.replyingTo', { name: replyingTo.senderName })}
             </p>
             {replyQuoteHidden ? (
               <p className="text-xs text-fluux-muted italic truncate flex items-center gap-1">
@@ -1356,7 +1356,7 @@ export function MessageComposer({
           <button
             type="submit"
             disabled={(!text.trim() && !pendingAttachment) || sending || disabled || sendDisabled}
-            aria-label={t('chat.send', 'Send')}
+            aria-label={t('chat.send')}
             title={
               inputClass === 'command'
                 ? t('commands.indicator.willRun')
