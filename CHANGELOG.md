@@ -5,6 +5,24 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.10] - 2026-12-01
+
+### Added
+
+- Control which contacts can receive your online status from their contact profiles
+- Turn outgoing typing indicators on or off for each account on this device
+
+### Changed
+
+- Explain who can see a shared room read position and what turning it off does
+- Require explicit authorization for new incoming presence subscriptions
+
+### Fixed
+
+- Restore cached avatars when opening the app and preserve them across account switches and reconnects
+- Allow changing the web OpenPGP auto-lock policy while the key is unlocked
+- Recover push support discovery and retry media that temporarily fails to load
+
 ## [0.19.0-yakyu.9] - 2026-12-01
 
 ### Added
