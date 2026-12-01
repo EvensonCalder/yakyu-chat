@@ -98,67 +98,8 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  build-macos:
-    name: Build macOS (arm64)
-    needs: prepare
-    runs-on: macos-latest
-    timeout-minutes: 45
-    env:
-      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.commit }}
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: apps/fluux/src-tauri
-          key: yakyu-macos-arm64
-      - run: npm ci
-      - run: |
-          npm run build -w @fluux/omemo
-          npm run build:sdk
-      - name: Build macOS bundle (ad-hoc signed)
-        working-directory: apps/fluux
-        run: |
-          npm run tauri build -- \
-            --target aarch64-apple-darwin \
-            --config src-tauri/tauri.yakyu-unsigned.conf.json
-      - name: Verify macOS ad-hoc bundle signature
-        run: |
-          APP="apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Yakyu Chat.app"
-          codesign --verify --deep --strict --verbose=2 "$APP"
-          codesign -dvv "$APP"
-          images=(apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
-          if [[ ${#images[@]} != 1 || ! -f "${images[0]}" ]]; then
-            echo "::error::Expected exactly one macOS disk image." >&2
-            exit 1
-          fi
-          MOUNT_DIR=$(mktemp -d)
-          hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT_DIR" "${images[0]}"
-          trap 'hdiutil detach "$MOUNT_DIR" -quiet || true; rmdir "$MOUNT_DIR" || true' EXIT
-          codesign --verify --deep --strict --verbose=2 "$MOUNT_DIR/Yakyu Chat.app"
-      - name: Stage macOS artifacts
-        run: |
-          mkdir -p release-artifacts
-          cp apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg \
-            "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_macOS_arm64.dmg"
-          tar -czf "release-artifacts/Yakyu-Chat_${RELEASE_TAG}_macOS_arm64.app.tar.gz" \
-            -C apps/fluux/src-tauri/target/aarch64-apple-darwin/release/bundle/macos \
-            "Yakyu Chat.app"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: yakyu-release-macos
-          path: release-artifacts/*
-          if-no-files-found: error
-          overwrite: true
+  # macOS (arm64) is built locally and uploaded via `gh release upload` because
+  # GitHub Actions macOS runners frequently hang during Tauri bundling.
 
   build-windows:
     name: Build Windows (x64)
@@ -315,7 +256,7 @@ jobs:
 
   publish:
     name: Publish complete GitHub Release
-    needs: [prepare, build-web, build-macos, build-windows, build-linux, build-android]
+    needs: [prepare, build-web, build-windows, build-linux, build-android]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

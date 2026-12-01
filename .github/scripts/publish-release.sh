@@ -16,8 +16,6 @@ fail() {
 prefix="Yakyu-Chat_$tag"
 assets=(
   "$artifact_dir/yakyu-release-web/${prefix}_Web-PWA.zip"
-  "$artifact_dir/yakyu-release-macos/${prefix}_macOS_arm64.dmg"
-  "$artifact_dir/yakyu-release-macos/${prefix}_macOS_arm64.app.tar.gz"
   "$artifact_dir/yakyu-release-windows/${prefix}_Windows_x64-setup.exe"
   "$artifact_dir/yakyu-release-windows/${prefix}_Windows_x64.msi"
   "$artifact_dir/yakyu-release-linux/${prefix}_Linux_amd64.deb"
