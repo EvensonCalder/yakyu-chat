@@ -794,7 +794,7 @@ describe('XMPPClient Roster', () => {
   })
 
   describe('rosterLoaded event', () => {
-    it('should emit rosterLoaded when roster result is received', async () => {
+    it('should emit rosterLoaded only for an explicitly awaited roster fetch', async () => {
       await connectClient()
 
       const emitSpy = vi.spyOn(xmppClient as any, 'emit')
@@ -820,7 +820,14 @@ describe('XMPPClient Roster', () => {
         },
       ])
 
+      // A solicited result reaches the stanza event before sendIQ resolves.
+      // It must stay owned by the caller: treating it as a full load replaces
+      // the roster and drops every contact's aggregated online resources.
       mockXmppClientInstance._emit('stanza', rosterIQ)
+      expect(emitSpy.mock.calls.filter(call => call[0] === 'rosterLoaded')).toHaveLength(0)
+
+      mockXmppClientInstance.iqCaller.request.mockResolvedValueOnce(rosterIQ)
+      await xmppClient.contacts.fetchRoster()
 
       // Should emit rosterLoaded event
       const rosterLoadedCalls = emitSpy.mock.calls.filter(call => call[0] === 'rosterLoaded')

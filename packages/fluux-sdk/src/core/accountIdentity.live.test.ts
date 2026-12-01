@@ -295,9 +295,17 @@ describe.skipIf(!configuredFixture)('live XMPP account identity isolation', () =
       await first.contacts.setPresence('away')
       await expect.poll(() => hasPresence(observed, 'away')).toBe(true)
 
+      await expect.poll(() => contact(first)?.resources?.size ?? 0).toBeGreaterThan(0)
+      await expect.poll(() => contact(mirror)?.resources?.size ?? 0).toBeGreaterThan(0)
       await first.contacts.setPresenceSharing(sender.jid, false)
       await expect.poll(() => contact(first)?.subscription).toBe('to')
       await expect.poll(() => contact(mirror)?.subscription).toBe('to')
+      // Confirming the roster change must not replace the roster with bare
+      // entries: the contact's live resources belong to presence, not to the
+      // subscription direction being edited.
+      expect(contact(first)?.presence).toBe('online')
+      expect(contact(first)?.resources?.size ?? 0).toBeGreaterThan(0)
+      expect(contact(mirror)?.resources?.size ?? 0).toBeGreaterThan(0)
       expect(subscribed(other)).toBe(true)
       const sinceRevoke = observed.length
       await presence('subscribe')

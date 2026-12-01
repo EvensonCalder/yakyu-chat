@@ -270,6 +270,19 @@ describe('the routed modules', () => {
     expect(order(xml('presence', { from: 'a@b/c' }))).toEqual(['Roster'])
   })
 
+  it('route roster pushes but leave solicited roster query replies to their caller', () => {
+    const order = (stanza: Element) =>
+      selectClaimants(stanza, REAL_CLAIMS.map((m) => ({ ...m, handle: () => false })))
+        .map((m) => (m as { name: string }).name)
+    const query = () => xml('query', { xmlns: 'jabber:iq:roster' })
+
+    expect(order(xml('iq', { type: 'set' }, query()))).toEqual(['Roster'])
+    // A result/error is the response to one caller's sendIQ. Routing it as a
+    // push would reload the whole roster and discard live presence resources.
+    expect(order(xml('iq', { type: 'result' }, query()))).toEqual([])
+    expect(order(xml('iq', { type: 'error' }, query()))).toEqual([])
+  })
+
   it('order PubSub ahead of Chat for event payloads only', () => {
     const order = (stanza: Element) =>
       selectClaimants(stanza, REAL_CLAIMS.map((m) => ({ ...m, handle: () => false })))

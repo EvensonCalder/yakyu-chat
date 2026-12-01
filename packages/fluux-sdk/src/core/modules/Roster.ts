@@ -48,7 +48,10 @@ import type { LastActivity } from './LastActivity'
 /** Stanza shapes this module may handle. Exported so the routing test
  * checks the real claims rather than a copy of them. */
 export const ROSTER_CLAIMS: readonly StanzaClaim[] = [
-    { kind: 'iq', child: { name: 'query', ns: 'jabber:iq:roster' } },
+    // Only roster pushes belong to stanza routing. A `get` reply is owned by
+    // the caller awaiting sendIQ: routing it here would replace the whole
+    // roster and discard live presence resources.
+    { kind: 'iq', type: 'set', child: { name: 'query', ns: 'jabber:iq:roster' } },
     { kind: 'presence' },
   ]
 
