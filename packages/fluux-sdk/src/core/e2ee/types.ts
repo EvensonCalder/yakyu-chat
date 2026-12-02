@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.types
+// @hash sha256:6c0ff255cf0168b8
+// Define the E2EEPlugin trait, protocol descriptors, trust/verification models, and host XMPPPrimitives/PluginContext contracts for protocol-agnostic encryption plugins. Keeps payloads JSON-serializable so plugins can run in TypeScript, WASM, or native runtimes while strategy selection stays in E2EEManager.
+
 /**
  * E2EE plugin architecture — public trait and supporting types.
  *

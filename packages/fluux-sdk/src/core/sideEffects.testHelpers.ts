@@ -1,3 +1,7 @@
+// @scope.file sdk.core.side_effects_test_helpers
+// @hash sha256:2b3b6fc39c0633dd
+// Provide reusable Vitest mock builders (localStorageMock, createMockClient implementing SideEffectHost, and sessionPhase/SM-resumption simulators) for side-effect unit tests. Annotates MockSideEffectClient explicitly to avoid TS2742 private Vitest type leakage across package boundaries.
+
 /**
  * Shared test helpers for side effects tests.
  *

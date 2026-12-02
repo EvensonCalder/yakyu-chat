@@ -1,3 +1,7 @@
+// @scope.file sdk.core.sasl_plain_utf8
+// @hash sha256:051785c360a1afad
+// Wrap xmpp.js's SaslFactory.create to substitute an RFC 4616 UTF-8-safe PLAIN mechanism encoder without modifying SCRAM or FAST selection. Ensures consumers installing unpatched xmpp.js dependencies encode non-ASCII credentials accurately without double-encoding.
+
 import type { SaslFactory } from '@xmpp/client'
 
 /** RFC 4616 UTF-8 bytes, passed as a binary string to xmpp.js's base64 layer. */

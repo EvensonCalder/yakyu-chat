@@ -1,3 +1,7 @@
+// @scope.file sdk.core.room_capabilities
+// @hash sha256:08a07db822c459b6
+// Pure XEP-0030 disco#info feature predicates for MUC occupant-identity stability, non-anonymity, privacy, and real-JID exposure warnings. Fail-safe by design: real-JID exposure warnings are suppressed only by positive private signals (muc_membersonly/muc_hidden), never by missing discoverability flags.
+
 /**
  * Room capability detection utilities.
  *

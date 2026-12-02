@@ -1,3 +1,7 @@
+// @scope.file sdk.core.test_utils
+// @hash sha256:93fa8dd2969626c0
+// Central Vitest fixture and mock suite for XMPPClient, stanza Elements, IQ handlers, store bindings, store refs, presence readers, and React hook clients. Derives mock store methods from storeBindingKeys so test doubles stay structurally synchronized with runtime bindings.
+
 /**
  * Shared test utilities for XMPPClient tests
  */

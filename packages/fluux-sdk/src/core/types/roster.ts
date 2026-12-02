@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.roster
+// @hash sha256:655501dd92a7f256
+// Leaf type definitions for XMPP multi-resource presence (PresenceStatus, PresenceShow, ResourcePresence), roster Contacts, and user ProfileDetails. Captures the XMPP invariant that contacts are offline only when zero connected resources remain, with UI status aggregated from the best resource.
+
 /**
  * Roster and presence type definitions.
  *

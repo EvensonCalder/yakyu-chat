@@ -1,3 +1,7 @@
+// @scope.file sdk.core.network_scenario_test_helpers
+// @hash sha256:208557ca8b2f285f
+// Provide multi-step network transition test helpers (room seeding, disconnect, SM resumption, fresh session rejoin, and room state snapshotting) built atop sideEffects.testHelpers. Enables deterministic assertions on store and side-effect consistency across reconnect lifecycles.
+
 /**
  * Reusable helpers for multi-step network scenario tests.
  *

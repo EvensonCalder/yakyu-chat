@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.read_state
+// @hash sha256:2c03b77cb1b258e9
+// Leaf domain types for message cache tie-break keys (CacheOrderKey), discriminated ExactPosition vs. FloorPosition ordering, and ReadPointer identity. Enforces compile-time separation between exact tie-broken positions and millisecond-only floor pointers so degraded pointers over-count safely.
+
 /**
  * Read-position type definitions: cache order, and the read pointer.
  *

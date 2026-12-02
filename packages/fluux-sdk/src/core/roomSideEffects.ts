@@ -1,3 +1,7 @@
+// @scope.file sdk.core.room_side_effects
+// @hash sha256:9b7179b487803bc6
+// Wire store and SDK event subscriptions for lazy room message loading: immediate IndexedDB cache hydration followed by foreground MAM catch-up once room membership is trusted. Deduplicates concurrent queries via fetchInitiated, membership epochs, and foreground MAM handoff across fresh sessions and SM resumptions.
+
 /**
  * Room-related side effects for lazy MAM loading.
  *

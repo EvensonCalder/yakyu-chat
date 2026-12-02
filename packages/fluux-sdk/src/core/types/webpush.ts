@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.webpush
+// @hash sha256:a8838478da2ad36c
+// Leaf type definitions for ejabberd Business Edition p1:push Web Push VAPID services, browser PushManager subscription credentials, and registration lifecycle status. Bridges server-advertised VAPID config with browser subscription handshakes.
+
 /**
  * Web Push types for ejabberd Business Edition p1:push integration.
  *

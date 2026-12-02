@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.stanza
+// @hash sha256:96fd4788185fa196
+// Define XMLElementData, the SDK's library-independent, JSON-serializable structural XML element representation. Keeps ltx/@xmpp/client Element types confined to the transport boundary so TypeScript, WASM, and native IPC bridges share one portable element shape.
+
 /**
  * The SDK's own element shape, independent of any XML library.
  *

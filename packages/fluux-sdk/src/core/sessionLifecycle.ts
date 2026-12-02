@@ -1,3 +1,7 @@
+// @scope.file sdk.core.session_lifecycle
+// @hash sha256:94a22b43fc8bd51d
+// Orchestrate post-connection session setup by branching between Stream Management resumption and fresh-session bootstrapping (disco, carbons, roster, bookmarks, push, and conversation sync). Uses a monotonic session-generation counter and live getter collaborators so superseded async setup chains bail cleanly.
+
 /**
  * Session-lifecycle engine.
  *

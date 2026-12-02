@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.sdk_events
+// @hash sha256:514828ba7adbda63
+// Define the complete typed SDKEvents map across all domains (connection, chat, room, contacts, notifications, blocking, admin, console, storage, stanza, and demo) along with payload and handler helper types. Serves as the event-bus contract decoupling XMPPClient modules from Zustand stores and external consumers.
+
 import type { ChatMessageTarget } from './chat'
 import type { DiscoveryFailure } from './connection'
 import type { MessageActor } from '../../utils/messageIdentity'

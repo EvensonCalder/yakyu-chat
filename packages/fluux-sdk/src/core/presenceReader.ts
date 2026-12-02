@@ -1,3 +1,7 @@
+// @scope.file sdk.core.presence_reader
+// @hash sha256:8c5edf9158da0175
+// Define the read-only PresenceReader projection and headless-default factory that domain modules use to query presence machine state without accessing setters or connection-store bindings. Keeps presence transitions exclusively owned by the presence machine while letting bots and tests run without wiring one.
+
 /**
  * Presence reader — the narrow read surface the domain modules use to consult
  * the presence machine.

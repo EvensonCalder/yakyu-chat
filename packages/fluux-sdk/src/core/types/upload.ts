@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.upload
+// @hash sha256:9d06cfb686953eec
+// Leaf type definitions for HTTP File Upload services and slots (XEP-0363), XEP-0454 AES-256-GCM one-shot attachment encryption parameters, thumbnails, OOB links, and FileAttachment records. Separates transport slot metadata from client-side ciphertext decryption parameters.
+
 /**
  * File upload and attachment type definitions (XEP-0363, XEP-0066, XEP-0264,
  * XEP-0446, XEP-0454).

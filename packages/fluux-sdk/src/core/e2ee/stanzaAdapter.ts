@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.stanza_adapter
+// @hash sha256:332d15b75d9635b4
+// Convert losslessly between live @xmpp/client XML Element instances and plain JSON-serializable XMLElementData structures at the E2EE plugin boundary. Allows TypeScript, WASM, and native IPC plugins to share one XML representation without coupling to ltx.
+
 import { xml } from '@xmpp/client'
 import type { Element } from '@xmpp/client'
 import type { XMLElementData } from './types'

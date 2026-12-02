@@ -1,3 +1,7 @@
+// @scope.file sdk.core.raw_xmpp_access
+// @hash sha256:e3b3cfe286eae8fd
+// Expose cross-bundle Symbol.for()-keyed accessors for querying and publishing PEP nodes on an XMPPClient without leaking raw PEP methods onto the public client API. Uses global symbols so separately bundled subpath entrypoints (@fluux/sdk/core and @fluux/sdk/xmpp) resolve the same internal hook.
+
 import type { PEPItem, PEPPublishOptions } from './e2ee'
 
 // Subpath bundles are built without shared chunks, so this key must resolve to

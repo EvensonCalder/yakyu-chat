@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.proxy
+// @hash sha256:f2049cd31445ab71
+// Define the always-on ProxyAdapter and ProxyStartResult contracts used by desktop hosts to bridge xmpp.js WebSockets to native TCP/TLS XMPP connections. Keeps proxy lifecycle decoupled from per-connection DNS/SRV resolution and safe across reconnects.
+
 /**
  * Proxy adapter interface for WebSocket-to-TCP bridging.
  *

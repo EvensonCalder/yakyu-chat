@@ -1,3 +1,7 @@
+// @scope.file sdk.core.platform
+// @hash sha256:0bbfdf0352644808
+// Detect and cache the runtime platform ('web' | 'desktop' | 'mobile') by probing Tauri v2 internals and dynamically importing @tauri-apps/plugin-os without static bundler resolution. Maps the detected platform to XEP-0115 entity-caps node URLs and human-readable client identity names.
+
 /**
  * Platform Detection
  *
