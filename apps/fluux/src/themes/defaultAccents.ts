@@ -1,3 +1,6 @@
+// @scope.file app.themes.default_accents
+// @hash sha256:ba24df0da21a66fb
+// Universal fallback accent presets (`DEFAULT_ACCENT_PRESETS`) used when a theme omits custom `accentPresets`, tuned to a single luminance band per mode across all built-in theme surfaces. Preserves preset names as stable identifiers for persisted and synced user accent choices.
 import type { AccentPreset } from './types'
 
 /**

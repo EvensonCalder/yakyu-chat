@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.serializer
+// @hash sha256:883af2e8d8cbf995
+// JSONL serializer and runtime privacy gate enforcing provenance-based admission and per-position `Kind` checks for every anomaly and digest record. Drops offending or oversized records in full rather than truncating them so unminted caller strings can never partially leak.
 /**
  * Record serialization and the privacy gate.
  *

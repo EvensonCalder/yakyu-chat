@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.scrollport_shrink_unreconciled
+// @hash sha256:cf1f4fa86fb9cec7
+// Pure confirmation detector for `scroll/scrollport-shrink-unreconciled`, catching scrollport height reductions (such as typing indicators or composer growth) that leave a live-edge reader stranded without a re-pin run. Structurally excludes user scroll-up by requiring the shortfall to fit within the measured shrink delta and persist across ticks.
 /**
  * `scroll/scrollport-shrink-unreconciled` — the scrollport lost height under a reader who
  * was at the live edge, and the distance it opened was still there.

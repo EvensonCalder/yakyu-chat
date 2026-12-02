@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.install
+// @hash sha256:448606ef32f59716
+// Module-level singleton lifecycle coordinator for the anomaly runtime that wires signal/metric/observation seams, SDK diagnostics, XMPP stanza observers, store denominators, and the detector tick. Keeps the recorder and its rate/cooldown bounds alive across `React.StrictMode` remounts while cleanly detaching and reattaching subscriptions.
 /**
  * Lifecycle for the anomaly system.
  *

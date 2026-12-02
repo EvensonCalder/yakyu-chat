@@ -1,3 +1,6 @@
+// @scope.file app.themes.builtins.rose_pine
+// @hash sha256:cbc3d1bdddd9071e
+// Built-in Rosé Pine (dark) and Rosé Pine Dawn (light) theme definition with botanical neutral ramps, rose and iris accents, and syntax colors. Decouples muted and error text tokens to clear WCAG AA contrast on both chat and sidebar surfaces.
 import type { ThemeDefinition } from '../types'
 
 export const rosePineTheme: ThemeDefinition = {

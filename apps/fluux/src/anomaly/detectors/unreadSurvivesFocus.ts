@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.unread_survives_focus
+// @hash sha256:cdf1de0387c8d9fb
+// Pure clock-injected detector for `read-state/unread-survives-focus`, identifying unread counts that persist while a conversation is active, window-focused, at the archive live edge, and scrolled to the viewport bottom. Requires both `windowAtLiveEdge` and `viewportAtBottom` to distinguish genuine read-clearing failures from backgrounded tail views or resident slices.
 /**
  * `read-state/unread-survives-focus` — an unread count that outlives being read.
  *

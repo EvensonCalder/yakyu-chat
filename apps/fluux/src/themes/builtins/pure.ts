@@ -1,3 +1,6 @@
+// @scope.file app.themes.builtins.pure
+// @hash sha256:03a12906c8acbeba
+// Built-in Pure theme delivering true-black OLED dark mode and flat-white e-ink light mode with high-contrast monochrome ink accents. Enforces `transparency: 'reduced'` so glass panels render solid and preserves contrast-checked hairlines across both modes.
 import type { ThemeDefinition } from '../types'
 
 /**

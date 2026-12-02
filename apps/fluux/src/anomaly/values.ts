@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.values
+// @hash sha256:f96eedc82c87fef4
+// Central provenance-enforced value layer minting all `Opaque` tags, invariant IDs, context keys, counters, rates, HMAC entity tokens, and session-local refs inside a private `WeakMap` registry. Keeps minting functions module-private with no exported path from raw caller text so privacy is guaranteed by construction rather than string shape.
 /**
  * The value layer: everything that may legally appear inside an anomaly record.
  *

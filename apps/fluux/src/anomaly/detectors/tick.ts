@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.tick
+// @hash sha256:e5e4109a2fc37eca
+// Single shared sampling clock driving the continuous-hold detectors (`unread-survives-focus`, `fab-at-live-edge`, `live-edge-pin-short`, and `scrollport-shrink-unreconciled`) without embedding verdict logic. Reads DOM FAB state and viewport metrics directly outside React so stale hook state cannot mask anomalies.
 /**
  * The sampling clock for the timed detectors.
  *

@@ -1,3 +1,6 @@
+// @scope.file app.themes.builtins.tokyo_night
+// @hash sha256:6268554e253263b8
+// Built-in Tokyo Night (dark) and Tokyo Night Day (light) theme definition with indigo-tinted dark neutrals and crisp light surfaces. Decouples muted text, error text, and semantic text accents so contrast stays above WCAG AA across both chat and darker light-mode sidebars.
 import type { ThemeDefinition } from '../types'
 
 export const tokyoNightTheme: ThemeDefinition = {

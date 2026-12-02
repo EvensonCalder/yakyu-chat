@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.environment
+// @hash sha256:1e8e845a6b9ebb55
+// Maps session environment metadata (OS, browser engine/major version, Tailwind viewport size bucket, account count, and foreground visibility share) into closed registry constants for digest comparability. Parses Blink before WebKit to avoid misclassifying Chromium UAs and never lets raw user-agent text enter records.
 /**
  * The session's environment, as closed constants.
  *

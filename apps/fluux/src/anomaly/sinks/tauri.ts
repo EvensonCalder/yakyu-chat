@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.sinks.tauri
+// @hash sha256:fb6f1646b6c91785
+// Desktop JSONL sidecar sink serializing appends through a single-flight promise chain where each link catches its own error so one failed write does not stall subsequent logging. Disables itself after 10 consecutive failures and mirrors write errors to `console.warn` because a broken sink cannot emit its own digest.
 /**
  * JSONL sidecar sink for the desktop build.
  *

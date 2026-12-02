@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.sinks.sink
+// @hash sha256:1156899b80af28ea
+// Defines the fire-and-forget `Sink` interface implemented by desktop and in-memory anomaly transports so recorder writes remain synchronous and never await I/O. Lives in its own leaf module to prevent `memory.ts` from depending on Tauri-specific sink code.
 /**
  * The contract every anomaly sink satisfies.
  *
