@@ -1,3 +1,7 @@
+// @scope.file app.utils.tauri_invoke_headers
+// @hash sha256:40ebd208dc1e66a2
+// Base64-encode UTF-8 invoke header values for raw-body Tauri commands so non-ISO-8859-1 metadata (such as Unicode filenames in upload URLs) passes Headers validation and decodes losslessly in Rust.
+
 /**
  * Transport encoding for metadata passed to native commands as invoke
  * headers.

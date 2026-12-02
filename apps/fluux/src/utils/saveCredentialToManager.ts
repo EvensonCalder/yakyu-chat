@@ -1,3 +1,7 @@
+// @scope.file app.utils.save_credential_to_manager
+// @hash sha256:53726d839f6f342a
+// Wrap the W3C Credential Management API (PasswordCredential and navigator.credentials.store) into a discriminated 'saved' | 'unsupported' | 'failed' outcome so callers can cleanly fall back on unsupported engines.
+
 /**
  * Thin wrapper around the W3C Credential Management API for saving a
  * password to the user's password manager. Returns a discriminated outcome

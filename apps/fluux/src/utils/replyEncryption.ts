@@ -1,3 +1,7 @@
+// @scope.file app.utils.reply_encryption
+// @hash sha256:eb7a9fd4ed9182e5
+// Detect whether a message arrived end-to-end encrypted (decrypted, pending deferred decryption, or unsupported cipher) so reply-sending guards can strip quotes and prevent leaking encrypted content in cleartext replies.
+
 import type { Message } from '@fluux/sdk'
 
 /**

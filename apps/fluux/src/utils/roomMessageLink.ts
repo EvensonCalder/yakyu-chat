@@ -1,3 +1,7 @@
+// @scope.file app.utils.room_message_link
+// @hash sha256:01522585191ab0d8
+// Gate and build shareable MUC message links only for public, confirmed, non-retracted groupchat messages in MAM-capable rooms with a valid moderation stanza ID, swallowing invalid cached identities so rendering never fails.
+
 import { buildRoomMessageLink, getRoomModerationId, type BaseMessage, type RoomMessage } from '@fluux/sdk'
 
 /** Only public, confirmed room messages in an archived room can be linked. */

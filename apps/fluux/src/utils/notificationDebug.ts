@@ -1,3 +1,7 @@
+// @scope.file app.utils.notification_debug
+// @hash sha256:b84dd93374484dcc
+// Maintain a bounded in-memory ring buffer and optional localStorage-gated console logger for notification, badge, focus, and unread events, exposing window debug helpers for field inspection.
+
 /**
  * Debug logging utility for notification and badge system.
  *

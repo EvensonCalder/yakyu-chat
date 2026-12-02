@@ -1,3 +1,7 @@
+// @scope.file app.utils.native_photo
+// @hash sha256:15e268c4ef640c2e
+// Bridge iOS photo reduction to the share-inbox native Image I/O plugin, referencing shared or staged photos strictly by confined ID rather than filesystem paths. Stages picked or pasted files over raw IPC bodies and exposes explicit cleanup for temporary native copies.
+
 /**
  * The iOS side of photo reduction: `share-inbox` plugin commands that read and
  * re-encode a photo with Image I/O. A photo is named by an import or staging

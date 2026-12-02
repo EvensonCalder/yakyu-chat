@@ -1,3 +1,7 @@
+// @scope.file app.utils.scrollbar_reveal
+// @hash sha256:dd8f37c74cc3c6f2
+// Drive CSS overlay scrollbar thumb visibility by setting data-scrolling only on user-initiated scroll input or pointer hover over the scrollbar strip (ignoring programmatic scrolls), while detecting macOS classic always-visible scrollbars.
+
 /**
  * Scroll bar reveal (see the scrollbar block in index.css).
  *

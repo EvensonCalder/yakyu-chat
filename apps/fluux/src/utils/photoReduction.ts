@@ -1,3 +1,7 @@
+// @scope.file app.utils.photo_reduction
+// @hash sha256:f17de7788478198e
+// Own the iOS pre-send photo reduction policy: decide eligibility by byte weight, pixel dimensions, or server upload limit (including the 16-byte AES-GCM tag), try encoding tiers in order, and reject copies that save less than the minimum gain or still exceed the limit.
+
 /**
  * Reduction of large photos before they are sent, as accepted for iOS in FLM-22.
  *

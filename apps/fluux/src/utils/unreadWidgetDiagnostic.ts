@@ -1,3 +1,7 @@
+// @scope.file app.utils.unread_widget_diagnostic
+// @hash sha256:00192c220838dfda
+// Track the latest owner-scoped widget badge publication attempt in memory and emit a closed, identity-free diagnostic snapshot for voluntary exports without letting late completions overwrite newer attempts.
+
 import type { BadgeDiagnosticStep } from './pushBadge'
 
 /** Closed, identity-free observations carried only by the existing voluntary export. */

@@ -1,3 +1,7 @@
+// @scope.file app.utils.push_notification_coalesce
+// @hash sha256:c489be5df0a749b6
+// Implement dependency-free service-worker push notification formatting and coalescing: align tags with webTag, hide encrypted fallback bodies, strip quoted lines, localize multi-message counts, and enable renotify only on Android.
+
 /**
  * Pure decision logic for the service worker's push handler: tag scheme,
  * message coalescing ("N new messages"), and platform alert behavior.

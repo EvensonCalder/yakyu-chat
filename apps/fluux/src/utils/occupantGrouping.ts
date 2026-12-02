@@ -1,3 +1,7 @@
+// @scope.file app.utils.occupant_grouping
+// @hash sha256:4c838eeac3722572
+// Group and sort MUC occupants by role priority, bare JID (merging multi-device connections with best presence), and display nick in a pure module so OccupantPanel can memoize the O(n log n) work on the occupants map reference.
+
 /**
  * Pure occupant-grouping helpers for the MUC occupant panel.
  *

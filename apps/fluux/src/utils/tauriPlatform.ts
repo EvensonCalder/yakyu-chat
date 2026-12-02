@@ -1,3 +1,7 @@
+// @scope.file app.utils.tauri_platform
+// @hash sha256:a8793a0cb5807b83
+// Lazily query and cache the native OS string from @tauri-apps/plugin-os for async macOS-desktop and mobile-Tauri checks while returning early on web shells without loading Tauri APIs.
+
 /**
  * Which OS the native shell reports.
  *

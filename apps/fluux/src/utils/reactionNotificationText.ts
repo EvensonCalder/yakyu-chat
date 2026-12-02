@@ -1,3 +1,7 @@
+// @scope.file app.utils.reaction_notification_text
+// @hash sha256:1f0e43a38b57abd3
+// Format shared reaction notification copy for toasts and in-flow mention chips by reusing localized sidebar previews for bodiless messages (polls, files, retractions) and falling back to a quote-free label when no previewable text exists.
+
 import { isPreviewableMessage } from '@fluux/sdk'
 import { formatLocalizedPreview } from './messagePreviewText'
 

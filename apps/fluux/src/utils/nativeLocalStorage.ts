@@ -1,3 +1,7 @@
+// @scope.file app.utils.native_local_storage
+// @hash sha256:f6a54308d1106be7
+// Mirror localStorage keys to native Tauri storage on hosts whose webview can evict storage (iOS WKWebView) by patching Storage.prototype with synchronous in-memory reads and microtask-batched writes. Keeps IndexedDB-coupled cache metadata keys webview-only so eviction drops them together rather than leaving stale cache claims.
+
 /**
  * Keeps localStorage keys in native storage on hosts whose webview may evict
  * its own storage (WKWebView on iOS).

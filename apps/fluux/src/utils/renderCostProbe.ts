@@ -1,3 +1,7 @@
+// @scope.file app.utils.render_cost_probe
+// @hash sha256:9c8af215315db589
+// Provide pure threshold, cooldown, and idle/background-window filtering for slow message-list render diagnostics so post-sleep or unfocused occlusion gaps are discarded without consuming cooldown or polluting logs.
+
 /**
  * Diagnostic-only probe for SLOW message-list renders.
  *

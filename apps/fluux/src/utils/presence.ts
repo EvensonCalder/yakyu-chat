@@ -1,3 +1,7 @@
+// @scope.file app.utils.presence
+// @hash sha256:56887234f0eae275
+// Map XMPP PresenceShow states and forced-offline overrides to UI indicator color classes and localized presence labels for app views.
+
 /**
  * Presence Display Utilities
  *

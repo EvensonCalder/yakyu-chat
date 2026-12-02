@@ -1,3 +1,7 @@
+// @scope.file app.utils.share_inbox
+// @hash sha256:0064d13c2d028915
+// Bridge native share-extension inbox items into the app via chunked base64 reads, validate suggested chat/room destinations against the active account and permissions, and guard explicit Send delivery so cleanup failures never re-enable duplicate sends.
+
 import { invoke } from '@tauri-apps/api/core'
 import type { FileAttachment } from '@fluux/sdk'
 

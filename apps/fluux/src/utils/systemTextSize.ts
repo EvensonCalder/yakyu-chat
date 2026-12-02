@@ -1,3 +1,7 @@
+// @scope.file app.utils.system_text_size
+// @hash sha256:a8c9f5702ca31055
+// Probe WebKit's -apple-system-body computed font size to read iOS Dynamic Type scaling and compute the root CSS font-size combining the user's OS text size with the app's percentage preference.
+
 /**
  * The root font size, following the OS text size where the platform has one.
  *

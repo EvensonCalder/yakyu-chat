@@ -1,3 +1,7 @@
+// @scope.file app.utils.tooltip_bus
+// @hash sha256:604dfaced236b0bb
+// Decouple portaled high-z-index tooltips from modals and popover menus via a DOM CustomEvent dismissal bus and ref-counted hover suspension so lingering tooltips never float above keyboard-opened dialogs or dropdowns.
+
 /**
  * Tiny global bus to dismiss every visible (or pending) tooltip at once.
  *

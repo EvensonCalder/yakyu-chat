@@ -1,3 +1,7 @@
+// @scope.file app.utils.viewport_scroller
+// @hash sha256:9126eb355920aee7
+// Register message-list measurer refs independently of viewportAtBottom so diagnostic detectors can directly measure scroll viewport geometry without relying on the scroll hook's own at-bottom boolean.
+
 /**
  * Viewport scroller registry.
  *

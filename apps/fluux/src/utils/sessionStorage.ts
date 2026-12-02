@@ -1,3 +1,7 @@
+// @scope.file app.utils.session_storage
+// @hash sha256:991dd04b30a7a0c3
+// Persist per-account session, roster, server discovery, profile, own-resources, and view-state caches in sessionStorage keyed by normalized bare JID (with unscoped legacy fallback only when no account scope is known) to prevent cross-account leakage across reloads.
+
 import { connectionStore, getBareJid } from '@fluux/sdk'
 import type { Contact, ServerInfo, HttpUploadService, ResourcePresence } from '@fluux/sdk'
 

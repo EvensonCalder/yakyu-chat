@@ -1,3 +1,7 @@
+// @scope.file app.utils.notification_routing
+// @hash sha256:9ab6768102a9f693
+// Centralize notification activation dispatch across desktop Tauri events, pending-target drains, mobile actions, and service-worker messages so every click source maps navType and voice-request occupant JIDs to the same view navigators.
+
 /**
  * Route a notification activation to the right view.
  *

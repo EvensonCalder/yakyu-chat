@@ -1,3 +1,7 @@
+// @scope.file app.utils.service_worker_update
+// @hash sha256:5b9432616c8039e0
+// Manage PWA service worker registration, throttled visibility-change update checks, and activation policy: apply already-waiting workers immediately at boot as a safety net while deferring mid-session updates behind an explicit user trigger to avoid surprise reloads.
+
 /**
  * Service worker registration + user-triggered update (browser/PWA only).
  *

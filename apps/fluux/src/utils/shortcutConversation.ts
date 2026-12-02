@@ -1,3 +1,7 @@
+// @scope.file app.utils.shortcut_conversation
+// @hash sha256:474513dfe82d79c4
+// Export active account conversations for Siri/Shortcuts integration and parse/validate custom app shortcut URLs against the signed-in account and known chats or rooms while leaving unrelated URL schemes untouched.
+
 export interface ShortcutConversation {
   id: string
   name: string

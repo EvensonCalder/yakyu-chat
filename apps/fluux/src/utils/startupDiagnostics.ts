@@ -1,3 +1,7 @@
+// @scope.file app.utils.startup_diagnostics
+// @hash sha256:aaa090433d12caac
+// Emit a one-shot startup diagnostics log line recording runtime engine capabilities (such as content-visibility: auto support and user agent) so field performance logs distinguish unsupported webview engines from regressions.
+
 /**
  * One-shot startup diagnostics line for fluux.log.
  *

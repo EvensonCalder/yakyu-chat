@@ -1,3 +1,7 @@
+// @scope.file app.utils.sender_color
+// @hash sha256:f81595165d460138
+// Derive deterministic XEP-0392 sender colors with WCAG AA contrast correction across light and dark theme surfaces, using a unified occupantId > bareJid > nick identity seed to resist nick-impersonation spoofing and keep colors consistent across surfaces.
+
 import { generateConsistentColorHexSync } from '@fluux/sdk'
 import { ensureContrast, ensureContrastOnDark } from './contrastColor'
 

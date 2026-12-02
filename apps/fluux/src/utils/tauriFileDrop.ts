@@ -1,3 +1,7 @@
+// @scope.file app.utils.tauri_file_drop
+// @hash sha256:904a3e87d876fcd0
+// Register the global Tauri native drag-and-drop listener at module load time, tracking drag state and drop sequence numbers while routing sidebar conversation-row drops (accounting for Windows physical pixel scaling) ahead of open-chat drop listeners.
+
 /**
  * Global Tauri file drop manager.
  *

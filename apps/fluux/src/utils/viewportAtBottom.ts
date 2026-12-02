@@ -1,3 +1,7 @@
+// @scope.file app.utils.viewport_at_bottom
+// @hash sha256:ea51c80c74409da9
+// Provide a live registry of conversation and room at-bottom boolean refs so global hooks like useWindowVisibility can verify whether the newest message is actually on screen before advancing read state, defaulting unknown views to false.
+
 /**
  * Viewport-at-bottom registry.
  *

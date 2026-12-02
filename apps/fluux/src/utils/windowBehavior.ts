@@ -1,3 +1,7 @@
+// @scope.file app.utils.window_behavior
+// @hash sha256:1845aed8f61d00ca
+// Wrap Tauri's desktop system-tray preference commands (set_keep_in_tray, get_tray_status) behind the platform capability check, returning null on shells that do not support tray persistence.
+
 import { invoke } from '@tauri-apps/api/core'
 import { platform } from '@/platform'
 
