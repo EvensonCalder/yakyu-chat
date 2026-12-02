@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.denominators
+// @hash sha256:f1c1d3e42fbeda54
+// Observes store state transitions for message arrivals and active conversation/room switches to emit rate denominators and breadcrumbs without adding seams to production stores. Diffs `lastArrivedMessage` per entry rather than the full message map so MAM backfill cannot inflate arrival rates.
 /**
  * Store transitions, read rather than signalled.
  *

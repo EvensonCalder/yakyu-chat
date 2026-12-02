@@ -1,3 +1,6 @@
+// @scope.file app.themes.builtins.index
+// @hash sha256:e919ad7f16b26c10
+// Registry of all built-in Fluux themes (`builtinThemes`, `getBuiltinTheme`) and the default Aurora (`id: 'fluux'`) theme entry with curated accent presets. Keeps `id: 'fluux'` with empty variable overrides for backward compatibility with persisted selections while delegating Aurora's base variables to `index.css`.
 import type { ThemeDefinition } from '../types'
 import { nordTheme } from './nord'
 import { catppuccinMochaTheme } from './catppuccin-mocha'

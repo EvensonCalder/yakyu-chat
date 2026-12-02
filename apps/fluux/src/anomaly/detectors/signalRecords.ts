@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.signal_records
+// @hash sha256:1e7f0268764137e7
+// Decision-free adapter translating pre-decided `AnomalySignal` payloads from always-shipped monitors and pure detectors into recorder `RecordInput` objects. Enforces the one-way privacy boundary by mapping caller labels through closed `TAG` tables and converting entity/message IDs via HMAC tokens or session-local refs.
 /**
  * Signal to record: the single translation point between an observation and a line
  * in the log.

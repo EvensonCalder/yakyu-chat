@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.gate
+// @hash sha256:2ee313976c5d8146
+// Single build-time gate resolver (`resolveAnomalyGate`) shared by Vite and Vitest to toggle `__FLUUX_ANOMALY__` dead-code elimination across release, dev desktop, demo, and test builds. Avoids relying on `import.meta.env.DEV` because `tauri build` dev packages run production Vite builds.
 /**
  * Build-time gate for the anomaly instrumentation tree.
  *

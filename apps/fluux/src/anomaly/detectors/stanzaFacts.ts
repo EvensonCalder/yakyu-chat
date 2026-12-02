@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.stanza_facts
+// @hash sha256:9ce612711cff59c9
+// Pure structural classifier extracting minimal `OutFacts` and `InFacts` (query kind, deduplication key, stanza ID, target JID) from ltx-compatible XMPP stanzas. Keeps raw stanza payloads out of anomaly records by reducing them to closed `QueryKind` tags and target addresses tokenized later at the recorder boundary.
 /**
  * What an anomaly detector may know about a stanza.
  *

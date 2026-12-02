@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.fab_at_live_edge
+// @hash sha256:818f0a851b9c2efc
+// Pure detector for `scroll/fab-at-live-edge` comparing rendered scroll-to-bottom FAB visibility against independently measured viewport geometry rather than React scroll state. Catches stale `showScrollToBottom` state that persists after the viewport returns within `AT_BOTTOM_THRESHOLD` of the live edge.
 /**
  * `scroll/fab-at-live-edge` — the scroll-to-bottom affordance offering to do
  * something already done.

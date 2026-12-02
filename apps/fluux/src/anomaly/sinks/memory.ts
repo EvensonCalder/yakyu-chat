@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.sinks.memory
+// @hash sha256:c079ef7f13632b89
+// Bounded in-memory JSONL sink for demo, web, and Playwright builds that publishes its live backing array on `window.__fluuxAnomalies`. Mutates the published array in place rather than replacing the reference so polling test assertions never observe stale snapshots.
 /**
  * In-memory sink for demo mode, the web build and Playwright.
  *

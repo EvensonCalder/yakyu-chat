@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.pointer_regression
+// @hash sha256:f14ff899e01afa26
+// Bounded pure detector for backward read-pointer regressions (`read-state/pointer-regression`) that would erroneously re-mark read messages as unread. Resets tracked baselines on SDK `ReadStateGeneration` changes so legitimate account switches, logouts, and conversation deletions are never misreported.
 /**
  * A read pointer that moved backwards.
  *

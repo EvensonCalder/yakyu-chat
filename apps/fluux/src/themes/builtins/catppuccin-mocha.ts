@@ -1,3 +1,6 @@
+// @scope.file app.themes.builtins.catppuccin_mocha
+// @hash sha256:953de896f7742110
+// Built-in Catppuccin Mocha (dark) and Latte (light) theme definition with 14 canonical Catppuccin accent presets. Decouples muted text, error text, and floating popover surfaces where canonical overlay or accent shades would fall below WCAG AA contrast.
 import type { ThemeDefinition, AccentPreset } from '../types'
 
 /**

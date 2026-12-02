@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.live_edge_pin_short
+// @hash sha256:ae3f0518255f6b41
+// Pure two-phase detector for `scroll/live-edge-pin-short`, catching live-edge pin runs that reach `settled` while still short of the bottom due to unabsorbed in-place row growth. Requires the shortfall to persist across subsequent tick samples so transient animations or frame-behind commits never trigger false positives.
 /**
  * `scroll/live-edge-pin-short` — a pin to the live edge that settled short of it.
  *

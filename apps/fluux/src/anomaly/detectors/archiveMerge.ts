@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.archive_merge
+// @hash sha256:66781cc0fb46ff7d
+// Consumes SDK `archive-merge` diagnostic reports to track MAM row-return and durable-write yield counters and flag uncommitted durable writes (`mam/archive-write-uncommitted`). Skips zero-row pages so empty fetches do not skew yield denominators, and tokenizes entity IDs at the recorder boundary.
 /**
  * What an archive merge cost and what it kept.
  *

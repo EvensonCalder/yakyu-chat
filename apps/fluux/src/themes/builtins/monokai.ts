@@ -1,3 +1,6 @@
+// @scope.file app.themes.builtins.monokai
+// @hash sha256:e0d987f597b195e2
+// Built-in Monokai dark and light theme definition translating Sublime Text's warm charcoal palette into Fluux CSS variables. Lifts the signature pink accent and error text tokens above canonical fill lightness so interactive text clears WCAG AA on chat surfaces.
 import type { ThemeDefinition } from '../types'
 
 export const monokaiTheme: ThemeDefinition = {

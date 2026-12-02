@@ -1,3 +1,6 @@
+// @scope.file app.themes.focus_ring
+// @hash sha256:d9609ef0aed99b02
+// Computes WCAG 3:1 non-text contrast-safe keyboard focus ring colors (`guardedFocusRing`) over alpha-composited real UI surfaces (`paintedFocusSurfaces`). Preserves accent hue and saturation while stepping lightness only as far as needed, falling back to the strongest worst-surface contrast on mixed custom palettes.
 import { contrastRatio, getLuminance } from '@/utils/contrastColor'
 
 export type FocusRgb = readonly [number, number, number]

@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.perf_measures
+// @hash sha256:86e5e1b8efdc88e7
+// Observes `performance.measure` entries emitted by the SDK for heavy synchronous store persistence and archive merges, turning operations exceeding 50ms into anomaly breadcrumbs. Uses the Web Performance API so the SDK stays decoupled from the anomaly tree while exposing identical timelines in DevTools.
 /**
  * Turn the SDK's store timings into breadcrumbs.
  *

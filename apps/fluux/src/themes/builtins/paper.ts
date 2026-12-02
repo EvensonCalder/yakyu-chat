@@ -1,3 +1,6 @@
+// @scope.file app.themes.builtins.paper
+// @hash sha256:ed99090254186af2
+// Built-in Paper minimalist theme pairing high-contrast paper-and-ink light mode with neutral charcoal dark mode, crisp 1px structural borders, and monochrome accents. Sets `transparency: 'reduced'` to disable frosted glass surfaces and satisfy hairline contrast guards.
 import type { ThemeDefinition } from '../types'
 
 /**

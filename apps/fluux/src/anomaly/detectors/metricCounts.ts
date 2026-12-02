@@ -1,3 +1,6 @@
+// @scope.file app.anomaly.detectors.metric_counts
+// @hash sha256:b22646423106b4d7
+// Exhaustive translation table mapping neutral `AnomalyMetricName` strings from app seams to provenance-carrying `METRIC` opaque constants. Typed as a total `Record` so adding a metric without a registry constant fails compilation instead of silently dropping counts.
 /**
  * The single translation point from a metric name to a registry constant.
  *

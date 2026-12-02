@@ -1,3 +1,6 @@
+// @scope.file app.themes.transparency
+// @hash sha256:b578fd8beacb59be
+// Pure resolver (`resolveTransparency`) combining theme hints, user transparency preference, and OS `prefers-reduced-transparency` state under a strict reduced-wins invariant. Allows themes like Pure or Paper to force solid surfaces while preventing any theme from overriding a user or OS reduced-transparency setting.
 export type TransparencyMode = 'full' | 'reduced' | 'system'
 export type ResolvedTransparency = 'full' | 'reduced'
 

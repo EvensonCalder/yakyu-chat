@@ -1,3 +1,6 @@
+// @scope.file app.themes.types
+// @hash sha256:176eb2853b32bcdf
+// Core TypeScript contracts (`ThemeDefinition`, `AccentPreset`, `SnippetState`) defining Fluux's 3-tier CSS variable theme architecture, typography override hooks, and reduced-transparency hints. Serves as the shared schema consumed by all built-in themes, custom theme loaders, and CSS snippet toggles.
 /**
  * Theme Definition — describes a complete visual theme for Fluux.
  *

@@ -1,3 +1,6 @@
+// @scope.file app.themes.builtins.gruvbox
+// @hash sha256:6397595c71811167
+// Built-in Gruvbox warm earthy dark and light theme definition with decoupled muted-text and error-text tokens. Darkens and hue-matches light-mode semantic text colors separately from fill colors to clear WCAG AA on both chat and sidebar surfaces.
 import type { ThemeDefinition } from '../types'
 
 export const gruvboxTheme: ThemeDefinition = {
