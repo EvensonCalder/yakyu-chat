@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.state_snapshot
+// @hash sha256:ce88df5a15034deb
+// Maintains an SDK-owned persisted snapshot of Stream-Management-resumable state (joined rooms with recent messages and forward-only read pointers, roster/presence, server discovery, and own profile) for fast reload hydration. Auto-persists debounced store updates and preserves room read pointers so restored rooms never silently mark older history as read.
+
 /**
  * SDK-owned snapshot of SM-resumable state.
  *

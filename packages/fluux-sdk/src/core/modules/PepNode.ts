@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.pep_node
+// @hash sha256:011d92b1bdf4c93c
+// Provides a typed XEP-0163/XEP-0223 PEP node abstraction handling IQ construction, XEP-0060 `publish-options` serialization, and asymmetric read/write codecs. Classifies reads into `ok`, `absent`, `forbidden`, or `unavailable` (`PepFetch`) so callers never misread transport errors as empty account state.
+
 /**
  * A single typed PEP node (XEP-0163 / XEP-0223 private storage).
  *

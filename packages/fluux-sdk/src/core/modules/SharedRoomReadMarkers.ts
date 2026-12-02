@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.shared_room_read_markers
+// @hash sha256:1361daf77cff5e43
+// Subclasses `RoomReadMarkers` to back room read-marker permission with `RoomReadConsentController` and per-room PEP preferences (`RoomReadPreference`) while preserving base room eligibility and archive-ordering invariants. Coordinates PubSub node subscriptions, cross-tab profile-clear events, and session-scoped permission refreshes.
+
 import { xml, type Element } from '@xmpp/client'
 import type { ModuleDependencies } from './BaseModule'
 import { getBareJid } from '../jid'

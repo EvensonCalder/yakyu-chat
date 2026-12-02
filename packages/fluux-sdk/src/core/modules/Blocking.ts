@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.blocking
+// @hash sha256:dea1c39fb916bc94
+// Implements XEP-0191 Blocking Command for fetching and mutating the server-side blocklist and handling `<block>`/`<unblock>` IQ push notifications. Exports `BLOCKING_CLAIMS` so stanza routing keeps XEP-0191 IQ pushes strictly disjoint from Roster IQ handling.
+
 import { xml, Element } from '@xmpp/client'
 import { BaseModule } from './BaseModule'
 import { NS_BLOCKING } from '../namespaces'

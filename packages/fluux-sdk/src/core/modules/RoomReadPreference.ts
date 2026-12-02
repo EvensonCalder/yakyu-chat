@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.room_read_preference
+// @hash sha256:1dfe25850c45d568
+// Reads and writes per-room shared read-position consent on SHA-256-suffixed private PEP nodes (`urn:fluux:room-preferences:0`) so item eviction in one room cannot drop another room's choice. Canonicalizes bare room JIDs strictly and returns write receipts separating accepted publications from unconfirmable or stale reads.
+
 import { jid, xml, type Element } from '@xmpp/client'
 import type { ModuleDependencies } from './BaseModule'
 import { PepNode, type PepCodec } from './PepNode'

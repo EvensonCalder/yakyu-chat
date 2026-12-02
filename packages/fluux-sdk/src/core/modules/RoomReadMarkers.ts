@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.room_read_markers
+// @hash sha256:cb26297b09770dd1
+// Implements room-only XEP-0333 read markers, eligibility/discovery retries, per-occupant read badges, and local consent/snapshot erasure without leaking peer positions into message or local-read stores. Advances peer positions strictly by proven archive order and gates outbound sends behind an explicit viewport `viewed` seam.
+
 import { xml, type Element } from '@xmpp/client'
 import { BaseModule, type ModuleDependencies } from './BaseModule'
 import { RoomMarkerOrder } from './RoomMarkerOrder'

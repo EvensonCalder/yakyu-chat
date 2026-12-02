@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.ignore
+// @hash sha256:1c526e1d7fa839b9
+// Persists per-room ignored user lists in private XEP-0223 PEP storage using one PubSub item per room JID, matching the XEP-0402 bookmarks pattern. Exposes request/response fetch, write, and retract operations only, leaving incoming stanza handling to PubSub.
+
 import { xml } from '@xmpp/client'
 import { NS_IGNORED_USERS } from '../namespaces'
 import type { ModuleDependencies } from './BaseModule'

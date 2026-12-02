@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.conversation_sync
+// @hash sha256:88e91f4d3d49e247
+// Persists and fetches the 1:1 active and archived conversation list in a single owner-only XEP-0223 private PEP item (`access_model=whitelist`). Exports `parseConversationsItem` so IQ fetches and live PubSub `+notify` events decode the wire format identically, returning `null` when no server baseline exists.
+
 import { xml } from '@xmpp/client'
 import type { Element } from '@xmpp/client'
 import { NS_CONVERSATIONS } from '../namespaces'

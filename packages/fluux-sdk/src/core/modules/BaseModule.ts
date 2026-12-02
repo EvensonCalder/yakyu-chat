@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.base_module
+// @hash sha256:07bc3a183494c6b0
+// Defines `ModuleDependencies` and the `BaseModule` base class that decouple SDK protocol modules from `XMPPClient` while injecting stores, stanza transport, E2EE hooks, and event emitters. Provides account-scope and query capture helpers so async handlers never commit stale results across account or session boundaries.
+
 import { AvatarStateOwner } from '../../utils/avatarState'
 import { getBareJid, getDomain } from '../jid'
 import { resolveDefaultMucNick } from '../nick'

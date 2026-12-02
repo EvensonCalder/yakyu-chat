@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.room_read_consent_storage
+// @hash sha256:c88ffdf58a36811d
+// Provides cross-tab IndexedDB coordination primitives for room read-marker consent commits (`withConsentStorage`) and native lifetime ownership witnesses (`holdConsentAttempt` / `consentAttemptIdle`) usable in webviews without Web Locks. Keeps open IDB connections as ownership witnesses without closing on `versionchange` and treats deletion deadlines as uncertain rather than idle.
+
 import { openIndexedDB } from '../../utils/idbConnection'
 
 export async function withConsentStorage<T>(action: () => T, onTransactionStart?: () => void): Promise<T> {

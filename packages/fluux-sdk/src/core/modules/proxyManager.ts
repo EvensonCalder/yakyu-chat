@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.proxy_manager
+// @hash sha256:f984e334318f21f9
+// Manages the always-on desktop WebSocket-to-TCP/TLS proxy lifecycle, starting the proxy once and reusing its local WS URL across reconnects while letting the Rust proxy run fresh per-connection DNS/SRV resolution. Serializes start, stop, and restart IPC calls to prevent lifecycle races and falls back to direct WebSocket when unavailable.
+
 /**
  * Proxy lifecycle manager.
  *

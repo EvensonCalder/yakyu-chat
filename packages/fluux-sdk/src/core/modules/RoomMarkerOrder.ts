@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.room_marker_order
+// @hash sha256:94e91907083437fb
+// Maintains a directed graph of proven MUC archive order over opaque stanza IDs using only server-ordered MAM pages and consecutive undelayed live room deliveries. Treats missing reachability edges as unknown rather than falling back to nicknames, client IDs, or timestamps.
+
 /**
  * Proven room-archive order. Opaque IDs are vertices, never sortable values.
  * Only server-ordered MAM pages and consecutive undelayed room deliveries add

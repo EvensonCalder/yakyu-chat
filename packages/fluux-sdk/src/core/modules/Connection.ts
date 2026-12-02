@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.connection
+// @hash sha256:0da0d850fc75fe07
+// Owns the XMPP connection lifecycle, XEP-0198 Stream Management resumption, XEP-0484 FAST token auth, exponential-backoff reconnection, sleep/wake health checks, and XEP-0352 CSI coordination. Funnels all automatic reconnects through one reconnect gate while coordinating proxy/WebSocket fallback, SM persistence, and dead-transport teardown.
+
 import type { DiscoveryDiagnostics } from '../../utils/websocketDiscovery'
 import { installOrderTolerantErrors } from '../../utils/xmppError'
 import type { DiscoveryFailure, SmResumptionState } from '../types/connection'

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.saved_messages
+// @hash sha256:99d3d6964decd0e0
+// Manages the private PEP node `urn:xmpp:fluux:saved-messages:0` storing one XEP-0297 forwarded copy per saved message with optional OpenPGP self-sealing and a concrete `max_items` ceiling. Exports `parseSavedItems` so live PubSub `+notify` events and IQ fetches share one codec while distinguishing open, locked, and invalid sealed items.
+
 import { xml } from '@xmpp/client'
 import type { Element } from '@xmpp/client'
 import { NS_SAVED_MESSAGES, NS_PUBSUB, NS_DATA_FORMS } from '../namespaces'

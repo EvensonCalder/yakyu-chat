@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.sm_patches
+// @hash sha256:22804124f08b7b56
+// Applies runtime XEP-0198 Stream Management monkey-patches to `xmpp.js` clients: ack debouncing with immediate-mode flushing, `ackQueue` crash defense, inbound/outbound stanza count reconciliation for IQ/raw writes, unparsable incoming address containment, and Bind 2/resume queue alignment. Guards client-internal patches so test mocks without `outbound_q` remain unaffected.
+
 /**
  * Stream Management monkey-patches for xmpp.js
  *

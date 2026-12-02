@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.room_read_consent_controller
+// @hash sha256:90dbf7bffe99c562
+// Coordinates per-room shared read-marker consent state between server-side PEP preferences and local suppression records across tabs and sessions. Enforces fail-closed privacy: server `on` grants are memory-only while pending or failed `off` choices persist locally so revoked consent cannot silently re-enable.
+
 import type { ModuleDependencies } from './BaseModule'
 import { getBareJid } from '../jid'
 import { generateUUID } from '../../utils/uuid'

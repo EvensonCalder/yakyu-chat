@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.correction_receipts
+// @hash sha256:ac6b9943c66b16c5
+// Assigns session-scoped monotonic receive orders to incoming XEP-0308 correction stanzas and correlates concurrent live and archive observations of the same edit. Resets its receive session whenever account scope, JID, or E2EE manager changes so correction ordering never bleeds across sessions.
+
 import type { Element } from '@xmpp/client'
 import type { ModuleDependencies } from './BaseModule'
 import { getBareJid } from '../jid'

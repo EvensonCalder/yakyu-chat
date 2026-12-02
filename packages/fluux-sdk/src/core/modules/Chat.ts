@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.chat
+// @hash sha256:00fed6d7d2a1f47e
+// Handles live 1:1 and MUC message sends/receives including chat states, reactions (XEP-0444), corrections (XEP-0308), retractions (XEP-0424), link previews (XEP-0422), and E2EE encrypt/decrypt hooks, while delegating history and search to `MAM`. Tracks in-flight live decrypts via `whenLiveDecryptsSettled` and claims remaining message stanzas through `CHAT_CLAIMS`.
+
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
 import { attachmentElements } from './attachmentElements'
 import { buildFileSharingElement } from './StatelessFileSharing'

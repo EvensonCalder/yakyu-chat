@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.pub_sub
+// @hash sha256:e47d85bd7376e87e
+// Implements XEP-0060 PubSub and XEP-0163 PEP event dispatching alongside generic `publish`, `retract`, `deleteNode`, `query`, and `subscribe` APIs used by native features and E2EE plugins. Claims PEP event messages via `PUBSUB_CLAIMS` ahead of `Chat` and normalizes synthetic vCard avatar updates through `handlePubSubEvent`.
+
 /**
  * PubSub Module (XEP-0060 + XEP-0163 PEP)
  *
