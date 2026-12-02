@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_windowed_list
+// @hash sha256:d410aaa56dc8025b
+// Incrementally slices large in-memory arrays (visible, hasMore, loadMore) to keep rendered DOM size bounded, resetting the window to initial whenever resetKey or the item count changes.
+
 import { useMemo, useState, useEffect, useRef } from 'react'
 
 interface WindowedListOptions {

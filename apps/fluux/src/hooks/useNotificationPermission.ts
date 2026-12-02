@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_notification_permission
+// @hash sha256:c83e77aaafdcbe1a
+// Owns module-level shared notification permission state and cross-platform read/prompt adapters (macOS UNUserNotificationCenter, Tauri notification plugin, and Web Notification API). Latches automatic prompting per bare JID so account switches re-arm the prompt while plain reconnects do not.
+
 import { useEffect } from 'react'
 import { useConnectionStore } from '@fluux/sdk/react'
 import {

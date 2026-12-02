@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_saved_opener
+// @hash sha256:23eb550824710aca
+// Coordinates opening a saved chat or groupchat message in its source conversation above the Saved list/pane so pending joins and per-entry failure states survive view transitions. Aborts superseded or cross-account opens via AbortController, resolves missing room stanza IDs via local cache or bounded MAM context fetch after joining, and delegates room navigation to useRoomMessageLink.
+
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {

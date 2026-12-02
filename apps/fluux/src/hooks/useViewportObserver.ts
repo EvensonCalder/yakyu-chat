@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_viewport_observer
+// @hash sha256:d9777001cbc5c82e
+// Tracks visible message rows (data-message-row-id, never client ID alone) inside a scroll container via IntersectionObserver, MutationObserver, scroll, and focus recovery to drive throttled read-pointer advancement and focused-view evidence. Guards against modal/inert coverage and re-queries live intersections on focus recovery instead of replaying stale cached rows.
+
 /**
  * useViewportObserver — Tracks the bottom-most visible ROW in the viewport.
  *

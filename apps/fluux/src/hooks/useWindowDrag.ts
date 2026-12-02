@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_window_drag
+// @hash sha256:2b124caca0051b44
+// Exposes the data-tauri-drag-region attribute bundle for marking Tauri native window drag regions while remaining a harmless attribute in web builds.
+
 /**
  * Props to spread on an element to make it a window drag region in Tauri.
  * Harmless in web (data attributes are ignored).

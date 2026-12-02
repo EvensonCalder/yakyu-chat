@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_tab_coordination
+// @hash sha256:da85d170c9448e56
+// Prevents concurrent browser tabs from connecting with the same JID via BroadcastChannel leader election (CLAIM/ALIVE/TAKEOVER/RELEASE) keyed by the reload-stable session resource ID. Treats silent tabs as stale after 500ms and is bypassed on desktop platforms without tab coordination.
+
 /**
  * Tab Coordination via BroadcastChannel
  *

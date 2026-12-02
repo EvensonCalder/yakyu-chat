@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_navigate_to_target
+// @hash sha256:551d5f442601fd2b
+// Provides React Router navigation helpers for conversations, rooms, contacts, contact requests, and room invitations using ref-stabilized store actions. Sets targetMessageId and hydrates the store via activateConversation/activateRoom while dismissing matching notifications so target views never render empty.
+
 /**
  * Shared navigation utility for switching to conversations and rooms.
  *

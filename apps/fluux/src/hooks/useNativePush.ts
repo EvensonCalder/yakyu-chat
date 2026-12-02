@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_native_push
+// @hash sha256:379dc64f5720a93f
+// Manages Apple/native APNs push registration lifecycle, per-account storage migration, serialized register/disable/retire-legacy queues, and logout content revocation. Tracks per-registrar generation and session counters so stale token requests or concurrent toggles cannot overwrite newer state.
+
 import { useEffect } from 'react'
 import { connectionStore, consoleStore, generateUUID, useSDKStores, useXMPPContext } from '@fluux/sdk'
 import type { PushAppServerRegistration, PushDeviceRegistrationRequest, PushDeviceUnregistrationRequest, PushStatus } from '@fluux/sdk'

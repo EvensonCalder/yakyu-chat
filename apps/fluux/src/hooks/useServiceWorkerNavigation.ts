@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_service_worker_navigation
+// @hash sha256:56617b1da07b3787
+// Bridges service-worker notification-navigate postMessages to the app's React Router and multi-account registry for warm/backgrounded PWA clicks, avoiding unreliable Android WindowClient.navigate hash routing. Also reports active account scope and count back to the service worker on account changes.
+
 import { useEffect, useRef } from 'react'
 import { useNavigateToTarget } from './useNavigateToTarget'
 import { connectionStore, useSDKStores } from '@fluux/sdk'

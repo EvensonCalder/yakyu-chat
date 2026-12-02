@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_room_member_key_status
+// @hash sha256:4a9f0882eebdfbfd
+// Resolves per-member OpenPGP public key statuses (self, verified, trusted, needs-attention, missing) in bounded concurrency batches for joined non-IRC rooms. Proactively refreshes peer keys and re-evaluates on E2EEManager conversation security changes.
+
 import { useEffect, useMemo, useState } from 'react'
 import { getBareJid, useConnectionStatus, useXMPPContext, type Room } from '@fluux/sdk'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'

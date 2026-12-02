@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_pending_attachment
+// @hash sha256:9eb64a2789941b69
+// Manages composer-staged file attachments and on-device iOS large-photo reduction without uploading before Send. Generation-tags async preparation and object URLs so superseded or cleared attachments are discarded and revoked without silently substituting originals on failure.
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { platform } from '@/platform'
 import { fitsUpload, preparePhoto, reduciblePhotoType, type PreparedPhoto } from '@/utils/photoReduction'

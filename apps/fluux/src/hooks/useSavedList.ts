@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_saved_list
+// @hash sha256:ed47411e08f8d578
+// Computes the shared saved-messages slice and current selection for both the Saved sidebar list and detail pane, optionally narrowed to a single conversation scope with fallback to all saved entries when the narrowed set is empty.
+
 import { useMemo } from 'react'
 import { selectSavedInConversation, useSavedMessages, type SavedMessage } from '@fluux/sdk'
 import { useSavedScopeStore, useSavedSelectionStore } from '@/stores/savedScopeStore'

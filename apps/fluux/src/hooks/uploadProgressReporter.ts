@@ -1,3 +1,7 @@
+// @scope.file app.hooks.upload_progress_reporter
+// @hash sha256:ebfa15e9ff972b1e
+// Combines main-file and optional thumbnail XEP-0363 upload progress into a single size-weighted integer percent (0-100). Deduplicates unchanged rounded values from a 0 baseline so frequent XHR progress flushes do not trigger redundant React re-renders.
+
 /**
  * Upload progress reporter for XEP-0363 HTTP File Upload.
  *

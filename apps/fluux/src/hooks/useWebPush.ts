@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_web_push
+// @hash sha256:a13848a51308a898
+// Manages browser Web Push capability checks, VAPID-verified service worker subscription setup, automatic post-permission registration, user-gesture registration, and per-account server-side revocation. Deduplicates in-flight registrations per client and blocks new registrations once a session begins ending.
+
 import { useEffect, useRef, useCallback } from 'react'
 import { connectionStore as standaloneConnectionStore, useSDKStores, useXMPPContext } from '@fluux/sdk'
 import type { ServerInfo, WebPushService } from '@fluux/sdk'

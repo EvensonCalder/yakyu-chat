@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_web_key_locked
+// @hash sha256:5f82908e21ea1915
+// Subscribes via useSyncExternalStore to the per-account web OpenPGP session passphrase lock state, defaulting to locked during SSR hydration and always returning false on platforms whose native key plugin does not use a web passphrase session.
+
 import { useSyncExternalStore } from 'react'
 import { getBareJid } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'

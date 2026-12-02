@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_room_message_link
+// @hash sha256:8ff9b18aba3beb0d
+// Resolves room message links across a deliberate room join while chaining behind any in-flight archive catch-up bridge so earlier pages cannot displace the target. Preserves pending links across transient disconnects and StrictMode replays, clears them on account change, and bridges gaps only for freshly fetched archive hits.
+
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getLocalPart, getBareJid, messageRowRef, useSDKStores, useXMPPContext, type RoomMessageLink } from '@fluux/sdk'

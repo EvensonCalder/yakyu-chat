@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_tauri_close_handler
+// @hash sha256:ab71e1a94989e896
+// Handles Tauri's desktop graceful-shutdown event by marking shutdown and synchronously flushing persistent storage before any await, then performing a 2s-bounded XMPP disconnect, stopping XMPP proxies, and invoking exit_app. Marking shutdown before disconnect prevents LoginScreen from auto-reconnecting during teardown.
+
 import { useEffect } from 'react'
 import { useXMPPContext, flushPersistentStorage } from '@fluux/sdk'
 import { markShuttingDown } from '@/utils/appShutdown'

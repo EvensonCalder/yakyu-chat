@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_window_title
+// @hash sha256:8cd773359d13578e
+// Formats and synchronizes the OS window title with the currently visible conversation or room, mirroring ChatLayout precedence (settings and message-request previews suppress titles; rooms precede 1:1 chats) and resetting to APP_NAME on unmount.
+
 import { useEffect } from 'react'
 import { useChatStore, useRoomStore } from '@fluux/sdk/react'
 import { useMessageRequestPreviewStore } from '@/stores/messageRequestPreviewStore'

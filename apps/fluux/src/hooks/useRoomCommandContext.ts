@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_room_command_context
+// @hash sha256:0ee744e7985fc70a
+// Assembles the memoized room-scoped CommandContext bridging SDK room actions, moderation, management, room UI modals, occupant nick-to-JID resolution, and translations for slash-command dispatch.
+
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRoomActions, useRoomModeration, useRoomManagement } from '@fluux/sdk'

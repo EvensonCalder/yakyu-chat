@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_theme
+// @hash sha256:596ec471b39c0b55
+// Applies theme mode, theme CSS variables, WCAG-contrasting accent overrides, focus-ring contrast guards, emoji picker variables, dynamic font sizing, motion/transparency attributes, CSS snippets, and native window/iOS chrome appearance to the document root. Subscribes to live OS media queries and system text-size changes without stale style leakage across theme switches.
+
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useSettingsStore, type ThemeMode } from '@/stores/settingsStore'
 import { DEFAULT_THEME_ID, resolveAccentPreset, useThemeStore } from '@/stores/themeStore'

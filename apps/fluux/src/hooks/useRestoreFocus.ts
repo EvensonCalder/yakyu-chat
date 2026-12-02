@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_restore_focus
+// @hash sha256:e8f369aa99389796
+// Reclaims keyboard focus into an open modal or overlay when the OS window or browser tab regains focus after WebKit/browser blur resets document.activeElement to body. Restores the last focused descendant before falling back to initialFocusRef or the first focusable control.
+
 import { useEffect, useRef, type RefObject } from 'react'
 import { FOCUSABLE_SELECTOR } from './focusable'
 

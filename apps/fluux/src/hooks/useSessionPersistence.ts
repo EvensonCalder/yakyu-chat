@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_session_persistence
+// @hash sha256:0183e4875e02817e
+// Single owner of startup auto-reconnection across tab sessions, FAST tokens, and native keychain credentials, exposing startupPending synchronously so the login form never flashes ahead of a pending reconnect. Guards stale attempts via an epoch counter, honors replacing login links, and allows at most one keychain fallback retry per settled failure episode to prevent infinite auth loops.
+
 import { prepareNativePushAccount } from '@/hooks/useNativePush'
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'

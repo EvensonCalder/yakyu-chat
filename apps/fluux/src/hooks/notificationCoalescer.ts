@@ -1,3 +1,7 @@
+// @scope.file app.hooks.notification_coalescer
+// @hash sha256:c49044307b7a03ff
+// Pure, timer-free latest-wins-per-key buffer for coalescing desktop notifications while a batching window is open. Keeps timer lifecycle and flush-vs-drop teardown at the caller so app-layer batching stays decoupled from the SDK product API.
+
 /**
  * Per-id notification coalescer (pure, owns NO timers).
  *

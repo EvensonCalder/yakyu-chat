@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_sound_notification
+// @hash sha256:9d91856afd08ff57
+// Synthesizes a Web Audio two-tone chime for incoming conversation and room notifications while respecting DND presence, sound settings, and push-already-announced suppression. Coalesces post-reconnect backlog bursts into a single chime after CATCHUP_WINDOW_MS, re-checking read state and room mute level when the window ends.
+
 import { useEffect, useRef } from 'react'
 import { usePresence, useConnectionStatus, useSDKStores, resolveNotifyLevel } from '@fluux/sdk'
 import { useSettingsStore } from '@/stores/settingsStore'
