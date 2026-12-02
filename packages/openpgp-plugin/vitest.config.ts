@@ -1,12 +1,12 @@
 // @scope.file repo.packages.openpgp_plugin.vitest_config
-// @hash sha256:bf24b89cf7969066
+// @hash sha256:49dd09c9a06d36ea
 // Vitest configuration for `@fluux/openpgp-plugin` running unit tests in `happy-dom` with `./src/test-setup.ts`.
 // Aliases `@fluux/sdk` directly to workspace source so plugin tests run without a separate SDK build step.
 
 import { defineConfig } from 'vitest/config'
 import { resolve } from 'node:path'
 
-const sdk = resolve(__dirname, '../fluux-sdk/src')
+const sdk = resolve(import.meta.dirname, '../fluux-sdk/src')
 
 export default defineConfig({
   resolve: {

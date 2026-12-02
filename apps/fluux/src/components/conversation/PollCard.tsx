@@ -1,8 +1,9 @@
 // @scope.file app.components.conversation.poll_card
-// @hash sha256:226c38b296b8f0d7
+// @hash sha256:bf40ce552a71b2ac
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // Renders an interactive in-bubble poll with deterministic XEP-0392 per-option bar colors, voter tallies, expiration display, and optional creator close controls. Suppresses results and percentages until the user votes whenever hideResultsBeforeVote is enabled.
 
 /**
@@ -24,6 +25,7 @@ import { Check, BarChart3, Clock, Square } from 'lucide-react'
 import { tallyPollResults, getTotalVoters, isPollExpired, generateConsistentColorHexSync, type PollData, type PollTally } from '@fluux/sdk'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { getEffectiveTimeFormat } from '@/utils/dateFormat'
+import { EmojiGlyph } from '../emoji/EmojiGlyph'
 
 export interface PollCardProps {
   poll: PollData
@@ -224,7 +226,7 @@ function PollOption({ option, color, totalVoters, isMyVote, hasVoted, showResult
       {/* Content (above progress bar) */}
       <div className="relative flex items-center gap-2 w-full">
         {/* Emoji */}
-        <span className="text-sm flex-shrink-0">{option.emoji}</span>
+        <span className="text-sm flex-shrink-0"><EmojiGlyph glyph={option.emoji} /></span>
 
         {/* Label */}
         <span className={`text-sm flex-1 truncate ${

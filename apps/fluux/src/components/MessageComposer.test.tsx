@@ -3,6 +3,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react'
 import { useToastStore } from '@/stores/toastStore'
 import * as nativeClipboard from '@/utils/nativeClipboard'
 import { MessageComposer } from './MessageComposer'
+import { loadEmojiPicker } from './emoji/lazyEmojiPicker'
 import { setPlatformForTesting } from '@/platform'
 
 // Constants from MessageComposer (mirrored for testing)
@@ -1799,6 +1800,66 @@ describe('MessageComposer', () => {
       })
       expect(wrapper.classList.contains('send-launching')).toBe(false)
       expect(wrapper.querySelector('.send-aurora-glow')).toBeNull()
+    })
+  })
+
+  describe('composer control focus preservation', () => {
+    it.each(['toggle', 'escape'])('returns focused emoji search to the composer on %s', async (dismissal) => {
+      await loadEmojiPicker()
+      const { container } = render(<MessageComposer placeholder="Type a message" onSend={vi.fn()} />)
+      const composer = screen.getByPlaceholderText('Type a message')
+      const toggle = container.querySelector('[class~="[grid-area:emoji]"] > button')!
+      composer.focus()
+      fireEvent.click(toggle)
+      const search = screen.getByRole('searchbox')
+      search.focus()
+      expect(search).toHaveFocus()
+      if (dismissal === 'toggle') {
+        expect(fireEvent.mouseDown(toggle, { button: 0 })).toBe(false)
+        fireEvent.click(toggle)
+      } else {
+        fireEvent.keyDown(search, { key: 'Escape' })
+      }
+      expect(screen.queryByRole('searchbox')).toBeNull()
+      expect(composer).toHaveFocus()
+    })
+
+    it('prevents mousedown blur on emoji toggle (open & close), attach, lock, and cancel-reply while textarea is focused', () => {
+      const { container } = render(
+        <MessageComposer
+          placeholder="Type a message"
+          onSend={vi.fn().mockResolvedValue(true)}
+          replyingTo={{ id: '1', from: 'emma@x.com', senderName: 'Emma', body: 'hi' }}
+          onCancelReply={vi.fn()}
+          onEncryptionClick={vi.fn()}
+          encryptionState={{ kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', fingerprint: 'a', trust: 'verified' }}
+        />
+      )
+      const textarea = screen.getByPlaceholderText('Type a message') as HTMLTextAreaElement
+      textarea.focus()
+      expect(textarea).toHaveFocus()
+
+      const expectNoBlurOnMouseDown = (el: Element | null) => {
+        expect(el).not.toBeNull()
+        const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+        el!.dispatchEvent(down)
+        expect(down.defaultPrevented).toBe(true)
+      }
+
+      const emojiBtn = container.querySelector('.lucide-smile')?.closest('button') ?? null
+      expectNoBlurOnMouseDown(emojiBtn)
+      fireEvent.click(emojiBtn!)
+      // Closing the emoji picker must also preserve textarea focus
+      expectNoBlurOnMouseDown(emojiBtn)
+
+      const attachBtn = container.querySelector('.lucide-plus')?.closest('button') ?? null
+      expectNoBlurOnMouseDown(attachBtn)
+
+      const lockBtn = container.querySelector('[data-encryption-lock]')
+      expectNoBlurOnMouseDown(lockBtn)
+
+      const cancelReplyBtn = container.querySelector('.lucide-reply')?.closest('div')?.querySelector('button') ?? null
+      expectNoBlurOnMouseDown(cancelReplyBtn)
     })
   })
 })

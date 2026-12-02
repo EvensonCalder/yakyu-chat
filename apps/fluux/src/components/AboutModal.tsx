@@ -1,5 +1,5 @@
 // @scope.file app.components.about_modal
-// @hash sha256:ef6e4f5e641fa24b
+// @hash sha256:c15a0ccc92d6fd3c
 // Render the About modal displaying build version, git commit, license attribution, and one-click clipboard copy of version metadata.
 
 import { useState } from 'react'
@@ -83,6 +83,13 @@ export function AboutModal({ onClose }: AboutModalProps) {
             ProcessOne
           </a>
           {' '}(GNU AGPLv3)
+        </p>
+        <p className="mt-2 text-fluux-muted text-xs leading-relaxed">
+          <a href="https://github.com/jdecked/twemoji/tree/v17.0.2" target="_blank" rel="noopener noreferrer"
+            className="text-fluux-brand hover:underline">Twemoji</a>
+          {' · Twitter, Inc. · '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer"
+            className="text-fluux-brand hover:underline">CC BY 4.0</a>
         </p>
       </div>
     </ModalShell>

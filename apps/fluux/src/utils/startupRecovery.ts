@@ -1,6 +1,6 @@
 // @scope.file app.utils.startup_recovery
 // @hash sha256:be915127bb597260
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Coordinate macOS desktop startup-recovery handshakes with native Rust code by reporting mounted shells once per document generation and cleanly retiring the XMPP client on startup-recovery-cleanup without triggering relogin side effects or clearing user data.
 
 /** FLM-393: the frontend reports mounted shells and retires its client only.

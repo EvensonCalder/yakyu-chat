@@ -1,7 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest'
 import { render, cleanup, fireEvent, screen } from '@testing-library/react'
 import { EmojiPicker } from './EmojiPicker'
 import { EscapeModal } from '@/test-utils/escapeModal'
+import { setPlatformForTesting } from '@/platform'
+import { createEmojiGridHandle } from './emoji/emojiGridDom'
+import { getEmojiIndex, SKIN_TONE_SAMPLES } from './emoji/emojiIndex'
+import { EMOJI_SPRITE_PAGES, findEmojiSprite, loadEmojiSpritePage } from './emoji/emojiSprite'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -54,6 +58,71 @@ describe('EmojiPicker stability across re-renders', () => {
     const { container } = render(<EmojiPicker onSelect={vi.fn()} onClose={vi.fn()} />)
     expect(container.querySelector('em-emoji-picker')).not.toBeNull()
   })
+
+  it('scrolls to the chosen category after leaving search', () => {
+    const { container } = render(<EmojiPicker onSelect={vi.fn()} onClose={vi.fn()} />)
+    const grid = container.querySelector('.emoji-grid-root')!
+    const flags = grid.shadowRoot!.querySelector('section[data-cat="flags"]')!
+    const scroller = grid.parentElement!.parentElement!
+    Object.defineProperty(flags, 'offsetTop', { get: () => grid.parentElement!.style.display === 'none' ? 0 : 1500 })
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'grin' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'Flags' }))
+    expect(search).toHaveValue('')
+    expect(scroller.scrollTop).toBe(1500)
+  })
+})
+
+describe('bundled emoji artwork', () => {
+  beforeAll(async () => {
+    const OriginalImage = Image
+    vi.stubGlobal('Image', class extends OriginalImage {
+      override decode() { return Promise.resolve() }
+    })
+    try {
+      await Promise.all(EMOJI_SPRITE_PAGES.map(loadEmojiSpritePage))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('covers every emoji and skin-tone sample in the picker', () => {
+    const index = getEmojiIndex()
+    expect(index.all.every(entry => entry.skins.every(glyph => findEmojiSprite(glyph) !== undefined))).toBe(true)
+    expect(SKIN_TONE_SAMPLES.every(glyph => findEmojiSprite(glyph) !== undefined)).toBe(true)
+  })
+
+  it.each([
+    { shell: 'desktop', os: 'macos' },
+    { shell: 'mobile', os: 'android' },
+    { shell: 'web', os: 'ios' },
+  ] as const)('paints every browse tile on $shell $os', (host) => {
+    const restore = setPlatformForTesting(host)
+    try {
+      const index = getEmojiIndex()
+      const { root } = createEmojiGridHandle(['+1'], 0)
+      const shadow = root.shadowRoot!
+      expect(shadow.querySelectorAll('.emoji-grid-btn--sprite')).toHaveLength(
+        1 + index.categories.reduce((count, category) => count + category.emojis.length, 0),
+      )
+      expect(shadow.querySelector('.emoji-section-grid--deferred')).toBeNull()
+      expect(shadow.querySelector('[data-cat="flags"] button')?.textContent).toBe('')
+    } finally {
+      restore()
+    }
+  })
+
+  it('keeps the Unicode value when selecting a search result rendered as artwork', () => {
+    const onSelect = vi.fn()
+    const { container } = render(<EmojiPicker onSelect={onSelect} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Skin tone (hands & people)' }))
+    expect(screen.getAllByRole('radio').every(button => button.querySelector('[data-emoji-artwork]'))).toBe(true)
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'grinning face' } })
+    const result = container.querySelector<HTMLButtonElement>('button[data-emoji-id="grinning"]')!
+    expect(result.querySelector('[data-emoji-artwork]')).toBeInTheDocument()
+    fireEvent.click(result)
+    expect(onSelect).toHaveBeenCalledWith('😀')
+  })
 })
 
 describe('EmojiPicker stacked with a modal', () => {
@@ -94,5 +163,46 @@ describe('EmojiPicker stacked with a modal', () => {
     fireEvent.keyDown(document.body, { key: 'Escape' })
     expect(closePicker).toHaveBeenCalledTimes(1)
     expect(closeModal).not.toHaveBeenCalled()
+  })
+})
+
+describe('EmojiPicker focus preservation on press', () => {
+  beforeEach(() => {
+    mockHasHover.mockReturnValue(false)
+    cleanup()
+  })
+
+  it('prevents mousedown focus theft on shadow-DOM emoji buttons, search results, and skin-tone options', () => {
+    const { container } = render(<EmojiPicker onSelect={vi.fn()} onClose={vi.fn()} />)
+    const gridRoot = container.querySelector('.emoji-grid-root')
+    const shadowBtn = gridRoot?.shadowRoot?.querySelector('button.emoji-grid-btn')
+    expect(shadowBtn).not.toBeNull()
+
+    const shadowDown = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button: 0 })
+    shadowBtn!.dispatchEvent(shadowDown)
+    expect(shadowDown.defaultPrevented).toBe(true)
+
+    const skinTrigger = screen.getByRole('button', { name: /skin tone/i })
+    fireEvent.click(skinTrigger)
+    const firstRadio = screen.getAllByRole('radio')[0]
+    const radioDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+    firstRadio.dispatchEvent(radioDown)
+    expect(radioDown.defaultPrevented).toBe(true)
+
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'grin' } })
+    const resultBtn = container.querySelector('button[data-emoji-id]')
+    expect(resultBtn).not.toBeNull()
+    const resultDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+    resultBtn!.dispatchEvent(resultDown)
+    expect(resultDown.defaultPrevented).toBe(true)
+  })
+
+  it('allows mousedown on the search input so users can still focus and edit search queries', () => {
+    render(<EmojiPicker onSelect={vi.fn()} onClose={vi.fn()} />)
+    const search = screen.getByRole('searchbox')
+    const searchDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+    search.dispatchEvent(searchDown)
+    expect(searchDown.defaultPrevented).toBe(false)
   })
 })

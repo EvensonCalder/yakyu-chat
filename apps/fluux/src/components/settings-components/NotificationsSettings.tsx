@@ -2,7 +2,7 @@
 // @hash sha256:05b0d2e0f6ebb115
 // @ref default app.hooks.use_notification_permission sha256:6856f4917ae8617b
 // @ref default app.hooks.use_web_push sha256:e1826164566a8479
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.badge_diagnostics_export sha256:9354fc24a626deae
 // @ref default app.utils.tauri_platform sha256:b816102598c3e0bb
 // @ref default app.utils.window_behavior sha256:eb14b4323345254d

@@ -1,7 +1,8 @@
 // @scope.file app.components.emoji_picker
-// @hash sha256:6b22340c6555a6df
+// @hash sha256:1982755d7d624257
 // @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
-// @ref default app.ui.emoji_grid_dom sha256:b3e3da7ae614372b
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
+// @ref default app.ui.emoji_grid_dom sha256:43274bbff03b40bf
 // Host the native-DOM-backed <em-emoji-picker> component and idle preloader, decoupling grid scrolling from React reconciliation while managing search, category navigation, recents, and skin-tone selection.
 
 import {
@@ -48,6 +49,7 @@ import {
   prebuildSharedEmojiGrid,
   type EmojiGridHandle,
 } from './emoji/emojiGridDom'
+import { EmojiGlyph } from './emoji/EmojiGlyph'
 
 export interface EmojiPickerProps {
   onSelect: (emoji: string) => void
@@ -82,7 +84,7 @@ const CATEGORY_META: readonly CategoryMeta[] = [
 const DEFAULT_PICKER_HEIGHT = 376
 const DEFAULT_PICKER_WIDTH = 336
 
-/** Pre-build the in-memory emoji index, shared native DOM grid, and warm up native emoji glyphs during idle time. */
+/** Pre-build the in-memory index and shared native DOM grid during idle time. */
 export function preloadEmojiPicker(): void {
   getEmojiIndex()
   prebuildSharedEmojiGrid()
@@ -106,10 +108,11 @@ function buildCategoryLabels(isZh: boolean): Record<EmojiCategoryId, string> {
  * `getByRole('button', { name: '😀', exact: true })`) continue to work seamlessly.
  */
 // @scope app.ui.emoji_picker
-// @hash sha256:fef7f34f19362966
-// @implements spec.emoji_picker sha256:0f20c76a20defac6
-// @ref app.ui.emoji_grid_dom sha256:b3e3da7ae614372b : Attach the pre-built native-DOM emoji grid outside React's Fiber tree and sync skin tone, recent history, and labels in place.
+// @hash sha256:79fed257647ab5e4
+// @implements spec.emoji_picker sha256:23ffb61304d35444
+// @ref app.ui.emoji_grid_dom sha256:43274bbff03b40bf : Attach the pre-built native-DOM emoji grid outside React's Fiber tree and sync skin tone, recent history, and labels in place.
 // @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // Render the <em-emoji-picker> host with cached native-DOM scrolling, accessible Search Results (aria-posinset), radiogroup skin-tone selector with layered Escape dismissal, and searchbox keyboard editing capture.
@@ -150,8 +153,6 @@ export function EmojiPicker({
   const skinToneRef = useRef(skinTone)
   skinToneRef.current = skinTone
 
-  // Attach the pre-built native DOM grid on mount (O(1) appendChild for frame 0 head)
-  // and progressively append remaining categories below the fold across ~4 frames.
   useLayoutEffect(() => {
     const host = gridHostRef.current
     if (!host) return
@@ -159,10 +160,7 @@ export function EmojiPicker({
     gridHandleRef.current = handle
     handle.root.classList.toggle('emoji-grid-root--dynamic', dynamicWidth)
     host.appendChild(handle.root)
-    const cancelDeferred = handle.scheduleDeferredSections()
     return () => {
-      cancelDeferred()
-      handle.collapseDeferredSections()
       if (handle.root.parentNode === host) {
         host.removeChild(handle.root)
       }
@@ -226,10 +224,24 @@ export function EmojiPicker({
     return searchEmojis(trimmedQuery, index)
   }, [trimmedQuery, index])
 
-  // Reset scroll position when switching between browse and search views.
-  useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0
-  }, [trimmedQuery])
+  const pendingCategoryRef = useRef<EmojiCategoryId | null>(null)
+  const scrollToCategory = useCallback((categoryId: EmojiCategoryId) => {
+    const handle = gridHandleRef.current
+    const scrollEl = scrollRef.current
+    const sectionEl = handle?.sectionEls.get(categoryId)
+    if (!handle || !scrollEl || !sectionEl) return
+    scrollEl.scrollTop = sectionEl.offsetTop
+  }, [])
+
+  useLayoutEffect(() => {
+    const category = pendingCategoryRef.current
+    pendingCategoryRef.current = null
+    if (category) {
+      scrollToCategory(category)
+    } else if (scrollRef.current) {
+      scrollRef.current.scrollTop = 0
+    }
+  }, [trimmedQuery, scrollToCategory])
 
   const selectEntryById = useCallback(
     (entryId: string) => {
@@ -256,17 +268,15 @@ export function EmojiPicker({
 
   const handleJumpCategory = useCallback(
     (categoryId: EmojiCategoryId) => {
-      if (trimmedQuery) setQuery('')
       setActiveCategory(categoryId)
-      const handle = gridHandleRef.current
-      handle?.flushAllSections()
-      const scrollEl = scrollRef.current
-      const sectionEl = handle?.sectionEls.get(categoryId)
-      if (scrollEl && sectionEl) {
-        scrollEl.scrollTop = sectionEl.offsetTop
+      if (trimmedQuery) {
+        pendingCategoryRef.current = categoryId
+        setQuery('')
+      } else {
+        scrollToCategory(categoryId)
       }
     },
-    [trimmedQuery],
+    [trimmedQuery, scrollToCategory],
   )
 
   // Lightweight rAF-throttled passive scroll tracker that ONLY updates the 9-button
@@ -313,6 +323,17 @@ export function EmojiPicker({
     setSkinMenuOpen(false)
   }, [])
 
+  // Keep focus on the host composer input (preventing mobile keyboard dismiss/reopen
+  // jumps) when pressing emoji buttons, category tabs, skin-tone controls, or clear,
+  // while still letting the search input focus and the scroll container drag its scrollbar.
+  const handlePickerMouseDown = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    const path = event.nativeEvent.composedPath?.()
+    const leaf = (path && path.length > 0 ? path[0] : event.target) as EventTarget | null
+    if (leaf instanceof HTMLInputElement || leaf === scrollRef.current) return
+    event.preventDefault()
+  }, [])
+
   const searchPlaceholder = t('common.search', { defaultValue: isZh ? '搜索' : 'Search' })
   const skinTooltip = isZh ? '手势与人物肤色' : 'Skin tone (hands & people)'
 
@@ -332,6 +353,7 @@ export function EmojiPicker({
     <div
       ref={containerRef}
       className={dynamicWidth ? 'w-full min-w-0' : undefined}
+      onMouseDown={handlePickerMouseDown}
       onKeyDownCapture={(event) => {
         if (maxHeight === undefined || event.altKey || event.ctrlKey || event.metaKey) return
         const input = event.nativeEvent.composedPath()[0]
@@ -432,7 +454,7 @@ export function EmojiPicker({
                 onClick={() => setSkinMenuOpen((open) => !open)}
                 className="h-8 w-8 flex items-center justify-center rounded-lg bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] hover:bg-fluux-hover text-base leading-none transition-colors"
               >
-                {SKIN_TONE_SAMPLES[skinTone]}
+                <EmojiGlyph glyph={SKIN_TONE_SAMPLES[skinTone]} />
               </button>
               {skinMenuOpen && (
                 <div
@@ -452,7 +474,7 @@ export function EmojiPicker({
                         skinTone === idx ? 'bg-fluux-hover ring-1 ring-fluux-border' : 'hover:bg-fluux-hover'
                       }`}
                     >
-                      {sample}
+                      <EmojiGlyph glyph={sample} />
                     </button>
                   ))}
                 </div>
@@ -497,7 +519,7 @@ export function EmojiPicker({
                           title={entry.name}
                           className="emoji-grid-btn"
                         >
-                          {native}
+                          <EmojiGlyph glyph={native} />
                         </button>
                       )
                     })}

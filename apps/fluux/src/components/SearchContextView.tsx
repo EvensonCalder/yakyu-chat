@@ -1,8 +1,9 @@
 // @scope.file app.components.search_context_view
-// @hash sha256:df4fe4b5a3b21be0
+// @hash sha256:5b515c5c93acf6de
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
 // @ref default app.utils.search_result_identity sha256:c4ac209730466323
 // @ref default app.utils.sender_color sha256:e92ba6e7aee04035
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -61,7 +62,7 @@ import { messageRowId, messageRowKey } from './conversation/messageRowIdentity'
 import type { StaticRows } from './conversation/messageListBoundary'
 import { resolveRoomAvatar } from './conversation/roomSenderResolution'
 import { useNavigateToTarget } from '@/hooks/useNavigateToTarget'
-import { useWindowDrag, useTimeFormat, useMode } from '@/hooks'
+import { useWindowDrag, useTimeFormat, useTheme } from '@/hooks'
 import { auroraSenderColor, nickColorSeed } from '@/utils/senderColor'
 import { ArrowLeft, ExternalLink, Search } from 'lucide-react'
 
@@ -98,7 +99,7 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
   const { query, previewResult, setPreviewResult } = useSearch()
   const { navigateToConversation, navigateToRoom } = useNavigateToTarget()
   const { dragRegionProps } = useWindowDrag()
-  const { resolvedMode } = useMode()
+  const { resolvedMode } = useTheme()
   const isDarkMode = resolvedMode === 'dark'
 
   // Extract search terms for highlighting in message bodies

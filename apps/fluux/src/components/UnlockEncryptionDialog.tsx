@@ -1,7 +1,7 @@
 // @scope.file app.components.unlock_encryption_dialog
 // @hash sha256:6534f324cf43dbf1
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.save_cached_lease sha256:aed3a8166e9048e4
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c

@@ -1,12 +1,14 @@
 // @scope.file app.components.conversation.message_reactions
-// @hash sha256:9a332eac28d708c2
+// @hash sha256:5092804e41ea7eb9
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // Memoized reaction chip bar sorting emojis by count with inline/overflow caps, reactor-name tooltips, add-reaction burst animations, and a 500ms touch long-press to open the reactors sheet while suppressing the follow-up synthetic click.
 import { iosHaptic } from '@/platform/ios/haptics'
 import { memo, useCallback, useMemo, useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tooltip } from '../Tooltip'
 import { ReactionBurst } from './ReactionBurst'
+import { EmojiGlyph } from '../emoji/EmojiGlyph'
 
 export interface MessageReactionsProps {
   /** Reactions map: emoji -> list of reactor identifiers */
@@ -136,7 +138,7 @@ export const MessageReactions = memo(function MessageReactions({
             className={`reaction-chip inline-flex items-center gap-1 px-1.5 py-0.5 touch:px-2.5 touch:py-1.5 rounded-full text-xs
                        transition-colors ${myReactions.includes(emoji) ? 'fluux-accent-tint' : ''} ${!onReaction ? 'cursor-default' : ''}`}
           >
-            <span>{emoji}</span>
+            <EmojiGlyph glyph={emoji} />
             <span className={myReactions.includes(emoji) ? 'font-medium text-fluux-text' : 'text-fluux-muted'}>{reactors.length}</span>
           </button>
         </Tooltip>
@@ -147,7 +149,7 @@ export const MessageReactions = memo(function MessageReactions({
             <div className="flex flex-col gap-1">
               {overflow.map(([emoji, reactors]) => (
                 <span key={emoji} className="text-xs">
-                  {emoji} {reactors.length}
+                  <EmojiGlyph glyph={emoji} /> {reactors.length}
                 </span>
               ))}
             </div>

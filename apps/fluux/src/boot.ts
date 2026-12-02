@@ -1,6 +1,6 @@
 // @scope.file app.boot
 // @hash sha256:ede3d5fab014d49d
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.native_local_storage sha256:f6a54308d1106be7
 // @ref default app.utils.startup_recovery sha256:be915127bb597260
 // Pre-app bootstrap entry point that records the native startup attempt generation and hydrates native-backed localStorage before dynamically importing `./main`.

@@ -10,7 +10,7 @@
 // @ref default app.e2ee.indexed_dbstorage_backend sha256:81cbc2dc0ddb0b6f
 // @ref default app.e2ee.local_storage_storage_backend sha256:f160550c7e0eec1e
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default openpgp.classify_boundary_error sha256:fda43640881253ec

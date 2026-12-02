@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
+import { resetPlatformDetection } from '@/platform'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import {
   useScrollContainerBinding,
@@ -51,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  resetPlatformDetection()
   document.body.replaceChildren()
 })
 
@@ -338,6 +340,7 @@ describe('useScrollContainerBinding attachment', () => {
     const iosAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'
     const stubAgent = (userAgent: string, platformName = '', maxTouchPoints = 5) => {
       vi.stubGlobal('navigator', { userAgent, platform: platformName, maxTouchPoints })
+      resetPlatformDetection()
     }
 
     function drag(composer: HTMLElement, moves: number[], end = true) {

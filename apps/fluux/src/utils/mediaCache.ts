@@ -2,7 +2,7 @@
 // @hash sha256:1219a595d6ba0bf7
 // @ref default app.media.encrypted_request sha256:3a49a0f4a7f6e5ff
 // @ref default app.media.opfs_stream sha256:0c05b9c92e553a46
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.tauri_download sha256:1e316b5bd376b8e6
 // Platform-specific media cache (Tauri filesystem asset URLs and Web Cache API/OPFS blob URLs) with in-flight deduplication, encrypted-media decryption caching, size accounting, and teardown revocation.
 /**

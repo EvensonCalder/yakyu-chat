@@ -6,7 +6,7 @@
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
 // @ref default app.hooks.use_notification_permission sha256:6856f4917ae8617b
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
 // @ref default app.utils.attention sha256:28c13f979acb3bc4
 // @ref default app.utils.dismiss_notification sha256:8f26189cd9864d28

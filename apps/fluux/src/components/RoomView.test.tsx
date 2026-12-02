@@ -434,7 +434,7 @@ vi.mock('@/hooks', () => ({
     clearSelection: vi.fn(),
     copySelected: vi.fn(),
   })),
-  useMode: () => ({ resolvedMode: 'dark', isDark: true }),
+  useTheme: () => ({ resolvedMode: 'dark', isDark: true }),
   useTimeFormat: () => ({ formatTime: () => '14:30', timeFormat: '24h', effectiveTimeFormat: '24h' }),
   // useMessageSelection must return STABLE references. If vi.fn() is created
   // inside the hook function, it's a new ref each render, and the useEffect in

@@ -1,7 +1,7 @@
 // @scope.file app.demo.backup_recovery_fixture
 // @hash sha256:f8f88fdf31daf30a
 // @ref default app.e2ee.app_desktop_host sha256:9355ea1a19d01d73
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.backup_key_material sha256:c4fbc42a17614e71
 // @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d

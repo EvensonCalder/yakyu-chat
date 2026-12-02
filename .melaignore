@@ -17,6 +17,7 @@ apps/fluux/src-tauri/icons/
 apps/fluux/src-tauri/installer/
 apps/fluux/public/
 apps/fluux/src/i18n/locales/
+apps/fluux/src/components/emoji/atlas/
 apps/fluux/scripts/
 scripts/
 packages/fluux-sdk/examples/

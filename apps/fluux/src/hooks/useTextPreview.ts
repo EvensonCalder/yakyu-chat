@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_text_preview
 // @hash sha256:373abcbb54cd3228
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Fetches bounded (~1KB / 15 lines) text attachment previews using HTTP Range requests via Tauri's CORS-bypassing HTTP plugin or browser fetch. For encrypted files, decrypts the full ciphertext first (required for GCM authentication) before streaming and truncating the plaintext prefix.

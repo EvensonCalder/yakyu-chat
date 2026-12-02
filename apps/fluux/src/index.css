@@ -852,6 +852,39 @@ em-emoji-picker {
   flex-direction: column;
 }
 
+/* @scope.begin app.ui.emoji_glyph_style */
+/* @hash sha256:f5b8e06ffe4223c4 */
+/* Paint artwork over a selectable Unicode text node with stable inline metrics. */
+.emoji-glyph {
+  position: relative;
+  display: inline-block;
+  inline-size: 1.15em;
+  block-size: 1.15em;
+  vertical-align: -0.18em;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.emoji-glyph[data-emoji-artwork] > span {
+  opacity: 0;
+}
+
+.emoji-glyph[data-emoji-artwork]::before {
+  position: absolute;
+  inset: 0;
+  background: var(--emoji-sprite);
+  content: "";
+  pointer-events: none;
+}
+
+.emoji-grid-btn .emoji-glyph {
+  inline-size: 1em;
+  block-size: 1em;
+  vertical-align: middle;
+}
+/* @scope.end app.ui.emoji_glyph_style */
+
 /* Native GPU-scrolled emoji grid: plain block text-align avoids per-button flex
    layout, explicit Apple Color Emoji skips CoreText fallback walks in macOS WKWebView,
    and omitting virtualization/content-visibility eliminates scroll blanking. */
@@ -1754,7 +1787,11 @@ html, body {
   }
 }
 
-/* The native keyboard covers the gesture edge even when the safe-area value stays non-zero.
+/* @scope.begin app.ui.composer_keyboard_padding */
+/* @hash sha256:7b77cbc4256a26c6 */
+/* @ref default app.utils.mobile_viewport sha256:7c819a80185358d0 */
+/* Use the document keyboard-dock state to remove the gesture inset from the active conversation footer. */
+/* The keyboard covers the gesture edge even when the safe-area value stays non-zero.
  * Other bottom bars still need their ordinary inset. */
 [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe {
   padding-bottom: 1rem;
@@ -1782,12 +1819,14 @@ html, body {
         padding-bottom: calc(0.25rem + env(safe-area-inset-bottom));
       }
     }
-    [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe {
-      padding-bottom: 0.5rem;
-    }
-    [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2 {
-      padding-bottom: 0.25rem;
-    }
+  }
+  /* Collapse the bottom safe-area inset above the docked virtual keyboard across
+   * all touch widths (including 428-440px iPhone Pro Max / large Android screens). */
+  [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe {
+    padding-bottom: 0.5rem;
+  }
+  [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2 {
+    padding-bottom: 0.25rem;
   }
   @container (max-width: 419.98px) {
     .composer-input-frame {
@@ -1798,6 +1837,7 @@ html, body {
     }
   }
 }
+/* @scope.end app.ui.composer_keyboard_padding */
 
 @media (prefers-reduced-motion: reduce) {
   .composer-drawer-item,

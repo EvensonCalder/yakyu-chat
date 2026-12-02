@@ -1,6 +1,6 @@
 // @scope.file app.utils.openpgp_prewarm
 // @hash sha256:fde45e1ee78bd5fb
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // Fire-and-forget trigger for native Rust Argon2id OpenPGP secret-key unlocking during login or startup keychain sign-in so KDF work overlaps the XMPP handshake. Silently falls back to lazy unlock on failure or non-native platforms without blocking sign-in.

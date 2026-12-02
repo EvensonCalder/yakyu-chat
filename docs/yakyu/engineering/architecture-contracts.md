@@ -204,22 +204,37 @@ explicitly grant `core:window:allow-toggle-maximize`.
 <!-- @scope.end spec.desktop_window_chrome -->
 
 <!-- @scope.begin spec.emoji_picker kind=spec -->
-<!-- @hash sha256:0f20c76a20defac6 -->
-<!-- Preloaded native-DOM emoji picker with zero scroll blanking and keyboard/ARIA parity. -->
+<!-- @hash sha256:23ffb61304d35444 -->
+<!-- Shared local emoji artwork with stable picker scrolling and input accessibility. -->
 ## Emoji picker
 
-All emoji picker entry points load through the shared `LazyEmojiPicker` wrapper,
-which preloads after first paint and renders synchronously once loaded so React
-19's 300ms Suspense reveal throttle never delays first open. The full emoji grid
-lives in a reusable native-DOM structure outside React's Fiber tree: frame 0
-attaches only the frequent section and the initial `people` head for fast open
-and reopen, while remaining category sections attach lazily below the fold and
-never unmount during scroll so macOS WKWebView maintains 0% blank frames. Search
-mode renders a visible `Search Results` heading and positional `aria-posinset`
-buttons; the skin-tone selector uses `role="radiogroup"` with layered `Escape`
-dismissal; and editing keys inside the search box never scroll the conversation
-list.
+All emoji picker entry points share a lazy-loaded picker that preloads after
+startup and renders synchronously once the chunk is available. The cached native
+grid has stable scroll geometry at each width before and after its glyphs paint.
+Browsing, recents, search, and the skin-tone selector use the same bundled
+artwork on every host. Artwork decodes per page and scroll position never gates
+painting. While a page is loading or after a load failure, its cells show Unicode.
+Selecting a cell sends the original Unicode emoji.
+
+Category jumps still reach the selected section when leaving search. Search
+exposes a `Search Results` heading and positional `aria-posinset` buttons.
+The skin-tone selector uses `role="radiogroup"` with layered `Escape` dismissal.
+Editing keys in search stay out of the conversation list. Selecting an emoji or
+explicitly dismissing a focused composer search returns focus to the composer
+before unmounting the search field.
 <!-- @scope.end spec.emoji_picker -->
+
+<!-- @scope.begin spec.chat_emoji_artwork kind=spec -->
+<!-- @hash sha256:a1f94f15ff542bd3 -->
+<!-- Chat displays shared local emoji artwork while keeping Unicode as the text of record. -->
+## Chat emoji artwork
+
+Message text, reply and forward previews, and emoji reactions use the same
+artwork as the picker. A complete supported emoji sequence takes one inline
+slot. Messages retain their Unicode text for selection, copying, and transport.
+Code and links keep their literal text. Unrecognized sequences and unavailable
+artwork remain readable as Unicode.
+<!-- @scope.end spec.chat_emoji_artwork -->
 
 <!-- @scope.begin spec.message_scroll kind=spec -->
 <!-- @hash sha256:dd28ca68219dcb9c -->

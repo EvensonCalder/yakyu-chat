@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_web_push
 // @hash sha256:e1826164566a8479
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a

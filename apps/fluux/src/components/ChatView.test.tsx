@@ -285,7 +285,7 @@ vi.mock('@/hooks', () => ({
     clearSelection: vi.fn(),
     copySelected: vi.fn(),
   })),
-  useMode: () => ({ resolvedMode: 'dark', isDark: true }),
+  useTheme: () => ({ resolvedMode: 'dark', isDark: true }),
   useTimeFormat: () => ({ formatTime: () => '14:30', timeFormat: '24h', effectiveTimeFormat: '24h' }),
   useMessageSelection: () => ({
     selectedMessageId: null,

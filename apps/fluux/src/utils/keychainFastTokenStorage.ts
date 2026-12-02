@@ -1,6 +1,6 @@
 // @scope.file app.utils.keychain_fast_token_storage
 // @hash sha256:0c06c82200d493c7
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // Synchronous in-memory SDK `FastTokenStorageAdapter` backed by async OS keychain secrets, using a synchronous `localStorage` tombstone to prevent race-resurrection of deleted FAST tokens across restarts.

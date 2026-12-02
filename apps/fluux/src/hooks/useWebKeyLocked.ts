@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_web_key_locked
 // @hash sha256:ac8c4c7a1df0cfbb
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f

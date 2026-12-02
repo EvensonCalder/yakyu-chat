@@ -5,7 +5,7 @@
 // @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
 // @ref default app.openpgp.registration sha256:676c4ca8bb18666f
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.delete_own_key sha256:155848dba058effd
 // @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
 // @ref default openpgp.secret_key_probe sha256:5d48cebbad7e83f0

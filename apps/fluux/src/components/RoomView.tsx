@@ -14,7 +14,7 @@
 // @ref default app.encryption.room_partial_notice sha256:035e05b330ea1cbb
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.hooks.use_command_menu sha256:56a0bd2b04c1d450
-// @ref default app.hooks.use_conversation_thread sha256:39147ee1c8e263ba
+// @ref default app.hooks.use_conversation_thread sha256:df4380c30ce17648
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_room_command_context sha256:fa28f7bdf2ac6c0f
 // @ref default app.hooks.use_room_join_warning sha256:12f48db4947ca420

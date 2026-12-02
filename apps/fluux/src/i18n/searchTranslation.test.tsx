@@ -33,7 +33,7 @@ vi.mock('@/hooks', async () => ({
   ...await import('@/hooks/useListKeyboardNav'),
   ...await import('@/hooks/useTimeFormat'),
   useWindowDrag: () => ({ dragRegionProps: {} }),
-  useMode: () => ({ resolvedMode: 'dark' }),
+  useTheme: () => ({ resolvedMode: 'dark' }),
   useRouteSync: () => ({ sidebarView: 'search' }),
   useFollowUnarchivedActive: vi.fn(),
 }))

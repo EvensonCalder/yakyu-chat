@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_native_context_menu_suppression
 // @hash sha256:32acf24b8cf057b5
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Suppresses the raw native WebView context menu in packaged desktop builds via a bubble-phase document listener while preserving it on web/dev, editable fields, active text selections, Shift+right-click, and already-handled (defaultPrevented) events.
 
 import { useEffect } from 'react'

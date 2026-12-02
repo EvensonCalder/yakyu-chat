@@ -1,7 +1,8 @@
 // @scope.file app.components.conversation.message_toolbar
-// @hash sha256:e5152b7d2b9d9299
+// @hash sha256:abf0f3e77600c767
 // @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // Floating hover and keyboard-selection action bar (quick reactions, lazy emoji picker, reply, edit, forward, and viewport-aware overflow menu) for pointer/keyboard users. Freezes action slots and picker bounds while interactionHeld is true and keeps its outer padding halo pointer-events-none so message text stays selectable.
 import { useCallback, useRef, memo, useState, useEffect, useLayoutEffect } from 'react'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'
@@ -11,6 +12,7 @@ import { SmilePlus, Pencil, Forward, MoreHorizontal, Reply, Trash2, Link2, Bookm
 import { useClickOutside } from '@/hooks'
 import { Tooltip } from '../Tooltip'
 import { ReactionBurst } from './ReactionBurst'
+import { EmojiGlyph } from '../emoji/EmojiGlyph'
 
 // Quick reaction emojis shown directly in toolbar (also reused by the touch
 // MessageActionSheet so both surfaces offer the same quick reactions).
@@ -273,7 +275,7 @@ export const MessageToolbar = memo(function MessageToolbar({
           } ${myReactions.includes(emoji) ? 'fluux-accent-tint' : ''}`}
           aria-label={t('chat.reactWith', { emoji })}
         >
-          {emoji}
+          <EmojiGlyph glyph={emoji} />
         </button>
       ))}
 

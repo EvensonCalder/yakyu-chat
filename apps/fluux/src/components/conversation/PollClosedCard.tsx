@@ -1,8 +1,9 @@
 // @scope.file app.components.conversation.poll_closed_card
-// @hash sha256:8eb30fce3f081ca3
+// @hash sha256:33a1b444f0bf49db
 // @ref default app.components.conversation.message_target_context sha256:ff0eec4b838f7901
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // Displays frozen poll results emitted when a poll creator closes a poll, highlighting winning options with XEP-0392 colors seeded from option label or emoji. Links back to the original poll message via the enclosing list's messageTargetContext.
 
 /**
@@ -18,6 +19,7 @@ import { BarChart3, Lock } from 'lucide-react'
 import { generateConsistentColorHexSync, type PollClosedData } from '@fluux/sdk'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { getEffectiveTimeFormat } from '@/utils/dateFormat'
+import { EmojiGlyph } from '../emoji/EmojiGlyph'
 import { useRequestMessageTarget } from './messageTargetContext'
 
 export interface PollClosedCardProps {
@@ -107,7 +109,7 @@ export function PollClosedCard({ pollClosed, closedAt }: PollClosedCardProps) {
                 />
               )}
               <div className="relative flex items-center gap-2 w-full">
-                <span className="text-sm flex-shrink-0">{result.emoji}</span>
+                <span className="text-sm flex-shrink-0"><EmojiGlyph glyph={result.emoji} /></span>
                 {result.label && (
                   <span className={`text-sm truncate ${isWinner ? 'font-medium text-fluux-text' : 'text-fluux-muted'}`}>
                     {result.label}

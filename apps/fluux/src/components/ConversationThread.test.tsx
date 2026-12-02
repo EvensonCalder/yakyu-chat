@@ -107,7 +107,7 @@ vi.mock('@/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/hooks')>()),
   useFileUpload: () => ({ uploadFile: vi.fn(), isUploading: false, progress: 0, isSupported: true, error: null, clearError: vi.fn(), maxFileSize: undefined }),
   useLinkPreview: () => ({ processMessageForLinkPreview: vi.fn().mockResolvedValue(undefined) }),
-  useMode: () => ({ resolvedMode: 'dark', isDark: true }),
+  useTheme: () => ({ resolvedMode: 'dark', isDark: true }),
   useConversationDraft: () => React.useState(''),
   useWhisperCounterpartPresent: () => true,
   useRoomOccupantCountBelow: () => true,

@@ -1,7 +1,8 @@
 // @scope.file app.components.conversation.message_action_sheet
-// @hash sha256:7fc3178153f208ee
+// @hash sha256:de80e6288dd39652
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
-// @ref default app.utils.message_styles sha256:d4677af631cfba8e
+// @ref default app.utils.message_styles sha256:165a3ad24766ae72
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // Touch-oriented message action sheet built on TouchMenu offering quick reactions, lazy emoji picker and multi-link copy subviews, message preview, and MessageActionRows while resetting submenu state on close.
 /** Touch actions and quick reactions anchored to the selected message. */
 import { useState, useRef } from 'react'
@@ -9,6 +10,7 @@ import { useTranslation } from 'react-i18next'
 import { SmilePlus, Link2 } from 'lucide-react'
 import { TouchMenu } from '../ui/TouchMenu'
 import { SelectedMessagePreview } from './SelectedMessagePreview'
+import { EmojiGlyph } from '../emoji/EmojiGlyph'
 import { MenuButton } from '../sidebar-components/SidebarListMenu'
 import { TOOLBAR_REACTIONS } from './MessageToolbar'
 import { extractLinks } from '../../utils/messageStyles'
@@ -121,7 +123,7 @@ export function MessageActionSheet({
           }`}
           aria-label={t('chat.reactWith', { emoji })}
         >
-          {emoji}
+          <EmojiGlyph glyph={emoji} />
         </button>
       ))}
       <button

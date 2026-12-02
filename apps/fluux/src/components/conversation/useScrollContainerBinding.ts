@@ -3,7 +3,7 @@
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
 // @ref default app.components.conversation.resize_loop_monitor sha256:48b0c77ca252eb20
 // @ref default app.components.conversation.slow_correction_monitor sha256:b5c20088416fda8d
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
 // Provides stable, once-created callback refs binding genuine-user-input listeners to the scroller and a content ResizeObserver to the non-virtualized wrapper. Handles React's child-first ref attachment via late-bound setup and reads per-render ports through refs to avoid observer teardown churn.
 

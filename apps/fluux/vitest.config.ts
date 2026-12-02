@@ -1,8 +1,14 @@
+// @scope.file app_pkg.vitest_config
+// @hash sha256:7c7841e23007fa2f
+// @ref default app.anomaly.gate sha256:2ee313976c5d8146
+// Run the app's tests with workspace source aliases, the shared build flags and bounded workers for DOM and crypto tests.
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
-import { resolve } from 'path'
+import { resolve } from 'node:path'
 import { availableParallelism } from 'node:os'
-import { resolveAnomalyGate } from './src/anomaly/gate'
+import { resolveAnomalyGate } from './src/anomaly/gate.ts'
+
+const appDir = import.meta.dirname
 
 export default defineConfig({
   plugins: [react()],
@@ -18,11 +24,11 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      '@': resolve(__dirname, 'src'),
-      '@fluux/sdk': resolve(__dirname, '../../packages/fluux-sdk/src'),
-      '@fluux/omemo-plugin/devices': resolve(__dirname, '../../packages/omemo-plugin/src/devices.ts'),
-      '@fluux/omemo': resolve(__dirname, '../../packages/omemo/src'),
-      '@fluux/openpgp-plugin': resolve(__dirname, '../../packages/openpgp-plugin/src'),
+      '@': resolve(appDir, 'src'),
+      '@fluux/sdk': resolve(appDir, '../../packages/fluux-sdk/src'),
+      '@fluux/omemo-plugin/devices': resolve(appDir, '../../packages/omemo-plugin/src/devices.ts'),
+      '@fluux/omemo': resolve(appDir, '../../packages/omemo/src'),
+      '@fluux/openpgp-plugin': resolve(appDir, '../../packages/openpgp-plugin/src'),
     },
   },
   test: {

@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_pending_attachment
 // @hash sha256:c1d09d4de0687c17
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.native_photo sha256:15e268c4ef640c2e
 // @ref default app.utils.photo_reduction sha256:f17de7788478198e
 // Manages composer-staged file attachments and on-device iOS large-photo reduction without uploading before Send. Generation-tags async preparation and object URLs so superseded or cleared attachments are discarded and revoked without silently substituting originals on failure.

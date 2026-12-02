@@ -1,6 +1,6 @@
 // @scope.file app.utils.native_clipboard
 // @hash sha256:c43b6895c819318e
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Read raw RGBA clipboard images via Tauri's native clipboard plugin and encode them to PNG File objects, working around WebKitGTK's incomplete ClipboardEvent image support on Linux. Returns null silently on unsupported platforms or when no image is present.
 
 /**

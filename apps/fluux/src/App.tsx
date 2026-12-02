@@ -20,7 +20,7 @@
 // @ref default app.hooks.use_tauri_focus_restore sha256:c4913ad4fec23955
 // @ref default app.hooks.use_window_behavior_sync sha256:318eaeaf93e9f53e
 // @ref default app.hooks.use_wrap_identity_aliases sha256:7237c637b454c883
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570

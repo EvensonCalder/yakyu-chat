@@ -1,6 +1,6 @@
 // @scope.file app.platform.ios.notification_sounds
 // @hash sha256:95156e17ddf38ed4
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Per-account iOS notification tone store and serialized native sync loop mirroring tone and `soundEnabled` settings to `plugin:push|set_notification_sound`.
 // Discards stale non-empty writes after account switch or unmount while preserving queued logout wipes.
 

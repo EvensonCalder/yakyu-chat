@@ -2,7 +2,7 @@
 // @hash sha256:53a640971a71f563
 // @implements spec.media_attachments sha256:664e9d761a017e9d
 // @ref default ui.avatar sha256:b14db9e53632207b
-// @ref default app.ui.emoji_picker_preload sha256:bb5861a3dbd2f39c
+// @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default app.components.conversation.forward_message_context sha256:085af31a6aca7704
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
@@ -22,7 +22,7 @@
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
 // @ref default app.utils.menu_selection sha256:2a33de66f5c354ba
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
-// @ref default app.utils.message_styles sha256:d4677af631cfba8e
+// @ref default app.utils.message_styles sha256:165a3ad24766ae72
 // @ref default app.utils.room_message_link sha256:c5623a252000fcc2
 // @ref default app.utils.thumbnail sha256:61d5462ff99a033a
 // @ref default sdk.core.jid sha256:c00739073e04c890

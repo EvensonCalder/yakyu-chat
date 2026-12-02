@@ -1,6 +1,6 @@
 // @scope.file app.platform.ios.keyboard_backdrop
 // @hash sha256:b5e9ba175d6d0854
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.ios.appearance sha256:831d376a96966693
 // Samples and alpha-composites the visible document background behind the iOS soft keyboard and forwards the resolved hex color to `setIosBackdrop`.
 // Watches keyboard-dock attribute transitions and visualViewport pan/resize events while coalescing samples to one animation frame.

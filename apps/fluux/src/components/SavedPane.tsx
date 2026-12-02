@@ -1,9 +1,10 @@
 // @scope.file app.components.saved_pane
-// @hash sha256:7988c2e7dae05c7f
+// @hash sha256:7e0285f16d074000
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
-// @ref default app.components.search_context_view sha256:df4fe4b5a3b21be0
+// @ref default app.components.search_context_view sha256:5b515c5c93acf6de
 // @ref default app.components.sidebar_components.saved_view sha256:fdb24a6845c5b929
 // @ref default app.hooks.use_saved_list sha256:282b6584a4db9a3a
+// @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
@@ -40,7 +41,7 @@ import {
 import { messageRowId } from './conversation/messageRowIdentity'
 import { useConversationName, useRowText } from './sidebar-components/SavedView'
 import { useSavedList } from '@/hooks/useSavedList'
-import { useMode, useWindowDrag } from '@/hooks'
+import { useTheme, useWindowDrag } from '@/hooks'
 
 /** Messages read from the cache on each side of the saved one. */
 const CONTEXT_SIZE = 50
@@ -107,7 +108,7 @@ function SavedPreview({ entry, index, total, onRemove, onOpen }: {
 }) {
   const { t, i18n } = useTranslation()
   const { dragRegionProps } = useWindowDrag()
-  const { resolvedMode } = useMode()
+  const { resolvedMode } = useTheme()
   const name = useConversationName(entry) ?? ''
   const copyText = useRowText(entry)
   const contactsByJid = useContactIdentities()

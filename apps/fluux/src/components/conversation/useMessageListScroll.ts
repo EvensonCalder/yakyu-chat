@@ -28,7 +28,7 @@
 // @ref default app.components.conversation.viewport_session sha256:f95e15e9bc4582ed
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
 // @ref default app.hooks.composed_focus sha256:edc22c873704ba3c
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.scroll.bottom_anchor sha256:c1a94b0374cfeb44
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // Top-level React hook orchestrating live message-list scroll lifecycle across entry restore, follow-live pinning, directional history loads, resize/media/ambient preservation, and scroll-to-bottom FAB state. Keeps high-frequency scroll state in refs and delegates all positioning generations and pixel writes to PositioningController and leased adapters.

@@ -13,7 +13,7 @@
 // @ref default app.accounts.account_directory_storage sha256:5bf784a566313be8
 // @ref default app.config.well_known_servers sha256:7c2079cbea325b45
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
 // @ref default app.utils.clear_local_data sha256:04cfd9f32f9f68a0
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
@@ -71,7 +71,7 @@ type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => bool
 // @ref default app.privacy.chat_state_preference sha256:788e3bff3d951f96
 // @ref default app.accounts.native_proxy sha256:344a2c3b9fa42ac3
 // @ref default app.platform.capabilities sha256:c8c2ae05b151747a
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // Wire each account's XMPPClient with its own native proxy owner, chat-state preference, room OpenPGP policy, and E2EE/SM configuration.
 function createClient(account: { jid?: string }, shouldAutoReconnect: () => boolean): XMPPClient {

@@ -1,6 +1,6 @@
 // @scope.file app.utils.post_plugin_notification
 // @hash sha256:558a01a71c1837c4
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.ios.preview_read_ledger sha256:bf5e4bb05b88ab6b
 // @ref default app.utils.notification_sound sha256:429b209eca100602
 // Post mobile notifications by awaiting plugin:notification|notify directly so ACL or deserialization errors surface in logs instead of being swallowed by the plugin shim, while routing Android silent alerts to a low-importance channel and gating iOS banners against the preview read ledger and supersession checks.

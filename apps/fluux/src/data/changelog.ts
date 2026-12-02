@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:0f8ff199b0489952
+// @hash sha256:3708542eb2031738
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,29 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.20',
+    date: '2026-12-02',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Use the same bundled Twemoji artwork across platforms for the picker, chat messages, reply and forward previews, and emoji reactions. Messages and reactions still send as Unicode.',
+          'Migrate the theme hook and build configuration to supported APIs, and refresh transitive build dependencies.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Detect iPhone, iPad, and Android as mobile operating systems in the browser and installed PWA.',
+          'Remove the bottom safe-area inset above a docked keyboard on iPhone, iPad, and Android Web/PWA.',
+          'Keep composer focus while using its controls and return focus to the composer when closing a focused emoji search.',
+          'Paint picker cells independently of scroll position, keep scroll positions stable across widths, and jump to the chosen category when leaving search.',
+          'Keep chat scroll calibration local to each view and preserve the reading position when new rows grow below it.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.19',
     date: '2026-12-02',

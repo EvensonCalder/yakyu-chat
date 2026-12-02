@@ -1,33 +1,38 @@
 // @scope.file app_pkg.vite_config
-// @hash sha256:255ac50f1048ebc6
+// @hash sha256:29e71e2cc3e8f562
 // @ref default app.anomaly.gate sha256:2ee313976c5d8146
 // Vite build configuration wiring React Compiler, LightningCSS (preserving native `:dir()`), PWA `injectManifest` exclusions, source-aliased monorepo SDK/E2EE packages, SCRAM-SHA-1 polyfills, and manual vendor chunk splitting.
 // Supports `FLUUX_E2E_BUILD=1` bundled demo builds while stripping demo assets and auditing anomaly gates in production.
 
 import { defineConfig } from 'vite'
-import { reactCompilerOptions } from './scripts/reactCompilerOptions'
+import { reactCompilerOptions } from './scripts/reactCompilerOptions.ts'
 import react from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import { VitePWA } from 'vite-plugin-pwa'
-import { execSync } from 'child_process'
-import { readFileSync, rmSync } from 'fs'
-import { resolve } from 'path'
-import { createRequire } from 'module'
-import { resolveAnomalyGate } from './src/anomaly/gate'
-import { anomalyBuildAudit } from './scripts/anomalyBuildAudit'
+import { execFileSync } from 'node:child_process'
+import { readFileSync, rmSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { createRequire } from 'node:module'
+import { resolveAnomalyGate } from './src/anomaly/gate.ts'
+import { anomalyBuildAudit } from './scripts/anomalyBuildAudit.ts'
 
 // Resolve packages via Node's module resolution (walks up parent dirs) instead of
 // a hardcoded ../../node_modules path. The latter assumes apps/fluux sits directly
 // under the repo root and breaks in git worktrees (apps/fluux lives under
 // .claude/worktrees/<name>/), where ../../node_modules does not exist.
-const localRequire = createRequire(resolve(__dirname, 'package.json'))
+const appDir = import.meta.dirname
+const localRequire = createRequire(import.meta.url)
 const viteRequire = createRequire(localRequire.resolve('vite/package.json'))
 const { Features: cssFeatures } = viteRequire('lightningcss')
 
 // Get git commit hash at build time
 function getGitCommit(): string {
   try {
-    return execSync('git rev-parse --short HEAD').toString().trim()
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: appDir,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
   } catch {
     return 'unknown'
   }
@@ -36,7 +41,7 @@ function getGitCommit(): string {
 // Get version from package.json
 function getVersion(): string {
   try {
-    const pkg = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf-8'))
+    const pkg = JSON.parse(readFileSync(resolve(appDir, 'package.json'), 'utf-8'))
     return pkg.version || '0.0.0'
   } catch {
     return '0.0.0'
@@ -80,7 +85,7 @@ export default defineConfig(({ mode }) => ({
       apply: 'build',
       closeBundle() {
         if (isE2EBuild) return
-        const dist = resolve(__dirname, 'dist')
+        const dist = resolve(appDir, 'dist')
         rmSync(resolve(dist, 'demo'), { recursive: true, force: true })
         rmSync(resolve(dist, 'demo.html'), { force: true })
       },
@@ -131,10 +136,22 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       injectManifest: {
+        buildPlugins: {
+          vite: [{
+            name: 'yakyu-single-file-service-worker',
+            config(config) {
+              const output = config.build?.rollupOptions?.output
+              if (output && !Array.isArray(output) && output.inlineDynamicImports === true) {
+                delete output.inlineDynamicImports
+                output.codeSplitting = false
+              }
+            },
+          }],
+        },
         // Cache app shell and core assets — exclude demo files and large
         // lazy-loaded chunks (syntax grammars, extra locales, BIP39 wordlists)
         // so first-time SW installation & Web Push activation finish quickly.
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}', 'assets/page-[0-9]-*.webp'],
         globIgnores: [
           'demo/**',
           'demo.html',
@@ -151,11 +168,11 @@ export default defineConfig(({ mode }) => ({
     alias: {
       '@': '/src',
       // Alias SDK to source for chunk splitting (allows manualChunks to split core vs react)
-      '@fluux/sdk': resolve(__dirname, '../../packages/fluux-sdk/src'),
+      '@fluux/sdk': resolve(appDir, '../../packages/fluux-sdk/src'),
       // Resolved from source like the SDK; no build step.
-      '@fluux/omemo-plugin/devices': resolve(__dirname, '../../packages/omemo-plugin/src/devices.ts'),
-      '@fluux/omemo': resolve(__dirname, '../../packages/omemo/src'),
-      '@fluux/openpgp-plugin': resolve(__dirname, '../../packages/openpgp-plugin/src'),
+      '@fluux/omemo-plugin/devices': resolve(appDir, '../../packages/omemo-plugin/src/devices.ts'),
+      '@fluux/omemo': resolve(appDir, '../../packages/omemo/src'),
+      '@fluux/openpgp-plugin': resolve(appDir, '../../packages/openpgp-plugin/src'),
       // Override @xmpp/client's browser field which excludes SCRAM-SHA-1 from browser builds.
       // The sasl-scram-sha-1 package uses create-hash/create-hmac (browserify-era crypto)
       // which need buffer and stream polyfills. Without this, servers that only offer
@@ -193,11 +210,11 @@ export default defineConfig(({ mode }) => ({
     rolldownOptions: {
       input: isE2EBuild
         ? {
-            main: resolve(__dirname, 'index.html'),
-            demo: resolve(__dirname, 'demo.html'),
+            main: resolve(appDir, 'index.html'),
+            demo: resolve(appDir, 'demo.html'),
           }
         : {
-            main: resolve(__dirname, 'index.html'),
+            main: resolve(appDir, 'index.html'),
           },
       onwarn(warning, warn) {
         // Suppress warnings about Node.js modules being externalized for browser compatibility

@@ -1,10 +1,11 @@
 // @scope.file app.utils.message_styles
-// @hash sha256:d4677af631cfba8e
-// @ref default app.platform.index sha256:449319cfdb324843
+// @hash sha256:165a3ad24766ae72
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.code_highlight sha256:28862638f468a7cd
 // @ref default sdk.core.mention_detection sha256:cf8853a68a9c70cd
 // @ref default ui.avatar sha256:b14db9e53632207b
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // XEP-0393 and Markdown message renderer plus URL extractor supporting escapes, mentions, nested blockquotes, lists, headings, and interactive syntax-highlighted code blocks with wrap/expand controls.
 /**
  * XEP-0393: Message Styling (extended with Markdown compatibility)
@@ -372,6 +373,7 @@ function renderSegment(segment: StyledSegment, index: number, isDarkMode?: boole
 }
 
 import { copyToClipboard } from './clipboard'
+import { renderEmojiText } from '@/components/emoji/EmojiGlyph'
 
 /** Copy button with checkmark feedback */
 function CopyButton({ text, className = '' }: { text: string; className?: string }) {
@@ -650,7 +652,7 @@ export function renderQuotePreview(text: string): React.ReactNode {
 
   const flush = () => {
     if (quoteBuffer.length > 0) {
-      result.push(renderQuoteTree(quoteBuffer, 1, key, (content) => content, false))
+      result.push(renderQuoteTree(quoteBuffer, 1, key, (content) => renderEmojiText(content), false))
       key += quoteBuffer.length + 1
       quoteBuffer = []
     }
@@ -663,7 +665,7 @@ export function renderQuotePreview(text: string): React.ReactNode {
     } else {
       flush()
       if (result.length > 0) result.push(<br key={`pbr-${key}`} />)
-      result.push(<React.Fragment key={`pt-${key++}`}>{line}</React.Fragment>)
+      result.push(<React.Fragment key={`pt-${key++}`}>{renderEmojiText(line)}</React.Fragment>)
     }
   }
   flush()

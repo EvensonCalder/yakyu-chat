@@ -2,7 +2,7 @@
 // @hash sha256:834b6bf1069a0edf
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.platform.apple.conversation_mirror sha256:296330c491347aa2
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.ios.notification_previews sha256:143c2dfdcf7af572
 // @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
 // @ref default sdk.core.modules.push sha256:f340e055a3bd4de5

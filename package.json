@@ -113,6 +113,9 @@
     "react-dom": "^19.3.1",
     "zod-validation-error": "4.0.2",
     "esbuild": "^0.28.2",
+    "workbox-build": {
+      "glob": "14.0.7"
+    },
     "eslint-plugin-react": {
       "eslint": "^10.0.0"
     }

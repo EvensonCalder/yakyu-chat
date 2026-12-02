@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_appearance_sync
 // @hash sha256:5f48232d0ef1f039
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f

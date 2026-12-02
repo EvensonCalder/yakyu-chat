@@ -1,6 +1,6 @@
 // @scope.file app.utils.startup_reconnect
 // @hash sha256:2bdb885c595855a6
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890

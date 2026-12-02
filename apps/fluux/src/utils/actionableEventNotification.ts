@@ -1,6 +1,6 @@
 // @scope.file app.utils.actionable_event_notification
 // @hash sha256:1c4efba9770cf329
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.native_notification sha256:395520af320ae6d7
 // @ref default app.utils.notification_navigation sha256:c4e532a55a743711
 // @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842

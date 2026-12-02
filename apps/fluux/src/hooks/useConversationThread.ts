@@ -1,9 +1,10 @@
 // @scope.file app.hooks.use_conversation_thread
-// @hash sha256:39147ee1c8e263ba
+// @hash sha256:df4380c30ce17648
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.hooks.use_find_on_page sha256:343c8ad0654fdad3
 // @ref default app.hooks.use_message_list_handle sha256:01e236aea044d247
 // @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
+// @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
 // @ref default app.utils.message_utils sha256:51871f3c4bfc8a93
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
@@ -14,7 +15,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo, useImperativeHandle, type RefObject } from 'react'
 import type { GapInterval, Message, MessageRowRef, RoomMessage, ViewportEvidenceKey } from '@fluux/sdk'
 import { currentViewportGeneration, getBareJid, reportViewport, useSDKStores } from '@fluux/sdk'
-import { useFileUpload, useLinkPreview, useTypeToFocus, useMode, useMessageSelection, useDragAndDrop } from '@/hooks'
+import { useFileUpload, useLinkPreview, useTypeToFocus, useTheme, useMessageSelection, useDragAndDrop } from '@/hooks'
 import { useConnectionStore } from '@fluux/sdk/react'
 import { useFindOnPage, type FindOnPageHandle } from '@/hooks/useFindOnPage'
 import { usePendingAttachment } from '@/hooks/usePendingAttachment'
@@ -90,7 +91,7 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
   }, [store, accountScope, id])
   const { uploadFile, isUploading, progress, isSupported, error: uploadError, clearError: clearUploadError, retryDiscovery, maxFileSize } = useFileUpload()
   const { processMessageForLinkPreview } = useLinkPreview()
-  const { resolvedMode } = useMode()
+  const { resolvedMode } = useTheme()
 
   const [replyingTo, updateReplyingTo] = useState<M | null>(null)
   const [editingMessage, updateEditingMessage] = useState<M | null>(null)

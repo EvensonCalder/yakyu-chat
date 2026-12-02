@@ -1,5 +1,6 @@
 // @scope.file app.components.stranger_request_preview_view
-// @hash sha256:e38418738e610d34
+// @hash sha256:2afbd22debd84393
+// @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
@@ -24,7 +25,7 @@ import {
 import { useConnectionStore } from '@fluux/sdk/react'
 import { SearchContextMessageList } from './SearchContextView'
 import { Avatar } from './Avatar'
-import { useWindowDrag, useMode } from '@/hooks'
+import { useWindowDrag, useTheme } from '@/hooks'
 import { ArrowLeft } from 'lucide-react'
 
 export interface StrangerRequestPreviewViewProps {
@@ -45,7 +46,7 @@ export function StrangerRequestPreviewView({
   const { t } = useTranslation()
   const { strangerConversations } = useEvents()
   const { dragRegionProps } = useWindowDrag()
-  const { resolvedMode } = useMode()
+  const { resolvedMode } = useTheme()
   const isDarkMode = resolvedMode === 'dark'
 
   // Connection state for own messages

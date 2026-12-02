@@ -67,7 +67,7 @@ function WindowTitle() {
 // @ref default app.hooks.use_fullscreen sha256:f6c9e3788aead560
 // @ref default app.hooks.use_has_hover sha256:0f08b8fd6b885efb
 // @ref default app.hooks.use_is_desktop sha256:8512c45bd2778c85
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
 // Own the desktop AppBar drag region, double-click zoom/maximize (including macOS AppKit detail=1 synthetic detection and single-toggle dedupe), control exclusion, and modal isolation.
 export const AppBar = memo(function AppBar() {

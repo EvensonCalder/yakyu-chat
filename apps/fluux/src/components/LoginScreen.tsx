@@ -6,7 +6,7 @@
 // @ref default app.config.well_known_servers sha256:7c2079cbea325b45
 // @ref default app.hooks.use_login_prefill_deep_link sha256:e7f9da58d176fa3a
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
 // @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68

@@ -1,6 +1,6 @@
 // @scope.file app.platform.ios.appearance
 // @hash sha256:831d376a96966693
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Serialized single-flight IPC bridge synchronizing theme appearance (`light`/`dark`/system) and keyboard backdrop hex color to the iOS `ios-feedback` plugin.
 // Coalesces overlapping updates into the latest snapshot so out-of-order async Tauri tasks cannot overwrite newer native state.
 

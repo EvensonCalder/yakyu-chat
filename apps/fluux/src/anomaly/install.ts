@@ -16,7 +16,7 @@
 // @ref default app.anomaly.sinks.memory sha256:c079ef7f13632b89
 // @ref default app.anomaly.sinks.tauri sha256:fb6f1646b6c91785
 // @ref default app.anomaly.values sha256:f96eedc82c87fef4
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.anomaly_metric sha256:c70f81bd27694c89
 // @ref default app.utils.anomaly_observation sha256:4959323c01f480ad
 // @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321

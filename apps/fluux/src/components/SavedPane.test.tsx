@@ -33,7 +33,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'en' } }),
 }))
 vi.mock('@/hooks', () => ({
-  useMode: () => ({ resolvedMode: 'dark' }),
+  useTheme: () => ({ resolvedMode: 'dark' }),
   useWindowDrag: () => ({ dragRegionProps: {} }),
 }))
 // The read-only list is the search preview's own and is tested there: stand in for it here.

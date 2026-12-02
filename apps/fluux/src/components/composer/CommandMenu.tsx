@@ -1,5 +1,5 @@
 // @scope.file app.components.composer.command_menu
-// @hash sha256:a0afd7444fbcf4de
+// @hash sha256:4add3f1474d1b004
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.hooks.use_keyboard_scroll_claim sha256:39b38d9026e1cf8f
 // Renders the slash-command completion popover above the message composer, keeping the keyboard-selected item scrolled into view via `navSerial` claims and dismissing on outside pointerdown events.
@@ -58,6 +58,7 @@ export function CommandMenu({ matches, selectedIndex, navSerial, onSelect, onDis
           key={cmd.name}
           ref={idx === selectedIndex ? selectedRef : undefined}
           type="button"
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => onSelect(idx)}
           className={`focus-ring-inset w-full px-2.5 py-2 rounded-md text-start text-sm flex items-baseline gap-2 transition-colors ${
             idx === selectedIndex

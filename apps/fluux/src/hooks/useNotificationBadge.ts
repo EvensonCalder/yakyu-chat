@@ -1,7 +1,7 @@
 // @scope.file app.hooks.use_notification_badge
 // @hash sha256:f51c2d6868ce136e
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.app_badge sha256:f8fe60f65303097a
 // @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.push_badge sha256:256777c6b49fb7b2

@@ -1,5 +1,5 @@
 // @scope.file app.components.composer.command_help_panel
-// @hash sha256:73621b6a0d6e46dc
+// @hash sha256:49411236a334ff08
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // Renders the transient slash-command help popover anchored above the composer input (`aboveInput` slot) and registers its bounds with the floating-layer coordinator so viewport overflow stays clamped.
 
@@ -25,6 +25,7 @@ export function CommandHelpPanel({ commands, onClose }: CommandHelpPanelProps) {
         <span className="text-sm font-semibold text-fluux-text">{t('commands.help.title')}</span>
         <button
           type="button"
+          onMouseDown={(event) => event.preventDefault()}
           onClick={onClose}
           aria-label={t('common.close')}
           className="p-1 rounded hover:bg-fluux-hover text-fluux-muted"

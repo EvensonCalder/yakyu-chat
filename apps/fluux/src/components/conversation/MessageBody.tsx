@@ -1,14 +1,16 @@
 // @scope.file app.components.conversation.message_body
-// @hash sha256:caeedc750fb28052
-// @ref default app.utils.message_styles sha256:d4677af631cfba8e
+// @hash sha256:8b13f5ae2f9f1f62
+// @ref default app.utils.message_styles sha256:165a3ad24766ae72
 // @ref default app.utils.sender_color sha256:e92ba6e7aee04035
-// Memoized message body renderer handling retracted/moderated placeholders, /me action formatting, styled text with mentions and code wrap identity, edited indicators, and recursive <mark> search highlighting that preserves nested styled elements.
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
+// Memoized message body renderer handling retracted/moderated placeholders, /me action formatting, styled text, edited indicators, and search highlighting that keeps emoji sequences whole.
 import { memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { renderStyledMessage } from '@/utils/messageStyles'
 import { auroraSenderColor } from '@/utils/senderColor'
 import type { MentionReference } from '@fluux/sdk'
 import type { WrapIdentity } from '@/stores/wrappedCodeBlocksStore'
+import { emojiTextMatches, renderEmojiContent, renderEmojiText } from '../emoji/EmojiGlyph'
 
 // Check if message is a /me action message
 function isActionMessage(body: string | undefined): boolean {
@@ -117,7 +119,7 @@ export const MessageBody = memo(function MessageBody({
   const wrap = (node: ReactNode) =>
     highlightTerms && highlightTerms.length > 0
       ? <SearchHighlight terms={highlightTerms} isCurrent={isCurrentMatch}>{node}</SearchHighlight>
-      : node
+      : renderEmojiContent(node)
 
   // /me action message
   if (isActionMessage(body)) {
@@ -181,55 +183,44 @@ function SearchHighlight({ terms, children, isCurrent }: { terms: string[]; chil
   const escaped = terms
     .filter(Boolean)
     .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  if (escaped.length === 0) return <>{children}</>
+  if (escaped.length === 0) return <>{renderEmojiContent(children)}</>
 
   const markClass = isCurrent ? 'search-match search-match-current' : 'search-match'
   const pattern = new RegExp(`(${escaped.join('|')})`, 'gi')
-  return <>{highlightChildren(children, pattern, markClass)}</>
+  return <>{renderEmojiContent(children, (text, artwork) => highlightText(text, pattern, markClass, artwork))}</>
 }
 
-function highlightChildren(node: ReactNode, pattern: RegExp, markClass: string): ReactNode {
-  if (typeof node === 'string') {
-    return highlightText(node, pattern, markClass)
-  }
-  if (Array.isArray(node)) {
-    return node.map((child, i) => (
-      <HighlightFragment key={i} node={child} pattern={pattern} markClass={markClass} />
-    ))
-  }
-  if (node && typeof node === 'object' && 'props' in node) {
-    // React element — clone and recurse into children
-    const element = node as React.ReactElement<{ children?: ReactNode }>
-    if (element.props.children != null) {
-      return { ...element, props: { ...element.props, children: highlightChildren(element.props.children, pattern, markClass) } }
-    }
-  }
-  return node
-}
-
-function HighlightFragment({ node, pattern, markClass }: { node: ReactNode; pattern: RegExp; markClass: string }) {
-  return <>{highlightChildren(node, pattern, markClass)}</>
-}
-
-function highlightText(text: string, pattern: RegExp, markClass: string): ReactNode {
+function highlightText(text: string, pattern: RegExp, markClass: string, artwork: boolean): ReactNode {
   const parts: ReactNode[] = []
-  let lastIndex = 0
-  // Reset regex state
   pattern.lastIndex = 0
+  const emoji = artwork ? emojiTextMatches(text) : []
+  if (!pattern.test(text)) return renderEmojiText(text, emoji)
+  pattern.lastIndex = 0
+  const renderSlice = (from: number, to: number) => {
+    const slice = text.slice(from, to)
+    return artwork ? renderEmojiText(slice) : slice
+  }
+  let lastIndex = 0
+  let emojiIndex = 0
   let match: RegExpExecArray | null
   while ((match = pattern.exec(text)) !== null) {
-    if (match.index > lastIndex) {
-      parts.push(text.slice(lastIndex, match.index))
+    let start = match.index
+    let end = pattern.lastIndex
+    for (; emojiIndex < emoji.length && emoji[emojiIndex].index < end; emojiIndex++) {
+      const { index, segment } = emoji[emojiIndex]
+      if (index + segment.length > start) {
+        start = Math.min(start, index)
+        end = Math.max(end, index + segment.length)
+      }
     }
+    if (start > lastIndex) parts.push(renderSlice(lastIndex, start))
     parts.push(
-      <mark key={match.index} className={markClass}>
-        {match[0]}
+      <mark key={start} className={markClass}>
+        {renderSlice(start, end)}
       </mark>
     )
-    lastIndex = match.index + match[0].length
+    pattern.lastIndex = lastIndex = end
   }
-  if (lastIndex < text.length) {
-    parts.push(text.slice(lastIndex))
-  }
-  return parts.length > 0 ? parts : text
+  if (lastIndex < text.length) parts.push(renderSlice(lastIndex, text.length))
+  return parts
 }

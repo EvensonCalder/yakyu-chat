@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_cached_media_url
 // @hash sha256:57710eca6d89eeae
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Performs a strictly network-free cache peek for plain or encrypted attachments so deferred media already present locally can display without leaking requests.

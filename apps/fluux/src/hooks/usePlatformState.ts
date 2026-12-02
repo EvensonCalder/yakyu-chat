@@ -1,7 +1,7 @@
 // @scope.file app.hooks.use_platform_state
 // @hash sha256:6e379e5fb3f8e2e0
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56

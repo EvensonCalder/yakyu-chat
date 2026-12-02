@@ -1,8 +1,9 @@
 // @scope.file app.ui.emoji_grid_dom
-// @hash sha256:b3e3da7ae614372b
-// @implements spec.emoji_picker sha256:0f20c76a20defac6
+// @hash sha256:43274bbff03b40bf
+// @implements spec.emoji_picker sha256:23ffb61304d35444
 // @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
-// Own the pre-built, reusable native-DOM emoji grid outside React's Fiber tree: mount only the initial viewport head on frame 0, attach remaining category sections over subsequent frames without unmounting during scroll so macOS WKWebView maintains 0% blank frames, and collapse deferred chunks on unmount.
+// @ref default app.components.emoji.emoji_sprite sha256:7582301f60ee6ec0
+// Cache a complete fixed-height grid. Replace fallback glyphs as each bundled image page decodes, independent of scroll position and host platform.
 import {
   getEmojiIndex,
   loadEmojiSkinTone,
@@ -11,16 +12,19 @@ import {
   type EmojiCategoryId,
   type EmojiEntry,
 } from './emojiIndex'
+import {
+  emojiSpriteBackground,
+  emojiSpritePage,
+  EMOJI_SPRITE_PAGES,
+  EMOJI_SPRITE_SIZE,
+  findEmojiSprite,
+  isEmojiSpritePageReady,
+  loadEmojiSpritePage,
+} from './emojiSprite'
 
 export interface EmojiGridHandle {
   readonly root: HTMLDivElement
   readonly sectionEls: Map<EmojiCategoryId, HTMLElement>
-  /** Flush any not-yet-attached category sections synchronously (e.g. before jumping to a category). */
-  flushAllSections: () => void
-  /** Start attaching remaining pre-built sections one per animation frame after mount. */
-  scheduleDeferredSections: () => () => void
-  /** Detach deferred sections when the picker closes so the next open stays < 45ms. */
-  collapseDeferredSections: () => void
   updateRecent: (recentIds: readonly string[], skinTone: number, label: string) => void
   updateSkinTone: (skinTone: number) => void
   updateLabels: (labels: Readonly<Record<EmojiCategoryId, string>>) => void
@@ -38,10 +42,24 @@ const DEFAULT_EN_LABELS: Readonly<Record<EmojiCategoryId, string>> = {
   flags: 'Flags',
 }
 
-/** Number of initial `people` emojis attached synchronously on frame 0 (8 rows = full visible viewport). */
-const INITIAL_PEOPLE_COUNT = 64
-/** Uniform deferred grid chunk size (6 rows = 48 buttons) so each rAF stays < 3ms even on cold CoreText. */
-const DEFERRED_CHUNK_SIZE = 48
+function paintEmojiButton(button: HTMLButtonElement, glyph: string): void {
+  const sprite = findEmojiSprite(glyph)
+  const page = sprite === undefined ? undefined : emojiSpritePage(sprite)
+  const ready = page !== undefined && isEmojiSpritePageReady(page)
+  if (sprite !== undefined && ready) {
+    button.style.setProperty('--emoji-sprite', emojiSpriteBackground(sprite))
+    button.textContent = ''
+  } else {
+    button.style.removeProperty('--emoji-sprite')
+    button.textContent = glyph
+  }
+  button.classList.toggle('emoji-grid-btn--sprite', ready)
+  if (page !== undefined && !ready) {
+    button.dataset.pendingEmojiPage = String(page)
+  } else {
+    delete button.dataset.pendingEmojiPage
+  }
+}
 
 function createEmojiButton(entry: EmojiEntry, skinTone: number, posInSet?: number): HTMLButtonElement {
   const btn = document.createElement('button')
@@ -54,7 +72,7 @@ function createEmojiButton(entry: EmojiEntry, skinTone: number, posInSet?: numbe
   if (posInSet !== undefined) {
     btn.setAttribute('aria-posinset', String(posInSet))
   }
-  btn.textContent = native
+  paintEmojiButton(btn, native)
   return btn
 }
 
@@ -62,14 +80,13 @@ function buildButtonGrid(
   entries: readonly EmojiEntry[],
   skinTone: number,
   skinButtons: Array<{ btn: HTMLButtonElement; entry: EmojiEntry }>,
-  posOffset = 0,
 ): HTMLDivElement {
   const grid = document.createElement('div')
   grid.className = 'emoji-section-grid'
   const frag = document.createDocumentFragment()
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
-    const btn = createEmojiButton(entry, skinTone, posOffset + i + 1)
+    const btn = createEmojiButton(entry, skinTone, i + 1)
     if (entry.skins.length > 1) {
       skinButtons.push({ btn, entry })
     }
@@ -79,16 +96,9 @@ function buildButtonGrid(
   return grid
 }
 
-/**
- * Builds a pure native-DOM emoji grid outside React's Fiber tree.
- * - Frame 0 attaches only `frequent` + the first ~112 `people` emojis so initial
- *   open and reopen style/layout stay under ~45ms even on 2x Retina macOS WKWebView.
- * - Remaining pre-built category sections attach below the fold across the next few
- *   animation frames and NEVER unmount during scroll, guaranteeing 0% blank frames
- *   on 120Hz trackpad momentum scrolling.
- */
 const SHADOW_GRID_CSS = `
 :host { display: block; }
+.emoji-grid-content { position: relative; }
 .emoji-section { contain: layout style; }
 .emoji-section-header {
   height: 28px;
@@ -107,6 +117,7 @@ const SHADOW_GRID_CSS = `
 }
 .emoji-grid-btn {
   display: block;
+  box-sizing: border-box;
   width: 100%;
   height: 36px;
   line-height: 36px;
@@ -121,6 +132,14 @@ const SHADOW_GRID_CSS = `
 }
 .emoji-grid-btn:hover {
   background-color: var(--fluux-bg-hover);
+}
+.emoji-grid-btn--sprite::before {
+  content: "";
+  display: inline-block;
+  width: ${EMOJI_SPRITE_SIZE}px;
+  height: ${EMOJI_SPRITE_SIZE}px;
+  vertical-align: middle;
+  background: var(--emoji-sprite);
 }
 `
 
@@ -152,10 +171,7 @@ export function createEmojiGridHandle(
   let currentSkinTone = initialSkinTone
   let lastRecentKey = ''
 
-  // Deferred chunks attached after frame 0 so initial open lays out only ~128 buttons.
-  const deferredAttachments: Array<{ parent: HTMLElement; node: HTMLElement }> = []
-
-  // Recent / Frequent section
+  // Recent / Frequent section (always eager — sits at the top of the viewport)
   const frequentSection = document.createElement('section')
   frequentSection.className = 'emoji-section'
   frequentSection.dataset.cat = 'frequent'
@@ -194,9 +210,6 @@ export function createEmojiGridHandle(
 
   populateRecent(initialRecentIds, initialSkinTone, initialLabels.frequent)
 
-  // Category sections: attach `people` head synchronously, split tail + remaining
-  // categories into small uniform 48-button chunks so no single animation frame
-  // ever lays out hundreds of uncached CoreText Apple Color Emoji glyphs at once.
   for (const cat of index.categories) {
     const section = document.createElement('section')
     section.className = 'emoji-section'
@@ -210,34 +223,25 @@ export function createEmojiGridHandle(
     sectionEls.set(cat.id, section)
     headerEls.set(cat.id, header)
 
-    if (cat.id === 'people') {
-      const headCount = Math.min(INITIAL_PEOPLE_COUNT, cat.emojis.length)
-      section.appendChild(buildButtonGrid(cat.emojis.slice(0, headCount), initialSkinTone, skinButtons, 0))
-      content.appendChild(section)
-      for (let start = headCount; start < cat.emojis.length; start += DEFERRED_CHUNK_SIZE) {
-        const chunk = buildButtonGrid(
-          cat.emojis.slice(start, start + DEFERRED_CHUNK_SIZE),
-          initialSkinTone,
-          skinButtons,
-          start,
-        )
-        deferredAttachments.push({ parent: section, node: chunk })
-      }
-    } else {
-      const firstEnd = Math.min(DEFERRED_CHUNK_SIZE, cat.emojis.length)
-      section.appendChild(buildButtonGrid(cat.emojis.slice(0, firstEnd), initialSkinTone, skinButtons, 0))
-      deferredAttachments.push({ parent: content, node: section })
-      for (let start = firstEnd; start < cat.emojis.length; start += DEFERRED_CHUNK_SIZE) {
-        const chunk = buildButtonGrid(
-          cat.emojis.slice(start, start + DEFERRED_CHUNK_SIZE),
-          initialSkinTone,
-          skinButtons,
-          start,
-        )
-        deferredAttachments.push({ parent: section, node: chunk })
-      }
-    }
+    section.appendChild(buildButtonGrid(cat.emojis, initialSkinTone, skinButtons))
+    content.appendChild(section)
   }
+
+  for (const page of EMOJI_SPRITE_PAGES) {
+    if (isEmojiSpritePageReady(page)) continue
+    void loadEmojiSpritePage(page).then(ready => {
+      if (!ready) return
+      for (const button of content.querySelectorAll<HTMLButtonElement>(`[data-pending-emoji-page="${page}"]`)) {
+        paintEmojiButton(button, button.getAttribute('aria-label') ?? '')
+      }
+    })
+  }
+
+  // Prevent mousedown focus theft on emoji buttons so the host composer input
+  // stays focused and mobile keyboards never dismiss/reopen on emoji selection.
+  content.addEventListener('mousedown', (event) => {
+    if (event.button === 0) event.preventDefault()
+  })
 
   // Lazy tooltip assignment on hover via event delegation (avoids 1,870 upfront title attributes)
   content.addEventListener('pointerover', (event) => {
@@ -250,54 +254,9 @@ export function createEmojiGridHandle(
     }
   })
 
-  const flushAllSections = () => {
-    for (let i = 0; i < deferredAttachments.length; i++) {
-      const { parent, node } = deferredAttachments[i]
-      if (node.parentNode !== parent) {
-        parent.appendChild(node)
-      }
-    }
-  }
-
-  const scheduleDeferredSections = () => {
-    let cancelled = false
-    let rafId = 0
-    let idx = 0
-    const step = () => {
-      if (cancelled) return
-      // Attach 1 small 48-button chunk per frame so every frame stays < 3ms on macOS WKWebView.
-      if (idx < deferredAttachments.length) {
-        const { parent, node } = deferredAttachments[idx++]
-        if (node.parentNode !== parent) {
-          parent.appendChild(node)
-        }
-      }
-      if (idx < deferredAttachments.length) {
-        rafId = requestAnimationFrame(step)
-      }
-    }
-    rafId = requestAnimationFrame(step)
-    return () => {
-      cancelled = true
-      if (rafId) cancelAnimationFrame(rafId)
-    }
-  }
-
-  const collapseDeferredSections = () => {
-    for (let i = deferredAttachments.length - 1; i >= 0; i--) {
-      const { parent, node } = deferredAttachments[i]
-      if (node.parentNode === parent) {
-        parent.removeChild(node)
-      }
-    }
-  }
-
   return {
     root,
     sectionEls,
-    flushAllSections,
-    scheduleDeferredSections,
-    collapseDeferredSections,
     updateRecent: (recentIds, skinTone, label) => {
       populateRecent(recentIds, skinTone, label)
     },
@@ -307,13 +266,13 @@ export function createEmojiGridHandle(
       for (let i = 0; i < skinButtons.length; i++) {
         const { btn, entry } = skinButtons[i]
         const native = resolveEmojiSkin(entry, skinTone)
-        btn.textContent = native
+        paintEmojiButton(btn, native)
         btn.setAttribute('aria-label', native)
       }
       for (let i = 0; i < recentSkinButtons.length; i++) {
         const { btn, entry } = recentSkinButtons[i]
         const native = resolveEmojiSkin(entry, skinTone)
-        btn.textContent = native
+        paintEmojiButton(btn, native)
         btn.setAttribute('aria-label', native)
       }
     },
@@ -329,80 +288,13 @@ export function createEmojiGridHandle(
 }
 
 let sharedHandle: EmojiGridHandle | null = null
-let fontWarmed = false
 
-/**
- * Warm WebKit's real DOM text-shaping and CoreText 22px `Apple Color Emoji` glyph
- * cache during idle time after startup. Using a hidden 22px DOM element (instead of
- * a 32px 2D canvas) primes the exact font strike and ComplexTextController path used
- * by `.emoji-grid-btn`, eliminating the first-open freeze on macOS WKWebView.
- */
-function warmEmojiGlyphsIdle(): void {
-  if (fontWarmed || typeof document === 'undefined' || !document.body) return
-  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return
-  fontWarmed = true
-  try {
-    const index = getEmojiIndex()
-    const skinTone = loadEmojiSkinTone()
-    // Prioritize frequent + initial `people` emojis first so even an early click hits a warm cache.
-    const seen = new Set<string>()
-    const ordered: string[] = []
-    const pushEntry = (entry: EmojiEntry | undefined) => {
-      if (!entry || seen.has(entry.id)) return
-      seen.add(entry.id)
-      ordered.push(resolveEmojiSkin(entry, skinTone))
-    }
-    for (const id of loadRecentEmojiIds()) pushEntry(index.byId.get(id))
-    for (const cat of index.categories) {
-      for (const entry of cat.emojis) pushEntry(entry)
-    }
-
-    const probe = document.createElement('div')
-    probe.setAttribute('aria-hidden', 'true')
-    probe.style.cssText =
-      'position:fixed;left:-9999px;top:0;width:320px;height:36px;overflow:hidden;opacity:0;pointer-events:none;contain:strict;font-size:22px;line-height:36px;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;white-space:nowrap;'
-    document.body.appendChild(probe)
-
-    let cursor = 0
-    const batchSize = 48
-    const scheduleNext = (fn: () => void, delayMs: number) => {
-      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback
-      if (typeof ric === 'function') {
-        ric(fn, { timeout: delayMs + 80 })
-      } else {
-        setTimeout(fn, delayMs)
-      }
-    }
-
-    const pump = () => {
-      if (cursor >= ordered.length) {
-        probe.remove()
-        return
-      }
-      const end = Math.min(ordered.length, cursor + batchSize)
-      probe.textContent = ordered.slice(cursor, end).join('')
-      // Trigger WebKit DOM text shaping at 22px for this small slice (< 2ms).
-      void probe.offsetWidth
-      cursor = end
-      if (cursor < ordered.length) {
-        scheduleNext(pump, 35)
-      } else {
-        probe.remove()
-      }
-    }
-    scheduleNext(pump, 40)
-  } catch {
-    // Non-fatal in headless or DOM-less environments
-  }
-}
-
-/** Pre-build the shared native DOM emoji grid during idle time after first paint. */
+/** Pre-build the shared native DOM emoji grid once idle after initial paint. */
 export function prebuildSharedEmojiGrid(): void {
-  if (typeof document === 'undefined') return
-  if (!sharedHandle) {
-    sharedHandle = createEmojiGridHandle(loadRecentEmojiIds(), loadEmojiSkinTone())
-  }
-  warmEmojiGlyphsIdle()
+  if (typeof document === 'undefined' || sharedHandle) return
+  void Promise.all(EMOJI_SPRITE_PAGES.map(loadEmojiSpritePage)).then(() => {
+    sharedHandle ??= createEmojiGridHandle(loadRecentEmojiIds(), loadEmojiSkinTone())
+  })
 }
 
 /**

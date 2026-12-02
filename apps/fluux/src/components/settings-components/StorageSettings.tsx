@@ -1,6 +1,6 @@
 // @scope.file app.components.settings_components.storage_settings
 // @hash sha256:b57df0d2cd29caa0
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
 // @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
 // Display and clear the native media cache size, and expose a troubleshooting disclosure for full-text search index rebuilding with live progress and opening the native logs folder on supported platforms.

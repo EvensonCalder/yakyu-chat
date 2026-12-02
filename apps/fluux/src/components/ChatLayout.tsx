@@ -1,5 +1,5 @@
 // @scope.file app.components.chat_layout
-// @hash sha256:558f820de246da5d
+// @hash sha256:5b9c5c1b1ddea722
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.settings_components.encryption_pages sha256:1efc7d1f55f5e506
@@ -278,12 +278,12 @@ function ChatLayoutContent() {
   // Detect render loops before they freeze the UI
   detectRenderLoop('ChatLayout')
 
-  // Preload the lightweight EmojiPicker + compact dataset right after first paint
-  // and cache the resolved component synchronously so first click skips Suspense throttling.
+  // Preload the lightweight EmojiPicker + compact dataset once initial chat paint
+  // has settled so first launch stays responsive and first click skips Suspense throttling.
   useEffect(() => {
     const emojiTimer = setTimeout(() => {
       void import('./emoji/lazyEmojiPicker').then((m) => m.loadEmojiPicker(true))
-    }, 150)
+    }, 1500)
     const timer = setTimeout(() => {
       void import('./SettingsView')
       void import('./AdminView')

@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_proxied_url
 // @hash sha256:082822619e26343f
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
 // Resolves media element URLs through the native Tauri filesystem cache or web Cache API with RFC 3986 path-segment sanitization for WKWebView/AVFoundation compatibility. Surfaces confirmed retrieval errors while falling back to direct sanitized URLs on CORS or cache failures.
 

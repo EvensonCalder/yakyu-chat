@@ -25,7 +25,7 @@ vi.mock('react-i18next', () => ({
 // ---------------------------------------------------------------------------
 vi.mock('@/hooks', () => ({
   useWindowDrag: () => ({ dragRegionProps: {} }),
-  useMode: () => ({ resolvedMode: 'light', isDark: false }),
+  useTheme: () => ({ resolvedMode: 'light', isDark: false }),
 }))
 
 // ---------------------------------------------------------------------------

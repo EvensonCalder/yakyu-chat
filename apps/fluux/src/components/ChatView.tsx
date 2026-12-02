@@ -4,7 +4,7 @@
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
-// @ref default app.hooks.use_conversation_thread sha256:39147ee1c8e263ba
+// @ref default app.hooks.use_conversation_thread sha256:df4380c30ce17648
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_slash_commands sha256:ae7a5468575547c4
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018

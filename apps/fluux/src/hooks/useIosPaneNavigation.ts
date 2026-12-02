@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_ios_pane_navigation
 // @hash sha256:9fb6344b9e463785
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Drives native-like single-pane iOS slide-in, passive left-edge swipe-back, and animated exit navigation while respecting reduced-motion preferences and open dialogs.
 // Keeps the pane translated off-screen until the router hides it so a late frame never flashes it back, and uses passive touchmove listeners to avoid blocking message-list scrolling.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'

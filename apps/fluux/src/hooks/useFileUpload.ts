@@ -2,7 +2,7 @@
 // @hash sha256:4ad28ad6859fc5ab
 // @ref default app.hooks.upload_progress_reporter sha256:ebfa15e9ff972b1e
 // @ref default app.media.opfs_stream sha256:0c05b9c92e553a46
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.tauri_upload sha256:bed8432a06e80da1
 // @ref default app.utils.thumbnail sha256:61d5462ff99a033a
 // @ref default sdk.core.modules.media_encryption sha256:5b6607d393d385be

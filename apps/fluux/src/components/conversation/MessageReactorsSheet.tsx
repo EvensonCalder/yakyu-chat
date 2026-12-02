@@ -1,11 +1,13 @@
 // @scope.file app.components.conversation.message_reactors_sheet
-// @hash sha256:00e5ef1aeeaf2b25
+// @hash sha256:3adb0cd29a3f851e
+// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // Accessible BottomSheet listing reactors per emoji via an RTL-aware keyboard-navigable tablist, preserving focus if the currently focused emoji tab disappears after live reaction updates.
 import { useLayoutEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Avatar } from '../Avatar'
+import { EmojiGlyph } from '../emoji/EmojiGlyph'
 
 export interface ReactorDetails {
   name: string
@@ -73,7 +75,7 @@ export function MessageReactorsSheet({ reactions, initialEmoji, getReactorName, 
             }}
             className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 ${index === selectedIndex ? 'border-fluux-brand fluux-accent-tint' : 'border-fluux-border hover:bg-fluux-hover'}`}
           >
-            <span className="text-xl">{tabEmoji}</span>
+            <span className="text-xl"><EmojiGlyph glyph={tabEmoji} /></span>
             <span className="text-sm text-fluux-muted">{users.length}</span>
           </button>
         ))}

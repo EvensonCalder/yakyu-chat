@@ -1,7 +1,6 @@
 export { useAutoUpdate, type UpdateState } from './useAutoUpdate'
 export { useRouteSync, getViewPath, type RouteState, type RouteActions, type NavigateOptions } from './useRouteSync'
 export { useConversationDraft, type DraftOperations, type UseConversationDraftOptions } from './useConversationDraft'
-export { useMode } from './useMode'
 export { useTheme } from './useTheme'
 export { useReducedMotion } from './useReducedMotion'
 export { useClickOutside } from './useClickOutside'

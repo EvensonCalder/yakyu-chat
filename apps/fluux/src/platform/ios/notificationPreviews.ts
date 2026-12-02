@@ -1,7 +1,7 @@
 // @scope.file app.platform.ios.notification_previews
 // @hash sha256:143c2dfdcf7af572
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.ios.preview_read_ledger sha256:bf5e4bb05b88ab6b
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
 // @ref default app.utils.session_storage sha256:151a493be1bd7444

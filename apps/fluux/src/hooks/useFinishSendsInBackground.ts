@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_finish_sends_in_background
 // @hash sha256:834e126372113add
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // Listens for visibilitychange to hidden on platforms supporting background completion and asks the OS for extra execution time until pending XMPP sends are acknowledged.

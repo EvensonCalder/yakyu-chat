@@ -9,7 +9,7 @@ The [Tauri packaging configuration](../../../apps/fluux/src-tauri/tauri.yakyu-un
 sets `bundle.macOS.signingIdentity` to `"-"`, clears `bundle.macOS.entitlements`,
 and sets `bundle.createUpdaterArtifacts` to `false`.
 
-The [release workflow](../../../.github/workflows/yakyu-release.yml) runs
-`codesign --verify --deep --strict --verbose=2` on the packaged bundle and the
-copy inside the disk image. It records signature details with `codesign -dvv`
-before staging release artifacts.
+The [release workflow](../../../.github/workflows/yakyu-release.yml) packages
+the other platforms. Build the Apple Silicon package locally and run
+`codesign --verify --deep --strict --verbose=2` on the bundled app and on the
+copy inside the mounted disk image before uploading the macOS artifacts.

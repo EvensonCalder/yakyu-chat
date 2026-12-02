@@ -11,7 +11,7 @@
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.focus_rings sha256:cb2f7c4c5af9f8b7
-// @ref default app.utils.mobile_viewport sha256:c74e6b6f84d51d44
+// @ref default app.utils.mobile_viewport sha256:7c819a80185358d0
 // @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
 // @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946

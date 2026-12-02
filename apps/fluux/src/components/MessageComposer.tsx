@@ -1,8 +1,8 @@
 // @scope.file ui.message_composer
-// @hash sha256:acccfe5ea8931cca
+// @hash sha256:22baab113cff004b
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
-// @implements spec.emoji_picker sha256:0f20c76a20defac6
-// @ref default app.ui.emoji_picker_preload sha256:bb5861a3dbd2f39c
+// @implements spec.emoji_picker sha256:23ffb61304d35444
+// @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
 // @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
@@ -11,7 +11,7 @@
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.merge_failed_draft sha256:1adf2e1e1aad7a63
 // @ref default app.utils.native_clipboard sha256:c43b6895c819318e
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
@@ -80,7 +80,9 @@ function restoreTextareaCursor(
     const input = inputRef.current
     if (!input) return
     if (input.value !== text && input.value !== scheduledOver) return
-    input.focus()
+    if (document.activeElement !== input) {
+      input.focus({ preventScroll: true })
+    }
     input.setSelectionRange(position, position)
   }, 0)
 }
@@ -472,7 +474,14 @@ export function MessageComposer({
   // Close menus when clicking outside
   const closeAttachMenu = () => setShowAttachMenu(false)
   useClickOutside(attachMenuRef, closeAttachMenu, showAttachMenu)
-  const closeEmojiPicker = () => setShowEmojiPicker(false)
+  const isEmojiSearchFocused = () => {
+    const active = document.activeElement
+    return active instanceof HTMLInputElement && active.type === 'search' && emojiPickerRef.current?.contains(active)
+  }
+  const dismissEmojiPicker = () => {
+    if (isEmojiSearchFocused()) inputRef.current?.focus({ preventScroll: true })
+    setShowEmojiPicker(false)
+  }
   // A press on a drawer control (or a tap, which arrives as a synthesized mouse
   // down) can blur the card and collapse the drawer before the click lands.
   // Keep focus on the persistent textarea: outside-click cleanup can unmount a
@@ -486,20 +495,29 @@ export function MessageComposer({
     event.preventDefault()
     inputRef.current?.focus({ preventScroll: true })
   }
-  const handleEmojiMouseDown = (event: React.MouseEvent<HTMLButtonElement>) => {
-    if (!showEmojiPicker) keepDrawerOpenOnPress(event)
-  }
-  // Keep focus on the editable input when tapping/clicking Send (at every
-  // viewport width). Without this, mobile browsers synthesize mousedown ->
-  // blur -> IME dismiss start before async onSend finishes and refocuses,
+  // Keep focus on the editable input when tapping/clicking any composer control
+  // (at every viewport width). Without this, mobile browsers synthesize
+  // mousedown -> blur -> IME dismiss start before click/async actions finish,
   // making the virtual keyboard jump down and back up.
-  const keepInputFocusedOnSendPress = (event: React.MouseEvent<HTMLElement>) => {
+  const keepInputFocusedOnPress = (event: React.MouseEvent<HTMLElement>) => {
     if (event.button !== 0) return
     const input = inputRef.current
     if (!input || document.activeElement !== input) return
     event.preventDefault()
   }
-  useClickOutside(emojiPickerRef, closeEmojiPicker, showEmojiPicker)
+  const keepDrawerAndInputFocusedOnPress = (event: React.MouseEvent<HTMLElement>) => {
+    keepDrawerOpenOnPress(event)
+    keepInputFocusedOnPress(event)
+  }
+  const handleEmojiMouseDown = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (showEmojiPicker && event.button === 0 && isEmojiSearchFocused()) {
+      event.preventDefault()
+      return
+    }
+    if (!showEmojiPicker) keepDrawerOpenOnPress(event)
+    keepInputFocusedOnPress(event)
+  }
+  useClickOutside(emojiPickerRef, () => setShowEmojiPicker(false), showEmojiPicker)
 
   // Inline completion owns the composer overlay slot while active. Close the
   // toolbar drawers so only one popover can occupy the area above the composer.
@@ -1000,18 +1018,29 @@ export function MessageComposer({
 
   // Insert emoji at cursor position
   const handleEmojiSelect = (emoji: string) => {
-    if (!inputRef.current) return
+    const input = inputRef.current
+    if (!input) return
 
-    const cursorPos = inputRef.current.selectionStart ?? text.length
+    const hadComposerFocus =
+      document.activeElement === input ||
+      Boolean(emojiPickerRef.current?.contains(document.activeElement))
+    const cursorPos = input.selectionStart ?? text.length
     const newText = text.slice(0, cursorPos) + emoji + text.slice(cursorPos)
+    // If focus was in the picker's search input, move focus back to the composer
+    // synchronously inside the click gesture before closing unmounts the search
+    // field so the mobile keyboard stays docked without jumping.
+    if (hadComposerFocus && document.activeElement !== input) {
+      input.focus({ preventScroll: true })
+    }
     onExplicitTextEdit?.(newText)
     setText(newText)
     setShowEmojiPicker(false)
 
-    // Restore focus and set cursor after emoji
     const newCursorPos = cursorPos + emoji.length
     updateCaret(newText, newCursorPos)
-    restoreTextareaCursor(inputRef, newText, newCursorPos)
+    if (hadComposerFocus || !usesMobileEnterKey()) {
+      restoreTextareaCursor(inputRef, newText, newCursorPos)
+    }
   }
 
   // Default input renderer (simple textarea)
@@ -1107,6 +1136,7 @@ export function MessageComposer({
                 <Tooltip content={t('chat.removeAttachment')} position="top">
                   <button
                     type="button"
+                    onMouseDown={keepInputFocusedOnPress}
                     onClick={() => setEditAttachmentRemoved(true)}
                     className="p-0.5 text-fluux-muted hover:text-fluux-error transition-colors flex-shrink-0"
                     aria-label={t('chat.removeAttachment')}
@@ -1119,6 +1149,7 @@ export function MessageComposer({
           </div>
           <button
             type="button"
+            onMouseDown={keepInputFocusedOnPress}
             onClick={handleCancelEdit}
             className="text-fluux-muted hover:text-fluux-text transition-colors flex-shrink-0"
           >
@@ -1151,6 +1182,7 @@ export function MessageComposer({
           </div>
           <button
             type="button"
+            onMouseDown={keepInputFocusedOnPress}
             onClick={onCancelReply}
             className="text-fluux-muted hover:text-fluux-text transition-colors flex-shrink-0"
           >
@@ -1164,7 +1196,10 @@ export function MessageComposer({
 
       {/* Pending attachment preview */}
       {pendingAttachment && !editingMessage && (
-        <div className="px-3 py-2 flex items-center gap-3 border-s-2 border-b border-fluux-border border-s-fluux-brand">
+        <div
+          className="px-3 py-2 flex items-center gap-3 border-s-2 border-b border-fluux-border border-s-fluux-brand"
+          onMouseDown={keepInputFocusedOnPress}
+        >
           {/* Thumbnail preview for images/videos */}
           {pendingAttachment.previewUrl && pendingAttachment.file.type.startsWith('image/') ? (
             <img
@@ -1227,6 +1262,7 @@ export function MessageComposer({
           <p className="text-xs text-fluux-error flex-1">{uploadState.error}</p>
           <button
             type="button"
+            onMouseDown={keepInputFocusedOnPress}
             onClick={uploadState.clearError}
             className="p-0.5 text-fluux-error/60 hover:text-fluux-error transition-colors flex-shrink-0"
             aria-label={t('sidebar.dismiss')}
@@ -1241,6 +1277,7 @@ export function MessageComposer({
         <button
           type="button"
           data-encryption-escalation
+          onMouseDown={keepInputFocusedOnPress}
           onClick={onEncryptionClick}
           disabled={!onEncryptionClick}
           className="w-full text-start px-3 py-2 flex items-center gap-2 border-s-2 border-b border-fluux-border"
@@ -1265,7 +1302,7 @@ export function MessageComposer({
         />
 
         {/* Attach menu — combines attachment + poll into a single "+" button */}
-        <div className="relative [grid-area:add] composer-drawer-item" ref={attachMenuRef} onMouseDown={keepDrawerOpenOnPress}>
+        <div className="relative [grid-area:add] composer-drawer-item" ref={attachMenuRef} onMouseDown={keepDrawerAndInputFocusedOnPress}>
           {uploadState?.isUploading ? (
             /* During upload, show spinner directly instead of the menu toggle */
             <button type="button" disabled className="p-3 text-fluux-brand">
@@ -1337,6 +1374,7 @@ export function MessageComposer({
             <button
               type="button"
               data-encryption-lock
+              onMouseDown={keepDrawerAndInputFocusedOnPress}
               onClick={onEncryptionClick}
               aria-label={lockInfo.label}
               className="p-1.5 flex-shrink-0 rounded-lg hover:bg-fluux-bg transition-colors [grid-area:lock] composer-drawer-item"
@@ -1382,7 +1420,7 @@ export function MessageComposer({
           <button
             type="button"
             onMouseDown={handleEmojiMouseDown}
-            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+            onClick={() => showEmojiPicker ? dismissEmojiPicker() : setShowEmojiPicker(true)}
             onMouseEnter={() => { void emojiPickerImport() }}
             className={`p-3 transition-colors ${showEmojiPicker ? 'text-fluux-brand' : 'text-fluux-muted hover:text-fluux-text'}`}
           >
@@ -1394,7 +1432,7 @@ export function MessageComposer({
             <div className="absolute bottom-full end-0 mb-3.5 [@media(pointer:fine)]:mb-[18px] z-50">
               <EmojiPicker
                 onSelect={handleEmojiSelect}
-                onClose={() => setShowEmojiPicker(false)}
+                onClose={dismissEmojiPicker}
               />
             </div>
           )}
@@ -1405,7 +1443,7 @@ export function MessageComposer({
             Encryption state is shown by the leading lock (not here). */}
         <div
           className={`composer-send relative flex [grid-area:send]${launching ? ' send-launching' : ''}`}
-          onMouseDown={keepInputFocusedOnSendPress}
+          onMouseDown={keepInputFocusedOnPress}
           onAnimationEnd={(e) => {
             if (e.animationName === 'send-press') setLaunching(false)
           }}

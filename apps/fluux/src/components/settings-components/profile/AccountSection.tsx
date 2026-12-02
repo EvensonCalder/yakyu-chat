@@ -2,7 +2,7 @@
 // @hash sha256:db8f36cf058e1fc2
 // @ref default app.hooks.use_route_sync sha256:4f209e7c1ce67656
 // @ref default app.hooks.use_web_push sha256:e1826164566a8479
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // Show connection diagnostics (transport method, SASL auth mechanism), web push status link, and server-gated password-change trigger in the own-profile settings view. Self-nulls when none of those account items are applicable.
 import { useTranslation } from 'react-i18next'

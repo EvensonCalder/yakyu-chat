@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_tab_coordination
 // @hash sha256:4a6bf47f63b42ffb
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
 // Prevents concurrent browser tabs from connecting with the same JID via BroadcastChannel leader election (CLAIM/ALIVE/TAKEOVER/RELEASE) keyed by the reload-stable session resource ID. Treats silent tabs as stale after 500ms and is bypassed on desktop platforms without tab coordination.
 

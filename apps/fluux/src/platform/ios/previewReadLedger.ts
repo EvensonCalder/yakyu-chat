@@ -1,6 +1,6 @@
 // @scope.file app.platform.ios.preview_read_ledger
 // @hash sha256:bf5e4bb05b88ab6b
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.stores.local_read_events sha256:f7c5254e389fd377
 // @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a

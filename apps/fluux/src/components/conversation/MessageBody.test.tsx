@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MessageBody } from './MessageBody'
 
 // Mock i18next
@@ -47,6 +47,33 @@ describe('MessageBody', () => {
       render(<MessageBody {...defaultProps} body="No **styling** here" noStyling={true} />)
 
       expect(screen.getByText('No **styling** here')).toBeInTheDocument()
+    })
+
+    it('paints whole emoji sequences while preserving every Unicode character in the DOM', async () => {
+      const OriginalImage = Image
+      vi.stubGlobal('Image', class extends OriginalImage {
+        override decode() { return Promise.resolve() }
+      })
+      try {
+        const body = 'Hello 👩🏽‍💻 🇨🇳 1️⃣ © 🦭‍🦭'
+        const { container } = render(<MessageBody {...defaultProps} body={body} noStyling />)
+        await waitFor(() => expect(container.querySelectorAll('[data-emoji-artwork]')).toHaveLength(3))
+        expect(container.querySelector('[data-msg-text]')).toHaveTextContent(body)
+        expect([...container.querySelectorAll('[data-emoji-artwork]')].map(emoji => emoji.textContent)).toEqual([
+          '👩🏽‍💻', '🇨🇳', '1️⃣',
+        ])
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
+    it('highlights a full emoji sequence when a search matched only part of it', () => {
+      const { container } = render(
+        <MessageBody {...defaultProps} body="Hi 👩🏽‍💻!" highlightTerms={['💻']} />,
+      )
+      expect(container.querySelector('mark')?.textContent).toBe('👩🏽‍💻')
+      expect(container.querySelector('mark .emoji-glyph')).toBeInTheDocument()
+      expect(container.querySelector('[data-msg-text]')).toHaveTextContent('Hi 👩🏽‍💻!')
     })
   })
 

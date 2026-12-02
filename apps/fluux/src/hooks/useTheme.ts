@@ -1,6 +1,6 @@
 // @scope.file app.hooks.use_theme
 // @hash sha256:ab3638c231f39cdc
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.ios.appearance sha256:831d376a96966693
 // @ref default app.platform.ios.keyboard_backdrop sha256:b5e9ba175d6d0854
 // @ref default app.stores.theme_store sha256:6aaf7ebe6d49a26d

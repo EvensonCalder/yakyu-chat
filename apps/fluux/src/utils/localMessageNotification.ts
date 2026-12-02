@@ -1,6 +1,6 @@
 // @scope.file app.utils.local_message_notification
 // @hash sha256:efa91e52ae677d9a
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default app.utils.sw_messages sha256:99d87274fa8b19f9

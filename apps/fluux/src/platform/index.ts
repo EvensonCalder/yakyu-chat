@@ -1,7 +1,7 @@
 // @scope.file app.platform.index
-// @hash sha256:449319cfdb324843
+// @hash sha256:89e1a64e265e0a8e
 // @ref default app.platform.capabilities sha256:c8c2ae05b151747a
-// Single host-detection boundary reading runtime globals once and caching the derived `PlatformCapabilities` record.
+// Classify native hosts using plugin-os and browsers using mobile-first OS detection. Cache the derived capabilities for downstream callers.
 // Exposes test override/reset helpers and the macOS communication opt-in check.
 
 /**
@@ -35,28 +35,33 @@ export {
  * Tauri injects `__TAURI_INTERNALS__` into the webview before any app code
  * runs, which is the only signal available synchronously at module scope.
  */
-function detectShell(): PlatformShell {
-  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return 'web'
-  // plugin-os injects its compile-time platform synchronously, including on
-  // iPads whose user agent reports macOS. Old desktop shells may lack it.
+function detectHost(): { shell: PlatformShell; os: PlatformOS } {
+  if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) {
+    return { shell: 'web', os: detectOS() }
+  }
   try {
     const os = nativePlatform()
-    if (os === 'ios' || os === 'android') return 'mobile'
+    if (os === 'ios' || os === 'android') return { shell: 'mobile', os }
+    if (os === 'macos' || os === 'windows' || os === 'linux') return { shell: 'desktop', os }
   } catch {
-    // Preserve desktop detection when the plugin is unavailable.
+    // Older shells may lack the injected OS record.
   }
-  return 'desktop'
+  const os = detectOS()
+  return { shell: os === 'ios' || os === 'android' ? 'mobile' : 'desktop', os }
 }
 
 /**
- * Sniffs `navigator`, matching the substrings the app has always matched so
- * the capabilities derived from the OS keep their current answers exactly.
- *
- * Native mobile hosts are detected independently of the user agent by plugin-os.
+ * Match mobile OS identifiers before their desktop compatibility strings.
+ * iPad Safari may report a Mac identity in desktop browsing mode.
  */
 export function detectOS(): PlatformOS {
   if (typeof navigator === 'undefined') return 'other'
-  const haystack = `${navigator.platform ?? ''} ${navigator.userAgent ?? ''}`.toLowerCase()
+  const platformName = navigator.platform ?? ''
+  const haystack = `${platformName} ${navigator.userAgent ?? ''}`.toLowerCase()
+  if (haystack.includes('android')) return 'android'
+  if (/iphone|ipad|ipod/.test(haystack) || (platformName === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1)) {
+    return 'ios'
+  }
   // Linux is tested first so an ambiguous string resolves to the conservative
   // answer: `hasInAppUpdates` is the capability that turns on Linux's absence,
   // and shipping a self-updater into a distro-managed install is the costly
@@ -67,23 +72,16 @@ export function detectOS(): PlatformOS {
   return 'other'
 }
 
-/**
- * True on an iPhone or iPad, in the app or in Safari. The platform capabilities only know iOS inside
- * the native app, and an iPad's Safari reports a Mac user agent, so the browser case is read from
- * the user agent plus touch support (a touch-capable "Mac" is an iPad).
- */
+/** True on an iPhone or iPad in the native app or a browser. */
 export function isIosDevice(): boolean {
-  if (platform().shell === 'mobile') return platform().os === 'ios'
-  if (typeof navigator === 'undefined') return false
-  if (/iPhone|iPad|iPod/.test(navigator.userAgent ?? '')) return true
-  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1
+  return platform().os === 'ios'
 }
 
 /** Device identity stays mobile when a phone rotates or gains a mouse; touch desktops stay desktop. */
 export function isMobileDevice(): boolean {
-  const { shell } = platform()
+  const { shell, os } = platform()
   if (shell !== 'web') return shell === 'mobile'
-  return isIosDevice() || (typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent ?? ''))
+  return os === 'ios' || os === 'android'
 }
 
 let current: PlatformCapabilities | null = null
@@ -96,10 +94,7 @@ let current: PlatformCapabilities | null = null
  */
 export function platform(): PlatformCapabilities {
   if (!current) {
-    const shell = detectShell()
-    const os = shell === 'mobile'
-      ? (nativePlatform() === 'android' ? 'android' : 'ios')
-      : detectOS()
+    const { shell, os } = detectHost()
     // The actual Mac host must confirm its version; unknown versions fail closed for WidgetKit.
     // Pure inventory derivation and test overrides without a version describe a current host.
     let osVersion: string | undefined

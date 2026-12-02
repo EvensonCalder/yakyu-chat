@@ -1,7 +1,7 @@
 // @scope.file app.utils.unread_widget
 // @hash sha256:3ff219f6b2b611b9
 // @ref default app.platform.apple.widget_support sha256:8aab67be8870b529
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.push_badge sha256:256777c6b49fb7b2
 // @ref default app.utils.unread_widget_diagnostic sha256:00192c220838dfda
 // @ref default sdk.stores.unread_conversations sha256:fd3ba4f8a000da3b

@@ -1,6 +1,6 @@
 // @scope.file app.components.avatar_crop_modal
 // @hash sha256:b08b934f313a8360
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Own the interactive avatar upload, webcam/native-camera capture, pan/zoom cropping, and 256x256 canvas export modal while revoking object URLs and stopping MediaStream tracks on close.
 
 import React, { useState, useRef, useEffect, useCallback } from 'react'

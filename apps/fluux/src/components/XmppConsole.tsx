@@ -1,6 +1,6 @@
 // @scope.file app.components.xmpp_console
 // @hash sha256:6d7f826c5859efae
-// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
 // @ref default app.utils.stanza_preview_formatter sha256:c7bc7e7d8d8d3d35
 // @ref default app.utils.xmpp_console_export sha256:d8d286247e444b7c
