@@ -1,3 +1,6 @@
+// @scope.file app.components.rename_contact_modal
+// @hash sha256:56a6cc1773130ca9
+// Modal dialog for editing a roster contact's display name with trimmed non-empty validation, unchanged-name no-op short-circuiting, and inline error reporting. Auto-focuses the input via useModalInput and disables form controls while the rename request is in flight.
 import { useState } from 'react'
 import { TextInput } from './ui/TextInput'
 import { useTranslation } from 'react-i18next'

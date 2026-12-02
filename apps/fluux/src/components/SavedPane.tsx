@@ -1,3 +1,6 @@
+// @scope.file app.components.saved_pane
+// @hash sha256:ef573d3b26830cff
+// Wide-layout detail pane for the Saved tab showing a read-only local-cache context preview (SearchContextMessageList) around the selected saved message, or falling back to a saved copy blockquote, locked state, or empty onboarding illustration. Never joins rooms, fetches network history, or marks messages read; delegates opening the real conversation to the parent-owned onOpen.
 /**
  * SavedPane - the central pane of the Saved tab on a wide window.
  *

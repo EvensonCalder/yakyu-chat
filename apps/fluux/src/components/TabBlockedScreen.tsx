@@ -1,3 +1,6 @@
+// @scope.file app.components.tab_blocked_screen
+// @hash sha256:896c51f4e550133c
+// Full-screen multi-tab coordination gate displayed when another browser tab holds the active XMPP session or preempted this tab, offering a single takeover/reconnect action.
 import { useTranslation } from 'react-i18next'
 import { Monitor } from 'lucide-react'
 

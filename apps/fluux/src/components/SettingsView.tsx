@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_view
+// @hash sha256:15166269b437bed6
+// Route-driven settings content pane resolving the active category (falling back safely when a deep link targets a category unavailable on the current platform) and dispatching to each category panel, including nested encryption method sub-pages with dedicated back navigation.
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { useWindowDrag } from '@/hooks'

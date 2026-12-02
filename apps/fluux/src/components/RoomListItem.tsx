@@ -1,3 +1,6 @@
+// @scope.file app.components.room_list_item
+// @hash sha256:498d7324f9cd3f5f
+// Selectable list row for a server-admin MUC directory entry (AdminRoom), showing a room icon, name with JID fallback, and optional occupant count.
 import { Hash, Users } from 'lucide-react'
 import type { AdminRoom } from '@fluux/sdk'
 

@@ -1,3 +1,6 @@
+// @scope.file app.components.xmpp_console
+// @hash sha256:11e9fc95d2b53d2f
+// Resizable virtualized developer XMPP XML stanza and lifecycle-event console with direction, stanza-type, and text filters, raw stanza injection, keyboard navigation, and diagnostic export including recount deferral telemetry. Uses focused connection selectors and memoized ConsoleEntry rows to keep high-volume stanza streams responsive.
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { format } from 'date-fns'

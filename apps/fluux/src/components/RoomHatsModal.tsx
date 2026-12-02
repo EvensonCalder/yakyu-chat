@@ -1,3 +1,6 @@
+// @scope.file app.components.room_hats_modal
+// @hash sha256:c3e91aaacacec560
+// Owner-only modal for managing XEP-0317 MUC hats across lazily loaded Definitions (CRUD with optional hue or XEP-0392 URI color) and Assignments (assign/unassign by JID with already-assigned JIDs excluded). Uses ref loading guards and StrictMode-safe mountedRef re-arming so async refreshes never drop state updates or churn callbacks.
 /**
  * Modal for managing XEP-0317 Hats in a MUC room.
  *

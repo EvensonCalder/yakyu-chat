@@ -1,3 +1,6 @@
+// @scope.file app.components.room_info_modal
+// @hash sha256:862e60b1f550b2e0
+// Member-accessible room details dialog displaying avatar, JID, per-room OpenPGP encryption setting, and linkified topic. Clamps long topics to six lines with sticky overflow detection (measured only while collapsed) so expanding does not hide the Show less toggle.
 import { useState, useRef, useLayoutEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp } from 'lucide-react'

@@ -1,3 +1,6 @@
+// @scope.file app.components.region_error_boundary
+// @hash sha256:0068ccd4a6574408
+// Scoped React error boundary isolating render failures to a single layout region (pane, panel, or message row) with retry, mobile back navigation, and automatic reset when resetKey changes. Deliberately rethrows render-loop errors so the root RenderLoopBoundary resets the detector and displays its diagnostic UI.
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ArrowLeft, RotateCcw } from 'lucide-react'

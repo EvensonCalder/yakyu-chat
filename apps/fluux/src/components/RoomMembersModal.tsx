@@ -1,3 +1,6 @@
+// @scope.file app.components.room_members_modal
+// @hash sha256:dc62883112dfdd11
+// Permission-aware MUC affiliation manager organized into lazily loaded tabs (owner, admin, member, outcast) with search filtering, ContactSelector JID addition, and inline affiliation transitions. Refreshes both source and target affiliation tabs after mutations and guards async state updates with a StrictMode-safe mountedRef.
 /**
  * Modal for managing MUC room affiliations (owners, admins, members, banned).
  *

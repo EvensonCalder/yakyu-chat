@@ -1,3 +1,6 @@
+// @scope.file app.components.trust_state_compromised_banner
+// @hash sha256:b9fd580ebd8259f5
+// Encryption-settings alert rendered only when useTrustStateVerdict reports compromised local OpenPGP trust storage integrity, showing expandable details and a recovery action that invokes resealTrustState with toast error reporting if the plugin refuses.
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'

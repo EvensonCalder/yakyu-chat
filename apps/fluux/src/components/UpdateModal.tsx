@@ -1,3 +1,6 @@
+// @scope.file app.components.update_modal
+// @hash sha256:efcb21be79a35d4e
+// Desktop updater modal displaying available release version, notes, download progress bar, error states, and download, relaunch, or GitHub release-page actions. Disables modal dismissal while an update download is actively running.
 import { useTranslation } from 'react-i18next'
 import { X, Download, ExternalLink, RefreshCw, CheckCircle, AlertCircle } from 'lucide-react'
 import { Tooltip } from './Tooltip'

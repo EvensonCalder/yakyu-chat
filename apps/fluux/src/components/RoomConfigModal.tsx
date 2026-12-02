@@ -1,3 +1,6 @@
+// @scope.file app.components.room_config_modal
+// @hash sha256:49c9a1d599d33572
+// Modal container that fetches a MUC room's XMPP configuration DataForm directly through client.admin (avoiding useAdmin store subscriptions), coordinates subject and form submission in RoomSettingsPanel, and gates owner-only room destruction behind a danger ConfirmDialog.
 /**
  * Modal for configuring an existing MUC room.
  *

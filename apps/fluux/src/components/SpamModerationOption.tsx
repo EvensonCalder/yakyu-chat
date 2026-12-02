@@ -1,3 +1,6 @@
+// @scope.file app.components.spam_moderation_option
+// @hash sha256:cb6cf6cc56e624e5
+// Reusable spam checkbox control for MUC moderation dialogs that keeps the wire reason fixed to the canonical 'Spam' token regardless of the moderator's UI locale.
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 

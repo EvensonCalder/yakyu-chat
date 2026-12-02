@@ -1,3 +1,6 @@
+// @scope.file app.components.room_view
+// @hash sha256:2c825f2b98adc3e9
+// Primary MUC conversation workspace exporting RoomView, RoomMessageList, and RoomMessageInput to coordinate history/catch-up, ignore and spam-moderation filtering, XEP-0045 whispers, polls, slash commands, mentions, OpenPGP gating, and the occupant panel. Relies on focused Zustand selectors, stable empty fallbacks, and referentially stable contact maps to prevent render loops and preserve row memoization.
 import { iosHaptic } from '@/platform/ios/haptics'
 import { editableForward } from '../utils/forwardMessage'
 import { isSpamModerated } from '@/utils/spamModeration'

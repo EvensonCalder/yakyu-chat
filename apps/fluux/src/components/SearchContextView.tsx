@@ -1,3 +1,6 @@
+// @scope.file app.components.search_context_view
+// @hash sha256:df3ba34553bb89e4
+// Read-only message context viewer for search results (SearchContextView) plus shared SearchContextMessageList, chatSearchContextRowId, and mergeContextMessages helpers reused by SavedPane and StrangerRequestPreviewView. Loads surrounding history from IndexedDB cache (falling back to server MAM when sparse), deduplicates logical messages across sources, and cancels stale loads across account or result changes.
 import { searchResultMessageIdentity } from '@/utils/searchResultIdentity'
 import { isSpamModerated } from '@/utils/spamModeration'
 /**

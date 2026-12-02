@@ -1,3 +1,6 @@
+// @scope.file app.components.server_overview
+// @hash sha256:19e3a4edc8a8084a
+// Admin dashboard overview rendering a discovery-driven grid of server vital-signs cards (OVERVIEW_CARDS) filtered to metrics reported by the server, with manual refresh, loading/empty states, share progress bars, and drill-down navigation into admin categories.
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RefreshCw, ChevronRight, Loader2 } from 'lucide-react'

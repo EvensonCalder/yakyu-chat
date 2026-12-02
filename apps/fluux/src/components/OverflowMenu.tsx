@@ -1,3 +1,6 @@
+// @scope.file app.components.overflow_menu
+// @hash sha256:0e5b3b9936e6b923
+// Accessible overflow dropdown menu supporting action items, checkable menuitemcheckbox toggles, dividers, danger styling, and custom trigger renderers. Dismisses on outside clicks and consumes Escape via useCloseOnEscape only while open so Escape does not leak to window-level conversation shortcuts.
 import { Fragment, useRef, useState, type ReactNode } from 'react'
 import { MoreVertical, Check, type LucideIcon } from 'lucide-react'
 import { useClickOutside } from '@/hooks/useClickOutside'

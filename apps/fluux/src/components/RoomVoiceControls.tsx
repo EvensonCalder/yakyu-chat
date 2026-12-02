@@ -1,3 +1,6 @@
+// @scope.file app.components.room_voice_controls
+// @hash sha256:103b970c0dec0a13
+// Role-gated MUC voice control wrapper rendering the pending voice-request moderation queue for moderators and replacing the composer with RequestVoicePrompt for visitors (unless whispering is permitted). Filters voiceRequests outside the Zustand selector to preserve selector snapshot identity.
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hand, Loader2 } from 'lucide-react'

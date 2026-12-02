@@ -1,3 +1,6 @@
+// @scope.file app.components.occupant_panel
+// @hash sha256:3e92a11bdb436ed8
+// Virtualized MUC occupant sidebar and full-screen panel grouping occupants by role and bare JID across connections, with affiliation badges, XEP-0317 hats, OpenPGP key status, and collapsible offline members. Memoizes rows with reference-identity checks on connection arrays and stable empty fallbacks so presence churn only re-renders affected rows.
 /**
  * Panel showing room occupants grouped by role.
  *

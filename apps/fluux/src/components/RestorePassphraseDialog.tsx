@@ -1,3 +1,6 @@
+// @scope.file app.components.restore_passphrase_dialog
+// @hash sha256:d0ae1d78f9f7a42b
+// Modal for entering a passphrase or masked XEP-0373 backup code (XXXX-XXXX-...) to restore an OpenPGP secret-key backup from the server or import a foreign key file. Separates masked-code input formatting (preserving cursor across dashes and Backspace) from import mode (reveal toggle, disabled autofill, trimming) while keeping wrong-passphrase errors inline for retry.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Eye, EyeOff, Loader2 } from 'lucide-react'

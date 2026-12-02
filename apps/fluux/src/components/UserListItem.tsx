@@ -1,3 +1,6 @@
+// @scope.file app.components.user_list_item
+// @hash sha256:734dbd49f2a7300c
+// Memoized server-admin user row displaying online status and lazily fetched XEP-0012 last-activity timestamps triggered once on first viewport intersection. Subscribes per-JID into useAdminStore and receives requestLastActivity via props to avoid per-row subscriptions to the whole admin list.
 import { useEffect, useRef, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type AdminUser, type LastActivityEntry } from '@fluux/sdk'
