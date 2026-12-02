@@ -1,3 +1,7 @@
+// @scope.file openpgp.open_pgpplugin_base
+// @hash sha256:2cd10e5c13bd935a
+// Own the backend-independent XEP-0373 (OX) protocol layer shared by desktop and web plugins, including PEP key publication/fetching, peer key management, trust evaluation, pending-verification draining, own-key conflict handling, and cross-device verification sync. Concrete subclasses implement only the abstract cryptographic operations.
+
 /**
  * Abstract base class for XEP-0373 (OpenPGP for XMPP) E2EE plugins.
  *

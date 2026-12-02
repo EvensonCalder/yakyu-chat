@@ -1,3 +1,7 @@
+// @scope.file openpgp.peer_cert_cache
+// @hash sha256:4cb60c5465e47a2b
+// Pure data model and serialization helpers for per-peer validated OX certificate sets partitioned into active (encryption recipients) and inactive (archived-message verification only) certs. Fails closed on malformed active flags when deserializing current array-format records while migrating legacy single-bundle entries.
+
 /**
  * Pure model + helpers for the per-peer set of known validated certificates.
  *

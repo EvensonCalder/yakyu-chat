@@ -1,3 +1,7 @@
+// @scope.file openpgp.sequoia_pgp_plugin
+// @hash sha256:a0841e18c20a6d56
+// Desktop OpenPGP plugin subclass of OpenPGPPluginBase that delegates all cryptographic and secret-key persistence operations to the Rust Sequoia-PGP backend over Tauri IPC. Wraps native invocations with per-operation timeouts, error classification, and injected host file I/O so no Tauri dialog or filesystem modules leak into the package.
+
 /**
  * Sequoia-PGP plugin for XEP-0373 (OpenPGP for XMPP, "OX") — Tauri desktop.
  *

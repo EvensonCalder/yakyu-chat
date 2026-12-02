@@ -1,3 +1,7 @@
+// @scope.file openpgp.legacy_trust_migration
+// @hash sha256:753550c1858c4f17
+// Perform non-destructive one-time migration of legacy per-account and unscoped localStorage trust state (verified keys, key-change alerts, cert rejections, sync version, and legacy seal) into plugin trust records. Coordinates cross-window claims on unscoped legacy entries via IndexedDB/locks and defers legacy seal verification until the account key unlocks.
+
 /**
  * One-time migration of the trust state earlier versions kept in the app's
  * own stores (browser `localStorage`) into the plugin's trust records.

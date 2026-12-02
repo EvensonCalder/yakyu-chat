@@ -1,3 +1,7 @@
+// @scope.file openpgp.openpgp_user_id
+// @hash sha256:b5d2921f4b1292ad
+// Single source of truth for the canonical XEP-0373 §8.5 bare xmpp:user@domain User ID string with no real-name component. Shared by both key generation and peer verification across desktop and web backends so cross-client trust anchoring cannot drift.
+
 /**
  * Canonical XEP-0373 §8.5 trust-anchor User ID for an account or peer JID.
  *

@@ -1,3 +1,7 @@
+// @scope.file openpgp.trust_records
+// @hash sha256:dceb93e2e2196042
+// Own per-contact, per-key trust decisions, certificate rejections, verification-sync cursor, and synced account-held keys inside plugin storage with synchronous in-memory reads and serialized background writes. Derives key standing (blind trust vs held vs trusted/refused) and verified-set update plans from canonical uppercase fingerprints.
+
 /**
  * Per-key trust records: the user's decision about each key of each contact,
  * and the certificates of a contact that failed validation.

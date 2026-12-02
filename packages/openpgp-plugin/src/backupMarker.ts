@@ -1,3 +1,7 @@
+// @scope.file openpgp.backup_marker
+// @hash sha256:b280d686fa5140b6
+// Maintain a per-account localStorage v2 marker recording the fingerprint last confirmed in the XEP-0373 §5 server backup node across app restarts. Serves only as a one-time adoption bridge for devices predating backupIdentity records, never overriding exact backup-file verification.
+
 /**
  * Persistent marker recording which local fingerprint was last backed up
  * to the server-side XEP-0373 §5 secret-key node.

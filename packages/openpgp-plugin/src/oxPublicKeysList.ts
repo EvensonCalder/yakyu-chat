@@ -1,3 +1,7 @@
+// @scope.file openpgp.ox_public_keys_list
+// @hash sha256:0828508ede17328f
+// Implement read-modify-write merging for the XEP-0373 §4.2 urn:xmpp:openpgp:0:public-keys metadata list. Preserves sibling clients' advertised key entries verbatim while updating our own entry and pruning explicitly retired fingerprints so peers do not mark other devices inactive.
+
 /**
  * XEP-0373 `<public-keys-list/>` merge.
  *

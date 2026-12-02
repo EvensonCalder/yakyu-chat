@@ -1,3 +1,7 @@
+// @scope.file openpgp.passphrase_format_header
+// @hash sha256:c01742c2ae0ec583
+// Read and inject the OpenKeychain-compatible Passphrase-Format ASCII-armor header on exported backup MESSAGE files so the importer can select the right passphrase input mask. Applied only to file exports since PEP/server backups dearmor to Base64.
+
 /**
  * Read/write the `Passphrase-Format` ASCII-armor header on a Fluux backup
  * MESSAGE. The header key matches OpenKeychain's verbatim, so a single parser

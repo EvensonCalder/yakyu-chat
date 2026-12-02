@@ -1,3 +1,7 @@
+// @scope.file openpgp.test_setup
+// @hash sha256:a8f5bb843b431a9d
+// Vitest test environment setup installing in-memory localStorage/sessionStorage mocks matching the app suite plus a Web Locks shim absent in happy-dom.
+
 /**
  * Vitest setup: in-memory localStorage and sessionStorage, equivalent to the
  * localStorage mock in apps/fluux/src/test-setup.ts, so the moved tests see

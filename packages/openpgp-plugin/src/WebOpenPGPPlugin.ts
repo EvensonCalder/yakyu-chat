@@ -1,3 +1,7 @@
+// @scope.file openpgp.web_open_pgpplugin
+// @hash sha256:1e9027f5c9bcd099
+// Browser OpenPGP plugin subclass of OpenPGPPluginBase backed by dynamically imported openpgp.js (excluded from Tauri builds) with Curve25519 keys stored encrypted in IndexedDB under a session passphrase. Coordinates browser unlock leases, auto-recovery from server backups, and key-version parity with the desktop backend.
+
 /**
  * Web (browser) OpenPGP plugin for XEP-0373 (OpenPGP for XMPP, "OX").
  *

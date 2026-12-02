@@ -1,3 +1,7 @@
+// @scope.file openpgp.trust_types
+// @hash sha256:d16938a03e8f3a46
+// Define the shared trust and status type vocabulary (KeyDecision, CertRejection, OwnKeyConflict, TrustStateVerdict) exposed by the OpenPGP plugin to the application layer.
+
 /**
  * Trust and status types the OpenPGP plugin reports to the app.
  *

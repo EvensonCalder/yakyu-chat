@@ -1,3 +1,7 @@
+// @scope.file openpgp.recovery_errors
+// @hash sha256:4a8041789a730559
+// Define typed app-layer error signals (KeyPickerRequiredError, NoRecoveryAvailableError) raised by WebOpenPGPPlugin auto-recovery so the unlock UI can branch directly on structured payloads without parsing error strings.
+
 /**
  * App-layer signals raised by WebOpenPGPPlugin.unlock()'s auto-recovery
  * path so the unlock dialog can react without parsing error messages.

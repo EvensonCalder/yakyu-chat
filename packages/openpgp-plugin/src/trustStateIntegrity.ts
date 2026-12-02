@@ -1,3 +1,7 @@
+// @scope.file openpgp.trust_state_integrity
+// @hash sha256:fbbd2d6b9f888dd9
+// Maintain an encrypt-and-sign-to-self integrity seal over local trust decisions and verification-sync metadata in plugin storage to detect out-of-band tampering. Reports a mismatched or missing post-write seal as compromised so the app can alert the user and require explicit resealing.
+
 /**
  * Trust-state integrity: a sealed copy of the trust decisions and the
  * verification-sync state (its version, whether the set node was adopted, and

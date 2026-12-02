@@ -1,3 +1,7 @@
+// @scope.file openpgp.host_file_io
+// @hash sha256:4163fc9c46656341
+// Define the host-injected OpenPGPFileIO interface for native save and file-picker dialogs used during desktop key export and import. Decouples SequoiaPgpPlugin from Tauri dialog and filesystem modules so the plugin package stays host-agnostic and testable.
+
 /**
  * The host's file access, as the desktop OpenPGP plugin sees it.
  *

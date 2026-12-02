@@ -1,3 +1,7 @@
+// @scope.file openpgp.key_unavailable
+// @hash sha256:78593fcfff6739b5
+// Identify E2EEPluginError instances indicating the local secret key is locked or storage-unrecoverable rather than a genuine cryptographic failure. Prevents trust-state integrity checks from misreporting an unusable key as tampered storage.
+
 import { E2EEPluginError } from '@fluux/sdk'
 
 /**

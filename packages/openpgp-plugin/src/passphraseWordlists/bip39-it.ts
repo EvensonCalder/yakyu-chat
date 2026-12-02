@@ -1,3 +1,7 @@
+// @scope.file openpgp.passphrase_wordlists.bip39_it
+// @hash sha256:bf5604b0f211df2b
+// Auto-generated official 2048-word BIP-39 Italian wordlist (11 bits per word) lazily loaded by passphraseGenerator for v6 backup passphrases. Must not be hand-edited so word indices stay deterministic with upstream BIP-39.
+
 // AUTO-GENERATED from the official BIP-39 italian wordlist.
 // Source: https://github.com/bitcoin/bips/blob/master/bip-0039/italian.txt
 // 2048 words = 11 bits of entropy per word.

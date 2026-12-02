@@ -1,3 +1,7 @@
+// @scope.file openpgp.secret_key_probe
+// @hash sha256:2edd614617557691
+// Plugin-less PEP probe for the XEP-0373 §5 secret-key backup and published public-keys nodes used before plugin registration in restore-first setup. Returns null only when the server confirms absence and throws SecretKeyBackupProbeError on any transport or parse failure so callers never fork identity by auto-generating a fresh key.
+
 /**
  * Plugin-less probe for the XEP-0373 §5 secret-key PEP node.
  *
