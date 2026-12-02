@@ -1,3 +1,7 @@
+// @scope.file app.components.link_context_menu
+// @hash sha256:1ec3edc2b116d9c7
+// Render a focus-trapped popover context menu for message hyperlinks offering clipboard copy and external browser opening (omitted for xmpp: URIs).
+
 import { useTranslation } from 'react-i18next'
 import { Copy, ExternalLink } from 'lucide-react'
 import { MenuButton } from './sidebar-components/SidebarListMenu'

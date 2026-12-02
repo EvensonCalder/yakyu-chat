@@ -1,3 +1,7 @@
+// @scope.file app.components.emoji_picker
+// @hash sha256:6a0be4b0a915a7cd
+// Host the native-DOM-backed <em-emoji-picker> component and idle preloader, decoupling grid scrolling from React reconciliation while managing search, category navigation, recents, and skin-tone selection.
+
 import {
   createElement,
   useCallback,

@@ -1,3 +1,7 @@
+// @scope.file app.components.message_attachments
+// @hash sha256:440a515aa42df589
+// Dispatch a message's FileAttachment to the matching image, video, audio, text-preview, or document card renderer shared by 1:1 chats and MUC rooms.
+
 /**
  * MessageAttachments - Shared component for rendering file attachments in messages
  *

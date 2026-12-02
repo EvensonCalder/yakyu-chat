@@ -1,3 +1,7 @@
+// @scope.file app.components.admin_view
+// @hash sha256:b80709d45bb754f8
+// Coordinate the XMPP server administration workspace across server overview, vhost-scoped user/room lists, entity detail views, ad-hoc command sessions, and the inline AddUserModal.
+
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Server, Plus, ArrowLeft, Menu, ChevronDown } from 'lucide-react'

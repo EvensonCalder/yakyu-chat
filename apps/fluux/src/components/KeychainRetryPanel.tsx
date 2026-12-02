@@ -1,3 +1,7 @@
+// @scope.file app.components.keychain_retry_panel
+// @hash sha256:c87ab7a6247fe9fe
+// Expose a macOS-desktop-only folded disclosure panel offering explicit retry or late-grant adoption for refused OpenPGP keychain access while coordinating busy state with parent recovery flows.
+
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'

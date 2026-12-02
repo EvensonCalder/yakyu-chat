@@ -1,3 +1,7 @@
+// @scope.file app.components.forward_message_modal
+// @hash sha256:ccdc6c535b814930
+// Own the message forwarding modal across 1:1 chats and joined MUC rooms, locking destination kind at selection time and refusing to forward encrypted sources into unencrypted rooms or plaintext fallbacks.
+
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { FileAttachment } from '@fluux/sdk'

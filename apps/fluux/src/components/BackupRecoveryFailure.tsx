@@ -1,3 +1,7 @@
+// @scope.file app.components.backup_recovery_failure
+// @hash sha256:dd35b79872b8e037
+// Render localized backup recovery error alerts while isolating raw native or protocol diagnostic details inside an expandable disclosure.
+
 import { useTranslation } from 'react-i18next'
 import type { backupRecoveryError } from './backupRecoveryError'
 

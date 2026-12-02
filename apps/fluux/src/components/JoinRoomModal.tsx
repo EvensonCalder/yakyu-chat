@@ -1,3 +1,7 @@
+// @scope.file app.components.join_room_modal
+// @hash sha256:1ada181e820712bf
+// Render the direct MUC join-by-JID modal with non-anonymous room warnings, opaque untrimmed room passwords, and error-driven password or nickname field focus.
+
 import { useState, useRef, useEffect } from 'react'
 import { TextInput } from './ui/TextInput'
 import { useTranslation } from 'react-i18next'

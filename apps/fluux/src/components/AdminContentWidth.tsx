@@ -1,3 +1,7 @@
+// @scope.file app.components.admin_content_width
+// @hash sha256:d0ae60a598a6a79b
+// Enforce a centered max-w-2xl column wrapper for admin drill-in lists, detail views, and command forms while leaving card-grid overview screens full width.
+
 import type { ReactNode } from 'react'
 
 interface AdminContentWidthProps {

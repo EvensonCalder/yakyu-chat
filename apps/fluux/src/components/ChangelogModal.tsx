@@ -1,3 +1,7 @@
+// @scope.file app.components.changelog_modal
+// @hash sha256:e5400aea42dc4234
+// Render the read-only release notes modal displaying the most recent changelog entries with initial panel focus and an external link to the full changelog.
+
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Sparkles } from 'lucide-react'
 import { ModalShell } from './ModalShell'

@@ -1,3 +1,7 @@
+// @scope.file app.components.login_error_panel
+// @hash sha256:d113bbc9c799f731
+// Render classified XMPP connection errors on the login screen, mapping TLS certificate sub-classes, transport failures, and optional discovery failure hints to localized guidance.
+
 import { useTranslation } from 'react-i18next'
 import { ShieldAlert, AlertTriangle } from 'lucide-react'
 import { extractTransportErrorClass, type ConnectionErrorKind, type DiscoveryFailure } from '@fluux/sdk'

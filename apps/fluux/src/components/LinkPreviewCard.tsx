@@ -1,3 +1,7 @@
+// @scope.file app.components.link_preview_card
+// @hash sha256:95aa43a2f414059b
+// Render an OpenGraph link preview card with deferred media approval and a single delayed image retry to recover from transient rate-limited OG image loads without shifting scroll layout.
+
 /**
  * LinkPreviewCard - Displays a link preview with OGP metadata
  */

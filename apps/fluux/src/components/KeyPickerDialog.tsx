@@ -1,3 +1,7 @@
+// @scope.file app.components.key_picker_dialog
+// @hash sha256:b8c259d60788e633
+// Render the candidate OpenPGP key selection and recovery confirmation modal sorted newest-first, locking confirmation when a previous restore left an uncertain outcome.
+
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Key, Loader2, Star } from 'lucide-react'

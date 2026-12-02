@@ -1,3 +1,7 @@
+// @scope.file app.components.chat_header
+// @hash sha256:583a7d29bec0aa04
+// Render the conversation header for 1:1 chats and groupchats with focused per-contact presence/time subscriptions, encryption shield controls, overflow actions, and contact management dialogs.
+
 /**
  * Header component for 1:1 chat conversations.
  *

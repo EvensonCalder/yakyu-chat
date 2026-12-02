@@ -1,3 +1,7 @@
+// @scope.file app.components.identity_choice_dialog
+// @hash sha256:409954ab7f797a59
+// Gate OpenPGP initialization when server identity material exists without a usable local key, forcing an explicit restore, file import, or replace decision and never silently generating a new key on cancel.
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2, Server, FileUp, RotateCcw } from 'lucide-react'

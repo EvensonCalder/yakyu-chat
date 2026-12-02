@@ -1,3 +1,7 @@
+// @scope.file app.components.create_quick_chat_modal
+// @hash sha256:fe7aba17d09e251a
+// Render the modal for spinning up an instant quick-chat MUC room with optional topic, default-resolved nickname, and initial contact invitations.
+
 import { useState, useRef, useEffect } from 'react'
 import { TextInput } from './ui/TextInput'
 import { useTranslation } from 'react-i18next'

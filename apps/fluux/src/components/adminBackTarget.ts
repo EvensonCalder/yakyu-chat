@@ -1,3 +1,7 @@
+// @scope.file app.components.admin_back_target
+// @hash sha256:26782ce3babcab1b
+// Compute the single-step mobile back navigation target across the admin stack (session, detail, overview, exit) so header back behavior stays consistent.
+
 /**
  * Decides where the admin header back button should step to.
  *

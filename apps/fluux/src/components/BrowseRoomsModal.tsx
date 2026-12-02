@@ -1,3 +1,7 @@
+// @scope.file app.components.browse_rooms_modal
+// @hash sha256:2fb4ea62a1c0d719
+// Provide a paginated MUC room directory browser across discovered, well-known, and custom MUC services using RSM page-length boundary detection, keyboard list navigation, and join/password prompts.
+
 import { useState, useRef, useEffect } from 'react'
 import { TextInput } from './ui/TextInput'
 import { useTranslation } from 'react-i18next'

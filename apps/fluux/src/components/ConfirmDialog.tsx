@@ -1,3 +1,7 @@
+// @scope.file app.components.confirm_dialog
+// @hash sha256:4f60e7cb310d7423
+// Render a reusable danger or warning confirmation modal over ModalOverlay that locks dismissal and action buttons while the confirmed async operation is busy.
+
 import type { ComponentProps } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ModalOverlay } from './ModalOverlay'

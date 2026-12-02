@@ -1,3 +1,7 @@
+// @scope.file app.components.login_screen
+// @hash sha256:c5450970bb8ec886
+// Own the XMPP sign-in screen, keychain credential auto-load/persistence, multi-account switcher, deep-link prefill, custom server options, and macOS WRY post-disconnect webview reload workaround.
+
 import { prepareNativePushAccount } from '@/hooks/useNativePush'
 import { reportStartupShell, isStartupRecoveryDisconnect } from '@/utils/startupRecovery'
 import React, { useState, useEffect, useRef } from 'react'

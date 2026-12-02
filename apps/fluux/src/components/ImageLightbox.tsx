@@ -1,3 +1,7 @@
+// @scope.file app.components.image_lightbox
+// @hash sha256:d0a764c27abc60b9
+// Portal a full-screen focus-trapped image viewer that resolves cached or proxied/decrypted attachment bytes, respects fetch-deferral policy, and wires download and right-click context actions.
+
 /**
  * Full-screen lightbox overlay for viewing image attachments.
  * Triggered by clicking on an image attachment in chat/room views.

@@ -1,3 +1,7 @@
+// @scope.file app.components.data_form_fields
+// @hash sha256:1fb799367ff2eb35
+// Provide reusable XEP-0004 Data Form state management (useDataFormState) and typed field input rendering (FormField) while preserving hidden fields on submit.
+
 /**
  * Reusable XEP-0004 Data Form field renderer and state management.
  *

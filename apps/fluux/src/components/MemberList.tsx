@@ -1,3 +1,7 @@
+// @scope.file app.components.member_list
+// @hash sha256:7236d245a09faffb
+// Render the desktop groupchat right-hand member sidebar, gating store subscriptions so hidden 1:1 chats do not re-render on roster updates.
+
 import { useTranslation } from 'react-i18next'
 import { useRoster, type PresenceStatus } from '@fluux/sdk'
 import { useChatStore, useConnectionStore } from '@fluux/sdk/react'

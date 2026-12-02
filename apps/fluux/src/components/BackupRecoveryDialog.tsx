@@ -1,3 +1,7 @@
+// @scope.file app.components.backup_recovery_dialog
+// @hash sha256:e83ac6d1d527ef99
+// Orchestrate the account-bound OpenPGP key recovery wizard (source selection, passphrase entry, and fingerprint confirmation), aborting if the active account changes and never installing during preview.
+
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConnection, type E2EEManager } from '@fluux/sdk'
