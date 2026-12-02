@@ -1,3 +1,7 @@
+// @scope.file app.utils.post_plugin_notification
+// @hash sha256:3cbc4f35e565800e
+// Post mobile notifications by awaiting plugin:notification|notify directly so ACL or deserialization errors surface in logs instead of being swallowed by the plugin shim, while routing Android silent alerts to a low-importance channel and gating iOS banners against the preview read ledger and supersession checks.
+
 import { invoke } from '@tauri-apps/api/core'
 import { createChannel, Importance, type Options } from '@tauri-apps/plugin-notification'
 import { version } from '@tauri-apps/plugin-os'

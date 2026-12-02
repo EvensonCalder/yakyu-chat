@@ -1,3 +1,7 @@
+// @scope.file app.utils.scroll_debug
+// @hash sha256:8d9edf1254ebc00f
+// Expose shared runtime and localStorage-backed debug flags and prefixed loggers separating [Nav]/[Scroll] decision traces from high-volume [Estimate] per-row height-estimation logs.
+
 /**
  * Shared read of the scroll-debug flag — the SAME flag as useMessageListScroll's `[Scroll]` trace
  * and scrollStateManager: runtime toggle `__fluuxScrollDebug(true)`, or persist with

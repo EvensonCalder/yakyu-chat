@@ -1,3 +1,7 @@
+// @scope.file app.utils.notified_event_memory
+// @hash sha256:cbd4f4d31150a842
+// Persist bounded, expiring per-account records of pending events (such as redelivered contact requests) that have already alerted the user across sessions, keeping banner and sound memory separate so one cue never suppresses the other.
+
 /**
  * Which pending events already raised a banner or sound, per account.
  *

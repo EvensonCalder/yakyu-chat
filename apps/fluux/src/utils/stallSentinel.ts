@@ -1,3 +1,7 @@
+// @scope.file app.utils.stall_sentinel
+// @hash sha256:1222ee10a50043b8
+// Detect main-thread heartbeat overshoots via a pure interval sentinel and wire it to console logging and anomaly signals, re-baselining across hidden tabs and separating focused stalls from unfocused OS timer-deferral gaps while keeping route JIDs out of structured anomaly records.
+
 /**
  * Main-thread stall sentinel.
  *

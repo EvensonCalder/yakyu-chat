@@ -1,3 +1,7 @@
+// @scope.file app.utils.suggestion_match_rank
+// @hash sha256:00e69cae75adc841
+// Rank autocomplete candidates using NFC-normalized, case-insensitive matching (exact, prefix, substring, none) strictly against display name and JID local part so server domain matches never pollute relevance ordering.
+
 /** Name/local-part rank: exact, prefix, substring, then no identity match. */
 export function suggestionMatchRank(query: string, name: string, jid?: string): number {
   const search = query.trim().normalize('NFC').toLowerCase()

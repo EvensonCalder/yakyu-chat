@@ -1,3 +1,7 @@
+// @scope.file app.utils.tauri_upload
+// @hash sha256:e63eb76f1131d8f5
+// Upload files from memory via Tauri raw binary IPC (upload_file) or stream directly from disk (upload_file_from_path) with optional Rust-side XEP-0454 AES-256-GCM encryption and progress events, preventing @tauri-apps/plugin-http JSON serialization main-thread stalls.
+
 /**
  * Native upload transport for the desktop app.
  *

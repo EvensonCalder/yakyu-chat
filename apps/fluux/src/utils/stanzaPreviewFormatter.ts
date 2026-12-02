@@ -1,3 +1,7 @@
+// @scope.file app.utils.stanza_preview_formatter
+// @hash sha256:c7bc7e7d8d8d3d35
+// Parse raw XMPP XML stanzas for the debug console into concise StanzaPreview summaries (mapping common XEP namespaces and filtering noise elements) and pretty-print XML trees with prioritized attribute and child ordering.
+
 // Stanza preview formatter for XMPP console
 // Parses XML stanzas and extracts key information for display
 

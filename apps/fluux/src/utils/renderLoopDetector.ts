@@ -1,3 +1,7 @@
+// @scope.file app.utils.render_loop_detector
+// @hash sha256:dc25e0331103611e
+// Monitor per-component React render rates with EWMA sustained-churn warnings, Zustand selector history capture, and dual burst/sustained hard breaks that throw to stop freezes while honoring wake, sync, typing, and SDK message-ingress progress grace rules.
+
 /**
  * Render Loop Detector
  *

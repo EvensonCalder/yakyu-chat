@@ -1,3 +1,7 @@
+// @scope.file app.utils.startup_connection_options
+// @hash sha256:edc51ba31319cf85
+// Translate resolved startup connection details and auth policy (session, keychain, fast-token, keychain-retry) into SDK ConnectOptions purely, keeping storage reads, credential selection, and retry control with the startup owner.
+
 import type { ConnectOptions } from '@fluux/sdk'
 
 /** Connection details resolved by the startup owner before it calls the SDK. */

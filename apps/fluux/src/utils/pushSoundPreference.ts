@@ -1,3 +1,7 @@
+// @scope.file app.utils.push_sound_preference
+// @hash sha256:61b566bee6e55e5b
+// Mirror the notification sound preference into the Cache API so service workers (which cannot read localStorage) honor it for background Web Push, serializing in-page writes and rejecting older timestamps.
+
 export const SOUND_KEY = 'fluux-sound'
 export const SOUND_CHANGED_AT_KEY = 'fluux-sound-changed-at'
 

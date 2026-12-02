@@ -1,3 +1,7 @@
+// @scope.file app.utils.xmpp_resource
+// @hash sha256:0b273072a15e55f6
+// Generate, validate, and persist client XMPP JID resources (fluux-{w|d|m}XXXXX), storing a stable install-scoped resource in localStorage on native Tauri shells and an isolated per-tab resource in sessionStorage on web while regenerating legacy bare prefixes.
+
 /**
  * XMPP Resource Management
  *

@@ -1,3 +1,7 @@
+// @scope.file app.utils.notification_sound
+// @hash sha256:429b209eca100602
+// Read the live soundEnabled preference at foreground notification posting time to determine whether OS notifications must be marked silent, complementing the worker-accessible cache used by background Web Push.
+
 import { useSettingsStore } from '@/stores/settingsStore'
 
 /**

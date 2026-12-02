@@ -1,3 +1,7 @@
+// @scope.file app.utils.sign_in_accepted
+// @hash sha256:64034f0fff2ce40a
+// Register a one-shot listener that persists credentials immediately upon connection:authenticated for the target bare JID rather than waiting for post-auth setup, ignoring overlapping connections and cleaning up automatically on terminal error or disconnect.
+
 import { connectionStore, getBareJid } from '@fluux/sdk'
 import type { SDKEvents } from '@fluux/sdk'
 

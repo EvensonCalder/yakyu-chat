@@ -1,3 +1,7 @@
+// @scope.file app.utils.recount_deferral_tally
+// @hash sha256:5425efdcbcd8d14d
+// Subscribe early at startup to SDK unread-recount diagnostics and accumulate session-wide, identity-free <entityKind>:<reason> deferral tallies for read-only inclusion in XMPP console exports.
+
 /**
  * Session totals for the unread recount's deferrals, for the XMPP console export.
  *

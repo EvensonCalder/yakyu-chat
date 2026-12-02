@@ -1,3 +1,7 @@
+// @scope.file app.utils.thumbnail
+// @hash sha256:61d5462ff99a033a
+// Classify file MIME types (with extension fallbacks and non-renderable format guards such as DjVu), extract image/video/audio dimensions and durations, and generate bounded JPEG thumbnails for XEP-0264 media previews.
+
 /**
  * Thumbnail and preview generation utilities for file uploads.
  * Generates smaller preview images for XEP-0264 thumbnails.

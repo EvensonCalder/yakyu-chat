@@ -1,3 +1,7 @@
+// @scope.file app.utils.startup_reconnect
+// @hash sha256:262a991ef672d325
+// Synchronously determine on cold start without a tab session whether automatic reconnect can proceed via a remembered XEP-0484 FAST token or native OS keychain credentials, allowing useSessionPersistence to suppress flashing the login form.
+
 import { getDomain, hasFastToken } from '@fluux/sdk'
 import { platform } from '@/platform'
 import { hasSavedCredentials } from '@/utils/keychain'

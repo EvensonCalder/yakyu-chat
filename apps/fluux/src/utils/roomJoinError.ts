@@ -1,3 +1,7 @@
+// @scope.file app.utils.room_join_error
+// @hash sha256:060f3fb72bbef2f0
+// Map SDK RoomJoinReason values and thrown RoomJoinError instances to localized user-facing error copy shared across join modals, room prompts, autojoin events, and deep links without coupling to modal field side effects.
+
 import { RoomJoinError, type RoomJoinReason } from '@fluux/sdk'
 
 // Matches the TranslateFn convention in messagePreviewText.ts.

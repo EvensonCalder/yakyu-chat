@@ -1,3 +1,7 @@
+// @scope.file app.utils.message_height.predict_message_text_height
+// @hash sha256:4b90818f88ae524f
+// Predict wrapped message text height without DOM reflow via @chenglou/pretext, bounded by an LRU body/context cache and prefix clamping for capped rows. Degrades to hard-line counting when Canvas 2D is unavailable (such as in jsdom tests) so size estimation never throws during render.
+
 import { prepare, layout } from '@chenglou/pretext'
 
 /** Numeric-only lab probe; absent from release builds and inert unless a test installs it. */

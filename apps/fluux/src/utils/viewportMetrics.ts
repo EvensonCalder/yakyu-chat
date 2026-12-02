@@ -1,3 +1,7 @@
+// @scope.file app.utils.viewport_metrics
+// @hash sha256:edacf2d74216dbbb
+// Measure raw scroll viewport geometry (distFromBottom, heights, scrollTop) for connected DOM elements, returning null for detached nodes so zeroed metrics cannot masquerade as at-bottom, kept separate from anomaly-only scroller registries for production bundle hygiene.
+
 /**
  * Geometry reading of a scroll viewport. Kept apart from `viewportScroller.ts` because the list
  * itself ships this in production builds, while the scroller registry is anomaly-only support

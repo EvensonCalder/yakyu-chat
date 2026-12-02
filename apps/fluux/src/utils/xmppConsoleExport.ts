@@ -1,3 +1,7 @@
+// @scope.file app.utils.xmpp_console_export
+// @hash sha256:d8d286247e444b7c
+// Format a human-readable diagnostic report from XMPP console packets, connection health snapshots, stream-management state, and identity-free unread-recount deferral tallies for user-initiated bug-report exports.
+
 import { format } from 'date-fns'
 import type {
   ConnectionMethod,

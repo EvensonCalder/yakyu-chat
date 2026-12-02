@@ -1,3 +1,7 @@
+// @scope.file app.utils.pending_sends
+// @hash sha256:459b313f8369146a
+// Track in-flight message and upload promises and request an OS background task bounded below iOS's 30-second suspension limit so queued sends and their server acknowledgements can settle before app suspension.
+
 /** iOS expires a background task after about 30 seconds; stop waiting before it does. */
 const BACKGROUND_BUDGET_MS = 25_000
 

@@ -1,3 +1,7 @@
+// @scope.file app.utils.sw_messages
+// @hash sha256:99d87274fa8b19f9
+// Provide a self-contained, Intl.PluralRules-driven localized string table for coalesced 'N new messages' notification bodies usable in the service worker without i18next and shared with foreground notifications for exact parity.
+
 /**
  * Minimal localized strings for service-worker notifications.
  *

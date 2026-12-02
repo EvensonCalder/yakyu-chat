@@ -1,3 +1,7 @@
+// @scope.file app.utils.room_suggestions
+// @hash sha256:1f6b29c8cc9e981c
+// Collect case-insensitively deduplicated bare-JID contact suggestions from a room's live occupants and cached affiliated members for room membership and hat-assignment pickers while preserving reported JID spelling.
+
 import type { Room } from '@fluux/sdk'
 import { getBareJid } from '@fluux/sdk/core'
 

@@ -1,3 +1,7 @@
+// @scope.file app.utils.perform_logout
+// @hash sha256:82afd3a586611568
+// Execute the single idempotent logout sequence, synchronously recording logout intent before any await so auto-reconnect engines cannot race cleanup, then bounding disconnect, FAST token invalidation, push teardown, and keychain deletion with timeouts so stalled I/O never traps the user.
+
 import { connectionStore, getBareJid } from '@fluux/sdk'
 import { clearSession } from '@/utils/sessionStorage'
 import { deleteCredentials } from '@/utils/keychain'

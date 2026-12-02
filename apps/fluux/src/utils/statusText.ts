@@ -1,3 +1,7 @@
+// @scope.file app.utils.status_text
+// @hash sha256:3b2fc0783063177f
+// Format localized contact presence, idle-duration, and offline last-seen status strings for UI display as the i18next-backed counterpart to the SDK's untranslated status text.
+
 import type { Contact, PresenceStatus } from '@fluux/sdk'
 
 // Use simplified type for translation function to avoid complex i18next type issues

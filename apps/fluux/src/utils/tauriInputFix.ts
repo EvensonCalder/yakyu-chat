@@ -1,3 +1,7 @@
+// @scope.file app.utils.tauri_input_fix
+// @hash sha256:453cc4bfd0027402
+// Work around Tauri's macOS WebKit bug that inserts C0 control characters on boundary arrow presses by installing a capture-phase beforeinput guard and exporting CONTROL_CHAR_RE (preserving tabs and newlines) as a fallback filter.
+
 /**
  * Workaround for Tauri's macOS webview inserting control characters when
  * arrow keys are pressed at text boundaries.

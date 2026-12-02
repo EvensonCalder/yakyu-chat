@@ -1,3 +1,7 @@
+// @scope.file app.utils.navigation_history
+// @hash sha256:a07eba32c3a6d9e4
+// Enforce consecutive deduplication on view-item navigation so re-selecting the active conversation, room, or contact replaces the current history entry instead of stacking duplicate Back entries.
+
 /**
  * History discipline for selecting an item (conversation, room, contact)
  * within a view.

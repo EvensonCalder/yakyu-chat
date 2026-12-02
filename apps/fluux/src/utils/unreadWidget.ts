@@ -1,3 +1,7 @@
+// @scope.file app.utils.unread_widget
+// @hash sha256:3da40b31e8423945
+// Project unread conversations and pending events into an App Group UnreadWidgetList (without message text) and serialize native widget/badge writes in order, coordinating macOS heartbeats, iOS extension-safe rechecks, and sign-out publication blocks.
+
 import { chatStore, connectionStore, roomStore, unreadConversations } from '@fluux/sdk'
 import type { UnreadConversation } from '@fluux/sdk'
 import { platform } from '@/platform'

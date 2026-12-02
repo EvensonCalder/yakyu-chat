@@ -1,3 +1,7 @@
+// @scope.file app.utils.native_notification
+// @hash sha256:40f83df6b9dd8caa
+// Post desktop notifications through native Rust commands so activation events route back into the app, supporting macOS communication notifications with a two-phase prepare/finish eligibility handshake before falling back to legacy banners. Never rejects so failed banners cannot disrupt message handling.
+
 import { invoke } from '@tauri-apps/api/core'
 import { connectionStore, getBareJid } from '@fluux/sdk'
 import { osNotificationSilent } from './notificationSound'

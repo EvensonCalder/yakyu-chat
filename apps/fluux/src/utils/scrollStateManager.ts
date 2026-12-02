@@ -1,3 +1,7 @@
+// @scope.file app.utils.scroll_state_manager
+// @hash sha256:4f61e69e4f0f7e36
+// Maintain conversation-scoped in-memory scroll state across view switches using content-stable ScrollAnchor positions (authoritative over fallback scrollTop), shared AT_BOTTOM_THRESHOLD semantics, read-pointer invalidation, and stale-entry cleanup.
+
 /**
  * Scroll State Manager
  *

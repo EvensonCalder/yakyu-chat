@@ -1,3 +1,7 @@
+// @scope.file app.utils.tauri_proxy_adapter
+// @hash sha256:0bb76ab4bd8c7742
+// Adapt the SDK's ProxyAdapter contract to Tauri's native TCP/TLS XMPP WebSocket bridge (start_xmpp_proxy / stop_xmpp_proxy), tagging commands with a per-client ownerId and cached document generation to prevent stale-page teardown races.
+
 import type { ProxyAdapter } from '@fluux/sdk'
 
 /**
