@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_account_scope_rehydration
+// @hash sha256:809d3049a62720ef
+// Rehydrates app-layer account-scoped encryption and plaintext-override stores from localStorage whenever the active bare JID changes outside a multi-account runtime registry.
+// Must run before E2EE plugin registration so persisted preferences load first.
 import { useEffect, useRef } from 'react'
 import { useConnectionStatus, getBareJid } from '@fluux/sdk'
 import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_is_desktop
+// @hash sha256:8512c45bd2778c85
+// Subscribes to the (min-width: 768px) Tailwind md breakpoint to gate desktop-width UI chrome such as the window app bar.
+// Defaults to true when matchMedia is unavailable in SSR or test environments.
 import { useEffect, useState } from 'react'
 
 // Matches Tailwind's `md` breakpoint, which ChatLayout uses for the

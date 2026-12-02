@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_e2_eeplugin_registration
+// @hash sha256:aad44d849df6f492
+// Subscribes to the SDK's e2ee:manager-ready and connection:authenticated signals to register E2EE plugins (OpenPGP) in React effect order after account-scoped settings have rehydrated.
+// Serializes concurrent registration attempts and guards post-registration hooks against account switches or disposal.
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { getBareJid, type E2EEManager } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'

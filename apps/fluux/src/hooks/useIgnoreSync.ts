@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_ignore_sync
+// @hash sha256:fc87a87d0b127f3b
+// Lazily syncs per-room ignored-user lists with XMPP PEP (XEP-0223), fetching once per room on first activation per session and debouncing subsequent local mutations.
+// Preserves edits made while an initial fetch is in flight and rolls back the tracked server baseline on publish failure so the next mutation retries.
 import { useEffect, useMemo, useRef } from 'react'
 import { getBareJid, useSDKStores, useXMPP } from '@fluux/sdk'
 import { useConnectionStore, useRoomStore } from '@fluux/sdk/react'

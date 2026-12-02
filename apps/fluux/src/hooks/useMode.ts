@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_mode
+// @hash sha256:fa5d1c7e5668bdc9
+// Deprecated compatibility wrapper over useTheme exposing mode, setMode, resolvedMode, and isDark.
+// Kept solely so legacy callers continue working while migrating to useTheme directly.
 import { useTheme } from './useTheme'
 
 /**

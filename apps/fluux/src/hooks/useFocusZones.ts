@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_focus_zones
+// @hash sha256:c5b996cafbb01def
+// Cycles keyboard focus across top-level layout zones (sidebar list, conversation actions/main content/visible date pills, composer, and account row) on Tab/Shift+Tab and directs stray ArrowUp/ArrowDown presses to the sidebar.
+// Yields to open modals, non-composer text inputs, and the XMPP console log.
 import { isDatePillVisible } from '@/components/conversation/datePillFocus'
 import { useEffect, useRef, useCallback, type RefObject } from 'react'
 

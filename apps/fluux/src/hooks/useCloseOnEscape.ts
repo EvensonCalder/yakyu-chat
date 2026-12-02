@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_close_on_escape
+// @hash sha256:6d7893b1fc56e2ee
+// Coordinates stacked overlay dismissal on Escape at the document level, stopping propagation so overlays consume the key before window-level conversation catch-up shortcuts fire.
+// Resolves the topmost target across shared-z-index modals using DOM order of [data-modal="true"] roots so one keypress closes at most one overlay.
 import { useEffect, useRef, type RefObject } from 'react'
 
 interface Overlay {

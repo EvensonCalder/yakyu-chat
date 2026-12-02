@@ -1,3 +1,7 @@
+// @scope.file app.hooks.download_progress_tracker
+// @hash sha256:0ed1ef2a87ae503e
+// Accumulates Tauri auto-updater Started/Progress/Finished events into a 0-100 percentage while throttling per-chunk Progress updates to prevent full-tree render loops.
+// Terminal Started (0%) and Finished (100%) events always bypass the throttle.
 /**
  * Download progress tracker for the Tauri auto-updater.
  *

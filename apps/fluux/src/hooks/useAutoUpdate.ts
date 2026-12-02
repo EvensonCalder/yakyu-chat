@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_auto_update
+// @hash sha256:f08686d1c623aeb7
+// Manages desktop in-app update checks, downloads, and relaunches across signed Tauri updater manifests and fallback GitHub release checks.
+// Throttles chunk-level download progress via createDownloadProgressTracker and respects platform capability flags excluding package-manager-managed hosts.
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createDownloadProgressTracker, type UpdaterDownloadEvent } from './downloadProgressTracker'
 import { platform } from '@/platform'

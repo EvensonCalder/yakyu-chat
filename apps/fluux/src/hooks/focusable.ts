@@ -1,3 +1,7 @@
+// @scope.file app.hooks.focusable
+// @hash sha256:a98910d6fe14df01
+// Defines the shared Tab-order focusable CSS selector and DOM-order element collector for light-DOM containers.
+// Explicitly filters out matched controls carrying tabindex="-1" since element selectors like button and a[href] still match them.
 // Tab-order focusable elements, excluding programmatically-removed ones.
 export const FOCUSABLE_SELECTOR =
   'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), ' +

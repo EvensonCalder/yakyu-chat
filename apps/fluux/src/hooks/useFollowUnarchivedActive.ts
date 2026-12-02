@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_follow_unarchived_active
+// @hash sha256:312439ddc1450acb
+// Switches the sidebar back to the active conversation list when the currently open conversation transitions from archived to unarchived.
+// Requires the same activeConversationId across the transition so unarchiving a background conversation or switching chats never changes the sidebar filter.
 import { useEffect, useRef } from 'react'
 
 interface FollowUnarchivedActiveParams {

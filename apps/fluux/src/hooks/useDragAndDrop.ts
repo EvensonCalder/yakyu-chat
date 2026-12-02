@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_drag_and_drop
+// @hash sha256:c0be4052c0f9bfc1
+// Unifies HTML5 browser drag-and-drop and Tauri native file drops behind a single drop-zone hook with nested drag-enter counting and compose-mode rejection callbacks.
+// Filters out internal browser drags (text/html, text/uri-list) so dragging in-chat images never triggers upload overlays.
 import { useState, useRef } from 'react'
 import { useTauriFileDrop } from './useTauriFileDrop'
 import { readNativeDroppedFile } from '@/utils/nativeDroppedFile'

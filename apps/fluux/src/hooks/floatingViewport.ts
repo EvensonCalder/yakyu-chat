@@ -1,3 +1,7 @@
+// @scope.file app.hooks.floating_viewport
+// @hash sha256:1b1fac004beede65
+// Computes the usable viewport rectangle below any reserved desktop titlebar (--fluux-window-titlebar-height) and constrains floating layer heights with overflow scrolling.
+// Returns a cleanup callback that restores the element's prior inline maxHeight and overflowY styles.
 export interface FloatingViewport {
   width: number
   /** Bottom viewport coordinate in CSS pixels, including any reserved top strip. */

@@ -1,3 +1,6 @@
+// @scope.file app.hooks.use_is_mobile_web
+// @hash sha256:d9b856bf83e05ea2
+// Provides reactive and synchronous checks distinguishing the narrow web/PWA/mobile-shell layout (useIsMobileWeb, isMobileWeb, always false in the desktop shell) from pure viewport-width single-pane checks (useIsSmallScreen, isSmallScreen, < 768px on any platform).
 import { useState, useEffect } from 'react'
 import { platform } from '@/platform'
 

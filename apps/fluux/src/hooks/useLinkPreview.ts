@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_link_preview
+// @hash sha256:960d3f0de2440c4e
+// Extracts the first non-image URL from a sent message, fetches OpenGraph metadata via the native/backend helper, and publishes it as an XMPP message fastening.
+// Guards async completion against account switches or store replacement so previews are never attached to the wrong account.
 /**
  * useLinkPreview hook - Detects URLs and fetches link previews
  *

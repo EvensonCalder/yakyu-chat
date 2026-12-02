@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_conversation_file_drop
+// @hash sha256:fa6c2f08c6f3f438
+// Handles files dropped onto sidebar conversation rows (both browser drops and Tauri native window drops) by selecting the target conversation and staging the file in the composer without uploading.
+// Discards late async native file reads if a newer drop, navigation, account change, or unmount intervenes.
 import { useCallback, useEffect, useRef } from 'react'
 import { getBareJid, useSDKStores } from '@fluux/sdk'
 import { useConversationFileDropStore } from '@/stores/conversationFileDropStore'

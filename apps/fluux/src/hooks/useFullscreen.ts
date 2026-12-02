@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_fullscreen
+// @hash sha256:e6f8ae43564b3581
+// Tracks Tauri desktop window fullscreen state using a single reference-counted window resize listener shared across all mounted hook consumers.
+// Handles cleanup races during async setup and returns false on platforms without window fullscreen events.
 import { useState, useEffect } from 'react'
 import { platform } from '@/platform'
 

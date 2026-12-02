@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_message_copy
+// @hash sha256:7922a1a433960128
+// Intercepts copy events spanning multiple [data-message-id] elements within a container and writes sender-grouped plain text to the clipboard.
+// Defers single-message or collapsed selections to native browser copy behavior.
 import { useEffect, type RefObject } from 'react'
 
 interface MessageData {

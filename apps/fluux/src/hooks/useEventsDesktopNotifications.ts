@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_events_desktop_notifications
+// @hash sha256:57f0077a68ec7899
+// Posts and dismisses system notifications for actionable account events (contact requests, room invitations, and moderator voice requests) while deduplicating redeliveries across sessions via notifiedEventMemory.
+// Tracks in-flight deliveries to avoid racing dismissal when an event is resolved before OS submission completes.
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePresence, useSDKStores } from '@fluux/sdk'

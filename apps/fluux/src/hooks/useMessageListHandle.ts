@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_message_list_handle
+// @hash sha256:156f850c5ab81710
+// Creates a view's MessageListHandle ref and registers a live isAtBottom() reader (plus dev-only anomaly scroller access) in global registries keyed by entity kind and ID.
+// Ensures global focus-regain handlers read live viewport state and default safely to false when no list is mounted.
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 import type { MessageListHandle } from '@/components/conversation/messageListBoundary'
 import { registerViewportBottomRef, type ViewportKind } from '@/utils/viewportAtBottom'

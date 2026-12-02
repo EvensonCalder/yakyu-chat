@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_decrypted_media_url
+// @hash sha256:d937dd02b67bfc24
+// Fetches, AES-GCM decrypts, and caches encrypted attachment media into a playable native asset or blob URL scoped to the active account.
+// Rejects on AEAD authentication failure and discards stale resolutions if the request or account changes before completion.
 import { useState, useEffect, useMemo } from 'react'
 import { useSDKStores, type FileEncryption } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'

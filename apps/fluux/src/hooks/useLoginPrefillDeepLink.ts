@@ -1,3 +1,6 @@
+// @scope.file app.hooks.use_login_prefill_deep_link
+// @hash sha256:c7ddb0c8d1bbaa93
+// Bootstraps deepLinkRouter when LoginScreen mounts so incoming xmpp: login links prefill credentials even on fresh installs or logged-out sessions where no startup reconnect initialized the router.
 import { useEffect } from 'react'
 import { ensureDeepLinkRouter } from '@/utils/deepLinkRouter'
 

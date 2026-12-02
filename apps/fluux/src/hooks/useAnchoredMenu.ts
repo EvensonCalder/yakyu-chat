@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_anchored_menu
+// @hash sha256:c11407bb4be949f0
+// Measures a toggle trigger and rendered dropdown menu to position the menu within the usable floating viewport, flipping vertically when space is tight and optionally matching trigger width.
+// Re-measures synchronously on commit and via ResizeObserver so submenu size changes never paint at stale coordinates.
 import { useLayoutEffect, useRef, useState } from 'react'
 import { MENU_VIEWPORT_PADDING, type MenuPoint } from './useMenuViewportClamp'
 import { getFloatingViewport, limitFloatingHeight, type FloatingViewport } from './floatingViewport'

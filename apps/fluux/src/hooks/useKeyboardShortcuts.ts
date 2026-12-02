@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_keyboard_shortcuts
+// @hash sha256:28f10bd28591c99a
+// Registers global window keyboard shortcuts, cross-platform key matching (including physical e.code for Alt combos and AZERTY digit handling), shortcut label formatting, and the layered Escape priority chain.
+// Reads chat, room, modal, settings, and advanced-mode stores non-reactively via getState() at keypress time to prevent render loops during MAM sync.
 import { useEffect, useRef } from 'react'
 import { useModalStore } from '@/stores/modalStore'
 import { useSDKStores } from '@fluux/sdk'

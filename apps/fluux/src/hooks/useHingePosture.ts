@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_hinge_posture
+// @hash sha256:366ce2a7954a91f3
+// Subscribes via useSyncExternalStore and a MutationObserver to foldable-device hinge CSS custom properties (--fluux-device-posture, --fluux-hinge-x, --fluux-hinge-y) written on <html> by iOS native code.
+// Returns a referentially stable flat snapshot on all non-foldable platforms.
 import { useSyncExternalStore } from 'react'
 
 /**

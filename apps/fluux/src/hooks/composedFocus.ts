@@ -1,3 +1,7 @@
+// @scope.file app.hooks.composed_focus
+// @hash sha256:edc22c873704ba3c
+// Shadow-DOM-aware focus and Tab-stop traversal for overlays containing web components, inert snapshots, radio groups, and scrollable regions.
+// Wraps focus across stops while skipping elements that refuse focus (such as WebKit scroll regions or closed <details>).
 import { FOCUSABLE_SELECTOR } from './focusable'
 
 // Controls Tab reaches natively but focus should not land on when an overlay opens.

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_emoji_autocomplete
+// @hash sha256:3b1e4660caf51f3f
+// Implements :shortcode emoji autocomplete detection, lazy @emoji-mart/data loading, incremental candidate-pool narrowing, relevance ranking, and closed-shortcode (:name:) instant replacement.
+// Requires at least two characters for open triggers to avoid hijacking single-char emoticons like :D.
 import { useState, useEffect, useMemo, useRef } from 'react'
 
 export interface EmojiMatch {
