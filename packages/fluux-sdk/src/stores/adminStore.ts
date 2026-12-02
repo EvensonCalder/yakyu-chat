@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.admin_store
+// @hash sha256:a9f351adaafd0428
+// Owns XEP-0050/XEP-0133 server administration state: admin privileges, discovered ad-hoc commands, command sessions, server stats, and paginated user/room lists. Scopes request lifecycles to the owning connection store via captureRequest so stale responses are dropped across reconnects or account switches.
+
 import { createStore } from 'zustand/vanilla'
 import { connectionStore } from './connectionStore'
 import type {

@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.sdk_stores
+// @hash sha256:85d7e607ae7f8e65
+// Aggregates the default singleton SDK store bundle (defaultStores / SDKStores) and exposes createSDKStores to instantiate isolated per-account store graphs bound to a StorageScope and client with coordinated scope refresh and disposal.
+
 import { adminStore, captureAdminStoreRequest, createAdminStore } from './adminStore'
 import { blockingStore, createBlockingStore } from './blockingStore'
 import { chatReadStateGeneration, chatReadTracker, chatStore, createChatStore } from './chatStore'

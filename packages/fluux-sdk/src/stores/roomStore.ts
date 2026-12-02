@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.room_store
+// @hash sha256:c114c288a5e1e052
+// Owns MUC room entities, metadata, runtime occupant/affiliation state, resident message windows, typing timeouts, and manual account-scoped persistence for gaps, coverage, drafts, retractions, and read state. Enforces room stanza-ID authority, XEP-0425 moderation/retraction authorization, occupant flushing, and subscriber error containment.
+
 import { saveDateLookupPage } from './shared/dateLookupCache'
 import { reactionUpdate, type RoomReaction } from '../utils/reactions'
 import { badgeMessageKey } from '../diagnostics/badgeIdentity'

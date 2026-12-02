@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.durable_map_persist
+// @hash sha256:4f1f6265ff783aba
+// Coordinates throttled localStorage persistence for history gap and coverage maps while force-flushing structural transitions (gap formation, gap start-boundary advances, coverage replacements/removals) immediately. Prevents crashes from dropping newly formed holes or leaving stale deeper coverage assertions on disk.
+
 /**
  * Throttled persistence for the gap and coverage maps, with the STRUCTURAL
  * transitions forced out of the throttle window.

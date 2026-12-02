@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.read_tracker.read_tracker
+// @hash sha256:f69a8fe8d638ef3c
+// Encapsulates the shared read-position, unread-count, divider, and XEP-0490 remote-marker coordination engine for both chat and room stores via injected storage ports. Mediates live arrivals, viewport-at-edge evidence, transient unpersisted unread overlays, purged-marker caches, and deferred archive recounts in single-transaction patches.
+
 import { badgeMessageKey, createBadgeMessageKey } from '../../diagnostics/badgeIdentity'
 import { publishDiagnostic } from '../../diagnostics/channel'
 import { emitLocalRead, hasLocalReadListeners } from '../localReadEvents'

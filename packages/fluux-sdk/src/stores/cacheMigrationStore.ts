@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.cache_migration_store
+// @hash sha256:8756b7e9fea32027
+// Exposes transient local message-cache IndexedDB schema-upgrade progress to UI consumers. Uses a monotonic generation counter so account switches invalidate stale callbacks, and caps reported progress at 99% until openDB commits.
+
 import { createStore } from 'zustand/vanilla'
 
 /** Progress of a local message-cache upgrade; null percent means preparation. */

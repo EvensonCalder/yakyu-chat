@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.unread_conversations
+// @hash sha256:fd3ba4f8a000da3b
+// Pure selector building the badge-aligned list of unread chats and notification-eligible joined rooms via roomSelectors.roomsWithUnread, ordered by newest activity descending with stable ID tie-breaking so widgets and app icon badges cannot disagree.
+
 /**
  * The conversations the app icon badge counts, with what a widget shows of each.
  *

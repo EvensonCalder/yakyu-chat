@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.purged_markers
+// @hash sha256:eaeacdf14b706697
+// Session-scoped, account-keyed negative caches recording XEP-0490 remote read markers proven purged from the server archive or superseded on the MDS node. Breaks permanent recount deferrals and publish deadlocks without ever mutating a read pointer directly.
+
 /**
  * XEP-0490 markers the archive has PROVEN it no longer holds, and markers the
  * node has superseded.

@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.recount_diagnostics
+// @hash sha256:97904597eef71c82
+// Enforces the one-verdict-per-invocation diagnostic ledger for archive unread recounts and publishes unread-recount and count-only unread-cleared events after store commits. Keeps guard deferral reporting uniform across chat and room recounts.
+
 /**
  * What an unread recount concluded, published on the diagnostic channel.
  *

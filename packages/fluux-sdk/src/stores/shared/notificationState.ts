@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.notification_state
+// @hash sha256:cefe72750641030a
+// Pure notification state machine shared by chatStore and roomStore that atomically transitions unreadCount, mentionsCount, firstNewMessageRow, and readPointer across arrival, activation, visibility, read, and divider events. Enforces forward-only read pointers and refuses to advance to positions unresolvable in the supplied slice.
+
 /**
  * Notification state machine — pure transition functions.
  *

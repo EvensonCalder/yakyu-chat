@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.conversation_lens
+// @hash sha256:5a0444169a6af0e6
+// Provides an SDK-internal read-only lens unifying common conversation queries (kind, messages, metadata, last message, history state, IDs) across chatStore and roomStore. Deliberately excludes writes and package-barrel export because chat and room write paths diverge and tests mock stores at the barrel boundary.
+
 /**
  * A read lens over both conversation stores.
  *

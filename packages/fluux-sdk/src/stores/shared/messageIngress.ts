@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.message_ingress
+// @hash sha256:39ce240525c4935b
+// Maintains monotonically increasing per-conversation message-ingress sequence tokens advanced strictly at store acceptance of live or reconciled arrivals. Prevents cache hydration, read pointers, or viewport updates from manufacturing ingress progress.
+
 type ConversationKind = 'chat' | 'room'
 
 const versions: Record<ConversationKind, Map<string, number>> = {

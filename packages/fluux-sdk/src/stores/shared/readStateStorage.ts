@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.read_state_storage
+// @hash sha256:4d1cea0376046eeb
+// Account-scoped throttled localStorage persistence for room readPointer and historyFloor state while deliberately omitting archive-derived unreadCount. Drops entire rows with corrupt pointers rather than retaining partial floors that risk over-advancing read position, and tracks written keys for clean test teardown.
+
 /**
  * Durable, account-scoped persistence for ROOM read state.
  *

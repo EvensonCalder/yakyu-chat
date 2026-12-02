@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.roster_selectors
+// @hash sha256:b2c6423adead5f12
+// Provides granular Zustand selectors over rosterStore (contact lists, per-JID lookups, presence counts, resources) backed by stable empty collection constants to minimize React re-renders.
+
 /**
  * Granular selectors for rosterStore to reduce re-renders.
  *

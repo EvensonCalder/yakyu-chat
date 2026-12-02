@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.around_tail
+// @hash sha256:80622cac09a05e69
+// Bounds load-around cache reads to one resident window of newer rows while keeping off-live-edge detection and resident-tail eviction identical to an unbounded read. Retries unbounded when hidden-row compaction shrinks a truncated slice below the window bound so tied-timestamp rows are never skipped.
+
 import { findMessageRowIndex, type MessageRowRef } from '../../utils/messageIdentity'
 
 /**

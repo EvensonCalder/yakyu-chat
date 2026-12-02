@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.transient_unread
+// @hash sha256:869c23d5228b7acd
+// Account-scoped in-memory unread overlay tracking noLocalStore, pending-write, and failed-write messages that have no durable IndexedDB row yet. Indexes entries by canonical settlement key plus all identity aliases so live arrivals, stanza-ID backfills, retractions, and read-boundary prunes never double-count or leak across accounts.
+
 import { compareExact, isAfterBoundary, type ExactPosition, type PointerOrder } from './readState'
 import {
   CHAT_SCOPE,

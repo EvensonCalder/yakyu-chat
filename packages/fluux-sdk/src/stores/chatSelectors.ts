@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.chat_selectors
+// @hash sha256:52de39ae9162738e
+// Provides granular Zustand selectors over chatStore backed by stable empty collection constants to prevent unnecessary re-renders when subscribing to per-conversation state, IDs, or unread metrics.
+
 /**
  * Granular selectors for chatStore to reduce re-renders.
  *

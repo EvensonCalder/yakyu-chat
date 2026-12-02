@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.contain_subscriber_errors
+// @hash sha256:53db3bbd32761ccc
+// Zustand middleware wrapping each subscriber listener in a try/catch so a thrown error logs cleanly without interrupting post-commit store actions or starving later subscribers. Installed outside subscribeWithSelector to also catch selector exceptions.
+
 import type { StateCreator, StoreMutatorIdentifier } from 'zustand/vanilla'
 
 /**

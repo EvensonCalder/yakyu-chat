@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.room_selectors
+// @hash sha256:b52ed19ee8d0b5b6
+// Provides granular Zustand selectors and notification-tone derivation (roomActivityTone) over roomStore with stable empty collection references. Centralizes badge-eligibility filtering (roomsWithUnread) so sidebar indicators and app icon badges share identical notify-level rules.
+
 /**
  * Granular selectors for roomStore to reduce re-renders.
  *

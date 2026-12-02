@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.console_store
+// @hash sha256:9fcd15447f0b276b
+// Captures incoming and outgoing XMPP debug stanzas and console drawer UI state in a bounded 2000-entry log. Buffers packet appends and flushes in 100ms batches to avoid per-stanza array copies and render storms during high-throughput traffic such as room joins.
+
 import { createStore } from 'zustand/vanilla'
 import type { XmppPacket } from '../core/types'
 import { generateUUID } from '../utils/uuid'

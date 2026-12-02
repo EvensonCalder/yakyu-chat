@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.settled_read_events
+// @hash sha256:070acda61f1454ca
+// Pub/sub channel announcing whenever an entity's archive-backed unread recount commits zero while caught up to the live edge. Emits unconditionally on every settled-zero commit so consumers converge even if they missed an earlier badge transition.
+
 /**
  * An entity whose archive-backed unread count committed zero: its history is caught up to the
  * live edge and the read pointer covers every counted message, however the pointer got there

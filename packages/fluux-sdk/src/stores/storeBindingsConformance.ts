@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.store_bindings_conformance
+// @hash sha256:7ee9c1adcfdf6f8d
+// Type-only compile-time conformance assertions proving that every Zustand store state interface satisfies its independently declared StoreBindings port without creating circular dependencies from core/types onto store implementations.
+
 /**
  * Compile-time proof that each Zustand store implements its binding port.
  *

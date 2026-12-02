@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.events_store
+// @hash sha256:ac299d578286ee23
+// Manages ephemeral, non-persisted inbox events awaiting user interaction: subscription requests, stranger messages, MUC invitations, room voice requests/statuses, and system notifications. Wraps subscribers with containSubscriberErrors so one failing listener cannot abort subsequent notifications.
+
 import { createStore } from 'zustand/vanilla'
 import { containSubscriberErrors } from './shared/containSubscriberErrors'
 import type { SubscriptionRequest, StrangerMessage, RoomInvitation, RoomVoiceRequest, VoiceRequestStatus, SystemNotification, SystemNotificationType } from '../core/types'

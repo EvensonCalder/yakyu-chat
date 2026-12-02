@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.connection_store
+// @hash sha256:97a551c731f6e886
+// Tracks XMPP connection lifecycle status, authenticated account identity, discovered server capabilities (HTTP upload, Web Push, discovery failures), own profile details, and scoped update phases. Persists the Web Push opt-in preference under an account-scoped storage key while leaving presence state to the XState presence machine.
+
 import type { UpdateScope } from '../core/types/storeBindings'
 import type { DiscoveryFailure } from '../core/types/connection'
 import { createStore } from 'zustand/vanilla'

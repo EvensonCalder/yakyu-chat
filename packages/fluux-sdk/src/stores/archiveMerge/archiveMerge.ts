@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.archive_merge.archive_merge
+// @hash sha256:3ce8aaa06b5828dc
+// Coordinates the crash-safe MAM archive-page merge protocol shared by chat and room stores: replays pending retractions, computes gap/coverage transitions, and defers durable cursor commits until the per-entity IndexedDB write chain succeeds. Prevents cursors from advancing past unpersisted rows or resurrecting state after entity teardown.
+
 import { findNewestGap, getGapList, messagePageExtent, newestMessageStanzaId, syncGapAfterArchiveMerge, type GapList, type GapMap } from '../shared/mamGap'
 import { recoverCoverageForCounting, syncCoverageAfterArchiveMerge } from '../shared/mamCoverage'
 import * as mamState from '../shared/mamState'

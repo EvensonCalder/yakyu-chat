@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.room_store_test_helpers
+// @hash sha256:b96a6097fc285bd3
+// Shared fixture builders (createRoom, createMessage) and resident-window helpers (roomWindow, seedRoomWindow) used across multiple roomStore test suites without coupling test files directly.
+
 /**
  * Fixture builders shared by the roomStore suites.
  *

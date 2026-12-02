@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.preview_state
+// @hash sha256:30274d902ccece3e
+// Enforces the single bulk-merge sidebar-preview replacement policy shared by chatStore and roomStore: replaces lastMessage only when absent/placeholder, strictly newer, or a deferred-decrypt resolution of the same message, preventing deep-history loads from regressing the preview.
+
 /**
  * The single sidebar-preview policy applied after a bulk merge (a MAM page or
  * an IndexedDB cache slice) — shared by chatStore and roomStore.

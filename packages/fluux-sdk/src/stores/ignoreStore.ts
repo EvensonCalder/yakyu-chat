@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.ignore_store
+// @hash sha256:0861f2432e27379e
+// Persists account-scoped per-room ignored user lists and provides message, reply, and reaction filters keyed by occupant ID, bare JID, or nick priority. Returns an explicit empty payload on missing storage keys so account switches clear prior in-memory lists instead of retaining stale state.
+
 import { createStore } from 'zustand/vanilla'
 import { persist, type PersistStorage } from 'zustand/middleware'
 import { getResource } from '../core/jid'

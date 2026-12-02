@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.date_lookup_cache
+// @hash sha256:37843260c762595c
+// Persists a detached date-lookup archive page to IndexedDB and the search index without attaching it to the open timeline, splitting or forming surrounding history gaps from adjacent cached neighbors. Rejects noLocalStore rows and aborts if the account scope or entity becomes stale mid-flight.
+
 import type { GapInterval, Message, RoomMessage } from '../../core/types'
 import { isNoLocalStore } from '../../core/types/message-internal'
 import * as cache from '../../utils/messageCache'

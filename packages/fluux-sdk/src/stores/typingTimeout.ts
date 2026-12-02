@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.typing_timeout
+// @hash sha256:289ea0a9da1a118a
+// Manages per-store auto-expiry timers (30s default) that clear stuck XEP-0085 composing indicators when a remote paused chat-state notification is lost, keying timers by (contextId, userId) tuples.
+
 /**
  * Typing indicator timeout management
  *

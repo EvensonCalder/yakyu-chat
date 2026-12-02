@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.read_pointer
+// @hash sha256:8829b4c33fe8395d
+// Pure constructors, forward-only comparators, floor-to-exact resolvers, and JSON serializers for the unified ReadPointer value object combining cache-order position, local message ID, and optional XEP-0359 archive wire identity. Eliminates split-field drift while keeping ordering comparisons synchronous and O(1).
+
 /**
  * The read pointer — where the user has read to.
  *

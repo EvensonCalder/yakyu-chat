@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.saved_store
+// @hash sha256:38a350bfad44f974
+// Tracks the connected account's saved messages with an offline-first pending-operation queue, server-known remote ID set, optimistic removal rollback cache, and per-item revision counters that ignore stale server acknowledgements. Handles account-scoped persistence and redaction of retracted copies.
+
 import { createStore } from 'zustand/vanilla'
 import { sameSavedMessage, savedCandidateKeys, savedItemId } from '../utils/savedMessageKeys'
 import { buildScopedStorageKey, getStorageScopeJid } from '../utils/storageScope'

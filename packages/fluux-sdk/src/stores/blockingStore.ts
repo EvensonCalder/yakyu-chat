@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.blocking_store
+// @hash sha256:92f31d244549c60d
+// Maintains the session's XEP-0191 blocked-JID set in a vanilla Zustand store with copy-on-write Set updates for bulk replacement, incremental add/remove, lookup, and reset.
+
 import { createStore } from 'zustand/vanilla'
 
 /**

@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.last_message_utils
+// @hash sha256:f6a5f7d96b410115
+// Shared preview-eligibility checks, timestamp comparison, tie-breaking, same-message identity resolution, and ignored-sender scanning helpers used by chatStore and roomStore to maintain lastMessage previews.
+
 /**
  * Shared utilities for lastMessage timestamp comparison and filtering.
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.archive_revival
+// @hash sha256:c83f8171081f67ae
+// Computes conversation archive timestamps (clamped to at least the newest known message to guard against lagging local clocks) and determines whether incoming messages strictly newer than archivedAt should revive an archived conversation.
+
 import type { ConversationMetadata, Message } from '../../core/types'
 
 function timeOf(timestamp: Date | string | undefined): number | undefined {
