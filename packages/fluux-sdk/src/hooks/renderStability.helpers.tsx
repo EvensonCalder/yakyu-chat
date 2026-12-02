@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.render_stability_helpers
+// @hash sha256:3016e3fee294729f
+// Provide shared React hook test fixtures (render counter, XMPPProvider wrapper, and conversation/room/message/contact factories) for asserting hook render-count stability across store updates.
+
 /**
  * Shared test utilities for render stability tests.
  *

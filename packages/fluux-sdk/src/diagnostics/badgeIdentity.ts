@@ -1,3 +1,7 @@
+// @scope.file sdk.diagnostics.badge_identity
+// @hash sha256:7d7e92aecc9485b5
+// Correlate message and stanza objects across diagnostic publications via a process-wide Symbol.for WeakMap registry shared across compiled entry points. Keeps diagnostic correlation keys off message objects so they are never persisted or confused with row identity.
+
 import { generateUUID } from '../utils/uuid'
 
 // Module entry points share one weak map. No diagnostic field is added to a

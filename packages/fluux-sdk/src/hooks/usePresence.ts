@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_presence
+// @hash sha256:e59a1341fc52ef2b
+// Subscribe to the XState presence actor via PresenceContext and expose derived presence status, auto-away state/config, and explicit transition dispatchers.
+
 /**
  * usePresence hook - Manages user presence via XState machine.
  *

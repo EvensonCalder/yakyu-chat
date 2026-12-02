@@ -1,3 +1,7 @@
+// @scope.file sdk_pkg.eslint_config
+// @hash sha256:4a428b55b70d26ee
+// Configure ESLint and enforce SDK layering invariants via restricted-import rules. Blocks internal barrel imports (stores/ and core/) that cause Rollup declaration cycles and forbids protocol modules from importing runtime stores directly.
+
 import eslint from '@eslint/js'
 import tseslint from 'typescript-eslint'
 

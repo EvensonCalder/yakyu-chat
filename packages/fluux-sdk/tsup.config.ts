@@ -1,3 +1,7 @@
+// @scope.file sdk_pkg.tsup_config
+// @hash sha256:2bdb3464731f120f
+// Configure tsup dual CJS/ESM builds and declaration bundles across the SDK's seven public sub-entry points (root, react, core, stores, demo, cache, xmpp) with peer dependencies marked external and code splitting disabled.
+
 import { defineConfig } from 'tsup'
 
 export default defineConfig({

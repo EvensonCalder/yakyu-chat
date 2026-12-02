@@ -1,3 +1,7 @@
+// @scope.file sdk.import_graph_test_helpers
+// @hash sha256:38f39bfc2a9e8c4a
+// Build the SDK's relative import adjacency graph (including type-only edges) and compute strongly connected components via iterative Tarjan's algorithm so layering tests can detect dependency cycles without stack overflow.
+
 /**
  * The SDK's own import graph, for layering tests.
  *

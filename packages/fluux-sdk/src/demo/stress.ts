@@ -1,3 +1,7 @@
+// @scope.file sdk.demo.stress
+// @hash sha256:7938c9cf5f961558
+// Generate deterministic multi-room stress event streams (room joins, occupant batches, and backfill or live message bursts) for DemoClient performance testing. Uses fixed epoch offsets and synthetic stanza-ids so backfill ordering never reorders rooms while live mode forces continuous re-sorting.
+
 import type { Room, RoomMessage, RoomOccupant } from '../core/types/room'
 
 export interface StressScenario {

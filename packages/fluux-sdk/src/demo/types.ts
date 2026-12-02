@@ -1,3 +1,7 @@
+// @scope.file sdk.demo.types
+// @hash sha256:4f3d0fcc2d138bad
+// Define data contracts for DemoClient seeding (self identity, presence, rooms, conversations, and timed animation steps), including simulated MUC password gates for exercising XEP-0045 join errors offline.
+
 /**
  * Type definitions for demo mode data.
  *

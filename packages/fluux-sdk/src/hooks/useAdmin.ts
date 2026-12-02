@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_admin
+// @hash sha256:151f2b693ed9c27c
+// Expose reactive XEP-0050 server administration state, multi-step ad-hoc command sessions, user/room pagination, and queued last-activity lookups. Guards async admin fetches with request-scope tokens so stale responses from prior accounts or vhosts are discarded.
+
 import { useCallback, useMemo, useRef } from 'react'
 import { getLocalPart } from '../core/jid'
 import { LastActivityQueue } from '../core/admin/lastActivityQueue'

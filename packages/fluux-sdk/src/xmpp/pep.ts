@@ -1,3 +1,7 @@
+// @scope.file sdk.xmpp.pep
+// @hash sha256:928067580c916f61
+// Expose raw XEP-0060/XEP-0163 PEP node read and self-publish escape hatches for unmodeled nodes or pre-plugin E2EE bootstrap code, delegating to internal rawXmppAccess.
+
 /**
  * Raw PEP reads and writes, for nodes the SDK does not model.
  *

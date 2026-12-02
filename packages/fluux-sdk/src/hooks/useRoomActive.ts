@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_room_active
+// @hash sha256:9816433ba9edccb3
+// Subscribe exclusively to the active room's entity, metadata, runtime, and message maps so background sync on other rooms does not re-render active room views. Pairs focused active selectors with room actions, scroll-window navigation, retry, and gap catch-up.
+
 import { isSpamModerated } from '../utils/moderation'
 import { rowRefOfPointer } from '../stores/shared/readPointer'
 import type { MessageRowRef } from '../utils/messageIdentity'

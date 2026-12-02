@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_room_actions
+// @hash sha256:75f1d244fb99c879
+// Provide stable MUC room action callbacks (join/leave, messaging, reactions, corrections, retractions, read pointers, drafts, backward history, plus composed poll, moderation, and management slices) with zero store subscriptions.
+
 import { isSpamModerated } from '../utils/moderation'
 import type { MessageRowRef } from '../utils/messageIdentity'
 import { useCallback, useMemo } from 'react'

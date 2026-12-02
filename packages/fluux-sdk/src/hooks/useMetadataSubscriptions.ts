@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_metadata_subscriptions
+// @hash sha256:fd90a747013ad640
+// Provide fine-grained chat and room entity, metadata, runtime, and sidebar subscription hooks that isolate high-churn message state from headers and sidebars. Reuses unchanged row references per component instance so derived sidebar list selectors remain referentially stable under React's store subscription checks.
+
 /**
  * Fine-grained metadata subscription hooks.
  *

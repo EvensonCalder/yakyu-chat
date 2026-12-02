@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_referenced_message
+// @hash sha256:3fb699bd7a07cc05
+// Reactively resolve a referenced reply or correction target across client-id, stanza-id, and origin-id so memoized message rows update when targets paginate in later. Optionally reconciles resident rows, supplied snapshots, and account-scoped IndexedDB cache with pending room moderation without triggering network MAM queries.
+
 import { getRoomModerationId } from '../utils/roomStanzaId'
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'

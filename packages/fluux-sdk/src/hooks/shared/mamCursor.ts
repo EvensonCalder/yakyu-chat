@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.shared.mam_cursor
+// @hash sha256:db749b26395a1bce
+// Select safe XEP-0313 MAM backward-pagination cursors from oldest-first message lists and detect server item-not-found cursor errors. Never substitutes client or origin IDs for server-assigned stanza-ids so ejabberd mod_mam pagination cannot dead-end.
+
 /**
  * Helpers for choosing a safe MAM backward-pagination cursor.
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.demo.time_helpers
+// @hash sha256:6b56accd22ea1526
+// Provide relative past-timestamp builders (minutesAgo, hoursAgo, daysAgo) for constructing fresh demo fixtures at startup.
+
 /**
  * Time-offset helpers for building demo data with relative timestamps.
  *

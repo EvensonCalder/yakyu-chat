@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_notification_events
+// @hash sha256:00e1963ee8e23a29
+// Subscribe imperatively to chat, room, cache-update, and account stores to fire notification and read-dismissal callbacks without triggering parent React re-renders. Holds unresolved encrypted/empty arrivals until decrypted or repaired, filters ignored/moderated/hidden rows, and resets tracking state cleanly on account switches.
+
 import { useEffect, useRef } from 'react'
 import { useSDKStores } from '../provider/SDKStoresContext'
 import { isMessageFromIgnoredUser, isReplyToIgnoredUser, type IgnoredUser } from '../stores/ignoreStore'

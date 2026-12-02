@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_chat_active
+// @hash sha256:a83faad3aeb26a91
+// Subscribe exclusively to the active 1:1 conversation's state and pair it with chat actions, scroll-window navigation, retry, and gap catch-up. Omits conversation-list subscriptions so background MAM sync for other chats does not re-render the active chat view.
+
 import { rowRefOfPointer } from '../stores/shared/readPointer'
 import type { MessageRowRef } from '../utils/messageIdentity'
 import { useCallback, useMemo } from 'react'
