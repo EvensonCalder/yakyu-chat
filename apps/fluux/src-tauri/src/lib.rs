@@ -1,3 +1,7 @@
+// @scope.file tauri.lib
+// @hash sha256:0732ac48f0759d3a
+// Mobile Tauri entry point for iOS and Android, wiring the shared native XMPP proxy, TLS provider, and mobile-safe plugins. On iOS it also initializes keychain-backed OpenPGP key storage and prewarms the remembered account's key at launch; on Android it registers the native keyboard-insets plugin.
+
 //! Mobile host with the shared native XMPP proxy and mobile-safe plugins.
 #![cfg(any(target_os = "ios", target_os = "android"))]
 

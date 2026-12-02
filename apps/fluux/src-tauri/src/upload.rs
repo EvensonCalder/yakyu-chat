@@ -1,3 +1,7 @@
+// @scope.file tauri.upload
+// @hash sha256:097e5fb1b309ca95
+// Perform native XEP-0363 HTTP PUT uploads with optional XEP-0454 AES-256-GCM encryption and throttled progress events. Accepts raw Tauri IPC bodies or streams directly from disk paths to avoid JS number-array serialization freezes on large attachments.
+
 //! Native XEP-0363 HTTP upload with optional AES-256-GCM media encryption
 //! (XEP-0454).
 //!

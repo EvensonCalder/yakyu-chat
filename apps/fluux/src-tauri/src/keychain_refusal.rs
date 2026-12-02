@@ -1,3 +1,7 @@
+// @scope.file tauri.keychain_refusal
+// @hash sha256:615f186cf8fdf0eb
+// Define cross-platform refusal state and retry outcome enums for denied legacy macOS keychain reads. Compiled on all platforms so OpenPGP key storage can query cached refusal status without triggering OS prompts or platform-specific branches.
+
 //! What a secret store reports about the user's refusal of the old keychain
 //! items that unlock an account's key (FLM-304).
 //!

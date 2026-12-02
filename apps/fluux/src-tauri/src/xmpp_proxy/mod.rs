@@ -1,3 +1,7 @@
+// @scope.file tauri.xmpp_proxy.mod
+// @hash sha256:d1b11808bf89220c
+// Run the local loopback WebSocket-to-XMPP-TCP/TLS proxy with per-connection DNS resolution, Direct TLS/STARTTLS negotiation, and per-session secret WebSocket paths. Binds IPv4 loopback first with IPv6 fallback to avoid WebView2 and WKWebView literal IPv6 WebSocket failures.
+
 pub(crate) mod commands;
 pub(crate) mod dns;
 mod framing;

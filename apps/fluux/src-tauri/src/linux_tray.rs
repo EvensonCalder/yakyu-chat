@@ -1,3 +1,7 @@
+// @scope.file tauri.linux_tray
+// @hash sha256:36d0575ac84925db
+// Probe Linux system-tray host availability across StatusNotifierWatcher (D-Bus) and X11 XEmbed selection owners before permitting close-to-tray. Fails closed under a 1-second timeout so hiding the window never strands the app when no tray renders the icon.
+
 //! Linux system-tray functionality detection.
 //!
 //! Close-to-tray is only safe when a tray will actually display the icon. On

@@ -1,3 +1,7 @@
+// @scope.file tauri.ios.notification_previews
+// @hash sha256:7a702e479b3d7d5f
+// Expose iOS Tauri commands that assemble decryption-only OpenPGP preview material and provision or invalidate XEP-0484 FAST tokens for the Notification Service Extension. Maps backend errors to stable UI failure codes while leaving shared-keychain persistence to the push plugin.
+
 //! Prepares a decryption-only capability; the push plugin owns its shared-keychain write.
 #[cfg(target_os = "ios")]
 use crate::openpgp::OpenpgpState;

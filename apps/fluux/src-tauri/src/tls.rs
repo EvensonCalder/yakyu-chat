@@ -1,3 +1,7 @@
+// @scope.file tauri.tls
+// @hash sha256:27f3858b518fc252
+// Install the process-wide rustls CryptoProvider once at startup (aws-lc-rs for production-tls, ring otherwise) before any network client initializes. Panics if another initializer pre-empts it so TLS policy never depends on request ordering.
+
 //! Process-wide TLS provider shared by reqwest, Tauri plugins and the XMPP proxy.
 
 /// Install before any network client is created. Fail immediately if another

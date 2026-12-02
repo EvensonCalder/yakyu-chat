@@ -1,3 +1,7 @@
+// @scope.file tauri.streaming_gcm
+// @hash sha256:172800eb643ebfaf
+// Provide constant-memory streaming AES-256-GCM encryption, decryption, and atomic fsynced file writes for XEP-0448/0454 media transfers. Matches WebCrypto AES-GCM byte-for-byte in O(64 KiB) RAM and rejects unauthenticated writes or counter overflow before committing files.
+
 //! Streaming AES-256-GCM (NIST SP 800-38D) for XEP-0448 / XEP-0454 media I/O.
 //!
 //! Matches `aes_gcm::Aes256Gcm` and WebCrypto `AES-GCM` byte-for-byte (12-byte

@@ -1,3 +1,7 @@
+// @scope.file tauri.mcp.protocol
+// @hash sha256:5ffec1b6a6963bb1
+// Implement JSON-RPC 2.0 MCP message types, tool schemas (list_conversations, get_history, send_message), and request dispatch over a ToolExecutor trait. Suppresses responses for all notifications/* methods and normalizes null tool arguments before dispatching.
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

@@ -1,3 +1,7 @@
+// @scope.file tauri.xmpp_proxy.ownership
+// @hash sha256:50f44df2edf9a4df
+// Manage generation-scoped XMPP proxy lifetimes per webview document via the global ProxyRegistry and page_lifecycle Tauri plugin. Retires stale listeners on navigation, startup recovery, or app shutdown so orphaned sockets from prior pages cannot leak or race.
+
 use super::{ProxyEventTarget, ProxyStartResult, XmppProxy};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex as SyncMutex};

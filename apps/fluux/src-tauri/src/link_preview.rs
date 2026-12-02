@@ -1,3 +1,7 @@
+// @scope.file tauri.link_preview
+// @hash sha256:9d9049708318ade2
+// Fetch and parse Open Graph HTML metadata for link previews natively to bypass webview CORS restrictions. Runs blocking reqwest I/O and !Send scraper HTML parsing on Tauri's blocking pool so the UI thread never stalls.
+
 //! Open Graph metadata for link previews, fetched natively so the request is
 //! not subject to the webview's CORS policy.
 

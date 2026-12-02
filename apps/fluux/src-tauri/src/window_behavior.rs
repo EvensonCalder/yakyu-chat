@@ -1,3 +1,7 @@
+// @scope.file tauri.window_behavior
+// @hash sha256:92ebc42383130fd5
+// Encapsulate cross-platform window-state persistence flags, unusable restored-size repair, and close/minimize-to-tray policies. Excludes window decorations from saved state so build-time frameless configs are not overridden across launches.
+
 //! Cross-platform policy for choosing between native window behavior and the
 //! system tray. Kept pure so Windows decisions are tested by Linux CI too.
 

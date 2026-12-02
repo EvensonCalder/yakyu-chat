@@ -1,3 +1,7 @@
+// @scope.file tauri.identity_migration
+// @hash sha256:2545745a9425b059
+// Migrate per-user app and webview data directories from legacy com.processone.* identifiers to net.processone.* before Tauri initializes the webview. Sets pre-existing target directories aside without deletion and records completion markers so migration runs idempotently.
+
 //! Carries per-user data over from the legacy `com.processone.*` application
 //! identifier to the current `net.processone.*` one.
 //!

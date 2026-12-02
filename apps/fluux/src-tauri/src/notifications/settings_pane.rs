@@ -1,3 +1,7 @@
+// @scope.file tauri.notifications.settings_pane
+// @hash sha256:0c3191ac532ba020
+// Launch the host OS notification settings pane directly via native platform commands instead of Tauri opener scopes. Maps Linux desktop environment hints to prioritized control-center candidates with deterministic fallbacks.
+
 //! "Open system notification settings" — the OS notification pane shortcut.
 //!
 //! Uses a native process launch rather than the shell/opener plugins: their

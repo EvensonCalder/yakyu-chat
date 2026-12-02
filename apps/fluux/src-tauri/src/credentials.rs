@@ -1,3 +1,7 @@
+// @scope.file tauri.credentials
+// @hash sha256:9ec051a96508724e
+// Own the SecretStore abstraction and logical XMPP credential/session-secret operations shared across macOS and iOS. Stores JSON credentials per bare JID with a last_user pointer while supporting staged macOS fresh-start commits and refusal-aware recovery.
+
 //! XMPP credentials and iOS session secrets, over a logical secret store.
 //!
 //! Credentials use a logical JSON entry under the JID and a `last_user` pointer.

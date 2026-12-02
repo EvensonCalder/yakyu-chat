@@ -1,3 +1,7 @@
+// @scope.file tauri.native_storage
+// @hash sha256:25787ad873c49d8f
+// Provide durable JSON key-value persistence in the app data directory for localStorage keys that must survive WKWebView origin eviction on iOS. Moves corrupted files aside instead of overwriting them and applies batched clear/set/remove mutations atomically.
+
 //! Key-value storage in the app data directory, holding the localStorage keys
 //! that must outlive the webview's storage.
 //!

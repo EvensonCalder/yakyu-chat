@@ -1,3 +1,7 @@
+// @scope.file tauri.notifications.backend
+// @hash sha256:99082b555f9d9b40
+// Define platform-agnostic notification payloads, navigation targets, authorization states, and OS settings snapshots. Provides deterministic per-account conversation group keys so notification dismissal never conflates accounts.
+
 //! Platform-agnostic surface for native OS notifications.
 
 use serde::{Deserialize, Serialize};

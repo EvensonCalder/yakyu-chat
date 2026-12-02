@@ -1,3 +1,7 @@
+// @scope.file tauri.xmpp_proxy.commands
+// @hash sha256:a7fb0bef25320b64
+// Expose Tauri IPC commands for starting, stopping, and querying generation-scoped XMPP proxies with bounded circuit-breaker timeouts. Restricts proxy ownership to the main webview and validates 32-char hex owner IDs before mutating PROXIES.
+
 use super::{ownership::PROXIES, ProxyStartResult};
 use std::future::Future;
 

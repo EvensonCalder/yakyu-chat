@@ -1,3 +1,7 @@
+// @scope.file tauri.mcp.server
+// @hash sha256:38c9c287abb48314
+// Host the local loopback HTTP MCP server with bearer-token authentication and best-effort sticky port reuse. Validates Authorization headers on raw request bytes before JSON parsing so unauthenticated requests return 401 without incurring parse work.
+
 use axum::{
     body::Bytes,
     extract::State,
