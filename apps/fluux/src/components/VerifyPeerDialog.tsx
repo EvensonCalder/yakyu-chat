@@ -1,3 +1,6 @@
+// @scope.file app.components.verify_peer_dialog
+// @hash sha256:3967ffbdecb9619b
+// Peer OpenPGP key verification modal upgrading BTBV trusted keys to verified via lexicographically split 4-digit SAS codes (deriveSas/splitSas) or a collapsible full-fingerprint fallback for cross-client interoperability, plus optional revocation. Binds verification strictly to the presented fingerprint and cancels stale async SAS derivations on peer change.
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldCheck, ShieldOff, AlertTriangle, Check, ChevronDown, ChevronRight } from 'lucide-react'

@@ -1,3 +1,6 @@
+// @scope.file app.components.share_inbox
+// @hash sha256:f9ec45df4f6d11f8
+// Native OS share-extension intake modal (mobile and macOS desktop) requiring explicit recipient confirmation before uploading and sending shared text or media. Keys the dialog by item and account JID to reset on account switch and re-validates account scope, connection, destination availability, and encryption state inside deliverShare's pre-send check.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSDKStores, useChatActions, useConnectionStatus } from '@fluux/sdk'

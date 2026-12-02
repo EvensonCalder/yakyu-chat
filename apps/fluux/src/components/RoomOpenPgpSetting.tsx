@@ -1,3 +1,6 @@
+// @scope.file app.components.room_open_pgp_setting
+// @hash sha256:641a534c5ee72145
+// Per-room OpenPGP requirement toggle persisted per account via roomOpenPgpPreference. Before enabling, verifies the account OpenPGP plugin is active and queries room recipients via queryRoomOpenPgpRecipients, surfacing unavailable-room or storage errors inline.
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useXMPPContext } from '@fluux/sdk'

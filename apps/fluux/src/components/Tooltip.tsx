@@ -1,3 +1,6 @@
+// @scope.file app.components.tooltip
+// @hash sha256:58ac52f7849a5f37
+// Portal-rendered, viewport-clamped Tooltip and SimpleTooltip supporting hover/focus and touch-friendly click disclosure with global dismissal via tooltipBus when modals open. Restricts scroll dismissal to trigger ancestors and honors hover-suspension guards to prevent flicker from unrelated scrolling or open menus.
 import { useState, useRef, useEffect, useCallback, useId, type ReactNode } from 'react'
 import { getFloatingViewport, limitFloatingHeight } from '@/hooks/floatingViewport'
 import { createPortal } from 'react-dom'

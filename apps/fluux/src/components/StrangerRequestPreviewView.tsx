@@ -1,3 +1,6 @@
+// @scope.file app.components.stranger_request_preview_view
+// @hash sha256:18c94b7dd1f9a7fa
+// Read-only message-request preview pane for incoming non-contact threads, adapting strangerConversations entries into SearchContextMessageList with no composer and exposing Block, Ignore, and Accept actions.
 /**
  * StrangerRequestPreviewView - Read-only message-request preview.
  *

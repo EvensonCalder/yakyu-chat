@@ -1,3 +1,6 @@
+// @scope.file app.components.room_password_dialog
+// @hash sha256:dbab240f53556dfd
+// Password prompt modal invoked by useRoomPasswordPrompt after a MUC join fails with not-authorized. Submits the entered password verbatim without trimming because XMPP room passwords are opaque strings.
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ModalOverlay } from './ModalOverlay'

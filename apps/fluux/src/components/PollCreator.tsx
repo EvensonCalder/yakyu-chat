@@ -1,3 +1,6 @@
+// @scope.file app.components.poll_creator
+// @hash sha256:40615052e155d2ff
+// Modal form for authoring MUC polls with title, optional description, 2 to MAX_POLL_OPTIONS choices with per-option emoji pickers, vote-visibility settings, and an optional ISO deadline. Omits customEmojis from the payload unless at least one option differs from POLL_OPTION_EMOJIS.
 /**
  * PollCreator — Modal for creating a new poll in a MUC room.
  */

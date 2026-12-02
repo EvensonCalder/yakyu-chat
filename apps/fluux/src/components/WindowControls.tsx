@@ -1,3 +1,6 @@
+// @scope.file app.components.window_controls
+// @hash sha256:d10a4a4fb699744c
+// Frameless-window caption controls (minimize, maximize/restore, close), WINDOW_CONTROLS_WIDTH constant, and useWindowControlsVisible hook for Tauri builds without native chrome. Mounted above the app tree and error boundary with useSuspense: false, hidden in fullscreen, and calls win.close() rather than destroy() so native CloseRequested keep-in-tray hooks run.
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'

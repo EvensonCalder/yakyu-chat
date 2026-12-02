@@ -1,3 +1,6 @@
+// @scope.file app.components.unlock_encryption_dialog
+// @hash sha256:fa221b33f24f90d2
+// Web OpenPGP passphrase and passkey unlock modal that probes local key and server backup presence to auto-select unlock, restore, or setup mode while handling key-picker disambiguation, no-recovery fallback, and session unlock policies. Defaults safely to restore whenever backup absence is not server-confirmed so uncertain probes never fork the user's OpenPGP identity.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KeyRound, Loader2 } from 'lucide-react'

@@ -1,3 +1,6 @@
+// @scope.file app.components.room_bulk_moderation
+// @hash sha256:c20fe94d6b375c71
+// Pure eligibility predicates (canBulkModerate, bulkModerationCandidates) for XEP-0425 bulk MUC moderation gating on joined non-IRC-gateway rooms with moderator role and server support. Deduplicates by and strictly requires server-assigned stanzaId (never client IDs, per XEP-0425 §3.1) while excluding outgoing, private, retracted, system, and non-moderatable messages.
 import type { ContactIdentity, Room, RoomMessage } from '@fluux/sdk'
 import { resolveRoomSender } from './conversation/roomSenderResolution'
 

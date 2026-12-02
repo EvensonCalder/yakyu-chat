@@ -1,3 +1,6 @@
+// @scope.file app.components.web_unlock_policy_fields
+// @hash sha256:eb35e8aee1c67418
+// Accessible radio-group fieldset for selecting the web OpenPGP key caching policy (day, session, trusted), pairing each option with an InfoTooltip and an aria-describedby screen-reader hint.
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WebUnlockPolicy } from '@fluux/openpgp-plugin'

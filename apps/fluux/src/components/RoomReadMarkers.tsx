@@ -1,3 +1,6 @@
+// @scope.file app.components.room_read_markers
+// @hash sha256:15ed542bf9f8f60d
+// Room read-marker UI exporting the consent/disclosure switch (RoomReadSharing) and per-row read-receipt badge (RoomReadBadge) with a full-readers modal. Subscribes per row via useSyncExternalStore, measures localized name lists using hidden probes and ResizeObserver, and reconciles virtualized row layout whenever marker height appears or disappears.
 import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'

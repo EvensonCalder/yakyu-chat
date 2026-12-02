@@ -1,3 +1,6 @@
+// @scope.file app.components.own_key_conflict_banner
+// @hash sha256:70a6d283c13f684b
+// Persistent Encryption-settings alert surfaced when the local OpenPGP key diverges from the PEP-published key (primary-mismatch or subkey-mismatch) while outbound encryption remains blocked. Offers the two explicit conflict resolutions: overwriting the server key with the local key or importing the server backup via RestorePassphraseDialog.
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, CloudUpload, CloudDownload } from 'lucide-react'

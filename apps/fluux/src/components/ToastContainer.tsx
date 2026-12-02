@@ -1,3 +1,6 @@
+// @scope.file app.components.toast_container
+// @hash sha256:5a2929cf893ab8df
+// Portal-mounted toast and room arrival banner stack with polite screen-reader announcements and keyboard/click actions. Continuously aligns below the active pane header and find-on-page bar via requestAnimationFrame and ResizeObserver while capping height above .composer-form so notices never cover active typing.
 import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'

@@ -1,3 +1,6 @@
+// @scope.file app.components.room_avatar
+// @hash sha256:d00896a295359fc2
+// Wrapper around Avatar enforcing the MUC room visual contract—rounded-square shape, size-scaled Hash fallback glyph, and no presence indicator—so callers never render circular or presence-badged room avatars.
 import { type ReactNode } from 'react'
 import { Hash } from 'lucide-react'
 import { Avatar, type AvatarSize } from './Avatar'

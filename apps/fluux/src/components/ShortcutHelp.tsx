@@ -1,3 +1,6 @@
+// @scope.file app.components.shortcut_help
+// @hash sha256:0e2a3b28dd254b99
+// Read-only keyboard shortcut reference modal grouping ShortcutDefinition entries under General, Navigation, and Actions. Rendered inside ModalOverlay so Escape dismissal participates in the overlay stack above underlying menus.
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { Tooltip } from './Tooltip'

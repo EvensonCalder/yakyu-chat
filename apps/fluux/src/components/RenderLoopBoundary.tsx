@@ -1,3 +1,6 @@
+// @scope.file app.components.render_loop_boundary
+// @hash sha256:01c4bfbaca55e59e
+// Root React error boundary (RenderLoopBoundary) and dev-only non-blocking warning overlay (RenderLoopWarningBanner) that catch render loops and uncaught crashes above all providers. Normalizes non-Error throws to prevent cascading crashes, snapshots detector stats and selector history for clipboard diagnostics, and preserves a frameless Tauri drag region on recovery.
 import { Component, useEffect, useState, type ReactNode } from 'react'
 import i18n from 'i18next'
 import { isRenderLoopError } from '@/utils/renderLoopError'

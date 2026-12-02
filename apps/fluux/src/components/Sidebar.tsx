@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar
+// @hash sha256:c3d87cc40eb65c5b
+// Primary navigation shell combining the icon rail, resizable desktop and hinge-aware sidebar list views, account switcher menu, and sidebar-owned modals (new message, quick chat, add contact, room creation/browse/join). Uses targeted per-slice store selectors and RegionErrorBoundary isolation to prevent post-connection render storms and contain list failures.
 import React, { useState, useRef, useEffect, useCallback, type RefObject } from 'react'
 import { RegionErrorBoundary } from './RegionErrorBoundary'
 import { useTranslation } from 'react-i18next'

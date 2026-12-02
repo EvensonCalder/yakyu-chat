@@ -1,3 +1,6 @@
+// @scope.file app.components.update_status
+// @hash sha256:d6171fc2e22e7151
+// Read-only header projection of the SDK's per-conversation retrieval phase (brief text swap or icon indicator with tooltip) paired with a polite live-region announcer (UpdateAnnouncement) that reports observed start/end transitions without owning SDK state or retrieval timers.
 import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'
 import { useConnectionStore } from '@fluux/sdk/react'
