@@ -1,3 +1,8 @@
+// @scope.file app.test_setup
+// @hash sha256:835f0944e78d7372
+// Vitest jsdom global setup configuring `@testing-library/jest-dom`, inline English i18n resources, and baseline mocks for `renderLoopDetector` and `@fluux/sdk` stores and hooks.
+// Keeps component unit tests deterministic without live XMPP connections or locale network fetches.
+
 /**
  * Vitest setup file for jsdom environment
  */

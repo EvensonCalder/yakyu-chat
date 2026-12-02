@@ -1,3 +1,8 @@
+// @scope.file app.stores.conversation_file_drop_store
+// @hash sha256:f27af93f605b0ec6
+// Transient handoff store carrying a file dropped onto a sidebar conversation across the conversation switch until the target composer stages it.
+// Binds the offer to the originating account and auto-cancels via `chatStore` subscription if activation navigates elsewhere.
+
 import { create } from 'zustand'
 import { getStorageScopeJid, chatStore } from '@fluux/sdk'
 

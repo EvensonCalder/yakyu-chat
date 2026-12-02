@@ -1,3 +1,8 @@
+// @scope.file app.accounts.account_directory_storage
+// @hash sha256:2ac6001def983d28
+// Persistent localStorage schema and validated codec for the native multi-account directory (`fluux:native-accounts:v1`).
+// Normalizes and deduplicates saved records by bare JID and drops invalid entries or dangling activeJid pointers on read.
+
 import { getBareJid, validateBareJid } from '@fluux/sdk'
 
 export const ACCOUNT_DIRECTORY_KEY = 'fluux:native-accounts:v1'

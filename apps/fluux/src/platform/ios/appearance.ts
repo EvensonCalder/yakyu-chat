@@ -1,3 +1,8 @@
+// @scope.file app.platform.ios.appearance
+// @hash sha256:4f728174ad362d0d
+// Serialized single-flight IPC bridge synchronizing theme appearance (`light`/`dark`/system) and keyboard backdrop hex color to the iOS `ios-feedback` plugin.
+// Coalesces overlapping updates into the latest snapshot so out-of-order async Tauri tasks cannot overwrite newer native state.
+
 import { platform } from '@/platform'
 
 // Tauri runs each async command as its own task, so two overlapping calls can reach the native

@@ -1,3 +1,8 @@
+// @scope.file app.i18n.index
+// @hash sha256:7407c179704fca87
+// Initializes `i18next` with lazy per-locale JSON imports, localStorage/navigator language detection, and automatic `documentElement` `dir`/`lang` updates for RTL locales (`ar`, `he`).
+// Re-exports the side-effect-free locale registry from `./languages`.
+
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'

@@ -1,3 +1,8 @@
+// @scope.file app.stores.saved_scope_store
+// @hash sha256:dd7f18675b8c5399
+// Ephemeral in-memory Zustand stores holding the conversation filter (`useSavedScopeStore`) and selected item (`useSavedSelectionStore`) for the Saved messages tab.
+// Cleared on leaving the Saved tab so future visits always start unscoped.
+
 import { create } from 'zustand'
 
 /**

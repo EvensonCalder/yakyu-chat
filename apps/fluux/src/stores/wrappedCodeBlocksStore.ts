@@ -1,3 +1,8 @@
+// @scope.file app.stores.wrapped_code_blocks_store
+// @hash sha256:8130670152fae0aa
+// Session-scoped Zustand store tracking per-message code-block line-wrap toggles keyed by composite `WrapIdentity`.
+// Supports monotonic `promote` enrichment when archive backfill adds late identifiers (`originId`, `occupantId`, `stanzaId`) without losing existing wrap selections.
+
 import { create } from 'zustand'
 
 /**

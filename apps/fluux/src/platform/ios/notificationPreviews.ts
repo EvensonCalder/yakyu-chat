@@ -1,3 +1,8 @@
+// @scope.file app.platform.ios.notification_previews
+// @hash sha256:7fd8d1ca24a14267
+// Coordinates iOS Notification Service Extension provisioning for OpenPGP push previews, including FAST token issuance, peer verifier snapshots, and serialized native writes.
+// Revokes or purges extension capabilities before publishing updates so changed trust state or prior accounts never remain readable.
+
 import i18n from 'i18next'
 import { setPreviewLedgerSession, clearPreviewLedgerSession, startIOSReadLedger } from './previewReadLedger'
 import type { XMPPClient } from '@fluux/sdk/core'

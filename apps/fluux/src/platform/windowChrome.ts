@@ -1,3 +1,8 @@
+// @scope.file app.platform.window_chrome
+// @hash sha256:eefc8996804c0719
+// Queries the Tauri window's decoration state to decide whether the app draws custom frameless chrome and mirrors it onto `documentElement.dataset.windowChrome`.
+// Defaults to native chrome until confirmed undecorated so app-drawn controls never duplicate OS buttons.
+
 /**
  * Whether the app, rather than the OS, draws this window's chrome: the title
  * bar and its minimize, maximize and close buttons.

@@ -1,3 +1,8 @@
+// @scope.file app.stores.reaction_mention_store
+// @hash sha256:f76d2def1711ea75
+// In-memory Zustand store tracking unread reaction-mention notices per conversation for banner display.
+// Deduplicates mentions by ID within each conversation and prunes empty map keys when dismissed or cleared.
+
 import { create } from 'zustand'
 
 export interface ReactionMention {

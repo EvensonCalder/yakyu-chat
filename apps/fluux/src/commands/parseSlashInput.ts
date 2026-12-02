@@ -1,3 +1,8 @@
+// @scope.file app.commands.parse_slash_input
+// @hash sha256:485446c632187e75
+// Registry-independent tokenizer classifying raw composer text into plain messages, literal escape hatches (`//`, `/say`), XEP-0245 `/me` passthroughs, or parsed slash commands.
+// Lowercases parsed command names without consulting the command registry for existence.
+
 import type { ParsedInput } from './types'
 
 /**

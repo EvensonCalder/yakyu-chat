@@ -1,3 +1,8 @@
+// @scope.file app.e2ee.indexed_dbstorage_backend
+// @hash sha256:b6054dd188b8104c
+// Browser IndexedDB implementation of `StorageBackend` persisting OpenPGP key material and trust state across reloads.
+// Isolates per-account databases by exact bare JID while allowing authenticated recovery of legacy sanitized-name databases without cross-account leakage.
+
 /**
  * IndexedDB-backed implementation of the SDK's {@link StorageBackend}
  * interface. Used on web (browser) where the Rust/native keychain is

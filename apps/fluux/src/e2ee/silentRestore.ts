@@ -1,3 +1,8 @@
+// @scope.file app.e2ee.silent_restore
+// @hash sha256:564941aad403a7a6
+// Web silent-restore coordinator that attempts to unlock an existing local OpenPGP key from a cached lease before falling back to the interactive unlock dialog.
+// Extracted from `App` so lease-preserving unlock and retryable-error handling remain unit-testable in isolation.
+
 /**
  * Web silent-restore for the OpenPGP session passphrase.
  *

@@ -1,3 +1,8 @@
+// @scope.file app.stores.message_request_preview_store
+// @hash sha256:76e190a37db65542
+// Transient Zustand store holding the stranger JID currently displayed in the read-only message-request preview pane.
+// Decouples the sidebar conversation list from `ChatLayout` without threading preview callbacks.
+
 import { create } from 'zustand'
 
 /**

@@ -1,3 +1,8 @@
+// @scope.file app.sw
+// @hash sha256:34030119d1c5c9f7
+// PWA Service Worker handling Workbox asset precaching, cache-first cross-origin media caching (`fluux-media`), Web Push notification coalescing, and multi-account click routing.
+// Tracks active client accounts via `postMessage` so notification clicks focus or open the matching account window.
+
 /**
  * Service Worker (sw = Service Worker)
  *

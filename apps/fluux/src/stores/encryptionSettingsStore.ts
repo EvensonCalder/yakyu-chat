@@ -1,3 +1,8 @@
+// @scope.file app.stores.encryption_settings_store
+// @hash sha256:f69555d8240cf5e2
+// Account-scoped Zustand store persisting opt-in OpenPGP enablement (off by default) and tracking per-account plugin registration nonces and typed failures.
+// Reconciles foreground state against background runtime completions on account switch and synchronizes saved-message sealing preference.
+
 import { create } from 'zustand'
 import { buildScopedStorageKey, setSavedSealing, type E2EEErrorKind } from '@fluux/sdk'
 import { getSecurityAccount } from '@/accounts/securityAccount'

@@ -1,3 +1,8 @@
+// @scope.file app.platform.ios.share_suggestions
+// @hash sha256:32db2fb71c87cf0f
+// Donates active-account chats and joined rooms to iOS system share suggestions after accepted sends (without message content) and removes donations on conversation deletion.
+// Verifies live account and roster/room membership before invoking native push commands.
+
 import { connectionStore, roomStore, rosterStore, chatStore } from '@fluux/sdk'
 import { platform } from '@/platform'
 

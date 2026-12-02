@@ -1,3 +1,8 @@
+// @scope.file app.accounts.chat_state_preference
+// @hash sha256:20273c10564f3ddd
+// Per-account localStorage preference governing outbound XEP-0085 chat-state notifications across foreground and background runtimes.
+// Fails private (disabled) when storage is inaccessible and exposes per-account or full-wipe erasure helpers.
+
 import { accountJid } from './accountDirectoryStorage'
 
 const prefix = 'fluux:send-chat-states:'

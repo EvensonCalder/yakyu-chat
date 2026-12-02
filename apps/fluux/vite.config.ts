@@ -1,3 +1,8 @@
+// @scope.file app_pkg.vite_config
+// @hash sha256:123986d8cc0500b4
+// Vite build configuration wiring React Compiler, LightningCSS (preserving native `:dir()`), PWA `injectManifest` exclusions, source-aliased monorepo SDK/E2EE packages, SCRAM-SHA-1 polyfills, and manual vendor chunk splitting.
+// Supports `FLUUX_E2E_BUILD=1` bundled demo builds while stripping demo assets and auditing anomaly gates in production.
+
 import { defineConfig } from 'vite'
 import { reactCompilerOptions } from './scripts/reactCompilerOptions'
 import react from '@vitejs/plugin-react'

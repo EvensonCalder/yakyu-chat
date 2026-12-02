@@ -1,3 +1,8 @@
+// @scope.file app.e2ee.openpgp_trust_view
+// @hash sha256:a9135c2f7ef2ce69
+// Bridge exposing the currently registered OpenPGP plugin's trust-state verdict, own-key conflict, and per-peer key decisions to React via `useSyncExternalStore`.
+// Re-wires listeners transparently whenever the active plugin registration changes.
+
 /**
  * The OpenPGP plugin's trust view, for the app: the trust-state verdict, the
  * own-key conflict and the user's decision about each key of a contact.

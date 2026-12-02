@@ -1,3 +1,8 @@
+// @scope.file app.platform.ios.notification_sounds
+// @hash sha256:139e60a62b353210
+// Per-account iOS notification tone store and serialized native sync loop mirroring tone and `soundEnabled` settings to `plugin:push|set_notification_sound`.
+// Discards stale non-empty writes after account switch or unmount while preserving queued logout wipes.
+
 import { create } from 'zustand'
 import { connectionStore } from '@fluux/sdk'
 import { useSettingsStore } from '@/stores/settingsStore'

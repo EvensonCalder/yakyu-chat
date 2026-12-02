@@ -1,3 +1,8 @@
+// @scope.file app.commands.registry
+// @hash sha256:a55625410f00e1fd
+// Canonical slash-command registry, discovery filter, input classifier, and executor for chat and MUC contexts.
+// Keeps hidden easter eggs and unauthorized commands out of discovery surfaces while enforcing capability gates at execution time.
+
 import { parseSlashInput } from './parseSlashInput'
 import { hasCapability } from './capabilities'
 import type {

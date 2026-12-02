@@ -1,3 +1,8 @@
+// @scope.file app.stores.current_day_store
+// @hash sha256:4c16a763ef4a2f48
+// Single re-render trigger holding the current local calendar day (`yyyy-MM-dd`) plus DST-safe `msUntilNextLocalMidnight` calculation.
+// Lets pure relative-date formatters refresh across local midnight without per-component polling intervals.
+
 import { create } from 'zustand'
 
 /**

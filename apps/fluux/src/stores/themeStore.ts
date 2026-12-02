@@ -1,3 +1,8 @@
+// @scope.file app.stores.theme_store
+// @hash sha256:7464b10d3c7b423a
+// Persistent localStorage-backed Zustand store managing the active built-in or custom theme, user CSS snippets, and accent overrides with one-time migration from legacy `fluux` default to `paper`.
+// Resolves stored accent snapshots against current theme presets by name via `resolveAccentPreset`.
+
 import { create } from 'zustand'
 import type { ThemeDefinition, SnippetState, AccentPreset } from '@/themes/types'
 import { builtinThemes, getBuiltinTheme } from '@/themes/builtins'

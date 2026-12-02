@@ -1,3 +1,8 @@
+// @scope.file app.stores.toast_store
+// @hash sha256:daf870bdb2116673
+// Ephemeral Zustand notification queue displaying up to 3 concurrent toasts or room-message banners with auto-dismiss timers.
+// Evicts the oldest toast and cancels its timer whenever capacity is reached to prevent timer leaks.
+
 import { create } from 'zustand'
 
 export type ToastType = 'success' | 'error' | 'info'

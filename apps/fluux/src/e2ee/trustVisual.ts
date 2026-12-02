@@ -1,3 +1,8 @@
+// @scope.file app.e2ee.trust_visual
+// @hash sha256:ff46fbc5a9db4fe7
+// Single source of truth mapping E2EE trust and anomaly states to semantic tones and Tailwind color classes under a calm-by-default policy.
+// Returns color and tone only so each UI surface selects its own icon glyph independently.
+
 import type { TrustState } from '@fluux/sdk'
 
 /**

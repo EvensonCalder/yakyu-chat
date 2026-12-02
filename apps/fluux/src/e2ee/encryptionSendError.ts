@@ -1,3 +1,8 @@
+// @scope.file app.e2ee.encryption_send_error
+// @hash sha256:10cf7f7afdf68d00
+// Maps SDK and E2EE plugin send failures to localized toast keys and provides the shared `checkEncryptionBeforeSend` pre-send gate.
+// Runs before HTTP Upload in ChatView, RoomView, and ShareInbox so locked or blocked conversations never upload orphaned attachments.
+
 import { E2EEEncryptionRequiredError, isE2EEPluginError } from '@fluux/sdk'
 import {
   encryptionSendBlock,

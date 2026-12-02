@@ -1,3 +1,8 @@
+// @scope.file app.stores.room_ui_store
+// @hash sha256:915eb30ab3839d60
+// Lightweight Zustand bridge holding open-state flags for the room configuration and invite modals.
+// Lets slash commands executed inside `RoomView` open modals rendered by `RoomHeader` without prop drilling.
+
 import { create } from 'zustand'
 
 interface RoomUiState {

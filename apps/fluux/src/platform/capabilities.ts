@@ -1,3 +1,8 @@
+// @scope.file app.platform.capabilities
+// @hash sha256:c8c2ae05b151747a
+// Central capability model (`PlatformCapabilities` and `deriveCapabilities`) translating `(shell, os, osVersion)` into explicit feature flags and XEP-0198 Stream Management resumption windows.
+// Replaces scattered platform-identity checks with self-documenting, testable capability predicates.
+
 /**
  * What this build of Fluux can do, as a value rather than a runtime probe.
  *

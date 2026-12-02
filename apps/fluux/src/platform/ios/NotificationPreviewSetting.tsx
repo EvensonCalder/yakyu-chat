@@ -1,3 +1,8 @@
+// @scope.file app.platform.ios.notification_preview_setting
+// @hash sha256:7b7e1ea8e93e6d79
+// iOS settings UI toggling encrypted OpenPGP push notification previews and displaying provisioning errors from `useIOSPreviewSettingsStore`.
+// Prompts inline for the account password only when no FAST token or stored credential can provision the Notification Service Extension.
+
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Toggle } from '@/components/ui/Toggle'

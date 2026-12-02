@@ -1,3 +1,8 @@
+// @scope.file app.stores.mcp_bridge_store
+// @hash sha256:3158ec27a4413752
+// Persistent Zustand store for local MCP bridge configuration (enable flag, preferred port, server info, and capped 100-entry activity log).
+// Enforces the `MCP_FEATURE_ENABLED` kill-switch so persisted opt-ins cannot start the server while the feature is disabled.
+
 import { create } from 'zustand'
 import type { McpToolName } from '@/utils/mcpTools'
 

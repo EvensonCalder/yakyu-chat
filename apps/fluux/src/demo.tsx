@@ -1,3 +1,8 @@
+// @scope.file app.demo
+// @hash sha256:893679124631695c
+// Standalone `/demo.html` entry point mounting the full UI against `DemoClient`, in-memory storage, and `DemoOpenPGPPlugin` with no XMPP server required.
+// Supports URL-driven showcase data, stress/perf harnesses, tutorial toggling, share-inbox previews, and E2E recovery fixtures.
+
 import { startBadgeDiagnostics } from './utils/badgeDiagnostics'
 import { ShareInbox } from './components/ShareInbox'
 import { demoShareInbox } from './demo/shareInbox'

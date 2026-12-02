@@ -1,3 +1,8 @@
+// @scope.file app.commands.types
+// @hash sha256:a5b7a917a70175a8
+// TypeScript contracts defining slash-command tokens, capability tiers, execution contexts (`CommandSdk`, `CommandUi`, `CommandApp`), and command descriptors.
+// Decouples command implementations from concrete SDK stores and UI components.
+
 import type { RoomRole, RoomAffiliation } from '@fluux/sdk'
 
 export type CommandCapability = 'moderator' | 'admin' | 'owner'
