@@ -1,3 +1,6 @@
+// @scope.file app.admin.entity_list_view
+// @hash sha256:8f49049692dfba27
+// Render server-admin entity lists with search, infinite scroll, error retry, and (online/total) or (total) header counts.
 import { useRef, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Search, Loader2 } from 'lucide-react'
@@ -11,6 +14,8 @@ interface EntityListViewProps<T> {
   hasMore: boolean
   searchValue: string
   totalCount?: number
+  /** Optional online subset shown as (online/total) alongside totalCount (e.g. Server Admin users). */
+  onlineCount?: number
   onSearchChange: (value: string) => void
   onLoadMore: () => void
   renderItem: (item: T, index: number) => ReactNode
@@ -31,6 +36,7 @@ export function EntityListView<T>({
   hasMore,
   searchValue,
   totalCount,
+  onlineCount,
   onSearchChange,
   onLoadMore,
   renderItem,
@@ -69,7 +75,9 @@ export function EntityListView<T>({
           {title}
           {totalCount !== undefined && (
             <span className="ms-2 text-sm font-normal text-fluux-muted">
-              ({totalCount.toLocaleString()})
+              ({onlineCount !== undefined
+                ? `${onlineCount.toLocaleString()}/${totalCount.toLocaleString()}`
+                : totalCount.toLocaleString()})
             </span>
           )}
         </h2>

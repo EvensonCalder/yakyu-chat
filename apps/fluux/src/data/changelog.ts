@@ -14,6 +14,34 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: '0.19.0-yakyu.17',
+    date: '2026-12-02',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Auto-heal cached room messages previously rejected for a missing sender real JID by re-fetching a narrow server MAM window and decrypting authoritative archive entries in place without clearing cache',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Show (online/total) counts in the Server Admin Registered Users header when online user statistics are available',
+          'Smooth chat timeline scrolling and new-message arrivals by deduplicating scroll-tick DOM layout scans, re-pinning live-edge arrivals synchronously before paint, and keeping the send slide animation within footer clearance',
+          'Replace virtualized emoji picker rows with a ShadowRoot-isolated reusable native-DOM grid outside React with staged below-the-fold attachment and CoreText glyph warm-up, eliminating scroll blanking on macOS WKWebView and keeping reopen latency under 50ms',
+          'Refine Settings UI polish and alignment across light and dark themes: padded disclosure panels with dividers, balanced Appearance Advanced Customization action rows, cleaner accent color selection ring, card-wrapped Privacy controls, and consistent secondary buttons',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Enable double-clicking the desktop top title bar to zoom/maximize and restore the window on macOS, Windows, and Linux',
+          'Handle multi-element MUC user extensions and live own-nick echoes during Stream Management occupant hydration when verifying room OpenPGP sender real JIDs',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.19.0-yakyu.16',
     date: '2026-12-02',
     sections: [

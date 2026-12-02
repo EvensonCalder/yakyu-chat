@@ -59,6 +59,50 @@ const TITLEBAR_HEIGHT = 28
 function TitleBar() {
   const isFullscreen = useFullscreen()
   const customChrome = useCustomWindowChrome()
+  const dragWindowRef = useRef<{ startDragging: () => Promise<void>; toggleMaximize: () => Promise<void> } | null>(null)
+  const lastDownRef = useRef<{ time: number; x: number; y: number } | null>(null)
+  const skipNextDblClickRef = useRef(false)
+  const isDesktopShell = platform().shell === 'desktop'
+
+  useEffect(() => {
+    if (!isDesktopShell) return
+    let cancelled = false
+    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
+      if (!cancelled) dragWindowRef.current = getCurrentWindow()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isDesktopShell])
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0 || !isDesktopShell) return
+    const now = performance.now()
+    const prev = lastDownRef.current
+    const isSyntheticDouble =
+      prev !== null &&
+      now - prev.time <= 450 &&
+      Math.hypot(e.screenX - prev.x, e.screenY - prev.y) <= 6
+    if (e.detail === 2 || isSyntheticDouble) {
+      lastDownRef.current = null
+      skipNextDblClickRef.current = true
+      e.preventDefault()
+      void dragWindowRef.current?.toggleMaximize()
+      return
+    }
+    lastDownRef.current = { time: now, x: e.screenX, y: e.screenY }
+    skipNextDblClickRef.current = false
+    void dragWindowRef.current?.startDragging()
+  }
+
+  const handleDoubleClick = () => {
+    if (!isDesktopShell) return
+    if (skipNextDblClickRef.current) {
+      skipNextDblClickRef.current = false
+      return
+    }
+    void dragWindowRef.current?.toggleMaximize()
+  }
 
   // Frameless window (Windows): the strip is the only caption these screens
   // have. WindowControls draws the buttons over its inline end.
@@ -66,6 +110,8 @@ function TitleBar() {
     return (
       <div
         data-tauri-drag-region
+        onMouseDown={handleMouseDown}
+        onDoubleClick={handleDoubleClick}
         className="fixed top-0 inset-x-0 bg-transparent"
         style={{ height: 'var(--fluux-window-titlebar-height)', zIndex: 9999 }}
       />
@@ -78,7 +124,8 @@ function TitleBar() {
 
   return (
     <div
-      data-tauri-drag-region
+      onMouseDown={handleMouseDown}
+      onDoubleClick={handleDoubleClick}
       className="fixed top-0 inset-x-0 bg-transparent"
       style={{ height: TITLEBAR_HEIGHT, zIndex: 9999 }}
     />

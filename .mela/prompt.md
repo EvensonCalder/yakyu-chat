@@ -4,13 +4,14 @@ This project uses `mela` to maintain structured design intent (`Intent`) and det
 
 ## 1. Division of Responsibilities
 
-1. **Scope**: Declare a `Scope` with meaningful `Intent` on key modules, types, functions, implementation regions, and high-level specs.
+1. **Scope**: Declare a `Scope` with meaningful `Intent` across all implementation modules, types, functions, key regions, and high-level specs.
    - Language adapters are enabled: prefer concise header `@scope <id>` directly above declarations (functions, structs, classes, modules), or `@scope.begin <id> ... @scope.end` for arbitrary code regions.
+   - **Aim for comprehensive implementation coverage**: whenever you author new implementation code or modify/investigate an untracked implementation module, add `@scope` + `Intent` + `@ref` annotations so coverage steadily converges to 100% of production code.
    - **Scope Hashes are computed automatically via `mela hash --write`**. Never compute SHA-256 hashes manually.
 2. **Reference**: Declare `@ref` whenever calling or depending on another `Scope` or tracked external package (and `@implements` when realizing a higher-level spec/design scope).
    - **Reference Hashes MUST be explicitly written and updated by you (the AI)**. `mela` never silently overwrites Reference Hashes.
    - Before writing or updating a Reference Hash, confirm you understand the target's contract and any upstream changes. If the target is already in your context window, update the Reference directly without re-reading files.
-   - Partial adoption is supported: paths in `.melaignore` (or `[project] exclude`) and items marked `@scope.ignore` / `@scope.ignore-file` are intentionally untracked.
+   - Exclude only non-implementation artifacts (generated files, vendor directories, build outputs, test fixtures) via `.melaignore` / `[project] exclude`, or rare explicit `@scope.ignore` / `@scope.ignore-file` exemptions—never treat untracked production code as permanently out of scope.
 
 ## 2. Annotation Syntax
 

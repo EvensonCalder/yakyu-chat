@@ -1,3 +1,7 @@
+// @scope.file app.scroll.virtualizer_spacer
+// @hash sha256:a7b772a721cd68ff
+// @implements spec.message_scroll sha256:dd28ca68219dcb9c
+// Apply virtualizer total-height updates synchronously inside useLayoutEffect via commitLayout so live-edge pins and interaction holds reconcile before browser paint with zero gap snap.
 import { useCallback, useLayoutEffect, useRef, type ReactNode, type RefCallback } from 'react'
 
 interface VirtualizerSpacerProps {

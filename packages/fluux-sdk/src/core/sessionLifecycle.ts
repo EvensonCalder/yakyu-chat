@@ -338,6 +338,10 @@ export class SessionLifecycleEngine {
     return gen
   }
 
+  // @scope sdk.connection.resume_room_reconcile
+  // @hash sha256:3844842371397419
+  // @implements spec.connection sha256:695901b5840f8b1c
+  // After Stream Management resumption, reconcile rooms hydrated from legacy or incomplete snapshots by refreshing missing room capability flags and affiliated members, and rejoining rooms with empty occupant maps.
   private reconcileResumedRooms(gen: number, isShortDisconnect: boolean): void {
     const joined = this.deps.getStores()?.room.joinedRooms?.() ?? []
     const regularRooms = joined.filter((r) => !r.isQuickChat)

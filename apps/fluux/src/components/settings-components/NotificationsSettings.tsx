@@ -235,9 +235,9 @@ export function NotificationsSettings() {
     <button
       type="button"
       onClick={() => { void saveBadgeDiagnostics(t('console.exportBadgeDiagnosticsFailed')) }}
-      className="flex items-center gap-1.5 text-sm text-fluux-brand hover:text-fluux-text transition-colors"
+      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-fluux-text bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] hover:bg-fluux-hover transition-colors"
     >
-      <Download className="size-4" />
+      <Download className="size-3.5 text-fluux-muted" />
       {t('console.exportBadgeDiagnostics')}
     </button>
   )

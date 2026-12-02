@@ -83,6 +83,11 @@ export function KeyLockedIcon({ fingerprint }: { fingerprint?: string }) {
   )
 }
 
+// @scope app.encryption.shield_popover
+// @hash sha256:b04541376818fa09
+// @implements spec.stanza_encryption sha256:675e698ae3feca9f
+// @ref app.encryption.conversation_state sha256:25cc40455851c218 : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
+// Trigger live on-demand peer/room encryption refresh when opened and present actionable Room Settings / Encryption Settings shortcuts instead of misleading rejection headings.
 export function EncryptionShield({
   state,
   peerName,

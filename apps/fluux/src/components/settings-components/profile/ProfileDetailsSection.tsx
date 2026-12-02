@@ -190,13 +190,13 @@ export function ProfileDetailsSection() {
           <button
             type="button"
             onClick={() => setShowAddField(!showAddField)}
-            className="flex items-center gap-1 text-xs text-fluux-muted hover:text-fluux-text transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-fluux-text bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] hover:bg-fluux-hover transition-colors"
           >
-            <Plus className="size-3.5" />
+            <Plus className="size-3.5 text-fluux-muted" />
             {t('profile.addField')}
           </button>
           {showAddField && (
-            <div className="absolute top-full mt-1 start-0 fluux-popover rounded-lg py-1 z-10">
+            <div className="absolute top-full mt-2 start-0 fluux-popover rounded-lg py-1 z-10 min-w-[160px]">
               {availableFields.map(({ key, label, icon: Icon }) => (
                 <button
                   key={key}

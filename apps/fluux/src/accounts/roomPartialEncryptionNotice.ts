@@ -1,3 +1,7 @@
+// @scope.file app.encryption.room_partial_notice
+// @hash sha256:b9e3187f68fdb63c
+// @implements spec.stanza_encryption sha256:675e698ae3feca9f
+// Track per-account, per-room dismissal of the partial-recipient OpenPGP notice keyed to the exact set of members lacking published keys, re-showing whenever a new keyless member joins.
 import { getBareJid } from '@fluux/sdk'
 
 const STORAGE_PREFIX = 'fluux_room_partial_openpgp_notice_v1:'

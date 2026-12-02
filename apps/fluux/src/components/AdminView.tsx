@@ -436,6 +436,7 @@ export function AdminView({ activeCategory, onBack }: AdminViewProps) {
             hasMore={usersWindow.hasMore}
             searchValue={userSearchQuery}
             totalCount={serverStats?.registeredUsers}
+            onlineCount={serverStats?.onlineUsers}
             onSearchChange={setUserSearchQuery}
             onLoadMore={usersWindow.loadMore}
             emptyMessage={t('admin.userList.noUsers')}

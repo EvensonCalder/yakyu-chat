@@ -1937,6 +1937,17 @@ export class XMPPClient {
   }
 
   /**
+   * Re-fetch from room MAM and repair cached room messages previously rejected
+   * due to a missing disclosed sender real JID.
+   */
+  async healMissingRealJidRoomMessages(
+    roomJid: string,
+    candidates: readonly RoomMessage[],
+  ): Promise<number> {
+    return this.#internal.mam.healMissingRealJidRoomMessages(roomJid, candidates)
+  }
+
+  /**
    * Send a raw XML string directly to the server.
    *
    * @param xmlString - The raw XML to send

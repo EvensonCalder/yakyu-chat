@@ -1507,3 +1507,27 @@ describe('recordUnclaimedEME — unclaimed room OpenPGP outer children stripping
     expect(emeOnlyStanza.getChild('replace', 'urn:xmpp:message-correct:0')).toBeUndefined()
   })
 })
+
+describe('readRoomOpenPgpSigner', () => {
+  it('accepts multiple muc#user elements when only one discloses a real JID', async () => {
+    const { readRoomOpenPgpSigner } = await import('./stanzaDecrypt')
+    const stanza = xml(
+      'message',
+      { from: 'room@conference.example.com/Alice', type: 'groupchat' },
+      xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('status', { code: '110' })),
+      xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('item', { jid: 'alice@example.com/phone' })),
+    )
+    expect(readRoomOpenPgpSigner(stanza, 'room@conference.example.com')).toBe('alice@example.com')
+  })
+
+  it('fails closed when multiple muc#user items disclose conflicting JIDs', async () => {
+    const { readRoomOpenPgpSigner } = await import('./stanzaDecrypt')
+    const stanza = xml(
+      'message',
+      { from: 'room@conference.example.com/Alice', type: 'groupchat' },
+      xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('item', { jid: 'alice@example.com/a' })),
+      xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('item', { jid: 'mallory@example.com/b' })),
+    )
+    expect(readRoomOpenPgpSigner(stanza, 'room@conference.example.com')).toBeUndefined()
+  })
+})

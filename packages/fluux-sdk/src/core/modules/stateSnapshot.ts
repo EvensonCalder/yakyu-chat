@@ -172,6 +172,10 @@ function deserializeRoomMessage(m: SerializedRoomMessage): RoomMessage {
   }
 }
 
+// @scope sdk.connection.room_snapshot
+// @hash sha256:9ef2e06f1a7d0c3c
+// @implements spec.connection sha256:695901b5840f8b1c
+// Persist room capability flags (isMembersOnly, isNonAnonymous, isPrivate, supportsModeration), affiliatedMembers, and nickToJidCache alongside the room snapshot so resumed sessions keep OpenPGP eligibility and member rosters intact.
 /**
  * @param window - the room's resident messages. Passed in rather than read off
  *   `r`: the window lives in its own store map, and the combined entry's copy is

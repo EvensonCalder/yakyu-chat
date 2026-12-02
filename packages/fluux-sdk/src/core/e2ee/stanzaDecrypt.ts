@@ -1,5 +1,5 @@
 // @scope.file sdk.encryption.inbound_stanza
-// @hash sha256:8a9dbc877d205cfc
+// @hash sha256:f56f0d1c2b071966
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref default sdk.e2ee.manager sha256:91e9143479395c58
@@ -629,10 +629,19 @@ export function readRoomOpenPgpSigner(stanza: Element, room: string): string | u
   const from = stanza.attrs.from ?? ''
   if (stanza.attrs.type !== 'groupchat' || getBareJid(from) !== room || !getResource(from)) return undefined
   const affiliations = stanza.getChildren('x', NS_MUC_USER)
-  if (affiliations.length !== 1) return undefined
-  const items = affiliations[0].getChildren('item')
-  const jid = items.length === 1 ? items[0].attrs.jid : undefined
-  return jid ? getBareJid(jid) : undefined
+  if (affiliations.length === 0) return undefined
+  let disclosedBareJid: string | undefined
+  for (const x of affiliations) {
+    for (const item of x.getChildren('item')) {
+      const rawJid = item.attrs.jid
+      if (!rawJid) continue
+      const bare = getBareJid(rawJid)
+      if (!bare) return undefined
+      if (disclosedBareJid && disclosedBareJid !== bare) return undefined
+      disclosedBareJid = bare
+    }
+  }
+  return disclosedBareJid
 }
 
 // ---------------------------------------------------------------------------

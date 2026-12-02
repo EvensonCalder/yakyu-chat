@@ -34,7 +34,7 @@ import {
   planScrollEvent,
   planDirectionalInput,
 } from './scrollEventDecisions'
-import { findBottomAnchor, readViewportGeometry } from './bottomAnchor'
+import { findBottomAnchor, findBottomAnchorWithElement, readViewportGeometry } from './bottomAnchor'
 import { createPinLoopClaim, type PinLoopClaim } from './pinLoopClaim'
 import { decideRowGrowth } from './rowGrowthDecision'
 import { decideMdsSettle } from './mdsSettleDecision'
@@ -663,7 +663,8 @@ export function useMessageListScroll({
     const session = engine.session
     if (!scroller || !session) return null
     const previous = session.snapshotFor(id)?.geometry
-    const geometry = readViewportGeometry(scroller, session.observedRowIdFor(id))
+    const bottomHit = findBottomAnchorWithElement(scroller)
+    const geometry = readViewportGeometry(scroller, session.observedRowIdFor(id), bottomHit)
     const ownsFling = !input && navigationOwnsFling(id)
     const movement = session.observeGeometry(id, geometry, {
       now: Date.now(),
@@ -679,7 +680,7 @@ export function useMessageListScroll({
       navigationOwnsFling: ownsFling,
     })
     if (movement?.userDelta) {
-      session.recordViewport(id, geometry, findBottomAnchor(scroller))
+      session.recordViewport(id, geometry, bottomHit?.anchor ?? null)
       if (!resetInput) observeUserMovement(id, movement.userDelta, scroller)
     }
     rebaseViewportAfterResize(id, scroller, previous, geometry, movement?.userDelta ?? 0)
@@ -1337,7 +1338,13 @@ export function useMessageListScroll({
     observeViewportGeometry(id)
     commit()
     observeViewportGeometry(id)
-    if (positioningControllerRef.current?.hasInteractionHold()) reconcileMessageTargetAfterResize()
+    if (positioningControllerRef.current?.hasInteractionHold()) {
+      reconcileMessageTargetAfterResize()
+    } else if (pinBottomClaim().isHeld()) {
+      // Re-pin synchronously before paint when a newly mounted/measured row grows the spacer
+      // while the live-edge pin is held, avoiding a 1-frame bottom gap snap before rAF batch flush.
+      live.reconcileLiveEdge('row-growth', true)
+    }
   })
 
   const reconcileReadingWidth = () => {
@@ -1574,10 +1581,11 @@ export function useMessageListScroll({
     // Capture the bottom-most-visible anchor on every scroll event so it reflects
     // the latest position — at switch time the DOM is already
     // the new conversation, so this must be captured live during scroll.
-    const bottomAnchor = findBottomAnchor(el)
+    const bottomHit = findBottomAnchorWithElement(el, clientHeight)
+    const bottomAnchor = bottomHit?.anchor ?? null
     rememberReadingWidthAnchor(conversationId, el, bottomAnchor)
     const previousGeometry = engine.session.snapshotFor(conversationId)?.geometry
-    const geometry = readViewportGeometry(el, engine.session.observedRowIdFor(conversationId))
+    const geometry = readViewportGeometry(el, engine.session.observedRowIdFor(conversationId), bottomHit)
     const ownsFling = navigationOwnsFling(conversationId)
     const viewportObservation = engine.session.observeScroll({
       conversationId,

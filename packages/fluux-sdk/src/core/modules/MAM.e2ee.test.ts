@@ -1476,3 +1476,103 @@ it('keeps one list episode across sequential preview targets (FLM-168)', async (
     vi.useRealTimers()
   }
 })
+
+describe('MAM.healMissingRealJidRoomMessages', () => {
+  it('re-fetches narrow room MAM window and emits room:message-updated for healed messages', async () => {
+    const me = 'me@example.com'
+    const roomJid = 'team@conference.example.com'
+    const manager = await makeManagerWithDummyPlugin(me)
+    const payload = await manager.encryptOutbound({ kind: 'direct', peer: roomJid }, new TextEncoder().encode('Recovered group secret'))
+    if (!payload) throw new Error('Missing encrypted fixture')
+    const h = makeHarness({ jid: me, manager })
+
+    const ts = new Date('2026-12-01T14:00:00.000Z')
+    const poisoned = {
+      id: 'msg-poisoned-1',
+      stanzaId: 'arch-poisoned-1',
+      roomJid,
+      senderNick: 'evenson',
+      body: '[Message rejected: invalid signature]',
+      timestamp: ts,
+      isOutgoing: true,
+      securityContext: {
+        protocolId: 'openpgp-xep0373',
+        trust: 'rejected' as const,
+        notes: ['The room did not establish the sender’s real JID'],
+      },
+    }
+    const unrelatedRejected = {
+      id: 'msg-other-rejected',
+      stanzaId: 'arch-other-rejected',
+      roomJid,
+      senderNick: 'mallory',
+      body: '[Message rejected: invalid signature]',
+      timestamp: ts,
+      isOutgoing: false,
+      securityContext: {
+        protocolId: 'openpgp-xep0373',
+        trust: 'rejected' as const,
+        notes: ['Signature does not match key'],
+      },
+    }
+
+    const work = h.mam.healMissingRealJidRoomMessages(roomJid, [poisoned, unrelatedRejected] as never)
+    await h.iqPending()
+    const [queryId, collect] = [...h.collectors.entries()][0]
+
+    const entry = buildMAMResult({
+      archiveId: 'arch-poisoned-1',
+      delayStamp: ts.toISOString(),
+      forwardedMessage: xml(
+        'message',
+        { from: `${roomJid}/evenson`, to: me, type: 'groupchat', id: 'msg-poisoned-1' },
+        xml('x', { xmlns: 'http://jabber.org/protocol/muc#user' }, xml('item', { jid: `${me}/desktop` })),
+        xml('body', {}, '[encrypted]'),
+        xml(
+          payload.payload.stanzaElement.name,
+          payload.payload.stanzaElement.attrs,
+          ...(payload.payload.stanzaElement.children as (string | Element)[]),
+        ),
+      ),
+    })
+    entry.getChild('result', 'urn:xmpp:mam:2')!.attrs.queryid = queryId
+    collect(entry)
+    h.resolveNextIQ(xml('iq', { type: 'result' }, xml('fin', { xmlns: 'urn:xmpp:mam:2', complete: 'true' })))
+
+    const healedCount = await work
+    expect(healedCount).toBe(1)
+
+    const update = h.emitted.find((e) => e.event === 'room:message-updated')
+    expect(update).toBeDefined()
+    expect(update!.payload).toMatchObject({
+      roomJid,
+      messageId: 'arch-poisoned-1',
+      updates: {
+        body: 'Recovered group secret',
+      },
+    })
+    expect((update!.payload.updates as { securityContext?: { trust?: string } }).securityContext?.trust).not.toBe('rejected')
+  })
+
+  it('does not query MAM when no messages have the missing-real-JID rejection note', async () => {
+    const manager = await makeManagerWithDummyPlugin('me@example.com')
+    const h = makeHarness({ jid: 'me@example.com', manager })
+    const count = await h.mam.healMissingRealJidRoomMessages('team@conference.example.com', [
+      {
+        id: 'm1',
+        roomJid: 'team@conference.example.com',
+        senderNick: 'bob',
+        body: '[Message rejected: invalid signature]',
+        timestamp: new Date(),
+        isOutgoing: false,
+        securityContext: {
+          protocolId: 'openpgp-xep0373',
+          trust: 'rejected',
+          notes: ['Bad signature'],
+        },
+      },
+    ] as never)
+    expect(count).toBe(0)
+    expect(h.emitted).toHaveLength(0)
+  })
+})

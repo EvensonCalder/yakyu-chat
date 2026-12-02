@@ -23,6 +23,13 @@ type DraggableWindow = { startDragging: () => Promise<void>; toggleMaximize: () 
 // from the window edge; 84px leaves a comfortable gap after the green button.
 const TRAFFIC_LIGHT_INSET = 84
 
+// macOS WKWebView runs AppKit's performWindowDragWithEvent: on the first mousedown,
+// which can swallow the browser's synthesized dblclick (and even reset event.detail
+// to 1 on the second press). Tracking a short spatial/temporal window makes
+// double-click-to-zoom/maximize reliable across macOS, Linux, and Windows.
+const DRAG_DOUBLE_CLICK_MS = 450
+const DRAG_DOUBLE_CLICK_PX = 6
+
 /**
  * The window title as the frameless Windows title bar shows it, mirrored to the
  * OS window title so the taskbar and Alt+Tab name the same conversation.
@@ -49,6 +56,10 @@ function WindowTitle() {
  * the native caption takes the mouse first, so those handlers only run if the
  * webview ignores the drag region.
  */
+// @scope app.window.titlebar_drag_zoom
+// @hash sha256:64b2a56aa6ed47a3
+// @implements spec.desktop_window_chrome sha256:ee300e449ef92272
+// Own the desktop AppBar drag region, double-click zoom/maximize (including macOS AppKit detail=1 synthetic detection and single-toggle dedupe), control exclusion, and modal isolation.
 export const AppBar = memo(function AppBar() {
   const isDesktop = useIsDesktop()
   const hasHover = useHasHover()
@@ -66,6 +77,8 @@ export const AppBar = memo(function AppBar() {
   // Pre-resolve the Tauri window so the mousedown drag handler stays synchronous
   // (an async import there would miss the gesture). Null in the browser.
   const dragWindowRef = useRef<DraggableWindow | null>(null)
+  const lastDragMouseDownRef = useRef<{ time: number; x: number; y: number } | null>(null)
+  const skipNextDoubleClickRef = useRef(false)
   useEffect(() => {
     if (!isDesktopShell) return
     let cancelled = false
@@ -119,12 +132,32 @@ export const AppBar = memo(function AppBar() {
       e.stopPropagation()
     }
   }
+
   const handleDragMouseDown = (e: ReactMouseEvent) => {
     if (e.button !== 0 || isControl(e.target)) return
+    const now = performance.now()
+    const prev = lastDragMouseDownRef.current
+    const isSyntheticDouble =
+      prev !== null &&
+      now - prev.time <= DRAG_DOUBLE_CLICK_MS &&
+      Math.hypot(e.screenX - prev.x, e.screenY - prev.y) <= DRAG_DOUBLE_CLICK_PX
+    if (e.detail === 2 || isSyntheticDouble) {
+      lastDragMouseDownRef.current = null
+      skipNextDoubleClickRef.current = true
+      e.preventDefault()
+      void dragWindowRef.current?.toggleMaximize()
+      return
+    }
+    lastDragMouseDownRef.current = { time: now, x: e.screenX, y: e.screenY }
+    skipNextDoubleClickRef.current = false
     void dragWindowRef.current?.startDragging()
   }
   const handleDragDoubleClick = (e: ReactMouseEvent) => {
     if (isControl(e.target)) return
+    if (skipNextDoubleClickRef.current) {
+      skipNextDoubleClickRef.current = false
+      return
+    }
     void dragWindowRef.current?.toggleMaximize()
   }
 

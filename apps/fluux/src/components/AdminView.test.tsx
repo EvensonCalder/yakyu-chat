@@ -336,4 +336,15 @@ describe('AdminView user list error and online-only fallback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'admin.overview.retry' }))
     expect(adminState.fetchAllUsers).toHaveBeenCalledTimes(2)
   })
+
+  it('displays online/total user counts when both serverStats.onlineUsers and registeredUsers are present', () => {
+    const prevStats = adminState.serverStats
+    adminState.serverStats = { registeredUsers: 8, onlineUsers: 3, fetchedAt: Date.now() } as never
+    try {
+      render(<AdminView activeCategory="users" onBack={vi.fn()} />)
+      expect(screen.getByText('(3/8)')).toBeInTheDocument()
+    } finally {
+      adminState.serverStats = prevStats
+    }
+  })
 })

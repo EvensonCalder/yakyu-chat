@@ -186,3 +186,52 @@ untrusted plaintext. Deferred recovery resumes stashed ciphertext within its
 owning account and conversation generation, settling room reactions and
 removing matching ciphertext atomically in one account-local transaction.
 <!-- @scope.end spec.stanza_encryption -->
+
+<!-- @scope.begin spec.desktop_window_chrome kind=spec -->
+<!-- @hash sha256:ee300e449ef92272 -->
+<!-- Desktop titlebar drag, double-click zoom/maximize, control exclusion, and modal isolation. -->
+## Desktop window chrome
+
+On the Tauri desktop shell, dragging the window from the custom `AppBar` or
+login/reconnect `TitleBar` calls `startDragging()` on single primary `mousedown`
+and `toggleMaximize()` on double-click — never from interactive controls or
+while a modal blocks bar controls. Because macOS AppKit's
+`performWindowDragWithEvent:` can swallow synthesized `dblclick` and reset
+`event.detail` to `1` on the second click, double-click detection runs directly
+on `mousedown` using both `event.detail === 2` and a short spatial/temporal
+fallback window, deduplicating any trailing native `dblclick`. Tauri capabilities
+explicitly grant `core:window:allow-toggle-maximize`.
+<!-- @scope.end spec.desktop_window_chrome -->
+
+<!-- @scope.begin spec.emoji_picker kind=spec -->
+<!-- @hash sha256:0f20c76a20defac6 -->
+<!-- Preloaded native-DOM emoji picker with zero scroll blanking and keyboard/ARIA parity. -->
+## Emoji picker
+
+All emoji picker entry points load through the shared `LazyEmojiPicker` wrapper,
+which preloads after first paint and renders synchronously once loaded so React
+19's 300ms Suspense reveal throttle never delays first open. The full emoji grid
+lives in a reusable native-DOM structure outside React's Fiber tree: frame 0
+attaches only the frequent section and the initial `people` head for fast open
+and reopen, while remaining category sections attach lazily below the fold and
+never unmount during scroll so macOS WKWebView maintains 0% blank frames. Search
+mode renders a visible `Search Results` heading and positional `aria-posinset`
+buttons; the skin-tone selector uses `role="radiogroup"` with layered `Escape`
+dismissal; and editing keys inside the search box never scroll the conversation
+list.
+<!-- @scope.end spec.emoji_picker -->
+
+<!-- @scope.begin spec.message_scroll kind=spec -->
+<!-- @hash sha256:dd28ca68219dcb9c -->
+<!-- Smooth virtualized message-list scrolling and zero-snap pre-paint live-edge arrivals. -->
+## Message list scrolling and arrivals
+
+Viewport anchor capture scans rendered `.message-row` rects at most once per
+scroll/geometry observation pass by sharing the bottom-anchor hit between
+`findBottomAnchorWithElement` and `readViewportGeometry`. When a newly arrived
+or measured message grows `VirtualizerSpacer` while the live-edge pin is held
+(and no interaction hold is active), `commitVirtualizerLayout` re-pins
+synchronously before paint so the newest message lands at `gap = 0` without a
+multi-frame jump; send entrance animation stays within bottom footer clearance
+so it never inflates `scrollHeight` on WebKit.
+<!-- @scope.end spec.message_scroll -->

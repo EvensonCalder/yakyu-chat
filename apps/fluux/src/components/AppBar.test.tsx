@@ -49,11 +49,13 @@ vi.mock('@fluux/sdk/react', () => ({
 }))
 
 const setTitle = vi.fn(async (_title: string) => {})
+const startDragging = vi.fn(async () => {})
+const toggleMaximize = vi.fn(async () => {})
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     setTitle,
-    startDragging: async () => {},
-    toggleMaximize: async () => {},
+    startDragging,
+    toggleMaximize,
   }),
 }))
 
@@ -88,6 +90,8 @@ describe('AppBar', () => {
     mockHasHover = true
     mockIsFullscreen = false
     setTitle.mockClear()
+    startDragging.mockClear()
+    toggleMaximize.mockClear()
     navigateSpy.mockClear()
     toggleSpy.mockClear()
     // Default to the web build; the desktop-app tests opt in explicitly.
@@ -274,6 +278,63 @@ describe('AppBar', () => {
       expect(screen.queryByText(/Yakyu Chat/)).not.toBeInTheDocument()
       expect(container.firstElementChild).toHaveStyle({ paddingInlineEnd: '8px' })
       expect(setTitle).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('desktop titlebar drag and double-click maximize', () => {
+    it('drags on single mousedown and zooms once on detail=2 mousedown without double-toggling on dblclick', async () => {
+      usePlatform('desktop', 'macos')
+      const { container } = renderAppBar()
+      const bar = container.firstElementChild as HTMLElement
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      fireEvent.mouseDown(bar, { button: 0, detail: 1, screenX: 200, screenY: 16 })
+      expect(startDragging).toHaveBeenCalledTimes(1)
+      expect(toggleMaximize).not.toHaveBeenCalled()
+      startDragging.mockClear()
+
+      fireEvent.mouseDown(bar, { button: 0, detail: 2, screenX: 200, screenY: 16 })
+      expect(toggleMaximize).toHaveBeenCalledTimes(1)
+      expect(startDragging).not.toHaveBeenCalled()
+
+      // Native dblclick firing right after mousedown(detail=2) must not toggle a second time.
+      fireEvent.doubleClick(bar)
+      expect(toggleMaximize).toHaveBeenCalledTimes(1)
+    })
+
+    it('detects synthetic double-click when macOS drag loop resets event.detail to 1', async () => {
+      usePlatform('desktop', 'macos')
+      const { container } = renderAppBar()
+      const bar = container.firstElementChild as HTMLElement
+      await act(async () => {
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+
+      fireEvent.mouseDown(bar, { button: 0, detail: 1, screenX: 300, screenY: 20 })
+      expect(startDragging).toHaveBeenCalledTimes(1)
+      expect(toggleMaximize).not.toHaveBeenCalled()
+      startDragging.mockClear()
+
+      // Second press within 450ms at same spot with detail=1 triggers maximize instead of dragging.
+      fireEvent.mouseDown(bar, { button: 0, detail: 1, screenX: 302, screenY: 20 })
+      expect(toggleMaximize).toHaveBeenCalledTimes(1)
+      expect(startDragging).not.toHaveBeenCalled()
+    })
+
+    it('does not trigger maximize when double-clicking a titlebar button', async () => {
+      usePlatform('desktop', 'macos')
+      renderAppBar()
+      const palette = screen.getByRole('button', { name: 'Open command palette' })
+      await act(async () => {
+        await Promise.resolve()
+      })
+      fireEvent.mouseDown(palette, { button: 0, detail: 2 })
+      fireEvent.doubleClick(palette)
+      expect(toggleMaximize).not.toHaveBeenCalled()
     })
   })
 })

@@ -90,7 +90,7 @@ function ServerArchiveControl() {
     : saving ? 'saving' : loading ? 'loading' : null
   const disabled = !!state || !!error
   return (
-    <div className="space-y-3 mb-6" aria-busy={loading || saving}>
+    <div className="fluux-card p-4 space-y-3 mb-4" aria-busy={loading || saving}>
       <div className="flex items-center gap-1.5">
         <h3 id="server-archive-label" className="type-section-title text-fluux-text">{t('settings.archiveConversations')}</h3>
         <InfoTooltip
@@ -160,7 +160,7 @@ function TypingPrivacySetting({ jid }: { jid: string }) {
   }
 
   return (
-    <div className="mb-6">
+    <div className="fluux-card p-4 mb-4">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-1.5 min-w-0">
           <label htmlFor="send-typing-indicators" className="type-section-title text-fluux-text">
@@ -193,7 +193,7 @@ export function PrivacySettings() {
       <SettingsSection>
         {account && <TypingPrivacySetting key={account} jid={account} />}
         <ServerArchiveSetting />
-        <div className="space-y-3">
+        <div className="fluux-card p-4 space-y-3">
           <div className="flex items-center gap-1.5">
             <label id="media-auto-download-label" className="type-section-title text-fluux-text">{t('settings.mediaAutoDownload')}</label>
             <InfoTooltip

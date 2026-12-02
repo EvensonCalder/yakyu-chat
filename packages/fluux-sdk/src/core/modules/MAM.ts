@@ -2547,6 +2547,121 @@ export class MAM extends BaseModule {
     }
   }
 
+  // @scope sdk.encryption.room_heal_missing_jid
+  // @hash sha256:7c8311880f7f27d7
+  // @implements spec.stanza_encryption sha256:675e698ae3feca9f
+  // Re-fetch narrow MAM windows for room messages cached as missing-real-JID rejections and replace rows in place only when server MAM yields an authenticated, non-rejected decrypt.
+  /**
+   * Auto-heal cached room messages that were previously rejected with
+   * "The room did not establish the sender's real JID" (e.g. from a resumed
+   * legacy session whose occupants were empty when live stanzas arrived).
+   * Re-fetches the narrow timestamp window from room MAM (which carries
+   * authoritative `<x xmlns="muc#user"><item jid="..."/></x>`) and replaces
+   * matching rejected rows in-place when decryption now succeeds.
+   */
+  async healMissingRealJidRoomMessages(
+    roomJid: string,
+    candidates: readonly RoomMessage[],
+  ): Promise<number> {
+    const poisoned = candidates.filter(
+      (m) =>
+        m.securityContext?.trust === 'rejected' &&
+        m.securityContext.notes?.some(
+          (n) =>
+            n === 'The room did not establish the sender’s real JID' ||
+            n === "The room did not establish the sender's real JID",
+        ),
+    )
+    if (poisoned.length === 0) return 0
+
+    const session = this.captureQuery()
+    const watermarkCurrent = this.captureRoomReplay()
+    let minTs = Infinity
+    let maxTs = -Infinity
+    const poisonedByStanzaId = new Map<string, RoomMessage>()
+    const poisonedById = new Map<string, RoomMessage>()
+    for (const m of poisoned) {
+      const ts = m.timestamp instanceof Date ? m.timestamp.getTime() : Number(m.timestamp)
+      if (Number.isFinite(ts)) {
+        if (ts < minTs) minTs = ts
+        if (ts > maxTs) maxTs = ts
+      }
+      if (m.stanzaId) poisonedByStanzaId.set(m.stanzaId, m)
+      if (m.id) poisonedById.set(m.id, m)
+    }
+    if (!Number.isFinite(minTs) || !Number.isFinite(maxTs)) return 0
+
+    // Clamp query window to at most 24 hours around the newest poisoned message to keep MAM light.
+    const clampedStart = new Date(Math.max(minTs - 60_000, maxTs - 24 * 60 * 60 * 1000))
+    const clampedEnd = new Date(maxTs + 60_000)
+
+    const queryId = `heal_${generateUUID()}`
+    const formFields: Element[] = [
+      xml('field', { var: 'FORM_TYPE', type: 'hidden' }, xml('value', {}, NS_MAM)),
+      xml('field', { var: 'start' }, xml('value', {}, clampedStart.toISOString())),
+      xml('field', { var: 'end' }, xml('value', {}, clampedEnd.toISOString())),
+    ]
+    const iq = this.buildMAMQuery(queryId, formFields, 100, undefined, roomJid)
+    const room = this.deps.stores?.room.getRoom(roomJid)
+    const me = roomSelf(room)
+    const rawEntries: RawArchiveEntry[] = []
+    const collectMessage = this.createMessageCollector(queryId, roomJid, (entry) => rawEntries.push(entry))
+
+    let unregister: () => void
+    if (this.deps.registerMAMCollector) {
+      unregister = this.deps.registerMAMCollector(queryId, collectMessage)
+    } else {
+      const xmpp = this.deps.getXmpp()
+      xmpp?.on('stanza', collectMessage)
+      unregister = () => xmpp?.removeListener('stanza', collectMessage)
+    }
+
+    let healed = 0
+    try {
+      const response = await this.deps.sendIQ(iq)
+      session.assertCurrent()
+      if (!response) return 0
+      for (const { forwarded, messageEl, archiveId } of rawEntries) {
+        const forwardedDelayEl = forwarded.getChild('delay', NS_DELAY)
+        await this.decryptArchiveEntryIfNeeded(messageEl, roomJid, 'room', delayStamp(forwardedDelayEl), archiveId)
+        session.assertCurrent()
+      }
+      const resolved = await this.resolveRoomArchiveEntries(rawEntries, roomJid, me, watermarkCurrent)
+      session.assertCurrent()
+      for (const fresh of resolved) {
+        if (
+          !fresh.securityContext ||
+          fresh.securityContext.trust === 'rejected' ||
+          fresh.contentAvailability?.state === 'failed' ||
+          fresh.contentAvailability?.state === 'waiting'
+        ) continue
+        const target =
+          (fresh.stanzaId ? poisonedByStanzaId.get(fresh.stanzaId) : undefined) ??
+          (fresh.id ? poisonedById.get(fresh.id) : undefined)
+        if (!target) continue
+        const updates: Partial<RoomMessage> = {
+          body: fresh.body,
+          securityContext: fresh.securityContext,
+          contentAvailability: fresh.contentAvailability,
+          encryptedPayload: fresh.encryptedPayload,
+          ...(fresh.attachment ? { attachment: fresh.attachment } : {}),
+          ...(fresh.replyTo ? { replyTo: fresh.replyTo } : {}),
+        }
+        this.deps.emitSDK('room:message-updated', {
+          roomJid,
+          messageId: target.stanzaId ?? target.id,
+          updates,
+        })
+        healed++
+      }
+    } catch {
+      // Best-effort self-heal
+    } finally {
+      unregister()
+    }
+    return healed
+  }
+
   // --- Private Helpers ---
 
   /**

@@ -32,7 +32,11 @@ export function SettingsDisclosure({ title, children, stayOpen = false }: Settin
           {title}
         </button>
       </h3>
-      <div id={panelId} hidden={!visible} className="px-4 pb-4 pt-1 space-y-4">
+      <div
+        id={panelId}
+        hidden={!visible}
+        className="border-t border-[color:var(--fluux-surface-divider)] px-4 py-3.5 space-y-4"
+      >
         {children}
       </div>
     </section>

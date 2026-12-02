@@ -852,17 +852,43 @@ em-emoji-picker {
   flex-direction: column;
 }
 
-/* Direct emoji font-family skips CoreText font-fallback walks in macOS WKWebView,
-   and omitting CSS transitions avoids per-button animation tracking during virtual scroll. */
+/* Native GPU-scrolled emoji grid: plain block text-align avoids per-button flex
+   layout, explicit Apple Color Emoji skips CoreText fallback walks in macOS WKWebView,
+   and omitting virtualization/content-visibility eliminates scroll blanking. */
+.emoji-section {
+  contain: layout style;
+}
+
+.emoji-section-header {
+  height: 28px;
+  line-height: 28px;
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fluux-text-muted);
+}
+
+.emoji-section-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+
+.emoji-grid-root--dynamic .emoji-section-grid,
+.emoji-section-grid--dynamic {
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+}
+
 .emoji-grid-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 100%;
   height: 36px;
+  line-height: 36px;
+  text-align: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
   border-radius: 6px;
   font-size: 22px;
-  line-height: 1;
   font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   cursor: pointer;
 }
@@ -2054,13 +2080,18 @@ input[type="range"]::-moz-range-thumb {
   to { opacity: 1; }
 }
 
-/* Message send animation - slide up and fade in */
+/* Message send animation - crisp GPU slide up within bottom footer clearance
+ * (6px <= pb-2 8px so translateY never inflates scroller.scrollHeight on WebKit) */
 @keyframes message-send {
-  from {
+  0% {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(6px);
   }
-  to {
+  65% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
     opacity: 1;
     transform: translateY(0);
   }

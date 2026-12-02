@@ -340,13 +340,13 @@ export function AppearanceSettings() {
                 onClick={() => clearAccentPreset()}
                 title={t('settings.accentThemeDefault')}
                 className={`size-7 rounded-full shrink-0 transition-all ring-offset-2 ring-offset-fluux-bg
-                  flex items-center justify-center border-2 border-dashed
+                  flex items-center justify-center bg-[var(--fluux-input-bg)]
                   ${!accentPreset
-                    ? 'ring-2 ring-fluux-brand scale-110 border-fluux-brand'
-                    : 'border-fluux-muted hover:scale-110 hover:border-fluux-text'
+                    ? 'border border-[color:var(--fluux-input-border)] ring-2 ring-fluux-brand scale-110'
+                    : 'border border-dashed border-fluux-muted hover:scale-110 hover:border-fluux-text'
                   }`}
               >
-                <RotateCcw className="size-3 text-fluux-muted" />
+                <RotateCcw className="size-3.5 text-fluux-muted" />
               </button>
               {/* Accent presets */}
               {getAccentPresets().map((preset) => (
@@ -365,14 +365,19 @@ export function AppearanceSettings() {
 
       <div className="mt-6 space-y-3">
         <SettingsDisclosure title={t('settings.advancedCustomization')}>
-          <button
-            type="button"
-            onClick={() => themeInputRef.current?.click()}
-            className="flex items-center gap-1.5 text-xs text-fluux-muted hover:text-fluux-text transition-colors"
-          >
-            <Upload className="size-3.5" />
-            {t('settings.importTheme')}
-          </button>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-medium text-fluux-muted">
+              {t('settings.theme')}
+            </span>
+            <button
+              type="button"
+              onClick={() => themeInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-fluux-text bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] hover:bg-fluux-hover transition-colors"
+            >
+              <Upload className="size-3.5 text-fluux-muted" />
+              {t('settings.importTheme')}
+            </button>
+          </div>
           <input
             ref={themeInputRef}
             type="file"
@@ -380,9 +385,22 @@ export function AppearanceSettings() {
             className="hidden"
             onChange={handleThemeImport}
           />
-          <SettingsSection title={t('settings.cssSnippets')}>
+          <div className="border-t border-[color:var(--fluux-surface-divider)] pt-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-fluux-muted">
+                {t('settings.cssSnippets')}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowNewSnippet(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-fluux-text bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] hover:bg-fluux-hover transition-colors"
+              >
+                <Plus className="size-3.5 text-fluux-muted" />
+                {t('settings.addCustomCss')}
+              </button>
+            </div>
             {snippets.length > 0 && (
-              <SettingsGroup className="mb-3">
+              <SettingsGroup>
                 {snippets.map((snippet) => (
                   <SettingsRow key={snippet.id} label={snippet.filename}>
                     <div className="flex items-center gap-1.5">
@@ -412,15 +430,7 @@ export function AppearanceSettings() {
                 ))}
               </SettingsGroup>
             )}
-            <button
-              type="button"
-              onClick={() => setShowNewSnippet(true)}
-              className="flex items-center gap-1.5 text-xs text-fluux-muted hover:text-fluux-text transition-colors"
-            >
-              <Plus className="size-3.5" />
-              {t('settings.addCustomCss')}
-            </button>
-          </SettingsSection>
+          </div>
         </SettingsDisclosure>
         {(activeCustomTheme || activeCssCount > 0) && (
           <div className="space-y-1 break-words text-xs text-fluux-muted">

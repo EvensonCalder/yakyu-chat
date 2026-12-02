@@ -1,77 +1,104 @@
+// @scope.file app.scroll.bottom_anchor
+// @hash sha256:be120493b38076fd
+// @implements spec.message_scroll sha256:dd28ca68219dcb9c
+// Capture content-stable bottom-visible row anchors and viewport geometry in a single bounding-rect pass so scroll and wheel handlers never double-scan all rendered message rows.
 import type { ScrollAnchor } from '@/utils/scrollStateManager'
 import { findMessageRowElement, messageRowElements, readMessageRowId } from './messageRowIdentity'
 import type { ViewportGeometry } from './viewportSession'
 
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n)
 
-export function readViewportGeometry(scroller: HTMLElement, preferredRowId?: string): ViewportGeometry {
+export interface BottomAnchorHit {
+  anchor: ScrollAnchor
+  element: HTMLElement
+  rect: DOMRect
+  scrollerTop: number
+}
+
+export function findBottomAnchorWithElement(
+  scroller: HTMLElement,
+  viewportH = scroller.clientHeight,
+): BottomAnchorHit | null {
+  const rows = messageRowElements(scroller)
+  const rowCount = rows.length
+  if (rowCount === 0) return null
+
+  // Measure with getBoundingClientRect (relative to the scroller), NOT offsetTop. Under
+  // virtualization each `.message-row` sits inside its own `position:absolute` `[data-index]`
+  // wrapper, which is the row's offsetParent — so `offsetTop` is ~0 for EVERY row.
+  const sTop = scroller.getBoundingClientRect().top
+  let best: HTMLElement | null = null
+  let bestRect: DOMRect | null = null
+  let bestTop = -Infinity
+  for (const node of rows) {
+    const el = node as HTMLElement
+    const rect = el.getBoundingClientRect()
+    if (rect.height <= 0 && el.offsetHeight <= 0) continue
+    const relTop = rect.top - sTop
+    if (relTop < viewportH && relTop > bestTop) {
+      best = el
+      bestRect = rect
+      bestTop = relTop
+    }
+  }
+  if (best === null) {
+    best = rows[rowCount - 1] as HTMLElement
+    bestRect = best.getBoundingClientRect()
+  }
+  const messageId = readMessageRowId(best)
+  if (!messageId || !bestRect) return null
+  const rowHeight = bestRect.height || 1
+  const topRel = bestRect.top - sTop
+  const point = viewportH - topRel
+  const bottomGapPx = point - rowHeight
+  return {
+    anchor: { messageId, fraction: clamp01(point / rowHeight), ...(bottomGapPx > 0 ? { bottomGapPx } : {}) },
+    element: best,
+    rect: bestRect,
+    scrollerTop: sTop,
+  }
+}
+
+export function readViewportGeometry(
+  scroller: HTMLElement,
+  preferredRowId?: string,
+  precomputedBottom?: BottomAnchorHit | null,
+): ViewportGeometry {
   const geometry: ViewportGeometry = {
     top: scroller.scrollTop,
     height: scroller.scrollHeight,
     client: scroller.clientHeight,
   }
-  const visibleId = findBottomAnchor(scroller)?.messageId
-  const visible = visibleId ? findMessageRowElement(scroller, visibleId) : null
-  const scrollerTop = scroller.getBoundingClientRect().top + scroller.clientTop
-  const visibleRect = visible?.getBoundingClientRect()
+  const bottomHit = precomputedBottom !== undefined ? precomputedBottom : findBottomAnchorWithElement(scroller, geometry.client)
+  const visibleId = bottomHit?.anchor.messageId
+  const scrollerRectTop = bottomHit ? bottomHit.scrollerTop : scroller.getBoundingClientRect().top
+  const scrollerTop = scrollerRectTop + scroller.clientTop
+  const visibleRect = bottomHit?.rect
   geometry.visibleAnchor = visibleId && visibleRect && visibleRect.bottom > scrollerTop &&
     visibleRect.top < scrollerTop + geometry.client
     ? { rowId: visibleId, top: visibleRect.top - scrollerTop + geometry.top } : null
-  const preferred = preferredRowId ? findMessageRowElement(scroller, preferredRowId) : null
+  const preferred = preferredRowId && preferredRowId !== visibleId
+    ? findMessageRowElement(scroller, preferredRowId)
+    : preferredRowId && preferredRowId === visibleId
+      ? bottomHit?.element ?? null
+      : null
   const rowId = preferred ? preferredRowId : visibleId
-  const row = preferred ?? (rowId ? findMessageRowElement(scroller, rowId) : null)
-  if (row && rowId) {
-    geometry.anchor = {
-      rowId,
-      top: row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop + geometry.top,
+  if (rowId) {
+    if (preferred && preferred !== bottomHit?.element) {
+      geometry.anchor = {
+        rowId,
+        top: preferred.getBoundingClientRect().top - scrollerTop + geometry.top,
+      }
+    } else if (visibleRect) {
+      geometry.anchor = {
+        rowId,
+        top: visibleRect.top - scrollerTop + geometry.top,
+      }
     }
   }
   return geometry
 }
 
-/**
- * Capture a CONTENT anchor: the bottom-most visible message and the FRACTION (0..1) of its
- * height at which the viewport bottom sits. fraction=1 → the message's bottom edge is at the
- * window bottom; 0.5 → the window bottom cuts its middle.
- *
- * Storing a fraction (not a pixel gap) makes the position INDEPENDENT OF RENDERING: on return we
- * re-derive pixels from the message's CURRENT measured height, so a re-measure, a width change, or
- * a virtualization re-window can't corrupt it. A pixel gap found via a BINARY SEARCH over
- * `offsetTop` would assume rows are in sorted document order — false under virtualization (the
- * DOM holds an unsorted/stale window), producing a wildly wrong gap that flings the view to the
- * bottom on return. This is a linear max-scan over the small rendered window using each row's
- * bounding rectangle relative to the scroller, so DOM order does not matter.
- */
 export function findBottomAnchor(scroller: HTMLElement, viewportH = scroller.clientHeight): ScrollAnchor | null {
-  const rows = messageRowElements(scroller)
-  if (rows.length === 0) return null
-  // Measure with getBoundingClientRect (relative to the scroller), NOT offsetTop. Under
-  // virtualization each `.message-row` sits inside its own `position:absolute` `[data-index]`
-  // wrapper, which is the row's offsetParent — so `offsetTop` is ~0 for EVERY row and the old
-  // "greatest offsetTop" pick always returned the top-most MOUNTED row instead of the bottom-most
-  // visible one. That wrong anchor was saved/restored (masked by consistency-only tests) and is a
-  // root cause of the conversation-switch "drifts back in time" report. Bounding rects reflect the
-  // real on-screen position for both the virtualized and the normal-flow paths.
-  const sTop = scroller.getBoundingClientRect().top
-  // Bottom-most row whose TOP is still within the viewport (greatest scroller-relative top < height).
-  let best: HTMLElement | null = null
-  let bestTop = -Infinity
-  for (const node of rows) {
-    const el = node as HTMLElement
-    if (el.offsetHeight <= 0) continue
-    const top = el.getBoundingClientRect().top - sTop
-    if (top < viewportH && top > bestTop) {
-      best = el
-      bestTop = top
-    }
-  }
-  if (best === null) best = rows[rows.length - 1] as HTMLElement
-  const messageId = readMessageRowId(best)
-  if (!messageId) return null
-  const rect = best.getBoundingClientRect()
-  const height = rect.height || 1
-  const topRel = rect.top - sTop
-  const point = viewportH - topRel
-  const bottomGapPx = point - height
-  return { messageId, fraction: clamp01(point / height), ...(bottomGapPx > 0 ? { bottomGapPx } : {}) }
+  return findBottomAnchorWithElement(scroller, viewportH)?.anchor ?? null
 }

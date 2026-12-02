@@ -449,6 +449,29 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     triggerRoomStateRefresh,
   ])
 
+  // Auto-heal cached room messages that were previously rejected due to missing
+  // sender real JID (e.g. legacy resumed session) once the room is connected & non-anonymous.
+  const healedMissingRealJidRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (!thread.isConnected || !activeRoom?.joined || activeRoom.isNonAnonymous !== true) return
+    const poisoned = activeMessages.filter(
+      (m) =>
+        m.securityContext?.trust === 'rejected' &&
+        m.securityContext.notes?.some(
+          (n) =>
+            n === 'The room did not establish the sender’s real JID' ||
+            n === "The room did not establish the sender's real JID",
+        ),
+    )
+    if (poisoned.length === 0) return
+    const key = `${activeRoom.jid}:${poisoned.map((m) => m.stanzaId ?? m.id).sort().join(',')}`
+    if (healedMissingRealJidRef.current.has(key)) return
+    healedMissingRealJidRef.current.add(key)
+    void client.healMissingRealJidRoomMessages?.(activeRoom.jid, poisoned).catch(() => {
+      healedMissingRealJidRef.current.delete(key)
+    })
+  }, [thread.isConnected, activeRoom?.jid, activeRoom?.joined, activeRoom?.isNonAnonymous, activeMessages, client])
+
   const handleRoomEncryptionPopoverOpen = useCallback(() => {
     if (!activeRoom || !thread.isConnected) return
     triggerRoomStateRefresh(activeRoom.jid, true)

@@ -1,7 +1,7 @@
 // @scope.file sdk.encryption.deferred_recovery
 // @hash sha256:d76085e679d19735
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref default sdk.encryption.inbound_stanza sha256:8a9dbc877d205cfc
+// @ref default sdk.encryption.inbound_stanza sha256:f56f0d1c2b071966
 // @ref default sdk.e2ee.manager sha256:91e9143479395c58
 // @ref default sdk.messages.identity sha256:6ac27683f8a35f00
 // @ref default sdk.accounts.storage_scope sha256:357f042466b757da

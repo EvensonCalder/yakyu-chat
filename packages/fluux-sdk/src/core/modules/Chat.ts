@@ -46,6 +46,7 @@ import { WhisperCounterpartGoneError } from '../errors'
 import {
   decryptStanzaInPlace,
   deriveConversationContext,
+  readRoomOpenPgpSigner,
   readStashedAuthoredAt,
   readStashedEncryptedPayload,
   readStashedContentAvailability,
@@ -279,15 +280,26 @@ export class Chat extends BaseModule {
     }
 
     if (stanza.attrs.type === 'groupchat' && stanza.getChild('openpgp', 'urn:xmpp:openpgp:0') &&
-        !context.delayEl && !stanza.getChild('delay', NS_DELAY) && !stanza.getChild('x', NS_MUC_USER)) {
+        !context.delayEl && !stanza.getChild('delay', NS_DELAY)) {
       const from = stanza.attrs.from ?? ''
       const roomJid = getBareJid(from)
-      this.deps.flushRoomOccupants?.(roomJid)
-      const room = this.deps.stores?.room.getRoom(roomJid)
-      const occupant = room?.joined ? room.occupants.get(getResource(from) ?? '') : undefined
-      const occupantId = stanza.getChild('occupant-id', NS_OCCUPANT_ID)?.attrs.id
-      if (occupant?.jid && (!occupantId || occupantId === occupant.occupantId)) {
-        stanza.children.push(xml('x', { xmlns: NS_MUC_USER }, xml('item', { jid: occupant.jid })))
+      if (!readRoomOpenPgpSigner(stanza, roomJid)) {
+        this.deps.flushRoomOccupants?.(roomJid)
+        const room = this.deps.stores?.room.getRoom(roomJid)
+        const nick = getResource(from) ?? ''
+        const occupant = room?.joined ? room.occupants.get(nick) : undefined
+        const occupantId = stanza.getChild('occupant-id', NS_OCCUPANT_ID)?.attrs.id
+        const ownBareJid = getBareJid(this.deps.getCurrentJid() ?? '')
+        const resolvedJid =
+          occupant?.jid && (!occupantId || occupantId === occupant.occupantId)
+            ? occupant.jid
+            : room?.joined && room.isNonAnonymous === true && room.occupants.size === 0 &&
+                nick !== '' && nick === room.nickname && ownBareJid && !occupantId
+              ? ownBareJid
+              : undefined
+        if (resolvedJid) {
+          stanza.children.push(xml('x', { xmlns: NS_MUC_USER }, xml('item', { jid: resolvedJid })))
+        }
       }
     }
     this.correctionReceipts.observe(stanza)

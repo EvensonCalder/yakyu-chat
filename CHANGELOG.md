@@ -5,6 +5,24 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.17] - 2026-12-02
+
+### Added
+
+- Auto-heal cached room messages previously rejected with `The room did not establish the sender’s real JID` by querying a narrow server MAM timestamp window (`±60s`, clamped to 24h), decrypting authoritative room archive entries, and updating rejected rows in-place once verified without requiring cache wipe or re-login.
+
+### Changed
+
+- Display `(online/total)` user counts in the Server Admin **Registered Users** header when `onlineUsers` is reported alongside `registeredUsers` (matching the sidebar room member counter format).
+- Eliminate redundant full-DOM `getBoundingClientRect()` scans on chat scroll/wheel ticks (`findBottomAnchorWithElement` shared into `readViewportGeometry`), synchronously re-pin live-edge arrivals inside `commitVirtualizerLayout` before browser paint to eliminate the 1-frame bottom gap snap, and keep the `@keyframes message-send` slide within bottom footer clearance (`6px`) so WebKit never inflates `scrollHeight` when sending messages.
+- Replace virtualized React rows in `EmojiPicker` with a reusable ShadowRoot-encapsulated native-DOM grid (`emojiGridDom.ts`) outside React's Fiber tree: frame 0 mounts the frequent section plus the initial 112 people emojis for instant open/reopen (~46 ms on macOS Retina WebKit), while remaining category sections attach lazily below the fold over ~4 animation frames and never unmount during scroll — eliminating scroll blanking completely (`0%` blank frames under rapid macOS trackpad momentum scrolling) with accessible Search Results (`aria-posinset`) and `radiogroup` skin-tone layered Escape dismissal.
+- Polish Settings UI consistency across light and dark modes: add hairline divider and balanced padding inside expanded `SettingsDisclosure` panels, redesign Appearance `Advanced Customization` rows into aligned label + secondary button rows, fix the default accent color swatch double-ring collision, wrap Privacy settings controls in matching `fluux-card` containers, and standardize secondary action buttons (`+ Add Field` with `8px` dropdown gap in Profile and `Export badge diagnostics` in Notifications).
+
+### Fixed
+
+- Fix desktop titlebar double-click to zoom/maximize on macOS (and Windows/Linux): grant `core:window:allow-toggle-maximize` in Tauri capabilities and detect double-clicks directly on `mousedown` (including when macOS `performWindowDragWithEvent:` resets `event.detail` to `1`) across both `AppBar` and login/reconnect `TitleBar`.
+- Iterate all `<x xmlns="http://jabber.org/protocol/muc#user">` children in `readRoomOpenPgpSigner` (failing closed on conflicting JIDs) and check `readRoomOpenPgpSigner` directly in live `Chat` room handling so stanzas carrying an auxiliary JID-less `<x>` element still resolve the sender's real JID; allow non-delayed live echoes of own nick during SM-resume occupant hydration to resolve to `ownBareJid` while preserving full OpenPGP signature and addressee verification.
+
 ## [0.19.0-yakyu.16] - 2026-12-02
 
 ### Added
