@@ -1,3 +1,12 @@
+// @scope.file ui.file_attachments
+// @hash sha256:adc12080f4e4f344
+// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @ref default ui.reduced_motion sha256:e906379361f00734
+// @ref default ui.static_image_frame sha256:aa4a343447b725a8
+// @ref default ui.media_display_size sha256:cf2d4d283f716f4d
+// @ref default ui.deferred_media_placeholder sha256:99e9274264c30c4e
+// @ref default ui.unplayable_media_card sha256:c031a44fa1d2c005
+// Inline image, GIF, video, audio, and file attachment renderers: animates GIFs by default (freezing under reduced motion), maps image/video preview sizes into consistent min/max bounds, and keeps videos height-locked without autoPlay.
 import { useState, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Music, Film, FileText, Archive, File, BookOpen, Loader2, ImageOff, FileX, Image as ImageIcon } from 'lucide-react'
@@ -10,6 +19,9 @@ import { DeferredMediaPlaceholder } from './DeferredMediaPlaceholder'
 import { UnplayableMediaCard } from './UnplayableMediaCard'
 import { useDeferredMedia } from '@/hooks/useDeferredMedia'
 import { useContextMenu } from '@/hooks/useContextMenu'
+import { useReducedMotion } from '@/hooks/useReducedMotion'
+import { useStaticFrameState } from '@/utils/staticImageFrame'
+import { computeMediaDisplayBox, IMAGE_DISPLAY_BOUNDS, VIDEO_DISPLAY_BOUNDS } from '@/utils/mediaDisplaySize'
 import { isPdfMimeType, isDocumentMimeType, isArchiveMimeType, isEbookMimeType, getFileTypeLabel, isRenderableImageMime } from '@/utils/thumbnail'
 import { downloadAttachment } from '@/utils/download'
 import { isUnsupportedMediaType } from '@/utils/mediaSupport'
@@ -44,37 +56,53 @@ interface AttachmentProps {
   isOwnMessage?: boolean
 }
 
+function isGifMimeType(mediaType?: string): boolean {
+  return mediaType?.split(';')[0]?.trim().toLowerCase() === 'image/gif'
+}
+
 /**
- * Image attachment preview with clickable link to full image
- * Falls back to main URL when no thumbnail is provided (e.g., from other XMPP clients)
- * Uses direct media URLs for browser/WebView loading.
+ * Image attachment preview with clickable link to full image.
+ *
+ * GIFs default to animating inline using the original URL (instead of the static
+ * JPEG thumbnail generated on upload) unless reduced motion is enabled, in which
+ * case they display the static thumbnail or a frozen first-frame PNG.
  */
 export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoad, isOwnMessage }: AttachmentProps) {
   const { t } = useTranslation()
   const isImage = isRenderableImageMime(attachment.mediaType)
+  const isGif = isGifMimeType(attachment.mediaType)
+  const reducedMotion = useReducedMotion()
   const [lightboxOpen, setLightboxOpen] = useState(false)
   const [downloadBusy, setDownloadBusy] = useState(false)
   const imageMenu = useContextMenu()
 
-  // Use thumbnail if available, otherwise fall back to main URL. Encryption
-  // params track the chosen source: if we picked the thumbnail URL we need
-  // the thumbnail's encryption params (they use distinct keys from the main
-  // file), not the main file's.
-  const hasThumbnail = Boolean(attachment.thumbnail?.uri)
-  const originalImageSrc = attachment.thumbnail?.uri || attachment.url
-  const originalEncryption = hasThumbnail
+  // For standard images: prefer thumbnail when available (saves bandwidth).
+  // For GIFs: use the main animated URL by default so GIFs play inline; switch
+  // to a static non-GIF thumbnail (when available) only under reduced motion.
+  // Encryption params always track the chosen source (distinct keys per blob).
+  const hasStaticThumbnail = Boolean(
+    attachment.thumbnail?.uri && !isGifMimeType(attachment.thumbnail.mediaType),
+  )
+  const useThumbnail = isGif
+    ? (reducedMotion && hasStaticThumbnail)
+    : Boolean(attachment.thumbnail?.uri)
+  const originalImageSrc = useThumbnail ? attachment.thumbnail!.uri : attachment.url
+  const originalEncryption = useThumbnail
     ? attachment.thumbnail?.encryption
     : attachment.encryption
 
-  // Check if this URL previously failed - initialize state from cache
-  const [loadError, setLoadError] = useState(() => failedUrlCache.has(originalImageSrc))
-  // An unsized image has no box until it decodes; reserveBox holds the default 4:3 box open
-  // until then so a lazy or late decode above the reader does not resize the row. Keyed by
-  // source so a corrected attachment (new URL, same component) is reserved again.
-  const [decodedSrc, setDecodedSrc] = useState<string | null>(null)
+  // Track failed source URL so switching between animated GIF and static
+  // thumbnail on live reduced-motion toggles never carries a stale error.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const loadError = failedSrc === originalImageSrc || failedUrlCache.has(originalImageSrc)
+  // An unsized image has no box until it decodes; decodedMeta records its
+  // decoded source + natural dimensions so tiny or oversized unsized images
+  // map into IMAGE_DISPLAY_BOUNDS cleanly once decoded.
+  const [decodedMeta, setDecodedMeta] = useState<{ src: string; width: number; height: number } | null>(null)
 
-  // Media-autoload gating: defer fetch unless policy allows or user tapped
-  const { shouldLoad, approve } = useDeferredMedia(originalImageSrc, isOwnMessage)
+  // Key deferral by the canonical attachment URL so live reduced-motion toggles
+  // do not re-lock an already approved GIF behind the tap-to-load placeholder.
+  const { shouldLoad, approve } = useDeferredMedia(attachment.url, isOwnMessage)
 
   // Fetch + decrypt if encrypted (XEP-0454), or proxy through the platform
   // cache for plaintext. Branches internal to the hook; renderer is
@@ -95,6 +123,13 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
 
   // Source actually rendered: the consent-gated fetch result, or the cache hit.
   const effectiveSrc = shouldLoad ? proxiedImageSrc : cachedUrl
+  // When reduced motion is active on a GIF without a static thumbnail, freeze
+  // its first frame via canvas so it never auto-plays inline.
+  const needsStaticFrameFreeze = isGif && reducedMotion && !useThumbnail
+  const { frame: frozenGifFrame, pending: freezingGif } = useStaticFrameState(
+    effectiveSrc,
+    needsStaticFrameFreeze,
+  )
   // True when shown purely from cache without consent — gates lightbox fetch.
   const displayedFromCacheOnly = !shouldLoad && Boolean(cachedUrl)
 
@@ -103,27 +138,19 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
     return null
   }
 
-  // Prefer XEP-0446 original dimensions, fall back to thumbnail dimensions
-  const width = attachment.width ?? attachment.thumbnail?.width
-  const height = attachment.height ?? attachment.thumbnail?.height
-  const hasKnownDimensions = width !== undefined && height !== undefined
-  const reserveBox = !hasKnownDimensions && decodedSrc !== originalImageSrc
+  // Prefer XEP-0446 original dimensions, fall back to thumbnail dimensions,
+  // or natural dimensions once an unsized image decodes.
+  const metaWidth = attachment.width ?? attachment.thumbnail?.width
+  const metaHeight = attachment.height ?? attachment.thumbnail?.height
+  const hasKnownDimensions = metaWidth !== undefined && metaHeight !== undefined
+  const activeDecoded = decodedMeta && decodedMeta.src === originalImageSrc ? decodedMeta : null
+  const width = metaWidth ?? activeDecoded?.width
+  const height = metaHeight ?? activeDecoded?.height
+  const reserveBox = !hasKnownDimensions && !activeDecoded
 
-  // Calculate aspect ratio to reserve space and prevent layout shift
-  // Use 4:3 as default for unknown dimensions (common photo ratio)
-  const DEFAULT_ASPECT_RATIO = 4 / 3
-  const aspectRatio = hasKnownDimensions
-    ? width / height
-    : DEFAULT_ASPECT_RATIO
-
-  // For very wide images (aspect ratio > 3), limit max-width to prevent thin strips
-  // spanning the full container width. This makes them more compact thumbnails.
-  // The wider the aspect ratio, the more we constrain the width.
-  const DEFAULT_MAX_WIDTH = 384 // max-w-sm
-  const maxWidthPx = hasKnownDimensions && aspectRatio > 3
-    // Scale down: 3:1 → 300px, 4:1 → 280px, 5:1 → 260px, 8:1 → 200px
-    ? Math.max(200, Math.round(340 - (aspectRatio - 3) * 20))
-    : DEFAULT_MAX_WIDTH
+  const displayBox = computeMediaDisplayBox({ width, height }, IMAGE_DISPLAY_BOUNDS)
+  const boxAspectRatio = displayBox.widthPx / displayBox.heightPx
+  const maxWidthPx = displayBox.widthPx
 
   // Show tap-to-load placeholder only when deferred AND nothing is cached.
   if (isImage && !shouldLoad && !cachedUrl && !isPeeking) {
@@ -134,22 +161,24 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
         label={t('chat.loadImage')}
         name={attachment.name}
         sizeLabel={attachment.size ? formatBytes(attachment.size) : undefined}
-        aspectRatio={aspectRatio}
+        aspectRatio={boxAspectRatio}
         maxWidthPx={maxWidthPx}
+        maxHeightPx={IMAGE_DISPLAY_BOUNDS.maxHeight}
         onLoad={approve}
       />
     )
   }
 
-  // Show loading placeholder while fetching (consent path) or peeking the cache.
-  if ((shouldLoad && isLoading) || (!shouldLoad && isPeeking)) {
+  // Show loading placeholder while fetching (consent path), peeking the cache,
+  // or extracting a frozen first frame for a GIF under reduced motion.
+  if ((shouldLoad && isLoading) || (!shouldLoad && isPeeking) || (needsStaticFrameFreeze && freezingGif)) {
     return (
       // The 8px top padding sits OUTSIDE the aspect-ratio box, exactly as on the shown image
       // below, so the row keeps its height when the image replaces the spinner.
-      <div className="pt-2" style={{ maxWidth: `${maxWidthPx}px` }}>
+      <div className="pt-2" style={{ width: `${maxWidthPx}px`, maxWidth: '100%' }}>
         <div
           className="rounded-lg bg-fluux-hover/60 flex items-center justify-center"
-          style={{ aspectRatio, maxHeight: '300px', minHeight: '100px' }}
+          style={{ aspectRatio: boxAspectRatio, maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`, minHeight: `${IMAGE_DISPLAY_BOUNDS.minHeight}px` }}
         >
           <Loader2 className="size-6 text-fluux-muted animate-spin" />
         </div>
@@ -167,7 +196,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
     const inner = (
       <div
         className="flex flex-col items-center justify-center gap-2 px-3 rounded-lg bg-fluux-bg/60 border border-fluux-border hover:bg-fluux-hover/60 transition-colors text-fluux-muted"
-        style={{ aspectRatio, maxHeight: '300px', minHeight: '100px' }}
+        style={{ aspectRatio: boxAspectRatio, maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`, minHeight: `${IMAGE_DISPLAY_BOUNDS.minHeight}px` }}
       >
         <ImageOff className="size-6 flex-shrink-0" />
         <p className="text-sm font-medium truncate max-w-full">
@@ -195,8 +224,8 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
               setDownloadBusy(false)
             }
           }}
-          className="block mt-2 rounded-lg group/file w-full text-start disabled:opacity-70"
-          style={{ maxWidth: `${maxWidthPx}px` }}
+          className="block mt-2 rounded-lg group/file text-start disabled:opacity-70"
+          style={{ width: `${maxWidthPx}px`, maxWidth: '100%' }}
           aria-label={t(saveActionLabelKey())}
           tabIndex={-1}
         >
@@ -210,13 +239,15 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
         target="_blank"
         rel="noopener noreferrer"
         className="block mt-2 rounded-lg group/file"
-        style={{ maxWidth: `${maxWidthPx}px` }}
+        style={{ width: `${maxWidthPx}px`, maxWidth: '100%' }}
         tabIndex={-1}
       >
         {inner}
       </a>
     )
   }
+
+  const displaySrc = needsStaticFrameFreeze ? (frozenGifFrame ?? effectiveSrc) : effectiveSrc
 
   return (
     <>
@@ -233,43 +264,53 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
           // Inside a message the bubble's menu carries the image items.
           if (!e.currentTarget.closest('[data-message-id]')) imageMenu.handleContextMenu(e)
         }}
-        className={`block ${reserveBox ? 'w-full ' : ''}mt-2 rounded-lg overflow-hidden hover:opacity-90 transition-opacity cursor-pointer text-start`}
-        style={{ maxWidth: `${maxWidthPx}px` }}
+        className={`relative block ${reserveBox ? 'w-full ' : ''}mt-2 rounded-lg overflow-hidden hover:opacity-90 transition-opacity cursor-pointer text-start${displayBox.isExtremeAspect ? ' bg-fluux-hover/40' : ''}`}
+        style={{ width: `${displayBox.widthPx}px`, maxWidth: '100%' }}
         tabIndex={-1}
       >
-        {/* Until an unsized image decodes, the <img> itself has no box (its alt text lays out
-            inline and ignores aspect-ratio) and a button shrink-wraps to nothing, so the button
-            takes the full available width and a wrapper holds the default box open. The wrapper
-            stays mounted afterwards so the load is never restarted. */}
-        <div style={reserveBox ? { aspectRatio, maxHeight: '300px' } : undefined}>
+        <div
+          style={{
+            aspectRatio: boxAspectRatio,
+            maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`,
+            minHeight: `${IMAGE_DISPLAY_BOUNDS.minHeight}px`,
+          }}
+        >
           <img
-            src={effectiveSrc}
+            src={displaySrc}
             alt={attachment.name || t('chat.imageAttachment')}
-            width={width}
-            height={height}
-            className="block max-w-full rounded-lg object-contain"
-            style={{
-              aspectRatio: aspectRatio,
-              maxHeight: '300px',
-              ...(reserveBox ? { display: 'block', width: '100%', height: '100%' } : null),
-            }}
+            width={displayBox.widthPx}
+            height={displayBox.heightPx}
+            className="block w-full h-full rounded-lg object-contain"
             loading="lazy"
             // Notify the scroll layer ONLY when the load could shift layout. With known
-            // dimensions the aspect-ratio box above was reserved before decode, so the load
+            // dimensions the mapped box above was reserved before decode, so the load
             // moves nothing — and poking the scroll layer ran a non-idempotent re-anchor pass
             // that injected a small reading-position drift compounding across conversation
             // re-opens (cached <img>s re-fire onLoad on every re-mount). Unsized images fall
             // back to a default box that the real decode CAN resize, so those still notify.
-            onLoad={hasKnownDimensions ? undefined : () => {
-              setDecodedSrc(originalImageSrc)
+            onLoad={hasKnownDimensions ? undefined : (event) => {
+              const img = event.currentTarget
+              setDecodedMeta({
+                src: originalImageSrc,
+                width: img.naturalWidth || IMAGE_DISPLAY_BOUNDS.maxWidth,
+                height: img.naturalHeight || Math.round(IMAGE_DISPLAY_BOUNDS.maxWidth / IMAGE_DISPLAY_BOUNDS.defaultAspectRatio),
+              })
               onLoad?.()
             }}
             onError={() => {
               failedUrlCache.add(originalImageSrc)
-              setLoadError(true)
+              setFailedSrc(originalImageSrc)
             }}
           />
         </div>
+        {isGif && reducedMotion && (
+          <span
+            data-gif-paused-badge=""
+            className="pointer-events-none absolute bottom-2 start-2 px-1.5 py-0.5 rounded bg-black/70 text-[11px] font-semibold tracking-wide text-white"
+          >
+            GIF
+          </span>
+        )}
       </button>
       <ImageContextMenu
         originalUrl={attachment.url}
@@ -334,11 +375,18 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
   // Linux/KDE with WebKitGTK where video controls cause continuous height changes).
   const width = attachment.width ?? attachment.thumbnail?.width
   const height = attachment.height ?? attachment.thumbnail?.height
-  const aspectRatio = (width && height) ? width / height : 16 / 9
+  const videoBox = computeMediaDisplayBox({ width, height }, VIDEO_DISPLAY_BOUNDS)
+  const aspectRatio = videoBox.widthPx / videoBox.heightPx
+  const maxWidthPx = videoBox.widthPx
 
-  // Shared container style: stable dimensions + layout containment to isolate
-  // video control visibility changes from affecting parent layout measurements
-  const containerStyle = { aspectRatio, contain: 'layout' as const }
+  // Shared container style: stable dimensions + bounded height + layout containment
+  // to isolate video control visibility changes from affecting parent layout measurements
+  const containerStyle = {
+    aspectRatio,
+    maxHeight: `${VIDEO_DISPLAY_BOUNDS.maxHeight}px`,
+    minHeight: `${VIDEO_DISPLAY_BOUNDS.minHeight}px`,
+    contain: 'layout' as const,
+  }
 
   // Show tap-to-load placeholder when media autoload is deferred
   if (isVideo && !shouldLoad) {
@@ -350,7 +398,8 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
         name={attachment.name}
         sizeLabel={attachment.size ? formatBytes(attachment.size) : undefined}
         aspectRatio={aspectRatio}
-        maxWidthPx={448}
+        maxWidthPx={maxWidthPx}
+        maxHeightPx={VIDEO_DISPLAY_BOUNDS.maxHeight}
         onLoad={approve}
       />
     )
@@ -359,8 +408,13 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
   // Show loading state
   if (isLoading) {
     return (
-      <div className="pt-2 max-w-md rounded-lg overflow-hidden bg-black flex items-center justify-center" style={containerStyle}>
-        <Loader2 className="size-8 text-fluux-muted animate-spin" />
+      <div className="pt-2" style={{ maxWidth: `${maxWidthPx}px` }}>
+        <div
+          className="w-full rounded-lg overflow-hidden bg-black flex items-center justify-center"
+          style={containerStyle}
+        >
+          <Loader2 className="size-8 text-fluux-muted animate-spin" />
+        </div>
       </div>
     )
   }
@@ -381,6 +435,8 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
         icon={Film}
         message={t(isDirectFallback ? 'chat.mediaUnavailableOrUnsupported' : 'chat.videoFormatUnsupported')}
         aspectRatio={aspectRatio}
+        maxWidthPx={maxWidthPx}
+        maxHeightPx={VIDEO_DISPLAY_BOUNDS.maxHeight}
       />
     )
   }
@@ -388,74 +444,81 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
   // Show error/fallback if fetch failed or video failed to load (404, etc.)
   if (retrievalFailed || loadFailure) {
     return (
-      <div className="pt-2 max-w-md rounded-lg overflow-hidden bg-fluux-hover/60 border border-fluux-border" style={containerStyle}>
-        <div className="flex flex-col items-center justify-center text-fluux-muted text-sm py-8 gap-2">
-          <FileX className="size-8" />
-          <span>{t('chat.videoUnavailable')}</span>
-        </div>
-        <div className="flex items-center gap-2 px-3 py-2 bg-fluux-bg/40">
-          {attachment.name && (
-            <div className="flex items-center gap-2 min-w-0">
-            <Film className="size-4 text-fluux-muted flex-shrink-0" />
-            <span className="text-sm text-fluux-muted truncate">{attachment.name}</span>
-            </div>
-          )}
-          <Tooltip content={t(saveActionLabelKey())} position="top">
-            <AttachmentDownloadButton
-              attachment={attachment}
-              className="ms-auto p-1 rounded hover:bg-fluux-bg transition-colors flex-shrink-0"
-              iconClassName="size-4 text-fluux-muted hover:text-fluux-text"
-            />
-          </Tooltip>
+      <div className="pt-2" style={{ maxWidth: `${maxWidthPx}px` }}>
+        <div className="rounded-lg overflow-hidden bg-fluux-hover/60 border border-fluux-border">
+          <div
+            className="flex flex-col items-center justify-center text-fluux-muted text-sm py-8 gap-2"
+            style={containerStyle}
+          >
+            <FileX className="size-8" />
+            <span>{t('chat.videoUnavailable')}</span>
+          </div>
+          <div className="flex items-center gap-2 px-3 py-2 bg-fluux-bg/40">
+            {attachment.name && (
+              <div className="flex items-center gap-2 min-w-0">
+              <Film className="size-4 text-fluux-muted flex-shrink-0" />
+              <span className="text-sm text-fluux-muted truncate">{attachment.name}</span>
+              </div>
+            )}
+            <Tooltip content={t(saveActionLabelKey())} position="top">
+              <AttachmentDownloadButton
+                attachment={attachment}
+                className="ms-auto p-1 rounded hover:bg-fluux-bg transition-colors flex-shrink-0"
+                iconClassName="size-4 text-fluux-muted hover:text-fluux-text"
+              />
+            </Tooltip>
+          </div>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="pt-2 max-w-md rounded-lg overflow-hidden bg-black">
-      {/* Height-locked video region: the box height is fixed by aspect-ratio and
-          the <video> is absolutely positioned to fill it, so native controls
-          render as an overlay and can never change the box height. On WebKitGTK
-          that height oscillation is what drives the message-list ResizeObserver
-          scroll-correction feedback loop. */}
-      <div className="relative w-full" style={containerStyle}>
-        <video
-          src={proxiedVideoUrl}
-          controls
-          preload="metadata"
-          poster={proxiedPosterUrl || undefined}
-          className="absolute inset-0 h-full w-full object-contain"
-          tabIndex={-1}
-          // No scroll-notify on metadata load: the box is height-locked (see above), so the load
-          // never shifts layout — poking the scroll layer would only run a spurious re-anchor that
-          // drifts the reading position (the same creep the ImageAttachment onLoad gate prevents).
-          onError={(event) => {
-            const failure = classifyMediaLoadFailure(event.currentTarget.error)
-            mediaFailureCache.set(attachment.url, failure)
-            setLoadFailure(failure)
-          }}
-        />
-      </div>
-      {/* Video info bar */}
-      {attachment.name && (
-        <div className="flex items-center gap-2 px-3 py-2 bg-fluux-bg/60 border-t border-fluux-border">
-          <Film className="size-4 text-fluux-muted flex-shrink-0" />
-          <span className="text-sm text-fluux-text truncate">{attachment.name}</span>
-          {attachment.duration !== undefined && (
-            <span className="text-xs text-fluux-muted ms-auto flex-shrink-0">
-              {formatDuration(attachment.duration)}
-            </span>
-          )}
-          <Tooltip content={t(saveActionLabelKey())} position="top">
-            <AttachmentDownloadButton
-              attachment={attachment}
-              className="p-1 rounded hover:bg-fluux-bg transition-colors flex-shrink-0"
-              iconClassName="size-4 text-fluux-muted hover:text-fluux-text"
-            />
-          </Tooltip>
+    <div className="pt-2" style={{ maxWidth: `${maxWidthPx}px` }}>
+      <div className="rounded-lg overflow-hidden bg-black">
+        {/* Height-locked video region: the box height is fixed by aspect-ratio and
+            maxHeight, and the <video> is absolutely positioned to fill it, so native
+            controls render as an overlay and can never change the box height. On
+            WebKitGTK that height oscillation is what drives the message-list
+            ResizeObserver scroll-correction feedback loop. */}
+        <div className="relative w-full" style={containerStyle}>
+          <video
+            src={proxiedVideoUrl}
+            controls
+            preload="metadata"
+            poster={proxiedPosterUrl || undefined}
+            className="absolute inset-0 h-full w-full object-contain"
+            tabIndex={-1}
+            // No scroll-notify on metadata load: the box is height-locked (see above), so the load
+            // never shifts layout — poking the scroll layer would only run a spurious re-anchor that
+            // drifts the reading position (the same creep the ImageAttachment onLoad gate prevents).
+            onError={(event) => {
+              const failure = classifyMediaLoadFailure(event.currentTarget.error)
+              mediaFailureCache.set(attachment.url, failure)
+              setLoadFailure(failure)
+            }}
+          />
         </div>
-      )}
+        {/* Video info bar */}
+        {attachment.name && (
+          <div className="flex items-center gap-2 px-3 py-2 bg-fluux-bg/60 border-t border-fluux-border">
+            <Film className="size-4 text-fluux-muted flex-shrink-0" />
+            <span className="text-sm text-fluux-text truncate">{attachment.name}</span>
+            {attachment.duration !== undefined && (
+              <span className="text-xs text-fluux-muted ms-auto flex-shrink-0">
+                {formatDuration(attachment.duration)}
+              </span>
+            )}
+            <Tooltip content={t(saveActionLabelKey())} position="top">
+              <AttachmentDownloadButton
+                attachment={attachment}
+                className="p-1 rounded hover:bg-fluux-bg transition-colors flex-shrink-0"
+                iconClassName="size-4 text-fluux-muted hover:text-fluux-text"
+              />
+            </Tooltip>
+          </div>
+        )}
+      </div>
     </div>
   )
 })

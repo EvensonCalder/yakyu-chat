@@ -55,6 +55,7 @@ def verify_token(token: str, secret: str) -> str:
 
 - Write all Intent comments in concise, clear **English**.
 - **High signal, zero filler**: Explain *what* responsibility the unit owns, *why* a design/abstraction/algorithm was chosen, and non-obvious invariants, edge cases, security properties, or performance trade-offs.
+- **Spec vs. Implementation Intent separation**: Write high-level `spec.*` Scopes around **verifiable invariants, failure modes/fail-closed rules, module ownership boundaries, and external contracts/budgets** (avoid volatile line-by-line implementation steps so Specs stay stable); document concrete algorithms, platform workarounds, and trade-offs inside each implementing module/function's own Scope Intent.
 - **Never restate syntax**: Do not repeat facts obvious from the function signature or code lines. Prefer `@ref default` when a call's purpose is obvious.
 ### Project Focus Areas
 - Correctness invariants and edge-case assumptions
@@ -63,12 +64,14 @@ def verify_token(token: str, secret: str) -> str:
 
 ## 4. Standard CLI Workflow
 
-1. **Explore Surgically (Save Tokens)**:
-   - Run `mela graph -i` (topology + `file:start-end` + 1-line Intent/reason), `mela context` (architecture overview), or `mela search "termA|termB"` (case-insensitive regex, `|` alternation, `camelCase`<->`snake_case` matching, and inner AST symbol spans inside `@scope.file` / class Scopes) BEFORE broad `grep` or full-file reads.
-   - `mela graph`, `mela context`, and `mela search` emit workspace `Root:` plus exact `file:start-end` spans: read only those targeted line ranges (`StartLine`..`EndLine`) instead of loading entire large files.
-   - Drill into callers/impact with `mela context <scope> --reverse` or `mela inspect <s1> [<s2>...]`.
-2. **Create Code**: Write implementation + Scope Intent + `@ref` -> run `mela hash --write` -> fill in any newly created target hashes -> run `mela check`.
+1. **Explore Surgically & Read Code in One Turn (Prefer `mela` over raw `grep`/`sed`)**:
+   - Run `mela graph -i` (topology + `file:start-end` + 1-line Intent/reason), `mela context` (architecture overview), or `mela search "termA|termB"` (Scope/Intent/AST symbol search) BEFORE broad `grep` or full-file reads.
+   - Need to grep literal strings, error messages, CSS classes, or untracked code? Run `mela search --text "<regex>"` (`-t`, optional `-C 2`): it scans all non-ignored files and automatically annotates every match with its enclosing Scope, Intent, `@implements` Specs, `used by` callers, `calls` dependencies, or `[untracked]` onboarding flag.
+   - Need source code without a second `read_file`/`sed` turn? Run `mela inspect <s1> [<s2>...] --code` (alias `mela show`; optionally add `--with-deps`, `--with-callers`, `--max-lines N`). Omit `--code` when compact metadata + coordinates suffice.
+   - Drill into callers/impact with `mela context <scope> --reverse` or analyze your current working-tree/staged changes with `mela impact [--staged | --base <ref>] [--code]`.
+2. **Create Code**: Write implementation + Scope Intent + `@ref` -> run `mela hash --write` -> fill in any newly created target hashes -> run `mela check --strict`.
 3. **Modify Existing Code (Zero-Waste Sync)**:
-   - Edit code, update Scope Intent if behavior or invariants changed, and include any newly added `@ref` lines up front (use `pending` if a new target hash does not exist yet).
+   - Edit code, update Scope Intent if behavior or invariants changed, and onboard any untracked implementation file you touch (prefer whole-repo scanning + `.melaignore` rather than manual `[project] include` allowlists).
+   - Run `mela impact` to inspect touched Scopes, downstream callers needing review, and any untracked implementation changes.
    - Run your language formatter / compiler / test suite FIRST (e.g., `gofmt`, `tsc`, `cargo check`, unit tests) so code edits and formatting are completely settled before syncing hashes.
-   - Run `mela hash --write` once: `mela` refreshes modified Scope hashes and prints both any scope-local issues (`EmptyScopeIntent`, `UnreferencedCall`) and affected caller `line N:` `@ref` snippets. If `mela hash --write` reports scope-local issues on a Scope, fix those first and re-run `mela hash --write` before finalizing caller `@ref` hashes; otherwise update each stale `@ref` hash directly in one pass and run `mela check` once at the end (avoid chaining `mela hash --write && mela check --strict` before updating stale `@ref`s).
+   - Run `mela hash --write` once: `mela` refreshes modified Scope hashes and prints both any scope-local issues (`EmptyScopeIntent`, `UnreferencedCall`) and affected caller `line N:` `@ref` snippets. If `mela hash --write` reports scope-local issues on a Scope, fix those first and re-run `mela hash --write` before finalizing caller `@ref` hashes; otherwise update each stale `@ref` hash directly in one pass and run `mela check --strict` once at the end (avoid chaining `mela hash --write && mela check --strict` before updating stale `@ref`s).

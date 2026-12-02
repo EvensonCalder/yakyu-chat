@@ -5,6 +5,8 @@ import { MessageAttachments } from './MessageAttachments'
 import { MediaAutoloadProvider } from '@/contexts'
 import { __resetApprovedMediaUrlsForTest } from '@/utils/mediaAutoload'
 import { resetMediaSupportCache } from '@/utils/mediaSupport'
+import { useSettingsStore } from '@/stores/settingsStore'
+import { clearStaticFrameCacheForTests } from '@/utils/staticImageFrame'
 import type { FileAttachment } from '@fluux/sdk'
 
 const MEDIA_ERR_NETWORK = 2
@@ -843,5 +845,225 @@ describe('encrypted media download controls', () => {
     const control = screen.getByRole('button')
     fireEvent.click(control)
     expect(downloadAttachmentSpy).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('GIF inline playback and reduced-motion freezing', () => {
+  const mainEnc = { cipher: 'aes-256-gcm' as const, key: new Uint8Array(32).fill(0xaa), iv: new Uint8Array(12).fill(0xbb) }
+  const thumbEnc = { cipher: 'aes-256-gcm' as const, key: new Uint8Array(32).fill(0xcc), iv: new Uint8Array(12).fill(0xdd) }
+
+  beforeEach(() => {
+    useSettingsStore.setState({ motionPreference: 'full' })
+    clearStaticFrameCacheForTests()
+    useAttachmentUrlSpy.mockReset()
+    useAttachmentUrlSpy.mockImplementation((url: string | undefined) => ({
+      url: url ?? null,
+      isLoading: false,
+      error: null,
+      isDirectFallback: false,
+    }))
+    useCachedMediaUrlSpy.mockReturnValue({ cachedUrl: null, isPeeking: false })
+  })
+
+  afterEach(() => {
+    useSettingsStore.setState({ motionPreference: 'system' })
+  })
+
+  it('animates GIFs by default using attachment.url (and main encryption) instead of the static JPEG thumbnail', () => {
+    const gif: FileAttachment = {
+      url: 'https://files.example/dance.gif',
+      mediaType: 'image/gif',
+      name: 'dance.gif',
+      width: 320,
+      height: 240,
+      encryption: mainEnc,
+      thumbnail: {
+        uri: 'https://files.example/thumb_dance.jpg',
+        mediaType: 'image/jpeg',
+        width: 320,
+        height: 240,
+        encryption: thumbEnc,
+      },
+    }
+
+    const { container } = render(<ImageAttachment attachment={gif} />)
+    expect(useAttachmentUrlSpy).toHaveBeenCalledWith(gif.url, mainEnc, true)
+    expect(container.querySelector('img')).toHaveAttribute('src', gif.url)
+    expect(container.querySelector('[data-gif-paused-badge]')).toBeNull()
+  })
+
+  it('switches GIFs to the static JPEG thumbnail (with thumbnail encryption) and shows GIF badge when reduced motion is enabled', () => {
+    useSettingsStore.setState({ motionPreference: 'reduced' })
+    const gif: FileAttachment = {
+      url: 'https://files.example/dance.gif',
+      mediaType: 'image/gif',
+      name: 'dance.gif',
+      width: 320,
+      height: 240,
+      encryption: mainEnc,
+      thumbnail: {
+        uri: 'https://files.example/thumb_dance.jpg',
+        mediaType: 'image/jpeg',
+        width: 320,
+        height: 240,
+        encryption: thumbEnc,
+      },
+    }
+
+    const { container } = render(<ImageAttachment attachment={gif} />)
+    expect(useAttachmentUrlSpy).toHaveBeenCalledWith(gif.thumbnail!.uri, thumbEnc, true)
+    expect(container.querySelector('img')).toHaveAttribute('src', gif.thumbnail!.uri)
+    expect(container.querySelector('[data-gif-paused-badge]')).toHaveTextContent('GIF')
+  })
+
+  it('freezes a thumbnail-less GIF to its first frame via staticImageFrame when reduced motion is enabled', async () => {
+    useSettingsStore.setState({ motionPreference: 'reduced' })
+    const gifBytes = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0, 0]).buffer
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      arrayBuffer: async () => gifBytes,
+    } as Response)
+    const origImage = globalThis.Image
+    const getCtxSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D)
+    const toDataUrlSpy = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,FROZEN')
+    class MockImage {
+      naturalWidth = 64
+      naturalHeight = 64
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(_v: string) {
+        queueMicrotask(() => { this.onload?.() })
+      }
+    }
+    vi.stubGlobal('Image', MockImage)
+
+    try {
+      const gifNoThumb: FileAttachment = {
+        url: 'https://files.example/raw.gif',
+        mediaType: 'image/gif',
+        name: 'raw.gif',
+        width: 64,
+        height: 64,
+      }
+      const { container } = render(<ImageAttachment attachment={gifNoThumb} />)
+      // Holds loading spinner until frozen first frame is ready (no animated flash)
+      expect(container.querySelector('img')).toBeNull()
+      await vi.waitFor(() => {
+        expect(container.querySelector('img')).toHaveAttribute('src', 'data:image/png;base64,FROZEN')
+      })
+      expect(container.querySelector('[data-gif-paused-badge]')).toHaveTextContent('GIF')
+    } finally {
+      vi.stubGlobal('Image', origImage)
+      fetchSpy.mockRestore()
+      getCtxSpy.mockRestore()
+      toDataUrlSpy.mockRestore()
+    }
+  })
+
+  it('still prefers thumbnail for non-GIF images even when full motion is enabled', () => {
+    const jpg: FileAttachment = {
+      url: 'https://files.example/photo.jpg',
+      mediaType: 'image/jpeg',
+      name: 'photo.jpg',
+      width: 800,
+      height: 600,
+      thumbnail: {
+        uri: 'https://files.example/thumb_photo.jpg',
+        mediaType: 'image/jpeg',
+        width: 320,
+        height: 240,
+      },
+    }
+
+    render(<ImageAttachment attachment={jpg} />)
+    expect(useAttachmentUrlSpy).toHaveBeenCalledWith(jpg.thumbnail!.uri, undefined, true)
+  })
+})
+
+describe('VideoAttachment responsive aspect-ratio sizing and no autoplay', () => {
+  beforeEach(() => {
+    useAttachmentUrlSpy.mockReset()
+    useAttachmentUrlSpy.mockImplementation((url: string | undefined) => ({
+      url: url ?? null,
+      isLoading: false,
+      error: null,
+      isDirectFallback: false,
+    }))
+  })
+
+  it('caps portrait 9:16 video height to 360px, narrows maxWidth to 240px, locks layout, and never sets autoPlay', () => {
+    const portrait: FileAttachment = {
+      url: 'https://files.example/reel.mp4',
+      mediaType: 'video/mp4',
+      name: 'reel.mp4',
+      width: 1080,
+      height: 1920,
+    }
+
+    const { container } = render(<VideoAttachment attachment={portrait} />)
+    const outer = container.firstElementChild as HTMLElement
+    expect(outer.style.maxWidth).toBe('240px')
+
+    const video = container.querySelector('video')!
+    expect(video).toBeTruthy()
+    expect(video.autoplay).toBe(false)
+    expect(video.hasAttribute('autoplay')).toBe(false)
+    expect(video.parentElement!.style.maxHeight).toBe('360px')
+    expect(video.parentElement!.style.contain).toBe('layout')
+  })
+
+  it('keeps landscape 16:9 video at 448px maxWidth and square 1:1 video at 360px maxWidth', () => {
+    const landscape: FileAttachment = {
+      url: 'https://files.example/wide.mp4',
+      mediaType: 'video/mp4',
+      name: 'wide.mp4',
+      width: 1920,
+      height: 1080,
+    }
+    const square: FileAttachment = {
+      url: 'https://files.example/square.mp4',
+      mediaType: 'video/mp4',
+      name: 'square.mp4',
+      width: 1080,
+      height: 1080,
+    }
+
+    const wideRender = render(<VideoAttachment attachment={landscape} />)
+    expect((wideRender.container.firstElementChild as HTMLElement).style.maxWidth).toBe('448px')
+    expect(wideRender.container.querySelector('video')!.parentElement!.style.maxHeight).toBe('360px')
+
+    const squareRender = render(<VideoAttachment attachment={square} />)
+    expect((squareRender.container.firstElementChild as HTMLElement).style.maxWidth).toBe('360px')
+    expect(squareRender.container.querySelector('video')!.parentElement!.style.maxHeight).toBe('360px')
+  })
+
+  it('maps tiny 32x32 image previews up to 120x120 and scales 1920x1080 images down to 384x216', () => {
+    const tiny: FileAttachment = {
+      url: 'https://files.example/icon.png',
+      mediaType: 'image/png',
+      name: 'icon.png',
+      width: 32,
+      height: 32,
+    }
+    const large: FileAttachment = {
+      url: 'https://files.example/photo.jpg',
+      mediaType: 'image/jpeg',
+      name: 'photo.jpg',
+      width: 1920,
+      height: 1080,
+    }
+
+    const tinyRender = render(<ImageAttachment attachment={tiny} />)
+    const tinyBtn = tinyRender.container.querySelector('button[data-context-image]') as HTMLElement
+    expect(tinyBtn.style.width).toBe('120px')
+    expect(tinyRender.container.querySelector('img')).toHaveAttribute('width', '120')
+    expect(tinyRender.container.querySelector('img')).toHaveAttribute('height', '120')
+
+    const largeRender = render(<ImageAttachment attachment={large} />)
+    const largeBtn = largeRender.container.querySelector('button[data-context-image]') as HTMLElement
+    expect(largeBtn.style.width).toBe('384px')
+    expect(largeRender.container.querySelector('img')).toHaveAttribute('width', '384')
+    expect(largeRender.container.querySelector('img')).toHaveAttribute('height', '216')
   })
 })

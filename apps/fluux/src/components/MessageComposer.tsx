@@ -1,3 +1,9 @@
+// @scope.file ui.message_composer
+// @hash sha256:63bfe40e2ded99b3
+// @implements spec.mobile_composer sha256:187c1f99c7c6a77c
+// @implements spec.emoji_picker sha256:0f20c76a20defac6
+// @ref default app.ui.emoji_picker_preload sha256:d93949d2b72b520d
+// Shared 1:1 and room message composer with focus-preserving Send tap guard (preventing mobile keyboard jumps), synchronous pre-disable refocus, layout-effect autosizing, and inline emoji/mention completions.
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useId, type ReactNode, type RefObject, type Ref, useImperativeHandle } from 'react'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop, notifyUserInput } from '@/utils/renderLoopDetector'
@@ -469,6 +475,16 @@ export function MessageComposer({
   const handleEmojiMouseDown = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (!showEmojiPicker) keepDrawerOpenOnPress(event)
   }
+  // Keep focus on the editable input when tapping/clicking Send (at every
+  // viewport width). Without this, mobile browsers synthesize mousedown ->
+  // blur -> IME dismiss start before async onSend finishes and refocuses,
+  // making the virtual keyboard jump down and back up.
+  const keepInputFocusedOnSendPress = (event: React.MouseEvent<HTMLElement>) => {
+    if (event.button !== 0) return
+    const input = inputRef.current
+    if (!input || document.activeElement !== input) return
+    event.preventDefault()
+  }
   useClickOutside(emojiPickerRef, closeEmojiPicker, showEmojiPicker)
 
   // Inline completion owns the composer overlay slot while active. Close the
@@ -606,7 +622,7 @@ export function MessageComposer({
     if (heightChanged) onInputResizeRef.current?.()
   })
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     resizeToContent()
   }, [text, resizeToContent])
 
@@ -726,6 +742,29 @@ export function MessageComposer({
     if (!trimmed && !isEmptyEdit && !hasAttachmentOnly && !pendingAttachment && !keepsForward) return
     if (submitting.current || photoBlocked) return
 
+    const form = e.currentTarget.closest('form')
+    const composerHadFocus = Boolean(
+      form ? form.contains(document.activeElement) : e.currentTarget.contains(document.activeElement),
+    )
+    const ensureInputFocus = () => {
+      const input = inputRef.current
+      if (input && document.activeElement !== input) {
+        input.focus({ preventScroll: true })
+      }
+    }
+    // Restore editable focus synchronously (inside the user gesture) before
+    // disabling the Send button or awaiting async encryption/send. Protects
+    // keyboard Tab->Enter, assistive tech, and iOS Safari while keeping the
+    // mobile soft keyboard steady without a blur->refocus cycle.
+    if (composerHadFocus) {
+      ensureInputFocus()
+    }
+    const refocusAfterSend = () => {
+      if (composerHadFocus || !usesMobileEnterKey()) {
+        ensureInputFocus()
+      }
+    }
+
     // Transfer ownership out of the draft before any asynchronous work. Otherwise
     // unmounting can save this pending message as a fresh, sendable draft.
     submitting.current = true
@@ -746,7 +785,7 @@ export function MessageComposer({
       if (commandsEnabled !== false && !replyingTo && !editingMessage && trimmed && resolveInput) {
         const outcome = await resolveInput(trimmed)
         if (outcome === 'consumed') {
-          inputRef.current?.focus()
+          refocusAfterSend()
           return
         }
         outgoingText = outcome
@@ -765,7 +804,7 @@ export function MessageComposer({
         if (!ownsSubmittedEdit()) return
         setText('')
         onCancelEdit?.()
-        inputRef.current?.focus()
+        refocusAfterSend()
       } else if (editingMessage && onSendCorrection) {
         // Pass the kept attachment, or undefined to remove it.
         failureKey = 'chat.failedToEditMessage'
@@ -774,7 +813,7 @@ export function MessageComposer({
           setText('')
           setLaunching(true)
           onCancelEdit?.()
-          inputRef.current?.focus()
+          refocusAfterSend()
         }
       } else {
         const handled = await onSend(outgoingText)
@@ -782,7 +821,7 @@ export function MessageComposer({
           // Do not clear again: the user may have started their next draft.
           setLaunching(true)
           onCancelReply?.()
-          inputRef.current?.focus()
+          refocusAfterSend()
         } else {
           restore()
         }
@@ -1343,6 +1382,7 @@ export function MessageComposer({
             Encryption state is shown by the leading lock (not here). */}
         <div
           className={`composer-send relative flex [grid-area:send]${launching ? ' send-launching' : ''}`}
+          onMouseDown={keepInputFocusedOnSendPress}
           onAnimationEnd={(e) => {
             if (e.animationName === 'send-press') setLaunching(false)
           }}

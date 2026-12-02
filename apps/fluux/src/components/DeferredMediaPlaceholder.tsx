@@ -1,3 +1,7 @@
+// @scope.file ui.deferred_media_placeholder
+// @hash sha256:99e9274264c30c4e
+// @implements spec.media_attachments sha256:664e9d761a017e9d
+// Network-free tap-to-load media placeholder preserving aspect-ratio, maxWidthPx, and maxHeightPx bounds to match loaded image/video geometry.
 import type { LucideIcon } from 'lucide-react'
 import { Download } from 'lucide-react'
 
@@ -15,6 +19,8 @@ interface DeferredMediaPlaceholderProps {
   aspectRatio?: number
   /** Box variant only: max width in px. */
   maxWidthPx?: number
+  /** Box variant only: max height in px (defaults to 300). */
+  maxHeightPx?: number
   onLoad: () => void
 }
 
@@ -24,7 +30,7 @@ interface DeferredMediaPlaceholderProps {
  * leaks no IP until the user explicitly taps.
  */
 export function DeferredMediaPlaceholder({
-  variant, icon: Icon, label, name, sizeLabel, aspectRatio, maxWidthPx, onLoad,
+  variant, icon: Icon, label, name, sizeLabel, aspectRatio, maxWidthPx, maxHeightPx, onLoad,
 }: DeferredMediaPlaceholderProps) {
   if (variant === 'box') {
     return (
@@ -35,7 +41,7 @@ export function DeferredMediaPlaceholder({
         style={{
           aspectRatio: aspectRatio ?? 4 / 3,
           maxWidth: maxWidthPx ? `${maxWidthPx}px` : '384px',
-          maxHeight: '300px',
+          maxHeight: `${maxHeightPx ?? 300}px`,
           minHeight: '100px',
         }}
       >

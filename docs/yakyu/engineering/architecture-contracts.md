@@ -235,3 +235,47 @@ synchronously before paint so the newest message lands at `gap = 0` without a
 multi-frame jump; send entrance animation stays within bottom footer clearance
 so it never inflates `scrollHeight` on WebKit.
 <!-- @scope.end spec.message_scroll -->
+
+<!-- @scope.begin spec.mobile_composer kind=spec -->
+<!-- @hash sha256:187c1f99c7c6a77c -->
+<!-- Steady mobile virtual keyboard across message send on PWA and Android WebView. -->
+## Mobile composer keyboard stability
+
+Tapping Send on mobile (PWA and Android WebView) must never blur an already
+focused editable input (`<textarea>` or `RoomComposerEditor`) or trigger a
+blur→IME-hide→async-refocus jump:
+- `.composer-send` intercepts primary-button `mousedown` (`event.preventDefault()`)
+  whenever the composer input holds focus, at every viewport width.
+- `handleSubmit` checks form-level focus and restores editable focus
+  synchronously with `{ preventScroll: true }` before disabling the Send button
+  or awaiting async encryption/stanza delivery.
+- External value clears on `RoomComposerEditor` drop any active Lexical
+  composition key (`$setCompositionKey(null)`) before replacing content so IME
+  composition stays clean without blurring.
+- Textarea auto-resize runs in `useLayoutEffect` to prevent a 1-frame height
+  flicker when clearing multiline drafts.
+<!-- @scope.end spec.mobile_composer -->
+
+<!-- @scope.begin spec.media_attachments kind=spec -->
+<!-- @hash sha256:664e9d761a017e9d -->
+<!-- Default GIF animation (frozen under reduced motion) and unclipped responsive video sizing. -->
+## Media attachment playback and sizing
+
+1. **GIF playback & reduced motion**: Inline `image/gif` attachments animate by
+   default using `attachment.url` (and main encryption params) instead of the
+   upload-generated static JPEG thumbnail. When reduced motion is active
+   (`motionPreference === 'reduced'`, or `'system'` with OS
+   `prefers-reduced-motion: reduce`), inline GIFs switch to a static non-GIF
+   thumbnail when present, or freeze frame 0 via the shared `staticImageFrame`
+   extractor (shared with `Avatar`), displaying a `GIF` badge while still
+   allowing full playback on explicit Lightbox click.
+2. **Responsive media sizing & no long-text clipping**: Both `ImageAttachment`
+   (`120..384px × 80..300px`) and `VideoAttachment` (`240..448px × 160..360px`)
+   map intrinsic dimensions through the shared `mediaDisplaySize` mapper so
+   tiny images/videos scale up cleanly to a readable minimum, oversized media
+   scales down proportionally to the maximum bounds, and extreme aspect ratios
+   clamp the container without distorting `object-contain` content. Videos stay
+   height-locked (`contain: layout`) across all states and never set `autoPlay`.
+   `<MessageAttachments>` renders outside `<CollapsibleContent>` in
+   `MessageBubble` so images and videos are never clipped behind `"Show more"`.
+<!-- @scope.end spec.media_attachments -->

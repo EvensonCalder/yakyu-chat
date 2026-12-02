@@ -3,6 +3,7 @@ export { useRouteSync, getViewPath, type RouteState, type RouteActions, type Nav
 export { useConversationDraft, type DraftOperations, type UseConversationDraftOptions } from './useConversationDraft'
 export { useMode } from './useMode'
 export { useTheme } from './useTheme'
+export { useReducedMotion } from './useReducedMotion'
 export { useClickOutside } from './useClickOutside'
 export { useContextMenu, type ContextMenuState } from './useContextMenu'
 export { useMenuViewportClamp, adjustMenuPositionToViewport, type MenuPoint } from './useMenuViewportClamp'

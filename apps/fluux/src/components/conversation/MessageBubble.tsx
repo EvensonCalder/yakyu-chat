@@ -1,3 +1,10 @@
+// @scope.file ui.message_bubble
+// @hash sha256:a59330469d02ba66
+// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @ref default ui.avatar sha256:6d3bf25e94c71002
+// @ref default app.ui.emoji_picker_preload sha256:d93949d2b72b520d
+// @ref default sdk.messages.room_authority sha256:6c76400772154ead
+// Shared chat/room message bubble wrapping long text in CollapsibleContent while rendering MessageAttachments outside so images and videos are never clipped behind "Show more".
 import { iosHaptic } from '@/platform/ios/haptics'
 /**
  * Shared MessageBubble component for both 1:1 chats and MUC rooms.
@@ -901,8 +908,8 @@ export const MessageBubble = memo(function MessageBubble({
           </button>
         )}
 
-        {/* Collapsible wrapper for long messages */}
-        <CollapsibleContent messageId={messageRowId(message) ?? message.id} wrapIdentity={wrapIdentity} hasMedia={!!(message.attachment || message.linkPreview)}>
+        {/* Collapsible wrapper for long message bodies (media attachments render below so images/videos are never clipped behind "Show more") */}
+        <CollapsibleContent messageId={messageRowId(message) ?? message.id} wrapIdentity={wrapIdentity} hasMedia={!!((copyShown && message.attachment) || message.linkPreview)}>
           {/* Encryption placeholders take precedence over body text so the
               sender's plaintext fallback never reaches the UI. isUndecrypted:
               an E2EE stanza we couldn't decrypt (messages decrypted with only
@@ -949,10 +956,6 @@ export const MessageBubble = memo(function MessageBubble({
           {/* A structured copy already shows the source, so no second preview of the same link. */}
           {!(message.forwarded && !message.isRetracted) && <RoomMessageLinkPreview message={message} formatTime={formatTime} isDarkMode={isDarkMode} onSourceShown={hasForwardFallback ? setSourceShown : undefined} />}
 
-          {/* File attachments (image, video, audio, text preview, document card) - hidden for retracted */}
-          {/* A forwarded copy draws the file inside its own quote. */}
-          {!message.isRetracted && !copyShown && <MessageAttachments attachment={message.attachment} onMediaLoad={handleMediaLoad} isOwnMessage={message.isOutgoing} />}
-
           {/* Link preview - hidden for retracted */}
           {!message.isRetracted && message.linkPreview && <LinkPreviewCard preview={message.linkPreview} onLoad={handleMediaLoad} isOwnMessage={message.isOutgoing} />}
 
@@ -974,6 +977,11 @@ export const MessageBubble = memo(function MessageBubble({
             <PollClosedCard pollClosed={message.pollClosed} closedAt={message.timestamp} />
           )}
         </CollapsibleContent>
+
+        {/* File attachments (image, video, audio, text preview, document card) - hidden for retracted.
+            Rendered outside CollapsibleContent so images and responsive videos are never clipped behind "Show more".
+            A forwarded copy draws the file inside its own quote. */}
+        {!message.isRetracted && !copyShown && <MessageAttachments attachment={message.attachment} onMediaLoad={handleMediaLoad} isOwnMessage={message.isOutgoing} />}
 
         {/* Reactions display — filter out poll-vote emojis so votes don't double-show as reaction pills */}
         <MessageReactions

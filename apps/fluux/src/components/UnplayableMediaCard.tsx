@@ -1,3 +1,7 @@
+// @scope.file ui.unplayable_media_card
+// @hash sha256:c031a44fa1d2c005
+// @implements spec.media_attachments sha256:664e9d761a017e9d
+// Fallback save card shown when audio/video playback fails, preserving responsive aspectRatio/maxWidthPx/maxHeightPx bounds without shifting row height.
 import { useTranslation } from 'react-i18next'
 import type { LucideIcon } from 'lucide-react'
 import { AttachmentDownloadButton } from './AttachmentDownloadButton'
@@ -15,6 +19,10 @@ interface UnplayableMediaCardProps {
   message: string
   /** Box variant only: reserve the media's shape so the row height does not shift. */
   aspectRatio?: number
+  /** Box variant only: max width in px (defaults to 448 / max-w-md). */
+  maxWidthPx?: number
+  /** Box variant only: max height in px. */
+  maxHeightPx?: number
 }
 
 const DOWNLOAD_BUTTON_CLASS =
@@ -24,7 +32,9 @@ const DOWNLOAD_BUTTON_CLASS =
  * Offers a save action when playback fails. The caller supplies wording that
  * reflects whether retrieval succeeded or a direct URL leaves the cause unknown.
  */
-export function UnplayableMediaCard({ attachment, variant, icon: Icon, message, aspectRatio }: UnplayableMediaCardProps) {
+export function UnplayableMediaCard({
+  attachment, variant, icon: Icon, message, aspectRatio, maxWidthPx, maxHeightPx,
+}: UnplayableMediaCardProps) {
   const { t } = useTranslation()
 
   if (variant === 'card') {
@@ -57,29 +67,36 @@ export function UnplayableMediaCard({ attachment, variant, icon: Icon, message, 
   }
 
   return (
-    <div className="pt-2 max-w-md rounded-lg overflow-hidden bg-fluux-hover/60 border border-fluux-border">
-      <div
-        className="flex flex-col items-center justify-center gap-3 px-4 text-center"
-        style={{ aspectRatio, contain: 'layout' }}
-      >
-        <Icon className="size-8 text-fluux-muted" aria-hidden="true" />
-        <span className="text-sm text-fluux-muted">{message}</span>
-        <AttachmentDownloadButton
-          attachment={attachment}
-          label={t(saveActionLabelKey())}
-          className={DOWNLOAD_BUTTON_CLASS}
-          iconClassName="size-4"
-        />
-      </div>
-      {attachment.name && (
-        <div className="flex items-center gap-2 px-3 py-2 bg-fluux-bg/40">
-          <Icon className="size-4 text-fluux-muted flex-shrink-0" aria-hidden="true" />
-          <span className="text-sm text-fluux-muted truncate" title={attachment.name}>{attachment.name}</span>
-          {attachment.size !== undefined && (
-            <span className="text-xs text-fluux-muted ms-auto flex-shrink-0">{formatBytes(attachment.size)}</span>
-          )}
+    <div className="pt-2" style={{ maxWidth: maxWidthPx ? `${maxWidthPx}px` : '448px' }}>
+      <div className="rounded-lg overflow-hidden bg-fluux-hover/60 border border-fluux-border">
+        <div
+          className="flex flex-col items-center justify-center gap-3 px-4 text-center"
+          style={{
+            aspectRatio,
+            ...(maxHeightPx ? { maxHeight: `${maxHeightPx}px` } : null),
+            minHeight: '100px',
+            contain: 'layout',
+          }}
+        >
+          <Icon className="size-8 text-fluux-muted" aria-hidden="true" />
+          <span className="text-sm text-fluux-muted">{message}</span>
+          <AttachmentDownloadButton
+            attachment={attachment}
+            label={t(saveActionLabelKey())}
+            className={DOWNLOAD_BUTTON_CLASS}
+            iconClassName="size-4"
+          />
         </div>
-      )}
+        {attachment.name && (
+          <div className="flex items-center gap-2 px-3 py-2 bg-fluux-bg/40">
+            <Icon className="size-4 text-fluux-muted flex-shrink-0" aria-hidden="true" />
+            <span className="text-sm text-fluux-muted truncate" title={attachment.name}>{attachment.name}</span>
+            {attachment.size !== undefined && (
+              <span className="text-xs text-fluux-muted ms-auto flex-shrink-0">{formatBytes(attachment.size)}</span>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

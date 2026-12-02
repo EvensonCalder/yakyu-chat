@@ -1538,3 +1538,29 @@ describe('MessageBubble wrap choice and archive backfill', () => {
     expect(back.container.querySelector('pre')?.className).toContain('whitespace-pre-wrap')
   })
 })
+
+describe('MessageBubble media attachments stay outside CollapsibleContent', () => {
+  it('renders video attachments outside the collapsible text wrapper so they are never clipped behind Show more', () => {
+    const videoMessage = createTestMessage({
+      id: 'vid-1',
+      body: 'Short caption',
+      attachment: {
+        url: 'https://files.example/portrait.mp4',
+        mediaType: 'video/mp4',
+        name: 'portrait.mp4',
+        width: 1080,
+        height: 1920,
+      },
+    })
+
+    const { container } = render(<MessageBubble {...createDefaultProps({ message: videoMessage })} />)
+    const video = container.querySelector('video')
+    expect(video).toBeTruthy()
+    // Video must NOT be a descendant of a collapsible container that could clamp it to 500px.
+    const collapsible = container.querySelector('[data-collapsible-content]')
+    if (collapsible) {
+      expect(collapsible.contains(video)).toBe(false)
+    }
+    expect(screen.queryByText('chat.showMore')).not.toBeInTheDocument()
+  })
+})

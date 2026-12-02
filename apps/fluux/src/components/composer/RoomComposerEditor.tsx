@@ -1,3 +1,7 @@
+// @scope.file ui.room_composer_editor
+// @hash sha256:127f9925d2a2a450
+// @implements spec.mobile_composer sha256:187c1f99c7c6a77c
+// Lexical single-layer contenteditable room input supporting inline `@mention` highlighting while resetting active IME composition keys (`$setCompositionKey(null)`) on external clear without blurring.
 /**
  * The room composer's input: one contenteditable that draws the text, the
  * `@mention` colour and the caret in a single layout.
@@ -18,6 +22,7 @@ import type { MentionReference } from '@fluux/sdk'
 import {
   CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
+  $setCompositionKey,
   $setSelection,
   KEY_DOWN_COMMAND,
   PASTE_COMMAND,
@@ -262,6 +267,9 @@ export function RoomComposerEditor(props: RoomComposerEditorProps) {
     const previous = editor.getEditorState().read($getSelectionOffsets)
     editor.update(
       () => {
+        // External clear/sync (e.g. tapping Send without blurring on mobile)
+        // must drop any active IME composition key before replacing content.
+        $setCompositionKey(null)
         $setContent(value, latest.current.references)
         // A draft written while the user is elsewhere is passive: placing a
         // selection would pull focus into the editor. Explicit actions focus

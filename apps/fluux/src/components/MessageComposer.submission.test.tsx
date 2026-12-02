@@ -334,4 +334,52 @@ describe('submitted draft ownership', () => {
     expect(onRetractMessage).not.toHaveBeenCalled()
     expect(onSendCorrection).toHaveBeenCalledExactlyOnceWith('fwd', quote, undefined)
   })
+
+  it('prevents mousedown focus theft on the Send button so the mobile keyboard never blurs or drops', async () => {
+    const send = deferred<boolean>()
+    const onSend = vi.fn(() => send.promise)
+    render(<MessageComposer placeholder="Message" onSend={onSend} />)
+    const textarea = field()
+    textarea.focus()
+    expect(document.activeElement).toBe(textarea)
+
+    const onBlur = vi.fn()
+    textarea.addEventListener('blur', onBlur)
+    fireEvent.change(textarea, { target: { value: BODY } })
+
+    const sendButton = screen.getByRole('button', { name: 'Send' })
+    const mouseDownEvent = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+    const notCanceled = sendButton.dispatchEvent(mouseDownEvent)
+    expect(notCanceled).toBe(false)
+    expect(mouseDownEvent.defaultPrevented).toBe(true)
+
+    await act(async () => { submit() })
+    expect(document.activeElement).toBe(textarea)
+    expect(onBlur).not.toHaveBeenCalled()
+
+    await act(async () => { send.resolve(true) })
+    expect(document.activeElement).toBe(textarea)
+    expect(onBlur).not.toHaveBeenCalled()
+  })
+
+  it('restores input focus synchronously before disabling Send when submitted from a focused Send button', async () => {
+    const send = deferred<boolean>()
+    const onSend = vi.fn(() => send.promise)
+    render(<MessageComposer placeholder="Message" onSend={onSend} />)
+    const textarea = field()
+    fireEvent.change(textarea, { target: { value: BODY } })
+
+    const sendButton = screen.getByRole('button', { name: 'Send' })
+    sendButton.focus()
+    expect(document.activeElement).toBe(sendButton)
+
+    // Submit via Send button click while onSend is still pending: focus must move back to textarea
+    // synchronously BEFORE send resolves so disabling the button never blurs to body.
+    await act(async () => { fireEvent.click(sendButton) })
+    expect(document.activeElement).toBe(textarea)
+    expect(sendButton).toBeDisabled()
+
+    await act(async () => { send.resolve(true) })
+    expect(document.activeElement).toBe(textarea)
+  })
 })
