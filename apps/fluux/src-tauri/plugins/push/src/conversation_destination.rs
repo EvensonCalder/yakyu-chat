@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.plugins.push.src.conversation_destination
+// @hash sha256:283e2ce4f8b4b72d
+// Defines ConversationDestination and bare-JID validation used before donating or removing iOS Siri/share conversation shortcuts.
+// Rejects resource parts, whitespace, malformed local/domain parts, and JIDs exceeding 3071 bytes.
 #![cfg_attr(not(target_os = "ios"), allow(dead_code))]
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]

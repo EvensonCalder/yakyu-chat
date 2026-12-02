@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.plugins.push.src.diagnostic_context
+// @hash sha256:52da06dcf618999e
+// Strict serde schema (deny_unknown_fields) for PublisherDiagnostic observations forwarded to the iOS notification diagnostic exporter.
+// Ensures only closed, identity-free status booleans, timestamps, and badge state enums cross the export IPC boundary.
 //! Only closed, identity-free application observations may cross the export command.
 use serde::{Deserialize, Serialize};
 

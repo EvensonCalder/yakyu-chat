@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.build
+// @hash sha256:1571379fffbe18d0
+// Cargo build script for the Fluux Tauri app: derives SDK_DISCONNECT_CLEANUP_MS from the JS SDK timeout source, embeds GIT_HASH, and invokes tauri-build.
+// On Windows MSVC it embeds a Common Controls 6 manifest for window integration tests; on macOS it compiles Objective-C startup-recovery and optional communication-notification adapters and prepares sharing metadata.
 fn main() {
     // Native recovery waits longer than the SDK's bounded disconnect cleanup,
     // including a small IPC/scheduling margin. Derive the shared value at build

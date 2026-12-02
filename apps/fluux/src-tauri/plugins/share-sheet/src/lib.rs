@@ -1,3 +1,6 @@
+// @scope.file tauri_ext.plugins.share_sheet.src.lib
+// @hash sha256:646a5ed3bcc0d26a
+// iOS-only Tauri plugin exposing share_file to hand a local file path and display name to the system UIActivityViewController share sheet and return completion status.
 //! Hands a local file to the system share sheet (iOS), where the user saves it
 //! to Photos or Files, or sends it to another app.
 

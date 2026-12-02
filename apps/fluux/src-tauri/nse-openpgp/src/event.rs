@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.nse_openpgp.src.event
+// @hash sha256:9a221ae616fb21ea
+// Defines the serialized ArchiveEvent and EventKind classifications returned from the iOS NSE preview pipeline.
+// Promotes outer XEP-0308 replacement markers on NewMessage events into outerEdit metadata while deferring author/alias authorization to the batch reducer.
 use super::*;
 
 #[derive(Clone, Debug, PartialEq, Serialize)]

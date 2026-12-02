@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.nse_openpgp.src.xml
+// @hash sha256:2d39a782b6e8d619
+// Bounded namespace-aware XML parser and OX (XEP-0373) payload classifier that enforces strict byte, element-count (1024), and depth (<16) limits.
+// Extracts validated message bodies and mutations while stripping quoted lines before applying the 240-character preview cap.
 use super::*;
 use quick_xml::{events::Event, name::ResolveResult, reader::NsReader};
 

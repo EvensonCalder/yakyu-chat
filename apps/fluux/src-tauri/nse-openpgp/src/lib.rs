@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.nse_openpgp.src.lib
+// @hash sha256:c474ff7447488199
+// Core library and C FFI entrypoints (fluux_nse_new/cancel/free/preview, plus run/provision/invalidate) for bounded, read-only iOS NSE XMPP/MAM fetching and OpenPGP (OX) preview decryption.
+// Enforces strict deadline/size bounds, authenticated sender signature verification against pinned peer certificates, opt-in gating, and FAST token lifecycle reporting.
 //! A bounded, read-only XMPP/MAM fetch and authenticated OX preview for the iOS NSE.
 use anyhow::{bail, ensure, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};

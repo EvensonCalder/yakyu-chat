@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.plugins.widgets.src.desktop
+// @hash sha256:1321847f7c4b2ad3
+// macOS desktop Tauri widgets plugin forwarding unread list, sender names, and avatar JSON payloads to the native fluux_desktop_widgets_apply FFI bridge.
+// Restricts IPC to the shared metadata mirror and latches SUPPORTED=false on unavailable unbundled adapters so subsequent writes become quiet no-ops.
 //! Desktop IPC is deliberately limited to the shared metadata mirror, never arbitrary paths.
 use std::{
     ffi::CString,

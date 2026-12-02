@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.nse_openpgp.src.identity
+// @hash sha256:0e0f9ea5f0f2ff16
+// Canonical personal archive ID extraction and, under test/synthetic-lab, the reference message-identity and mutation-batch reducer.
+// Ensures MAM UIDs take precedence and stanza-ids are accepted only when attributed to the local account.
 #[cfg(any(test, feature = "synthetic-lab"))]
 use serde::{Deserialize, Serialize};
 
