@@ -5,6 +5,20 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.18] - 2026-12-02
+
+### Changed
+
+- Play inline GIF attachments by default in 1:1 and room message bubbles, while honoring `prefers-reduced-motion: reduce` via a shared static-frame extraction utility (`staticImageFrame.ts`, unified with `Avatar`) and `useReducedMotion` hook.
+- Introduce unified min/max display size mapping (`mediaDisplaySize.ts`) for both inline images (`120..384px × 80..300px`) and videos (`240..448px × 160..360px`), so very small images remain easy to see and extreme aspect-ratio media fit cleanly without layout jump.
+- Move `<MessageAttachments>` outside `<CollapsibleContent>` in `MessageBubble` so videos and images attached to long messages are never clipped behind `Expand`, and apply responsive auto-fit sizing with `contain: layout` and no `autoPlay` on inline `<video>` elements.
+- Complete whole-repository Meta-lang (`mela v0.2.3`) architecture contract onboarding across `apps/fluux`, `packages/*`, and `apps/fluux/src-tauri` (1,283 synced Scopes, 2,777 verified cross-module `@ref` edges, 0 untracked symbols).
+
+### Fixed
+
+- Keep the mobile PWA and Android soft keyboard steady on Send by preventing submit-button pointerdown focus theft, detecting active composer focus via `closest('form')`, and preserving textarea focus synchronously after submission in `MessageComposer` and `RoomComposerEditor`.
+- Fix a missing `RoomMessage` type import in `packages/fluux-sdk/src/core/XMPPClient.ts` so full workspace `npm run typecheck` passes cleanly.
+
 ## [0.19.0-yakyu.17] - 2026-12-02
 
 ### Added

@@ -7,7 +7,7 @@
 // @ref default app.stores.app_update_store sha256:d3bfd8c88dc14aef
 // @ref default app.utils.perform_logout sha256:81b3eb3282df0b5b
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f

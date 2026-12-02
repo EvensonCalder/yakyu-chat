@@ -1,6 +1,6 @@
 // @scope.file app.components.storage_outdated_banner
 // @hash sha256:ecefed664748adc3
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // Dismissible top banner subscribing to the SDK storage:outdated event to prompt a page reload after a newer Fluux instance upgrades the local cache schema. Allows dismissal for the session because the current tab continues functioning without the upgraded cache.
 import { useEffect, useState } from 'react'

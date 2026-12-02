@@ -4,7 +4,7 @@
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
 // @ref default app.platform.index sha256:449319cfdb324843
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a

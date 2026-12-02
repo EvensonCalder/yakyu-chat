@@ -4,7 +4,7 @@
 // @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
 // @ref default app.utils.stanza_preview_formatter sha256:c7bc7e7d8d8d3d35
 // @ref default app.utils.xmpp_console_export sha256:d8d286247e444b7c
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_console sha256:7b590d3aba697b0c
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f

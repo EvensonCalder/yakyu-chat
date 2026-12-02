@@ -4,7 +4,7 @@
 // @ref default sdk.core.modules.mam sha256:cf16e0ce617f736f
 // @ref default sdk.core.room_mam_handoff sha256:6beececa07a34b1a
 // @ref default sdk.core.room_membership_epoch sha256:b374993d968bb835
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
 // @ref default sdk.utils.mam_catch_up_utils sha256:05d253b60a413a98
 // Wire store and SDK event subscriptions for lazy room message loading: immediate IndexedDB cache hydration followed by foreground MAM catch-up once room membership is trusted. Deduplicates concurrent queries via fetchInitiated, membership epochs, and foreground MAM handoff across fresh sessions and SM resumptions.

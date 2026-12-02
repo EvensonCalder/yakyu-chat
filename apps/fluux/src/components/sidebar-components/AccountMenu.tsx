@@ -4,7 +4,7 @@
 // @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_console sha256:7b590d3aba697b0c
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f

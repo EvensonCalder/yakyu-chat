@@ -35,7 +35,7 @@
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default sdk.avatar.refresh sha256:911ef890aed68170
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a

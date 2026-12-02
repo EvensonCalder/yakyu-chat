@@ -16,7 +16,7 @@
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
 // Change the foreground presentation without replacing background clients.
 

@@ -28,9 +28,9 @@ jobs:
         run: |
           cargo install --locked --bin mela \
             --git https://github.com/EvensonCalder/meta-lang.git \
-            --rev 9c509399609de41d90c15f017146d3563dfbec04
+            --rev 363a3b5ed5e94670940026c60d07fb6ade0148cd
           mela check --strict
-          for scope in spec.connection spec.account_runtime spec.openpgp_unlock; do
+          for scope in spec.connection spec.account_runtime spec.openpgp_unlock spec.mobile_composer spec.media_attachments; do
             mela inspect --format json "$scope" |
               jq -e --arg scope "$scope" '.scope.id == $scope and .hash_valid'
           done

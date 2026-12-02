@@ -13,7 +13,7 @@
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a

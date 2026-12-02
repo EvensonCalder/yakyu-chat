@@ -2,7 +2,7 @@
 // @hash sha256:bf948fd766d861e0
 // @ref default app.demo.tutorial.tutorial_steps sha256:6fa5cbde38f95a2a
 // @ref default app.demo.use_demo_upload_simulation sha256:8795f76d994f187c
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.demo.demo_client sha256:c5512dad4bdddbba
 // Orchestrates the interactive demo tutorial lifecycle: lazy-loads tutorial locale bundles via Vite glob, pauses DemoClient animations for visible tutorial steps, runs upload simulation, and starts animation inside React effects to survive StrictMode remounts.
 

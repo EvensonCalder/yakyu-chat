@@ -1,5 +1,5 @@
 // @scope.file sdk.core.xmppclient
-// @hash sha256:f5cd2fa1802b334c
+// @hash sha256:18694a358663fb4d
 // @ref default sdk.accounts.storage_scope sha256:357f042466b757da
 // @ref default sdk.accounts.stores sha256:dcdd32e6baa62b00
 // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
@@ -77,6 +77,7 @@ import type {
   SystemState,
   ClientState,
   ArchivingPreferences,
+  RoomMessage,
 } from './types'
 import {
   presenceMachine,

@@ -16,7 +16,7 @@
 // @ref default openpgp.classify_boundary_error sha256:fda43640881253ec
 // @ref default openpgp.sequoia_pgp_plugin sha256:7eab908b72a1be36
 // @ref default openpgp.web_open_pgpplugin sha256:39339524da7c5237
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // Publish the plugin, its per-account registration state, and its local key state to the owning account.
 
 /**

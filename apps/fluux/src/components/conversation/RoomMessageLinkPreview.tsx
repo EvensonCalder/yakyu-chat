@@ -3,7 +3,7 @@
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default app.utils.message_styles sha256:d4677af631cfba8e
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // @ref default sdk.stores.shared.correction_handoff sha256:4b32fdc8530f58ab

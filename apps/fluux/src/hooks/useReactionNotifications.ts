@@ -4,7 +4,7 @@
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
 // @ref default app.utils.reaction_notification_text sha256:c622a18d6598d5f9
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d

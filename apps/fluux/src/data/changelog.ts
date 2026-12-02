@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:2ff94f79c81b8947
+// @hash sha256:a1b5870763295dc7
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,26 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.18',
+    date: '2026-12-02',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Play inline GIF attachments by default in chat and room bubbles while freezing GIFs to their first static frame when prefers-reduced-motion is enabled, sharing the canvas frame helper with Avatar',
+          'Map inline image and video preview containers to unified min/max display bounds so tiny images scale up legibly and ultra-wide or tall media fit cleanly inside the bubble',
+          'Render message attachments outside collapsible text wrappers so inline videos and images are never clipped behind long-message expand controls, with layout containment and no auto-play',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Prevent the mobile PWA and Android soft keyboard from dismissing or jumping when tapping Send by retaining composer focus synchronously across message submission',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.17',
     date: '2026-12-02',

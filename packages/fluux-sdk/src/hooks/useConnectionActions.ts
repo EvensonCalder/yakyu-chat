@@ -3,7 +3,7 @@
 // @ref default sdk.accounts.connect sha256:161b253ba93daf62
 // @ref default sdk.avatar.restore_own sha256:715fc8dda722bce0
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Provide stable connection lifecycle, profile, link-preview, and system-state callbacks with zero store subscriptions. Captures the matching connection:authenticated event during connect() and preserves disconnected status when a pending connect is cancelled.
 

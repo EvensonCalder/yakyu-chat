@@ -4,7 +4,7 @@
 // @ref default sdk.core.modules.mam sha256:cf16e0ce617f736f
 // @ref default sdk.core.room_mam_handoff sha256:6beececa07a34b1a
 // @ref default sdk.core.room_membership_epoch sha256:b374993d968bb835
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.utils.concurrency_utils sha256:9f1c01e2fc4cea34
 // @ref default sdk.utils.mam_catch_up_utils sha256:05d253b60a413a98

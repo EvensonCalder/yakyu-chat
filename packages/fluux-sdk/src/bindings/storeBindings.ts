@@ -3,7 +3,7 @@
 // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref.ignore sdk.core.modules.roster : rosterStore.removeContact store action, not Roster XMPP module
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // @ref default sdk.stores.room_store sha256:c2349a0cd3046ade
 // @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247

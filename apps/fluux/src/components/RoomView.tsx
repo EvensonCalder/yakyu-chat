@@ -35,7 +35,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
 // @ref default sdk.hooks.use_metadata_subscriptions sha256:09337a46ecb29c28

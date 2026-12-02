@@ -5,7 +5,7 @@
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.hooks.use_system_state sha256:b352bd5daf28f51e
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f

@@ -4,7 +4,7 @@
 // @ref default app.platform.index sha256:449319cfdb324843
 // @ref default openpgp.backup_key_material sha256:c4fbc42a17614e71
 // @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // Opt-in browser and unsigned-native test fixture for OpenPGP backup recovery, keychain refusal, and retry flows using non-sensitive committed crypto keys without network access.
 // Simulates macOS/Windows keychain states via URL parameters and Tauri IPC mocks while routing PEP OpenPGP reads through real XML wire elements so App routing and SequoiaPgpPlugin observe identical protocol fixtures.

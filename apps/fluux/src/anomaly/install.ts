@@ -20,7 +20,7 @@
 // @ref default app.utils.anomaly_metric sha256:c70f81bd27694c89
 // @ref default app.utils.anomaly_observation sha256:4959323c01f480ad
 // @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.stores.read_state_generation sha256:b633fd96bf7fa881
 // @ref default sdk.utils.measure sha256:689bbfa4be1b9054
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c

@@ -23,7 +23,7 @@
 // @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // Bind connection lifetimes to accounts rather than the foreground view.
 
 import {
@@ -72,7 +72,7 @@ type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => bool
 // @ref default app.accounts.native_proxy sha256:344a2c3b9fa42ac3
 // @ref default app.platform.capabilities sha256:c8c2ae05b151747a
 // @ref default app.platform.index sha256:449319cfdb324843
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // Wire each account's XMPPClient with its own native proxy owner, chat-state preference, room OpenPGP policy, and E2EE/SM configuration.
 function createClient(account: { jid?: string }, shouldAutoReconnect: () => boolean): XMPPClient {
   return new XMPPClient({

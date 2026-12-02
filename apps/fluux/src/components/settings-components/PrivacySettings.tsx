@@ -4,7 +4,7 @@
 // @ref default app.accounts.chat_state_preference sha256:d586af8c125a7649
 // @ref default app.privacy.chat_state_preference sha256:788e3bff3d951f96
 // @ref default app.utils.archiving_override sha256:768769e339ba1e75
-// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Configure per-account typing-indicator privacy, server-side MAM archiving defaults (`getArchivingPreferences`/`chooseArchiving`), and global media auto-download policy. Keys account-scoped subcontrols by JID and tracks active async scopes so responses from prior accounts or unmounted sessions cannot overwrite current state.
