@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.message_requests_banner
+// @hash sha256:7b27bc092a32925b
+// Display pending stranger message requests above the conversation list and coordinate accept, ignore, and block actions while closing any open read-only preview for the acted-upon JID.
 import { useTranslation } from 'react-i18next'
 import { useEvents, useBlocking, getBareJid } from '@fluux/sdk'
 import { useChatStore } from '@fluux/sdk/react'

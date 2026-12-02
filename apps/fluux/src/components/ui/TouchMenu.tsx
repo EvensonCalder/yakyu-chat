@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.touch_menu
+// @hash sha256:d928a34d4f5cb9d7
+// Render a portaled touch action menu and optional anchored message preview and reaction bar positioned within visualViewport safe insets, escaping message-row paint containment while managing focus trapping, subview focus handoff, and Escape navigation.
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft } from 'lucide-react'

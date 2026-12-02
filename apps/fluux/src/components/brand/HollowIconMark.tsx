@@ -1,3 +1,6 @@
+// @scope.file app.components.brand.hollow_icon_mark
+// @hash sha256:c593870c36e724f5
+// Expose the unified brand mark alias delegating to AppIconMark so callers referencing the non-plain icon variant render the same installed desktop/mobile/PWA icon geometry.
 import { AppIconMark } from './AppIconMark'
 
 interface HollowIconMarkProps {

@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.rooms_header_actions
+// @hash sha256:3ae23e7c7954c97b
+// Render the Rooms sidebar tab header actions pairing the primary Quick Chat button with an overflow menu grouping room creation, joining, browsing, MAM catch-up, and mark-all-read operations.
 import { useTranslation } from 'react-i18next'
 import { Zap, Hash, LogIn, Search, RefreshCw, CheckCheck } from 'lucide-react'
 import { Tooltip } from '../Tooltip'

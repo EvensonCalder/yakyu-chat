@@ -1,3 +1,7 @@
+// @scope.file app.components.ui.text_input
+// @hash sha256:1eeff74ca6ea1196
+// Provide forwardRef <input> and <textarea> drop-in wrappers that strip stray macOS Tauri arrow-key control characters in onChange while preserving caret position as a reactive safety net behind the global beforeinput guard.
+
 /**
  * Drop-in replacements for <input> and <textarea> that filter out control
  * characters Tauri's unstable feature incorrectly inserts when arrow keys

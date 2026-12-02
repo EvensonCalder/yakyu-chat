@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.rooms_list
+// @hash sha256:5fd0d08a7af41b48
+// Render the sectioned sidebar rooms list, invitations banner, bookmark/join context menus, and memoized RoomItem rows. Subscribes only to section-encoded ordered room JIDs at the list level so multi-room join and MAM sync churn only re-renders individual affected rows.
 import { isSpamModerated } from '@/utils/spamModeration'
 import React, { useState, useRef, useLayoutEffect, memo } from 'react'
 import { useTranslation } from 'react-i18next'

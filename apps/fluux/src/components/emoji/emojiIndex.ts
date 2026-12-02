@@ -1,3 +1,6 @@
+// @scope.file app.components.emoji.emoji_index
+// @hash sha256:d57aeab8ccee5f27
+// Build and cache the lazy emoji lookup index, search corpus, Fitzpatrick skin-tone resolution, and localStorage-backed recent-emoji and skin-tone preferences with safe fallbacks on storage errors.
 import { COMPACT_EMOJI_DATA } from './emojiData'
 
 export type EmojiCategoryId =

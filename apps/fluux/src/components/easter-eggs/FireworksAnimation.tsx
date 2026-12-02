@@ -1,3 +1,6 @@
+// @scope.file app.components.easter_eggs.fireworks_animation
+// @hash sha256:d3349bf51d2f961a
+// Run the framerate-independent 2D canvas fireworks overlay (tricolore peony, ring, and willow shells with motion-blur trails and a timed finale) with single-shot dismissal on timeout or user interaction.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 

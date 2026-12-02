@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.search_sender_picker
+// @hash sha256:a3deb3996723b3af
+// Implement the searchable, keyboard-accessible sender combobox for SearchFilterPanel with diacritic-folded matching, saved-value preservation, IME-composition safety, and stable UTF-16 option IDs.
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'

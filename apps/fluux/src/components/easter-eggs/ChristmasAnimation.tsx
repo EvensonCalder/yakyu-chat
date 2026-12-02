@@ -1,3 +1,6 @@
+// @scope.file app.components.easter_eggs.christmas_animation
+// @hash sha256:8f7d1001562ea405
+// Render the dismissible full-screen falling-snowflakes and holiday-particles overlay triggered by the christmas easter egg, auto-dismissing after the configured duration or on click.
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 

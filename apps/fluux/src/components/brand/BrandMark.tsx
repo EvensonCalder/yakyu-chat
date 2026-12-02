@@ -1,3 +1,6 @@
+// @scope.file app.components.brand.brand_mark
+// @hash sha256:4976363451bdaf52
+// Render the drop-shadowed app brand mark for login and first-run welcome screens, selecting between AppIconMark and HollowIconMark based on VITE_FLUUX_ICON_STYLE so the in-app mark matches the installed icon variant.
 import { AppIconMark } from './AppIconMark'
 import { HollowIconMark } from './HollowIconMark'
 

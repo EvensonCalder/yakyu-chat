@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.search_view
+// @hash sha256:7d4ccf443ed24ee3
+// Own the sidebar message search experience including locale-aware operator autocomplete, filter chips, debounced local/archive search results, keyboard navigation, and memoized SearchResultItem rows with reactive avatar subscriptions and render-loop grace.
 import { messageRowRef } from '@fluux/sdk'
 import { searchResultMessageIdentity } from '@/utils/searchResultIdentity'
 import { isSpamModerated } from '@/utils/spamModeration'

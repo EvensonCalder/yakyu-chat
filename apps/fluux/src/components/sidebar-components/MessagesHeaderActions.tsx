@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.messages_header_actions
+// @hash sha256:06042f4358dd1623
+// Render the Messages sidebar tab header actions providing the archived-conversations toggle button (with aria-pressed state) alongside the New Message trigger.
 import { useTranslation } from 'react-i18next'
 import { Archive, Plus } from 'lucide-react'
 import { Tooltip } from '../Tooltip'

@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.room_invitations_banner
+// @hash sha256:2edbcc53d472c843
+// List pending MUC invitations in the Rooms sidebar and guard room acceptance with JID-exposure warnings and interactive password prompts so cancelled or failed joins leave the invitation intact for retry.
 import { useTranslation } from 'react-i18next'
 import { useEvents } from '@fluux/sdk'
 import { useChatStore, useRoomStore } from '@fluux/sdk/react'

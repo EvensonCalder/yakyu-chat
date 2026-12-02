@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.icon_rail_nav_link
+// @hash sha256:90d1c8ef0ac192ba
+// Render a sidebar icon-rail navigation button that derives active state from the current URL prefix while delegating clicks to a single navigation callback so cross-view state cleanup always runs.
 import React from 'react'
 import { useLocation } from 'react-router'
 import { Tooltip } from '../Tooltip'

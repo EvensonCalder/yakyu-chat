@@ -1,3 +1,6 @@
+// @scope.file app.components.admin.admin_overview
+// @hash sha256:962a8b6c4567663b
+// Define the curated admin vital-signs overview card registry (display order, value formatters, optional share sub-metrics, and drill-down targets). Cards are omitted automatically when the corresponding ServerStats key is absent from the server snapshot.
 import { Clock, Tag, Users, Network, Hash, Server } from 'lucide-react'
 import type { ServerStats, AdminCategory } from '@fluux/sdk'
 import { formatDuration, formatCount, type DurationUnits } from '@/utils/format'

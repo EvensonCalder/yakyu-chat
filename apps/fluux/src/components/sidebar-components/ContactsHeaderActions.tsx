@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.contacts_header_actions
+// @hash sha256:d497e5bca5791c53
+// Render the Contacts sidebar tab header actions pairing the primary Add Contact button with an overflow menu for Blocked Users management.
 import { useTranslation } from 'react-i18next'
 import { Plus, Ban } from 'lucide-react'
 import { Tooltip } from '../Tooltip'

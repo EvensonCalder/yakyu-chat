@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.account_menu
+// @hash sha256:346755ff01c4dd1b
+// Own the sidebar account footer trigger, presence/status popover (or mobile BottomSheet), account switcher integration, utility modals (about, changelog, console, logout confirmation), and unified degraded-connection status summary.
 import React, { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useClickOutside, useIsMobileWeb, useAnchoredMenu } from '@/hooks'

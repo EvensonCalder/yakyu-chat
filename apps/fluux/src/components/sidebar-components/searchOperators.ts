@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.search_operators
+// @hash sha256:1bc86662f5474c69
+// Implement search operator autocomplete suggestions, token replacement, sender key normalization, and locale-aware filter chip/date-span formatting for SearchView and SearchFilterPanel.
 import type { TFunction } from 'i18next'
 import { format } from 'date-fns'
 import { DATE_OPERATORS, HAS_VALUES, searchInputTokens, parseRoomSender, localDayValue, type SearchFilterToken } from '@fluux/sdk'

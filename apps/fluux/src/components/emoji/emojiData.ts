@@ -1,3 +1,7 @@
+// @scope.file app.components.emoji.emoji_data
+// @hash sha256:9f7a4df9f6cfc5c4
+// Bundle the compact JSON-encoded native emoji dataset stripped of sprite and unified metadata, providing category ordering and [name, skins, keywords] tuples for lazy indexing.
+
 // Compact native emoji dataset generated from @emoji-mart/data (stripped of unused sprite/unified metadata).
 export type CompactEmojiTuple = readonly [name: string, skins: readonly string[], keywords?: string]
 export interface CompactEmojiDataset {

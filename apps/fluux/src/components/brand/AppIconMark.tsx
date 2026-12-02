@@ -1,3 +1,7 @@
+// @scope.file app.components.brand.app_icon_mark
+// @hash sha256:ae8709a80edc0dbc
+// Render the inline SVG Yakyu Chat app icon (matte slate tile with interlocking warm-sand and paper-white dialogue bubbles, zero gradients) mirroring the plain desktop/mobile icon source for login and welcome views.
+
 /**
  * Yakyu Chat app icon, inlined as a component for the login screen and welcome view.
  * Mirrors `src-tauri/icons/icon-variants/plain/icon-source.svg`: matte slate tile

@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.request_actions
+// @hash sha256:b52bc74bec51b17c
+// Provide the compact primary-accept plus icon-only dismiss and optional block action row shared across sidebar message requests, contact requests, and room invitations without overflowing the narrow sidebar.
 import { Check, X, Ban } from 'lucide-react'
 import { Tooltip } from '../Tooltip'
 

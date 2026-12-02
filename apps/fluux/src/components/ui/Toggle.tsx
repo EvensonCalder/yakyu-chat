@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.toggle
+// @hash sha256:63de790091bef0a2
+// Render an accessible role="switch" toggle supporting disabled and async loading states that suppress clicks while optionally preserving keyboard focus during pending saves.
 interface ToggleProps {
   checked: boolean
   onChange: (next: boolean) => void

@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.conversation_list
+// @hash sha256:41bbf8be995bf7ae
+// Render the active and archived direct-message sidebar lists with keyboard navigation, file-drop routing, context menus, and per-row store subscriptions so message, unread, decryption, or presence churn only re-renders the affected memoized row.
 import React, { useState, useRef, useLayoutEffect, memo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
