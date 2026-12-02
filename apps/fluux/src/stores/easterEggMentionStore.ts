@@ -1,3 +1,8 @@
+// @scope.file app.stores.easter_egg_mention_store
+// @hash sha256:4bdd2ab7d07b245b
+// In-memory Zustand store tracking at most one pending animated easter-egg mention per conversation.
+// Replaces older entries with `played: false` on new arrivals so each animation auto-plays once until dismissed.
+
 import { create } from 'zustand'
 
 export interface PendingEasterEgg {

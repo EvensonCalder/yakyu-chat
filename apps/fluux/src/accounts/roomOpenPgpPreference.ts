@@ -1,3 +1,8 @@
+// @scope.file app.accounts.room_open_pgp_preference
+// @hash sha256:9e5f69cb51b63aa7
+// Per-account, per-room localStorage store and React subscription hook for mandatory MUC OpenPGP encryption requirements.
+// Fails closed (requires OpenPGP) when storage cannot be read and synchronizes changes across tabs and in-window subscribers.
+
 import { useSyncExternalStore } from 'react'
 import { getBareJid } from '@fluux/sdk'
 import { accountJid } from './accountDirectoryStorage'

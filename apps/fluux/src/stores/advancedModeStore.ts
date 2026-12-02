@@ -1,3 +1,8 @@
+// @scope.file app.stores.advanced_mode_store
+// @hash sha256:7295a402d7f969bb
+// Persistent localStorage-backed Zustand store gating expert UI surfaces such as the XMPP console and advanced settings.
+// Exposes a non-reactive `isAdvancedMode` getter for consumers outside React render.
+
 import { create } from 'zustand'
 
 /**

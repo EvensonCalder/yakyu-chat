@@ -1,3 +1,8 @@
+// @scope.file app.stores.arrival_jump_store
+// @hash sha256:121e7f5889b144e1
+// Ephemeral Zustand store and pure decision helper (`decideArrivalJump`) coordinating scroll-to-new-message jumps after opening a conversation from a push notification.
+// Expires pending requests after 30 seconds and cancels automatically if user input occurs after the request timestamp.
+
 import { create } from 'zustand'
 
 /**

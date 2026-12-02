@@ -1,3 +1,8 @@
+// @scope.file app.platform.ios.notification_sound_setting
+// @hash sha256:4ea66e845a105a4a
+// iOS settings selector for choosing the active account's native push notification tone.
+// Binds directly to `useIOSSoundSettingsStore` and disables input when no account is signed in.
+
 import { useTranslation } from 'react-i18next'
 import { iosNotificationTones, useIOSSoundSettingsStore, type IOSNotificationTone } from './notificationSounds'
 export function NotificationSoundSetting() {

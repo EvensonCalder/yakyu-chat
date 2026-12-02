@@ -1,3 +1,8 @@
+// @scope.file app.stores.conversation_plaintext_override_store
+// @hash sha256:540bae4229719de5
+// Account-scoped localStorage-backed Zustand store tracking direct conversations where the user explicitly forced plaintext sending.
+// Migrates legacy unscoped keys on first read and supports account rehydration and non-reactive per-account lookup.
+
 import { create } from 'zustand'
 import { buildScopedStorageKey } from '@fluux/sdk'
 import { getSecurityAccount } from '@/accounts/securityAccount'

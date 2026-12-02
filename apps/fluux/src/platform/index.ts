@@ -1,3 +1,8 @@
+// @scope.file app.platform.index
+// @hash sha256:5846ad28479f76de
+// Single host-detection boundary reading runtime globals once and caching the derived `PlatformCapabilities` record.
+// Exposes test override/reset helpers and the macOS communication opt-in check.
+
 /**
  * The platform this build is running on, detected once.
  *

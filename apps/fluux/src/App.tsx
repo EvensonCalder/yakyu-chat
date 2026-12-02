@@ -1,3 +1,8 @@
+// @scope.file app.app
+// @hash sha256:7699a178f3544f3d
+// Root application shell orchestrating XMPP session routing, desktop/web lifecycle hooks, tab coordination, and OpenPGP unlock, recovery, and identity-choice modals.
+// Renders the frameless window drag TitleBar only on pre-chat screens (login, reconnect, tab-blocked) since ChatLayout owns the desktop AppBar.
+
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Routes, Route, Navigate } from 'react-router'
 import { useTranslation } from 'react-i18next'

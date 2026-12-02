@@ -1,3 +1,8 @@
+// @scope.file app.workers.media_crypto_worker
+// @hash sha256:1907e3c1063a4261
+// Dedicated Web Worker streaming AES-GCM attachment encryption and authenticated download decryption directly into OPFS temporary and committed directories.
+// Moves decrypted output into `fluux-media-dec` only after GCM tag verification succeeds and deletes temp files on any failure.
+
 /// <reference lib="webworker" />
 
 import { encryptStream, decryptStream } from '@fluux/sdk'

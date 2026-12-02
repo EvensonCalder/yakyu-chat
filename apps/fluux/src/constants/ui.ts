@@ -1,3 +1,8 @@
+// @scope.file app.constants.ui
+// @hash sha256:fe9dd78d5cfe6c8d
+// Shared UI constants for suggestion-group caps, draft-save debounce delay, and Tailwind presence-indicator class mappings.
+// Distinguishes app-offline indicator styling from contact-level offline presence.
+
 /**
  * UI Constants
  *

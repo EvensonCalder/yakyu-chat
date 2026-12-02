@@ -1,3 +1,8 @@
+// @scope.file app.e2ee.app_desktop_host
+// @hash sha256:b61789017d552dde
+// Desktop host adapter supplying lazy-loaded Tauri key-file save/pick dialogs (`OpenPGPFileIO`) and macOS-desktop detection to the OpenPGP plugin.
+// Keeps `@fluux/openpgp-plugin` free of direct Tauri dialog, filesystem, and platform imports.
+
 /**
  * App adapter for the desktop plugin's host facts: the native key-file dialogs
  * ({@link OpenPGPFileIO}) and whether this is the macOS desktop app. Built by

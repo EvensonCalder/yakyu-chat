@@ -1,3 +1,8 @@
+// @scope.file app.effects.system_notification_effect
+// @hash sha256:cdb5e55591d270fd
+// Routes SDK `eventsStore.systemNotifications` into transient UI toasts while keeping persistent alert types (`auth-error`, `resource-conflict`) in the store for the sidebar account row.
+// Deduplicates handled notification IDs and removes transient entries immediately after toasting.
+
 import { eventsStore } from '@fluux/sdk'
 import { useToastStore } from '@/stores/toastStore'
 import type { ToastType } from '@/stores/toastStore'

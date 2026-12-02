@@ -1,3 +1,8 @@
+// @scope.file app.platform.apple.conversation_mirror
+// @hash sha256:f8cc3e89c720138b
+// Mirrors active-account contact/room display names and resized avatars into Apple native extensions (iOS push extension and macOS unread widget) via a serialized write queue.
+// Aborts stale reads and revokes mirrored metadata on account switch or logout so extensions never expose a previous account.
+
 import { connectionStore, roomStore, rosterStore, chatStore } from '@fluux/sdk'
 import { platform } from '@/platform'
 import { shortcutConversations } from '@/utils/shortcutConversation'

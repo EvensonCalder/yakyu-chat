@@ -1,3 +1,8 @@
+// @scope.file app.stores.web_unlock_dialog_store
+// @hash sha256:cf5c484a3656b210
+// Minimal Zustand store controlling visibility of the root-mounted `UnlockEncryptionDialog` on web.
+// Lets headers, encrypted placeholders, and settings open the single unlock modal without prop drilling or duplicate mounts.
+
 import { create } from 'zustand'
 
 /**

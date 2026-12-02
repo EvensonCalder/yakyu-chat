@@ -1,3 +1,8 @@
+// @scope.file app.config.router_transitions
+// @hash sha256:0f7ecdc23ea8488f
+// Exports `ROUTER_USE_TRANSITIONS = false` across app, demo, and tests to keep React Router location updates at urgent priority.
+// Batches route changes into the same commit as Zustand navigation writes so tab switches never paint a torn intermediate frame.
+
 /**
  * Whether React Router may wrap its own location updates in `React.startTransition`.
  *

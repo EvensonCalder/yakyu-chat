@@ -1,3 +1,8 @@
+// @scope.file app.accounts.account_hash_history
+// @hash sha256:526fdb5726163436
+// Synchronizes browser hash history and per-account sessionStorage routes across multi-account foreground switches.
+// Tags history entries with the owning bare JID so popstate navigation activates the matching account or falls back to its saved route without cross-account path leaks.
+
 import { useLayoutEffect } from 'react'
 import { useLocation } from 'react-router'
 import type { AccountRuntime, AccountRuntimeRegistry } from './AccountRuntimeRegistry'

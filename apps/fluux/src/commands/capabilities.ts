@@ -1,3 +1,8 @@
+// @scope.file app.commands.capabilities
+// @hash sha256:6314550b6cec0dab
+// Client-side MUC role and affiliation gate (`moderator`, `admin`, `owner`) used to filter slash-command discovery and pre-check execution.
+// Acts as best-effort UI gating while the XMPP server remains authoritative on execution.
+
 import type { CommandCapability, CommandSelf } from './types'
 
 /** Best-effort client-side gate. The server remains authoritative on execution. */

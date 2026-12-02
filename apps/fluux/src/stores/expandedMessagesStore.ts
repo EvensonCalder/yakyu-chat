@@ -1,3 +1,8 @@
+// @scope.file app.stores.expanded_messages_store
+// @hash sha256:13e261b7471af3f9
+// Session-scoped in-memory Zustand store recording which collapsed long messages the user has expanded.
+// Preserves expansion state across scrolling within the session and resets on disconnect or page reload.
+
 import { create } from 'zustand'
 
 /**

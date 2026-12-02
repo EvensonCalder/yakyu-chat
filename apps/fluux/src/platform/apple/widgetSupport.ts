@@ -1,3 +1,8 @@
+// @scope.file app.platform.apple.widget_support
+// @hash sha256:8aab67be8870b529
+// Session-scoped latch recording whether the native macOS widget writer library is available.
+// Suppresses redundant metadata rebuilds and IPC calls once native reports `supported: false` in unbundled development runs.
+
 /** Native desktop availability is session-scoped: an unbundled development process has no
  * optional writer library. Once native reports that absence, neither producer should rebuild
  * and resend the same metadata on every store change. iOS's void replies leave this unchanged. */

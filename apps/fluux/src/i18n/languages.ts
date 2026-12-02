@@ -1,3 +1,8 @@
+// @scope.file app.i18n.languages
+// @hash sha256:98b3034899447f84
+// Side-effect-free registry of shipped locale codes (`supportedLanguages`) and native display names (`languageNames`).
+// Shared across i18next, settings UI, parity tests, and service-worker message tables without booting i18next.
+
 /**
  * The locale registry, kept free of side effects so it can be imported by
  * tests and by the service-worker string table without booting i18next.

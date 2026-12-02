@@ -1,3 +1,8 @@
+// @scope.file app.platform.ios.preview_read_ledger
+// @hash sha256:e6989ca2a69a943e
+// Synchronizes exact local read receipts and at-most-once app notification reservations (`claimApp`) with the iOS Notification Service Extension ledger keyed by authoritative archive stanza IDs.
+// Buffers early reads until the preview session epoch attaches and rejects stale or retracted claims.
+
 import { CHAT_SCOPE, canonicalReference, tierKey, chatStore, connectionStore, isAhead, makeReadPointer, subscribeLocalReads, findMessageRowIndex } from '@fluux/sdk'
 import type { Message, LocalReadEvent, MessageRowRef } from '@fluux/sdk'
 import { getMessages, getMessage } from '@fluux/sdk/cache'

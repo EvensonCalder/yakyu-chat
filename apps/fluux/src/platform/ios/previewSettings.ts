@@ -1,3 +1,8 @@
+// @scope.file app.platform.ios.preview_settings
+// @hash sha256:017408b61416b916
+// Per-account Zustand store persisting the iOS OpenPGP notification preview opt-in (`fluux-ios-ox-previews:<account>`) alongside transient credential and failure state.
+// Defaults previews enabled per signed-in account unless the user explicitly turns them off.
+
 import { create } from 'zustand'
 const key = (account: string) => `fluux-ios-ox-previews:${account}`
 /** Why previews could not be enabled, as shown under the setting. */

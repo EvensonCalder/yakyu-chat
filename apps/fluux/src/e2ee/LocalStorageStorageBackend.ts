@@ -1,3 +1,8 @@
+// @scope.file app.e2ee.local_storage_storage_backend
+// @hash sha256:f160550c7e0eec1e
+// Account-scoped `localStorage` implementation of `StorageBackend` for OpenPGP trust decisions and seals on desktop and iOS where secret keys live in the OS keychain.
+// URI-encodes NUL-delimited plugin keys and base64-encodes binary payloads under per-JID prefixes.
+
 /**
  * `localStorage`-backed implementation of the SDK's {@link StorageBackend},
  * for the OpenPGP plugin on desktop and iOS.

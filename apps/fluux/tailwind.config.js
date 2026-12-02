@@ -1,3 +1,8 @@
+// @scope.file app_pkg.tailwind_config
+// @hash sha256:ab9db61a94fb20ad
+// Tailwind CSS configuration binding 3-tier Fluux design tokens via `alphaVar` (`color-mix` opacity modifier support for runtime CSS variables), motion keyframes, and capability-based `can-hover`/`touch` pointer variants.
+// Preserves bare `var(...)` output for unmodified utility classes.
+
 import plugin from 'tailwindcss/plugin'
 import containerQueries from '@tailwindcss/container-queries'
 

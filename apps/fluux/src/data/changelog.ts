@@ -1,3 +1,8 @@
+// @scope.file app.data.changelog
+// @hash sha256:2ff94f79c81b8947
+// Structured in-app release changelog catalog ordered newest-first for rendering version notes.
+// Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
+
 /**
  * Changelog data for the app.
  * Update this file before each release with new features and fixes.

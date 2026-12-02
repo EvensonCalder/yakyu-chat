@@ -1,3 +1,8 @@
+// @scope.file app.accounts.use_account_switcher
+// @hash sha256:ad42377f488df166
+// React hook deriving the sidebar AccountSwitcher model (presence, nickname, avatar, and combined chat+room unread count) across all active AccountRuntimes.
+// Coalesces bursty SDK store and presence updates into a 200 ms throttled refresh.
+
 import { useEffect, useState } from 'react'
 import { getLocalPart, type PresenceStatus } from '@fluux/sdk'
 import type { AccountSwitcherModel, SignedInAccount } from '@/components/sidebar-components/AccountSwitcher'

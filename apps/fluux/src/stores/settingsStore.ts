@@ -1,3 +1,8 @@
+// @scope.file app.stores.settings_store
+// @hash sha256:90fb56f1063e3c17
+// Persistent localStorage-backed Zustand store owning UI theme mode, reading layout, media auto-download, notification, tray, and per-account MAM archive-override preferences.
+// Mirrors push sound updates with timestamps via `persistPushSoundEnabled` so the service worker and main thread stay consistent.
+
 import { create } from 'zustand'
 import { persistPushSoundEnabled, SOUND_KEY, SOUND_CHANGED_AT_KEY } from '../utils/pushSoundPreference'
 import type { ArchivingDefault } from '@fluux/sdk'

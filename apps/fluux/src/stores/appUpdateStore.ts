@@ -1,3 +1,8 @@
+// @scope.file app.stores.app_update_store
+// @hash sha256:d3bfd8c88dc14aef
+// Platform-agnostic Zustand store unifying web PWA waiting-worker updates and desktop Tauri updater availability behind one rail affordance.
+// Platform owners register apply/open closures lazily so the store imports no platform modules and avoids re-rendering on closure updates.
+
 import { create } from 'zustand'
 import { useCallback } from 'react'
 

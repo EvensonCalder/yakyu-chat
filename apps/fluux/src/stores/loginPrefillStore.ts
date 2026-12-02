@@ -1,3 +1,8 @@
+// @scope.file app.stores.login_prefill_store
+// @hash sha256:e4f0f54598f2c656
+// One-shot in-memory Zustand store holding login form prefill data captured from desktop `xmpp:` deep links or web URL query parameters.
+// Consumed and cleared by `LoginScreen` so prefill values never leak across later logouts.
+
 import { create } from 'zustand'
 import type { LoginPrefill } from '@fluux/sdk'
 

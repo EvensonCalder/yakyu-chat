@@ -1,3 +1,8 @@
+// @scope.file app.stores.contact_security_request_store
+// @hash sha256:a9e01ee8915e1a2c
+// One-shot Zustand handoff requesting that a contact's profile open directly to its Security details view.
+// Bridges conversation held-keys notices and forward-dialog refusals to ChatLayout and ContactProfile without prop drilling.
+
 import { create } from 'zustand'
 
 /**

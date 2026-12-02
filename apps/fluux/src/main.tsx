@@ -1,3 +1,8 @@
+// @scope.file app.main
+// @hash sha256:12ea4d943e404422
+// Main application entry point initializing platform guards, service worker registration, keychain FAST token loading, `AccountRuntimeRegistry`, and the root React tree.
+// Mounts `WindowControls` outside `RenderLoopBoundary` so frameless desktop windows stay closable even after a UI crash.
+
 import { startBadgeDiagnostics } from './utils/badgeDiagnostics'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
