@@ -1,3 +1,6 @@
+// @scope.file app.utils.media_support
+// @hash sha256:7f82314839e23829
+// Cached `HTMLMediaElement.canPlayType()` post-failure explainer that validates baseline codec support before returning a definitive unsupported verdict so mute/headless engines never produce false positives.
 /**
  * Browser media-format probing.
  *

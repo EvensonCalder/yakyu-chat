@@ -1,3 +1,6 @@
+// @scope.file app.utils.deep_link_router
+// @hash sha256:ad3b609616c3f869
+// Single entry point for desktop and iOS deep links that reads the launch URL once, classifies login vs. in-app navigation intents, and queues or dispatches links according to active startup/chat handlers and account ownership.
 import { parseXmppUri, isMucJid, getBareJid, type LoginPrefill } from '@fluux/sdk'
 import { platform } from '@/platform'
 import { loginPrefillFromXmppUri } from '@/utils/loginPrefillSources'

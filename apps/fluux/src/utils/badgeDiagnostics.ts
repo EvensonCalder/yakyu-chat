@@ -1,3 +1,6 @@
+// @scope.file app.utils.badge_diagnostics
+// @hash sha256:6356bd23ec84bfb1
+// Bounded, allowlist-sanitized local diagnostic journal tracking badge, read-state, and visibility transitions with process-local anonymized tokens, TTL/byte eviction, and zero message payloads or account addresses.
 import { chatStore, connectionStore, generateUUID, getStorageScopeJid, hasBadgeActivity, readStateGeneration, resolveNotifyLevel, roomStore, subscribeDiagnostics, type RecountDeferralReason, type useSDKStores } from '@fluux/sdk'
 
 export const BADGE_DIAGNOSTICS_KEY = 'fluux:badge-diagnostics:v1'

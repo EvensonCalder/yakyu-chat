@@ -1,3 +1,6 @@
+// @scope.file app.utils.message_styles
+// @hash sha256:82d2b40fbcfafcf2
+// XEP-0393 and Markdown message renderer plus URL extractor supporting escapes, mentions, nested blockquotes, lists, headings, and interactive syntax-highlighted code blocks with wrap/expand controls.
 /**
  * XEP-0393: Message Styling (extended with Markdown compatibility)
  *

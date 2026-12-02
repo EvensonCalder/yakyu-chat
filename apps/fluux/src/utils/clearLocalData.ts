@@ -1,3 +1,6 @@
+// @scope.file app.utils.clear_local_data
+// @hash sha256:0a0b6cc07ece6e6e
+// Orchestrates account-scoped and full local-data wipes across SDK stores, caches, web passkeys, OpenPGP state, push registrations, keychain credentials, and browser storage while preserving app-wide UI preferences.
 import { purgeBadgeDiagnostics } from './badgeDiagnostics'
 import {
   chatStore,

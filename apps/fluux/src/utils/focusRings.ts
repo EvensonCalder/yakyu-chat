@@ -1,3 +1,6 @@
+// @scope.file app.utils.focus_rings
+// @hash sha256:cb2f7c4c5af9f8b7
+// Global capture listeners marking pointer vs. keyboard focus modality on `documentElement` to suppress stale Chromium `:focus-visible` rings while preserving pre-keydown modality for event consumers.
 const keydownModalities = new WeakMap<KeyboardEvent, string | undefined>()
 
 /** Read the input mode before this key updated focus-ring styling. */

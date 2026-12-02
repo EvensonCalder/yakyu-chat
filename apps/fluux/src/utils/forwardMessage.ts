@@ -1,3 +1,6 @@
+// @scope.file app.utils.forward_message
+// @hash sha256:75826c314e142d71
+// Builds, strips, and preserves forwarded-message payloads, fallback quote ranges, and shifted mention offsets so structured copies, legacy text fallbacks, and comment-only edits stay consistent.
 import { forwardedCopyQuoteRange } from '@fluux/sdk'
 import type { BaseMessage, ForwardedCopy, DataReference, MentionReference, MessageReference } from '@fluux/sdk'
 import i18n from 'i18next'

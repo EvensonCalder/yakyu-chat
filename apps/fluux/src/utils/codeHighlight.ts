@@ -1,3 +1,6 @@
+// @scope.file app.utils.code_highlight
+// @hash sha256:28862638f468a7cd
+// Code-split Shiki syntax highlighter that lazily loads the WASM engine, CSS-variable theme, and individual language grammars on demand while deduplicating concurrent loads.
 /**
  * Lazy-loaded Shiki syntax highlighter with per-language lazy loading.
  *

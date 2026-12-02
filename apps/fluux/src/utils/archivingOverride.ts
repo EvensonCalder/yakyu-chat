@@ -1,3 +1,6 @@
+// @scope.file app.utils.archiving_override
+// @hash sha256:00867e934b50d63f
+// Serializes per-client XEP-0313 archiving default updates with a fresh read-modify-write and caller-liveness checks to preserve current server exceptions and cancel stale updates.
 import type { ArchivingDefault, ArchivingPreferences } from '@fluux/sdk'
 
 /** The SDK owns protocol details and confirmation, including empty-success readback. */

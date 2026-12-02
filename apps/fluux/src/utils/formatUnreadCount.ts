@@ -1,3 +1,6 @@
+// @scope.file app.utils.format_unread_count
+// @hash sha256:9035c2d44f9f24da
+// Canonical unread-count formatter shared across all badges, dividers, pills, and notifications, mapping the store's 999 saturation cap (`n >= 999`) to `'999+'` to prevent per-surface drift.
 /**
  * The ONE shared formatter every numeric unread surface renders
  * through — the sidebar counters (`ConversationList`, `RoomsList`), the "New messages" divider

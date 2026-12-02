@@ -1,3 +1,6 @@
+// @scope.file app.utils.app_shutdown
+// @hash sha256:bc5764086fe99c50
+// In-memory one-way shutdown flag set synchronously before graceful disconnect so auto-reconnect loops and WRY reload workarounds no-op during teardown without persisting across launches.
 /**
  * Single source of truth for "is the app shutting down?".
  *

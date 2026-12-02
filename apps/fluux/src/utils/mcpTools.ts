@@ -1,3 +1,6 @@
+// @scope.file app.utils.mcp_tools
+// @hash sha256:9c8999d82fc955cd
+// JS-side MCP tool registry (`list_conversations`, `get_history`, `send_message`) enforcing history limit bounds, sliding-window send rate limits, and joined-room guards in parity with the Rust MCP protocol layer.
 import type { Message, RoomMessage } from '@fluux/sdk'
 import type { XMPPClient } from '@fluux/sdk/core'
 

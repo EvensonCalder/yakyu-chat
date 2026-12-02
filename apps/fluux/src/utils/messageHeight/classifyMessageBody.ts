@@ -1,3 +1,6 @@
+// @scope.file app.utils.message_height.classify_message_body
+// @hash sha256:eb592caaeefd240a
+// Coarse message-body render-shape classifier (`media`, `empty`, `code`, `text`) directing virtualized height estimation between pretext measurement, reserved-space buckets, and minimal rows.
 export type BodyClass = 'text' | 'code' | 'media' | 'empty'
 
 /** A fenced code block opens a line with ``` (after optional leading whitespace). */

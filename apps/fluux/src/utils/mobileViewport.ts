@@ -1,3 +1,6 @@
+// @scope.file app.utils.mobile_viewport
+// @hash sha256:bb237ae7b850cce5
+// Pins the native mobile shell root to `window.visualViewport` bounds during on-screen keyboard presentation while ignoring pinch-zoom (`scale !== 1`) so WKWebView panning cannot push fixed chrome off-screen.
 import { platform } from '@/platform'
 
 /** Keep the native mobile shell inside the area left visible by the keyboard.

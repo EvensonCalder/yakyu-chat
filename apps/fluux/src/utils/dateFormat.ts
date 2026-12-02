@@ -1,3 +1,6 @@
+// @scope.file app.utils.date_format
+// @hash sha256:1542069d6453934c
+// Locale-aware date, time, and conversation timestamp formatting bridging `date-fns` locales with `Intl.DateTimeFormat` fallbacks and system 12h/24h clock detection.
 /**
  * Date Formatting Utilities
  *

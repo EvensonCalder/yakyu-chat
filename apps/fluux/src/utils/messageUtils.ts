@@ -1,3 +1,6 @@
+// @scope.file app.utils.message_utils
+// @hash sha256:51871f3c4bfc8a93
+// Shared lookup helpers locating the most recent outgoing, non-retracted message or its ID across both 1:1 chat and groupchat message arrays for quick-edit flows.
 import type { BaseMessage } from '@fluux/sdk'
 
 /**

@@ -1,3 +1,6 @@
+// @scope.file app.utils.build_copy_text
+// @hash sha256:9ae5bd9b0acf2fe4
+// Pure, DOM-free multi-message clipboard formatter shared by mounted-DOM and virtualized store-backed copy paths, grouping non-empty messages under localized date headers and returning null for single-message selections.
 /**
  * buildCopyText — formats a multi-message clipboard selection as date-grouped text.
  *

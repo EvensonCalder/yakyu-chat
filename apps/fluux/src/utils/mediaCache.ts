@@ -1,3 +1,6 @@
+// @scope.file app.utils.media_cache
+// @hash sha256:93407495dc75542c
+// Platform-specific media cache (Tauri filesystem asset URLs and Web Cache API/OPFS blob URLs) with in-flight deduplication, encrypted-media decryption caching, size accounting, and teardown revocation.
 /**
  * Media cache with platform-specific backends:
  *

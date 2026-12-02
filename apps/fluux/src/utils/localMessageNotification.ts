@@ -1,3 +1,6 @@
+// @scope.file app.utils.local_message_notification
+// @hash sha256:82d41a73a6846155
+// Builds localized chat and room notification titles/bodies (including web coalesced summaries), OS-specific room-first alert titles, and structured native communication metadata without parsing rendered titles.
 import { getLocalPart, isNotificationMessageReady } from '@fluux/sdk'
 import type { Conversation, Message, Room, RoomMessage } from '@fluux/sdk'
 import { formatLocalizedPreview } from './messagePreviewText'

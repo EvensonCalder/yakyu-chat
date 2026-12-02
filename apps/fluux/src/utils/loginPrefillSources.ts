@@ -1,3 +1,6 @@
+// @scope.file app.utils.login_prefill_sources
+// @hash sha256:486834c66f7a5a71
+// Normalizes login prefill parameters from desktop `xmpp:` URIs and web query strings, unconditionally stripping prefill keys from `window.location` on web so values never linger or re-fire on reload.
 import { parseXmppUri, normalizeLoginPrefill, type LoginPrefill } from '@fluux/sdk'
 
 /**
