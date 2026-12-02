@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.chat_identity_observer
+// @hash sha256:b0a4bdc8ee8d2a9b
+// Provides a single-slot observer seam that lets the message cache notify the search index when a chat row gains or loses an archive identity without introducing a circular module import between messageCache and searchIndex.
+
 import type { Message } from '../core/types/chat'
 
 /**

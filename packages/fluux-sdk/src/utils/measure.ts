@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.measure
+// @hash sha256:689bbfa4be1b9054
+// Provides opt-in synchronous performance.measure instrumentation for main-thread-blocking store and archive operations, guarded against missing/failing Performance APIs and cleaning up start marks so diagnostics never break persistence or leak marks.
+
 /**
  * Opt-in timing for the store operations heavy enough to block a frame.
  *

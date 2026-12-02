@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.message_preview
+// @hash sha256:6984305ce1347e66
+// Formats concise conversation/room list previews by classifying file attachments, safely stripping XEP-0393 message styling without cross-line or placeholder corruption, removing reply/forwarded fallback quotes, and assembling fallback preview text.
+
 /**
  * Message Preview Utilities
  *

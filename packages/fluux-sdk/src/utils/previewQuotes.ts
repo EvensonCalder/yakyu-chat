@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.preview_quotes
+// @hash sha256:9496577e6a3bf117
+// Dependency-free, idempotent quote-line stripper for notification and list previews shared directly by web push service workers and mirrored in the iOS notification extension, preserving fenced code blocks and quote-only messages.
+
 /**
  * Quote stripping for notification and conversation previews.
  *

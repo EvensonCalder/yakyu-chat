@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.message_cache_updates
+// @hash sha256:c08a5a7398dabd21
+// Lightweight pub/sub channel notifying subscribers when durable message cache rows commit content changes, treated strictly as a wake-up signal rather than evidence of a newly arrived message.
+
 import type { Message } from '../core/types/chat'
 import type { RoomMessage } from '../core/types/room'
 

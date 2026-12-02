@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.forwarded_copy_quote
+// @hash sha256:2bf28dfe7212b98b
+// Computes the removable fallback quote span of a forwarded message body, validating that the body slice still matches the exact recorded fallback text so edited, replaced, or retracted bodies stay intact.
+
 import type { BaseMessage } from '../core/types'
 
 /**

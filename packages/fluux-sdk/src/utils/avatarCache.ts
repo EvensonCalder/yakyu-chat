@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.avatar_cache
+// @hash sha256:23fefcaffce62afd
+// Owns IndexedDB persistence and in-memory blob-URL pooling for contact, room, and XEP-0421 room-occupant avatars, JID-to-hash mappings, TTL-bounded negative no-avatar entries, and PEP-forbidden domain caches. Encodes room-scoped occupant keys to prevent cross-room collisions and coordinates versioned cache invalidation and post-sleep blob URL repair.
+
 /**
  * Avatar cache using IndexedDB for efficient binary storage
  * See {@link cacheAvatar} for key validation and the uncached display fallback.

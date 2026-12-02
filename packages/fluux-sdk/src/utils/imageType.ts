@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.image_type
+// @hash sha256:5f6ab632f44f3f5e
+// Sniffs authoritative image MIME types (JPEG, GIF, PNG, APNG via pre-IDAT acTL chunk inspection, WebP) directly from decoded base64 magic bytes instead of trusting peer-advertised XEP-0084 or vCard-temp MIME metadata.
+
 /**
  * Sniff an image's MIME type from its magic bytes.
  *

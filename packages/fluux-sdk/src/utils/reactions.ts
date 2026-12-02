@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.reactions
+// @hash sha256:3acc79739346c0e8
+// Applies per-author timestamp-ordered XEP-0444 reaction updates and merges competing reaction states so older reaction events cannot overwrite newer choices from the same author.
+
 import type { MessageImplState } from '../core/types/message-internal'
 
 type ReactionState = Pick<MessageImplState, 'reactionTimestamps'> & {

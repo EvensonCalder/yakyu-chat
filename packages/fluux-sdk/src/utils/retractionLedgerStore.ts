@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.retraction_ledger_store
+// @hash sha256:1340794e3c0548dc
+// Per-account IndexedDB backing store for the verified retraction ledger, isolated in its own database outside fluux-message-cache so schema upgrades on cached messages never block or re-walk retraction persistence.
+
 /**
  * The IndexedDB carrier of the verified-retraction ledger
  * (`retractedIdentities.ts`): one scoped database per account, one store, no

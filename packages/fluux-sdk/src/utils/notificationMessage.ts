@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.notification_message
+// @hash sha256:cd36236a494b0d2b
+// Evaluates whether an observed message is safe and unread for notification display and resolves its latest copy across resident stores, previews, and IndexedDB cache under storage-scope guards without triggering history replay.
+
 import type { Message, RoomMessage } from '../core/types'
 import { chatStore } from '../stores/chatStore'
 import { roomStore } from '../stores/roomStore'

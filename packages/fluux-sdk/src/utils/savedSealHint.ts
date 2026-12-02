@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.saved_seal_hint
+// @hash sha256:c5fd2984e5024f2d
+// Reads and writes a per-account localStorage hint indicating whether OpenPGP sealing is enabled for Saved Messages, preventing plaintext saves during startup before the E2EE plugin finishes registering.
+
 import { buildScopedStorageKey } from './storageScope'
 
 const KEY = 'fluux-saved-sealing'

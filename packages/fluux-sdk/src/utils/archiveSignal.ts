@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.archive_signal
+// @hash sha256:65bcdbe0dad39c4b
+// Defines the ArchiveSignal and StoredArchiveSignal records for authenticated archive-level effects (reactions, retractions, updates) held outside the readable message timeline, plus deterministic composite keying by conversation and archive ID so target writes and signal completion commit atomically.
+
 import type { Message } from '../core/types/chat'
 import type { MessageSecurityContext } from '../core/types/message-base'
 import type { MessageImplState } from '../core/types/message-internal'

@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.websocket_discovery
+// @hash sha256:251f57ff7b43cdf4
+// Implements XEP-0156 well-known host-meta (JRD JSON and XML via saxes) discovery for WebSocket and BOSH endpoints with strict HTTPS redirect capping and structured attempt diagnostics.
+
 /**
  * XEP-0156: Discovering Alternative XMPP Connection Methods
  *

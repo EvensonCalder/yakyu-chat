@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.fallback_registry
+// @hash sha256:1a451c71f05ff40a
+// Central allowlist of XEP-0428 fallback target namespaces rendered natively by the client, split between 1:1 chat and MUC room contexts (e.g. polls are room-only) so unknown fallback text is preserved rather than stripped.
+
 /**
  * XEP-0428 Fallback Feature Registry
  *

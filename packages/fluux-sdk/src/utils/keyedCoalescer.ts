@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.keyed_coalescer
+// @hash sha256:7bdb52109d4ec5cd
+// Implements a pure, timer-free per-key latest-wins coalescing buffer so SDK publishers (such as MDS read-position sync) can control their own flush windows and teardown policies explicitly.
+
 /**
  * Per-key latest-wins coalescing buffer (pure, owns NO timers).
  *

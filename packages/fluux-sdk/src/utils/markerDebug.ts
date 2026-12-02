@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.marker_debug
+// @hash sha256:47527430ada39271
+// Provides zero-cost-when-disabled [MDS] diagnostic logging gated on the app's shared scroll-debug window/localStorage flag so XEP-0490 read-pointer updates interleave inline with navigation and scroll traces.
+
 /**
  * Gated MDS / unread-marker debug logging.
  *

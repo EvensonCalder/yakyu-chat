@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.room_message_snapshots
+// @hash sha256:46b4ae40112d8f13
+// Reconciles detached room message snapshots (e.g., search or saved items) against live roomStore residents, pending retractions, and IndexedDB cache using identity-tier matching while monotonically retaining retraction and moderation metadata.
+
 import type { RoomMessage } from '../core/types'
 import { roomStore, type RoomState } from '../stores/roomStore'
 import { applyPendingRetractions, type PendingRetraction } from '../stores/shared/pendingRetractions'

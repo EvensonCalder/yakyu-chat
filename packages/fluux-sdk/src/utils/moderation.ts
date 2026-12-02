@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.moderation
+// @hash sha256:3a924129bd10df12
+// Enforces XEP-0424/XEP-0425 room retraction and moderation authorization, verifying service-issued archive moderation IDs, preventing pre-delivery client-ID retractions from matching newer deliveries, merging moderation metadata, and detecting spam-moderated tombstones.
+
 import { archiveIdentityConflict, retractionPrecedesDelivery, roomMessageAuthor, type MessageActor, type RoomIdentityFields } from './messageIdentity'
 import { getRoomModerationId } from './roomStanzaId'
 

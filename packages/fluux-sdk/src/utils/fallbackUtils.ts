@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.fallback_utils
+// @hash sha256:3686dc7da4f8fd58
+// Processes XEP-0428 standard and legacy fallback indications, converting XEP-0426 Unicode code-point ranges to UTF-16 offsets, stripping entire-body or end-to-start ranges, extracting reply quote fallbacks, and rebasing body offsets after removal.
+
 /**
  * XEP-0428 Fallback Indication Utilities
  *

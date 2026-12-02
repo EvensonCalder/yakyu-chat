@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.search_index
+// @hash sha256:3c3361a9d3b588cc
+// Owns the per-account IndexedDB full-text inverted index with time-sorted postings and filter tokens, coordinating tokenization, query execution, background backfill/migrations, retraction suppression, and chat identity rekeying via chatIdentityObserver.
+
 /**
  * Full-text search index using a custom inverted index stored in IndexedDB.
  *

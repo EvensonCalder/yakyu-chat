@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.storage_scope
+// @hash sha256:08c92ca56a846ebd
+// Manages the active bare-JID storage scope and monotonic generation counter so asynchronous persistence operations can capture, check, or abort across account switches, plus JID-scoped storage key construction.
+
 import { getBareJid } from '../core/jid'
 import { resetCacheMigration } from '../stores/cacheMigrationStore'
 
