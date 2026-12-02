@@ -1,3 +1,7 @@
+// @scope.file sdk.core.side_effect_host
+// @hash sha256:5996df0ecf127035
+// Declare the narrowed, concern-specific SideEffectHost port interfaces that store side effects invoke on the client without importing XMPPClient directly. Breaks circular dependency cycles between the client and side-effect modules while structural conformance is statically verified.
+
 /**
  * What a store-based side effect needs from the client that drives it.
  *

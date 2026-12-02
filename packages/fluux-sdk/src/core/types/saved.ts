@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.saved
+// @hash sha256:db73d3ab883bf542
+// Define SavedMessage and SavedPendingOp types for private per-account saved-message copies stored on a PEP node. Distinguishes unverified plaintext entries, encrypted/sealed payloads that never enter the store unopened, and opaque unknown XML extras preserved across rewrites.
+
 import type { XMLElementData } from './stanza'
 
 /**

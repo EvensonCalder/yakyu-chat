@@ -1,3 +1,7 @@
+// @scope.file sdk.core.stanza_routing
+// @hash sha256:4b887fa89778c600
+// Implement declarative incoming-stanza routing over StanzaClaimant and non-consuming StanzaObserver interfaces ordered by static specificity (child+ns > type > bare kind) and explicit priority. Exposes findAmbiguousClaims() so undeclared same-shape overlaps between modules fail fast in routing tests.
+
 /**
  * Declarative stanza routing.
  *

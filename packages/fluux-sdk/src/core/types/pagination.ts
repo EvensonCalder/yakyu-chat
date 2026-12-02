@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.pagination
+// @hash sha256:0871e4cb6d9076d9
+// Leaf type definitions for XEP-0059 Result Set Management cursors, XEP-0313 MAM query/search options and results, directional pagination state, and archive gap/coverage merge metadata. Treats server-reported counts as optional estimates and models forward/backward cursor addressing without offset assumptions.
+
 /**
  * Pagination type definitions (XEP-0059 RSM, XEP-0313 MAM).
  *

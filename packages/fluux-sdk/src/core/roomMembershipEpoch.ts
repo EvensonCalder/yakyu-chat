@@ -1,3 +1,7 @@
+// @scope.file sdk.core.room_membership_epoch
+// @hash sha256:b374993d968bb835
+// Track a monotonic per-client, per-room membership epoch in a WeakMap that increments on every join/leave transition and bulk invalidation. Lets async room MAM and side-effect workflows detect when a room membership has rotated and discard stale work.
+
 import type { SideEffectHost } from './sideEffectHost'
 
 interface RoomMembershipState {

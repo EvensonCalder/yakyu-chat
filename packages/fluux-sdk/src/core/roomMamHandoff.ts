@@ -1,3 +1,7 @@
+// @scope.file sdk.core.room_mam_handoff
+// @hash sha256:6beececa07a34b1a
+// Coordinate per-client foreground MAM catch-up ownership and handoff notifications per room using WeakMap-scoped generation and membership-epoch guards. Prevents background sync and foreground room catch-up from issuing overlapping MAM queries or applying stale completions across reconnects.
+
 import type { SideEffectHost } from './sideEffectHost'
 
 type RoomMamHandoffEvent =

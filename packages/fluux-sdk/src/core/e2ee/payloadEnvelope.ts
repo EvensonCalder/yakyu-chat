@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.payload_envelope
+// @hash sha256:3ccd7d3d55a40f2b
+// Serialize and parse E2EE plaintext <payload xmlns='jabber:client'> XML envelopes (XEP-0420) and XEP-0373 <signcrypt> wrappers carrying reflection, replay, and padding affixes. Returns null from parse() on bare legacy plaintext so inbound decryption falls back cleanly to body-only messages.
+
 /**
  * Payload envelope for the E2EE plaintext boundary.
  *

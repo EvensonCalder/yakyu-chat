@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.push
+// @hash sha256:95138961ac41a35b
+// Type contracts for XEP-0357 push notification device registration, unregistration, app-server coordinates, and session push status states. Decouples platform push token management (APNs/FCM gateways) from XMPP server enable/disable signaling.
+
 /**
  * Types for push notifications delivered through an XMPP app server
  * (XEP-0357), such as a gateway to APNs or FCM.

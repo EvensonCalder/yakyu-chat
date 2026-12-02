@@ -1,3 +1,7 @@
+// @scope.file sdk.core.polyfill
+// @hash sha256:123c0b6bd64252c6
+// Provide an idempotent, tree-shake-safe crypto.randomUUID() RFC 4122 v4 polyfill using crypto.getRandomValues for legacy webviews lacking native support. Invoked explicitly from XMPPClient construction rather than import-time side effects because the package declares sideEffects: false.
+
 /**
  * Runtime polyfills for legacy webviews (old Chromium <92, old WebKitGTK).
  *

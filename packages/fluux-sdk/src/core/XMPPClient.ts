@@ -1,3 +1,7 @@
+// @scope.file sdk.core.xmppclient
+// @hash sha256:5d69b464134b0749
+// Top-level XMPP client facade that composes domain modules, XState connection/presence actors, per-account storage scopes, and store side effects behind one lifecycle. Enforces outbound privacy/encryption guards and routes incoming stanzas across registered claimants and observers.
+
 import { AvatarStateOwner, captureOccupantAvatar, registerAvatarStateOwner } from '../utils/avatarState'
 import { raceDeadline } from '../utils/deadline'
 import { onStorageOutdated } from '../utils/idbConnection'

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.storage
+// @hash sha256:9319f752441bdb9b
+// Define the StorageAdapter persistence port along with SessionState (XEP-0198 Stream Management resumption counters, bound JID, and joined rooms) and StoredCredentials shapes. Allows web and desktop hosts to plug in localStorage or OS keychain backends while preserving SM outbound ack invariants across reloads.
+
 /**
  * Storage adapter types for session persistence.
  *

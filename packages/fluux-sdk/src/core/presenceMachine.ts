@@ -1,3 +1,7 @@
+// @scope.file sdk.core.presence_machine
+// @hash sha256:4a0c1985d7899ca4
+// XState state machine modeling connected/disconnected, explicit user presence (online/away/dnd), and idle/sleep auto-away/auto-xa transitions with projection helpers. Enforces invariants that DND never triggers auto-away, auto-away states always capture preAutoAwayState, and user preferences restore on reconnect.
+
 /**
  * XState presence state machine.
  *

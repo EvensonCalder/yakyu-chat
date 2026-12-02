@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.sas
+// @hash sha256:da384b1359a3569f
+// Derive a symmetric 8-digit Short Authentication String from two OpenPGP fingerprints via SHA-256 over normalized, lexicographically sorted inputs. Deterministically splits ownership of the two 4-digit halves by bare-JID order so both peers agree which half to read aloud vs. verify.
+
 /**
  * Short Authentication String (SAS) for peer fingerprint verification.
  *

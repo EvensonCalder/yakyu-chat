@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.room
+// @hash sha256:3bd3a73188d2021b
+// Leaf type definitions for XEP-0045 MUC rooms, affiliations, roles, XEP-0317 hats, occupants, members, system events, and room messages. Splits Room into persisted RoomEntity, bookmark/config RoomMetadata, and transient RoomRuntime slices for clean state management.
+
 /**
  * MUC room type definitions (XEP-0045).
  *

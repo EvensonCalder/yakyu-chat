@@ -1,3 +1,7 @@
+// @scope.file sdk.core.wordlist
+// @hash sha256:8b11e57bed8a9692
+// Generate human-readable Quick Chat room slugs in '{adjective}-{noun}-{4-char-suffix}' format from fixed adjective and noun word lists. Provides low-friction, memorable room identifiers without external dictionary dependencies.
+
 /**
  * Word list for generating human-readable Quick Chat room slugs.
  * Used to create memorable room names like "sunny-river-a1b2"

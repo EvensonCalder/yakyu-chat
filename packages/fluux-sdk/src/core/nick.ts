@@ -1,3 +1,7 @@
+// @scope.file sdk.core.nick
+// @hash sha256:e82d99ecaba14471
+// Own MUC nickname sanitization and anti-impersonation display splitting against leading/trailing whitespace and invisible or bidi-control characters. Strips unsafe characters from outgoing own nicks while preserving remote nicks verbatim so whisper addressing stays intact and UI can reveal padding.
+
 /**
  * MUC nickname hygiene and display helpers.
  *

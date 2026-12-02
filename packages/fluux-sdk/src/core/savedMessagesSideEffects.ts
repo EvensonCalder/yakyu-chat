@@ -1,3 +1,7 @@
+// @scope.file sdk.core.saved_messages_side_effects
+// @hash sha256:a17324685f8c178e
+// Synchronize local saved-message saves and retractions with the account's private PEP node, reconcile +notify pushes from peer devices, and strip text from entries whose originals were deleted. Guards all async work with an account/teardown epoch and only replaces local state on an answered fetch.
+
 /**
  * Saved messages sync side effect (docs/XEP-SAVED_MESSAGES.md).
  *

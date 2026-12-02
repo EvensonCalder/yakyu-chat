@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.plugin_storage
+// @hash sha256:122d77ac81ac8db2
+// Define the host StorageBackend abstraction, an in-memory fallback backend for tests/bootstrapping, and createPluginStorage() namespace isolation. Prefixes keys with '<namespace>\0' and rejects empty or NUL-containing namespaces so plugins cannot read or overwrite each other's key material.
+
 import type { PluginStorage } from './types'
 
 /**

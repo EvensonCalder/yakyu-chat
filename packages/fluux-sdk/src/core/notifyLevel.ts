@@ -1,3 +1,7 @@
+// @scope.file sdk.core.notify_level
+// @hash sha256:aa8f886f98b4081b
+// Define per-room notification levels ('none' | 'mentions' | 'all') and precedence rules combining session overrides, persistent XEP-0402 bookmark settings, and default mentions-only behavior. Ensures badges, sounds, and unread-arrival handling (holding unreadable encrypted messages except in Off rooms) follow one resolver.
+
 /**
  * Per-room notification level.
  *

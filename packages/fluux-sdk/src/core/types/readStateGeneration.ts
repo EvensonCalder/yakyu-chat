@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.read_state_generation
+// @hash sha256:2854e065a546f105
+// Define the paired (store, entity) ReadStateGeneration identity that scopes forward-only read-pointer monotonicity across account switches/logouts and per-conversation deletions. Requires both counters together because entity resets to 0 whenever store advances.
+
 /**
  * Which generation of read state a pointer belongs to.
  *

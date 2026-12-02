@@ -1,3 +1,7 @@
+// @scope.file sdk.core.side_effects
+// @hash sha256:b5f4f04d867d8db9
+// Aggregate and wire all store-driven SDK side effects (chat, room, background sync, conversation sync, MDS, and saved messages) under one setupStoreSideEffects() entrypoint and unified teardown callback. Re-exports individual setup helpers and options for targeted composition and testing.
+
 /**
  * Side effects orchestrator.
  *

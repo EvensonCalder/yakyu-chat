@@ -1,3 +1,7 @@
+// @scope.file sdk.core.poll
+// @hash sha256:0cb1d9817be7a8f6
+// Pure utilities for building, XML-parsing, tallying, and enforcing single- vs. multi-vote rules on Fluux polls backed by XEP-0444 emoji reactions. Validates option bounds and custom emoji alignment while generating plain-text fallback bodies for clients without poll support.
+
 /**
  * Poll utility functions — pure functions for building, parsing, and tallying polls.
  *

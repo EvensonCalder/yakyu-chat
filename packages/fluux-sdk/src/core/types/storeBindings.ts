@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.store_bindings
+// @hash sha256:ca19a08ad0a5fe2b
+// Declare the leaf StoreBindings port interfaces (connection, chat, roster, console, events, room, admin, blocking) that XMPPClient writes through using domain types only. Reverses dependency direction so concrete Zustand stores conform to this contract rather than pulling store implementations into core.
+
 import type { NotifyLevel } from '../notifyLevel'
 import type { ArchiveSignal } from '../../utils/archiveSignal'
 import type { ChatMessageTarget } from './chat'

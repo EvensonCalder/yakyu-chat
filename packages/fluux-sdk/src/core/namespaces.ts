@@ -1,3 +1,7 @@
+// @scope.file sdk.core.namespaces
+// @hash sha256:9d5128c6c80585c8
+// Centralize canonical XMPP and Fluux-specific XML namespace URI constants for all supported XEPs. Acts as the single source of truth shared across stanza parsers, builders, and disco feature checks to prevent typo drift.
+
 /**
  * XMPP Namespace Constants
  *

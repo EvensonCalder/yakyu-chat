@@ -1,3 +1,7 @@
+// @scope.file sdk.core.admin.parse_last_login_timestamp
+// @hash sha256:ca11997ac0c3e288
+// Parse ejabberd's timezone-less YYYY-MM-DD HH:MM:SS get-user-lastlogin value into local epoch milliseconds. Returns null on non-timestamp strings (such as localized online phrases) so callers fall back to raw text without guessing.
+
 /**
  * Parse ejabberd's `get-user-lastlogin` raw value when it's the confirmed
  * "YYYY-MM-DD HH:MM:SS" server-local timestamp shape, as opposed to a
