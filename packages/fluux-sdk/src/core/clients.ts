@@ -1,3 +1,7 @@
+// @scope.file sdk.core.clients
+// @hash sha256:14dd4cf7f0b726b4
+// Map XEP-0115 Entity Capabilities node URLs to human-friendly XMPP client names and classify them into mobile, desktop, web, or unknown categories. Falls back to the raw node URL when unrecognized so diagnostics and presence badges stay informative.
+
 /**
  * XMPP Client Name Mapping
  *

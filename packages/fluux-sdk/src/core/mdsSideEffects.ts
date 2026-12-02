@@ -1,3 +1,7 @@
+// @scope.file sdk.core.mds_side_effects
+// @hash sha256:2381ceb7b03d4ada
+// Synchronize XEP-0490 displayed read markers by seeding from the MDS PEP node on fresh sessions and publishing forward-only, per-JID debounced advances through a latest-wins serial drain. Self-heals seed-time room markers that arrive before bookmarks load and re-considers local positions after reconnect so dropped in-memory work still publishes.
+
 /**
  * XEP-0490 read-position publisher side effect.
  *

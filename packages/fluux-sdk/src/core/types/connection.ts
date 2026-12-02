@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.connection
+// @hash sha256:3fcd690e0bd6ae9e
+// Define connection lifecycle and transport domain types, including ConnectionStatus, ConnectionMethod, SystemState, ClientState, ConnectOptions, DiscoveryFailure, and XEP-0198 SmResumptionState (capturing bound JIDs and negotiated resumption windows).
+
 /**
  * Connection type definitions.
  *

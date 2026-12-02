@@ -1,3 +1,7 @@
+// @scope.file sdk.core.bookmark_item
+// @hash sha256:666ad3d9dd066055
+// Parse XEP-0402 conference bookmark items and round-trip foreign <extensions/> children with their inherited XML namespace declarations intact. Shared by initial bookmark loading and live PEP notifications so republishing never strips other clients' extensions (XEP-0402 §3.4) or normalizes absent nicknames.
+
 import { Element } from '@xmpp/client'
 import { clone, parse as parseXml } from 'ltx'
 import { getLocalPart } from './jid'

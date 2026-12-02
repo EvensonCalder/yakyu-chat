@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.decryption_activity
+// @hash sha256:0624bb943876bd07
+// Track transient in-flight message decryption attempts scoped to the active account storage generation so UI surfaces can show decryption progress without persisting transient state. Cleans up deterministically when an attempt finishes or times out and ignores stale scopes.
+
 import type { BaseMessage } from '../types/message-base'
 import { captureStorageScope } from '../../utils/storageScope'
 

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.chat_side_effects
+// @hash sha256:13b502483106ac1e
+// Drive foreground lazy history loading for the active 1:1 conversation by combining immediate IndexedDB cache hydration with connected MAM catch-up. Uses the fresh SessionPhase so SM resumptions skip redundant MAM queries while guarding against overlapping fetches and connection errors.
+
 /**
  * Chat-related side effects for lazy MAM loading.
  *

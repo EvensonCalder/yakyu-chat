@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.event_source
+// @hash sha256:d6c8d5e72f38a41c
+// Define the two non-interchangeable event-bus subscription ports—SDKEventSource for domain SDKEvents and ClientEventSource for low-level XMPPClientEvents. Decouples hooks, bindings, and side effects from importing XMPPClient directly, breaking circular dependencies.
+
 /**
  * The two event buses a consumer can attach to, as contracts rather than as
  * "whatever XMPPClient happens to expose".

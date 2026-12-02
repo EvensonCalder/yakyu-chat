@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.message_base
+// @hash sha256:8937b21f68b13211
+// Define BaseMessage and shared message payload shapes (polls, forwarded copies, encryption security context, unsupported-encryption metadata) inherited by both 1:1 Message and MUC RoomMessage. Keeps wire identity keys explicit and separates public message data from SDK-internal bookkeeping.
+
 /**
  * Base message type definitions shared between chat and room messages.
  *

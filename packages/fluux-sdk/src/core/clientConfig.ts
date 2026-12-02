@@ -1,3 +1,7 @@
+// @scope.file sdk.core.client_config
+// @hash sha256:978538d392b5dcc6
+// Define XMPPClientConfig construction options wiring storage, proxy, FAST token persistence, presence/privacy hooks, reconnect predicates, and declared E2EE plugin IDs into XMPPClient. Kept outside the leaf core/types layer because it expresses client composition wiring rather than pure domain vocabulary.
+
 /**
  * {@link XMPPClient} construction options.
  *

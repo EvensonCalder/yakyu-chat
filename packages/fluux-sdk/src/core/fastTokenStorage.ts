@@ -1,3 +1,7 @@
+// @scope.file sdk.core.fast_token_storage
+// @hash sha256:7ec5d990f613e97c
+// Provide synchronous XEP-0484 FAST token persistence with localStorage in browsers, process-local in-memory storage in headless runtimes, and an injectable adapter seam for OS keychains. Enforces a 14-day maximum client TTL, lazily purges expired or malformed entries, and keeps deletion synchronous so logout clears tokens before any reconnect reads them.
+
 /**
  * FAST Token Storage (XEP-0484)
  *

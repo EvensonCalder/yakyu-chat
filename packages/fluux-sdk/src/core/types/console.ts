@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.console
+// @hash sha256:f100450b5b825daf
+// Define debug console logging contracts (ConsoleEntryType and XmppPacket) representing incoming/outgoing raw XML stanzas and categorized diagnostic events.
+
 /**
  * Console/debug type definitions.
  *

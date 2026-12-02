@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.capability_cache
+// @hash sha256:49d02cc53de1ff72
+// Provide a synchronous, TTL-bounded in-memory cache mapping (protocolId, peer) pairs to PeerSupport probe results with lazy expiry on read. Clamps plugin-supplied TTLs, ignores zero-TTL results, and supports per-entry, per-peer, and full-logout invalidation on PEP updates.
+
 import type { BareJID, PeerSupport } from './types'
 
 interface CacheEntry {

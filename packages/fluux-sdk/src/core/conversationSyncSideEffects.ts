@@ -1,3 +1,7 @@
+// @scope.file sdk.core.conversation_sync_side_effects
+// @hash sha256:ade85e3675766716
+// Watch chat store conversation and archive changes and publish the synchronized conversation list to PEP with debouncing and bounded failure retries. Publishing stays disarmed until conversationListReady supplies a merged server baseline (or SM resumption restores it) so a partial local state never overwrites the account list.
+
 /**
  * Conversation sync side effects for debounced PEP publishing.
  *

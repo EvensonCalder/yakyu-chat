@@ -1,3 +1,7 @@
+// @scope.file sdk.core.admin.last_activity_queue
+// @hash sha256:fdd6ed003805d638
+// Own the bounded-concurrency, JID-deduplicated queue for lazy admin last-activity queries (XEP-0012). Permanently halts draining once the server reports mod_last unsupported so admin views never flood unsupported servers.
+
 import type { LastActivityResult } from '../types/admin'
 
 /** Default number of last-activity queries allowed in flight at once. */

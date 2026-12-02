@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.admin
+// @hash sha256:2f52bcef98dfff9e
+// Define TypeScript domain contracts for XEP-0133 service administration, XEP-0050 ad-hoc command sessions, XEP-0004 data forms, XEP-0012 last-activity entries, paginated admin entity lists, and server statistics snapshots.
+
 /**
  * Admin and data form type definitions (XEP-0133, XEP-0050, XEP-0004).
  *

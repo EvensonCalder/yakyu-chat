@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.dummy_plaintext_plugin
+// @hash sha256:42e802fb4d5761ce
+// Implement an identity-transform plaintext E2EEPlugin (securityLevel 0) solely for end-to-end tests of E2EEManager stanza plumbing. Deliberately omitted from the public SDK surface so applications cannot accidentally pin it and transmit plaintext under an encrypted UI state.
+
 import type {
   BareJID,
   ConversationHandle,
