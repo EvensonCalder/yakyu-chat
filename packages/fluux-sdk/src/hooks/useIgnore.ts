@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_ignore
+// @hash sha256:587f6bc3b21d1b6f
+// Expose client-side per-room ignored user state and mutation/lookup callbacks backed by ignoreStore (matching by occupantId, bare JID, or nick).
+
 import { useCallback } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { IgnoredUser } from '../stores/ignoreStore'

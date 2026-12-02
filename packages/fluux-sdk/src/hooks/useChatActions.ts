@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_chat_actions
+// @hash sha256:ae6345dad4a29334
+// Provide stable 1:1 chat action callbacks (messaging, reactions, corrections, retractions, read pointers, drafts, and backward history) with zero Zustand store subscriptions. Reads stores imperatively via getState() so action-only components do not re-render during sync.
+
 import type { ChatMessageTarget, DataReference } from '../core/types/chat'
 import type { MessageRowRef } from '../utils/messageIdentity'
 import { useCallback, useMemo } from 'react'

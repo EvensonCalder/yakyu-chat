@@ -1,3 +1,7 @@
+// @scope.file sdk.test_setup
+// @hash sha256:5c9d7e9e47a2e087
+// Configure global Vitest mocks for fluux-sdk tests: fail-closed global.fetch to block real network/XEP-0156 discovery calls, silenced console methods, and disabled IndexedDB blocked-open timeout under fake timers.
+
 /**
  * Global test setup file for Vitest.
  *

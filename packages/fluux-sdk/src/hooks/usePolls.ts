@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_polls
+// @hash sha256:9b74779d1e9d1153
+// Expose zero-subscription MUC poll action callbacks (sendPoll, votePoll, closePoll) backed by client.poll, usable standalone or composed into useRoomActions.
+
 import { useCallback, useMemo } from 'react'
 import { useXMPPContext } from '../provider'
 import type { PollData, PollSettings } from '../core/types'

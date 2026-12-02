@@ -1,3 +1,7 @@
+// @scope.file sdk.provider.presence_context
+// @hash sha256:b7dde1cdf9383c46
+// Define the internal React context and accessor hook sharing the running XState PresenceActor across the XMPPProvider tree, throwing if accessed outside a provider.
+
 /**
  * PresenceContext - React context for the presence state machine actor.
  *

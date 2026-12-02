@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_xmpp
+// @hash sha256:4ccb5d1272d7d52a
+// Provide a low-level escape-hatch hook exposing the underlying XMPPClient instance, raw XML sending, raw stanza subscription, and direct presence/connection helpers.
+
 import { useCallback } from 'react'
 import { useXMPPContext } from '../provider'
 import type { Element } from '@xmpp/client'

@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_room_moderation
+// @hash sha256:39e0e09ae306441d
+// Expose zero-subscription MUC moderation and administration callbacks covering XEP-0425 message moderation, XEP-0045 affiliations/roles/voice requests, and XEP-0317 hats.
+
 import { useCallback, useMemo } from 'react'
 import { useXMPPContext } from '../provider'
 import type { RoomAffiliation, RoomRole, RoomVoiceRequest } from '../core/types'

@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_connection_actions
+// @hash sha256:0cbb381cfabe123f
+// Provide stable connection lifecycle, profile, link-preview, and system-state callbacks with zero store subscriptions. Captures the matching connection:authenticated event during connect() and preserves disconnected status when a pending connect is cancelled.
+
 import { useCallback, useMemo } from 'react'
 import { useXMPPContext } from '../provider'
 import { useSDKStores } from '../provider/SDKStoresContext'

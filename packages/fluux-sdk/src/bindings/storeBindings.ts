@@ -1,3 +1,7 @@
+// @scope.file sdk.bindings.store_bindings
+// @hash sha256:927890d46b220f22
+// Translate typed SDK protocol events into Zustand store mutations so core protocol modules stay decoupled from React and state stores. Batches non-self room occupant upserts and contact presence publications over 16 ms windows while enforcing synchronous ordering barriers on lifecycle, identity, and membership transitions.
+
 /**
  * Store bindings - wire SDK events to Zustand store updates.
  *

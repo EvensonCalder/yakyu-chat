@@ -1,3 +1,7 @@
+// @scope.file sdk.react.store_hooks
+// @hash sha256:20b4deaa6c52e404
+// Bind vanilla Zustand SDK stores from SDKStoresContext (plus the singleton cacheMigrationStore) to React via zustand's useStore so multi-account subtrees subscribe to their own store instances.
+
 /**
  * React hook wrappers for Zustand vanilla stores.
  *

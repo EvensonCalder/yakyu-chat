@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.shared.capture_history_target
+// @hash sha256:bb3bfca194039bc5
+// Capture the active account storage scope and entity read-state generation at the start of an async history operation so in-flight pagination aborts cleanly if the account switches or the target is deleted and recreated.
+
 import type { ReadStateGeneration } from '../../core/types/readStateGeneration'
 import type { StorageScope } from '../../utils/storageScope'
 

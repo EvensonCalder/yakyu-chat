@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_roster
+// @hash sha256:b3221cea08276e1a
+// Expose reactive contact roster state (shallow-compared contacts, sorted lists, and presence counts) alongside contact management actions from the active roster store and XMPP client.
+
 import { useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useSDKStores } from '../provider/SDKStoresContext'

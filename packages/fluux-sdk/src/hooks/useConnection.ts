@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_connection
+// @hash sha256:ff4ce440bae0e940
+// Expose the full reactive XMPP connection store slice (status, JID, server capabilities, stream management, and own profile) paired with actions from useConnectionActions.
+
 import { useMemo } from 'react'
 import { useConnectionStore } from '../react/storeHooks'
 import { NS_REGISTER } from '../core/namespaces'

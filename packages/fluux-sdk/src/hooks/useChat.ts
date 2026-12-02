@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_chat
+// @hash sha256:b0d93810b12e1471
+// Provide the full reactive 1:1 chat hook combining conversation lists, active messages, typing/draft/MAM state, and zero-subscription actions from useChatActions. Returns stable empty sentinel arrays to avoid selector-driven render loops.
+
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useChatStore, useConnectionStore } from '../react/storeHooks'

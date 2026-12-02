@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_contact_time
+// @hash sha256:dfc0a2efc2a8d72b
+// Query a 1:1 contact's XEP-0202 entity time offset and tick their formatted local clock every minute using a UTC-shifted Intl.DateTimeFormat to avoid double-applying the host timezone. Guards async replies against stale JIDs when switching conversations.
+
 import { useState, useEffect, useRef } from 'react'
 import { useXMPPContext } from '../provider'
 

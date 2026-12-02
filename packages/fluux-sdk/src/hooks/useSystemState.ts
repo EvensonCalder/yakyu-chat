@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_system_state
+// @hash sha256:2cfcfeaaff82e7f0
+// Provide a platform-to-SDK signaling hook that forwards OS idle, activity, sleep, and wake events and auto-away config updates to the presence state machine without exposing XState internals.
+
 /**
  * useSystemState hook - Clean API for platform-to-SDK signaling.
  *

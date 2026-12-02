@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_saved_messages
+// @hash sha256:4e7fa00179fcf2de
+// Expose reactive saved-message entries (sorted newest-first), OpenPGP seal/lock status, save/remove helpers, and a focused per-conversation saved-count selector backed by savedStore.
+
 import { useCallback, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { findSavedEntry, selectSavedInConversation } from '../stores/savedStore'

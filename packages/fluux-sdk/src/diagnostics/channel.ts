@@ -1,3 +1,7 @@
+// @scope.file sdk.diagnostics.channel
+// @hash sha256:7cdabd1f50d2ce0e
+// Own the process-wide diagnostic pub/sub channel and discriminated DiagnosticEvent union for SDK observability across multi-entry builds. Enforces lazy payload construction when no listener subscribes, per-subscriber snapshot isolation, and exception containment on hot send/merge paths.
+
 /**
  * The SDK's diagnostic channel: one subscription, one payload union.
  *

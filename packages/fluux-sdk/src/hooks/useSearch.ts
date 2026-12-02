@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_search
+// @hash sha256:684da61e1c791fa4
+// Expose full-text local IndexedDB and server MAM search state, filter suggestions, result context, and search actions from the scoped searchStore via shallow subscription.
+
 /**
  * React hook for full-text message search.
  *

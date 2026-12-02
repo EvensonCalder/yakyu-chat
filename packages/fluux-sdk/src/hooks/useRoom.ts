@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_room
+// @hash sha256:4991001bab8aed5d
+// Provide the full reactive MUC room hook combining room lists, active room state, messages, typing/draft/MAM state, and zero-subscription actions from useRoomActions.
+
 import { useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useRoomStore, useAdminStore } from '../react/storeHooks'

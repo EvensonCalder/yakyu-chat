@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_room_message_snapshots
+// @hash sha256:f10867d2d977e906
+// Reconcile an ordered list of room message snapshots (such as search or saved items) against live roomStore updates and account-scoped IndexedDB cache. Preserves account-scope isolation and avoids unnecessary state churn when consumer arrays are re-allocated with identical elements.
+
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import type { RoomMessage } from '../core/types'

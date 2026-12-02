@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_room_management
+// @hash sha256:b5f78b4561c64b1a
+// Expose zero-subscription MUC room lifecycle and configuration callbacks (create/destroy, config forms, subject, bookmarks, invitations, avatars, notification levels, and public room browsing).
+
 import { useCallback, useMemo } from 'react'
 import { useXMPPContext } from '../provider'
 import type { NotifyLevel } from '../core/notifyLevel'

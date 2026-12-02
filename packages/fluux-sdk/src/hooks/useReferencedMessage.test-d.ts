@@ -1,3 +1,7 @@
+// @scope.file sdk.hooks.use_referenced_message_test_d
+// @hash sha256:fe67b167a8fdc602
+// Verify compile-time overload return types for useReferencedMessage across chat and room modes (ensuring cache: false omits null while cache: true or dynamic boolean includes null).
+
 import { expectTypeOf } from 'vitest'
 import { useReferencedMessage, type Message, type RoomMessage } from '../index'
 

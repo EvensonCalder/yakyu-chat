@@ -1,3 +1,7 @@
+// @scope.file sdk.demo.demo_client
+// @hash sha256:8b68bb4992a5a873
+// Provide an offline XMPPClient subclass that seeds stores, simulates XMPP IQ/MUC/MAM/PEP flows, and runs scripted animations without a server connection. Assigns deterministic stanza-ids to seeded messages so XEP-0490 read-marker and history workflows remain exercisable offline.
+
 /**
  * Demo XMPP client that populates the UI with realistic fake data.
  *
