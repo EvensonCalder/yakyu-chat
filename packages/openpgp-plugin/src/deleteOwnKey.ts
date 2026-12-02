@@ -1,3 +1,7 @@
+// @scope.file openpgp.delete_own_key
+// @hash sha256:155848dba058effd
+// Orchestrate the settings Delete key workflow inside an own-key-change guard so reconnects cannot republish the key mid-deletion. Retracts server PEP public keys (and optionally the secret-key backup) before erasing local key material and unregistering the plugin, preserving local state if network retraction fails.
+
 /**
  * Delete our OpenPGP key, the Encryption settings "Delete key" flow.
  *

@@ -1,3 +1,7 @@
+// @scope.file openpgp.key_export_naming
+// @hash sha256:4cfee53ab23a7001
+// Generate descriptive, cross-platform-safe filenames for exported OpenPGP key backups embedding the sanitized account bare JID. Strips path-unsafe characters and leading/trailing dots so external tools can distinguish per-account exports without emitting hidden files or traversal segments.
+
 /**
  * Descriptive, cross-platform-safe filenames for exported OpenPGP key files.
  *

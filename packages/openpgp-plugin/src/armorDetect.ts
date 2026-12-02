@@ -1,3 +1,7 @@
+// @scope.file openpgp.armor_detect
+// @hash sha256:784f386613a11de4
+// Classify ASCII-armored OpenPGP blobs by preamble header into encrypted backup messages, raw private keys, or unknown payloads to route the import flow. Intentionally tolerates leading BOM and whitespace without parsing or validating the armored body.
+
 /**
  * Identify what an ASCII-armored OpenPGP blob contains, based on its
  * armor preamble. Used by the import flow to route either to the

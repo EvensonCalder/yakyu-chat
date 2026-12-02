@@ -1,3 +1,7 @@
+// @scope.file openpgp.backup_passphrase
+// @hash sha256:64cbb7babb895a2d
+// Define canonical and legacy backup-passphrase transforms for XEP-0373 §5 SKESK encryption and decryption. Canonical preparation trims only outer whitespace to remain byte-identical with Rust and interoperable with other XEP-0373 clients, while legacy NFKD/lowercase normalization is restricted strictly to decrypting pre-0.17.2 Fluux backups.
+
 /**
  * Backup-passphrase handling for the XEP-0373 §5 secret-key flow.
  *

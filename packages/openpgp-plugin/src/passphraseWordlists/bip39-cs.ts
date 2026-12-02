@@ -1,3 +1,7 @@
+// @scope.file openpgp.passphrase_wordlists.bip39_cs
+// @hash sha256:29c272ca40962887
+// Auto-generated official 2048-word BIP-39 Czech wordlist (11 bits per word) lazily loaded by passphraseGenerator for v6 backup passphrases. Must not be hand-edited so word indices stay deterministic with upstream BIP-39.
+
 // AUTO-GENERATED from the official BIP-39 czech wordlist.
 // Source: https://github.com/bitcoin/bips/blob/master/bip-0039/czech.txt
 // 2048 words = 11 bits of entropy per word.

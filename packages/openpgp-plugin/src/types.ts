@@ -1,3 +1,7 @@
+// @scope.file openpgp.types
+// @hash sha256:a6446dc34d3211b6
+// Define backend-neutral OpenPGP data transfer types (KeyBundle, BackupContext, RestoreResult, DecryptOutput, CertValidation, KeychainRetryState) shared across OpenPGPPluginBase, platform subclasses, and UI screens without exposing secret key material.
+
 /** Shared OpenPGP plugin types, used by the base class, both plugins and the screens. */
 
 import type { IdentityInfo } from '@fluux/sdk'

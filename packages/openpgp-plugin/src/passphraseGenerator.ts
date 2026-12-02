@@ -1,3 +1,7 @@
+// @scope.file openpgp.passphrase_generator
+// @hash sha256:0c2b50a9a6a1875c
+// Generate and entropy-check backup passphrases for XEP-0373 §5 secret-key backups, switching via USE_V6_KEYS between XEP-0373 §5.4 24-character codes (v4 default) and lazily code-split 8-word BIP-39 phrases (v6). Keeps USE_V6_KEYS aligned with the Rust backend and enforces a minimum acceptable entropy floor.
+
 /**
  * Backup-passphrase generator for the XEP-0373 §5 secret-key flow.
  *

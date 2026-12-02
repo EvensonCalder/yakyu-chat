@@ -1,3 +1,7 @@
+// @scope.file openpgp.fingerprint_compare
+// @hash sha256:afbf11e45ab427ef
+// Provide canonical OpenPGP fingerprint normalization, comparison, and XEP-0373 wire formatting across Sequoia (uppercase) and openpgp.js (lowercase) backends. Builds version-accurate pubkey-metadata attributes (40-hex v4 vs 64-hex v6) so peers never receive a malformed v6-fingerprint attribute for v4 keys.
+
 /**
  * Canonical fingerprint comparison for trust decisions.
  *

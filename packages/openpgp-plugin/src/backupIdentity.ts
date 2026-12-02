@@ -1,3 +1,7 @@
+// @scope.file openpgp.backup_identity
+// @hash sha256:902778b3655d1b98
+// Persist and compare per-account local records of the exact XEP-0373 §5 server backup file confirmed on this device using the SHA-256 of decoded backup packets and sorted primary/subkey fingerprints. Proves whether the server still holds the confirmed backup blob without needing the passphrase to inspect it.
+
 /**
  * Identity of the exact server backup file (FLM-411).
  *

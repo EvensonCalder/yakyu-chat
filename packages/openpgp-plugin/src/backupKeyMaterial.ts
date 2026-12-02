@@ -1,3 +1,7 @@
+// @scope.file openpgp.backup_key_material
+// @hash sha256:c4fbc42a17614e71
+// Parse decrypted secret-key backup payloads in both binary TSK form (Fluux web/Sequoia backups) and multi-block ASCII-armored form (such as OpenKeychain exports containing public and private key blocks). Splits concatenated armor blocks before parsing because openpgp.js reads only the first block.
+
 /**
  * Parsing for the plaintext recovered from a decrypted secret-key backup.
  *

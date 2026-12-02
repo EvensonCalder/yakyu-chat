@@ -1,3 +1,7 @@
+// @scope.file openpgp.verification_sync
+// @hash sha256:4323015a7129feb8
+// Synchronize verified peer keys and account-held keys across devices via a private PEP node sign+encrypted to the account's own OpenPGP key behind backend-agnostic EncryptFn/DecryptFn callbacks. Enforces own-key signature verification and strictly monotonic version numbers to prevent server forgery or trust-rollback replays.
+
 /**
  * Cross-device synchronisation of peer verifications.
  *
