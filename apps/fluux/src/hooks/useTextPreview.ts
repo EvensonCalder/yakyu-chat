@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_text_preview
+// @hash sha256:9169795fce932e6a
+// Fetches bounded (~1KB / 15 lines) text attachment previews using HTTP Range requests via Tauri's CORS-bypassing HTTP plugin or browser fetch. For encrypted files, decrypts the full ciphertext first (required for GCM authentication) before streaming and truncating the plaintext prefix.
+
 import { useState, useEffect, useMemo } from 'react'
 import { platform } from '@/platform'
 import { resolveEncryptedMediaUrl, resolveWebEncryptedMediaUrl } from '@/utils/mediaCache'

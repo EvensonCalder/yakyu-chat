@@ -1,3 +1,7 @@
+// @scope.file app.hooks.reaction_notification_decision
+// @hash sha256:9e7fc1a45e300c6b
+// Pure decision function mapping a live reaction event and UI context to none, mention, or toast. Suppresses MAM replays, empty reactions, non-outgoing targets, and reactions on the active conversation's last message where the inline badge suffices.
+
 export interface ReactionEvent {
   conversationId: string
   messageId: string

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_window_visibility
+// @hash sha256:4b8645ec8be2d5c8
+// Tracks true foreground visibility (document.hasFocus() && document.visibilityState === 'visible') in connectionStore without React state re-renders, refreshes relative day labels on focus return, and dismisses active notifications. Gates markAsRead on isViewportAtBottom so focusing the window never silently advances the XEP-0490 read pointer past unread history.
+
 import { recordBadgeDiagnostic } from '@/utils/badgeDiagnostics'
 import { useLayoutEffect } from 'react'
 import { getBareJid, useSDKStores } from '@fluux/sdk'

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_render_cost_probe
+// @hash sha256:c541451c3fba87fd
+// Diagnostic-only hook bracketing a component subtree's React commit (useLayoutEffect) and layout/paint (requestAnimationFrame) durations into rate-limited slow-render warnings. Discards samples spanning page-visibility or window-focus boundaries so OS throttling and sleep never produce false render-cost spikes.
+
 /**
  * useRenderCostProbe — attribute a slow render to a component subtree.
  *

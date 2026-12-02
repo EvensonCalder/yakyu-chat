@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_sdkerror_toasts
+// @hash sha256:43e6c1d6aa21b38d
+// Subscribes to transient SDK room error events (room:invite-error, room:autojoin-error) that have no persistent inline UI surface and displays translated error toasts.
+
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useXMPP, getLocalPart } from '@fluux/sdk'

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.yakyu_releases
+// @hash sha256:41b529c881654067
+// Parses and compares Yakyu semantic versions (including -yakyu.N pre-release suffixes where stable outranks suffixed builds) and queries GitHub's latest release API with strict draft/prerelease/tag validation and normalized ReleaseCheckError keys.
+
 const REPOSITORY = 'EvensonCalder/yakyu-chat'
 const RELEASE_API = `https://api.github.com/repos/${REPOSITORY}/releases/latest`
 const RELEASE_PAGE = `https://github.com/${REPOSITORY}/releases/tag/`

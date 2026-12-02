@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_room_join_warning
+// @hash sha256:3aca3fab5592e1de
+// Gates joining non-anonymous, non-private MUC rooms behind a one-time fail-safe confirmation dialog after querying disco#info. Persists room acknowledgement upon confirmation so already-accepted rooms join without re-prompting.
+
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRoomActions, getLocalPart, type RoomFeatures } from '@fluux/sdk'

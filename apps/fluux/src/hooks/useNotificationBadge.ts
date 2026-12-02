@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_notification_badge
+// @hash sha256:2a82f2f3d19b3d0f
+// Mirrors store-maintained unread chat, room, and pending event counts to the platform's badge target (Tauri dock/taskbar, iOS/macOS widget publisher or native push badge, or browser canvas favicon + Badging API) without independent focus tracking.
+
 import { recordBadgeDiagnostic } from '@/utils/badgeDiagnostics'
 import { useEffect, useRef } from 'react'
 import { useEvents, computeBadgeCount, useSDKStores } from '@fluux/sdk'

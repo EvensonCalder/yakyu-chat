@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_view_navigation
+// @hash sha256:2089f746e7a97dbd
+// Coordinates top-level sidebar view switching on top of useRouteSync, maintaining account-scoped per-tab selection memory, clearing conflicting chat/room state on view transitions, and hydrating restored items via activateConversation/activateRoom. Skips desktop auto-selection on small screens so mobile users remain at the list level.
+
 /**
  * useViewNavigation - Consolidated navigation state coordination hook
  *

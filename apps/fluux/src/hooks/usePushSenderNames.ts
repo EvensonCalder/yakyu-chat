@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_push_sender_names
+// @hash sha256:10bb3a7851aeb773
+// Synchronizes the mounted XMPP session's conversation metadata, notification sounds, share suggestions, and iOS notification previews with the Apple shared-container extensions.
+
 import { useEffect } from 'react'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { startIOSNotificationPreviews } from '@/platform/ios/notificationPreviews'

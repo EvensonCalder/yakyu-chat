@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_room_occupant_count_below
+// @hash sha256:2da11693710aa98f
+// Narrow Zustand boolean selector reporting whether a room's runtime occupant count is below a threshold. Prevents consumer re-renders on join/leave churn unless the room actually crosses the threshold.
+
 import { useRoomStore } from '@fluux/sdk/react'
 import { roomSelectors } from '@fluux/sdk'
 

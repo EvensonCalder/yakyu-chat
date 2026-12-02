@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_platform_state
+// @hash sha256:4bc206f8841b48ac
+// Coordinates OS idle detection, sleep/wake/keepalive reconnects, WKWebView long-sleep reload with post-reload cooldown, proxy-close diagnostics, and XState presence sync across web and Tauri. Distinguishes real sleep (>= 3 min) and active-display wakes from macOS DarkWake/PowerNap and background timer throttling.
+
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type { UnlistenFn } from '@tauri-apps/api/event'
 import { useXMPP, useSystemState, usePresence, useSDKStores } from '@fluux/sdk'

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.notification_test_helpers
+// @hash sha256:37837090f9a2939e
+// Reset SDK chat, room, and connection stores and seed eligible incoming chat/room notification fixtures for hook tests. Preserves realistic store invariants (hidden window, unread count, lastArrivedMessage) so transport tests can mutate copies across async awaits.
+
 import { chatStore, roomStore, connectionStore } from '@fluux/sdk/stores'
 import type { Conversation, Message, Room, RoomMessage } from '@fluux/sdk'
 

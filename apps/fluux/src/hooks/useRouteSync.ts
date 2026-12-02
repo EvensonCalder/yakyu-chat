@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_route_sync
+// @hash sha256:4f209e7c1ce67656
+// Derives sidebar view, active JID, and admin/settings sub-route state from React Router locations and exposes URL navigation helpers. Enforces push/replace history discipline so detail-to-list back navigation stays deterministic without accumulating lateral history.
+
 /**
  * Hook to sync React Router URL with view state.
  *

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_reaction_notifications
+// @hash sha256:3903d070a43ebc49
+// Subscribes to live chat and room reaction events, resolving non-resident reacted messages from the conversation-scoped durable cache and normalizing stanza IDs to canonical client IDs. Dispatches clickable navigation toasts or in-flow mention chips guarded by current account ownership.
+
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { findMessageById, getBareJid, getLocalPart, useSDKStores, useXMPP } from '@fluux/sdk'

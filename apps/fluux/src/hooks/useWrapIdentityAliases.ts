@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_wrap_identity_aliases
+// @hash sha256:3ae81dc0b6025997
+// Subscribes to chat and room message-list updates to promote code-block Wrap lines preferences across in-place message ID enrichments (archive/origin IDs) even when the message row is unmounted. Requires in-place enrichment proof so evicted-and-rehydrated lists never transfer wrap choices to look-alike messages.
+
 import { useEffect } from 'react'
 import { useSDKStores } from '@fluux/sdk'
 import { inPlaceEnrichments } from '@/components/conversation/wrapIdentityAliases'

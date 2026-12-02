@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_saved_refusal_toast
+// @hash sha256:332867ac2f6fb55d
+// Watches the SDK saved-messages store's monotonic refusals counter and emits one translated error toast per definitive server refusal without re-firing on unchanged renders.
+
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSDKStores } from '@fluux/sdk'

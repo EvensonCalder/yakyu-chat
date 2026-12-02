@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_tauri_focus_restore
+// @hash sha256:c4913ad4fec23955
+// Restores WebKitGTK keyboard focus on Linux in response to Tauri tray-restore-focus events via getCurrentWebview().setFocus(), avoiding GNOME focus-stealing warnings while falling back to window.focus() with diagnostics if native capabilities reject.
+
 import { useEffect } from 'react'
 
 /**
