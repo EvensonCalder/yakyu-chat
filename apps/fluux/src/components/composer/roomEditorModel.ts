@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.room_editor_model
+// @hash sha256:ca77d314c0876b86
+// Owns the Lexical document model and serialization boundary for the room composer editor, defining atomic `MentionNode` tokens, bidirectional plain-text + `MentionReference` conversion, non-splitting selection offset mapping, and C0/DEL control-character stripping.
+
 /**
  * Document model of the room composer's single-layer editor.
  *

@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.emoji_autocomplete_menu
+// @hash sha256:6e11a34831635ff9
+// Renders the inline `:shortcode:` emoji completion listbox popover above the composer, preventing mousedown focus theft from the input while coordinating keyboard scroll claims, outside-pointer dismissal, and ARIA option IDs.
+
 import { useKeyboardScrollClaim } from '../../hooks/useKeyboardScrollClaim'
 import { useEffect, useRef } from 'react'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'

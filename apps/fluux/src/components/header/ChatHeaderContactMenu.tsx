@@ -1,3 +1,7 @@
+// @scope.file app.components.header.chat_header_contact_menu
+// @hash sha256:f46613c992812c43
+// Portals the 1:1 chat header right-click context menu backed by the same overflow action entries, prepending a selection copy action when text is highlighted while trapping focus and preserving Shift+right-click for the native menu.
+
 /** Pointer menu for a right-click on the contact in a 1:1 chat header: the same entries as the ⋯ menu. */
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'

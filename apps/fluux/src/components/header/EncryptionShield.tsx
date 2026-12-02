@@ -1,3 +1,7 @@
+// @scope.file app.components.header.encryption_shield
+// @hash sha256:b9bd53152f070b26
+// Provides header encryption status indicators (`EncryptionShield`, `KeyLockedIcon`, and `shouldShowEncryptionShield`), mapping `ConversationEncryptionState` across DM and MUC modes to tooltips, trust visuals, and actionable popovers.
+
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Lock, Settings, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react'

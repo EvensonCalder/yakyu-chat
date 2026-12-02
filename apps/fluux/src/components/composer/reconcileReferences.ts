@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.reconcile_references
+// @hash sha256:ddc7941cefedff59
+// Reconciles `MentionReference` character ranges across external draft text rewrites by diffing the longest common prefix and suffix, dropping mentions overlapped by the edit and shifting trailing offsets by the length delta.
+
 import type { MentionReference } from '@fluux/sdk'
 
 /**

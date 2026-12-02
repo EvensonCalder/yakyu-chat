@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.composer_input
+// @hash sha256:0b2e0f38275c8805
+// Defines the structural input element and change/selection event interfaces shared by plain textareas and the room contenteditable editor so MessageComposer stays decoupled from the underlying input implementation.
+
 /**
  * What MessageComposer needs from its input element. A textarea has all of it;
  * the room composer's contenteditable editor exposes the same members on its
