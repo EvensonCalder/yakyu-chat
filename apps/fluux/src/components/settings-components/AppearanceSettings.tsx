@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.appearance_settings
+// @hash sha256:4adb987568081581
+// Manage theme mode (dark/light/system), layout density, built-in and imported JSON themes, accent presets, and toggleable custom CSS snippets with an inline editor modal. Validates imported theme JSON (`id`, `name`, `variables`) before installation and prevents removing built-in themes.
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sun, Moon, Monitor, Upload, Trash2, Pencil, Plus, RotateCcw } from 'lucide-react'

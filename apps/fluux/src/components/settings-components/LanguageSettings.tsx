@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.language_settings
+// @hash sha256:0811f1b933be64fc
+// Manage UI language selection (`i18next` + `i18nextLng` localStorage persistence) and message timestamp format (`auto`, `12h`, `24h`). Surfaces a post-change note explaining that XMPP stream language updates take effect on reconnect.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Globe, Clock } from 'lucide-react'

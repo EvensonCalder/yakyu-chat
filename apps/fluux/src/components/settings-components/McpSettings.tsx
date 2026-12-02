@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.mcp_settings
+// @hash sha256:9b6f218478b99902
+// Control the local desktop MCP bridge server, displaying its loopback endpoint and bearer token with one-click copy and token reset alongside a clearable tool-invocation activity log.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'

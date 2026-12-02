@@ -1,3 +1,6 @@
+// @scope.file app.components.contact_profile.contact_profile_grid
+// @hash sha256:066c067ca33446ee
+// Arrange contact profile detail cards (about, devices, groups, encryption glance, optional presence privacy) in a responsive two-column grid. Mirrors each card's self-null visibility checks to render a single empty state instead of an empty padded grid when nothing applies.
 import { useTranslation } from 'react-i18next'
 import { type Contact, type ProfileDetails } from '@fluux/sdk'
 import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'

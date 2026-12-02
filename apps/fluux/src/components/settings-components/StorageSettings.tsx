@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.storage_settings
+// @hash sha256:bf00e78725ef6453
+// Display and clear the native media cache size, and expose a troubleshooting disclosure for full-text search index rebuilding with live progress and opening the native logs folder on supported platforms.
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2, Loader2, Check, Search, FolderOpen } from 'lucide-react'

@@ -1,3 +1,6 @@
+// @scope.file app.components.contact_profile.cards.devices_card
+// @hash sha256:04ba3858acebf0d3
+// List a contact's currently connected XMPP resources using `DeviceListItem`, respecting the account's `forceOffline` override. Self-nulls when the contact has no active resources.
 import { useTranslation } from 'react-i18next'
 import { type Contact } from '@fluux/sdk'
 import { DeviceListItem } from '@/components/profile-shared/DeviceListItem'

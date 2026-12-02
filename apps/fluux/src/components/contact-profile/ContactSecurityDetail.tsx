@@ -1,3 +1,6 @@
+// @scope.file app.components.contact_profile.contact_security_detail
+// @hash sha256:1f56ac54262cc433
+// Present a contact's encryption and key-trust management view (`SecurityTab`) inside a responsive modal overlay that fills the viewport on mobile. Keeps security detail navigation self-contained with a pane back button and delegates all trust and toggle callbacks to the caller.
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import type { ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'

@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.profile.devices_section
+// @hash sha256:c652adecb444bcce
+// List other connected XMPP sessions on the current account using simplified `DeviceListItem` rows paired with a collapsible technical disclosure showing raw session resource IDs and presence priorities.
 import { useTranslation } from 'react-i18next'
 import { type ResourcePresence, useConnection } from '@fluux/sdk'
 import { DeviceListItem } from '@/components/profile-shared/DeviceListItem'

@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.open_pgp_overview_state
+// @hash sha256:a0dfb28b63415fce
+// Derive the single-line OpenPGP status shown on the Encryption overview screen via the pure `openPgpOverviewState` precedence reducer and reactive `useOpenPgpOverviewState` hook. Aligns status precedence with `OpenPgpSettings` by combining local plugin state, unlock/conflict/trust-verdict events, PEP support, and server backup status.
 import { useEffect, useState } from 'react'
 import { useConnection, useXMPPContext } from '@fluux/sdk'
 import type { BackupStatus } from '@fluux/openpgp-plugin'

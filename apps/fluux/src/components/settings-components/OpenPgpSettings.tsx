@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.open_pgp_settings
+// @hash sha256:e4c9e7efd98a4e2b
+// Orchestrate the full Settings > Encryption > OpenPGP control panel: PEP support probing, toggle-on silent-fork prevention and identity recovery dialogs, web session unlock, server backup inspection/upload/code-check/restore, file import/export, subkey rotation, and confirmed key deletion. Treats failed or unconfirmed backup probes conservatively as possibly present so replacement and rotation warnings are never skipped.
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Check, Lock, AlertTriangle, Trash2, CloudUpload, CloudDownload, RefreshCw, ChevronDown, ChevronRight, FileDown, FileUp, ShieldCheck } from 'lucide-react'

@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.notifications_settings
+// @hash sha256:00fd2d127dae5baf
+// Render platform-adaptive notification settings across iOS (delegating to `IosNotificationsCard` and native preview/sound controls), macOS/Linux/Windows desktop (OS permission, channel diagnostics, native settings shortcut, system tray), and web/PWA (browser permission and Web Push registration). Guards async permission refreshes with a monotonic read counter to prevent stale focus/unmount overwrites.
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, BellOff, Download, ExternalLink, Send } from 'lucide-react'
