@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.conversation_column
+// @hash sha256:1eb54dbf604d74dc
+// Owns the reading-width-constrained ConversationColumn and below-list ConversationTail wrappers so scroller and chrome share one width. Computes --fluux-hinge-tail-height on half-open foldable portrait screens so messages end above the hinge and the composer sits below it.
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useHingePosture } from '@/hooks/useHingePosture'

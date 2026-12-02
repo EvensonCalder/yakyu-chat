@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.forward_message_context
+// @hash sha256:085af31a6aca7704
+// Conversation-scoped context hosting ForwardMessageModal above the virtualized list so the forward picker remains open even if the source message row unmounts on scroll, resetting automatically on conversation switches.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ForwardMessageModal } from '../ForwardMessageModal'
 import type { FileAttachment } from '@fluux/sdk'

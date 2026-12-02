@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.controller_frame_loop
+// @hash sha256:d1abaea3ec875a65
+// Shared browser requestAnimationFrame loop adapter for controller-owned scroll reconcilers, enforcing lease currency checks, single-loop supersession via a registry, exception-safe teardown, and reassert-loop anomaly monitoring.
 import type { ReassertLoopHandle, ReassertLoopWarning } from './reassertLoopMonitor'
 
 export interface ControllerFrameLoop {

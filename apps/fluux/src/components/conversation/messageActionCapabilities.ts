@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_action_capabilities
+// @hash sha256:d0b9cdf27ed71398
+// Pure capability calculator (computeMessageActions) governing reply, edit, delete, and react availability across hover toolbars and touch sheets, enforcing XEP-0045 §7.5 private-whisper parity (no moderator delete on whispers and all actions disabled once the counterpart leaves).
 /**
  * Pure capability rules for a message's action surfaces (hover toolbar + touch
  * action sheet). Extracted so the whisper (XEP-0045 §7.5) gating is testable.

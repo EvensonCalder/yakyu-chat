@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.gap_marker_positions
+// @hash sha256:f07a390169835d76
+// Maps each recorded history gap overlapping the resident chronological window onto the first message strictly newer than its start timestamp, omitting gaps wholly older than the window.
 /**
  * Place one "missing messages" marker per recorded history gap.
  *

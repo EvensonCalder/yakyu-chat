@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.entry_arbitration
+// @hash sha256:6ccdc10a74871f9e
+// Pure conversation-entry priority arbitration selecting one provisional landing branch (synced live-edge override, saved position, unread marker, defer-to-target, or live edge) and deciding when a late-arriving synced read pointer supersedes an armed restore before genuine user input.
 /**
  * Pure arbitration of what a conversation entry positions to.
  *

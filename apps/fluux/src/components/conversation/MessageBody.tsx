@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_body
+// @hash sha256:56c02807421d3bb2
+// Memoized message body renderer handling retracted/moderated placeholders, /me action formatting, styled text with mentions and code wrap identity, edited indicators, and recursive <mark> search highlighting that preserves nested styled elements.
 import { memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { renderStyledMessage } from '@/utils/messageStyles'

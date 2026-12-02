@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.jump_to_date_dialog
+// @hash sha256:f1ee7b02f35722f3
+// Modal date picker and preset selector resolving the first message on or after a local day from loaded messages, cache, or MAM archive, recentering a parked window when no message exists on or after that day. Guards async results against close/unmount races and restores focus to the message area or opener.
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { subDays, subMonths } from 'date-fns'
 import { useTranslation } from 'react-i18next'

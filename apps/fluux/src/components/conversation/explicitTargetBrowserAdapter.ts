@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.explicit_target_browser_adapter
+// @hash sha256:b925607cb02c69b4
+// Browser-side ExplicitTargetExecutor handling cache-slice loadAround, centered or keep-visible positioning under a controller lease, passive-handoff gating during conversation switches, post-settle .message-highlight flashing, and dev-only jump-target miss anomaly signaling.
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
   ExplicitTargetExecutor,

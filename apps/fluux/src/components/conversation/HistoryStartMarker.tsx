@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.history_start_marker
+// @hash sha256:63f42c0ec3f0d5e8
+// Renders the centered flanked-rule marker at the top of a conversation once server-side MAM history is complete, matching DateSeparator's horizontal anchor with RTL-safe flex layout.
 import { useTranslation } from 'react-i18next'
 import { Clock } from 'lucide-react'
 

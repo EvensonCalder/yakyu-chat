@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_list_flat_test_utils
+// @hash sha256:90386e4a88d3d8e4
+// Test adapter translating legacy flat scroll-suite props onto MessageList's structured timeline/readMarkers/target/handleRef boundary without stubbing any component behavior.
 /**
  * Test adapter: renders the real `MessageList` from the flat prop names the scroll suites were
  * written against, so one place owns the mapping onto the list boundary

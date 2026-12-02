@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_context_menu
+// @hash sha256:74c7ba7f3120f776
+// Portaled desktop right-click menu combining quick reactions, pointer-target context actions (live selection copy with WebKit range restoration, link actions, image actions), and MessageActionRows. Traps focus across shadow-DOM emoji picker inputs, prevents mousedown from clearing selection, and preserves Shift+right-click native menus.
 /** Pointer menu for a right-click on a message: the quick reactions, what sits under the pointer, then the message actions. */
 import { useRef, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'

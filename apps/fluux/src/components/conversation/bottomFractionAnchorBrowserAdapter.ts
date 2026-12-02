@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.bottom_fraction_anchor_browser_adapter
+// @hash sha256:23488421481971b8
+// Applies a ScrollAnchor (messageId, fraction, optional bottomGapPx) to virtualized and non-virtualized scrollers. Uses a mounted row's live bounding rect as the exact inverse of capture, falling back to virtualizer offset estimation or end-aligned index scrolling until mounted.
 import type { ScrollAnchor } from '@/utils/scrollStateManager'
 import type { MessageVirtualizer, ScrollWriteOwner } from './messageVirtualizer'
 import { findMessageRowElement } from './messageRowIdentity'

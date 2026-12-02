@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.mds_settle_decision
+// @hash sha256:62315435ae3aca2f
+// Pure decision (decideMdsSettle) determining whether clearing an unread divider in an open conversation should ambiently settle to the live edge, gated against static mode, conversation switches, and genuine user input.
 /**
  * What to do when the unread divider disappears while the conversation is open.
  *

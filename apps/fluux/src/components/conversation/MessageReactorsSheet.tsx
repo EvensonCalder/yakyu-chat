@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_reactors_sheet
+// @hash sha256:00e5ef1aeeaf2b25
+// Accessible BottomSheet listing reactors per emoji via an RTL-aware keyboard-navigable tablist, preserving focus if the currently focused emoji tab disappears after live reaction updates.
 import { useLayoutEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'

@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_list
+// @hash sha256:8a844c349fa4412c
+// Core scrollable conversation list owning row deduplication, date grouping, @tanstack/react-virtual windowing (disabled in staticMode previews), persistent height-cache seeding/write-back, scroll-positioning delegation, range selection, floating date/unread overlays, and active-controller registration.
 import { latestJumpVisible } from './fabVisibility'
 /**
  * MessageList - Renders a scrollable list of messages with date separators.

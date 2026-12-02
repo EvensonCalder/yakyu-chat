@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_height_cache
+// @hash sha256:fa7d7bd39a8c7c9d
+// Module-level LRU measured-height cache with version-stamped localStorage snapshot persistence across reloads to eliminate re-open and reload height jumps. Tracks the real content-width bucket per conversation and wipes cached entries wholesale whenever that bucket changes.
 /**
  * Module-level measured-height cache, keyed by messageId + scale, with the content-width
  * bucket as a PER-CONVERSATION validity tag.

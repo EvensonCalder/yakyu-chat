@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.find_on_page_bar
+// @hash sha256:5cea435878e76977
+// Floating in-conversation find bar handling Enter/Shift+Enter match navigation, Escape dismissal, and 2-character minimum match counts. Layered at z-[31] to sit above timeline date pills while remaining beneath side-panel backdrops.
 import { useRef, useEffect } from 'react'
 import { TextInput } from '../ui/TextInput'
 import { useTranslation } from 'react-i18next'

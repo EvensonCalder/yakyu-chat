@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_target_context
+// @hash sha256:6ddf354e61134a03
+// React context (MessageTargetProvider, useRequestMessageTarget) routing explicit message jump requests by containment to the enclosing MessageList, falling back to the active-list registry only outside any list so static previews never scroll the live conversation.
 import type { MessageRowRef } from '@fluux/sdk'
 /**
  * Routes an explicit message target to the list that CONTAINS the caller.

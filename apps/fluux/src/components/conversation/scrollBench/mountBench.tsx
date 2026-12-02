@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.scroll_bench.mount_bench
+// @hash sha256:a17add93ba41b73b
+// Integration test harness (mountBench, makeMessages) mounting the real FlatMessageList stack (hook, controller, browser adapters, and virtualizer) over a ScriptedScroller with unique per-mount conversation IDs and viewport inspection helpers.
 import { render } from '@testing-library/react'
 import type { BaseMessage } from '@fluux/sdk'
 import { FlatMessageList, type FlatMessageListProps } from '../MessageList.flat-test-utils'

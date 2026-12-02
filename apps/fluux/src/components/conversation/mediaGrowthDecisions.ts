@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.media_growth_decisions
+// @hash sha256:999bda0fe8640939
+// Pure post-batch media-load scroll decision (decideMediaBatchOutcome) choosing between re-following the live edge, preserving a captured reading anchor, or yielding when genuine user scrolling occurred during decoding.
 /**
  * Pure decision for what a settled media-load batch should do.
  *

@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.anchor_preservation_browser_adapter
+// @hash sha256:ce4b02e061409bc0
+// Browser-side AnchorPreservationExecutor factory handling fixed-anchor restoration for media growth, divider moves, resident insertions, width changes, and interaction holds under a controller lease. Supports both top-offset placement (with row-growth compensation, typing-band clearance, and temporary paddingBottom range reservation) and bottom-fraction anchors.
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
   AnchorPreservationExecutor,

@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.mention_chip
+// @hash sha256:8b5644fac253e1f0
+// Shared rounded pill primitive rendered in the conversation tail above the composer for transient notices (reaction mentions and easter eggs) with one action and a dismiss control.
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'

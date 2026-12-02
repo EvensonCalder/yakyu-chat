@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_width_context
+// @hash sha256:45e9feaaffac6f29
+// Provides a single debounced (150ms) container-width ResizeObserver via a ref-stable subscription context (MessageWidthProvider, useRemeasureOnWidthChange) so collapsible rows re-measure on text rewrap without per-message observers or context-driven re-renders.
 import {
   createContext,
   useCallback,

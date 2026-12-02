@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.easter_egg_mentions
+// @hash sha256:23c6e2e02afa9cb5
+// Renders a dismissible MentionChip above the composer for a conversation's stored easter-egg mention, delegating animation replay to the active chat or room view.
 import { useTranslation } from 'react-i18next'
 import { useEasterEggMentionStore } from '@/stores/easterEggMentionStore'
 import { MentionChip } from './MentionChip'

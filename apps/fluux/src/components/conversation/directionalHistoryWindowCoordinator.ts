@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.directional_history_window_coordinator
+// @hash sha256:5649f11268c791e9
+// Value-only policy coordinator managing directional history load snapshots, automatic-load cooldowns, and restore lifecycles. Tracks both firstMessageId and interiorPlacementVersion so resident-bound evictions and mid-window arrivals trigger the right restore without colliding with ambient preservation.
 export const DIRECTIONAL_HISTORY_COOLDOWN_MS = 500
 
 export type DirectionalHistoryDirection = 'older' | 'newer'

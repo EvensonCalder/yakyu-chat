@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.active_message_list_controller
+// @hash sha256:02fe6850f2c00f9a
+// Module-level singleton registry exposing the mounted live conversation list's requestMessageTarget and scrollToBottom commands to layout-level callers. Static previews deliberately stay unregistered so containment via messageTargetContext routes in-list clicks.
 import type { MessageListHandle } from './messageListBoundary'
 /**
  * Registry for the currently-mounted conversation message list, so code outside the
