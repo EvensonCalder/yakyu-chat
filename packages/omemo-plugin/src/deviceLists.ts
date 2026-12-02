@@ -1,3 +1,8 @@
+// @scope.file omemo_plugin.device_lists
+// @hash sha256:83975c0ba9ce733e
+// Reads and edits the account's own OMEMO 2 and legacy PEP device lists without requiring the plugin to be registered, lazily importing @fluux/omemo only when converting OMEMO 2 Ed25519 keys to Curve25519 fingerprints.
+// Mutates the server-returned XML element in place using namespace-aware expanded names so sibling clients' labels, prefixes, and unknown attributes survive writes intact.
+
 // Read and remove entries of the account's OWN OMEMO device lists, with no
 // plugin and no Fluux device involved. Used by the device-management screen,
 // which must work before OMEMO is turned on.

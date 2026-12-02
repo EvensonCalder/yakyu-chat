@@ -1,3 +1,7 @@
+// @scope.file omemo.identity.identity
+// @hash sha256:612bf9021f6c1e2c
+// Generates OMEMO Ed25519 identity records, non-zero positive 31-bit random device IDs, and Curve25519 Montgomery fingerprints derived from Ed25519 public keys.
+
 import { generateEd25519, ed25519PubToMontgomery } from '../primitives/curve'
 import type { Rng } from '../primitives/bytes'
 import type { IdentityRecord } from '../store/types'

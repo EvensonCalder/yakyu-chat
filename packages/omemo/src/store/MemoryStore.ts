@@ -1,3 +1,7 @@
+// @scope.file omemo.store.memory_store
+// @hash sha256:2b85ff2d285b849f
+// In-memory OmemoStore implementation storing identity, prekeys, sessions, and trust records by reference without cloning or persistence; intended for tests and ephemeral accounts.
+
 import type {
   OmemoStore,
   IdentityRecord,

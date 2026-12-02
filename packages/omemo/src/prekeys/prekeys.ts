@@ -1,3 +1,7 @@
+// @scope.file omemo.prekeys.prekeys
+// @hash sha256:b9c9e5ed0466aa4c
+// Generates X25519 signed prekeys (signed with the Ed25519 identity seed) and sequential one-time prekey batches, plus signed-prekey signature verification.
+
 import { generateX25519 } from '../primitives/curve'
 import { xeddsaSign, xeddsaVerify } from '../primitives/xeddsa'
 import type { Rng } from '../primitives/bytes'

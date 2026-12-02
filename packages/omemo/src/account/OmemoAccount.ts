@@ -1,3 +1,8 @@
+// @scope.file omemo.account.omemo_account
+// @hash sha256:e5a8ed1b160e89a2
+// Orchestrates XEP-0384 OMEMO 2 account lifecycle, key-bundle management, X3DH session setup, crossed-initiation tie-breaking, and multi-recipient content-agnostic encryption/decryption.
+// Serializes all session read-modify-write operations through an internal queue and enforces authenticate-before-commit so unverified messages never consume one-time prekeys, bind identities, or mutate ratchets.
+
 import type { Rng } from '../primitives/bytes'
 import type { OmemoStore } from '../store/types'
 import { createIdentity, fingerprint, randomDeviceId } from '../identity/identity'

@@ -1,3 +1,8 @@
+// @scope.file omemo_plugin.omemo_plugin
+// @hash sha256:7aa6afbf55dc9510
+// Implements the SDK E2EEPlugin adapter over @fluux/omemo, bridging serialized host <payload> fragments through XEP-0420 SCE envelopes and OMEMO 2 <encrypted> elements.
+// Enforces BTBV trust gating before wrapping keys, caps per-peer device fanout at 50, serializes bundle publications, and never triggers session repair on malformed or duplicate stanzas.
+
 // `OmemoPlugin` — the `E2EEPlugin` adapter over `@fluux/omemo`.
 //
 // It covers the identity/probe/trust half of the trait and the encrypt/claim/decrypt

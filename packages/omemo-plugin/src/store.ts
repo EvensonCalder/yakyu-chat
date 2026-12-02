@@ -1,3 +1,8 @@
+// @scope.file omemo_plugin.store
+// @hash sha256:fb6d93e00b45ec27
+// Adapts host-provided PluginStorage to the @fluux/omemo OmemoStore persistence contract using namespaced keys for identity, signed prekeys, one-time prekeys, sessions, and trust records.
+// Stores opaque SessionRecord blobs verbatim while serializing structured records via a tagged base64 JSON codec for nested Uint8Array fields.
+
 import type { PluginStorage } from '@fluux/sdk'
 import type { OmemoStore, IdentityRecord, SignedPreKeyRecord, PreKeyRecord, SessionRecord, TrustRecord } from '@fluux/omemo'
 import { b64encode, b64decode } from '@fluux/omemo'

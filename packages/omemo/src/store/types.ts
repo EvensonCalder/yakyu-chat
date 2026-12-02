@@ -1,3 +1,7 @@
+// @scope.file omemo.store.types
+// @hash sha256:e7194cbd64dc73ac
+// Defines the OmemoStore persistence boundary and record interfaces (identity, signed/one-time prekeys, opaque session blobs, and trust records), leaving encryption-at-rest to the host store.
+
 export interface IdentityRecord {
   edSeed: Uint8Array // 32-byte Ed25519 seed (private)
   edPub: Uint8Array // 32-byte Ed25519 public

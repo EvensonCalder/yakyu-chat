@@ -1,3 +1,7 @@
+// @scope.file omemo_plugin.devices
+// @hash sha256:f8416ddc2f4c871c
+// Public subpath entrypoint (@fluux/omemo-plugin/devices) exposing own-account OMEMO device list reads/removals and a direct XMPPClient PEP adapter for pre-activation device management.
+
 // Entry `@fluux/omemo-plugin/devices`: the account's own OMEMO device lists, readable and editable with no plugin
 // registered. Reading an OMEMO 2 fingerprint loads `@fluux/omemo` lazily, for the Ed25519 to Curve25519 conversion.
 import type { XMPPClient } from '@fluux/sdk/core'

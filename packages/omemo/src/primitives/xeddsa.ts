@@ -1,3 +1,7 @@
+// @scope.file omemo.primitives.xeddsa
+// @hash sha256:646eb8083a031025
+// Implements OMEMO 2 signed-prekey signing and fail-closed verification directly over Ed25519 identity keys while retaining an rng parameter for XEdDSA interface symmetry.
+
 import { ed25519 } from '@noble/curves/ed25519'
 import type { Rng } from './bytes'
 

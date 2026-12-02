@@ -1,3 +1,8 @@
+// @scope.file omemo.omemo2.codec
+// @hash sha256:e5b82fe49b4ae04e
+// Defines XMPP-agnostic OMEMO 2 Bundle, DeviceList, OmemoKey, and OmemoMessage domain types along with base64 helpers and structural bundle validation.
+// Enforces XEP-0384 key lengths and the minimum 25 one-time prekey floor in assertValidBundle.
+
 // Typed structures and base64 helpers for OMEMO 2 (XEP-0384) bundles, device lists, and messages.
 // XMPP-agnostic: no XML, no PEP here — callers in the XMPP layer map these to/from stanzas.
 

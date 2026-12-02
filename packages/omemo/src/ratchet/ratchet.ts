@@ -1,3 +1,8 @@
+// @scope.file omemo.ratchet.ratchet
+// @hash sha256:678a781efff4b7a1
+// Implements the XEP-0384 §4.3 Double Ratchet state machine, KDF chains, skipped-key cache (bounded by MAX_SKIP=1000), and retired-chain replay detection (bounded by MAX_RETIRED_CHAINS=1000).
+// Verifies the AD-bound HMAC before AES-256-CBC decryption and deserializes with a fail-loud RNG stub so callers must re-inject real randomness before any DH ratchet step.
+
 import { cbc } from '@noble/ciphers/aes'
 import { x25519, generateX25519 } from '../primitives/curve'
 import { hkdf, hmacSha256 } from '../primitives/hash'

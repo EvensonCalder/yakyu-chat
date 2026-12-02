@@ -1,3 +1,8 @@
+// @scope.file omemo.primitives.aead
+// @hash sha256:37bf0a98d0865a59
+// Implements XEP-0384 OMEMO payload encryption using HKDF-SHA256 ('OMEMO Payload') to derive AES-256-CBC encryption/IV and truncated 16-byte HMAC-SHA256 authentication keys.
+// Enforces encrypt-then-MAC and constant-time tag verification before CBC decryption to prevent padding-oracle attacks.
+
 import { cbc } from '@noble/ciphers/aes'
 import { hkdf, hmacSha256 } from './hash'
 import { bytesEqual } from './bytes'

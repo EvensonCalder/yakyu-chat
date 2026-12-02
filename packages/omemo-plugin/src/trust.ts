@@ -1,3 +1,8 @@
+// @scope.file omemo_plugin.trust
+// @hash sha256:771bd46726cc67b4
+// Implements Blind-Trust-Before-Verification (BTBV) state resolution and maps persisted @fluux/omemo TrustRecord states to SDK TrustState values.
+// Auto-accepts undecided devices only while a peer has no verified device, forces new devices to untrusted once any device is verified, and never overwrites an existing explicit decision.
+
 import type { TrustState } from '@fluux/sdk'
 
 /**

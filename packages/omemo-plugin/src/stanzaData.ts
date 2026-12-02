@@ -1,3 +1,8 @@
+// @scope.file omemo_plugin.stanza_data
+// @hash sha256:d5e02380a4de19d4
+// Translates between live @xmpp/client/ltx Element instances and plain structural XMLElementData objects at the SDK E2EE plugin boundary.
+// Centralizes XML parsing and serialization through ltx so entity escaping and namespace handling are never hand-rolled.
+
 // Use the ONE @xmpp lineage the project shares: `xml` + the `Element` type come
 // from @xmpp/client (the same package @fluux/sdk uses), and `parse` from ltx —
 // both at the SDK's exact versions. Types come from the local ambient shim

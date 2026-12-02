@@ -1,3 +1,7 @@
+// @scope.file omemo_plugin.namespaces
+// @hash sha256:143f03c8ff39d9f1
+// Centralizes XEP-0384 OMEMO 2, XEP-0420 SCE, and legacy axolotl PEP namespace URIs and node-name helpers shared across the OMEMO plugin and standalone device-list utilities.
+
 export const NS_OMEMO = 'urn:xmpp:omemo:2'
 export const NS_DEVICES = 'urn:xmpp:omemo:2:devices'
 export const NS_BUNDLES = 'urn:xmpp:omemo:2:bundles'

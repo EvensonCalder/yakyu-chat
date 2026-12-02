@@ -1,3 +1,8 @@
+// @scope.file omemo_plugin.pep
+// @hash sha256:fbba8866a9f344f5
+// Maps OMEMO 2 device lists and key bundles to/from XML and publishes, queries, or subscribes to PEP nodes exclusively through host-provided XMPPPrimitives.
+// Caches the shared bundles node per JID in bundleSource so multi-device sends fetch it once, and delegates own-list insertion to addOwnOmemo2Device to preserve other clients' metadata.
+
 // OMEMO 2 (XEP-0384) device-list + bundle PEP mapping, published/fetched over
 // the host-provided `XMPPPrimitives`. This module owns the Bundle/DeviceList
 // <-> XML mapping and never talks to `@xmpp/client` directly except to build

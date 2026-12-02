@@ -1,3 +1,8 @@
+// @scope.file omemo_plugin.verified_devices
+// @hash sha256:c095d9e7112b4c2f
+// Persists plugin-owned out-of-band verification markers in PluginStorage keyed per peer as deviceId-to-fingerprint-hex maps.
+// Binds verification strictly to the exact identity key fingerprint so key rotation automatically invalidates prior verification, while tolerating corrupt storage blobs safely.
+
 import type { PluginStorage } from '@fluux/sdk'
 
 // Plugin-owned "verified" marker store. `@fluux/omemo`'s TrustRecord.state is

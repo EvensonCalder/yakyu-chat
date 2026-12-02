@@ -1,3 +1,7 @@
+// @scope.file omemo.primitives.curve
+// @hash sha256:1fd6a034ee27b3b3
+// Wraps @noble/curves X25519 Diffie-Hellman, Ed25519 key generation, and Edwards-to-Montgomery key and seed conversions using injected randomness for deterministic testing.
+
 import { x25519 as nobleX } from '@noble/curves/ed25519'
 import { ed25519, edwardsToMontgomeryPub, edwardsToMontgomeryPriv } from '@noble/curves/ed25519'
 import type { Rng } from './bytes'

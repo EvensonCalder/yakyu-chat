@@ -1,3 +1,8 @@
+// @scope.file omemo.errors
+// @hash sha256:a798ecaecb68baf7
+// Defines typed OmemoError codes separating genuinely broken sessions from duplicate replays, unaddressed stanzas, and attacker-inducible malformed inputs.
+// Ensures adapters only trigger session repair on session-broken failures while carrying the authenticated senderIdentityKey on duplicates.
+
 /**
  * Why an OMEMO operation failed, so callers can tell a genuinely broken
  * session (worth repairing) from failures that must never reset one.

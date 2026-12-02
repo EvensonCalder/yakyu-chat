@@ -1,3 +1,8 @@
+// @scope.file omemo_plugin.sce
+// @hash sha256:55faeef68a686bb1
+// Builds and parses XEP-0420 Stanza Content Encryption (<envelope xmlns='urn:xmpp:sce:1'>) framing with direct <content> children, explicit inherited namespace pinning, optional <from>/<to>/<time> affixes, and 1..200-byte <rpad> length hiding.
+// Accepts an injected RNG so envelope construction stays deterministic under test without touching global randomness or wall clocks.
+
 // XEP-0420 Stanza Content Encryption (SCE) envelope build/parse.
 //
 // This is the content-framing layer OMEMO encrypts: the plaintext <body> (and

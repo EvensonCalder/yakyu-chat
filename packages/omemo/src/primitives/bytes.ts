@@ -1,3 +1,7 @@
+// @scope.file omemo.primitives.bytes
+// @hash sha256:fc214b05237fd9cd
+// Defines the injected Rng type and low-level byte utilities (concatenation, big-endian uint32 encoding, and constant-time-style fixed-length equality) shared across cryptographic primitives.
+
 /** Injected randomness. Production passes a CSPRNG; tests pass a deterministic source. */
 export type Rng = (n: number) => Uint8Array
 
