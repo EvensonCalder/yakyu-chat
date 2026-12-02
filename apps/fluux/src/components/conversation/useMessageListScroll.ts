@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.use_message_list_scroll
-// @hash sha256:d134c6b9408ff4d6
+// @hash sha256:4185528fca7f2c11
 // @ref default app.components.conversation.arrival_baseline sha256:35d6d31e318615f1
 // @ref default app.components.conversation.commit_plan sha256:438891d413bbaa69
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
@@ -1375,9 +1375,9 @@ export function useMessageListScroll({
     observeViewportGeometry(id)
     if (positioningControllerRef.current?.hasInteractionHold()) {
       reconcileMessageTargetAfterResize()
-    } else if (pinBottomClaim().isHeld()) {
+    } else if (pinBottomClaim().isHeld() && isAtBottomRef.current) {
       // Re-pin synchronously before paint when a newly mounted/measured row grows the spacer
-      // while the live-edge pin is held, avoiding a 1-frame bottom gap snap before rAF batch flush.
+      // while the reader is at the live edge and the pin is held, avoiding a 1-frame bottom gap snap.
       live.reconcileLiveEdge('row-growth', true)
     }
   })

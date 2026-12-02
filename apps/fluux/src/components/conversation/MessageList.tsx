@@ -16,7 +16,7 @@
 // @ref default app.components.conversation.tanstack_message_virtualizer sha256:585a5d1f8a60abdc
 // @ref default app.components.conversation.use_arrival_jump sha256:138d06d328269677
 // @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
-// @ref default app.components.conversation.use_message_list_scroll sha256:d134c6b9408ff4d6
+// @ref default app.components.conversation.use_message_list_scroll sha256:4185528fca7f2c11
 // @ref default app.components.conversation.use_row_metrics sha256:a7800c8e9445c3b6
 // @ref default app.components.conversation.use_static_context_landing sha256:8370193ac502576b
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1

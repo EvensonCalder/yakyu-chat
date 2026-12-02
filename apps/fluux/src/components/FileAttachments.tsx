@@ -1,7 +1,7 @@
 // @scope.file ui.file_attachments
 // @hash sha256:009570d0c99ebfc4
 // @implements spec.media_attachments sha256:664e9d761a017e9d
-// @ref default ui.reduced_motion sha256:e906379361f00734
+// @ref default ui.reduced_motion sha256:c64d7d0f59523d25
 // @ref default ui.static_image_frame sha256:834e11c52f1c82ad
 // @ref default ui.media_display_size sha256:cf2d4d283f716f4d
 // @ref default ui.deferred_media_placeholder sha256:99e9274264c30c4e
