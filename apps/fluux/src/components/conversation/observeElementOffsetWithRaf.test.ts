@@ -38,15 +38,24 @@ describe('observeElementOffsetWithRaf', () => {
 
   function makeEl(initial = 0) {
     let top = initial
-    const listeners: Record<string, Array<() => void>> = {}
-    return {
+    const listeners: Record<string, Array<(event: Event) => void>> = {}
+    const element = {
       get scrollTop() { return top },
       set scrollTop(v: number) { top = v },
-      addEventListener: (t: string, h: () => void) => { (listeners[t] = listeners[t] || []).push(h) },
-      removeEventListener: (t: string, h: () => void) => { listeners[t] = (listeners[t] || []).filter((x) => x !== h) },
-      _fire: (t: string) => { (listeners[t] || []).forEach((h) => h()) },
-      _count: (t: string) => (listeners[t] || []).length,
+      addEventListener: (type: string, handler: (event: Event) => void) => {
+        (listeners[type] ??= []).push(handler)
+      },
+      removeEventListener: (type: string, handler: (event: Event) => void) => {
+        listeners[type] = (listeners[type] ?? []).filter(listener => listener !== handler)
+      },
+      _fire: (type: string) => {
+        const event = new Event(type)
+        Object.defineProperty(event, 'target', { value: element })
+        for (const listener of listeners[type] ?? []) listener(event)
+      },
+      _count: (type: string) => (listeners[type] ?? []).length,
     }
+    return element
   }
 
   it('re-emits the offset when scrollTop changes WITHOUT a scroll event (WebKit momentum)', () => {

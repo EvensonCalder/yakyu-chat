@@ -154,6 +154,7 @@
       "os": "android",
       "level": "device",
       "capabilities": [
+        "hasInAppUpdates",
         "hasStableInstallIdentity",
         "interceptsInAppNavigation",
         "keyNeedsSessionPassphrase",
