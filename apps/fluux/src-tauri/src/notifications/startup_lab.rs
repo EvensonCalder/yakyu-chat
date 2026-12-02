@@ -1,3 +1,7 @@
+// @scope.file tauri.notifications.startup_lab
+// @hash sha256:f2016a6a8565abda
+// No-op macOS notification backend substituted under the startup-recovery-lab feature. Ensures disposable startup qualification runs never contact UNUserNotificationCenter or prompt the user.
+
 //! Disposable startup qualification never contacts notification services.
 use super::backend::{AuthState, NativeNotification};
 use tauri::AppHandle;

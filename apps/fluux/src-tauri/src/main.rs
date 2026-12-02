@@ -1,3 +1,7 @@
+// @scope.file tauri.main
+// @hash sha256:94dbba2af8c48d78
+// Desktop Tauri application entry point and composition root across macOS, Linux, and Windows. Configures pre-main Linux WebKitGTK workarounds, wires native IPC commands, system tray, idle/power observers, OpenPGP, MCP, notifications, and startup recovery.
+
 // Prevents additional console window on Windows in release
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

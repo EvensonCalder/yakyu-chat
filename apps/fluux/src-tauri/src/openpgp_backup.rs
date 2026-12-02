@@ -1,3 +1,7 @@
+// @scope.file tauri.openpgp_backup
+// @hash sha256:8fbe03bd49b7b681
+// Encrypt and decrypt Transferable Secret Keys with user passphrases for XEP-0373 PEP secret-key synchronization. Uses RFC 9580 AES-256-OCB with Argon2 SKESK and trims only outer whitespace from passphrases verbatim for cross-client interoperability.
+
 //! Passphrase-based TSK backup for XEP-0373 §5 PEP Secret Key Synchronization.
 //!
 //! Wraps the in-memory TSK as an OpenPGP message symmetrically encrypted

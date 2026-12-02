@@ -1,3 +1,7 @@
+// @scope.file tauri.mcp.bridge
+// @hash sha256:fe6765a0119b5473
+// Bridge MCP tool invocations between the Rust HTTP server and the webview over Tauri events and oneshot response channels. Enforces a 15-second call timeout, a process-lifetime send_message sliding-window rate limit that survives page reloads, and strict typed response envelopes.
+
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

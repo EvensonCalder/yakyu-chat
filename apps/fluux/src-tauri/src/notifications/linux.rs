@@ -1,3 +1,7 @@
+// @scope.file tauri.notifications.linux
+// @hash sha256:d288a3cb363f2a25
+// Deliver Linux desktop notifications via notify-rust with freedesktop.org default-action click routing and per-conversation dismissal tracking. Keeps each notification handle alive on a worker thread so ActionInvoked signals remain observable even when hidden to tray.
+
 //! Linux notifications with freedesktop.org default-action routing.
 //!
 //! The Tauri notification plugin can display a banner but drops the returned

@@ -1,3 +1,7 @@
+// @scope.file tauri.startup_recovery
+// @hash sha256:fe9ec72c7aa0dc59
+// Implement the pure state machine governing macOS automatic-once startup recovery without touching WebKit, storage, or network I/O. Tracks attempt and cleanup budgets, visibility/power gating, and generation-scoped rendering samples to emit bounded Reset/Reload actions.
+
 //! Startup-only policy for the automatic-once startup recovery (FLM-393).
 //!
 //! No WebKit, network, credential or storage access belongs here. The macOS

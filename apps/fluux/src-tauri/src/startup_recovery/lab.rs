@@ -1,3 +1,7 @@
+// @scope.file tauri.startup_recovery.lab
+// @hash sha256:d46f128f186e9acb
+// Enforce runtime identity and scratch-HOME assertions for the disposable startup-recovery lab binary. Panics immediately if launched under an installed or Dev bundle identifier or without an explicitly provisioned FLUUX_STARTUP_LAB_HOME.
+
 //! Identity checks for the disposable startup lab.
 //!
 //! The lab binary refuses to run under the installed or Dev identities and

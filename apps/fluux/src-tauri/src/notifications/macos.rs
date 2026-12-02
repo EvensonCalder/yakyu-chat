@@ -1,3 +1,7 @@
+// @scope.file tauri.notifications.macos
+// @hash sha256:3b6fc5ba8906b77d
+// Implement macOS native notifications, permission queries, dismissal, and communication-notification lifecycle over UNUserNotificationCenter. Guards against unbundled launches lacking a bundle identifier so dev binaries degrade cleanly instead of aborting across ObjC FFI.
+
 //! macOS native notifications via `UNUserNotificationCenter`.
 
 use crate::notifications::backend::{

@@ -1,3 +1,7 @@
+// @scope.file tauri.openpgp
+// @hash sha256:5c2086ce8f84154e
+// Own native Sequoia-PGP cryptographic operations and Tauri IPC commands for XEP-0373 (OX) signcrypt, key generation, backup import/export, and subkey rotation. Serializes per-account key lifecycle operations in request order over an in-memory cache backed by openpgp_storage.
+
 //! OpenPGP operations for the XEP-0373 (OX) E2EE plugin.
 //!
 //! This module exposes Tauri commands that the TypeScript-side plugin

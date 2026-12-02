@@ -1,3 +1,7 @@
+// @scope.file tauri.ios_keychain
+// @hash sha256:b298643b1dd903ab
+// Implement SecretStore over iOS Security.framework generic password items under service me.yakyu.chat. Replaces items on write with AccessibleAfterFirstUnlockThisDeviceOnly so background reconnects work while locked without syncing secrets to iCloud or backups.
+
 //! Generic password items in the iOS keychain.
 //!
 //! Items are readable after the first unlock following a restart, so the app

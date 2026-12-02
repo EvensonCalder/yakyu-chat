@@ -1,3 +1,7 @@
+// @scope.file tauri.windows_gui_test
+// @hash sha256:14697eb0113f56b6
+// Enforce bootstrap isolation for unsigned Windows GUI smoke builds before plugins or storage open. Validates harness-provisioned roaming/local data directory ownership markers and installs an in-memory mock keyring backend process-wide.
+
 //! Bootstrap isolation for the unsigned Windows GUI smoke, before plugins or storage open.
 #[cfg(not(all(target_os = "windows", debug_assertions, feature = "production-tls")))]
 compile_error!("windows-gui-test requires a Windows debug build with production-tls");

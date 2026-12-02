@@ -1,3 +1,7 @@
+// @scope.file tauri.xmpp_proxy.dns
+// @hash sha256:2d64dbc9e77016c2
+// Parse XMPP server inputs and resolve priority-ordered SRV endpoints with IDNA A-label conversion for DNS and TLS SNI. Preserves the logical XMPP domain separately from SRV target hosts per RFC 6120 §13.7.2.
+
 //! XMPP server resolution: input parsing and SRV record lookup.
 //!
 //! Converts a server input string (bare domain, `tls://host:port`, etc.) into

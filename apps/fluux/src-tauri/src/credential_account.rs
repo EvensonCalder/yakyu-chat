@@ -1,3 +1,7 @@
+// @scope.file tauri.credential_account
+// @hash sha256:6c31bc297bc786c0
+// Validate bare-JID credential account keys independently of any OS keychain backend. Rejects resource JIDs, control/whitespace characters, overlong keys, and reserved storage names like last_user.
+
 // @scope native.credentials.account_key
 // @hash sha256:8f7ee666c5e9b9b5
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02

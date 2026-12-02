@@ -1,3 +1,7 @@
+// @scope.file tauri.invoke_headers
+// @hash sha256:8cfec4fa9e19549b
+// Decode base64-encoded UTF-8 invoke headers passed alongside raw-body Tauri commands. Preserves arbitrary Unicode metadata (such as non-ASCII filenames and URLs) across ISO-8859-1 HTTP header boundaries.
+
 //! Decoding of metadata passed to native commands as invoke headers.
 //!
 //! A header value must be ISO-8859-1, but the metadata can carry arbitrary

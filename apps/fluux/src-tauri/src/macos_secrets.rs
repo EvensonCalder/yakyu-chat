@@ -1,3 +1,7 @@
+// @scope.file tauri.macos_secrets
+// @hash sha256:e6edde1ab56b8955
+// Consolidate macOS keychain secrets into a single cached bundle item so per-item ACL prompts are shared across desktop consumers. Tracks session-scoped access refusals, coordinates staged fresh-start restores, and notifies an optional startup access observer.
+
 //! macOS keychain access lists belong to items, not services. Share one cached
 //! item across desktop consumers. Verified legacy copies are retired silently
 //! after the compatibility release; unavailable or conflicting copies remain.

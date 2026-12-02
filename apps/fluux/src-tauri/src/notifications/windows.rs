@@ -1,3 +1,7 @@
+// @scope.file tauri.notifications.windows
+// @hash sha256:5a08ce548b64dcde
+// Present Windows WinRT toast notifications with in-process activation callbacks that restore and route clicks while the app is running. Leaves selective Action Center dismissal as an intentional no-op rather than clearing unrelated toasts.
+
 //! Windows WinRT notifications with in-process activation routing.
 //!
 //! Local Fluux notifications are produced while the process is alive. The

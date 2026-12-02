@@ -1,3 +1,7 @@
+// @scope.file tauri.openpgp_notification_subkeys
+// @hash sha256:6caf61d618c9eefe
+// Strip primary and signing/certification/authentication secret key material from an OpenPGP cert, leaving only alive transport-encryption subkeys for the iOS Notification Service Extension. Fails closed if no decryption-only subkey exists or the serialized export exceeds 24 KiB.
+
 //! The notification extension receives no secret primary or signing key.
 use anyhow::{ensure, Result};
 use sequoia_openpgp::cert::amalgamation::key::PrimaryKey;
