@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.list_empty
+// @hash sha256:f7e766ae0fd101af
+// Provide the compact in-list/in-panel empty state (muted icon, title, optional description, and optional action button) shared across sidebar, search, and admin lists.
 import type { LucideIcon } from 'lucide-react'
 
 interface ListEmptyProps {

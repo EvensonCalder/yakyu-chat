@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.suggestion_limit_hint
+// @hash sha256:1946ead0467ec6c2
+// Render a non-interactive truncation notice when a suggestion popover hides additional matches, populating an initially empty polite live region after mount so screen readers reliably announce the limit.
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 

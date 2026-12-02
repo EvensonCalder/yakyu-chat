@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.types
+// @hash sha256:b2952bbd672790fc
+// Define shared sidebar view identifiers, route mappings, focus-zone context, consistent header icon button styling, and rich contact/device tooltip renderers used across sidebar lists.
 import { createContext, useContext, type RefObject, type ReactNode } from 'react'
 import type { Contact } from '@fluux/sdk'
 import { useLastActivity } from '@fluux/sdk/react'

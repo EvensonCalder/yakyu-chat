@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.sidebar_menu_portal
+// @hash sha256:42093840675885aa
+// Portal fixed-position sidebar context menus to document.body so iOS scrolling list paint trees and containment contexts cannot clip or trap the popover.
 import { type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 

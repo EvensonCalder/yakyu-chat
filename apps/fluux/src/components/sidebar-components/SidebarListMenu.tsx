@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.sidebar_list_menu
+// @hash sha256:a034aa492a142a02
+// Provide the shared context-menu provider, hook, portaled container, and MenuButton/MenuDivider primitives for sidebar lists, unifying desktop right-click and mobile long-press triggers with anchor-scroll dismissal, Escape layering, and viewport clamping.
 import { iosHaptic } from '@/platform/ios/haptics'
 /**
  * Shared context menu system for sidebar lists.

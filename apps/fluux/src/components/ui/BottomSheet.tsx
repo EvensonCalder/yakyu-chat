@@ -1,3 +1,7 @@
+// @scope.file app.components.ui.bottom_sheet
+// @hash sha256:164272ba13fc3f59
+// Render a mobile-first, safe-area-aware bottom sheet dialog portaled to document.body to escape message-row paint containment, enforcing focus trapping, sibling backdrop frost, and Escape/data-modal keyboard isolation.
+
 /**
  * Mobile-first bottom sheet: a panel that slides up from the bottom edge over a
  * dimmed backdrop. Modeled on ModalShell (shared backdrop + Escape-to-close +

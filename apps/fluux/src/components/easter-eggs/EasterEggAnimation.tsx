@@ -1,3 +1,6 @@
+// @scope.file app.components.easter_eggs.easter_egg_animation
+// @hash sha256:087ec9bff90ad7fc
+// Dispatch wire-controlled easter-egg animation names to their full-screen overlay components via a closed registry, safely rendering nothing for unknown or future-client animation names.
 import type { ComponentType } from 'react'
 import { ChristmasAnimation } from './ChristmasAnimation'
 import { FireworksAnimation } from './FireworksAnimation'

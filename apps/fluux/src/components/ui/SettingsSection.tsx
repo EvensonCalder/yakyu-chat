@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.settings_section
+// @hash sha256:1c4b417f42838fe0
+// Render a titled settings section layout with optional inline titleExtra affordance, muted description, and consistent top spacing above its grouped body.
 import type { ReactNode } from 'react'
 
 interface SettingsSectionProps {

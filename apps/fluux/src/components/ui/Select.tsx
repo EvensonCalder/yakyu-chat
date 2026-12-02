@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.select
+// @hash sha256:f1e8841344601d16
+// Provide a consistently styled native <select> wrapper with a trailing chevron indicator while forwarding standard HTML select attributes.
 import { ChevronDown } from 'lucide-react'
 import type { SelectHTMLAttributes, ReactNode } from 'react'
 

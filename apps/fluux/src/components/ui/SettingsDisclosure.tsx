@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.settings_disclosure
+// @hash sha256:0b135e75bde51070
+// Render an accessible collapsible settings card section with an optional stayOpen lock that prevents collapsing while ongoing work or progress must remain visible.
 import { useId, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 

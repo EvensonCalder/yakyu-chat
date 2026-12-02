@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.message_menu_layout
+// @hash sha256:6a9bb9702c0da7f7
+// Compute pure viewport-clamped coordinates and scroll budgets for TouchMenu's preview, reactions, and actions stack, keeping the preview aligned over its source anchor until viewport bounds force a shift and reserving minimum preview context on short screens.
 interface Box { left: number; top: number; width: number; height: number }
 
 /** Keep the preview over its source until the surrounding controls require a shift. */

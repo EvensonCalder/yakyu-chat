@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.icon_rail_button
+// @hash sha256:faae52ef525922d4
+// Render a tooltip-wrapped icon button for the sidebar icon rail supporting active, disabled, subtle brand-accent (e.g., update available), and notification-dot badge states.
 import React from 'react'
 import { Tooltip } from '../Tooltip'
 

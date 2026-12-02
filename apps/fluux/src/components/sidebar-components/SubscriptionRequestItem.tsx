@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.subscription_request_item
+// @hash sha256:cd10d37155366c54
+// Render a single incoming roster subscription-request item showing the sender's avatar, display name, and JID above accept, reject, and block RequestActions.
 import { useTranslation } from 'react-i18next'
 import { getLocalPart, type SubscriptionRequest } from '@fluux/sdk'
 import { Avatar } from '../Avatar'

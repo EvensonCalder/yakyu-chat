@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.accessibility_icon
+// @hash sha256:862fac2115dedbec
+// Define the custom Lucide-compatible universal-access SVG icon used for accessibility settings and navigation affordances.
 import { createLucideIcon } from 'lucide-react'
 
 export const AccessibilityIcon = createLucideIcon({

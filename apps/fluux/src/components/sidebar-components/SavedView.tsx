@@ -1,3 +1,6 @@
+// @scope.file app.components.sidebar_components.saved_view
+// @hash sha256:000f05fc00d8f58c
+// Render the Saved messages sidebar list and expose live row-text/conversation-name hooks that resolve the latest cached copy for edits and retractions, handle encrypted/locked counts, and switch between wide-pane selection and mobile navigation.
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bookmark, Lock, Trash2, RefreshCw, X } from 'lucide-react'

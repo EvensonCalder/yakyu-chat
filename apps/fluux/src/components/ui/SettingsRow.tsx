@@ -1,3 +1,6 @@
+// @scope.file app.components.ui.settings_row
+// @hash sha256:8e9a645ea254c6fc
+// Render a settings row with label, optional description, inline labelExtra affordance, and trailing control, switching to a full-width native button only when onClick is supplied (invariants forbid nesting interactive children inside clickable rows).
 import type { ReactNode } from 'react'
 
 interface SettingsRowProps {
