@@ -1,3 +1,7 @@
+// @scope.file app.demo.animation.act2_file_transfer
+// @hash sha256:504a7694b320c523
+// Act 2 (0:45-1:30) of the demo animation timeline: introduces the Team Chat room with live bug-fix messages, threaded replies, reactions, and code sharing alongside the rooms tutorial hint.
+
 /**
  * Act 2 — Rooms & Group Chat (0:45–1:30)
  * Introduces group conversations with replies, reactions, and code sharing.

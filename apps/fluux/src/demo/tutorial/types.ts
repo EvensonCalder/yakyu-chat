@@ -1,3 +1,7 @@
+// @scope.file app.demo.tutorial.types
+// @hash sha256:872b369f9744d168
+// Type definitions for the demo tutorial tooltip system, specifying CompletionTrigger variants and the TutorialStep descriptor schema.
+
 /**
  * Types for the demo tutorial tooltip system.
  */

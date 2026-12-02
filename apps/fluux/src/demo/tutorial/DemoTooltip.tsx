@@ -1,3 +1,7 @@
+// @scope.file app.demo.tutorial.demo_tooltip
+// @hash sha256:a237d3e14fd8a7e6
+// Portal-rendered floating tutorial tooltip that tracks its target selector inside the floating viewport, detects click/navigate/dom-appears/timeout completion triggers, and auto-skips on maxWaitMs to prevent stuck states.
+
 /**
  * Floating tutorial tooltip that points at a target element.
  * Rendered via portal to avoid z-index issues.

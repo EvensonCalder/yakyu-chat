@@ -1,3 +1,7 @@
+// @scope.file app.demo.showcase.saved
+// @hash sha256:4c47bf4f3fd0fe12
+// Seeds curated showcase saved messages through buildSavedMessage and savedStore so highlights and navigation match real user saves, while leaving the default demo's saved list empty for e2e/saved-messages.ts.
+
 /**
  * Saved messages of the showcase scene. They are seeded through the same path
  * as a person's save (build the entry from the message, put it in the saved

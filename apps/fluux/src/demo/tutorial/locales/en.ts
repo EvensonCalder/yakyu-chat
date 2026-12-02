@@ -1,3 +1,7 @@
+// @scope.file app.demo.tutorial.locales.en
+// @hash sha256:9a5834c9909d8f8e
+// English i18n resource bundle for the tutorial namespace, mapping each tutorial step ID to its tooltip content and actionHint call-to-action.
+
 /**
  * English translations for tutorial tooltips.
  *

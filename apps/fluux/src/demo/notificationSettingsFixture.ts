@@ -1,3 +1,7 @@
+// @scope.file app.demo.notification_settings_fixture
+// @hash sha256:c9bc789fc565f3bb
+// Installs deterministic Tauri IPC and platform mocks for the Notifications panel browser journey, simulating OS permission states, dialog saves, and diagnostic exports without reading or altering host OS settings.
+
 /** Controlled OS responses for the Notifications panel browser journey.
  * These SDK-shaped states never query or change the computer's permissions.
  */

@@ -1,3 +1,7 @@
+// @scope.file app.demo.use_demo_upload_simulation
+// @hash sha256:b38f00916943e587
+// React hook that listens for demo:custom upload-start events to drive a simulated progress bar and emit the completed outgoing file-attachment message into DemoClient.
+
 /**
  * Hook that simulates file upload progress in demo mode.
  *

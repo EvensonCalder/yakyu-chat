@@ -1,3 +1,7 @@
+// @scope.file app.demo.tutorial.tutorial_steps
+// @hash sha256:6fa5cbde38f95a2a
+// Declarative registry of interactive tutorial steps across Acts 1-6, binding animation stepIds to stable DOM selectors, tooltip placements, completion triggers, and auto-skip timeouts.
+
 /**
  * Tutorial step definitions — each maps to a stepId fired by the animation timeline.
  *

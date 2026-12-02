@@ -1,3 +1,7 @@
+// @scope.file app.demo.animation.act6_finale
+// @hash sha256:22cdff2e856d4dc9
+// Act 6 (4:15-5:00) of the demo animation timeline: closes the walkthrough with presence transitions, admin panel and XMPP console highlights, and an end-of-day Team Chat summary.
+
 /**
  * Act 6 — Admin & Wrap-up (4:15–5:00)
  * Admin showcase, XMPP console, presence changes, narrative closure.

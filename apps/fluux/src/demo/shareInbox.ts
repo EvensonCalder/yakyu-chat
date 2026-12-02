@@ -1,3 +1,7 @@
+// @scope.file app.demo.share_inbox
+// @hash sha256:be6f2573a7f737a7
+// In-memory ShareInbox implementation for demo.html?share=1 that supplies synthetic shared links and files without touching device storage.
+
 import type { ShareInbox, SharedItem } from '@/utils/shareInbox'
 
 const items: SharedItem[] = [

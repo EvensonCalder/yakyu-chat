@@ -1,3 +1,8 @@
+// @scope.file app.demo.backup_recovery_fixture
+// @hash sha256:701fc7e276858c6d
+// Opt-in browser and unsigned-native test fixture for OpenPGP backup recovery, keychain refusal, and retry flows using non-sensitive committed crypto keys without network access.
+// Simulates macOS/Windows keychain states via URL parameters and Tauri IPC mocks while routing PEP OpenPGP reads through real XML wire elements so App routing and SequoiaPgpPlugin observe identical protocol fixtures.
+
 /** FLM-343: opt-in demo fixture for browser and the unsigned native test host.
  * Only non-sensitive, committed crypto fixtures are used. No account or network.
  * The native host supplies actual OpenPGP commands over an injected secret store. */

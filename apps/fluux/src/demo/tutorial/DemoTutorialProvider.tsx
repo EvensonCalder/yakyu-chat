@@ -1,3 +1,7 @@
+// @scope.file app.demo.tutorial.demo_tutorial_provider
+// @hash sha256:df5a75f636036339
+// Orchestrates the interactive demo tutorial lifecycle: lazy-loads tutorial locale bundles via Vite glob, pauses DemoClient animations for visible tutorial steps, runs upload simulation, and starts animation inside React effects to survive StrictMode remounts.
+
 /**
  * Tutorial provider — listens for demo:custom events, pauses animation,
  * shows tooltips, and resumes on user action or skip.

@@ -1,3 +1,7 @@
+// @scope.file app.demo.conversations.emma
+// @hash sha256:ae232a9409db2837
+// Curated 1:1 demo message history with Emma showcasing image attachments, replies, reactions, and unread incoming messages for the initial active thread.
+
 import type { Message } from '@fluux/sdk'
 import { minutesAgo, daysAgo } from '@fluux/sdk/demo'
 import { DOMAIN, SELF_JID } from '../constants'

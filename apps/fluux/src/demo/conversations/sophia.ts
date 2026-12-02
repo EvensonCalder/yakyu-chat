@@ -1,3 +1,7 @@
+// @scope.file app.demo.conversations.sophia
+// @hash sha256:944dc760c297e02d
+// Curated 1:1 demo message history with Sophia showcasing rich markdown heading rendering, PDF and video attachments, replies, and reactions.
+
 import type { Message } from '@fluux/sdk'
 import { hoursAgo, daysAgo } from '@fluux/sdk/demo'
 import { DOMAIN, SELF_JID } from '../constants'

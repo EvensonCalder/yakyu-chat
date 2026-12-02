@@ -1,3 +1,7 @@
+// @scope.file app.demo.rooms.discoverable_rooms
+// @hash sha256:efa4e0123b097520
+// Static catalog of non-joined public MUC rooms surfaced by the Browse Rooms modal in demo mode.
+
 /**
  * Rooms visible in the Browse Rooms modal but not pre-joined.
  * These simulate public rooms available on the MUC service.
