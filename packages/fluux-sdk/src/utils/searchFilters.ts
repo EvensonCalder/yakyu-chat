@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.search_filters
+// @hash sha256:215d65412c29ad24
+// Tokenizes and parses structured search query operators (after:, before:, on:, during:, from:, is:mine, has:) with locale-aware date spans, builds normalized filter index tokens for messages, and removes chips by exact UTF-16 offset.
+
 /**
  * Search operators typed in the query: `after:`, `before:`, `on:` and `during:`
  * for dates, `from:`, `is:mine` and `has:` for who sent a message and what it holds.

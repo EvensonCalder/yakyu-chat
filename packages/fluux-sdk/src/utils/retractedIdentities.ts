@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.retracted_identities
+// @hash sha256:c41e4f8fb3f75811
+// Maintains the account-scoped in-memory and sink-backed verified XEP-0424 retraction ledger plus in-session pending retraction aliases so cache and index writes racing ahead of or behind a retraction never resurrect deleted content; rotates whole records by count rather than age.
+
 /**
  * Identities retracted (XEP-0424), kept so a durable write that RACES the
  * retraction cannot resurrect the retracted body, in this session or a later one.

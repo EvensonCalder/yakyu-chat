@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.login_prefill
+// @hash sha256:137a2dfc08fa5126
+// Validates and normalizes untrusted login prefill parameters (JID, server endpoint, resource, lang) from deep links or query strings, allowlisting safe transport schemes, rejecting embedded credentials or dangerous URI schemes, and never accepting passwords or tokens.
+
 /**
  * Login prefill — the validated, transport-agnostic shape used to preconfigure
  * the login screen from an xmpp: link (desktop) or URL query params (web).

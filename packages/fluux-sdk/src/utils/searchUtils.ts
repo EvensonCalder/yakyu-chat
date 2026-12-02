@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.search_utils
+// @hash sha256:308f05be83930543
+// Generates truncated contextual search snippets with adjusted match start/end offsets for UI highlighting, prioritizing quoted phrases, full queries, and multi-character query words.
+
 /**
  * Search utility functions for snippet generation and result formatting.
  *

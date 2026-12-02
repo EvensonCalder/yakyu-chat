@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.muc_permissions
+// @hash sha256:f394fc9d0def094c
+// Pure XEP-0045 and XEP-0425 permission matrix helpers computing allowed affiliation changes, role changes, kicks, bans, and message moderation actions from actor and target room ranks.
+
 /**
  * MUC permission utilities for XEP-0045 affiliation and role management.
  *

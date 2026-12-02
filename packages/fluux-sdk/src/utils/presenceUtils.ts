@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.presence_utils
+// @hash sha256:a6c3b2b5e6e87421
+// Ranks XMPP available-presence <show> values to pick the most available resource across multi-device sessions and maps available <show> sub-states to simplified online/away/dnd status without conflating offline unavailable stanzas.
+
 import type { PresenceShow, PresenceStatus } from '../core/types'
 
 /**

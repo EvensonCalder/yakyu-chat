@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.last_seen
+// @hash sha256:115c0f03486c7822
+// Formats contact availability, idle durations, and offline last-seen timestamps into concise human-readable presence labels and combined status strings.
+
 import type { Contact, PresenceStatus } from '../core'
 
 /**

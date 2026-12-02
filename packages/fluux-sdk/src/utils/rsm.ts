@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.rsm
+// @hash sha256:5f31a19b6e4013ba
+// Parses and constructs XEP-0059 Result Set Management (<set xmlns='http://jabber.org/protocol/rsm'>) pagination elements for MAM and other paged XMPP queries.
+
 import { xml, Element } from '@xmpp/client'
 import type { PageRequest, PageInfo } from '../core/types'
 import { NS_RSM } from '../core/namespaces'

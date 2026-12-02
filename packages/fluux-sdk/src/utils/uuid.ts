@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.uuid
+// @hash sha256:b50b6d8792ea2067
+// Provides cross-environment UUID v4 generation (preferring crypto.randomUUID, then crypto.getRandomValues, then Math.random) and deterministic djb2-based stable IDs for ID-less bridged messages.
+
 /**
  * UUID Generation Utility
  *

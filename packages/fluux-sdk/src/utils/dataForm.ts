@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.data_form
+// @hash sha256:2ba4f839deba5a90
+// Parses XEP-0004 jabber:x:data XML elements into typed DataForm structures, extracts single or multi-valued fields by var name, and serializes submit forms with optional hidden FORM_TYPE fields without duplicating FORM_TYPE entries.
+
 import { xml, type Element } from '@xmpp/client'
 import type { DataForm, DataFormField, DataFormFieldType } from '../core/types'
 

@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.debug_utils
+// @hash sha256:9765502ca2908e13
+// Registers and cleans up browser console diagnostics on window.__FLUUX_DEBUG__ (room MAM catch-up trigger, client accessor, room store snapshot) with explicit auto-pagination bounds and online/MAM/Quick-Chat guards.
+
 /**
  * Debug utilities exposed on window.__FLUUX_DEBUG__ for troubleshooting.
  *

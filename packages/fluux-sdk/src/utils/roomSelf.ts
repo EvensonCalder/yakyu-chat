@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.room_self
+// @hash sha256:c2d79738fe84ba35
+// Extracts the account's current room identity (nick plus XEP-0421 occupant-id from room presence) and determines room message authorship by case-insensitive nick or verified occupant-id match.
+
 /** This account's identity in a room: its nick, and the XEP-0421 occupant-id the room gave it. */
 export interface RoomSelf {
   nick: string

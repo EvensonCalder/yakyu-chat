@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.forward_origin
+// @hash sha256:ac2c333002eca576
+// Locates the original message behind a forwarded copy using marked room message links, carried archive/sender IDs, or bounded local-history text/time matching, rejecting ambiguous ties and aborting if the active storage scope changes mid-search.
+
 import type { BaseMessage, FileAttachment } from '../core/types'
 import { getBareJid } from '../core/jid'
 import { parseRoomMessageLink, type RoomMessageLink } from './roomMessageLink'

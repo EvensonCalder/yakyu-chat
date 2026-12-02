@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.xmpp_uri
+// @hash sha256:607bf97688581b73
+// Parses untrusted RFC 5122 xmpp: URIs safely without throwing on malformed percent-escapes or polluting Object.prototype via peer-supplied parameter names, and provides a link-only MUC domain heuristic.
+
 /**
  * XMPP URI Parser (RFC 5122)
  *

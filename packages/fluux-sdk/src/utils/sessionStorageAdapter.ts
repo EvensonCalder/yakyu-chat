@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.session_storage_adapter
+// @hash sha256:98d583f363ebec31
+// Default browser sessionStorage implementation of StorageAdapter persisting per-JID session, roster, room, server-info, and profile caches across tab reloads while intentionally omitting credential storage and degrading silently when storage is unavailable.
+
 /**
  * Default storage adapter using browser sessionStorage.
  *

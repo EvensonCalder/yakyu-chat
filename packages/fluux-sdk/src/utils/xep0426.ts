@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.xep0426
+// @hash sha256:f5a51b662bad5526
+// Converts between XEP-0426 wire offsets in Unicode code points and in-memory JavaScript UTF-16 string indices at stanza boundaries so supplementary-plane characters (such as emoji) never misalign references or fallback ranges.
+
 /**
  * XEP-0426: Character counting in message bodies.
  *

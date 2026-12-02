@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.message_renderability
+// @hash sha256:4ef5433bc889b101
+// Defines the shared structural renderability predicate used by both durable cache reads and live unread fast paths so empty fallback-only or signal-only rows are suppressed while tombstones, attachments, forwards, polls, and encrypted placeholders remain visible.
+
 /**
  * The fields {@link isRenderableStoredMessage} inspects — deliberately a
  * structural subset (not `Message | RoomMessage`) so the live `+1` fast path

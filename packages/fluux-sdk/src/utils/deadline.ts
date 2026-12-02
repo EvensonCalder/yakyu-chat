@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.deadline
+// @hash sha256:0f2975ac425f8046
+// Races a promise against a timeout callback while unconditionally clearing the timer on settlement, preventing stray timers from holding open event loops in Node or test hosts.
+
 /**
  * Race a promise against a deadline, clearing the deadline's timer once the
  * race settles.

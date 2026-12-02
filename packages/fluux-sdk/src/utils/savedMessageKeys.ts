@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.saved_message_keys
+// @hash sha256:bd863afdfb19336c
+// Computes deterministic cross-device item IDs (double-seeded cyrb53) and logical-message equality for saved messages via the shared message-identity ladder, keeping archive authority and sender identity intact so pre- and post-archive saves deduplicate without colliding across authors.
+
 import { getBareJid } from '../core/jid'
 import type { SavedMessage } from '../core/types/saved'
 import {

@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.concurrency_utils
+// @hash sha256:9f1c01e2fc4cea34
+// Provides a bounded-concurrency async work runner (executeWithConcurrency) using an internal wait queue so batch SDK fetches avoid overwhelming XMPP servers. Intentionally settles all items and swallows per-item rejections so callers own individual error handling.
+
 /**
  * Shared utilities for concurrent operations with rate limiting.
  *

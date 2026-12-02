@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.local_day
+// @hash sha256:afecb2ce4b4093cc
+// Converts between calendar dates in the reader's local time zone, yyyy-MM-dd input values, and half-open [start, end) local midnight Date bounds used by archive and search queries.
+
 /**
  * Days as the reader sees them: from their local midnight to the next one. The
  * archive and the search index take those two instants in UTC, so a reader in

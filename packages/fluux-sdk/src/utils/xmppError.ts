@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.xmpp_error
+// @hash sha256:8486836859964020
+// Parses and formats RFC 6120 stanza errors, defines the client-side unconfirmed-delivery error sentinel, and installs an xmpp.js entry wrapper that reorders error children by namespace so servers sending <text/> before the condition do not break condition detection.
+
 import type { Element } from '@xmpp/client'
 import { NS_XMPP_STANZAS } from '../core/namespaces'
 

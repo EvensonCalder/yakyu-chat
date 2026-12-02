@@ -1,3 +1,7 @@
+// @scope.file sdk.utils.message_cache
+// @hash sha256:67f08ad7d49cf2a5
+// Owns per-account scoped IndexedDB persistence for 1:1 chat messages, MUC room messages, and archive signals, enforcing the shared message-identity reconciliation ladder, correction revision ordering, retraction ledger integration, and atomic row merging across live and MAM paths.
+
 import { withoutLegacyRoomAuthority, backfillRoomStanzaId, getRoomModerationId, mergeRoomStanzaId, roomStanzaIdsMergeable } from './roomStanzaId'
 
 /**
