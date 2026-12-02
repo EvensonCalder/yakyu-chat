@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.viewport_session
+// @hash sha256:f95e15e9bc4582ed
+// Stateful per-conversation viewport tracker attributing scroll movement between genuine user input (wheel, touch, keyboard, scrollbar drag) and programmatic writes, plus tracking clamp-adjusted deltas and edge travel latches. Serves as the single source of truth for movement evidence consumed by scrollEventDecisions and PositioningController.
+
 import type { ScrollAnchor } from '@/utils/scrollStateManager'
 
 export interface ViewportInput {

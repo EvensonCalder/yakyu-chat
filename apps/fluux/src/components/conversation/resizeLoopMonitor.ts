@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.resize_loop_monitor
+// @hash sha256:48b0c77ca252eb20
+// Diagnostic-only O(1) fixed-window frequency monitor surfacing runaway ResizeObserver-to-scroll-correction loops (such as oscillating WebKitGTK media controls) that run without React renders. Emits rate-limited warnings and anomaly signals without disconnecting observers.
+
 /**
  * Diagnostic-only monitor for a runaway ResizeObserver → scroll-correction
  * loop.

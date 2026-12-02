@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_scroll_container_binding
+// @hash sha256:058453bb1dfe47ca
+// Provides stable, once-created callback refs binding genuine-user-input listeners to the scroller and a content ResizeObserver to the non-virtualized wrapper. Handles React's child-first ref attachment via late-bound setup and reads per-render ports through refs to avoid observer teardown churn.
+
 /**
  * useScrollContainerBinding - callback refs for the scroller and content wrapper
  *

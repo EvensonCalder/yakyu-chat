@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.poll_banner
+// @hash sha256:d69f2d5daa7f0d34
+// Sticky banner above the message list surfacing the most recent active, unanswered, non-expired, non-closed, and non-dismissed room poll. Clicking scrolls to the poll row while dismissing persists exclusion per poll message ID.
+
 /**
  * PollBanner — Sticky banner shown above the message list when there are
  * unanswered polls (polls the user hasn't voted on yet).

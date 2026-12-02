@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.placement_strategies
+// @hash sha256:48b678daa74c0a5b
+// Implements the seven placement strategies (live-edge, anchor-preservation, directional-history, resident-top, explicit-target, unread-marker, saved-position) driven by PositionRunner. Encapsulates each path's frame budgets, drift tolerances, convergence criteria, and executor dispatch.
+
 import {
   advancePhaseIfCurrent,
   cancelReconciliationForUserInput,

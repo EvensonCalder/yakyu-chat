@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_scroll_executors
+// @hash sha256:187157d6423b953a
+// Assembles all leased browser positioning executors, long-lived adapters, and monitored rAF loop factories for PositioningController without owning lifecycle effects or positioning policy. Intentionally tracks render-scoped window facts in callback deps so dependent scroll effects refresh when the live window moves.
+
 /**
  * useScrollExecutors - construction of every leased positioning executor
  *

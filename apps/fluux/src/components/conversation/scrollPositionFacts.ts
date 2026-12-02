@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.scroll_position_facts
+// @hash sha256:bfd750f543f3afee
+// Pure fact-derivation layer converting raw DOM scroller geometry, virtualizer lookups, and window flags into typed inputs for scrollPositionModel. Centralizes at-live-edge checks, entry facts, live-edge navigation facts, and target reachability classification.
+
 import { AT_BOTTOM_THRESHOLD, type ScrollAnchor } from '@/utils/scrollStateManager'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import { findMessageRowElement } from './messageRowIdentity'

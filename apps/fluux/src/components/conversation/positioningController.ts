@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.positioning_controller
+// @hash sha256:4969851b868e963c
+// Stateful coordinator owning live message-list positioning generations, request arbitration, user-takeover cancellation, and strategy execution via PositionRunner. Bridges the pure scrollPositionModel state machine with leased browser executors and optional shadow-mode divergence checks.
+
 import type { ViewportGeometry, ViewportInput } from './viewportSession'
 import {
   acceptPositionRequest,

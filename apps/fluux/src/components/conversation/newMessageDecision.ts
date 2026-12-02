@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.new_message_decision
+// @hash sha256:902cf5972bc6c770
+// Pure decision logic determining whether a commit carrying a new bottom row should pin to the live edge, re-baseline, or stay put. Prioritizes the user's own sends while preventing window slides, optimistic-ID replacements, or pending restores from yanking scrolled-up readers.
+
 /**
  * What a commit carrying a new bottom row means for the reading position.
  *

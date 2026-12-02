@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_viewport_resize_reconciliation
+// @hash sha256:fc8fd8cb71120c3e
+// Observes viewport and scroller resize events, coalescing width/content changes per frame while reconciling same-width shrinks immediately and monitoring for runaway resize loops. Emits semantic reconciliation requests only and never writes scroll pixels or owns positioning generations.
+
 /**
  * Owns viewport/scroller resize observation and frame coalescing for the live message list.
  *

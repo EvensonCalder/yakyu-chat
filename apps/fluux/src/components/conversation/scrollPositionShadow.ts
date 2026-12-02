@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.scroll_position_shadow
+// @hash sha256:083e0c7e2e450a2a
+// Debug-gated shadow telemetry recording positioning generations, expected-vs-actual phase divergences, and guarded instrumentation failures. Ensures diagnostic shadow checks never throw into or perturb live scroll execution.
+
 import { isScrollDebugEnabled } from '@/utils/scrollDebug'
 import type { DesiredPosition, PositioningPhase } from './scrollPositionModel'
 

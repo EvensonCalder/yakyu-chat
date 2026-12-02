@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.reaction_burst
+// @hash sha256:0bc9c42e748bc5ce
+// Portal-rendered CSS keyframe particle burst positioned at viewport coordinates when triggering a reaction. Auto-unmounts and invokes onDone after 450ms while escaping overflow-hidden message containers without a JS animation loop.
+
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 

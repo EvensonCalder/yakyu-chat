@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.scroll_persistence_adapter
+// @hash sha256:fd8e4b2b3b72c05e
+// Adapter mediating conversation entry lookups and leave-time viewport persistence between scrollStateManager and the message list scroll hook. Normalizes saved offset, bottom-fraction anchor, and read-position handoffs across session opens and conversation switches.
+
 import {
   scrollStateManager,
   type ScrollAnchor,

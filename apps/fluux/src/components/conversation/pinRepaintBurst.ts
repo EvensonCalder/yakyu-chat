@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.pin_repaint_burst
+// @hash sha256:a1afde3445b2da26
+// Cross-run burst coalescer that suppresses repeated WebKitGTK forced repaints when multiple content arrivals land within PIN_BURST_WINDOW_MS. Preserves immediate painting for isolated messages and guarantees one trailing repaint once arrivals quiesce.
+
 /**
  * Cross-run burst coalescing for the live-edge executor's forced repaint.
  *

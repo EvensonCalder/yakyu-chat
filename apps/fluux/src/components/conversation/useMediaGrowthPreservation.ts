@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_media_growth_preservation
+// @hash sha256:277729425239aa6a
+// Debounces async media-load height changes over MEDIA_LOAD_DEBOUNCE_MS, capturing pre-growth scroll geometry and bottom anchor before submitting reconciliation requests to PositioningController. Delegates batch outcome classification to mediaGrowthDecisions without writing pixels directly.
+
 /**
  * useMediaGrowthPreservation - debounce media-load reconciliation requests
  *

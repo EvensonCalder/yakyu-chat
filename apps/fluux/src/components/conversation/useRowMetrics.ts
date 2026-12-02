@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_row_metrics
+// @hash sha256:56297d749587be5c
+// Measures live conversation typography, content width, and row chrome metrics from DOM samples to calibrate RowEstimatorContext for virtualized height prediction. Excludes whisper cards and Saved action slots when sampling width so local insets never skew conversation-wide estimates.
+
 import { useCallback, useRef } from 'react'
 import { useRemeasureOnWidthChange } from './messageWidthContext'
 import {

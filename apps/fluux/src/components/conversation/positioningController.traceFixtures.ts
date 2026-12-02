@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.positioning_controller_trace_fixtures
+// @hash sha256:a06ed4345959f3ed
+// Normalized semantic test fixtures distilled from real browser scroll traces (Safari room switch, media-batch stress, synced live-edge entry). Strips DOM timing and paint noise so controller arbitration tests verify deterministic seam transitions.
+
 /**
  * Normalized semantic captures from real scroll traces.
  *

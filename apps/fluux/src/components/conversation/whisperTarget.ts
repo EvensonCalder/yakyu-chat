@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.whisper_target
+// @hash sha256:61a89c01d7ddbc11
+// Manages MUC private whisper targets (XEP-0045 §7.5) bound to both nickname and entry-time XEP-0421 occupant-id so recycled nicks cannot misaddress private messages. Unifies counterpart-presence checks, send-time guards, and chat-state routing across composer and reply surfaces.
+
 import { whisperCounterpartPresent } from './messageGrouping'
 
 /**

@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_ambient_anchor_preservation
+// @hash sha256:5501021bc8766408
+// React hook preserving a scrolled-up reader's visual anchor across ambient layout mutations (unread divider shifts and out-of-order delayed message insertions into the resident window). Submits low-priority layout-preservation requests so active navigation or entry restores are never superseded.
+
 /**
  * useAmbientAnchorPreservation - preserve a reading point through ambient layout mutations
  *

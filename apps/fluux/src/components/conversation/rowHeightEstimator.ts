@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.row_height_estimator
+// @hash sha256:0725e755ec24eee2
+// Pre-DOM row height estimator combining pretext-based text measurement, collapsed-content caps, reserved media/code-block heights, and measured chrome offsets. Supplies accurate initial virtualizer estimates before ResizeObserver settles real row geometry.
+
 import type { RenderItem } from './messageListItems'
 import { predictMessageTextHeight, type FontSpec } from '@/utils/messageHeight/predictMessageTextHeight'
 import { classifyMessageBody } from '@/utils/messageHeight/classifyMessageBody'

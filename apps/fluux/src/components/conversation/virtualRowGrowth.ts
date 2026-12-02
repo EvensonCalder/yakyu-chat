@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.virtual_row_growth
+// @hash sha256:1be22b56ed29f5c1
+// Value-only LRU size history (bounded to 512 rows per conversation and zoom scale) and rAF delta batcher coalescing virtual-row measurement changes within one animation frame. Wraps requestAnimationFrame/cancelAnimationFrame to prevent illegal-invocation errors in Blink/WebKit.
+
 /**
  * Value-only bookkeeping for virtual-row measurements. Pixel decisions and writes remain owned by
  * the positioning controller; these helpers only retain a bounded size baseline and coalesce the

@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_message_list_scroll
+// @hash sha256:ea07a6230002fc90
+// Top-level React hook orchestrating live message-list scroll lifecycle across entry restore, follow-live pinning, directional history loads, resize/media/ambient preservation, and scroll-to-bottom FAB state. Keeps high-frequency scroll state in refs and delegates all positioning generations and pixel writes to PositioningController and leased adapters.
+
 /**
  * useMessageListScroll - Message-list scroll lifecycle orchestration
  *

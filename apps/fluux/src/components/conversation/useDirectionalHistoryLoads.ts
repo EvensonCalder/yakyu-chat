@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_directional_history_loads
+// @hash sha256:99b90f0d6c48d3cc
+// Hook wiring DirectionalHistoryWindowCoordinator and DirectionalHistoryBrowserAdapter to initiate load-older/load-newer batches and submit anchor-holding positioning requests. Releases positioning requests cleanly when a completed load yields no window shift without owning eligibility rules or pixel writes.
+
 /**
  * useDirectionalHistoryLoads - starting and settling load-older / load-newer batches
  *

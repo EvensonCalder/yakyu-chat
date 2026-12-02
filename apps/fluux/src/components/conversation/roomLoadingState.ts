@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.room_loading_state
+// @hash sha256:b5b1c0010d5012d4
+// Pure selectors deriving room membership phase (confirmed joined wins over joining) and initial full-area loading state. Ensures only an uncached first history fetch replaces the reading pane so cached history stays readable during joins and catch-up.
+
 /** Membership presentation is derived from SDK state; confirmed membership wins. */
 export function selectRoomMembershipPhase({ joined, isJoining }: {
   joined?: boolean

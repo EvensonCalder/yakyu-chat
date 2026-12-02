@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.poll_closed_card
+// @hash sha256:8fbff28b59f9cf51
+// Displays frozen poll results emitted when a poll creator closes a poll, highlighting winning options with XEP-0392 colors seeded from option label or emoji. Links back to the original poll message via the enclosing list's messageTargetContext.
+
 /**
  * PollClosedCard — Displays frozen poll results when a poll is closed by its creator.
  *

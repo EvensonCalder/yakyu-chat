@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.scroll_gate
+// @hash sha256:58576e1821a228e1
+// Time-window helper checking whether an active reassert loop or its 250ms post-write settle grace window is in effect. Provides auxiliary write-settling gating while live-list user movement attribution remains owned by ViewportSession.
+
 /**
  * Time-window predicate for post-write settling.
  *

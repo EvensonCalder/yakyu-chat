@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.settled_row_snapshot
+// @hash sha256:e4ffa61d27dce450
+// Snapshots settled DOM offsetHeight values for mounted virtualizer rows on unmount or pagehide to overcome delayed WebKit ResizeObserver updates. Skips malformed indices, zero heights, and isFirstNew rows whose transient unread divider would poison future opens.
+
 import { heightCacheKey } from './messageHeightCache'
 
 /**

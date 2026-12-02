@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.position_executors
+// @hash sha256:4640cf9ead2e918b
+// Defines the typed executor interfaces, PositionExecutionLease, PositionFrameLoop, and per-path frame/completion unions bridging browser adapters to PositioningController. Enforces lease currency and truthful frame budgets for loop-convergence monitoring.
+
 import type { ScrollWriteOwner } from './messageVirtualizer'
 import type {
   AnchorPreservationRequest,

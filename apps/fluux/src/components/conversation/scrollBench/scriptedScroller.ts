@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.scroll_bench.scripted_scroller
+// @hash sha256:70df5b248cf858b4
+// Deterministic browser geometry and frame-order test double simulating clamped scrollTop, deferred scroll events, rAF queues, ResizeObserver batches, smooth scrolls, and iOS touch flings. Remains decoupled from Fluux controller/adapter internals so real scroll stacks run against realistic browser timing.
+
 /**
  * Scroll bench: a scripted scroller that gives the real message list, positioning controller,
  * browser adapters and installed @tanstack/virtual-core the geometry and timing of a browser, one
