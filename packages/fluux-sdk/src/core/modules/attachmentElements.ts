@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.attachment_elements
+// @hash sha256:dbae0c70a8af99f4
+// Builds shared outgoing XML attachment elements (XEP-0066 OOB, XEP-0264 thumbnails, XEP-0428 fallback ranges in Unicode code-point offsets, XEP-0446 file metadata, and XEP-0447/0448 SFS) for public and private sends. Accepts an optional `wireUrl` transform so E2EE sends can substitute `aesgcm://` URIs without duplicating stanza assembly.
+
 import { xml, type Element } from '@xmpp/client'
 import type { FileAttachment, FileEncryption } from '../types'
 import { NS_OOB, NS_THUMBS, NS_FALLBACK, NS_FILE_METADATA, NS_SFS } from '../namespaces'

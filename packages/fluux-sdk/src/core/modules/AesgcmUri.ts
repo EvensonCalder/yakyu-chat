@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.aesgcm_uri
+// @hash sha256:7b231ceee6f40c8c
+// Builds, validates, and parses XEP-0454 `aesgcm://` URIs encoding a ciphertext HTTPS URL plus a 12-byte IV and 32-byte AES-256-GCM key in the fragment. Strictly rejects non-HTTPS URLs, missing fragments, and malformed hex or lengths so keys never leak over HTTP and tampered URIs fail closed.
+
 /**
  * Build and parse `aesgcm://` URIs (XEP-0454).
  *

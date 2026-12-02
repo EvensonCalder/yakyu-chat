@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.authentication
+// @hash sha256:aefd44a859e7f82d
+// Tracks wire-level SASL, SASL2, and XEP-0484 FAST authentication attempts and server refusals independently of credentials offered to `xmpp.js`. Records only standardized protocol condition names (never server text or payloads) and marks success only after `xmpp.js` verifies any final SCRAM challenge.
+
 import type { Element } from '@xmpp/client'
 import type { ConnectionEvents } from '../types/sdk-events'
 

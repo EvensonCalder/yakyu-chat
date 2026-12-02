@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.muc
+// @hash sha256:59736b2e944b68d5
+// Implements XEP-0045 Multi-User Chat room lifecycle, presence, invitations, whispers, moderation, affiliations/roles, hats, and XEP-0402 PEP Native Bookmarks. Exports `MUC_CLAIMS` to take routing precedence over Roster for `muc#user` and in-flight join error presences, and coordinates room joins and reconnect rejoins.
+
 import { attachmentElements } from './attachmentElements'
 import { captureOccupantAvatar } from '../../utils/avatarState'
 import { xml, Element, type Client } from '@xmpp/client'

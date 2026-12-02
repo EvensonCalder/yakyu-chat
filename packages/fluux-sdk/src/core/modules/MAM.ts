@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.mam
+// @hash sha256:6e43bf7084850a95
+// Implements XEP-0313 Message Archive Management querying, pagination, search, context fetching, and catch-up sync for 1:1 conversations and MUC rooms, applying archived corrections, retractions, fastenings, and reactions. Uses replay boundary guards and archive-attributed stanza IDs so concurrent replays cannot corrupt store state.
+
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
 import { isStandaloneRoomReadMarker } from './RoomReadMarkers'
 /**

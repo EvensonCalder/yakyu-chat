@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.stream_errors
+// @hash sha256:cbbbba183ca2083d
+// Extracts and humanizes RFC 6120 `<stream:error>` conditions relayed by the Rust proxy bridge in WebSocket close reasons and connection error messages. Returns `null` when no stream-error encoding is present so callers preserve transport-level messages unchanged.
+
 /**
  * Helpers for surfacing XMPP stream-error conditions relayed by the Rust proxy
  * bridge.

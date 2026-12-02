@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.push
+// @hash sha256:771c176cf7c0d2a1
+// Extends `WebPush` with XEP-0357 Push Notifications support: bare-JID capability probing, app-server device registration, best-effort XEP-0050 gateway unregistration within a shared deadline, and server enable/disable IQs. Treats unavailable gateway unregister commands as non-fatal so logout cleanup never blocks.
+
 import { xml, type Element } from '@xmpp/client'
 import { WebPush } from './WebPush'
 import { generateUUID } from '../../utils/uuid'

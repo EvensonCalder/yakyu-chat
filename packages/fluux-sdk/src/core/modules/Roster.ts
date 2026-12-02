@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.roster
+// @hash sha256:546541fa7463ec2e
+// Implements RFC 6121 roster management, presence broadcasting/probing, XEP-0115 entity capabilities, and subscription/presence-sharing controls, delegating timezone and last-seen lookups to `EntityTime` and `LastActivity`. Exports broad `ROSTER_CLAIMS` intentionally outranked by MUC's narrower presence claims regardless of registration order.
+
 import { deleteAvatarHash } from '../../utils/avatarCache'
 import { xml, Element } from '@xmpp/client'
 import { BaseModule, type ModuleDependencies } from './BaseModule'

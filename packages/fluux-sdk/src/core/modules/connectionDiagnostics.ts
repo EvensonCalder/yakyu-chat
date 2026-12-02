@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.connection_diagnostics
+// @hash sha256:f8e4f88f20378e66
+// Evaluates runtime diagnostic flags (`localStorage`, `globalThis`, and Vite env) to gate high-volume connection and proxy trace logging. Centralizes opt-in checks so hot connection paths avoid noisy trace emission by default.
+
 /**
  * Runtime diagnostics flags for high-volume connection/proxy tracing.
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.mucvoice
+// @hash sha256:a2adf0a960bfca53
+// Manages session-scoped XEP-0045 voice requests from visitors and moderator approval forms in moderated MUC rooms. Rejects ambiguous forms and tracks sent approvals against a silence timeout because servers silently drop obsolete approvals, clearing pending requests only on confirming room presence.
+
 import { xml, type Element } from '@xmpp/client'
 import { BaseModule } from './BaseModule'
 import { getBareJid } from '../jid'

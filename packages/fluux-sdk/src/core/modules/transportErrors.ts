@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.transport_errors
+// @hash sha256:3f30dc51f054fccd
+// Extracts and humanizes TLS/TCP transport failure classes relayed by the Rust proxy bridge and provides `classifyConnectionError` as the single source of truth mapping raw connection errors to coarse `ConnectionErrorKind` categories for localized UI UX.
+
 /**
  * Helpers for surfacing transport-level (TLS / TCP) connection failures relayed
  * by the Rust proxy bridge.

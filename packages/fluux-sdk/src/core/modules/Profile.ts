@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.profile
+// @hash sha256:d354a6a1260f1ede
+// Manages user and room profiles across XEP-0084 PEP avatars, XEP-0054 vCard-temp metadata/avatars, XEP-0172 nicknames, private PEP appearance settings, and XEP-0077 password changes. Coordinates avatar blob caching, negative vCard caching, bounded retry scheduling, and session password adoption.
+
 import { occupantAvatarKey, captureOccupantAvatar, snapshotOccupantAvatar, type AvatarVersion, type AvatarStateOwner } from '../../utils/avatarState'
 import { xml } from '@xmpp/client'
 import type { Element } from '@xmpp/client'

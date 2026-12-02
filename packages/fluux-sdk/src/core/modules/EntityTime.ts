@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.entity_time
+// @hash sha256:be97268271abd81f
+// Implements XEP-0202 Entity Time queries against a contact's highest-priority available resource, parsing timezone offsets and caching results per session. Negative-caches unsupported or failed peers and re-queries automatically when a contact's best resource changes.
+
 import { xml, Element } from '@xmpp/client'
 import { BaseModule } from './BaseModule'
 import { NS_TIME } from '../namespaces'

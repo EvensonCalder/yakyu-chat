@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.connection_timeouts
+// @hash sha256:c90996bbf032a25b
+// Centralizes failure-mode timeout budgets for XMPP stream opening, SASL auth, reconnect attempts, sleep/wake/foreground verification, fresh-session setup, proxy IPC, and FAST token invalidation. Bounds dead-socket, half-open transport, and hung-IPC stalls with tuned thresholds rather than relying on `xmpp.js` defaults.
+
 /**
  * Centralized timeout budgets for connection and proxy lifecycle operations.
  *

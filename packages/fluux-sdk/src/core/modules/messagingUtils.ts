@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.messaging_utils
+// @hash sha256:fc5e02f020ed4ead
+// Provides shared message stanza parsing and mutation helpers used by live `Chat`/`MUC` handling and `MAM` archive replay: OOB/SFS attachments, OGP link previews, XEP-0359 stanza/origin IDs, bounded non-recursive XEP-0297 forwarded copies, XEP-0428 fallback stripping, and reaction/retraction/correction signals. Enforces archive-attributed `stanza-id` matching and post-fallback renderability checks.
+
 /**
  * Shared utilities for message content parsing.
  *

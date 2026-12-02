@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.media_encryption
+// @hash sha256:5b6607d393d385be
+// Provides WebCrypto AES-256-GCM encryption and decryption for E2EE HTTP Upload file payloads. Generates a fresh 32-byte key and 12-byte IV per call, preserves the appended 128-bit GCM auth tag in ciphertext, and fails closed by throwing on authentication failure with no partial plaintext leak.
+
 /**
  * AES-256-GCM encryption for file payloads shared over HTTP Upload (XEP-0363).
  *

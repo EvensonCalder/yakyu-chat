@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.poll
+// @hash sha256:a5e81d6836aadbd4
+// Implements client-side MUC polls sent with a `urn:fluux:poll:0` payload and voted on via XEP-0444 numbered-emoji reactions. Tracks locally created and closed polls to prevent duplicate closes and exports `POLL_CLAIMS` to answer incoming poll-results IQ queries.
+
 /**
  * Poll Module — Manages client-side polls using XEP-0444 reactions as the voting mechanism.
  *

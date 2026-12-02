@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.client_state_indication
+// @hash sha256:52e2f17fed3e9839
+// Implements XEP-0352 Client State Indication by detecting CSI advertisement in post-auth stream features or SASL2 Bind 2 inline features and synchronizing active/inactive state with the server. Preserves app state across reconnects, sending inactive on new sessions (default active) and re-sending current state on resumed sessions.
+
 /**
  * XEP-0352 Client State Indication.
  *

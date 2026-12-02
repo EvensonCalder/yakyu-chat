@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.admin
+// @hash sha256:4af74b686de8d568
+// Owns XEP-0050 Ad-Hoc Commands and XEP-0133 Service Administration for server stats, vhost/user/room directories, and admin command sessions. Captures account scope and transport per request so stale replies cannot mutate state across switches, and enforces a hard `MAX_USERS` cap on RSM directory fetches.
+
 import { xml, Element } from '@xmpp/client'
 import { BaseModule } from './BaseModule'
 import { getDomain, getLocalPart, getBareJid } from '../jid'

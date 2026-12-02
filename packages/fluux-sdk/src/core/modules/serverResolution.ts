@@ -1,3 +1,7 @@
+// @scope.file sdk.core.modules.server_resolution
+// @hash sha256:3436025b57e03904
+// Implements pure WebSocket endpoint discovery and fallback resolution via XEP-0156 (`host-meta`), explicit `fallbackWebSocketUrl` validation, and conventional default URL synthesis. Separates discovery-only probes from full fallback resolution so the desktop proxy path applies identical precedence before falling back to TCP/SRV.
+
 /**
  * Server resolution utilities — pure functions for WebSocket URL resolution.
  *
