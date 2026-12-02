@@ -1,3 +1,7 @@
+// @scope.file app.components.delete_openpgp_key_dialog
+// @hash sha256:9fa19e9d4db95863
+// Own the confirmation modal for destroying the local OpenPGP identity key, exposing an opt-in server-backup deletion toggle only when a backup exists and surfacing partial failures inline.
+
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2 } from 'lucide-react'

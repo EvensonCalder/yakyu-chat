@@ -1,3 +1,7 @@
+// @scope.file app.components.backup_passphrase_dialog
+// @hash sha256:274f85ff0a34c412
+// Own the XEP-0373 secret-key backup passphrase modal, generating a fresh locale-aware diceware passphrase on every open and blocking publication until the user acknowledges saving it.
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Check, AlertTriangle, Loader2, RefreshCw } from 'lucide-react'

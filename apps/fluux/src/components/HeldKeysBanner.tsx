@@ -1,3 +1,7 @@
+// @scope.file app.components.held_keys_banner
+// @hash sha256:0012e094702c79e6
+// Classify and display an inline conversation alert whenever a contact's E2EE keys are held awaiting trust data, manual review, or distrusted, linking directly to key review.
+
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ShieldCheck } from 'lucide-react'
 import { waitsOnlyForTrustData, type ConversationEncryptionState } from '@/hooks/useConversationEncryptionState'

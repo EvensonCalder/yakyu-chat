@@ -1,3 +1,7 @@
+// @scope.file app.components.about_modal
+// @hash sha256:ef6e4f5e641fa24b
+// Render the About modal displaying build version, git commit, license attribution, and one-click clipboard copy of version metadata.
+
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Code, Copy, Check } from 'lucide-react'

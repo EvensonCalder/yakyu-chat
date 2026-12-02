@@ -1,3 +1,7 @@
+// @scope.file app.components.connection_step
+// @hash sha256:68b7e5d664ff823f
+// Track degraded XMPP connection steps across mounted headers via a shared module-level grace timer and render a single-line status slot with screen-reader announcements.
+
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RefreshCw } from 'lucide-react'

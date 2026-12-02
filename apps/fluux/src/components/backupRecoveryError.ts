@@ -1,3 +1,7 @@
+// @scope.file app.components.backup_recovery_error
+// @hash sha256:a97bdab540b175c8
+// Map stable E2EEPluginError codes from OpenPGP backup recovery flows into localized user messages, raw detail strings, and restore-uncertainty flags.
+
 import { E2EEPluginError } from '@fluux/sdk'
 import type { TFunction } from 'i18next'
 

@@ -1,3 +1,7 @@
+// @scope.file app.components.modal_overlay
+// @hash sha256:5869854bc7e74b84
+// Serve as the single source of truth for frosted-glass modal chrome (.modal-scrim sibling backdrop and .fluux-glass panel), enter/exit transitions, focus trapping, focus restoration, and topmost-modal Escape handling.
+
 import {
   useCallback,
   useRef,

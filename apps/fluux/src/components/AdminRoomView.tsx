@@ -1,3 +1,7 @@
+// @scope.file app.components.admin_room_view
+// @hash sha256:384f45f61cdd9767
+// Render the admin detail view for a MUC room, lazily loading discovery-gated room configuration options and guarding room destruction behind ConfirmDialog.
+
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Trash2, Settings, Loader2 } from 'lucide-react'

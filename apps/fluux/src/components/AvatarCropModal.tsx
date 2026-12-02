@@ -1,3 +1,7 @@
+// @scope.file app.components.avatar_crop_modal
+// @hash sha256:c78a00ff9d68c47b
+// Own the interactive avatar upload, webcam/native-camera capture, pan/zoom cropping, and 256x256 canvas export modal while revoking object URLs and stopping MediaStream tracks on close.
+
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X, Upload, ZoomIn, ZoomOut, RotateCcw, Camera, Video, VideoOff } from 'lucide-react'

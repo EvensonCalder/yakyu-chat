@@ -1,3 +1,7 @@
+// @scope.file app.components.change_password_modal
+// @hash sha256:79d8598fe5df979c
+// Own the in-band account password change modal, synchronizing sessionStorage and saved keychain credentials after server acceptance and revoking stale saved credentials if keychain persistence fails.
+
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConnection } from '@fluux/sdk'

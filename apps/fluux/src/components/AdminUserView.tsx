@@ -1,3 +1,7 @@
+// @scope.file app.components.admin_user_view
+// @hash sha256:e5c7c8f28133b1cb
+// Render the admin detail view for a server user with discovery-gated last-login lookup (skipped while online) and confirmation-guarded actions that hide Ban/Delete for the signed-in admin.
+
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Trash2, Power, Key, ShieldOff, Clock } from 'lucide-react'

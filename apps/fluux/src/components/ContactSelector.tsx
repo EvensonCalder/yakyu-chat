@@ -1,3 +1,7 @@
+// @scope.file app.components.contact_selector
+// @hash sha256:c2691971b91e2561
+// Implement a portaled, keyboard-first contact and JID picker supporting multi-chip or single-pick mode, address-keyed highlight stability, layered Escape dismissal, and unavailable-contact annotations.
+
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { TextInput } from './ui/TextInput'

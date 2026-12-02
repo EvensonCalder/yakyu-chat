@@ -1,3 +1,7 @@
+// @scope.file app.components.command_palette
+// @hash sha256:97a0a06e2682f3b5
+// Render the global keyboard-driven command palette supporting prefix filters (>, @, #), unread/mention attention grouping, and ranked search across conversations, rooms, contacts, views, and actions.
+
 import { markUserScrollIntent } from '../utils/scrollbarReveal'
 import { MAX_SUGGESTIONS } from '@/constants/ui'
 import { suggestionMatchRank } from '@/utils/suggestionMatchRank'

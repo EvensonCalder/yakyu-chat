@@ -1,3 +1,7 @@
+// @scope.file app.components.image_context_menu
+// @hash sha256:a93bb25f912c8365
+// Render a focus-trapped popover context menu for message or lightbox images with copy URL, open in browser, and decrypt-aware save actions that never save raw ciphertext URLs.
+
 import { useTranslation } from 'react-i18next'
 import { Link, ExternalLink, Download } from 'lucide-react'
 import type { FileEncryption } from '@fluux/sdk'

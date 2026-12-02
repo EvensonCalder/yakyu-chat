@@ -1,3 +1,7 @@
+// @scope.file app.components.app_bar
+// @hash sha256:254fc26aeb078ee2
+// Render the desktop window chrome bar with history back/forward controls, native window title or command-palette trigger, macOS traffic-light insets, and Tauri drag/maximize handling.
+
 import { memo, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from 'react'
 import { useNavigate, useLocation, useNavigationType } from 'react-router'
 import { useTranslation } from 'react-i18next'

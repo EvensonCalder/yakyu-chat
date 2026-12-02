@@ -1,3 +1,7 @@
+// @scope.file app.components.avatar_lightbox
+// @hash sha256:a32f2ef57f3f8dc5
+// Portal a full-screen focus-trapped lightbox for viewing contact or room avatars at large scale with Escape/backdrop dismissal and on-open avatar refresh.
+
 /**
  * Full-screen lightbox overlay for viewing avatars at a larger size.
  * Triggered by clicking on a message avatar in chat/room views.

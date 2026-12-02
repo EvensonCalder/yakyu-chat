@@ -1,3 +1,7 @@
+// @scope.file app.components.create_room_modal
+// @hash sha256:4fb490f5f3b2751b
+// Render the persistent MUC room creation modal with sanitized room-local JID entry, existence pre-check, and private/open/unlisted visibility templates.
+
 /**
  * Modal for creating a new persistent MUC room.
  *

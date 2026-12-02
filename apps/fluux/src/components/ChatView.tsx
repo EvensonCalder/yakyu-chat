@@ -1,3 +1,7 @@
+// @scope.file app.components.chat_view
+// @hash sha256:551fdfab8592ed8d
+// Own the 1:1 chat view, memoized message list, and composer integration, using focused store selectors and ref-backed message reads to avoid re-renders during background sync and enforcing pre-send E2EE checks.
+
 import { iosHaptic } from '@/platform/ios/haptics'
 import { editableForward } from '../utils/forwardMessage'
 import type { ChatMessageTarget, GapInterval } from '@fluux/sdk'

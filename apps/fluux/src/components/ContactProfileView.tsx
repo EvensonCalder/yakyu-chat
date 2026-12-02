@@ -1,3 +1,7 @@
+// @scope.file app.components.contact_profile_view
+// @hash sha256:c88fab18117ea046
+// Render the contact profile and security management screen for renaming, blocking, roster membership, presence privacy, and per-key E2EE trust verification decisions.
+
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'

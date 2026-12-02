@@ -1,3 +1,7 @@
+// @scope.file app.components.chat_layout
+// @hash sha256:c3120eb0c69f7a55
+// Own the authenticated multi-pane application shell, routing sidebar views, lazy-loaded secondary panels, modal hosting, keyboard focus zones, and isolated GlobalEffects so high-frequency notification hooks never cascade re-renders.
+
 import { ShareInbox } from './ShareInbox'
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

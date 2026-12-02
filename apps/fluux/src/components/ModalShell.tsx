@@ -1,3 +1,7 @@
+// @scope.file app.components.modal_shell
+// @hash sha256:9d981297cc74d054
+// Wrap ModalOverlay with the standard titled modal header and pointer-only close button (tabIndex=-1 so initial focus stays on content controls).
+
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { Tooltip } from './Tooltip'

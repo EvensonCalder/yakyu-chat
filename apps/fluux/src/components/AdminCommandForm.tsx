@@ -1,3 +1,7 @@
+// @scope.file app.components.admin_command_form
+// @hash sha256:cab1d81219e46985
+// Render multi-step XEP-0050/XEP-0133 admin command forms and result views, preserving hidden fields on submission and pre-filling accountjid or split user/host fields when targeting a user.
+
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getLocalPart, getDomain, type DataForm } from '@fluux/sdk'

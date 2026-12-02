@@ -1,3 +1,7 @@
+// @scope.file app.components.admin_breadcrumb
+// @hash sha256:03fd1e9ec33d772a
+// Render the hierarchical admin breadcrumb bar where ancestor segments navigate back and the terminal segment marks aria-current="page".
+
 import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
