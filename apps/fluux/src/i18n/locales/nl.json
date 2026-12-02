@@ -666,6 +666,26 @@
         "voiceRequestTitle": "Spreekrechtaanvraag",
         "voiceRequestBody": "{{nick}} vraagt het woord in {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emoji-categorieën",
+        "gridLabel": "Emoji-raster",
+        "skinTone": "Huidskleur (handen en personen)",
+        "searchResults": "Zoekresultaten",
+        "noResults": "Geen emoji’s gevonden",
+        "previousPage": "Vorige",
+        "nextPage": "Volgende",
+        "categories": {
+            "frequent": "Vaak gebruikt",
+            "people": "Smileys en personen",
+            "nature": "Dieren en natuur",
+            "foods": "Eten en drinken",
+            "activity": "Activiteiten",
+            "places": "Reizen en plaatsen",
+            "objects": "Voorwerpen",
+            "symbols": "Symbolen",
+            "flags": "Vlaggen"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} geselecteerd",

@@ -13,10 +13,10 @@
 // @ref default app.components.conversation.row_growth_signature sha256:cb63fbe681ca4ef6
 // @ref default app.components.conversation.row_height_estimator sha256:ba7c22ae569c52a7
 // @ref default app.components.conversation.settled_row_snapshot sha256:c5422b11288418c4
-// @ref default app.components.conversation.tanstack_message_virtualizer sha256:2eb1baa13d206a5f
+// @ref default app.components.conversation.tanstack_message_virtualizer sha256:25e7d1ec0bb26fed
 // @ref default app.components.conversation.use_arrival_jump sha256:138d06d328269677
 // @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
-// @ref default app.components.conversation.use_message_list_scroll sha256:4185528fca7f2c11
+// @ref default app.components.conversation.use_message_list_scroll sha256:7e244c050e3f26e3
 // @ref default app.components.conversation.use_row_metrics sha256:a7800c8e9445c3b6
 // @ref default app.components.conversation.use_static_context_landing sha256:8370193ac502576b
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1

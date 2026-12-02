@@ -1,8 +1,8 @@
 // @scope.file app.updates.desktop
-// @hash sha256:7cd6f2cb4dfb96ca
+// @hash sha256:13976972754c11f7
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref default app.hooks.use_auto_update sha256:fd9dac9026445fcb
-// Preserve one update check and download across account switches.
+// @ref default app.hooks.use_auto_update sha256:9eb9b80e5db50bb8
+// Share update state across account switches. Show desktop update prompts and let Android read manual check results in Settings.
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { UpdateModal } from '@/components/UpdateModal'
@@ -19,7 +19,7 @@ export function useDesktopUpdate() {
 
 export function DesktopUpdateProvider({ children }: { children: ReactNode }) {
   const update = useAutoUpdate({ autoCheck: true })
-  const available = update.available && update.updaterEnabled
+  const available = update.available && update.desktopUpdaterEnabled
   const [visibility, setVisibility] = useState<'automatic' | 'open' | 'dismissed'>('automatic')
 
   useEffect(() => {

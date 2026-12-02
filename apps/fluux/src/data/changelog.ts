@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:3708542eb2031738
+// @hash sha256:73048fcb2580d3f3
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -20,13 +20,14 @@ export interface ChangelogEntry {
 export const changelog: ChangelogEntry[] = [
   {
     version: '0.19.0-yakyu.20',
-    date: '2026-12-02',
+    date: '2026-12-03',
     sections: [
       {
         type: 'changed',
         items: [
-          'Use the same bundled Twemoji artwork across platforms for the picker, chat messages, reply and forward previews, and emoji reactions. Messages and reactions still send as Unicode.',
+          'Use the same bundled Twemoji artwork across platforms in the picker and throughout app text, including composers, names, conversation previews, messages, and reactions. Editing and sending preserve Unicode.',
           'Migrate the theme hook and build configuration to supported APIs, and refresh transitive build dependencies.',
+          'Check for Android updates in Settings and open the GitHub release when a newer version is available.',
         ],
       },
       {
@@ -36,7 +37,11 @@ export const changelog: ChangelogEntry[] = [
           'Remove the bottom safe-area inset above a docked keyboard on iPhone, iPad, and Android Web/PWA.',
           'Keep composer focus while using its controls and return focus to the composer when closing a focused emoji search.',
           'Paint picker cells independently of scroll position, keep scroll positions stable across widths, and jump to the chosen category when leaving search.',
+          'Reuse up to 64 results per emoji search page, localize the search label, and keep reaction picker scrolling inside the panel.',
+          'Pause inline GIFs when the window loses focus, is hidden, or the GIF leaves the viewport.',
+          'Stop polling toast placement every frame, pause repeating indicators in inactive windows, and suspend stall monitoring while hidden.',
           'Keep chat scroll calibration local to each view and preserve the reading position when new rows grow below it.',
+          'Keep the current message in place while scrolling up as an image above it acquires its dimensions.',
         ],
       },
     ],

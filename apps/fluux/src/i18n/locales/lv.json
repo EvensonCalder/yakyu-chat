@@ -668,6 +668,26 @@
         "voiceRequestTitle": "Balss tiesību pieprasījums",
         "voiceRequestBody": "{{nick}} lūdz vārdu istabā {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emocijzīmju kategorijas",
+        "gridLabel": "Emocijzīmju režģis",
+        "skinTone": "Ādas tonis (rokas un cilvēki)",
+        "searchResults": "Meklēšanas rezultāti",
+        "noResults": "Emocijzīmes nav atrastas",
+        "previousPage": "Iepriekšējā",
+        "nextPage": "Nākamā",
+        "categories": {
+            "frequent": "Bieži lietotās",
+            "people": "Sejiņas un cilvēki",
+            "nature": "Dzīvnieki un daba",
+            "foods": "Ēdieni un dzērieni",
+            "activity": "Aktivitātes",
+            "places": "Ceļojumi un vietas",
+            "objects": "Priekšmeti",
+            "symbols": "Simboli",
+            "flags": "Karogi"
+        }
+    },
     "chat": {
         "selection": {
             "count": "Atlasīti: {{num}}",

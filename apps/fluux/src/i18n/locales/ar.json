@@ -670,6 +670,26 @@
         "voiceRequestTitle": "طلب إذن بالكلام",
         "voiceRequestBody": "يطلب {{nick}} الإذن بالكلام في {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "فئات الرموز التعبيرية",
+        "gridLabel": "شبكة الرموز التعبيرية",
+        "skinTone": "لون البشرة (الأيدي والأشخاص)",
+        "searchResults": "نتائج البحث",
+        "noResults": "لم يتم العثور على رموز تعبيرية",
+        "previousPage": "السابق",
+        "nextPage": "التالي",
+        "categories": {
+            "frequent": "الأكثر استخدامًا",
+            "people": "الوجوه والأشخاص",
+            "nature": "الحيوانات والطبيعة",
+            "foods": "الطعام والشراب",
+            "activity": "الأنشطة",
+            "places": "السفر والأماكن",
+            "objects": "الأشياء",
+            "symbols": "الرموز",
+            "flags": "الأعلام"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} محدد",

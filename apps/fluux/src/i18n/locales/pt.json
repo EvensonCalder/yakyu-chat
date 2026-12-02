@@ -669,6 +669,26 @@
         "voiceRequestTitle": "Pedido de voz",
         "voiceRequestBody": "{{nick}} pede a palavra em {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Categorias de emojis",
+        "gridLabel": "Grelha de emojis",
+        "skinTone": "Tom de pele (mãos e pessoas)",
+        "searchResults": "Resultados da pesquisa",
+        "noResults": "Nenhum emoji encontrado",
+        "previousPage": "Anterior",
+        "nextPage": "Seguinte",
+        "categories": {
+            "frequent": "Usados frequentemente",
+            "people": "Caras e pessoas",
+            "nature": "Animais e natureza",
+            "foods": "Comida e bebida",
+            "activity": "Atividades",
+            "places": "Viagens e locais",
+            "objects": "Objetos",
+            "symbols": "Símbolos",
+            "flags": "Bandeiras"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} selecionadas",

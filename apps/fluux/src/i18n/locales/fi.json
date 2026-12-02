@@ -666,6 +666,26 @@
         "voiceRequestTitle": "Puheoikeuspyyntö",
         "voiceRequestBody": "{{nick}} pyytää puheenvuoroa huoneessa {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emoji-luokat",
+        "gridLabel": "Emoji-ruudukko",
+        "skinTone": "Ihonväri (kädet ja ihmiset)",
+        "searchResults": "Hakutulokset",
+        "noResults": "Emojeita ei löytynyt",
+        "previousPage": "Edellinen",
+        "nextPage": "Seuraava",
+        "categories": {
+            "frequent": "Usein käytetyt",
+            "people": "Hymiöt ja ihmiset",
+            "nature": "Eläimet ja luonto",
+            "foods": "Ruoka ja juoma",
+            "activity": "Aktiviteetit",
+            "places": "Matkailu ja paikat",
+            "objects": "Esineet",
+            "symbols": "Symbolit",
+            "flags": "Liput"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} valittu",

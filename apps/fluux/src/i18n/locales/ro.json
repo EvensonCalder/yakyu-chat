@@ -669,6 +669,26 @@
         "voiceRequestTitle": "Solicitare pentru dreptul de a vorbi",
         "voiceRequestBody": "{{nick}} cere cuvântul în {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Categorii de emoji",
+        "gridLabel": "Grilă de emoji",
+        "skinTone": "Nuanța pielii (mâini și persoane)",
+        "searchResults": "Rezultatele căutării",
+        "noResults": "Nu a fost găsit niciun emoji",
+        "previousPage": "Anterioară",
+        "nextPage": "Următoare",
+        "categories": {
+            "frequent": "Folosite frecvent",
+            "people": "Fețe și persoane",
+            "nature": "Animale și natură",
+            "foods": "Mâncare și băuturi",
+            "activity": "Activități",
+            "places": "Călătorii și locuri",
+            "objects": "Obiecte",
+            "symbols": "Simboluri",
+            "flags": "Steaguri"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} selectate",

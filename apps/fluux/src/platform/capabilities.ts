@@ -1,5 +1,5 @@
 // @scope.file app.platform.capabilities
-// @hash sha256:c8c2ae05b151747a
+// @hash sha256:32fac08bd04675c3
 // Central capability model (`PlatformCapabilities` and `deriveCapabilities`) translating `(shell, os, osVersion)` into explicit feature flags and XEP-0198 Stream Management resumption windows.
 // Replaces scattered platform-identity checks with self-documenting, testable capability predicates.
 
@@ -9,7 +9,7 @@
  * Asking `isTauri()` at each decision point reads as one
  * question but is at least six: whether there is an OS keychain, whether links
  * open in the system browser, whether the window can ask for attention. Some
- * answers already diverge — in-app updates are desktop-except-Linux, the tray
+ * answers already diverge — update flows vary by distribution channel, the tray
  * preference is desktop-on-Windows-and-Linux, taskbar attention is
  * desktop-on-Windows-only — so the codebase already carries a capability model,
  * spelled as boolean algebra over `isTauri()`, `isWindows()` and `isLinux()` at
@@ -77,7 +77,7 @@ export interface PlatformCapabilities {
   readonly canRequestWindowAttention: boolean
   /** Closing the window can be redirected to a system tray. */
   readonly canKeepInSystemTray: boolean
-  /** The app updates itself rather than through a package manager or store. */
+  /** The app can check for a release in Settings. */
   readonly hasInAppUpdates: boolean
   /**
    * Storage survives without asking the browser to keep it.
@@ -265,8 +265,7 @@ export function deriveCapabilities(shell: PlatformShell, os: PlatformOS, osVersi
     canRequestWindowAttention: desktop && os === 'windows',
     // macOS hides the window on close instead; there is no tray preference.
     canKeepInSystemTray: desktop && (os === 'windows' || os === 'linux'),
-    // Linux desktops update through the distro package manager.
-    hasInAppUpdates: desktop && os !== 'linux',
+    hasInAppUpdates: (desktop && os !== 'linux') || (shell === 'mobile' && os === 'android'),
     storageIsDurable: desktop,
     hasStableInstallIdentity: native,
 

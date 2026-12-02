@@ -669,6 +669,26 @@
         "voiceRequestTitle": "Sol·licitud de veu",
         "voiceRequestBody": "{{nick}} demana la paraula a {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Categories d’emojis",
+        "gridLabel": "Quadrícula d’emojis",
+        "skinTone": "To de pell (mans i persones)",
+        "searchResults": "Resultats de la cerca",
+        "noResults": "No s’ha trobat cap emoji",
+        "previousPage": "Anterior",
+        "nextPage": "Següent",
+        "categories": {
+            "frequent": "D’ús freqüent",
+            "people": "Cares i persones",
+            "nature": "Animals i natura",
+            "foods": "Menjar i beguda",
+            "activity": "Activitats",
+            "places": "Viatges i llocs",
+            "objects": "Objectes",
+            "symbols": "Símbols",
+            "flags": "Banderes"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} seleccionats",

@@ -668,6 +668,26 @@
         "voiceRequestTitle": "Запит на голос",
         "voiceRequestBody": "{{nick}} просить слова в {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Категорії емодзі",
+        "gridLabel": "Сітка емодзі",
+        "skinTone": "Тон шкіри (руки й люди)",
+        "searchResults": "Результати пошуку",
+        "noResults": "Емодзі не знайдено",
+        "previousPage": "Попередня",
+        "nextPage": "Наступна",
+        "categories": {
+            "frequent": "Часто вживані",
+            "people": "Смайлики й люди",
+            "nature": "Тварини й природа",
+            "foods": "Їжа й напої",
+            "activity": "Заняття",
+            "places": "Подорожі й місця",
+            "objects": "Предмети",
+            "symbols": "Символи",
+            "flags": "Прапори"
+        }
+    },
     "chat": {
         "selection": {
             "count": "Вибрано: {{num}}",

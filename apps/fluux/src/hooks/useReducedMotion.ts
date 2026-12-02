@@ -1,6 +1,6 @@
 // @scope.file ui.reduced_motion
 // @hash sha256:c64d7d0f59523d25
-// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @implements spec.media_attachments sha256:9f279dacaf3b5697
 // Reactive reduced-motion hook matching `useTheme`: resolves in-app `motionPreference`
 // (`system` | `full` | `reduced`) against live OS `(prefers-reduced-motion: reduce)` changes.
 

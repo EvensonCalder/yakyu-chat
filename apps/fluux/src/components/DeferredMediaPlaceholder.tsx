@@ -1,6 +1,6 @@
 // @scope.file ui.deferred_media_placeholder
 // @hash sha256:99e9274264c30c4e
-// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @implements spec.media_attachments sha256:9f279dacaf3b5697
 // Network-free tap-to-load media placeholder preserving aspect-ratio, maxWidthPx, and maxHeightPx bounds to match loaded image/video geometry.
 import type { LucideIcon } from 'lucide-react'
 import { Download } from 'lucide-react'

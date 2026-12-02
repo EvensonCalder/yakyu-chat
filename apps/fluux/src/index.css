@@ -158,6 +158,27 @@
   src: url('/fonts/JetBrainsMono-Bold.woff2') format('woff2');
 }
 
+/* @scope.begin app.ui.emoji_font */
+/* @hash sha256:668d62945f7f001f */
+/* @implements spec.chat_emoji_artwork sha256:283df51883e2099c */
+/* Supply local Twemoji to form controls and other app text. Limit coverage to emoji and their shaping components. */
+@font-face {
+  font-family: 'Yakyu Emoji';
+  src: url('./components/emoji/atlas/YakyuEmoji.woff2') format('woff2');
+  font-display: swap;
+  unicode-range: U+0023, U+002A, U+0030-0039, U+00A9, U+00AE, U+200D, U+203C-21FF,
+    U+2300-23FF, U+2460-27FF, U+2900-2BFF, U+3030, U+303D, U+3297, U+3299,
+    U+FE0F, U+1F000-1FAFF, U+E0020-E007F;
+}
+
+:root {
+  --fluux-font-emoji: 'Yakyu Emoji';
+  --fluux-font-ui: 'Inter', var(--fluux-font-emoji), system-ui, sans-serif;
+  --fluux-font-display: 'Inter Display', 'Inter', var(--fluux-font-emoji), system-ui, sans-serif;
+  --fluux-font-mono: 'JetBrains Mono', var(--fluux-font-emoji), ui-monospace, monospace;
+}
+/* @scope.end app.ui.emoji_font */
+
 /* ============================================================
    THEME DESIGN TOKENS — 3-Tier Architecture
    ============================================================
@@ -268,11 +289,6 @@
   --fluux-private-soft: hsla(270, 75%, 66%, 0.15);
   --fluux-private-border: hsla(270, 75%, 72%, 0.45);
   --fluux-private-hover: hsla(270, 75%, 66%, 0.22);
-
-  /* Typography primitives */
-  --fluux-font-ui: 'Inter', system-ui, sans-serif;
-  --fluux-font-display: 'Inter Display', 'Inter', system-ui, sans-serif;
-  --fluux-font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   /* Radius */
   --fluux-radius-s: 4px;
@@ -853,7 +869,7 @@ em-emoji-picker {
 }
 
 /* @scope.begin app.ui.emoji_glyph_style */
-/* @hash sha256:f5b8e06ffe4223c4 */
+/* @hash sha256:e718a791a7c5c0b7 */
 /* Paint artwork over a selectable Unicode text node with stable inline metrics. */
 .emoji-glyph {
   position: relative;
@@ -878,57 +894,7 @@ em-emoji-picker {
   pointer-events: none;
 }
 
-.emoji-grid-btn .emoji-glyph {
-  inline-size: 1em;
-  block-size: 1em;
-  vertical-align: middle;
-}
 /* @scope.end app.ui.emoji_glyph_style */
-
-/* Native GPU-scrolled emoji grid: plain block text-align avoids per-button flex
-   layout, explicit Apple Color Emoji skips CoreText fallback walks in macOS WKWebView,
-   and omitting virtualization/content-visibility eliminates scroll blanking. */
-.emoji-section {
-  contain: layout style;
-}
-
-.emoji-section-header {
-  height: 28px;
-  line-height: 28px;
-  padding: 0 4px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--fluux-text-muted);
-}
-
-.emoji-section-grid {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-}
-
-.emoji-grid-root--dynamic .emoji-section-grid,
-.emoji-section-grid--dynamic {
-  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
-}
-
-.emoji-grid-btn {
-  display: block;
-  width: 100%;
-  height: 36px;
-  line-height: 36px;
-  text-align: center;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  border-radius: 6px;
-  font-size: 22px;
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-  cursor: pointer;
-}
-
-.emoji-grid-btn:hover {
-  background-color: var(--fluux-bg-hover);
-}
 
 /* Text selection styling - uses brand color for consistent look */
 ::selection {
@@ -2300,6 +2266,16 @@ header.aurora-horizon .tap-target svg {
 .typing-dot:nth-child(1) { animation-delay: 0ms, 0ms; }
 .typing-dot:nth-child(2) { animation-delay: 150ms, -0.8s; }
 .typing-dot:nth-child(3) { animation-delay: 300ms, -1.6s; }
+
+/* @scope.begin app.ui.inactive_decorative_motion */
+/* @hash sha256:50c06e2281a7d894 */
+/* @ref app.hooks.use_window_visibility sha256:6f26fc77427e12e0 : Read the authenticated window foreground state without React updates. */
+/* Suspend repeating progress and typing motion while the chat window is inactive. */
+[data-window-inactive] :is(.typing-dot, .animate-spin, .animate-pulse, .animate-bounce, .motion-safe\:animate-spin) {
+  animation-play-state: paused;
+}
+/* @scope.end app.ui.inactive_decorative_motion */
+
 [data-motion="reduced"] .typing-dot {
   animation: none;
   background-color: var(--fluux-aurora-3);

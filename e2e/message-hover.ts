@@ -439,6 +439,13 @@ for (const kind of ['chat', 'room'] as const) {
     await keepJson(`${kind}-picker-viewport-bounds`, { picker: pickerBox, list: listBox })
     const search = row.locator('em-emoji-picker').getByRole('searchbox')
     await expect(search).toBeFocused()
+    const pickerGrid = row.locator('[data-emoji-picker-scroll]')
+    const listTop = await list.evaluate(element => element.scrollTop)
+    await pickerGrid.hover()
+    await page.mouse.wheel(0, 286)
+    await expect.poll(() => pickerGrid.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    expect(await list.evaluate(element => element.scrollTop)).toBe(listTop)
+    await expect(search).toBeFocused()
     const typingFrames = await sampleInteractionLayout(page, { row, control: search, tail: row, panel: row.locator('[data-message-panel="reactions"]') }, async () => {
       for (const state of ['one', 'two', 'off'] as const) {
         await setInteractionTyping(page, kind, state)

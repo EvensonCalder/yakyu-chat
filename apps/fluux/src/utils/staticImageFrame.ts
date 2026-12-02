@@ -1,6 +1,6 @@
 // @scope.file ui.static_image_frame
 // @hash sha256:834e11c52f1c82ad
-// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @implements spec.media_attachments sha256:9f279dacaf3b5697
 // Byte-sniffed animated-image first-frame extractor (GIF / APNG / animated WebP) with a
 // bounded LRU cache and unmount-resilient in-flight deduplication shared by Avatar and GIF attachments.
 

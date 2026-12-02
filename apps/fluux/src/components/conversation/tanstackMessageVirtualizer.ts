@@ -1,11 +1,14 @@
 // @scope.file app.components.conversation.tanstack_message_virtualizer
-// @hash sha256:2eb1baa13d206a5f
+// @hash sha256:25e7d1ec0bb26fed
 // @ref default app.components.conversation.tanstack_virtual_bridge sha256:0df0582f8625235b
+// @ref default app.components.emoji.picker_input sha256:1e688bc4d70fa7ce
+// @ref ui.file_attachments sha256:fb8113e76944792f : Recognize a preview that has acquired its intrinsic dimensions during async decode.
 // Wraps @tanstack/react-virtual into the app's MessageVirtualizer contract with staged entry-to-steady overscan, rAF offset polling, and owner-leased scroll writes. Coordinates library scroll adjustments and iOS gesture/clamped-write state through tanstackVirtualBridge.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { defaultRangeExtractor, elementScroll, useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import type { MessageVirtualizer, ScrollWrite, ScrollWriteOutcome, ScrollWriteOwner } from './messageVirtualizer'
+import { isEmojiPickerInput } from '../emoji/emojiPickerInput'
 import {
   applyLibraryAdjustment,
   awaitingCommandReadBack,
@@ -135,19 +138,25 @@ export function observeElementOffsetWithRaf(
     cb(lastOffset, true)
   }
 
-  el.addEventListener('scroll', onScrollStarted, { capture: true, passive: true })
+  const onListScrollStarted = (event: Event) => {
+    if (event.target === el) onScrollStarted()
+  }
+  el.addEventListener('scroll', onListScrollStarted, { capture: true, passive: true })
   el.addEventListener('scroll', onScroll, { passive: true })
   // Momentum initiators: WebKit may suppress the `scroll` event during the inertial phase, so
   // begin polling the moment the gesture starts rather than waiting for a `scroll` that won't come.
   // Capture phase, so the poll has started when the app's own input handlers take over the reader.
-  el.addEventListener('wheel', startPolling, { capture: true, passive: true })
-  el.addEventListener('touchmove', startPolling, { capture: true, passive: true })
+  const onScrollInput = (event: Event) => {
+    if (!isEmojiPickerInput(event)) startPolling()
+  }
+  el.addEventListener('wheel', onScrollInput, { capture: true, passive: true })
+  el.addEventListener('touchmove', onScrollInput, { capture: true, passive: true })
 
   return () => {
-    el.removeEventListener('scroll', onScrollStarted, { capture: true })
+    el.removeEventListener('scroll', onListScrollStarted, { capture: true })
     el.removeEventListener('scroll', onScroll)
-    el.removeEventListener('wheel', startPolling, { capture: true })
-    el.removeEventListener('touchmove', startPolling, { capture: true })
+    el.removeEventListener('wheel', onScrollInput, { capture: true })
+    el.removeEventListener('touchmove', onScrollInput, { capture: true })
     if (rafId !== null) cancelAnimationFrame(rafId)
     activity.active = false
     delete activity.start
@@ -206,7 +215,7 @@ type ItemKey = ReturnType<Virtualizer<HTMLElement, Element>['options']['getItemK
 // about to resize, or an estimate refresh whose shift at the reader is already measured.
 // `owed` is an earlier compensation the browser clamped and the library has not retried yet.
 type Correction = (
-  | { kind: 'resize'; index: number; key: ItemKey; start: number; end: number; first: boolean }
+  | { kind: 'resize'; index: number; key: ItemKey; start: number; end: number; first: boolean; preserveImageGrowth: boolean }
   | { kind: 'estimates' }
 ) & { owed: ClampedWrite | null }
 // One navigation write, from the call that decided it to the outcome its receipt reads. `command`
@@ -239,8 +248,8 @@ export function useTanstackMessageVirtualizer({
   const setScrollWriteObserver = useCallback<NonNullable<MessageVirtualizer['setScrollWriteObserver']>>(
     observer => { writeObserverRef.current = observer }, [],
   )
-  // Which rows a resize compensates: the library's fold rule, including shrink during backward
-  // motion, none while the caller owns the pixels, or rows before a held anchor. See holdAnchor.
+  // Compensate shrinkage and decoded image growth above the reader in either direction.
+  // A held anchor owns preceding rows and the caller can suspend corrections during navigation.
   const adjustmentEnabledRef = useRef(true)
   const heldAnchorRef = useRef<string | null>(null)
   const indexByIdRef = useRef(indexById)
@@ -258,12 +267,12 @@ export function useTanstackMessageVirtualizer({
     // The library replaces its clamped-write record only after this approval: it is still the
     // earlier write's here.
     const offset = readerOffset(instance.scrollOffset ?? 0, clampedWrite(instance))
-    // Mirror virtual-core's default fold/direction rule except for backward shrink, and judged at
-    // the reader's owed position; review this override when upgrading the library. The lazy layout
-    // can still carry an earlier size.
+    // Judge the fold at the reader's owed position because lazy layout can carry an earlier size.
     const end = item.start + (instance.itemSizeCache.get(item.key) ?? item.size)
+    const correction = correctionRef.current
+    const preserveImageGrowth = correction?.kind === 'resize' && correction.key === item.key && correction.preserveImageGrowth
     return instance.itemSizeCache.has(item.key)
-      ? end <= offset && (delta < 0 || instance.scrollDirection !== 'backward')
+      ? end <= offset && (delta < 0 || instance.scrollDirection !== 'backward' || preserveImageGrowth)
       : item.start < offset
   }, [heldAnchorIndex])
   const retainedIndex = retainedId === null ? undefined : indexById.get(retainedId)
@@ -511,9 +520,13 @@ export function useTanstackMessageVirtualizer({
       }
       const first = known.itemSizeCache ? !known.itemSizeCache.has(key) : true
       const start = cached?.start ?? Infinity
+      const preserveImageGrowth = Boolean(
+        entry && previousSize !== undefined && size > previousSize && element.querySelector('[data-intrinsic-image-size]'),
+      )
       correctionRef.current = index >= 0
         ? {
             kind: 'resize', index, key, start, end: start + (known.itemSizeCache?.get(key) ?? cached?.size ?? 0), first,
+            preserveImageGrowth,
             owed: clampedWrite(instance),
           }
         : null

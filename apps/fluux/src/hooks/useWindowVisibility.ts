@@ -1,12 +1,12 @@
 // @scope.file app.hooks.use_window_visibility
-// @hash sha256:26005897c3499b16
+// @hash sha256:6f26fc77427e12e0
 // @ref default app.stores.current_day_store sha256:4c16a763ef4a2f48
 // @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.dismiss_notification sha256:8f26189cd9864d28
 // @ref default app.utils.viewport_at_bottom sha256:ea51c80c74409da9
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// Tracks true foreground visibility (document.hasFocus() && document.visibilityState === 'visible') in connectionStore without React state re-renders, refreshes relative day labels on focus return, and dismisses active notifications. Gates markAsRead on isViewportAtBottom so focusing the window never silently advances the XEP-0490 read pointer past unread history.
+// Tracks true foreground visibility for the connection store and decorative animations without React state re-renders. Refreshes day labels and dismisses OS notifications on return, gating markAsRead on the viewport position.
 
 import { recordBadgeDiagnostic } from '@/utils/badgeDiagnostics'
 import { useLayoutEffect } from 'react'
@@ -14,6 +14,10 @@ import { getBareJid, useSDKStores } from '@fluux/sdk'
 import { dismissNotification } from '@/utils/dismissNotification'
 import { refreshCurrentDay } from '@/stores/currentDayStore'
 import { isViewportAtBottom } from '@/utils/viewportAtBottom'
+
+export function isWindowForeground(): boolean {
+  return typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible'
+}
 
 /**
  * Hook to track window focus and update the SDK store.
@@ -42,13 +46,14 @@ export function useWindowVisibility(): void {
       // ⌘H hides the page without a blur: hasFocus() stays true, so a hidden
       // page must also count as not-in-front or its messages are marked read
       // and its notifications suppressed.
-      const isFocused = document.hasFocus() && document.visibilityState === 'visible'
+      const isFocused = isWindowForeground()
 
       recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', visible: isFocused, accountScope,
         focused: document.hasFocus(), pageVisible: document.visibilityState === 'visible' })
 
       // Update store directly without going through React state
       connectionStore.getState().setWindowVisible(isFocused)
+      document.documentElement.toggleAttribute('data-window-inactive', !isFocused)
 
       // When the window regains focus, mark active entities as read — but ONLY when
       // their viewport is actually showing the newest message (issue #1076).
@@ -98,6 +103,7 @@ export function useWindowVisibility(): void {
       document.removeEventListener('visibilitychange', handleFocusChange)
       window.removeEventListener('focus', handleFocusChange)
       window.removeEventListener('blur', handleFocusChange)
+      document.documentElement.removeAttribute('data-window-inactive')
       connectionStore.getState().setWindowVisible(false)
     }
   }, [chatStore, roomStore, connectionStore])

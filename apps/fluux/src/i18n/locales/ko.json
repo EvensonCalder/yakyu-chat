@@ -666,6 +666,26 @@
         "voiceRequestTitle": "발언권 요청",
         "voiceRequestBody": "{{nick}} 님이 {{room}}에서 발언권을 요청했습니다"
     },
+    "emojiPicker": {
+        "categoryLabel": "이모지 카테고리",
+        "gridLabel": "이모지 격자",
+        "skinTone": "피부색 (손과 사람)",
+        "searchResults": "검색 결과",
+        "noResults": "이모지를 찾을 수 없습니다",
+        "previousPage": "이전",
+        "nextPage": "다음",
+        "categories": {
+            "frequent": "자주 사용함",
+            "people": "표정 및 사람",
+            "nature": "동물 및 자연",
+            "foods": "음식 및 음료",
+            "activity": "활동",
+            "places": "여행 및 장소",
+            "objects": "사물",
+            "symbols": "기호",
+            "flags": "깃발"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}}개 선택됨",

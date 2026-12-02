@@ -204,7 +204,7 @@ explicitly grant `core:window:allow-toggle-maximize`.
 <!-- @scope.end spec.desktop_window_chrome -->
 
 <!-- @scope.begin spec.emoji_picker kind=spec -->
-<!-- @hash sha256:23ffb61304d35444 -->
+<!-- @hash sha256:fb1faf7dcce6bf16 -->
 <!-- Shared local emoji artwork with stable picker scrolling and input accessibility. -->
 ## Emoji picker
 
@@ -218,6 +218,9 @@ Selecting a cell sends the original Unicode emoji.
 
 Category jumps still reach the selected section when leaving search. Search
 exposes a `Search Results` heading and positional `aria-posinset` buttons.
+Search computes matches when the query changes and resets to the first page.
+Page changes update a reusable pool of at most 64 cells with absolute positions
+in the complete result set. The update budget is independent of the page number.
 The skin-tone selector uses `role="radiogroup"` with layered `Escape` dismissal.
 Editing keys in search stay out of the conversation list. Selecting an emoji or
 explicitly dismissing a focused composer search returns focus to the composer
@@ -225,15 +228,16 @@ before unmounting the search field.
 <!-- @scope.end spec.emoji_picker -->
 
 <!-- @scope.begin spec.chat_emoji_artwork kind=spec -->
-<!-- @hash sha256:a1f94f15ff542bd3 -->
-<!-- Chat displays shared local emoji artwork while keeping Unicode as the text of record. -->
-## Chat emoji artwork
+<!-- @hash sha256:283df51883e2099c -->
+<!-- App text uses shared local emoji artwork while keeping Unicode as the text of record. -->
+## App emoji artwork
 
-Message text, reply and forward previews, and emoji reactions use the same
-artwork as the picker. A complete supported emoji sequence takes one inline
-slot. Messages retain their Unicode text for selection, copying, and transport.
-Code and links keep their literal text. Unrecognized sequences and unavailable
-artwork remain readable as Unicode.
+User-visible app text uses the same artwork as the picker, including names,
+conversation previews, reply and forward previews, and editable text. A complete
+supported emoji sequence takes one inline slot. Text retains its original Unicode
+for editing, selection, copying, and transport. The text font comes before the
+emoji face so ordinary letters, digits, and punctuation retain their typography.
+Unrecognized sequences and unavailable artwork remain readable as Unicode.
 <!-- @scope.end spec.chat_emoji_artwork -->
 
 <!-- @scope.begin spec.message_scroll kind=spec -->
@@ -272,13 +276,15 @@ blur→IME-hide→async-refocus jump:
 <!-- @scope.end spec.mobile_composer -->
 
 <!-- @scope.begin spec.media_attachments kind=spec -->
-<!-- @hash sha256:664e9d761a017e9d -->
-<!-- Default GIF animation (frozen under reduced motion) and unclipped responsive video sizing. -->
+<!-- @hash sha256:9f279dacaf3b5697 -->
+<!-- Visibility-gated inline GIF playback and unclipped responsive media sizing. -->
 ## Media attachment playback and sizing
 
-1. **GIF playback & reduced motion**: Inline `image/gif` attachments animate by
-   default using `attachment.url` (and main encryption params) instead of the
-   upload-generated static JPEG thumbnail. When reduced motion is active
+1. **GIF playback & reduced motion**: Inline `image/gif` attachments animate in
+   the viewport of a focused, visible window using `attachment.url` and its
+   encryption params. Outside that state they neither start fetching the
+   animated source nor leave it mounted. A cached non-GIF thumbnail or
+   size-preserving placeholder can represent a paused preview. When reduced motion is active
    (`motionPreference === 'reduced'`, or `'system'` with OS
    `prefers-reduced-motion: reduce`), inline GIFs switch to a static non-GIF
    thumbnail when present, or freeze frame 0 via the shared `staticImageFrame`

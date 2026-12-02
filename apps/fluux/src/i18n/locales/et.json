@@ -668,6 +668,26 @@
         "voiceRequestTitle": "Sõnaõiguse taotlus",
         "voiceRequestBody": "{{nick}} palub sõna jututoas {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emotikonide kategooriad",
+        "gridLabel": "Emotikonide ruudustik",
+        "skinTone": "Nahatoon (käed ja inimesed)",
+        "searchResults": "Otsingutulemused",
+        "noResults": "Emotikone ei leitud",
+        "previousPage": "Eelmine",
+        "nextPage": "Järgmine",
+        "categories": {
+            "frequent": "Sageli kasutatud",
+            "people": "Näod ja inimesed",
+            "nature": "Loomad ja loodus",
+            "foods": "Söök ja jook",
+            "activity": "Tegevused",
+            "places": "Reisimine ja kohad",
+            "objects": "Esemed",
+            "symbols": "Sümbolid",
+            "flags": "Lipud"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} valitud",

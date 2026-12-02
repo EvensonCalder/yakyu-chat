@@ -669,6 +669,26 @@
         "voiceRequestTitle": "Žiadosť o hlas",
         "voiceRequestBody": "{{nick}} žiada o slovo v {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Kategórie emoji",
+        "gridLabel": "Mriežka emoji",
+        "skinTone": "Odtieň pokožky (ruky a ľudia)",
+        "searchResults": "Výsledky vyhľadávania",
+        "noResults": "Nenašli sa žiadne emoji",
+        "previousPage": "Predchádzajúca",
+        "nextPage": "Nasledujúca",
+        "categories": {
+            "frequent": "Často používané",
+            "people": "Smajlíky a ľudia",
+            "nature": "Zvieratá a príroda",
+            "foods": "Jedlo a nápoje",
+            "activity": "Aktivity",
+            "places": "Cestovanie a miesta",
+            "objects": "Predmety",
+            "symbols": "Symboly",
+            "flags": "Vlajky"
+        }
+    },
     "chat": {
         "selection": {
             "count": "Vybraté: {{num}}",

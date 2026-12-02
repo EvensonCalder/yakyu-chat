@@ -1,7 +1,7 @@
 // @scope.file app.utils.stall_sentinel
-// @hash sha256:542e02f5b137b264
+// @hash sha256:c0808440f6870e7b
 // @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
-// Detect main-thread heartbeat overshoots via a pure interval sentinel and wire it to console logging and anomaly signals, re-baselining across hidden tabs and separating focused stalls from unfocused OS timer-deferral gaps while keeping route JIDs out of structured anomaly records.
+// Detect main-thread heartbeat overshoots while visible, stop the timer while hidden, and re-baseline on return. Distinguish focused stalls from unfocused timer gaps and keep route JIDs out of structured records.
 
 /**
  * Main-thread stall sentinel.
@@ -133,7 +133,7 @@ export function startStallSentinel(opts: StallSentinelOptions = {}): () => void 
     ...opts,
   })
 
-  const id = setInterval(() => {
+  const sample = () => {
     const warning = sentinel.tick(performance.now(), document.hidden, document.hasFocus())
     if (!warning) return
     if (warning.focusedAtStallStart) console.warn(warning.message)
@@ -147,7 +147,23 @@ export function startStallSentinel(opts: StallSentinelOptions = {}): () => void 
         focused: warning.focusedAtStallStart,
       })
     }
-  }, intervalMs)
+  }
 
-  return () => clearInterval(id)
+  let id: ReturnType<typeof setInterval> | undefined
+  const syncVisibility = () => {
+    if (document.hidden) {
+      clearInterval(id)
+      id = undefined
+      sentinel.tick(performance.now(), true, false)
+    } else if (id === undefined) {
+      id = setInterval(sample, intervalMs)
+    }
+  }
+  document.addEventListener('visibilitychange', syncVisibility)
+  syncVisibility()
+
+  return () => {
+    clearInterval(id)
+    document.removeEventListener('visibilitychange', syncVisibility)
+  }
 }

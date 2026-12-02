@@ -667,6 +667,26 @@
         "voiceRequestTitle": "Αίτημα για δικαίωμα λόγου",
         "voiceRequestBody": "Ο/Η {{nick}} ζητά τον λόγο στην αίθουσα {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Κατηγορίες emoji",
+        "gridLabel": "Πλέγμα emoji",
+        "skinTone": "Τόνος δέρματος (χέρια και άτομα)",
+        "searchResults": "Αποτελέσματα αναζήτησης",
+        "noResults": "Δεν βρέθηκαν emoji",
+        "previousPage": "Προηγούμενη",
+        "nextPage": "Επόμενη",
+        "categories": {
+            "frequent": "Συχνά χρησιμοποιούμενα",
+            "people": "Φατσούλες και άτομα",
+            "nature": "Ζώα και φύση",
+            "foods": "Φαγητό και ποτό",
+            "activity": "Δραστηριότητες",
+            "places": "Ταξίδια και μέρη",
+            "objects": "Αντικείμενα",
+            "symbols": "Σύμβολα",
+            "flags": "Σημαίες"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} επιλεγμένα",

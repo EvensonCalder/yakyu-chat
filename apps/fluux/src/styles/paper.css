@@ -1,3 +1,7 @@
+/* @scope.file app.styles.paper */
+/* @hash sha256:9d524a784f86f1c3 */
+/* @ref app.ui.emoji_font sha256:668d62945f7f001f : Preserve the shared emoji face in Paper's typography overrides. */
+/* Apply Paper's theme colors, fonts, and component geometry, including the initial shell before theme hydration. */
 /* Native Paper minimalist theme structural polish.
  * Scoped to :root[data-theme="paper"] (and initial unpainted :root:not([data-theme]))
  * so switching to Aurora / Nord / Pure / other themes remains completely unaffected.
@@ -33,9 +37,9 @@
   --fluux-border-color: rgba(255, 255, 255, 0.16);
   --fluux-glass-border: rgba(255, 255, 255, 0.16);
 
-  --fluux-font-ui: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --fluux-font-ui: "Inter", var(--fluux-font-emoji), -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --fluux-font-display: var(--fluux-font-ui);
-  --fluux-font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  --fluux-font-mono: "SF Mono", var(--fluux-font-emoji), ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
   --fluux-radius-s: 4px;
   --fluux-radius-m: 6px;
   --fluux-radius-l: 8px;

@@ -667,6 +667,26 @@
         "voiceRequestTitle": "Zahtjev za riječ",
         "voiceRequestBody": "{{nick}} traži riječ u {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Kategorije emojija",
+        "gridLabel": "Mreža emojija",
+        "skinTone": "Ton kože (ruke i osobe)",
+        "searchResults": "Rezultati pretraživanja",
+        "noResults": "Nema pronađenih emojija",
+        "previousPage": "Prethodna",
+        "nextPage": "Sljedeća",
+        "categories": {
+            "frequent": "Često korišteni",
+            "people": "Smajlići i osobe",
+            "nature": "Životinje i priroda",
+            "foods": "Hrana i piće",
+            "activity": "Aktivnosti",
+            "places": "Putovanja i mjesta",
+            "objects": "Predmeti",
+            "symbols": "Simboli",
+            "flags": "Zastave"
+        }
+    },
     "chat": {
         "selection": {
             "count": "Odabrano: {{num}}",

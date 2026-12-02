@@ -1,9 +1,9 @@
 // @scope.file app.ui.emoji_grid_dom
-// @hash sha256:43274bbff03b40bf
-// @implements spec.emoji_picker sha256:23ffb61304d35444
+// @hash sha256:6e781aeebfcd0494
+// @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
 // @ref default app.components.emoji.emoji_sprite sha256:7582301f60ee6ec0
-// Cache a complete fixed-height grid. Replace fallback glyphs as each bundled image page decodes, independent of scroll position and host platform.
+// Cache the full browse grid and reuse search buttons across pages inside the shadow root. Replace fallback glyphs when each bundled atlas page decodes.
 import {
   getEmojiIndex,
   loadEmojiSkinTone,
@@ -25,21 +25,17 @@ import {
 export interface EmojiGridHandle {
   readonly root: HTMLDivElement
   readonly sectionEls: Map<EmojiCategoryId, HTMLElement>
+  updateSearch: (
+    entries: readonly EmojiEntry[] | null,
+    skinTone: number,
+    offset: number,
+    total: number,
+    heading: string,
+    emptyLabel: string,
+  ) => void
   updateRecent: (recentIds: readonly string[], skinTone: number, label: string) => void
   updateSkinTone: (skinTone: number) => void
   updateLabels: (labels: Readonly<Record<EmojiCategoryId, string>>) => void
-}
-
-const DEFAULT_EN_LABELS: Readonly<Record<EmojiCategoryId, string>> = {
-  frequent: 'Frequently Used',
-  people: 'Smileys & People',
-  nature: 'Animals & Nature',
-  foods: 'Food & Drink',
-  activity: 'Activity',
-  places: 'Travel & Places',
-  objects: 'Objects',
-  symbols: 'Symbols',
-  flags: 'Flags',
 }
 
 function paintEmojiButton(button: HTMLButtonElement, glyph: string): void {
@@ -48,11 +44,11 @@ function paintEmojiButton(button: HTMLButtonElement, glyph: string): void {
   const ready = page !== undefined && isEmojiSpritePageReady(page)
   if (sprite !== undefined && ready) {
     button.style.setProperty('--emoji-sprite', emojiSpriteBackground(sprite))
-    button.textContent = ''
   } else {
     button.style.removeProperty('--emoji-sprite')
-    button.textContent = glyph
   }
+  const text = ready ? '' : glyph
+  if (button.textContent !== text) button.textContent = text
   button.classList.toggle('emoji-grid-btn--sprite', ready)
   if (page !== undefined && !ready) {
     button.dataset.pendingEmojiPage = String(page)
@@ -61,19 +57,19 @@ function paintEmojiButton(button: HTMLButtonElement, glyph: string): void {
   }
 }
 
-function createEmojiButton(entry: EmojiEntry, skinTone: number, posInSet?: number): HTMLButtonElement {
+function createEmojiButton(): HTMLButtonElement {
   const btn = document.createElement('button')
   btn.type = 'button'
   btn.tabIndex = -1
   btn.className = 'emoji-grid-btn'
+  return btn
+}
+
+function updateEmojiButton(btn: HTMLButtonElement, entry: EmojiEntry, skinTone: number): void {
   btn.dataset.emojiId = entry.id
   const native = resolveEmojiSkin(entry, skinTone)
   btn.setAttribute('aria-label', native)
-  if (posInSet !== undefined) {
-    btn.setAttribute('aria-posinset', String(posInSet))
-  }
   paintEmojiButton(btn, native)
-  return btn
 }
 
 function buildButtonGrid(
@@ -86,7 +82,9 @@ function buildButtonGrid(
   const frag = document.createDocumentFragment()
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
-    const btn = createEmojiButton(entry, skinTone, i + 1)
+    const btn = createEmojiButton()
+    updateEmojiButton(btn, entry, skinTone)
+    btn.setAttribute('aria-posinset', String(i + 1))
     if (entry.skins.length > 1) {
       skinButtons.push({ btn, entry })
     }
@@ -112,6 +110,13 @@ const SHADOW_GRID_CSS = `
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
 }
+.emoji-search-empty {
+  padding: 40px 0;
+  text-align: center;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--fluux-text-muted);
+}
 :host(.emoji-grid-root--dynamic) .emoji-section-grid {
   grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
 }
@@ -133,6 +138,9 @@ const SHADOW_GRID_CSS = `
 .emoji-grid-btn:hover {
   background-color: var(--fluux-bg-hover);
 }
+.emoji-grid-btn[hidden], .emoji-section-grid[hidden] {
+  display: none;
+}
 .emoji-grid-btn--sprite::before {
   content: "";
   display: inline-block;
@@ -146,7 +154,7 @@ const SHADOW_GRID_CSS = `
 export function createEmojiGridHandle(
   initialRecentIds: readonly string[],
   initialSkinTone: number,
-  initialLabels: Readonly<Record<EmojiCategoryId, string>> = DEFAULT_EN_LABELS,
+  initialLabels?: Readonly<Record<EmojiCategoryId, string>>,
 ): EmojiGridHandle {
   const index = getEmojiIndex()
   const root = document.createElement('div')
@@ -177,7 +185,6 @@ export function createEmojiGridHandle(
   frequentSection.dataset.cat = 'frequent'
   const frequentHeader = document.createElement('div')
   frequentHeader.className = 'emoji-section-header'
-  frequentHeader.textContent = initialLabels.frequent
   const frequentGrid = document.createElement('div')
   frequentGrid.className = 'emoji-section-grid'
   frequentSection.appendChild(frequentHeader)
@@ -197,7 +204,8 @@ export function createEmojiGridHandle(
     for (let i = 0; i < recentIds.length && count < 16; i++) {
       const entry = index.byId.get(recentIds[i])
       if (!entry) continue
-      const btn = createEmojiButton(entry, skinTone)
+      const btn = createEmojiButton()
+      updateEmojiButton(btn, entry, skinTone)
       if (entry.skins.length > 1) {
         recentSkinButtons.push({ btn, entry })
       }
@@ -208,7 +216,7 @@ export function createEmojiGridHandle(
     frequentSection.style.display = count > 0 ? '' : 'none'
   }
 
-  populateRecent(initialRecentIds, initialSkinTone, initialLabels.frequent)
+  populateRecent(initialRecentIds, initialSkinTone, initialLabels?.frequent ?? '')
 
   for (const cat of index.categories) {
     const section = document.createElement('section')
@@ -217,7 +225,7 @@ export function createEmojiGridHandle(
 
     const header = document.createElement('div')
     header.className = 'emoji-section-header'
-    header.textContent = initialLabels[cat.id] ?? cat.id
+    header.textContent = initialLabels?.[cat.id] ?? ''
     section.appendChild(header)
 
     sectionEls.set(cat.id, section)
@@ -227,11 +235,24 @@ export function createEmojiGridHandle(
     content.appendChild(section)
   }
 
+  const searchSection = document.createElement('section')
+  searchSection.className = 'emoji-section'
+  searchSection.hidden = true
+  const searchHeader = document.createElement('div')
+  searchHeader.className = 'emoji-section-header'
+  const searchGrid = document.createElement('div')
+  searchGrid.className = 'emoji-section-grid'
+  const searchEmpty = document.createElement('div')
+  searchEmpty.className = 'emoji-search-empty'
+  searchSection.append(searchHeader, searchGrid, searchEmpty)
+  shadow.appendChild(searchSection)
+  const searchButtons: HTMLButtonElement[] = []
+
   for (const page of EMOJI_SPRITE_PAGES) {
     if (isEmojiSpritePageReady(page)) continue
     void loadEmojiSpritePage(page).then(ready => {
       if (!ready) return
-      for (const button of content.querySelectorAll<HTMLButtonElement>(`[data-pending-emoji-page="${page}"]`)) {
+      for (const button of shadow.querySelectorAll<HTMLButtonElement>(`[data-pending-emoji-page="${page}"]`)) {
         paintEmojiButton(button, button.getAttribute('aria-label') ?? '')
       }
     })
@@ -239,8 +260,10 @@ export function createEmojiGridHandle(
 
   // Prevent mousedown focus theft on emoji buttons so the host composer input
   // stays focused and mobile keyboards never dismiss/reopen on emoji selection.
-  content.addEventListener('mousedown', (event) => {
-    if (event.button === 0) event.preventDefault()
+  shadow.addEventListener('mousedown', (event) => {
+    if (event instanceof MouseEvent && event.button === 0 && event.target instanceof HTMLButtonElement) {
+      event.preventDefault()
+    }
   })
 
   // Lazy tooltip assignment on hover via event delegation (avoids 1,870 upfront title attributes)
@@ -257,6 +280,37 @@ export function createEmojiGridHandle(
   return {
     root,
     sectionEls,
+    updateSearch: (entries, skinTone, offset, total, heading, emptyLabel) => {
+      if (entries === null) {
+        searchSection.hidden = true
+        content.hidden = false
+        return
+      }
+
+      content.toggleAttribute('hidden', true)
+      searchSection.toggleAttribute('hidden', false)
+      searchEmpty.toggleAttribute('hidden', entries.length !== 0)
+      searchGrid.toggleAttribute('hidden', entries.length === 0)
+      if (searchHeader.textContent !== heading) searchHeader.textContent = heading
+      if (searchEmpty.textContent !== emptyLabel) searchEmpty.textContent = emptyLabel
+      const setSize = String(total)
+      for (const [slot, entry] of entries.entries()) {
+        let button = searchButtons[slot]
+        if (!button) {
+          button = createEmojiButton()
+          searchButtons.push(button)
+          searchGrid.appendChild(button)
+        }
+        button.toggleAttribute('hidden', false)
+        updateEmojiButton(button, entry, skinTone)
+        button.title = entry.name
+        button.setAttribute('aria-posinset', String(offset + slot + 1))
+        button.setAttribute('aria-setsize', setSize)
+      }
+      for (let slot = entries.length; slot < searchButtons.length; slot++) {
+        searchButtons[slot].toggleAttribute('hidden', true)
+      }
+    },
     updateRecent: (recentIds, skinTone, label) => {
       populateRecent(recentIds, skinTone, label)
     },

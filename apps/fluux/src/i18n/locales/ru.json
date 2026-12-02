@@ -668,6 +668,26 @@
         "voiceRequestTitle": "Запрос на голос",
         "voiceRequestBody": "{{nick}} просит слова в {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Категории эмодзи",
+        "gridLabel": "Сетка эмодзи",
+        "skinTone": "Тон кожи (руки и люди)",
+        "searchResults": "Результаты поиска",
+        "noResults": "Эмодзи не найдены",
+        "previousPage": "Предыдущая",
+        "nextPage": "Следующая",
+        "categories": {
+            "frequent": "Часто используемые",
+            "people": "Смайлики и люди",
+            "nature": "Животные и природа",
+            "foods": "Еда и напитки",
+            "activity": "Занятия",
+            "places": "Путешествия и места",
+            "objects": "Предметы",
+            "symbols": "Символы",
+            "flags": "Флаги"
+        }
+    },
     "chat": {
         "selection": {
             "count": "Выбрано: {{num}}",

@@ -666,6 +666,26 @@
         "voiceRequestTitle": "Voice request",
         "voiceRequestBody": "{{nick}} asks to speak in {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emoji categories",
+        "gridLabel": "Emoji grid",
+        "skinTone": "Skin tone (hands & people)",
+        "searchResults": "Search Results",
+        "noResults": "No emoji found",
+        "previousPage": "Previous",
+        "nextPage": "Next",
+        "categories": {
+            "frequent": "Frequently Used",
+            "people": "Smileys & People",
+            "nature": "Animals & Nature",
+            "foods": "Food & Drink",
+            "activity": "Activity",
+            "places": "Travel & Places",
+            "objects": "Objects",
+            "symbols": "Symbols",
+            "flags": "Flags"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} selected",

@@ -1,5 +1,7 @@
 // @scope.file app.components.chat_layout
-// @hash sha256:5b9c5c1b1ddea722
+// @ref default app.components.toast_container sha256:e66cb89544bff10f
+// @ref default app.hooks.use_window_visibility sha256:6f26fc77427e12e0
+// @hash sha256:7140746b8dea061e
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.settings_components.encryption_pages sha256:1efc7d1f55f5e506

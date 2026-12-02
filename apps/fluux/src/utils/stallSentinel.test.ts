@@ -160,6 +160,29 @@ describe('startStallSentinel prose preservation', () => {
     expect(calls[0]).toEqual([EXPECTED])
   })
 
+  it('stops waking while hidden and starts from a new baseline when shown', () => {
+    vi.useFakeTimers()
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const stop = startStallSentinel(OPTS)
+    try {
+      vi.advanceTimersByTime(500)
+      hidden.mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(vi.getTimerCount()).toBe(0)
+      vi.advanceTimersByTime(20000)
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(vi.getTimerCount()).toBe(1)
+      vi.advanceTimersByTime(500)
+      expect(warn).not.toHaveBeenCalled()
+    } finally {
+      stop()
+    }
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('logs the identical line while the anomaly runtime is listening', () => {
     const seen: AnomalySignal[] = []
     setAnomalySignalHandler((s) => seen.push(s))

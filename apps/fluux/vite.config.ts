@@ -1,5 +1,5 @@
 // @scope.file app_pkg.vite_config
-// @hash sha256:29e71e2cc3e8f562
+// @hash sha256:576fa7f8185a4e9d
 // @ref default app.anomaly.gate sha256:2ee313976c5d8146
 // Vite build configuration wiring React Compiler, LightningCSS (preserving native `:dir()`), PWA `injectManifest` exclusions, source-aliased monorepo SDK/E2EE packages, SCRAM-SHA-1 polyfills, and manual vendor chunk splitting.
 // Supports `FLUUX_E2E_BUILD=1` bundled demo builds while stripping demo assets and auditing anomaly gates in production.
@@ -152,6 +152,7 @@ export default defineConfig(({ mode }) => ({
         // lazy-loaded chunks (syntax grammars, extra locales, BIP39 wordlists)
         // so first-time SW installation & Web Push activation finish quickly.
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}', 'assets/page-[0-9]-*.webp'],
+        maximumFileSizeToCacheInBytes: 2.5 * 1024 * 1024,
         globIgnores: [
           'demo/**',
           'demo.html',

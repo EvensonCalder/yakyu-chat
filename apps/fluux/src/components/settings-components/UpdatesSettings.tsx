@@ -1,7 +1,7 @@
 // @scope.file app.components.settings_components.updates_settings
-// @hash sha256:eb9727016aa83f26
-// @ref default app.updates.desktop sha256:7cd6f2cb4dfb96ca
-// Display the current desktop app version and drive the in-app updater lifecycle (`useDesktopUpdate`): checking, downloading with progress bar, installing or opening an external release page, relaunching, and reporting errors.
+// @hash sha256:91c59da055beb70d
+// @ref default app.updates.desktop sha256:13976972754c11f7
+// Display the installed version and check result. Open GitHub for Android or unsigned releases and show installation progress for signed desktop updates.
 import { useTranslation } from 'react-i18next'
 import { Download, ExternalLink, RefreshCw, CheckCircle, Loader2 } from 'lucide-react'
 import { useDesktopUpdate } from '@/providers/DesktopUpdateProvider'

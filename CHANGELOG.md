@@ -5,12 +5,13 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.19.0-yakyu.20] - 2026-12-02
+## [0.19.0-yakyu.20] - 2026-12-03
 
 ### Changed
 
-- Use the same bundled Twemoji artwork across platforms for the picker, chat messages, reply and forward previews, and emoji reactions. Messages and reactions still send as Unicode.
+- Use the same bundled Twemoji artwork across platforms in the picker and throughout app text, including composers, names, conversation previews, messages, and reactions. Editing and sending preserve Unicode.
 - Migrate the theme hook and build configuration to supported APIs, and refresh transitive build dependencies.
+- Check for Android updates in Settings and open the GitHub release when a newer version is available.
 
 ### Fixed
 
@@ -18,7 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove the bottom safe-area inset above a docked keyboard on iPhone, iPad, and Android Web/PWA.
 - Keep composer focus while using its controls and return focus to the composer when closing a focused emoji search.
 - Paint picker cells independently of scroll position, keep scroll positions stable across widths, and jump to the chosen category when leaving search.
+- Reuse up to 64 results per emoji search page, localize the search label, and keep reaction picker scrolling inside the panel.
+- Pause inline GIFs when the window loses focus, is hidden, or the GIF leaves the viewport.
+- Stop polling toast placement every frame, pause repeating indicators in inactive windows, and suspend stall monitoring while hidden.
 - Keep chat scroll calibration local to each view and preserve the reading position when new rows grow below it.
+- Keep the current message in place while scrolling up as an image above it acquires its dimensions.
 
 ## [0.19.0-yakyu.19] - 2026-12-02
 

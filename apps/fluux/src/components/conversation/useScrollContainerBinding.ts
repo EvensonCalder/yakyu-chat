@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.use_scroll_container_binding
-// @hash sha256:214bf5a2dd133f26
+// @ref default app.components.emoji.picker_input sha256:1e688bc4d70fa7ce
+// @hash sha256:6f6d4726589ca473
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
 // @ref default app.components.conversation.resize_loop_monitor sha256:48b0c77ca252eb20
 // @ref default app.components.conversation.slow_correction_monitor sha256:b5c20088416fda8d
@@ -31,6 +32,7 @@
 
 import { useRef } from 'react'
 import type { MessageVirtualizer } from './messageVirtualizer'
+import { isEmojiPickerInput } from '../emoji/emojiPickerInput'
 import type { UserScrollInput } from './positioningController'
 import type { ViewportGeometry } from './viewportSession'
 import { createResizeLoopMonitor, resizeLoopSignal } from './resizeLoopMonitor'
@@ -327,6 +329,7 @@ export function useScrollContainerBinding(
             active.observeUserInput(active.getActiveConversationId(), { ...readUserScrollInput(el, deltaY), source })
           }
           const onWheel = (event: WheelEvent) => {
+            if (isEmojiPickerInput(event)) return
             wheelPending = true
             observeInput(event.deltaY)
             if (wheelEndRaf !== null) cancelAnimationFrame(wheelEndRaf)
@@ -337,6 +340,7 @@ export function useScrollContainerBinding(
             })
           }
           const onTouchStart = (event: TouchEvent) => {
+            if (isEmojiPickerInput(event)) return
             touchPending = true
             const touch = event.touches[0]
             if (touch && !touchPoint) touchPoint = { id: touch.identifier, y: touch.clientY }
@@ -389,6 +393,7 @@ export function useScrollContainerBinding(
             const editingTarget = event.composedPath()[0] ?? target
             if (
               event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+              isEmojiPickerInput(event) ||
               !(target instanceof HTMLElement) || !el.contains(target) ||
               (editingTarget instanceof HTMLElement && editingTarget.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]'))
             ) return

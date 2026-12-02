@@ -4,15 +4,18 @@ import { EmojiPicker } from './EmojiPicker'
 import { EscapeModal } from '@/test-utils/escapeModal'
 import { setPlatformForTesting } from '@/platform'
 import { createEmojiGridHandle } from './emoji/emojiGridDom'
-import { getEmojiIndex, SKIN_TONE_SAMPLES } from './emoji/emojiIndex'
+import { getEmojiIndex, searchEmojis, SKIN_TONE_SAMPLES } from './emoji/emojiIndex'
 import { EMOJI_SPRITE_PAGES, findEmojiSprite, loadEmojiSpritePage } from './emoji/emojiSprite'
 
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({
-    t: (_key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? _key,
-    i18n: { language: 'en-US' },
-  }),
-}))
+vi.mock('react-i18next', async () => {
+  const { default: translations } = await import('@/i18n/locales/en.json')
+  return {
+    useTranslation: () => ({
+      t: (key: string) => key.split('.').reduce<unknown>((value, part) =>
+        value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined, translations) ?? key,
+    }),
+  }
+})
 
 // useHasHover is the capability gate under test.
 const mockHasHover = vi.fn<() => boolean>()
@@ -28,7 +31,8 @@ describe('EmojiPicker autoFocus gating', () => {
   it('auto-focuses the search on devices with a hovering pointer (desktop)', () => {
     mockHasHover.mockReturnValue(true)
     render(<EmojiPicker onSelect={vi.fn()} onClose={vi.fn()} />)
-    expect(screen.getByRole('searchbox')).toHaveFocus()
+    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveFocus()
+    expect(screen.getByPlaceholderText('Search')).toBeInTheDocument()
   })
 
   it('does NOT auto-focus the search on touch devices (avoids the on-screen keyboard)', () => {
@@ -63,13 +67,40 @@ describe('EmojiPicker stability across re-renders', () => {
     const { container } = render(<EmojiPicker onSelect={vi.fn()} onClose={vi.fn()} />)
     const grid = container.querySelector('.emoji-grid-root')!
     const flags = grid.shadowRoot!.querySelector('section[data-cat="flags"]')!
+    const categories = grid.shadowRoot!.querySelector('.emoji-grid-content')!
     const scroller = grid.parentElement!.parentElement!
-    Object.defineProperty(flags, 'offsetTop', { get: () => grid.parentElement!.style.display === 'none' ? 0 : 1500 })
+    Object.defineProperty(flags, 'offsetTop', { get: () => categories.hasAttribute('hidden') ? 0 : 1500 })
     const search = screen.getByRole('searchbox')
     fireEvent.change(search, { target: { value: 'grin' } })
     fireEvent.click(screen.getByRole('tab', { name: 'Flags' }))
     expect(search).toHaveValue('')
     expect(scroller.scrollTop).toBe(1500)
+  })
+
+  it('keeps broad searches bounded without losing matches or their positions', () => {
+    const { container } = render(<EmojiPicker onSelect={vi.fn()} onClose={vi.fn()} />)
+    const search = screen.getByRole('searchbox')
+    const grid = container.querySelector('.emoji-grid-root')!.shadowRoot!
+    const results = () => [...grid.querySelectorAll<HTMLButtonElement>('button[aria-setsize]:not([hidden])')]
+    const total = searchEmojis('e').length
+
+    fireEvent.change(search, { target: { value: 'e' } })
+    expect(total).toBeGreaterThan(1000)
+    expect(results()).toHaveLength(64)
+    expect(results()[0]).toHaveAttribute('aria-setsize', String(total))
+    expect(results()[0]).toHaveAttribute('aria-posinset', '1')
+    const firstSlot = results()[0]
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(results()).toHaveLength(64)
+    expect(results()[0]).toBe(firstSlot)
+    expect(results()[0]).toHaveAttribute('aria-posinset', '65')
+    fireEvent.click(screen.getByRole('button', { name: 'Previous' }))
+    expect(results()[0]).toHaveAttribute('aria-posinset', '1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.change(search, { target: { value: 'grinning face' } })
+    expect(results()[0]).toHaveAttribute('aria-posinset', '1')
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
   })
 })
 
@@ -118,8 +149,9 @@ describe('bundled emoji artwork', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skin tone (hands & people)' }))
     expect(screen.getAllByRole('radio').every(button => button.querySelector('[data-emoji-artwork]'))).toBe(true)
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'grinning face' } })
-    const result = container.querySelector<HTMLButtonElement>('button[data-emoji-id="grinning"]')!
-    expect(result.querySelector('[data-emoji-artwork]')).toBeInTheDocument()
+    const grid = container.querySelector('.emoji-grid-root')!.shadowRoot!
+    const result = grid.querySelector<HTMLButtonElement>('button[aria-setsize][data-emoji-id="grinning"]')!
+    expect(result).toHaveClass('emoji-grid-btn--sprite')
     fireEvent.click(result)
     expect(onSelect).toHaveBeenCalledWith('😀')
   })
@@ -191,9 +223,9 @@ describe('EmojiPicker focus preservation on press', () => {
 
     const search = screen.getByRole('searchbox')
     fireEvent.change(search, { target: { value: 'grin' } })
-    const resultBtn = container.querySelector('button[data-emoji-id]')
+    const resultBtn = gridRoot?.shadowRoot?.querySelector('button[aria-setsize]')
     expect(resultBtn).not.toBeNull()
-    const resultDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+    const resultDown = new MouseEvent('mousedown', { bubbles: true, composed: true, cancelable: true, button: 0 })
     resultBtn!.dispatchEvent(resultDown)
     expect(resultDown.defaultPrevented).toBe(true)
   })

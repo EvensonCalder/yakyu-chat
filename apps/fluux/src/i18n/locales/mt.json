@@ -671,6 +671,26 @@
         "voiceRequestTitle": "Talba biex titkellem",
         "voiceRequestBody": "{{nick}} qed jitlob il-kelma f'{{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Kategoriji tal-emoji",
+        "gridLabel": "Gradilja tal-emoji",
+        "skinTone": "Lewn tal-ġilda (idejn u nies)",
+        "searchResults": "Riżultati tat-tiftix",
+        "noResults": "Ma nstab l-ebda emoji",
+        "previousPage": "Preċedenti",
+        "nextPage": "Li jmiss",
+        "categories": {
+            "frequent": "Użati sikwit",
+            "people": "Uċuħ u nies",
+            "nature": "Annimali u natura",
+            "foods": "Ikel u xorb",
+            "activity": "Attivitajiet",
+            "places": "Ivvjaġġar u postijiet",
+            "objects": "Oġġetti",
+            "symbols": "Simboli",
+            "flags": "Bnadar"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} magħżula",

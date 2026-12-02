@@ -670,6 +670,26 @@
         "voiceRequestTitle": "Prošnja za besedo",
         "voiceRequestBody": "{{nick}} prosi za besedo v {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Kategorije emojijev",
+        "gridLabel": "Mreža emojijev",
+        "skinTone": "Odtenek kože (roke in ljudje)",
+        "searchResults": "Rezultati iskanja",
+        "noResults": "Ni najdenih emojijev",
+        "previousPage": "Prejšnja",
+        "nextPage": "Naslednja",
+        "categories": {
+            "frequent": "Pogosto uporabljeni",
+            "people": "Smeški in ljudje",
+            "nature": "Živali in narava",
+            "foods": "Hrana in pijača",
+            "activity": "Dejavnosti",
+            "places": "Potovanja in kraji",
+            "objects": "Predmeti",
+            "symbols": "Simboli",
+            "flags": "Zastave"
+        }
+    },
     "chat": {
         "selection": {
             "count": "Izbrano: {{num}}",

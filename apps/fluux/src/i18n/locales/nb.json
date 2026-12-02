@@ -666,6 +666,26 @@
         "voiceRequestTitle": "Forespørsel om talerett",
         "voiceRequestBody": "{{nick}} ber om ordet i {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emoji-kategorier",
+        "gridLabel": "Emoji-rutenett",
+        "skinTone": "Hudtone (hender og personer)",
+        "searchResults": "Søkeresultater",
+        "noResults": "Fant ingen emojier",
+        "previousPage": "Forrige",
+        "nextPage": "Neste",
+        "categories": {
+            "frequent": "Ofte brukt",
+            "people": "Smilefjes og personer",
+            "nature": "Dyr og natur",
+            "foods": "Mat og drikke",
+            "activity": "Aktiviteter",
+            "places": "Reiser og steder",
+            "objects": "Gjenstander",
+            "symbols": "Symboler",
+            "flags": "Flagg"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} valgt",

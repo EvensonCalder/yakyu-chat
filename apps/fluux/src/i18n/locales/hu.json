@@ -666,6 +666,26 @@
         "voiceRequestTitle": "Szókérés",
         "voiceRequestBody": "{{nick}} szót kér a következő szobában: {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emojikategóriák",
+        "gridLabel": "Emojirács",
+        "skinTone": "Bőrszín (kezek és emberek)",
+        "searchResults": "Keresési eredmények",
+        "noResults": "Nincs találat",
+        "previousPage": "Előző",
+        "nextPage": "Következő",
+        "categories": {
+            "frequent": "Gyakran használt",
+            "people": "Arcok és emberek",
+            "nature": "Állatok és természet",
+            "foods": "Ételek és italok",
+            "activity": "Tevékenységek",
+            "places": "Utazás és helyek",
+            "objects": "Tárgyak",
+            "symbols": "Szimbólumok",
+            "flags": "Zászlók"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} kijelölve",

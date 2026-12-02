@@ -668,6 +668,26 @@
         "voiceRequestTitle": "Prašymas suteikti teisę kalbėti",
         "voiceRequestBody": "{{nick}} prašo žodžio kambaryje {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Jaustukų kategorijos",
+        "gridLabel": "Jaustukų tinklelis",
+        "skinTone": "Odos atspalvis (rankos ir žmonės)",
+        "searchResults": "Paieškos rezultatai",
+        "noResults": "Jaustukų nerasta",
+        "previousPage": "Ankstesnis",
+        "nextPage": "Kitas",
+        "categories": {
+            "frequent": "Dažnai naudojami",
+            "people": "Veideliai ir žmonės",
+            "nature": "Gyvūnai ir gamta",
+            "foods": "Maistas ir gėrimai",
+            "activity": "Veikla",
+            "places": "Kelionės ir vietos",
+            "objects": "Daiktai",
+            "symbols": "Simboliai",
+            "flags": "Vėliavos"
+        }
+    },
     "chat": {
         "selection": {
             "count": "Pasirinkta: {{num}}",

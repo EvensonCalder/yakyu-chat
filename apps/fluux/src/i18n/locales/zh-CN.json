@@ -666,6 +666,26 @@
         "voiceRequestTitle": "发言权申请",
         "voiceRequestBody": "{{nick}} 申请在 {{room}} 中发言"
     },
+    "emojiPicker": {
+        "categoryLabel": "表情分类",
+        "gridLabel": "表情网格",
+        "skinTone": "手势与人物肤色",
+        "searchResults": "搜索结果",
+        "noResults": "未找到匹配表情",
+        "previousPage": "上一页",
+        "nextPage": "下一页",
+        "categories": {
+            "frequent": "常用",
+            "people": "表情与人物",
+            "nature": "动物与自然",
+            "foods": "食物与饮品",
+            "activity": "活动",
+            "places": "旅行与地点",
+            "objects": "物品",
+            "symbols": "符号",
+            "flags": "旗帜"
+        }
+    },
     "chat": {
         "selection": {
             "count": "已选择 {{num}} 条",

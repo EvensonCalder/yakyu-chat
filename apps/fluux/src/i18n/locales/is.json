@@ -666,6 +666,26 @@
         "voiceRequestTitle": "Beiðni um orðið",
         "voiceRequestBody": "{{nick}} biður um orðið í {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Flokkar emoji-tákna",
+        "gridLabel": "Emoji-tafla",
+        "skinTone": "Húðlitur (hendur og fólk)",
+        "searchResults": "Leitarniðurstöður",
+        "noResults": "Engin emoji-tákn fundust",
+        "previousPage": "Fyrri",
+        "nextPage": "Næsta",
+        "categories": {
+            "frequent": "Oft notuð",
+            "people": "Broskallar og fólk",
+            "nature": "Dýr og náttúra",
+            "foods": "Matur og drykkur",
+            "activity": "Afþreying",
+            "places": "Ferðalög og staðir",
+            "objects": "Hlutir",
+            "symbols": "Tákn",
+            "flags": "Fánar"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} valin",

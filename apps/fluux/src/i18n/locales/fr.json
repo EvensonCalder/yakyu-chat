@@ -668,6 +668,26 @@
         "voiceRequestTitle": "Demande de parole",
         "voiceRequestBody": "{{nick}} demande la parole dans {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Catégories d’emojis",
+        "gridLabel": "Grille d’emojis",
+        "skinTone": "Couleur de peau (mains et personnes)",
+        "searchResults": "Résultats de recherche",
+        "noResults": "Aucun emoji trouvé",
+        "previousPage": "Précédent",
+        "nextPage": "Suivant",
+        "categories": {
+            "frequent": "Souvent utilisés",
+            "people": "Visages et personnes",
+            "nature": "Animaux et nature",
+            "foods": "Aliments et boissons",
+            "activity": "Activités",
+            "places": "Voyages et lieux",
+            "objects": "Objets",
+            "symbols": "Symboles",
+            "flags": "Drapeaux"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} sélectionnés",

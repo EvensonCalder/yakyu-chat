@@ -670,6 +670,26 @@
         "voiceRequestTitle": "Prośba o głos",
         "voiceRequestBody": "{{nick}} prosi o głos w {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Kategorie emoji",
+        "gridLabel": "Siatka emoji",
+        "skinTone": "Odcień skóry (dłonie i osoby)",
+        "searchResults": "Wyniki wyszukiwania",
+        "noResults": "Nie znaleziono emoji",
+        "previousPage": "Poprzednia",
+        "nextPage": "Następna",
+        "categories": {
+            "frequent": "Często używane",
+            "people": "Buźki i osoby",
+            "nature": "Zwierzęta i przyroda",
+            "foods": "Jedzenie i napoje",
+            "activity": "Aktywności",
+            "places": "Podróże i miejsca",
+            "objects": "Przedmioty",
+            "symbols": "Symbole",
+            "flags": "Flagi"
+        }
+    },
     "chat": {
         "selection": {
             "count": "Zaznaczono: {{num}}",

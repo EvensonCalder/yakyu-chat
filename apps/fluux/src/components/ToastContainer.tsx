@@ -1,6 +1,6 @@
 // @scope.file app.components.toast_container
-// @hash sha256:5a2929cf893ab8df
-// Portal-mounted toast and room arrival banner stack with polite screen-reader announcements and keyboard/click actions. Continuously aligns below the active pane header and find-on-page bar via requestAnimationFrame and ResizeObserver while capping height above .composer-form so notices never cover active typing.
+// @hash sha256:e66cb89544bff10f
+// Portal-mounted toast and room arrival banner stack with polite announcements and actions. Reposition on pane layout or viewport changes, capping height above the composer without polling while notices are open.
 import { useLayoutEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -34,15 +34,13 @@ interface StackBox {
  * its notices do not fit. Both are null when no pane header / composer is on
  * screen (settings, empty state), which falls back to a fixed top offset.
  */
-function measureStack(find: Element | null): StackBox {
-  const header = document.querySelector('main header')
+function measureStack(header: Element | null, find: Element | null, composer: Element | null): StackBox {
   if (!header) return { top: null, maxHeight: null }
   let bottom = header.getBoundingClientRect().bottom
   if (find) bottom = Math.max(bottom, find.getBoundingClientRect().bottom + 8)
   // Follow the visible area when a mobile keyboard moves the visual viewport.
   const vv = window.visualViewport
   const top = Math.max(bottom + GAP_PX, (vv?.offsetTop ?? 0) + GAP_PX)
-  const composer = document.querySelector('main .composer-form')
   const maxHeight = composer
     ? Math.max(0, composer.getBoundingClientRect().top - GAP_PX - top)
     : null
@@ -61,13 +59,25 @@ export function ToastContainer() {
     const stack = stackRef.current
     if (!hasToasts || !stack) return
     let frame = 0
-    let find: Element | null = null
+    let anchors: (Element | null)[] = []
     let lastBox: StackBox = { top: null, maxHeight: null }
 
     // Apply placement in the same rendering update as a Find wrap, without waiting for a React commit.
     // The stack disables transitions because reduced motion still sets a nonzero duration.
     const place = () => {
-      const next = measureStack(find)
+      const main = document.querySelector('main')
+      const header = main?.querySelector('header') ?? null
+      const find = document.querySelector('[data-find-on-page-bar]')
+      const composer = main?.querySelector('.composer-form') ?? null
+      const nextAnchors = [main, header, find, composer]
+      if (nextAnchors.some((anchor, index) => anchor !== anchors[index])) {
+        observer?.disconnect()
+        for (const anchor of nextAnchors) {
+          if (anchor) observer?.observe(anchor, { box: 'border-box' })
+        }
+        anchors = nextAnchors
+      }
+      const next = measureStack(header, find, composer)
       if (next.top !== lastBox.top) stack.style.top = next.top === null ? '' : `${next.top}px`
       if (next.maxHeight !== lastBox.maxHeight) {
         stack.style.maxHeight = next.maxHeight === null ? '' : next.maxHeight === 0 ? '0' : `${next.maxHeight}px`
@@ -76,21 +86,31 @@ export function ToastContainer() {
     }
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
 
-    // The header and visual viewport can move without Find ever changing size.
-    const tick = () => {
-      const nextFind = document.querySelector('[data-find-on-page-bar]')
-      if (nextFind !== find) {
-        if (find) observer?.unobserve(find)
-        find = nextFind
-        if (find) observer?.observe(find, { box: 'border-box' })
-      }
-      place()
-      frame = requestAnimationFrame(tick)
+    const schedule = () => {
+      if (document.hidden || frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        place()
+      })
     }
-    tick()
+    const mutations = new MutationObserver(schedule)
+    mutations.observe(document.getElementById('root') ?? document.body, { childList: true, subtree: true })
+    const viewport = window.visualViewport
+    viewport?.addEventListener('resize', schedule)
+    viewport?.addEventListener('scroll', schedule)
+    window.addEventListener('resize', schedule)
+    window.addEventListener('scroll', schedule)
+    document.addEventListener('visibilitychange', schedule)
+    place()
     return () => {
       cancelAnimationFrame(frame)
       observer?.disconnect()
+      mutations.disconnect()
+      viewport?.removeEventListener('resize', schedule)
+      viewport?.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      window.removeEventListener('scroll', schedule)
+      document.removeEventListener('visibilitychange', schedule)
       stack.style.top = ''
       stack.style.maxHeight = ''
     }

@@ -13,7 +13,7 @@
 // @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
 // @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // @ref default app.utils.service_worker_update sha256:5b9432616c8039e0
-// @ref default app.utils.stall_sentinel sha256:542e02f5b137b264
+// @ref default app.utils.stall_sentinel sha256:c0808440f6870e7b
 // @ref default app.utils.startup_diagnostics sha256:aaa090433d12caac
 // @ref default app.utils.tauri_input_fix sha256:453cc4bfd0027402
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c

@@ -668,6 +668,26 @@
         "voiceRequestTitle": "Anfrage nach Rederecht",
         "voiceRequestBody": "{{nick}} bittet in {{room}} um das Wort"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emoji-Kategorien",
+        "gridLabel": "Emoji-Raster",
+        "skinTone": "Hautton (Hände und Personen)",
+        "searchResults": "Suchergebnisse",
+        "noResults": "Keine Emojis gefunden",
+        "previousPage": "Zurück",
+        "nextPage": "Weiter",
+        "categories": {
+            "frequent": "Häufig verwendet",
+            "people": "Smileys und Personen",
+            "nature": "Tiere und Natur",
+            "foods": "Essen und Trinken",
+            "activity": "Aktivitäten",
+            "places": "Reisen und Orte",
+            "objects": "Gegenstände",
+            "symbols": "Symbole",
+            "flags": "Flaggen"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} ausgewählt",

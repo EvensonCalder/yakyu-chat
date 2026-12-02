@@ -1,8 +1,8 @@
 // @scope.file app.components.emoji_picker
-// @hash sha256:1982755d7d624257
+// @hash sha256:1bad00123e7196c1
 // @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
 // @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
-// @ref default app.ui.emoji_grid_dom sha256:43274bbff03b40bf
+// @ref default app.ui.emoji_grid_dom sha256:6e781aeebfcd0494
 // Host the native-DOM-backed <em-emoji-picker> component and idle preloader, decoupling grid scrolling from React reconciliation while managing search, category navigation, recents, and skin-tone selection.
 
 import {
@@ -65,24 +65,23 @@ export interface EmojiPickerProps {
 interface CategoryMeta {
   readonly id: EmojiCategoryId
   readonly icon: typeof Clock
-  readonly fallbackEn: string
-  readonly fallbackZh: string
 }
 
 const CATEGORY_META: readonly CategoryMeta[] = [
-  { id: 'frequent', icon: Clock, fallbackEn: 'Frequently Used', fallbackZh: '常用' },
-  { id: 'people', icon: Smile, fallbackEn: 'Smileys & People', fallbackZh: '表情与人物' },
-  { id: 'nature', icon: PawPrint, fallbackEn: 'Animals & Nature', fallbackZh: '动物与自然' },
-  { id: 'foods', icon: UtensilsCrossed, fallbackEn: 'Food & Drink', fallbackZh: '食物与饮品' },
-  { id: 'activity', icon: Trophy, fallbackEn: 'Activity', fallbackZh: '活动' },
-  { id: 'places', icon: Plane, fallbackEn: 'Travel & Places', fallbackZh: '旅行与地点' },
-  { id: 'objects', icon: Lightbulb, fallbackEn: 'Objects', fallbackZh: '物品' },
-  { id: 'symbols', icon: Hash, fallbackEn: 'Symbols', fallbackZh: '符号' },
-  { id: 'flags', icon: Flag, fallbackEn: 'Flags', fallbackZh: '旗帜' },
+  { id: 'frequent', icon: Clock },
+  { id: 'people', icon: Smile },
+  { id: 'nature', icon: PawPrint },
+  { id: 'foods', icon: UtensilsCrossed },
+  { id: 'activity', icon: Trophy },
+  { id: 'places', icon: Plane },
+  { id: 'objects', icon: Lightbulb },
+  { id: 'symbols', icon: Hash },
+  { id: 'flags', icon: Flag },
 ]
 
 const DEFAULT_PICKER_HEIGHT = 376
 const DEFAULT_PICKER_WIDTH = 336
+const SEARCH_PAGE_SIZE = 64
 
 /** Pre-build the in-memory index and shared native DOM grid during idle time. */
 export function preloadEmojiPicker(): void {
@@ -90,10 +89,10 @@ export function preloadEmojiPicker(): void {
   prebuildSharedEmojiGrid()
 }
 
-function buildCategoryLabels(isZh: boolean): Record<EmojiCategoryId, string> {
+function buildCategoryLabels(translate: (key: string) => string): Record<EmojiCategoryId, string> {
   const labels = {} as Record<EmojiCategoryId, string>
   for (const meta of CATEGORY_META) {
-    labels[meta.id] = isZh ? meta.fallbackZh : meta.fallbackEn
+    labels[meta.id] = translate(`emojiPicker.categories.${meta.id}`)
   }
   return labels
 }
@@ -108,14 +107,14 @@ function buildCategoryLabels(isZh: boolean): Record<EmojiCategoryId, string> {
  * `getByRole('button', { name: '😀', exact: true })`) continue to work seamlessly.
  */
 // @scope app.ui.emoji_picker
-// @hash sha256:79fed257647ab5e4
-// @implements spec.emoji_picker sha256:23ffb61304d35444
-// @ref app.ui.emoji_grid_dom sha256:43274bbff03b40bf : Attach the pre-built native-DOM emoji grid outside React's Fiber tree and sync skin tone, recent history, and labels in place.
+// @hash sha256:67b16efcbe366350
+// @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
+// @ref app.ui.emoji_grid_dom sha256:6e781aeebfcd0494 : Reuse native browse and search cells, syncing their labels and artwork in place.
 // @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
 // @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
 // @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
-// Render the <em-emoji-picker> host with cached native-DOM scrolling, accessible Search Results (aria-posinset), radiogroup skin-tone selector with layered Escape dismissal, and searchbox keyboard editing capture.
+// Cache matches by query and send only the current page to the native grid, keeping page changes independent of result count and page depth.
 export function EmojiPicker({
   onSelect,
   onClose,
@@ -133,8 +132,7 @@ export function EmojiPicker({
   useFloatingLayerBounds(containerRef, !dynamicWidth)
   useCloseOnEscape(onClose, closeOnEscape)
 
-  const { t, i18n } = useTranslation()
-  const isZh = (i18n.language || '').toLowerCase().startsWith('zh')
+  const { t } = useTranslation()
   const hasHover = useHasHover()
 
   const onSelectRef = useRef(onSelect)
@@ -143,15 +141,19 @@ export function EmojiPicker({
   })
 
   const index = useMemo(() => getEmojiIndex(), [])
-  const labels = useMemo(() => buildCategoryLabels(isZh), [isZh])
-  const [query, setQuery] = useState('')
+  const labels = useMemo(() => buildCategoryLabels(t), [t])
+  const [search, setSearch] = useState({ query: '', page: 0 })
+  const { query, page } = search
+  const setQuery = (value: string) => setSearch({ query: value, page: 0 })
   const [skinTone, setSkinTone] = useState<number>(() => loadEmojiSkinTone())
   const [skinMenuOpen, setSkinMenuOpen] = useState(false)
   const [recentIds, setRecentIds] = useState<string[]>(() => loadRecentEmojiIds())
   const [activeCategory, setActiveCategory] = useState<EmojiCategoryId>('frequent')
 
   const skinToneRef = useRef(skinTone)
-  skinToneRef.current = skinTone
+  useLayoutEffect(() => {
+    skinToneRef.current = skinTone
+  }, [skinTone])
 
   useLayoutEffect(() => {
     const host = gridHostRef.current
@@ -223,6 +225,21 @@ export function EmojiPicker({
     if (!trimmedQuery) return []
     return searchEmojis(trimmedQuery, index)
   }, [trimmedQuery, index])
+  const searchOffset = page * SEARCH_PAGE_SIZE
+  const pageCount = Math.ceil(searchMatches.length / SEARCH_PAGE_SIZE)
+  const searchHeading = t('emojiPicker.searchResults')
+  const searchEmptyLabel = t('emojiPicker.noResults')
+
+  useLayoutEffect(() => {
+    gridHandleRef.current?.updateSearch(
+      trimmedQuery ? searchMatches.slice(searchOffset, searchOffset + SEARCH_PAGE_SIZE) : null,
+      skinTone,
+      searchOffset,
+      searchMatches.length,
+      searchHeading,
+      searchEmptyLabel,
+    )
+  }, [trimmedQuery, searchMatches, searchOffset, skinTone, searchHeading, searchEmptyLabel])
 
   const pendingCategoryRef = useRef<EmojiCategoryId | null>(null)
   const scrollToCategory = useCallback((categoryId: EmojiCategoryId) => {
@@ -241,7 +258,7 @@ export function EmojiPicker({
     } else if (scrollRef.current) {
       scrollRef.current.scrollTop = 0
     }
-  }, [trimmedQuery, scrollToCategory])
+  }, [trimmedQuery, page, scrollToCategory])
 
   const selectEntryById = useCallback(
     (entryId: string) => {
@@ -254,24 +271,25 @@ export function EmojiPicker({
     [index],
   )
 
-  // Single delegated click handler for all ~1,870 emoji buttons (pierces ShadowRoot via composedPath).
-  const handleGridClick = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      const path = event.nativeEvent.composedPath?.()
-      const leaf = (path && path.length > 0 ? path[0] : event.target) as HTMLElement | null
-      const target = leaf?.closest?.<HTMLButtonElement>('button[data-emoji-id]')
-      const id = target?.dataset.emojiId
+  useLayoutEffect(() => {
+    const shadow = gridHandleRef.current?.root.shadowRoot
+    if (!shadow) return
+    const selectButton = (event: Event) => {
+      if (!(event.target instanceof Element)) return
+      const button = event.target.closest<HTMLButtonElement>('button[data-emoji-id]')
+      const id = button?.dataset.emojiId
       if (id) selectEntryById(id)
-    },
-    [selectEntryById],
-  )
+    }
+    shadow.addEventListener('click', selectButton)
+    return () => shadow.removeEventListener('click', selectButton)
+  }, [selectEntryById])
 
   const handleJumpCategory = useCallback(
     (categoryId: EmojiCategoryId) => {
       setActiveCategory(categoryId)
       if (trimmedQuery) {
         pendingCategoryRef.current = categoryId
-        setQuery('')
+        setSearch({ query: '', page: 0 })
       } else {
         scrollToCategory(categoryId)
       }
@@ -282,7 +300,9 @@ export function EmojiPicker({
   // Lightweight rAF-throttled passive scroll tracker that ONLY updates the 9-button
   // category bar when the visible category changes — zero work on the emoji grid.
   const activeCategoryRef = useRef(activeCategory)
-  activeCategoryRef.current = activeCategory
+  useLayoutEffect(() => {
+    activeCategoryRef.current = activeCategory
+  }, [activeCategory])
 
   useEffect(() => {
     const scrollEl = scrollRef.current
@@ -334,8 +354,8 @@ export function EmojiPicker({
     event.preventDefault()
   }, [])
 
-  const searchPlaceholder = t('common.search', { defaultValue: isZh ? '搜索' : 'Search' })
-  const skinTooltip = isZh ? '手势与人物肤色' : 'Skin tone (hands & people)'
+  const searchPlaceholder = t('sidebar.search')
+  const skinTooltip = t('emojiPicker.skinTone')
 
   const pickerHostProps: HTMLAttributes<HTMLElement> = {
     className: 'fluux-popover rounded-lg overflow-hidden select-none text-fluux-text',
@@ -382,7 +402,7 @@ export function EmojiPicker({
           {/* Category jump bar */}
           <div
             role="tablist"
-            aria-label={isZh ? '表情分类' : 'Emoji categories'}
+            aria-label={t('emojiPicker.categoryLabel')}
             className="flex items-center justify-between px-2 py-1.5 border-b border-[color:var(--fluux-surface-divider)] shrink-0"
           >
             {CATEGORY_META.map((meta) => {
@@ -436,7 +456,7 @@ export function EmojiPicker({
                     setQuery('')
                     searchInputRef.current?.focus({ preventScroll: true })
                   }}
-                  aria-label={t('common.clear', { defaultValue: isZh ? '清除' : 'Clear' })}
+                  aria-label={t('common.clear')}
                   className="absolute end-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded text-fluux-muted hover:text-fluux-text hover:bg-fluux-hover transition-colors"
                 >
                   <X className="size-3.5" aria-hidden="true" />
@@ -482,52 +502,44 @@ export function EmojiPicker({
             </div>
           </div>
 
-          {/* Native GPU-scrolled emoji grid (zero virtualizer blanking) + search results */}
           <div
             ref={scrollRef}
-            onClick={handleGridClick}
+            data-emoji-picker-scroll=""
+            role="region"
+            aria-label={t('emojiPicker.gridLabel')}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) {
+                event.stopPropagation()
+              }
+            }}
             className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 pb-2"
           >
-            {/* Pre-built cached native DOM grid stays mounted while searching (hidden via display:none) */}
-            <div
-              ref={gridHostRef}
-              style={trimmedQuery ? { display: 'none' } : undefined}
-            />
-
-            {trimmedQuery && (
-              <section className="emoji-section">
-                <div className="emoji-section-header">
-                  {isZh ? '搜索结果' : 'Search Results'}
-                </div>
-                {searchMatches.length === 0 ? (
-                  <div className="flex items-center justify-center text-xs text-fluux-muted py-10">
-                    {isZh ? '未找到匹配表情' : 'No emoji found'}
-                  </div>
-                ) : (
-                  <div className={`emoji-section-grid${dynamicWidth ? ' emoji-section-grid--dynamic' : ''}`}>
-                    {searchMatches.map((entry, idx) => {
-                      const native = resolveEmojiSkin(entry, skinTone)
-                      return (
-                        <button
-                          key={entry.id}
-                          type="button"
-                          tabIndex={-1}
-                          data-emoji-id={entry.id}
-                          aria-posinset={idx + 1}
-                          aria-setsize={searchMatches.length}
-                          aria-label={native}
-                          title={entry.name}
-                          className="emoji-grid-btn"
-                        >
-                          <EmojiGlyph glyph={native} />
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </section>
-            )}
+            <div ref={gridHostRef} />
           </div>
+          {trimmedQuery && pageCount > 1 && (
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-fluux-border px-2 py-1 text-xs">
+              <button
+                type="button"
+                className="rounded px-2 py-1 enabled:hover:bg-fluux-hover disabled:opacity-40"
+                disabled={page === 0}
+                onClick={() => setSearch(current => ({ ...current, page: current.page - 1 }))}
+              >
+                {t('emojiPicker.previousPage')}
+              </button>
+              <span role="status" className="tabular-nums text-fluux-muted">
+                {page + 1} / {pageCount}
+              </span>
+              <button
+                type="button"
+                className="rounded px-2 py-1 enabled:hover:bg-fluux-hover disabled:opacity-40"
+                disabled={page + 1 === pageCount}
+                onClick={() => setSearch(current => ({ ...current, page: current.page + 1 }))}
+              >
+                {t('emojiPicker.nextPage')}
+              </button>
+            </div>
+          )}
         </>,
       )}
     </div>

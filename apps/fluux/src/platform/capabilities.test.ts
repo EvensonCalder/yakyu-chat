@@ -98,6 +98,9 @@ describe('deriveCapabilities', () => {
     expect(deriveCapabilities('desktop', 'windows').hasInAppUpdates).toBe(true)
     expect(deriveCapabilities('desktop', 'linux').hasInAppUpdates).toBe(false)
     expect(deriveCapabilities('web', 'macos').hasInAppUpdates).toBe(false)
+    expect(deriveCapabilities('mobile', 'android').hasInAppUpdates).toBe(true)
+    expect(deriveCapabilities('mobile', 'ios').hasInAppUpdates).toBe(false)
+    expect(deriveCapabilities('web', 'android').hasInAppUpdates).toBe(false)
   })
 
   it('treats every capability as a boolean the caller can read', () => {
@@ -171,7 +174,7 @@ describe('experimental mobile shell', () => {
       .sort()
 
     expect(granted).toEqual([
-      ...(os === 'ios' ? ['finishesWorkInBackground', 'followsSystemTextSize', 'hasDeepLinkEvents'] : []),
+      ...(os === 'ios' ? ['finishesWorkInBackground', 'followsSystemTextSize', 'hasDeepLinkEvents'] : ['hasInAppUpdates']),
       'hasStableInstallIdentity',
       'interceptsInAppNavigation',
       ...(os === 'ios' ? ['keychainSessionSecrets'] : ['keyNeedsSessionPassphrase']),

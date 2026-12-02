@@ -1,11 +1,10 @@
 // @scope.file app.hooks.use_auto_update
-// @hash sha256:fd9dac9026445fcb
+// @hash sha256:9eb9b80e5db50bb8
 // @ref default app.hooks.download_progress_tracker sha256:0ed1ef2a87ae503e
 // @ref default app.hooks.yakyu_releases sha256:41b529c881654067
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.open_in_browser sha256:b572e50b3d682716
-// Manages desktop in-app update checks, downloads, and relaunches across signed Tauri updater manifests and fallback GitHub release checks.
-// Throttles chunk-level download progress via createDownloadProgressTracker and respects platform capability flags excluding package-manager-managed hosts.
+// Manage signed desktop updates and on-demand Android GitHub release checks. Throttle desktop download progress so the app stays responsive during installation.
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { createDownloadProgressTracker, type UpdaterDownloadEvent } from './downloadProgressTracker'
 import { platform } from '@/platform'
@@ -53,8 +52,8 @@ interface UseAutoUpdateOptions {
 
 export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
   const { autoCheck = false } = options
-  // Platform capability also excludes hosts whose package manager supplies updates.
-  const updaterEnabled = platform().hasInAppUpdates
+  const { hasInAppUpdates: updaterEnabled, shell } = platform()
+  const desktopUpdaterEnabled = updaterEnabled && shell === 'desktop'
   const [state, setState] = useState<UpdateState>(initialState)
   const [update, setUpdate] = useState<Awaited<ReturnType<typeof import('@tauri-apps/plugin-updater').check>> | null>(null)
   const checking = useRef(false)
@@ -67,11 +66,13 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
 
     try {
       let updateInfo: typeof update = null
-      try {
-        const { check } = await import('@tauri-apps/plugin-updater')
-        updateInfo = await check({ timeout: 10_000 })
-      } catch {
-        // Unsigned releases do not provide a Tauri update manifest.
+      if (desktopUpdaterEnabled) {
+        try {
+          const { check } = await import('@tauri-apps/plugin-updater')
+          updateInfo = await check({ timeout: 10_000 })
+        } catch {
+          // Unsigned releases do not provide a Tauri update manifest.
+        }
       }
 
       if (updateInfo && isNewerYakyuVersion(__APP_VERSION__, updateInfo.version)) {
@@ -110,7 +111,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
     } finally {
       checking.current = false
     }
-  }, [updaterEnabled])
+  }, [updaterEnabled, desktopUpdaterEnabled])
 
   const openReleasePage = async () => {
     if (!state.releaseUrl) return
@@ -122,7 +123,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
   }
 
   const downloadAndInstall = async () => {
-    if (!updaterEnabled || !update) return
+    if (!desktopUpdaterEnabled || !update) return
 
     setState(prev => ({ ...prev, downloading: true, progress: 0, error: null }))
 
@@ -148,7 +149,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
   }
 
   const relaunchApp = async () => {
-    if (!updaterEnabled) return
+    if (!desktopUpdaterEnabled) return
 
     try {
       const { relaunch } = await import('@tauri-apps/plugin-process')
@@ -166,15 +167,13 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
     setUpdate(null)
   }
 
-  // Check for updates on mount (only when autoCheck is enabled, typically at app launch)
-  // Disabled on Linux - users update through their distro package manager
   useEffect(() => {
-    if (updaterEnabled && autoCheck) {
+    if (desktopUpdaterEnabled && autoCheck) {
       // Delay check slightly to not block app startup
       const timer = setTimeout(checkForUpdate, 2000)
       return () => clearTimeout(timer)
     }
-  }, [checkForUpdate, autoCheck, updaterEnabled])
+  }, [checkForUpdate, autoCheck, desktopUpdaterEnabled])
 
   return {
     ...state,
@@ -183,7 +182,7 @@ export function useAutoUpdate(options: UseAutoUpdateOptions = {}) {
     downloadAndInstall,
     relaunchApp,
     dismissUpdate,
-    /** Whether in-app updates are enabled (Tauri on macOS/Windows, not Linux) */
     updaterEnabled,
+    desktopUpdaterEnabled,
   }
 }

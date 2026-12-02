@@ -666,6 +666,26 @@
         "voiceRequestTitle": "Begäran om talrätt",
         "voiceRequestBody": "{{nick}} begär ordet i {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Emoji-kategorier",
+        "gridLabel": "Emoji-rutnät",
+        "skinTone": "Hudton (händer och personer)",
+        "searchResults": "Sökresultat",
+        "noResults": "Inga emojier hittades",
+        "previousPage": "Föregående",
+        "nextPage": "Nästa",
+        "categories": {
+            "frequent": "Ofta använda",
+            "people": "Smileys och personer",
+            "nature": "Djur och natur",
+            "foods": "Mat och dryck",
+            "activity": "Aktiviteter",
+            "places": "Resor och platser",
+            "objects": "Föremål",
+            "symbols": "Symboler",
+            "flags": "Flaggor"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} markerade",

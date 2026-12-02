@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { ToastContainer } from './ToastContainer'
 import { useToastStore } from '@/stores/toastStore'
 
@@ -92,6 +92,28 @@ describe('ToastContainer', () => {
       render(<ToastContainer />)
       expect(stackStyle().maxHeight).toBe('0')
       main.remove()
+    })
+
+    it('stops measuring after layout settles and repositions when Find opens or closes', async () => {
+      const main = mountPane(100, 350)
+      const header = main.querySelector('header')!
+      const measure = vi.spyOn(header, 'getBoundingClientRect')
+      useToastStore.getState().addToast('success', 'Stays open', 0)
+      render(<ToastContainer />)
+      const find = document.createElement('div')
+      find.setAttribute('data-find-on-page-bar', '')
+      Object.assign(find, at(160, 'bottom'))
+      try {
+        main.append(find)
+        await waitFor(() => expect(stackStyle().top).toBe('180px'))
+        const measurements = measure.mock.calls.length
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        expect(measure).toHaveBeenCalledTimes(measurements)
+        find.remove()
+        await waitFor(() => expect(stackStyle().top).toBe('112px'))
+      } finally {
+        main.remove()
+      }
     })
   })
 })

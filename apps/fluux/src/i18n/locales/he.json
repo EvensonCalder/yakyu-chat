@@ -667,6 +667,26 @@
         "voiceRequestTitle": "בקשה לזכות דיבור",
         "voiceRequestBody": "{{nick}} מבקש את רשות הדיבור ב-{{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "קטגוריות אימוג׳י",
+        "gridLabel": "לוח אימוג׳י",
+        "skinTone": "גוון עור (ידיים ואנשים)",
+        "searchResults": "תוצאות חיפוש",
+        "noResults": "לא נמצאו אימוג׳י",
+        "previousPage": "הקודם",
+        "nextPage": "הבא",
+        "categories": {
+            "frequent": "בשימוש תכוף",
+            "people": "פרצופים ואנשים",
+            "nature": "בעלי חיים וטבע",
+            "foods": "אוכל ושתייה",
+            "activity": "פעילויות",
+            "places": "נסיעות ומקומות",
+            "objects": "חפצים",
+            "symbols": "סמלים",
+            "flags": "דגלים"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} נבחרו",

@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import type { chatStore } from '@fluux/sdk'
+import type { chatStore, roomStore } from '@fluux/sdk'
 import { bootDemo } from './harness/demoBoot'
 import { syncEngineGeometry } from './harness/compositorSync'
 import { activateChat, navigateToStressRoom } from './harness/scrollHarness'
 import { ROOM_JID } from '../apps/fluux/src/demo/constants'
 
-const locales = Object.fromEntries(['en', 'fr'].map(lang => [lang,
+const locales = Object.fromEntries(['en', 'fr', 'zh-CN'].map(lang => [lang,
   JSON.parse(readFileSync(new URL(`../apps/fluux/src/i18n/locales/${lang}.json`, import.meta.url), 'utf8')),
 ]))
 const previewCopy = { en: 'Message previews appear here.', fr: 'L’aperçu des messages s’affiche ici.' }
@@ -28,6 +28,86 @@ async function capture(page: Page, name: string) {
     await page.screenshot({ path: test.info().outputPath(name + '.png') })
   }
 }
+
+test('Chinese picker labels and shared emoji artwork in app text and composers', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await boot(page, 'zh-CN', 'dark')
+  const conversation = 'emma@fluux.chat'
+  const name = 'Emoji 👩‍💻'
+  const preview = 'Preview 🇹🇼'
+  const draft = '中文 123 # * 😀 👍🏽 👩‍💻 🇹🇼 ❤️ 1️⃣ *️⃣ #️⃣ 👨‍👩‍👧‍👦'
+  const font = /Yakyu Emoji/
+  await activateChat(page, conversation)
+  await page.evaluate(({ conversation, name, preview }) => {
+    const store = (window as Window & { __chatStore: typeof chatStore }).__chatStore
+    const state = store.getState()
+    const conversations = new Map(state.conversations)
+    const original = conversations.get(conversation)
+    if (!original?.lastMessage) throw new Error('Missing chat preview fixture')
+    state.setDraft(conversation, '')
+    conversations.set(conversation, {
+      ...original, name, lastMessage: { ...original.lastMessage, body: preview },
+    })
+    store.setState({ conversations })
+  }, { conversation, name, preview })
+  const chatRow = page.locator(`[data-conv-id="${conversation}"]`)
+  await expect(chatRow.getByText(name, { exact: true })).toHaveCSS('font-family', font)
+  await expect(chatRow.getByText(preview, { exact: true })).toHaveCSS('font-family', font)
+
+  const chatInput = page.locator('textarea.message-input')
+  await chatInput.fill(draft)
+  await expect(chatInput).toHaveValue(draft)
+  await expect(chatInput).toHaveCSS('font-family', font)
+  const paint = await chatInput.evaluate(async (element, glyphs) => {
+    const family = getComputedStyle(element).fontFamily
+    const faces = await document.fonts.load('32px "Yakyu Emoji"', glyphs.join(''))
+    await document.fonts.ready
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 48
+    const context = canvas.getContext('2d')!
+    const pixels = (text: string, stack: string) => {
+      context.clearRect(0, 0, 48, 48)
+      context.font = '32px ' + stack
+      context.fillText(text, 2, 34)
+      return context.getImageData(0, 0, 48, 48).data
+    }
+    return {
+      loaded: faces.length > 0 && faces.every(face => face.status === 'loaded'),
+      glyphs: glyphs.map(glyph => {
+        const bundled = pixels(glyph, '"Yakyu Emoji"')
+        const actual = pixels(glyph, family)
+        return {
+          glyph,
+          paintedInColor: bundled.some((channel, index) => index % 4 === 0 && bundled[index + 3] > 0 && channel !== bundled[index + 1]),
+          sameAsBundled: actual.every((channel, index) => channel === bundled[index]),
+        }
+      }),
+    }
+  }, ['😀', '👍🏽', '👩‍💻', '🇹🇼', '❤️', '1️⃣', '*️⃣', '#️⃣', '👨‍👩‍👧‍👦'])
+  expect(paint.loaded).toBe(true)
+  for (const glyph of paint.glyphs) {
+    expect(glyph.paintedInColor, glyph.glyph).toBe(true)
+    expect(glyph.sameAsBundled, glyph.glyph).toBe(true)
+  }
+
+  await page.locator('[class~="[grid-area:emoji]"] > button').click()
+  const search = page.locator('em-emoji-picker').getByRole('searchbox', { name: locales['zh-CN'].sidebar.search })
+  await expect(search).toHaveAttribute('placeholder', locales['zh-CN'].sidebar.search)
+  await search.press('Escape')
+  await expect(page.locator('em-emoji-picker')).toHaveCount(0)
+
+  await navigateToStressRoom(page, false, ROOM_JID)
+  await page.evaluate(({ jid, name }) => {
+    const store = (window as Window & { __roomStore: typeof roomStore }).__roomStore
+    store.getState().updateRoom(jid, { name })
+  }, { jid: ROOM_JID, name })
+  const roomRow = page.locator(`[data-room-jid="${ROOM_JID}"]`)
+  await expect(roomRow.getByText(name, { exact: true })).toHaveCSS('font-family', font)
+  const roomInput = page.locator('.message-input[contenteditable]')
+  await roomInput.fill(draft)
+  await expect(roomInput).toHaveText(draft)
+  await expect(roomInput).toHaveCSS('font-family', font)
+})
 
 async function isSearchFixtureIndexed(page: Page, hit: { conversationId: string; messageId: string; body: string }) {
   return page.evaluate(async ({ conversationId, messageId, body }) => {

@@ -1,6 +1,6 @@
 // @scope.file ui.avatar
 // @hash sha256:b14db9e53632207b
-// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.static_image_frame sha256:834e11c52f1c82ad
 // @ref default app.utils.avatar_recovery sha256:5bfdb2a2af2804fd
 // @ref default app.utils.contrast_color sha256:b5a48c948b45bb0a

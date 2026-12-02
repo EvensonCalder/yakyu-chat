@@ -1,8 +1,8 @@
 // @scope.file app.components.emoji.emoji_glyph
 // @hash sha256:e36bab999924d953
-// @implements spec.chat_emoji_artwork sha256:a1f94f15ff542bd3
+// @implements spec.chat_emoji_artwork sha256:283df51883e2099c
 // @ref default app.components.emoji.emoji_sprite sha256:7582301f60ee6ec0
-// @ref default app.ui.emoji_glyph_style sha256:f5b8e06ffe4223c4
+// @ref default app.ui.emoji_glyph_style sha256:e718a791a7c5c0b7
 // Render shared artwork over a selectable Unicode text node. Load only pages used by visible chat content and keep inline geometry stable during loading.
 import { cloneElement, Fragment, isValidElement, useCallback, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { emojiSpriteBackground, emojiSpritePage, findEmojiSprite, isEmojiSpritePageReady, loadEmojiSpritePage } from './emojiSprite'

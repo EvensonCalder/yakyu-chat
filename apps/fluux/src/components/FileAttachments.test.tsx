@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { ImageAttachment, VideoAttachment, AudioAttachment, FileAttachmentCard } from './FileAttachments'
 import { MessageAttachments } from './MessageAttachments'
 import { MediaAutoloadProvider } from '@/contexts'
@@ -889,6 +889,8 @@ describe('GIF inline playback and reduced-motion freezing', () => {
   const thumbEnc = { cipher: 'aes-256-gcm' as const, key: new Uint8Array(32).fill(0xcc), iv: new Uint8Array(12).fill(0xdd) }
 
   beforeEach(() => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    vi.stubGlobal('IntersectionObserver', undefined)
     useSettingsStore.setState({ motionPreference: 'full' })
     clearStaticFrameCacheForTests()
     useAttachmentUrlSpy.mockReset()
@@ -902,7 +904,70 @@ describe('GIF inline playback and reduced-motion freezing', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     useSettingsStore.setState({ motionPreference: 'system' })
+  })
+
+  it('unmounts the GIF and uses only a cached thumbnail on blur, then resumes on focus', () => {
+    const gif: FileAttachment = {
+      url: 'https://files.example/loop.gif',
+      mediaType: 'image/gif',
+      name: 'loop.gif',
+      encryption: mainEnc,
+      thumbnail: { uri: 'https://files.example/loop.jpg', mediaType: 'image/jpeg', width: 320, height: 240, encryption: thumbEnc },
+    }
+    useCachedMediaUrlSpy.mockReturnValue({ cachedUrl: 'blob:static', isPeeking: false })
+    const { container } = render(<ImageAttachment attachment={gif} />)
+    expect(screen.getByRole('img')).toHaveAttribute('src', gif.url)
+    vi.mocked(document.hasFocus).mockReturnValue(false)
+    fireEvent.blur(window)
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:static')
+    expect(container.querySelector('[data-gif-paused-badge]')).toBeInTheDocument()
+    expect(useAttachmentUrlSpy).toHaveBeenLastCalledWith(gif.thumbnail!.uri, thumbEnc, false)
+    expect(useCachedMediaUrlSpy).toHaveBeenLastCalledWith(gif.thumbnail!.uri, thumbEnc, true)
+    vi.mocked(document.hasFocus).mockReturnValue(true)
+    fireEvent.focus(window)
+    expect(screen.getByRole('img')).toHaveAttribute('src', gif.url)
+  })
+
+  it('waits for intersection and stops thumbnail-less playback offscreen or while hidden', () => {
+    let notify: IntersectionObserverCallback | undefined
+    let target: Element | undefined
+    const disconnect = vi.fn()
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { notify = callback }
+      observe(element: Element) { target = element }
+      unobserve() {}
+      disconnect = disconnect
+    })
+    try {
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+      const gif: FileAttachment = { url: 'https://files.example/visible.gif', mediaType: 'image/gif' }
+      const { unmount } = render(<ImageAttachment attachment={gif} />)
+      const intersect = (isIntersecting: boolean) => act(() => notify?.([{
+        target, isIntersecting, intersectionRatio: isIntersecting ? 1 : 0,
+      } as IntersectionObserverEntry], {} as IntersectionObserver))
+      expect(useAttachmentUrlSpy).toHaveBeenLastCalledWith(gif.url, undefined, false)
+      expect(screen.queryByRole('img')).toBeNull()
+      intersect(true)
+      expect(screen.getByRole('img')).toHaveAttribute('src', gif.url)
+      visibility.mockReturnValue('hidden')
+      fireEvent(document, new Event('visibilitychange'))
+      expect(screen.queryByRole('img')).toBeNull()
+      expect(useAttachmentUrlSpy).toHaveBeenLastCalledWith(gif.url, undefined, false)
+      expect(useCachedMediaUrlSpy).toHaveBeenLastCalledWith(gif.url, undefined, false)
+      intersect(false)
+      visibility.mockReturnValue('visible')
+      fireEvent(document, new Event('visibilitychange'))
+      expect(screen.queryByRole('img')).toBeNull()
+      intersect(true)
+      expect(screen.getByRole('img')).toHaveAttribute('src', gif.url)
+      unmount()
+      expect(disconnect).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('animates GIFs by default using attachment.url (and main encryption) instead of the static JPEG thumbnail', () => {

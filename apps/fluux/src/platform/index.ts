@@ -1,6 +1,6 @@
 // @scope.file app.platform.index
 // @hash sha256:89e1a64e265e0a8e
-// @ref default app.platform.capabilities sha256:c8c2ae05b151747a
+// @ref default app.platform.capabilities sha256:32fac08bd04675c3
 // Classify native hosts using plugin-os and browsers using mobile-first OS detection. Cache the derived capabilities for downstream callers.
 // Exposes test override/reset helpers and the macOS communication opt-in check.
 

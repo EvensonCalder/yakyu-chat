@@ -669,6 +669,26 @@
         "voiceRequestTitle": "Iarratas ar chead cainte",
         "voiceRequestBody": "Tá {{nick}} ag iarraidh cead cainte in {{room}}"
     },
+    "emojiPicker": {
+        "categoryLabel": "Catagóirí emoji",
+        "gridLabel": "Eangach emoji",
+        "skinTone": "Dath craicinn (lámha agus daoine)",
+        "searchResults": "Torthaí cuardaigh",
+        "noResults": "Níor aimsíodh aon emoji",
+        "previousPage": "Roimhe seo",
+        "nextPage": "Ar aghaidh",
+        "categories": {
+            "frequent": "In úsáid go minic",
+            "people": "Straoiseoga agus daoine",
+            "nature": "Ainmhithe agus an dúlra",
+            "foods": "Bia agus deoch",
+            "activity": "Gníomhaíochtaí",
+            "places": "Taisteal agus áiteanna",
+            "objects": "Rudaí",
+            "symbols": "Siombailí",
+            "flags": "Bratacha"
+        }
+    },
     "chat": {
         "selection": {
             "count": "{{num}} roghnaithe",

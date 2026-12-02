@@ -1,6 +1,6 @@
 // @scope.file ui.message_bubble
 // @hash sha256:53a640971a71f563
-// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.avatar sha256:b14db9e53632207b
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb

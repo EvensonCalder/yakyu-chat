@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetPlatformDetection } from '@/platform'
+import { resetPlatformDetection, setPlatformForTesting } from '@/platform'
 import { getVisibleCategories } from '@/components/settings-components/types'
 import { useAutoUpdate } from './useAutoUpdate'
 
@@ -110,5 +110,31 @@ describe('communication-enabled updater', () => {
       downloading: false,
       error: 'Signature verification failed',
     })
+  })
+
+  it('checks manually on Android and opens the GitHub release without invoking native installation', async () => {
+    const restorePlatform = setPlatformForTesting({ shell: 'mobile', os: 'android' })
+    try {
+      const releaseUrl = 'https://github.com/EvensonCalder/yakyu-chat/releases/tag/v0.19.0-yakyu.8'
+      checkYakyuRelease.mockResolvedValue({ status: 'available', version: '0.19.0-yakyu.8', releaseUrl })
+      const { result } = renderHook(() => useAutoUpdate({ autoCheck: true }))
+      expect(getVisibleCategories().map(category => category.id)).toContain('updates')
+      await act(async () => { await vi.runOnlyPendingTimersAsync() })
+      expect(checkYakyuRelease).not.toHaveBeenCalled()
+      await act(async () => { await result.current.checkForUpdate() })
+      expect(checkYakyuRelease).toHaveBeenCalledExactlyOnceWith('0.19.0-yakyu.7')
+      expect(result.current).toMatchObject({ available: true, checked: true, releaseUrl })
+      await act(async () => { await result.current.openReleasePage() })
+      expect(openInBrowser).toHaveBeenCalledExactlyOnceWith(releaseUrl)
+      await act(async () => {
+        await result.current.downloadAndInstall()
+        await result.current.relaunchApp()
+      })
+      expect(check).not.toHaveBeenCalled()
+      expect(install).not.toHaveBeenCalled()
+      expect(relaunch).not.toHaveBeenCalled()
+    } finally {
+      restorePlatform()
+    }
   })
 })

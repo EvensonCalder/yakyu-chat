@@ -1,6 +1,6 @@
 // @scope.file ui.file_attachments
-// @hash sha256:009570d0c99ebfc4
-// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @hash sha256:fb8113e76944792f
+// @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.reduced_motion sha256:c64d7d0f59523d25
 // @ref default ui.static_image_frame sha256:834e11c52f1c82ad
 // @ref default ui.media_display_size sha256:cf2d4d283f716f4d
@@ -8,11 +8,12 @@
 // @ref default ui.unplayable_media_card sha256:457f3cd618d6a0a7
 // @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
 // @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
+// @ref default app.hooks.use_inline_gif_activity sha256:df2e2565e757748a
 // @ref default app.utils.download sha256:d88b71355bcb55ad
 // @ref default app.utils.media_support sha256:7f82314839e23829
 // @ref default app.utils.save_action sha256:7a4e114e3afdee5a
 // @ref default app.utils.thumbnail sha256:61d5462ff99a033a
-// Inline image, GIF, video, audio, and file attachment renderers: animates GIFs by default (freezing under reduced motion), maps image/video preview sizes into consistent min/max bounds, and keeps videos height-locked without autoPlay.
+// Render inline attachments within stable preview bounds. Only active, visible inline GIFs can fetch and animate, and manual playback stays independent of inline visibility.
 import { useState, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Music, Film, FileText, Archive, File, BookOpen, Loader2, ImageOff, FileX, Image as ImageIcon } from 'lucide-react'
@@ -24,6 +25,7 @@ import { formatBytes, useAttachmentUrl, useCachedMediaUrl } from '@/hooks'
 import { DeferredMediaPlaceholder } from './DeferredMediaPlaceholder'
 import { UnplayableMediaCard } from './UnplayableMediaCard'
 import { useDeferredMedia } from '@/hooks/useDeferredMedia'
+import { useInlineGifActivity } from '@/hooks/useInlineGifActivity'
 import { useContextMenu } from '@/hooks/useContextMenu'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { useStaticFrameState } from '@/utils/staticImageFrame'
@@ -69,11 +71,26 @@ function isGifMimeType(mediaType?: string): boolean {
 /**
  * Image attachment preview with clickable link to full image.
  *
- * GIFs default to animating inline using the original URL (instead of the static
- * JPEG thumbnail generated on upload) unless reduced motion is enabled, in which
- * case they display the static thumbnail or a frozen first-frame PNG.
+ * GIF previews keep a stable intersection target across load and pause states.
  */
-export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoad, isOwnMessage }: AttachmentProps) {
+export const ImageAttachment = memo(function ImageAttachment(props: AttachmentProps) {
+  return isGifMimeType(props.attachment.mediaType)
+    ? <InlineGifAttachment {...props} />
+    : <ImageAttachmentPreview {...props} />
+})
+
+function InlineGifAttachment(props: AttachmentProps) {
+  const { ref, inViewport, active } = useInlineGifActivity()
+  return (
+    <div ref={ref} className="flow-root">
+      <ImageAttachmentPreview {...props} gifPaused={!active} gifInViewport={inViewport} />
+    </div>
+  )
+}
+
+function ImageAttachmentPreview({
+  attachment, onLoad, isOwnMessage, gifPaused = false, gifInViewport = true,
+}: AttachmentProps & { gifPaused?: boolean; gifInViewport?: boolean }) {
   const { t } = useTranslation()
   const isImage = isRenderableImageMime(attachment.mediaType)
   const isGif = isGifMimeType(attachment.mediaType)
@@ -84,13 +101,13 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
 
   // For standard images: prefer thumbnail when available (saves bandwidth).
   // For GIFs: use the main animated URL by default so GIFs play inline; switch
-  // to a static non-GIF thumbnail (when available) only under reduced motion.
+  // to a static non-GIF thumbnail when motion or visibility prevents playback.
   // Encryption params always track the chosen source (distinct keys per blob).
   const hasStaticThumbnail = Boolean(
     attachment.thumbnail?.uri && !isGifMimeType(attachment.thumbnail.mediaType),
   )
   const useThumbnail = isGif
-    ? (reducedMotion && hasStaticThumbnail)
+    ? ((gifPaused || reducedMotion) && hasStaticThumbnail)
     : Boolean(attachment.thumbnail?.uri)
   const originalImageSrc = useThumbnail ? attachment.thumbnail!.uri : attachment.url
   const originalEncryption = useThumbnail
@@ -109,6 +126,8 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
   // Key deferral by the canonical attachment URL so live reduced-motion toggles
   // do not re-lock an already approved GIF behind the tap-to-load placeholder.
   const { shouldLoad, approve } = useDeferredMedia(attachment.url, isOwnMessage)
+  const shouldFetch = isImage && shouldLoad && !gifPaused
+  const shouldPeek = isImage && (gifPaused ? gifInViewport && hasStaticThumbnail : !shouldLoad)
 
   // Fetch + decrypt if encrypted (XEP-0454), or proxy through the platform
   // cache for plaintext. Branches internal to the hook; renderer is
@@ -116,7 +135,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
   const { url: proxiedImageSrc, isLoading, error } = useAttachmentUrl(
     originalImageSrc,
     originalEncryption,
-    isImage && shouldLoad,
+    shouldFetch,
   )
 
   // When deferred, peek the local cache (network-free). A hit means the bytes
@@ -124,20 +143,19 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
   const { cachedUrl, isPeeking } = useCachedMediaUrl(
     originalImageSrc,
     originalEncryption,
-    isImage && !shouldLoad,
+    shouldPeek,
   )
 
   // Source actually rendered: the consent-gated fetch result, or the cache hit.
-  const effectiveSrc = shouldLoad ? proxiedImageSrc : cachedUrl
+  const effectiveSrc = shouldFetch ? proxiedImageSrc : shouldPeek ? cachedUrl : null
   // When reduced motion is active on a GIF without a static thumbnail, freeze
   // its first frame via canvas so it never auto-plays inline.
-  const needsStaticFrameFreeze = isGif && reducedMotion && !useThumbnail
+  const needsStaticFrameFreeze = isGif && reducedMotion && !gifPaused && !useThumbnail
   const { frame: frozenGifFrame, pending: freezingGif } = useStaticFrameState(
     effectiveSrc,
     needsStaticFrameFreeze,
   )
-  // True when shown purely from cache without consent — gates lightbox fetch.
-  const displayedFromCacheOnly = !shouldLoad && Boolean(cachedUrl)
+  const displaySrc = needsStaticFrameFreeze ? frozenGifFrame : effectiveSrc
 
   // Early return after hooks
   if (!isImage) {
@@ -149,7 +167,8 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
   const metaWidth = attachment.width ?? attachment.thumbnail?.width
   const metaHeight = attachment.height ?? attachment.thumbnail?.height
   const hasKnownDimensions = metaWidth !== undefined && metaHeight !== undefined
-  const activeDecoded = decodedMeta && decodedMeta.src === originalImageSrc ? decodedMeta : null
+  const dimensionKey = isGif ? attachment.url : originalImageSrc
+  const activeDecoded = decodedMeta?.src === dimensionKey ? decodedMeta : null
   const width = metaWidth ?? activeDecoded?.width
   const height = metaHeight ?? activeDecoded?.height
   const reserveBox = !hasKnownDimensions && !activeDecoded
@@ -159,7 +178,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
   const maxWidthPx = displayBox.widthPx
 
   // Show tap-to-load placeholder only when deferred AND nothing is cached.
-  if (isImage && !shouldLoad && !cachedUrl && !isPeeking) {
+  if (!shouldLoad && !effectiveSrc && (!shouldPeek || !isPeeking) && !lightboxOpen) {
     return (
       <DeferredMediaPlaceholder
         variant="box"
@@ -177,7 +196,9 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
 
   // Show loading placeholder while fetching (consent path), peeking the cache,
   // or extracting a frozen first frame for a GIF under reduced motion.
-  if ((shouldLoad && isLoading) || (!shouldLoad && isPeeking) || (needsStaticFrameFreeze && freezingGif)) {
+  const loadingPreview = (shouldFetch && isLoading) || (shouldPeek && isPeeking)
+    || (needsStaticFrameFreeze && freezingGif)
+  if (!gifPaused && !lightboxOpen && loadingPreview) {
     return (
       // The 8px top padding sits OUTSIDE the aspect-ratio box, exactly as on the shown image
       // below, so the row keeps its height when the image replaces the spinner.
@@ -198,7 +219,8 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
   // blob reclaim) must not collapse to a compact card, or every row below it
   // shifts — and a burst of such invalidations feeds the message-list
   // ResizeObserver scroll-correction loop on WebKitGTK.
-  if (error || !effectiveSrc || loadError) {
+  const previewFailed = (shouldFetch && error) || !effectiveSrc || loadError
+  if (!gifPaused && !lightboxOpen && previewFailed) {
     const inner = (
       <div
         className="flex flex-col items-center justify-center gap-2 px-3 rounded-lg bg-fluux-bg/60 border border-fluux-border hover:bg-fluux-hover/60 transition-colors text-fluux-muted"
@@ -253,13 +275,15 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
     )
   }
 
-  const displaySrc = needsStaticFrameFreeze ? (frozenGifFrame ?? effectiveSrc) : effectiveSrc
+  const showImage = displaySrc && !previewFailed && !loadingPreview
 
   return (
     <>
       <button
         type="button"
         data-context-image=""
+        data-intrinsic-image-size={activeDecoded ? '' : undefined}
+        aria-label={attachment.name || t('chat.imageAttachment')}
         onClick={() => {
           if (imageMenu.isOpen || imageMenu.longPressTriggered.current) return
           setLightboxOpen(true)
@@ -280,8 +304,9 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
             maxHeight: `${IMAGE_DISPLAY_BOUNDS.maxHeight}px`,
             minHeight: `${IMAGE_DISPLAY_BOUNDS.minHeight}px`,
           }}
+          className={showImage ? undefined : 'rounded-lg bg-fluux-hover/60 flex items-center justify-center'}
         >
-          <img
+          {showImage ? <img
             src={displaySrc}
             alt={attachment.name || t('chat.imageAttachment')}
             width={displayBox.widthPx}
@@ -294,10 +319,10 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
             // that injected a small reading-position drift compounding across conversation
             // re-opens (cached <img>s re-fire onLoad on every re-mount). Unsized images fall
             // back to a default box that the real decode CAN resize, so those still notify.
-            onLoad={hasKnownDimensions ? undefined : (event) => {
+            onLoad={hasKnownDimensions || (isGif && activeDecoded) ? undefined : (event) => {
               const img = event.currentTarget
               setDecodedMeta({
-                src: originalImageSrc,
+                src: dimensionKey,
                 width: img.naturalWidth || IMAGE_DISPLAY_BOUNDS.maxWidth,
                 height: img.naturalHeight || Math.round(IMAGE_DISPLAY_BOUNDS.maxWidth / IMAGE_DISPLAY_BOUNDS.defaultAspectRatio),
               })
@@ -307,9 +332,9 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
               failedUrlCache.add(originalImageSrc)
               setFailedSrc(originalImageSrc)
             }}
-          />
+          /> : <ImageIcon className="size-6 text-fluux-muted" aria-hidden="true" />}
         </div>
-        {isGif && reducedMotion && (
+        {isGif && (reducedMotion || gifPaused) && (
           <span
             data-gif-paused-badge=""
             className="pointer-events-none absolute bottom-2 start-2 px-1.5 py-0.5 rounded bg-black/70 text-[11px] font-semibold tracking-wide text-white"
@@ -320,7 +345,7 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
       </button>
       <ImageContextMenu
         originalUrl={attachment.url}
-        proxiedUrl={effectiveSrc}
+        proxiedUrl={useThumbnail ? null : effectiveSrc}
         encryption={attachment.encryption}
         filename={attachment.name}
         menu={imageMenu}
@@ -328,18 +353,18 @@ export const ImageAttachment = memo(function ImageAttachment({ attachment, onLoa
       {lightboxOpen && (
         <ImageLightbox
           src={attachment.url}
-          placeholderSrc={effectiveSrc ?? undefined}
+          placeholderSrc={displaySrc ?? undefined}
           alt={attachment.name || t('chat.imageAttachment')}
           downloadUrl={attachment.url}
           encryption={attachment.encryption}
           filename={attachment.name}
-          allowFetch={!displayedFromCacheOnly}
+          allowFetch={shouldLoad}
           onClose={() => setLightboxOpen(false)}
         />
       )}
     </>
   )
-})
+}
 
 /**
  * Video attachment with inline player and info bar

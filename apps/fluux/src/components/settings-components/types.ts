@@ -1,5 +1,5 @@
 // @scope.file app.components.settings_components.types
-// @hash sha256:223a7a1b6763f2d4
+// @hash sha256:3aae43cb7f23a181
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Declare the canonical settings category registry, platform/feature gating predicates (`getVisibleCategories`), deep-link fallback resolution (`resolveSettingsCategory`), and sidebar grouping (`getGroupedVisibleCategories`). Ensures platform-unavailable or disabled URLs fall back to `profile` and empty groups never render orphan headers.
 import type { LucideIcon } from 'lucide-react'
@@ -33,7 +33,7 @@ export interface SettingsCategoryConfig {
   group: SettingsGroup
   /** Only show in Tauri desktop app */
   desktopOnly?: boolean
-  /** Only show when in-app updater is enabled (macOS/Windows, not Linux) */
+  /** Only show where Settings can check for a release. */
   updaterOnly?: boolean
   /** Only show where media is cached on the filesystem, which the panel sizes and clears */
   mediaCacheOnly?: boolean

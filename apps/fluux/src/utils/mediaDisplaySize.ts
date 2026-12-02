@@ -1,6 +1,6 @@
 // @scope.file ui.media_display_size
 // @hash sha256:cf2d4d283f716f4d
-// @implements spec.media_attachments sha256:664e9d761a017e9d
+// @implements spec.media_attachments sha256:9f279dacaf3b5697
 // Pure aspect-ratio-preserving min/max display box mapper shared by ImageAttachment,
 // VideoAttachment, and their deferred/loading/error placeholders so tiny media scales up
 // cleanly to a readable minimum and oversized or extreme-ratio media stays bounded.

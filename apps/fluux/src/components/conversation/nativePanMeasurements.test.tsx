@@ -75,7 +75,7 @@ function measurementHarness(
       scroller.dispatchEvent(new Event('scroll'))
     }
   })
-  return { scroller, result, resize, mount, scrollThrough }
+  return { scroller, result, resize, mount, scrollThrough, row }
 }
 
 it.each(fixtures)('$kind: compensates an above-viewport remeasurement during backward native movement', fixture => {
@@ -121,6 +121,17 @@ it.each(fixtures)('$kind: keeps backward motion for the fold rule through a read
   // The library's backward rule leaves growth above the reader uncompensated.
   expect(scroller.scrollTop).toBe(after.top)
   expect(scroller.scrollTo).not.toHaveBeenCalled()
+})
+
+it.each(fixtures)('$kind: holds the reading position when a decoded image above the viewport grows', fixture => {
+  const { before, after, measurement } = fixture
+  const { scroller, resize, row, scrollThrough } = measurementHarness(fixture, { initialSize: measurement.size, takeoverOnScroll: true })
+  row.appendChild(document.createElement('button')).setAttribute('data-intrinsic-image-size', '')
+  scrollThrough(before.top, after.top)
+  vi.mocked(scroller.scrollTo).mockClear()
+  act(() => resize(measurement.oldSize))
+  expect(scroller.scrollTop).toBe(after.top + measurement.oldSize - measurement.size)
+  expect(scroller.scrollTo).toHaveBeenCalledOnce()
 })
 
 // Intent: the same direction must survive a correction written mid-scroll. A shrink above the reader

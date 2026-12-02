@@ -1,7 +1,7 @@
 // @scope.file ui.message_composer
 // @hash sha256:22baab113cff004b
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
-// @implements spec.emoji_picker sha256:23ffb61304d35444
+// @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
