@@ -1,3 +1,7 @@
+// @scope.file app.components.room_settings.room_settings_panel
+// @hash sha256:0adff97ad3b6f2be
+// Render the sectioned MUC room settings panel with a split desktop sidebar or mobile drill-in navigation, keyboard-accessible focus restoration, and per-section unsaved-change indicators. Stages server-driven XEP-0045 data-form edits locally for atomic submission while keeping dependent fields in the payload even when hidden and applying per-user notification choices immediately.
+
 /**
  * Sectioned room settings: a section list beside one section pane on desktop,
  * and a section list that drills into one section (with Back) on mobile.

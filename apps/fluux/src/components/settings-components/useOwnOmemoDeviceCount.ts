@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.use_own_omemo_device_count
+// @hash sha256:3292cadde443090e
+// Query the count of unique OMEMO device IDs published across the account's OMEMO 2 and legacy PEP lists without reading fingerprints or activating an OMEMO plugin. Returns `null` whenever offline, loading, or either list fails to read so callers never display a misleading zero.
 import { useEffect, useState } from 'react'
 import { useConnection, useXMPPContext, getBareJid } from '@fluux/sdk'
 import { pepAccessFor, readOwnDeviceLists } from '@fluux/omemo-plugin/devices'

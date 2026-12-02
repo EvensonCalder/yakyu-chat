@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.profile.profile_details_section
+// @hash sha256:2aa1ceb39b6805b8
+// Manage the user's own vCard/profile metadata fields (full name, organization, email, country) with inline editing, field deletion, and an add-field popover for unset keys. Fetches profile details upon connection and hides itself entirely while disconnected.
 import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Building2, Mail, MapPin, Pencil, Plus, Trash2, User, type LucideIcon } from 'lucide-react'

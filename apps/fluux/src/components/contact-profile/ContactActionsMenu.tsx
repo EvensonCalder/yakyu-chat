@@ -1,3 +1,6 @@
+// @scope.file app.components.contact_profile.contact_actions_menu
+// @hash sha256:2157f642695882e2
+// Render the contact profile overflow menu with conditional roster and blocking actions (rename, add, block/unblock, remove). Destructive actions are styled with danger semantics and gated by roster membership or block state.
 import { useTranslation } from 'react-i18next'
 import { Ban, Pencil, Trash2, UserPlus } from 'lucide-react'
 import { OverflowMenu, type OverflowMenuItem } from '../OverflowMenu'

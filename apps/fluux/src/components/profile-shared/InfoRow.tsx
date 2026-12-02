@@ -1,3 +1,6 @@
+// @scope.file app.components.profile_shared.info_row
+// @hash sha256:8bfe4703548bca67
+// Present an icon-prefixed profile metadata row with wrapped text, shared across contact profile cards.
 import type { LucideIcon } from 'lucide-react'
 
 interface InfoRowProps {

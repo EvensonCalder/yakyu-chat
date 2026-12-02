@@ -1,3 +1,7 @@
+// @scope.file app.components.settings_components.omemo_devices_section
+// @hash sha256:230bbdc9d97752f2
+// Read and remove the account's published OMEMO 2 and legacy PEP device entries directly without registering an OMEMO plugin, storing trust, or enrolling this client as a device. Drops stale reads via a monotonic counter and reloads server state after every confirmed removal attempt.
+
 // The account's OMEMO devices, as other apps published them, with a confirmed Remove.
 // Reads and edits the two device lists (OMEMO 2 and legacy) directly: it registers no plugin, saves no trust and
 // makes Fluux no device, so it works before OMEMO is turned on and stores nothing on this device.

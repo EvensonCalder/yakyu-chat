@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.profile.own_profile_hero
+// @hash sha256:66e6af488f1507b3
+// Render the own-profile header with editable avatar, inline PEP nickname editing/reset, bare JID, live presence indicator, and status message. Disables mutations while offline and resets local edit state whenever the external nickname or local-part changes.
 import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Camera, Pencil, Trash2 } from 'lucide-react'

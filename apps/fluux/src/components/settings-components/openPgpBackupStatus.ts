@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.open_pgp_backup_status
+// @hash sha256:72d109f8ac50488d
+// Normalize OpenPGP server-backup status and foreign-key ownership checks (`readBackupStatus`, `readBackupHoldsOtherKey`) across plugins with full hash-verified inspection and older marker-only plugins. Never rejects and always maps failed probes to `unknown` rather than `absent` so callers preserve overwrite confirmations.
 import type { BackupProbeResult, BackupStatus } from '@fluux/openpgp-plugin'
 
 /** What the Encryption screens read from the OpenPGP plugin about the server backup. */

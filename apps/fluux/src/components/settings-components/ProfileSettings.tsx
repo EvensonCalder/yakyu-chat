@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.profile_settings
+// @hash sha256:5810396b883c0c08
+// Compose the own-profile settings view—offline banner, `OwnProfileHero`, `ProfileDetailsSection`, `AccountSection`, and `DevicesSection`—and own modal state for avatar cropping and password changes.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getBareJid, getLocalPart, useConnection, usePresence } from '@fluux/sdk'

@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.encryption_settings
+// @hash sha256:fb88904c5dfac98b
+// Route Settings > Encryption between the overview screen and protocol-specific subpages (`OpenPgpSettings`, `OmemoSettings`). On the overview, synthesizes live OpenPGP status and other-app OMEMO device counts into summary navigation rows.
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'

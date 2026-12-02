@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.ios_notifications_card
+// @hash sha256:3e988d7bf5d42a23
+// Present the two-step iOS notification setup card: OS alert authorization (requesting permission or deep-linking to `app-settings:`) and closed-app server push toggling, plus native diagnostic export. Gates the closed-app push toggle on granted iOS permission, active connection, and server push support.
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, BellOff, ChevronRight, Send } from 'lucide-react'

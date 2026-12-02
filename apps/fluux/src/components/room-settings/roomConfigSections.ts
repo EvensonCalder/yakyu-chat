@@ -1,3 +1,7 @@
+// @scope.file app.components.room_settings.room_config_sections
+// @hash sha256:491967455a5b6108
+// Map server-supplied XEP-0045 and ejabberd room configuration form fields into ordered settings sections, groups, localized labels, and conditional `dependsOn` rules (`groupFields`). Routes unrecognized non-hidden fields into Advanced > Other so server-specific options are never silently dropped.
+
 /**
  * Groups a server's XEP-0045 room configuration form into the sections the
  * room settings dialog shows. The form is server-driven: known vars (XEP-0045

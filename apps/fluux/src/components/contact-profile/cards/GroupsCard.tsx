@@ -1,3 +1,6 @@
+// @scope.file app.components.contact_profile.cards.groups_card
+// @hash sha256:3947200294ba9585
+// Render roster group badges for a contact on their profile grid. Self-nulls for non-roster contacts or contacts without any assigned groups.
 import { useTranslation } from 'react-i18next'
 
 interface GroupsCardProps {

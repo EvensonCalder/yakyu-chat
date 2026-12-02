@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.privacy_settings
+// @hash sha256:992a36b4140afaff
+// Configure per-account typing-indicator privacy, server-side MAM archiving defaults (`getArchivingPreferences`/`chooseArchiving`), and global media auto-download policy. Keys account-scoped subcontrols by JID and tracks active async scopes so responses from prior accounts or unmounted sessions cannot overwrite current state.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConnection, useXMPPContext, RequestTimeoutError, type ArchivingDefault, type ArchivingPreferences } from '@fluux/sdk'

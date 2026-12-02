@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.profile.account_section
+// @hash sha256:df8666e4a3ffd5d8
+// Show connection diagnostics (transport method, SASL auth mechanism), web push status link, and server-gated password-change trigger in the own-profile settings view. Self-nulls when none of those account items are applicable.
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Key } from 'lucide-react'
 import { useConnection } from '@fluux/sdk'

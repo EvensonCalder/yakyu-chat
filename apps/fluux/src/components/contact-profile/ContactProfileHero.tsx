@@ -1,3 +1,6 @@
+// @scope.file app.components.contact_profile.contact_profile_hero
+// @hash sha256:fb76e4df8beaefb6
+// Display a contact's identity header with enlargable avatar lightbox, presence indicator, inline roster-name editing, and primary start-conversation CTA. Inline rename commits on Enter or blur, cancels on Escape, and is restricted to contacts already in the roster.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageCircle, Pencil } from 'lucide-react'

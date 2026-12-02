@@ -1,3 +1,6 @@
+// @scope.file app.components.contact_profile.cards.about_card
+// @hash sha256:e305f1937ea90415
+// Display a contact's vCard/profile metadata fields (full name, organization, email, country) using shared `InfoRow` entries. Self-nulls when none of the supported profile fields are populated so the parent grid stays free of empty cards.
 import { useTranslation } from 'react-i18next'
 import { Building2, Mail, MapPin, User } from 'lucide-react'
 import { type ProfileDetails } from '@fluux/sdk'

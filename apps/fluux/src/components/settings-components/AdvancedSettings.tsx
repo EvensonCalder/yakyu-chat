@@ -1,3 +1,6 @@
+// @scope.file app.components.settings_components.advanced_settings
+// @hash sha256:091ea49b0d17a3c5
+// Toggle global advanced mode via `useAdvancedModeStore` and provide a collapsible disclosure explaining where developer/server tools (XML console and custom server fields) appear in the UI.
 import { useTranslation } from 'react-i18next'
 import { useAdvancedModeStore } from '@/stores/advancedModeStore'
 import { SettingsGroup } from '@/components/ui/SettingsGroup'
