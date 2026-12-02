@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.autocomplete_aria
+// @hash sha256:d2890a43b3825e29
+// Defines the shared combobox ARIA attribute builder and stable encoded option-ID format linking the composer input to active autocomplete listboxes, keeping `role="combobox"` persistent while toggling `aria-expanded` for screen-reader reliability.
+
 import type React from 'react'
 
 /**

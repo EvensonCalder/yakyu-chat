@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.mention_autocomplete_menu
+// @hash sha256:73fd6373f5436472
+// Renders the room `@nick` / `@all` mention completion listbox above the composer with suggestion-limit truncation hints, matching the shared combobox ARIA option contract and preventing mousedown focus loss.
+
 import { useKeyboardScrollClaim } from '../../hooks/useKeyboardScrollClaim'
 import { useEffect, useRef } from 'react'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'

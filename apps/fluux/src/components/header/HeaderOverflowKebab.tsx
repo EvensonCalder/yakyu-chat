@@ -1,3 +1,7 @@
+// @scope.file app.components.header.header_overflow_kebab
+// @hash sha256:faf88e8cb9b4f802
+// Renders the conversation header overflow (`⋯`) menu with one-level action and custom-panel submenus, switching between a focus-trapped anchored dropdown on hover devices and `TouchMenu` on touch devices while suppressing hover tooltips and managing Escape/Space focus semantics.
+
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MoreVertical, ChevronLeft, ChevronRight, Check, type LucideIcon } from 'lucide-react'

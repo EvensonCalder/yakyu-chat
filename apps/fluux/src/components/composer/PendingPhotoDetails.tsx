@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.pending_photo_details
+// @hash sha256:dd1f3bd94ad3c3e2
+// Displays pending photo reduction state (preparing, failed fallback, or reduced vs. original toggle with size/dimension metadata) and enforces upload size limit alerts accounting for encryption overhead.
+
 import { useTranslation } from 'react-i18next'
 import { Loader2 } from 'lucide-react'
 import type { PendingPhoto } from '@/hooks/usePendingAttachment'

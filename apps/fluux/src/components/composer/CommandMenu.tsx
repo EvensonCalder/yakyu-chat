@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.command_menu
+// @hash sha256:fb7886b270cc100d
+// Renders the slash-command completion popover above the message composer, keeping the keyboard-selected item scrolled into view via `navSerial` claims and dismissing on outside pointerdown events.
+
 import { useKeyboardScrollClaim } from '../../hooks/useKeyboardScrollClaim'
 import { useEffect, useRef } from 'react'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'

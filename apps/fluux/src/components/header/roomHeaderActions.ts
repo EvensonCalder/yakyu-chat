@@ -1,3 +1,7 @@
+// @scope.file app.components.header.room_header_actions
+// @hash sha256:1992c2456e074c36
+// Builds MUC header notification and room-management action groups (`buildNotifyGroup`, `buildManagementGroup`), encoding bookmark-persistence vs. session-only notification semantics, save-failure surfacing, and owner/admin capability gating.
+
 import type { TFunction } from 'i18next'
 import { resolveNotifyLevel, savedNotifyLevel, type NotifyLevel, type Room } from '@fluux/sdk'
 import { AtSign, Bell, BellOff, BellRing, Settings, Type, Image, Trash2, UserMinus, Award, Shield } from 'lucide-react'

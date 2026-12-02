@@ -1,3 +1,7 @@
+// @scope.file app.components.header.header_overflow
+// @hash sha256:209eab23bdab79b3
+// Defines shared header overflow menu types (`HeaderActionItem`, `HeaderActionGroup`, `OverflowTier`) and literal Tailwind container-query (`@[440px]:`) class pairs so each responsive action renders either inline or inside the kebab menu, never both.
+
 import type { LucideIcon } from 'lucide-react'
 
 /** A single selectable action or option (a kebab/sheet row, or a dropdown item). */

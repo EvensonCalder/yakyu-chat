@@ -1,3 +1,7 @@
+// @scope.file app.components.composer.use_mention_references
+// @hash sha256:f8deae85feaa7ce2
+// Tracks a room draft's `MentionReference[]` alongside the exact baseline text they belong to, adopting editor-emitted references directly while reconciling offsets across external composer rewrites, mention insertions, and draft restorations.
+
 import { useCallback, useRef, useState } from 'react'
 import type { MentionReference } from '@fluux/sdk'
 import { reconcileReferences } from './reconcileReferences'

@@ -1,3 +1,7 @@
+// @scope.file app.components.header.header_submenu_button
+// @hash sha256:2042296824114f1a
+// Renders an inline header action button with an anchored dropdown submenu for a `HeaderActionGroup`, coordinating outside-click dismissal, topmost Escape handling, and hover-tooltip suspension while open.
+
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, Check, type LucideIcon } from 'lucide-react'
 import { Tooltip } from '../Tooltip'
