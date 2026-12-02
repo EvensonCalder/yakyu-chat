@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.search_store
+// @hash sha256:0a72d312905a210f
+// Manages ephemeral full-text search state combining debounced local index queries with on-demand server MAM archive searches, filter-token parsing (in:/from:), context loading, and result deduplication. Reconciles cached retractions and room message snapshots across account-scoped store sources.
+
 /**
  * Search store for managing full-text search state.
  *

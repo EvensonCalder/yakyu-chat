@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.read_marker_sync
+// @hash sha256:76141f77156d3ef6
+// Pure XEP-0490 remote-displayed marker resolution, stashed-marker folding, supersession detection, and per-session MDS gating shared by chatStore and roomStore. Resolves remote stanza IDs against loaded slices or cache rows without regressing local read pointers or coupling divider placement.
+
 /**
  * XEP-0490 (Message Displayed Synchronization) remote-read-position
  * resolution — shared by chatStore and roomStore, whose applyRemoteDisplayed

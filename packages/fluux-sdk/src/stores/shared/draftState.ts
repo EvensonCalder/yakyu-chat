@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.draft_state
+// @hash sha256:f31d6e4ffaa1cf2f
+// Shared pure copy-on-write helpers (setDraft, getDraft, clearDraft) for conversation and room composer drafts, automatically deleting entries whose text is empty or whitespace-only.
+
 /**
  * Shared draft management utilities.
  *

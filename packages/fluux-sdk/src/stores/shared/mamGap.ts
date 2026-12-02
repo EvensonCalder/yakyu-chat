@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.mam_gap
+// @hash sha256:cc78958bdf71e01d
+// Manages persisted per-entity GapInterval lists recording structurally proven archive holes (incomplete forward walks, disjoint fetch-latest seams, detached date pages) and their progressive closure from forward or backward pagination. Never infers gaps from timestamp discontinuities alone.
+
 /**
  * Persisted history-gap metadata for rooms and 1:1 conversations.
  *

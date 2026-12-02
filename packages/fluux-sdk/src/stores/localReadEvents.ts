@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.local_read_events
+// @hash sha256:f7c5254e389fd377
+// Pub/sub channel emitting read positions explicitly confirmed by this client's reader (excluding remote XEP-0490 MDS updates). Exposes per-kind listener checks so stores skip collecting resident read evidence when no consumer is subscribed.
+
 import type { ReadPointer } from '../core/types/readState'
 
 /** A read position confirmed by this client's reader, excluding remote MDS updates. */

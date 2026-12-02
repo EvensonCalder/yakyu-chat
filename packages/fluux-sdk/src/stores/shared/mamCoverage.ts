@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.mam_coverage
+// @hash sha256:42573c9e9a8ac1ec
+// Manages serialization, merge transitions, and bottom-anchor resolution for persisted contiguous-with-live MAM CoverageRecords. Classifies transitions so persistence force-flushes contiguity disproofs (replaced) while safely throttling shallower-on-crash transitions.
+
 /**
  * Coverage transitions for the persisted contiguous-with-live record
  * ({@link CoverageRecord}).

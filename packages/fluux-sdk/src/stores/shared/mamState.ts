@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.mam_state
+// @hash sha256:d4b430c906027905
+// Pure state-transition helpers for per-entity MAM query state (HistoryQueryState), independently tracking backward archive completion (isHistoryComplete), forward live catch-up (isCaughtUpToLive), loading/error flags, and coverage-bottom proof across chatStore and roomStore.
+
 /**
  * Shared MAM (Message Archive Management) state utilities.
  *

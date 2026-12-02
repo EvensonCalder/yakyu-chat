@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.viewport_evidence
+// @hash sha256:6c254d6603f8c9d2
+// Account- and generation-scoped registry tracking whether an active conversation's viewport is genuinely at the live edge (unknown, at-edge, or away). Enforces single-owner generation creation in store activation paths and treats unknown or stale evidence conservatively so scrolled-up views never auto-advance read pointers.
+
 /**
  * SDK-owned, generation-scoped viewport evidence.
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.archive_merge_diagnostics
+// @hash sha256:835b815b5da65c5a
+// Computes and publishes archive-merge diagnostic tallies recording how many rows a MAM merge returned, added, backfilled, persisted, or skipped. Centralizes the accounting math and deferred durable-write reporting so chat and room stores cannot drift.
+
 /**
  * What an archive merge did with every row it was given.
  *

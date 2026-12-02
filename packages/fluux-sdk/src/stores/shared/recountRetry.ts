@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.recount_retry
+// @hash sha256:32cadc6929c77687
+// Generation-scoped scheduler that holds initial unread recounts until ready and serializes at most one trailing retry after a deferred recount. Prevents sustained live traffic or incomplete catch-up from turning archive recounting into an unbounded timer loop.
+
 export interface RecountRetryOptions {
   allowActive: boolean
 }

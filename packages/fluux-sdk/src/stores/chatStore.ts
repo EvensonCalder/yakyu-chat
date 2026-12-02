@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.chat_store
+// @hash sha256:1bda39a2d74bbd27
+// Owns 1:1 conversation state, resident message sliding windows, drafts, MAM query/gap/coverage metadata, typing timeouts, and local persistence for an account. Delegates read-position transitions, archive merges, and map fan-out to shared store primitives while enforcing account-scoped isolation and message identity reconciliation.
+
 import { saveDateLookupPage } from './shared/dateLookupCache'
 import { badgeMessageKey } from '../diagnostics/badgeIdentity'
 import { reactionUpdate } from '../utils/reactions'

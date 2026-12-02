@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.pending_retractions
+// @hash sha256:0f48514a91091aba
+// Stores bounded per-entity queues (capped at 50) of XEP-0424/0425 retractions whose targets were not resident on arrival, and replays them onto newly loaded or arriving message slices via tiered identity resolution so tombstones land late rather than never.
+
 /**
  * Pending retractions (XEP-0424) — shared by the chat and room stores.
  *

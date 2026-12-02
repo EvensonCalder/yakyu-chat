@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.read_state_generation
+// @hash sha256:dc29f6974527f361
+// Exposes a unified kind-parameterized reader over chatStore and roomStore read-state generation counters. Callers sample the generation in the same turn as a read pointer to detect cache wipes or entity invalidations that break forward-only pointer monotonicity.
+
 /**
  * The generation a conversation's read state belongs to, for either entity kind.
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.keyed_map_edits
+// @hash sha256:02444b8af0ec7723
+// Pure copy-on-write single-map editors shared by chatStore and roomStore for clearing markers, coverage entries, gap anchors, and reading preview timestamps. Returns null on no-ops so callers preserve map identity, skip re-renders, and decide store-specific persistence independently.
+
 /**
  * Copy-on-write edits to the per-entity maps both stores keep.
  *

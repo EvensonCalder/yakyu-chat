@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.pending_entity_writes
+// @hash sha256:9646b338e365346c
+// Tracks in-flight asynchronous write tokens per entity using unique Symbols so stores can detect pending persistence, cancel invalidated entities on teardown, and guard deferred transitions against stale completions.
+
 export interface PendingEntityWriteToken {
   readonly value: symbol
 }

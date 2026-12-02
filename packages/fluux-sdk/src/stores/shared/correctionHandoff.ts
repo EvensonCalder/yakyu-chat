@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.correction_handoff
+// @hash sha256:c76dc7258419e693
+// Reconciles XEP-0308 message corrections and retractions across resident rows, cached history slices, and detached room quote previews while validating author identity and archive conflicts. Preserves resident row references and identity keys when hydration produces no effective content change.
+
 import type { RoomMessage } from '../../core/types/room'
 import type { SDKEvents } from '../../core/types/sdk-events'
 import { roomStanzaIdsMergeable } from '../../utils/roomStanzaId'

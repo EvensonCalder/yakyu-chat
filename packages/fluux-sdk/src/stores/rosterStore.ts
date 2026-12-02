@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.roster_store
+// @hash sha256:d700bbf0017b156c
+// Manages the XMPP contact roster, multi-resource presence aggregation by priority/show rank, avatars, and XEP-0392 consistent light/dark contact colors. Contains subscriber exceptions and returns stable empty array references for empty derived lists.
+
 import { createStore } from 'zustand/vanilla'
 import { containSubscriberErrors } from './shared/containSubscriberErrors'
 import type { Contact, PresenceStatus, PresenceShow, ResourcePresence } from '../core/types'

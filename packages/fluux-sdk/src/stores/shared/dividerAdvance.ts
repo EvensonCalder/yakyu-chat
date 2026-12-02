@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.divider_advance
+// @hash sha256:66211d90662f659c
+// Advances an already-parked new-message divider forward on remote XEP-0490 read markers while enforcing three invariants: never create a cleared divider, never retire a parked divider, and never move backward or guess when either endpoint is absent from the resident slice.
+
 import type { NotificationMessage } from './notificationState'
 import * as notifState from './notificationState'
 import { isAhead, type ReadPointer } from './readPointer'

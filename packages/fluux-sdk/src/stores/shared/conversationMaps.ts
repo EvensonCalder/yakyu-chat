@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.conversation_maps
+// @hash sha256:87bf6a1212c4ff00
+// Single copy-on-write writer for chatStore's conversationEntities, conversationMeta, and derived conversations compat map. Prevents cross-map drift structurally by deriving compat entries via { ...entity, ...meta } while preserving untouched map references to avoid unnecessary subscriber re-renders.
+
 /**
  * The single writer for chatStore's three conversation maps.
  *

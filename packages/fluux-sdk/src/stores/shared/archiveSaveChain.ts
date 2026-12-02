@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.archive_save_chain
+// @hash sha256:cba615a458d8e04b
+// Serializes per-entity archive-page IndexedDB write outcomes via a cumulative-AND promise chain so a deferred cursor commit for page N+1 cannot apply if an earlier page failed. Poisons the entity's chain on failure for the session and self-clears once drained cleanly.
+
 /**
  * Per-entity serialization of archive-page write outcomes.
  *

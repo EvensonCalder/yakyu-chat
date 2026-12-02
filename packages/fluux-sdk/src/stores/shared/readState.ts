@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.read_state
+// @hash sha256:20cfe61491ce44a6
+// Pure total-order cache-position comparators, kind-discriminated tie-break key builders (chat vs room), and read-boundary floor predicates underlying archive-derived unread counts. Re-exports isRenderableStoredMessage so live increments and archive walks share identical renderability criteria.
+
 /**
  * Pure core for deriving unread state from the message archive.
  *

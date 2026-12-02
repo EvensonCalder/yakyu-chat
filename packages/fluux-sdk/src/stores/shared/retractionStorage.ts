@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.retraction_storage
+// @hash sha256:4d5adb84b9b9101c
+// Implements the durable half of XEP-0424/0425 message retractions for both resident and unresident chat/room targets: resolves canonical identity aliases in IndexedDB, scrubs cached message content, deletes search index documents, records retracted identities, and redacts matching saved copies.
+
 /**
  * The durable half of a retraction (XEP-0424) — shared by the chat and room stores.
  *

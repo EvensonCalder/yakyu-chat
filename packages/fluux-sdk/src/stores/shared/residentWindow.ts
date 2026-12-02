@@ -1,3 +1,7 @@
+// @scope.file sdk.stores.shared.resident_window
+// @hash sha256:5b36158ee3ae8efd
+// Holds the configurable per-conversation in-memory sliding-window message bound (5000 in production) with a clamped dev/test setter so pagination, eviction, and jump-to-latest paths can be exercised with small backlogs.
+
 /**
  * The sliding-window bound: the maximum number of messages kept RESIDENT in memory per
  * conversation. The rest live durably in IndexedDB (+ MAM on the server) and are paged in/out
