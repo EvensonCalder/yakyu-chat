@@ -1,3 +1,7 @@
+// @scope.file app.demo.conversations.james
+// @hash sha256:9228a58116296348
+// Curated 1:1 demo message history with James showcasing link previews, image attachments, reactions, and fenced Python code blocks for multi-language syntax highlighting.
+
 import type { Message } from '@fluux/sdk'
 import { hoursAgo, daysAgo } from '@fluux/sdk/demo'
 import { DOMAIN, SELF_JID } from '../constants'

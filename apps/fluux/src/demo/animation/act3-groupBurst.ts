@@ -1,3 +1,7 @@
+// @scope.file app.demo.animation.act3_group_burst
+// @hash sha256:e78ee54180a62dac
+// Act 3 (1:30-2:15) of the demo animation timeline: showcases rich media and file transfers via Olivia's image message, lightbox/upload tutorial hints, and simulated upload-progress custom events.
+
 /**
  * Act 3 — Rich Media & Files (1:30–2:15)
  * Demonstrates images, file sharing, and upload progress.

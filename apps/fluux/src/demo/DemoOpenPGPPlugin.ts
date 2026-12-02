@@ -1,3 +1,8 @@
+// @scope.file app.demo.demo_open_pgpplugin
+// @hash sha256:502df262d8ad762c
+// In-memory demo implementation of E2EEPlugin plus the extra OpenPGP settings and conflict-resolution methods expected by UI panels, using simulated delays instead of IndexedDB, keychain, or PEP.
+// Pre-verifies Ava's fingerprint so verified badges appear immediately, and supports ?e2ee=conflict to force a missing-local-key server conflict state.
+
 import type {
   E2EEPlugin,
   E2EEProtocolDescriptor,

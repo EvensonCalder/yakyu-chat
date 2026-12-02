@@ -1,3 +1,7 @@
+// @scope.file app.demo.rooms.design_review
+// @hash sha256:9d4d0bcc80bb12f8
+// Fixture for the pre-joined Design Review MUC room showcasing moderator message retraction, a hide-results-before-vote poll, replies, and reactions.
+
 import type { RoomMessage } from '@fluux/sdk'
 import type { DemoRoomData } from '@fluux/sdk/demo'
 import { hoursAgo } from '@fluux/sdk/demo'

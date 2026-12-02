@@ -1,3 +1,7 @@
+// @scope.file app.demo.shell_settled_probe
+// @hash sha256:8552b0a6eed2b889
+// E2E readiness probe that sets window.__fluuxShellSettled only in the post-mount effect cycle after [data-nav="messages"] enters the DOM, ensuring ChatLayout's session-storage route-restore effect has already flushed before harnesses navigate.
+
 import { useEffect, useState } from 'react'
 
 /** The e2e boot waits on this global (e2e/harness/demoBoot.ts). */

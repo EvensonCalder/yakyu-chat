@@ -1,3 +1,7 @@
+// @scope.file app.demo.showcase.constants
+// @hash sha256:318acd820845030f
+// Identity, asset-path, peer-JID, and room-JID constants for the marketing showcase scene; preserves the default demo self JID and ava@ peer so DemoOpenPGPPlugin and E2EE bindings remain valid.
+
 import { CONFERENCE, DOMAIN } from '../constants'
 
 /**

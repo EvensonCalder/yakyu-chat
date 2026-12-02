@@ -1,3 +1,7 @@
+// @scope.file app.demo.rooms.board_private
+// @hash sha256:b9234f1c98238699
+// Fixture for the bookmarked, password-protected Board room that starts unjoined to exercise the offline 401 unlock and password-memory flow (issue #1126).
+
 import type { RoomMessage } from '@fluux/sdk'
 import type { DemoRoomData } from '@fluux/sdk/demo'
 import { hoursAgo } from '@fluux/sdk/demo'

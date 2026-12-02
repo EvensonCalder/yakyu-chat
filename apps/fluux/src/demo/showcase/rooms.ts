@@ -1,3 +1,7 @@
+// @scope.file app.demo.showcase.rooms
+// @hash sha256:1aefba11dbbe773b
+// Builds the Launch, Design Studio, and Community showcase MUC rooms with realistic occupant rosters, mentions, polls, archived room message IDs for forwarding, and image attachments.
+
 import type { RoomMember, RoomMessage, RoomOccupant } from '@fluux/sdk'
 import type { DemoRoomData } from '@fluux/sdk/demo'
 import { daysAgo, hoursAgo, minutesAgo } from '@fluux/sdk/demo'

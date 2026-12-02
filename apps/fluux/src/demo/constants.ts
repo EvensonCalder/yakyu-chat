@@ -1,3 +1,7 @@
+// @scope.file app.demo.constants
+// @hash sha256:6f2fe1b682251436
+// Centralizes canonical demo domain, self identity, avatar base path, and pre-joined, password-locked, and discoverable room JIDs so demo fixtures, animations, and e2e harnesses stay aligned.
+
 /**
  * Shared constants for demo data — JIDs, room addresses, asset paths.
  */

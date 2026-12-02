@@ -1,3 +1,8 @@
+// @scope.file app.demo.perf_harness
+// @hash sha256:8e41ee85124d4bef
+// Parses ?stress= URL parameters and exposes window.__perf scenarios (roster storms, presence flaps, inactive message bursts, modal toggles, and room switches) to measure per-event React render counts and mount latency.
+// Spaces synthetic store events across frames by default so React 18 batching does not mask per-event fan-out regressions.
+
 import type { StressScenario } from '@fluux/sdk/demo'
 import { chatStore, roomStore, rosterStore } from '@fluux/sdk/stores'
 

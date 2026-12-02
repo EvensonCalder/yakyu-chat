@@ -1,3 +1,7 @@
+// @scope.file app.demo.conversations.mia
+// @hash sha256:ebfbea9339e2b1e0
+// Curated 1:1 demo message history with Mia exercising XEP-0424 message retraction rendering alongside unread sprint-planning messages.
+
 import type { Message } from '@fluux/sdk'
 import { hoursAgo, daysAgo } from '@fluux/sdk/demo'
 import { DOMAIN, SELF_JID } from '../constants'

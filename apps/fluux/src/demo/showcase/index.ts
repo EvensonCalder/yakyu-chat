@@ -1,3 +1,7 @@
+// @scope.file app.demo.showcase.index
+// @hash sha256:7a8b0b8e6d6a1f92
+// Entry point for demo.html?scene=showcase that builds curated DemoData with fresh relative timestamps, kept isolated from the default e2e test fixture.
+
 /**
  * Showcase scene (`demo.html?scene=showcase`): curated data for marketing
  * screenshots and the public demo's first impression.

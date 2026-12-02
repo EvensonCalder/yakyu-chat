@@ -1,3 +1,8 @@
+// @scope.file app.demo.demo_load_older
+// @hash sha256:f1843cfa433c6fa6
+// Patches DemoClient MAM query methods to synthesize strictly older, height-variable message batches for stress-* rooms and stress-contact 1:1 chats so scroll-up prepend-anchor restoration runs through the real store merge path offline.
+// Gated exclusively to stress targets so curated demo histories remain finite.
+
 /**
  * Demo "load older messages" (MAM scroll-up) support for rooms AND 1:1 chats.
  *

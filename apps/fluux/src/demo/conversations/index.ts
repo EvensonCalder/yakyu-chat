@@ -1,3 +1,7 @@
+// @scope.file app.demo.conversations.index
+// @hash sha256:b9fe8289232023c0
+// Aggregates per-contact demo message arrays into the initial Conversation summaries (with preset unread counts) and message Map expected by buildDemoData.
+
 import type { Message, Conversation } from '@fluux/sdk'
 import { DOMAIN } from '../constants'
 import { EMMA_MESSAGES } from './emma'

@@ -1,3 +1,7 @@
+// @scope.file app.demo.showcase.conversations
+// @hash sha256:74652b3d5548bd33
+// Builds clean, error-free 1:1 showcase conversations themed around a product launch evening, covering verified OpenPGP chat, media attachments, audio, PDFs, link previews, and code without e2e edge-case clutter.
+
 /**
  * One-to-one conversations of the showcase scene: a team preparing a product
  * launch evening. Each thread shows a different kind of content, and none shows

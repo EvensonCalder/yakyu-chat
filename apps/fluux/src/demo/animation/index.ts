@@ -1,3 +1,7 @@
+// @scope.file app.demo.animation.index
+// @hash sha256:dfd4f842d845f058
+// Composes acts 1 through 6 into the complete 5-minute DemoAnimationStep timeline consumed by DemoClient and DemoTutorialProvider.
+
 /**
  * 5-minute demo animation timeline, assembled from 6 acts.
  */

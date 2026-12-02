@@ -1,3 +1,7 @@
+// @scope.file app.demo.showcase.contacts
+// @hash sha256:22fa8f22dd56e827
+// Curated contact roster and per-resource presence list for the showcase scene, mapping available photographic avatars while leaving Liam on a letter avatar.
+
 import type { Contact } from '@fluux/sdk'
 import type { DemoPresence } from '@fluux/sdk/demo'
 import { AVATAR_BASE } from '../constants'

@@ -1,3 +1,7 @@
+// @scope.file app.demo.animation.act5_rich_features
+// @hash sha256:8853e6c24c7f0a08
+// Act 5 (3:15-4:15) of the demo animation timeline: demonstrates power-user features including keyboard shortcuts and theme hints, Python syntax-highlighted code messages, and ambient room message moderation.
+
 /**
  * Act 5 — Customization & Power Features (3:15–4:15)
  * Keyboard shortcuts, theme/language, code highlights, moderation (ambient).

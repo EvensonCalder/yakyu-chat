@@ -1,3 +1,7 @@
+// @scope.file app.demo.contacts
+// @hash sha256:9713500c64364643
+// Defines the default demo roster contacts and multi-resource presence entries across online, away, dnd, and offline states for DemoClient seeding.
+
 /**
  * Demo contacts and per-resource presence data.
  */

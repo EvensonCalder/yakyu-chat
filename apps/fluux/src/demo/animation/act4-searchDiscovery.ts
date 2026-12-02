@@ -1,3 +1,7 @@
+// @scope.file app.demo.animation.act4_search_discovery
+// @hash sha256:4b18fc3abd92e6e8
+// Act 4 (2:15-3:15) of the demo animation timeline: drives interactive poll creation and votes in Team Chat, stranger message requests, @mentions, link previews, and search/saved-message tutorial prompts.
+
 /**
  * Act 4 — Activity, Search & Mentions (2:15–3:15)
  * Stranger messages, polls, search, link previews, @mentions.

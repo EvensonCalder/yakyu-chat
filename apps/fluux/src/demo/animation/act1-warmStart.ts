@@ -1,3 +1,7 @@
+// @scope.file app.demo.animation.act1_warm_start
+// @hash sha256:2a517a06f9f8e1b3
+// Act 1 (0:00-0:45) of the demo animation timeline: triggers initial welcome/conversations tutorial hints and live typing/message events from Emma to establish workspace responsiveness.
+
 /**
  * Act 1 — Welcome & Navigation (0:00–0:45)
  * Orients the user, then shows the app is alive with typing and presence.

@@ -1,3 +1,7 @@
+// @scope.file app.demo.conversations.ava
+// @hash sha256:def850cf72ddfc2e
+// Curated 1:1 demo message history with Ava covering OpenPGP-encrypted exchanges, trust-level change group breaks, and signature verification failures alongside product roadmap chatter.
+
 import type { Message } from '@fluux/sdk'
 import { hoursAgo, daysAgo, minutesAgo } from '@fluux/sdk/demo'
 import { DOMAIN, SELF_JID } from '../constants'

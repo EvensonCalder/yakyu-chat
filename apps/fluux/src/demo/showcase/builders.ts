@@ -1,3 +1,7 @@
+// @scope.file app.demo.showcase.builders
+// @hash sha256:f0136340051a488a
+// Concise message and room-message factory helpers for the showcase scene that stamp showcase-prefixed IDs and default stanza fields.
+
 /**
  * Message builders for the showcase scene. They fill the fields every demo
  * message repeats, so the scene files read as a script rather than as stanzas.
