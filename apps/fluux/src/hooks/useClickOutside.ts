@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_click_outside
+// @hash sha256:008da1a393a2df14
+// Listens for document mousedown events outside a target element ref and invokes a dismissal callback while enabled.
+// Tears down the listener immediately when disabled or unmounted.
 import { useEffect, type RefObject } from 'react'
 
 /**

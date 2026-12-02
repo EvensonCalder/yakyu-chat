@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_forget_wrap_on_account_change
+// @hash sha256:b1934505525c16a7
+// Clears per-message code-block line-wrap overrides on disconnect or when a different bare JID authenticates while preserving them across transient reconnecting drops.
+// Prevents per-account message IDs from leaking wrap state into another account's session.
 import { useEffect, useRef } from 'react'
 import type { ConnectionStatus } from '@fluux/sdk'
 import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'

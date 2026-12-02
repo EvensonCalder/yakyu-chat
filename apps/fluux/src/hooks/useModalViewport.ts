@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_modal_viewport
+// @hash sha256:003b7b80bbc68dc0
+// Synchronizes fixed modal roots and panel maxHeight with window.visualViewport when mobile soft keyboards open (handling both iOS layout-viewport retention and Android inset resizing) and scrolls focused inputs into view.
+// Skips adjustments during pinch zoom so users can pan normally, restoring inline styles on cleanup.
 import { useLayoutEffect, type RefObject } from 'react'
 import { platform } from '@/platform'
 

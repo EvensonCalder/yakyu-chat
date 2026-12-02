@@ -1,3 +1,7 @@
+// @scope.file app.hooks.easter_egg_notification_decision
+// @hash sha256:4c7908cf07946c9a
+// Pure notification decision rule for received easter-egg animations.
+// Suppresses notifications for own sends and active conversations (which play inline via store bindings), notifying only for inactive conversations.
 export interface EasterEggContext {
   isOwn: boolean
   isActive: boolean

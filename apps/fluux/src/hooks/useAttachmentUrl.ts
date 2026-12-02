@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_attachment_url
+// @hash sha256:39eb9afcb9a34e57
+// Unified attachment URL resolver that dispatches to useDecryptedMediaUrl for encrypted attachments and useProxiedUrl for unencrypted ones so media renderers share a single src path.
+// Always invokes both hooks unconditionally while disabling the inactive branch to avoid spurious fetches.
 import { useProxiedUrl } from './useProxiedUrl'
 import { useDecryptedMediaUrl } from './useDecryptedMediaUrl'
 import type { FileEncryption } from '@fluux/sdk'

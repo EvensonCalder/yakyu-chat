@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_easter_egg_notifications
+// @hash sha256:d92d32a91e2bba83
+// Subscribes to chat:animation and room:animation client events to show clickable toasts and queue pending Replay markers for easter eggs received in inactive conversations.
+// Verifies account ownership both on event arrival and when the toast action navigates.
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getBareJid, getLocalPart, useSDKStores, useXMPP } from '@fluux/sdk'

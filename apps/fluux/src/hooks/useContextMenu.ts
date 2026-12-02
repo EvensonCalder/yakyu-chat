@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_context_menu
+// @hash sha256:ff32319a3fb391b2
+// Manages desktop right-click and touch long-press context menu state, combining click-outside dismissal, anchor-aware scroll dismissal, stacked Escape handling, and viewport clamping.
+// Consumes the post-long-press touch release so a portaled action under the finger is not accidentally activated.
 import { iosHaptic } from '@/platform/ios/haptics'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useClickOutside } from './useClickOutside'

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_file_upload
+// @hash sha256:28b4329fde3c86a0
+// Orchestrates XEP-0363 HTTP file uploads with optional XEP-0454 AES-256-GCM encryption (streaming large web blobs via OPFS or native Rust IPC on Tauri), thumbnail/dimension extraction, and throttled weighted progress reporting.
+// Keeps local attachment URLs as plain HTTPS paired with explicit encryption metadata, encrypting thumbnails alongside encrypted files and obfuscating filenames on the wire.
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {

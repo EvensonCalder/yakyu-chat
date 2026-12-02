@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_mcp_bridge
+// @hash sha256:340a7e97d80b825b
+// Manages the Tauri desktop local MCP server lifecycle (start, stop, and token reset) through a serialized IPC op queue and dispatches incoming mcp:tool-call events to SDK store/client handlers.
+// Wraps replies in a typed ok/error envelope and lets respond failures time out rather than prompting clients to retry already-executed side effects like send_message.
 import { useEffect, useRef } from 'react'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { invoke } from '@tauri-apps/api/core'

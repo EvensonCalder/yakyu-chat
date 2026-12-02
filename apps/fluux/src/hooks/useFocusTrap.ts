@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_focus_trap
+// @hash sha256:22f69b4b33730a5b
+// Enforces a hard modal/overlay focus trap that focuses the container on open, manually cycles Tab/Shift+Tab across composed tab stops (compensating for WebKit Tab behavior), and restores focus on close.
+// Chains restoration through trapRestorers so a foreground trap still returns focus cleanly if its direct opener unmounts.
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { getFocusableElements } from './focusable'
 import {

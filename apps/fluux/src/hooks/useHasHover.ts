@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_has_hover
+// @hash sha256:0f08b8fd6b885efb
+// Queries the (hover: hover) and (pointer: fine) pointer capability reactively (useHasHover, useIsTouch) and synchronously (hasHover, isTouchDevice) to distinguish hovering pointers from touch-primary devices.
+// Intentionally decoupled from viewport width or Tauri shell checks so wide touch devices and narrow mouse windows choose the right affordances.
 import { useState, useEffect } from 'react'
 
 /**

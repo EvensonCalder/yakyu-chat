@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_modal_transition
+// @hash sha256:92969ad0ca5a9e57
+// Coordinates CSS enter/exit animation classes and timed onClose invocation (MODAL_EXIT_MS) for modals, skipping exit delays when data-motion="reduced" or OS reduced-motion preference is active.
+// Guards requestClose with a ref so repeated close triggers fire onClose at most once.
 import { useCallback, useRef, useState } from 'react'
 
 /** Exit animation duration. Matches --fluux-duration-fast in index.css. */

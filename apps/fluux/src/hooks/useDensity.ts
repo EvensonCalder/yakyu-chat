@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_density
+// @hash sha256:bc0f2a0d128cb71f
+// Syncs the user's density preference onto document.documentElement's data-density attribute.
+// Allows CSS rules to adjust spacing app-wide without triggering React re-renders of virtualized list rows.
 import { useEffect } from 'react'
 import { useSettingsStore } from '@/stores/settingsStore'
 

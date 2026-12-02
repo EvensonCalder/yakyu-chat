@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_desktop_notifications
+// @hash sha256:da4b720465f9c6b0
+// Coordinates incoming chat and room notifications across OS native backends, mobile push/action plugins, web Notification API, and foreground in-app banners, including post-reconnect coalescing and read-sync dismissal.
+// Revalidates session generation, DND status, foreground visibility, and message identity across async avatar/platform steps so stale or retracted notifications never surface.
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { chatStore as standaloneChat, isMessageFromIgnoredUser, isReplyToIgnoredUser, connectionStore as standaloneConnection, roomStore as standaloneRoom, rosterStore as standaloneRoster, checkForMention, isNotificationMessageUnread, shouldNotifyConversation, shouldNotifyRoom, resolveNotifyLevel, resolveNotificationMessage, usePresence, useConnectionStatus, getBareJid, subscribeSettledReads, messageRowRef, useSDKStores } from '@fluux/sdk'

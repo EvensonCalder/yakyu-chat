@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_deep_link
+// @hash sha256:dda62098ee14022a
+// Registers the chat view's XMPP URI and app-shortcut navigation handler with deepLinkRouter, queuing and replaying links until the target account is online with roster and bookmarks ready.
+// Guards against silently auto-joining unacknowledged non-anonymous public rooms and stages message body parameters as drafts rather than sending.
 /**
  * Deep Link Handler for XMPP URIs
  *

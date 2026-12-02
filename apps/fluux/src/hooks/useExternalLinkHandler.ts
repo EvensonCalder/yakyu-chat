@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_external_link_handler
+// @hash sha256:060a0c1eaa30ddb2
+// Mounts and tears down the global external link click interceptor (setupExternalLinkHandler).
+// Routes xmpp: links inside Fluux across platforms while delegating native HTTP links to the system browser.
 import { useEffect } from 'react'
 import { setupExternalLinkHandler } from '@/utils/externalLinkHandler'
 

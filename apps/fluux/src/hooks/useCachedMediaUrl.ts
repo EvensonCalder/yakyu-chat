@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_cached_media_url
+// @hash sha256:7299ae6414636427
+// Performs a strictly network-free cache peek for plain or encrypted attachments so deferred media already present locally can display without leaking requests.
+// Guards async resolutions against stale requests and account scope changes.
 import { useState, useEffect, useMemo } from 'react'
 import { useSDKStores, type FileEncryption } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'

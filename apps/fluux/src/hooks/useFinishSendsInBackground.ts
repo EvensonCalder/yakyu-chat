@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_finish_sends_in_background
+// @hash sha256:69e26c6ae51d510d
+// Listens for visibilitychange to hidden on platforms supporting background completion and asks the OS for extra execution time until pending XMPP sends are acknowledged.
+// Prevents in-flight messages from stalling when the user backgrounds the app immediately after sending.
 import { useEffect } from 'react'
 import type { XMPPClient } from '@fluux/sdk/core'
 import { platform } from '@/platform'

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_message_range_selection
+// @hash sha256:bc168b30c627153e
+// Manages a virtualization-safe contiguous message copy range over the in-memory message array via Cmd/Ctrl+A, Shift+Click, Escape, and Cmd/Ctrl+C, reconstructing clipboard text from the array rather than mounted DOM nodes.
+// Prunes retracted endpoints without redundant state updates and clears on plain clicks or conversation switches.
 /**
  * useMessageRangeSelection — virtualization-friendly bulk-copy selection.
  *

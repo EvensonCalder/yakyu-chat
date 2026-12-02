@@ -1,3 +1,6 @@
+// @scope.file app.hooks.use_menu_scroll_dismiss
+// @hash sha256:eea7e6b797a11ec8
+// Dismisses an open fixed context menu on capture-phase scroll events only when scrolling actually moves the menu's anchor element (or the document), ignoring scrolls inside the menu itself or unrelated containers like a re-pinning message list.
 import { useEffect, type RefObject } from 'react'
 
 /**

@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_appearance_sync
+// @hash sha256:39ef916addf9ae42
+// Syncs theme mode, active theme ID, font size, and accent preset with XMPP PEP (XEP-0223), hydrating on connect and debouncing local saves while migrating legacy default theme IDs.
+// Keeps font size local on platforms following OS text size while preserving the server's stored font size on publish.
 import { useEffect, useRef } from 'react'
 import { useXMPP } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'

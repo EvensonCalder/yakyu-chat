@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_conversation_thread
+// @hash sha256:2655badf7425bb55
+// Composes shared chat and room thread mechanics including reply/edit staging, pending attachments, file drop, find-on-page, keyboard selection, viewport live-edge evidence, read-pointer updates, and easter-egg/reaction mentions.
+// Enforces mutual exclusion between reply and edit states and scopes async actions and viewport generation tokens to the active store, account, and thread.
 import { useState, useRef, useEffect, useCallback, useMemo, useImperativeHandle, type RefObject } from 'react'
 import type { GapInterval, Message, MessageRowRef, RoomMessage, ViewportEvidenceKey } from '@fluux/sdk'
 import { currentViewportGeneration, getBareJid, reportViewport, useSDKStores } from '@fluux/sdk'

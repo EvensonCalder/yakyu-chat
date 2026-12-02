@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_conversation_draft
+// @hash sha256:4e22f591fa9e34dd
+// Persists account-scoped ordinary conversation drafts with mention metadata while isolating active message-edit buffers and recovering failed sends without leaking unclassified text into public drafts.
+// Tracks live editors and deferred recoveries in module-level WeakMaps keyed by backing-store identity so remounts and external draft insertions stay consistent.
 import { DRAFT_SAVE_DELAY_MS } from '@/constants/ui'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useSDKStores, type MentionReference } from '@fluux/sdk'

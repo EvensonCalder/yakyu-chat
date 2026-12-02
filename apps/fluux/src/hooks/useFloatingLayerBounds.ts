@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_floating_layer_bounds
+// @hash sha256:a3c8d94f0e964d64
+// Keeps a floating DOM layer within the usable viewport below any reserved desktop titlebar by limiting its height and applying a vertical translate adjustment on mount, resize, and layout changes.
+// Uses a re-entrancy guard to prevent ResizeObserver feedback loops and restores original inline styles on cleanup.
 import { useLayoutEffect, type RefObject } from 'react'
 import { getFloatingViewport, limitFloatingHeight } from './floatingViewport'
 

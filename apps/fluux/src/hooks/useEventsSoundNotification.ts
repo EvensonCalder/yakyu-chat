@@ -1,3 +1,7 @@
+// @scope.file app.hooks.use_events_sound_notification
+// @hash sha256:aed64a732dc6b56c
+// Synthesizes a rising two-tone Web Audio alert when new contact subscription requests arrive while sound is enabled and presence is not DND.
+// Ignores requests already present at mount and deduplicates server-redelivered pending requests across sessions via notifiedEventMemory.
 import { useEffect, useRef } from 'react'
 import { useEvents, usePresence } from '@fluux/sdk'
 import { useSettingsStore } from '@/stores/settingsStore'
