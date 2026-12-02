@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.archive
+// @hash sha256:09d46f542d8e8dcf
+// Define XEP-0313 §6 server-side message archiving preference contracts (ArchivingDefault and ArchivingPreferences) covering default policy and explicit always/never JID allowlists.
+
 /**
  * Message archive preference type definitions (XEP-0313).
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.message_identity_test_d
+// @hash sha256:950c4c370f183772
+// Compile-time TypeScript type tests enforcing that every message identity key (stanzaId, originId, and occupantId on RoomMessage) remains explicitly required on Message and RoomMessage shapes even when its value is undefined.
+
 import type { Message, RoomMessage } from '../../index'
 
 // Every identity key is present on a message, even when its value is absent. A

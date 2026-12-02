@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.message_row
+// @hash sha256:d928ed511223525f
+// Define MessageRowRef for identifying rendered UI message rows across selection, navigation, cache loading, and viewport reports without conflating row references with wire references. Carries the client id alongside all available identity discriminators while keeping deprecated unconfirmed out of identity matching.
+
 /**
  * A rendered row reference, never a wire reference.
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.errors
+// @hash sha256:fa6dccf614da9ba0
+// Define typed SDK error classes (RoomJoinError, FastTokenLogoutError, ConnectionCancelledError, WhisperCounterpartGoneError, RequestTimeoutError, HatCommandError) and map ambiguous XMPP wire conditions to actionable application reasons. Preserves prototype chains for reliable instanceof checks and encodes fail-closed invariants such as never broadcasting a failed whisper.
+
 import type { XMPPErrorType } from '../utils/xmppError'
 
 /**

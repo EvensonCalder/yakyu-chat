@@ -1,3 +1,7 @@
+// @scope.file sdk.core.config
+// @hash sha256:5b7e747cc810ca90
+// Centralize SDK static configuration constants: well-known public MUC servers, hidden GUI-redundant admin commands, and the shared PRESENCE_PRIORITY value. Keeping broadcast and directed MUC presence on the same explicit priority prevents MUC servers like ejabberd from suppressing this client's presence behind another session sharing the same nick.
+
 /**
  * SDK Configuration Constants
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.discovery
+// @hash sha256:523fda6ff36af88e
+// Define XEP-0030 Service Discovery contracts (ServerIdentity and ServerInfo) capturing discovered server identities and advertised feature namespaces.
+
 /**
  * Service discovery type definitions (XEP-0030).
  *

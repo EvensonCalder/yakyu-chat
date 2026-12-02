@@ -1,3 +1,7 @@
+// @scope.file sdk.core.background_sync
+// @hash sha256:864c1b40ee6813ff
+// Orchestrate post-connect background MAM sync stages for conversations and delayed MUC room catch-up without colliding with foreground active-entity fetches. Distinguishes fresh sessions from SM resumption via SessionPhase, gating fresh bulk sync until both freshSessionInputsReady and live transport hold so cold profiles are never snapshotted empty.
+
 /**
  * Background sync side effects for post-connect MAM operations.
  *

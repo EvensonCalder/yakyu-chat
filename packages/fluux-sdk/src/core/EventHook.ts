@@ -1,3 +1,7 @@
+// @scope.file sdk.core.event_hook
+// @hash sha256:e2ab5cf8192aae60
+// Provide the lifecycle-managed EventHook base class that tracks SDK event and store subscriptions for automatic teardown on unload. Narrows hook access to SDKEventSource so event processors cannot drive protocol operations directly from inside handlers.
+
 /**
  * Obsidian-inspired EventHook base class for modular event processing.
  *

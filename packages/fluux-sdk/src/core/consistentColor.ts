@@ -1,3 +1,7 @@
+// @scope.file sdk.core.consistent_color
+// @hash sha256:fd3e9a6a5fad08e5
+// Implement XEP-0392 Consistent Color Generation via SHA-1 hue extraction and an embedded HSLuv-to-sRGB converter for perceptually uniform sender and room colors. Provides both async WebCrypto and synchronous fallback entry points plus light/dark theme presets.
+
 /**
  * XEP-0392: Consistent Color Generation
  *

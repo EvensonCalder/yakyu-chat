@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.message_internal
+// @hash sha256:22cd81f092272c6e
+// Encapsulate SDK-internal message bookkeeping (MessageImplState, StoredMessage/StoredRoomMessage) and deterministic XEP-0308 correction-revision ordering and merge helpers off the public package surface. Centralizes internal-field casts and ensures device-authored timestamps never override archive revision chronology.
+
 /**
  * Internal message implementation-state.
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.chat
+// @hash sha256:18b26c1980f2e3f0
+// Define 1:1 messaging and conversation domain types, including Message, send/reply/forward inputs, XEP-0085 chat states, XEP-0372 references, ChatMessageTarget, and split ConversationEntity/ConversationMetadata shapes for performant store updates.
+
 /**
  * Chat and messaging type definitions.
  *

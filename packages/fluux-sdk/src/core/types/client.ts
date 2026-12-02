@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.client
+// @hash sha256:0f45a1ee8442c43f
+// Define low-level XMPPClientEvents, internal lifecycle events (including SessionPhase transitions), and PresenceOptions/PrivacyOptions integration contracts while re-exporting StoreBindings from ./storeBindings to preserve historical import paths.
+
 /**
  * XMPP client type definitions including store bindings and events.
  *

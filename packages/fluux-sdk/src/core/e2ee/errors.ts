@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee.errors
+// @hash sha256:a61985abf09cb7c7
+// Define E2EEPluginError and its bundle-safe isE2EEPluginError guard to classify plugin runtime failures across IPC/keychain/network boundaries as transient or permanent. Keeps error codes open-ended strings so plugins can introduce new failure slugs for UI recovery flows without requiring SDK releases.
+
 /**
  * Typed errors raised by E2EE plugins across the Tauri/WASM/native boundary.
  *

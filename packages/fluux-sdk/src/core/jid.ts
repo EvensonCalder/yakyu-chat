@@ -1,3 +1,7 @@
+// @scope.file sdk.core.jid
+// @hash sha256:c00739073e04c890
+// Provide lightweight string utilities for parsing, splitting, validating, and matching XMPP JIDs (bare, full, local, domain, resource), detecting quick-chat room JIDs, and counting unique MUC occupants. Intentionally trades full RFC 6122 escaping (left to @xmpp/jid) for fast hot-path string operations.
+
 /**
  * JID (Jabber ID) Utilities
  *

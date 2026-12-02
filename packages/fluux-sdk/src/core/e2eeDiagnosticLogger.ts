@@ -1,3 +1,7 @@
+// @scope.file sdk.core.e2ee_diagnostic_logger
+// @hash sha256:1aa400a25ba326fc
+// Adapt a console-store sink and the core SDK logger into the E2EE Logger interface, prefixing lines with [E2EE] and fanning out to both the in-app event log and persistent logs. Formats only safe string and Error.message extras while relying on callers to pass pre-redacted content without plaintext or keys.
+
 /**
  * Fan-out diagnostic logger for the E2EE subsystem.
  *

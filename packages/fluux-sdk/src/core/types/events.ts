@@ -1,3 +1,7 @@
+// @scope.file sdk.core.types.events
+// @hash sha256:bb11c1775de013bd
+// Define inbox and notification event types covering roster subscription requests, stranger messages, direct/mediated MUC invitations, XEP-0045 §8.6 visitor voice requests and submission status, and system notifications.
+
 /**
  * Event type definitions for subscription requests, invitations, etc.
  *

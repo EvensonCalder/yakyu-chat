@@ -1,3 +1,7 @@
+// @scope.file sdk.core.logger
+// @hash sha256:31434abac5cb53fc
+// Provide the core SDK diagnostic logger (logDebug/logInfo/logWarn/logError) that prefixes console output with [Fluux] for Tauri file-log forwarding while allowing hosts to redirect unprefixed lines via setLogSink. Enforces a privacy contract that callers must never log message bodies or JID local parts.
+
 /**
  * SDK diagnostic logger.
  *

@@ -1,3 +1,7 @@
+// @scope.file sdk.core.mention_detection
+// @hash sha256:cf8853a68a9c70cd
+// Detect groupchat mentions across modern @nick, IRC-style nick:/nick, prefixes, and bare 5+ character leading nicknames for both notification checks and UI highlight range computation. Includes known-occupant IRC prefix matching while avoiding false positives on Markdown formatting markers.
+
 /**
  * Mention detection utilities for XMPP group chat messages.
  *

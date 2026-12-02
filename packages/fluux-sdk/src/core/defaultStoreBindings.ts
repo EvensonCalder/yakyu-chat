@@ -1,3 +1,7 @@
+// @scope.file sdk.core.default_store_bindings
+// @hash sha256:e99514781a4aa0e1
+// Build the default StoreBindings implementation backed by the SDK's Zustand stores, late-binding store methods so delegates remain valid across store resets. Coordinates account-scoped archive-signal reaction persistence and intentionally excludes presence, which is supplied separately via PresenceReader.
+
 /**
  * Default store bindings using global Zustand stores.
  *

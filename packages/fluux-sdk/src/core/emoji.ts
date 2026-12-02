@@ -1,3 +1,7 @@
+// @scope.file sdk.core.emoji
+// @hash sha256:f783dbbfdf68b0d0
+// Convert common messaging emoji shortcodes (e.g., :thumbsup:) into Unicode emoji characters for interoperability with XMPP clients that send shortcodes in XEP-0444 reactions. Leaves already-Unicode values and unrecognized tokens unchanged.
+
 /**
  * Emoji Shortcode Conversion
  *
