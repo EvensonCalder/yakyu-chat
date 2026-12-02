@@ -1,3 +1,6 @@
+// @scope.file tauri_ext.plugins.background_task.src.lib
+// @hash sha256:1c3e6a18caf84885
+// iOS-only Tauri plugin bridging begin/end commands to native UIApplication background tasks so pending app work can finish before suspension.
 //! Asks iOS for time to finish pending work once the app is in the background,
 //! instead of being suspended within seconds.
 

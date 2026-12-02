@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.plugins.widgets.src.lib
+// @hash sha256:c63fe6322f7f5489
+// Platform-dispatching Tauri widgets plugin exporting init() for iOS (via Swift plugin bindings for set_unread_list) and macOS (via desktop::init).
+// Bridges unread conversation summaries to Apple App Group storage so WidgetKit can refresh native widgets.
 //! The unread list an Apple native widget shows. The app hands it over here; Swift writes it into
 //! the App Group folder and asks WidgetKit to redraw (mobile plugin or desktop bridge).
 #[cfg(target_os = "ios")]

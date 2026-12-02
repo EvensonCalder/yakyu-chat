@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.plugins.ios_feedback.src.lib
+// @hash sha256:cf3d65dad122b669
+// iOS-only Tauri plugin forwarding haptic triggers and light/dark appearance plus webview background color updates to native UIKit.
+// Coordinates app-switcher snapshot privacy, keyboard corner backing color, and foldable hinge reporting via the Swift plugin.
 //! Native iOS gesture feedback, app-switcher snapshot privacy in the app's light/dark theme, the
 //! web view color behind the keyboard's rounded corners (`set_appearance`'s `background`), and
 //! the hinge of a foldable iPhone reported to the page (`HingeReporter.swift`).

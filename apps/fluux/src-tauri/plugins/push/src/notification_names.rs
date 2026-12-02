@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.plugins.push.src.notification_names
+// @hash sha256:0436bec1299586ee
+// Serde payload types (SenderNames, ShortcutConversation, RoomParticipants) mirrored from the app to the iOS Notification Service Extension.
+// Preserves camelCase wire compatibility across contact/room labels, participant nicknames, legacy mirrors, and logout clearing.
 #![cfg_attr(not(target_os = "ios"), allow(dead_code))]
 
 /// Account-owned metadata forwarded to the notification service extension.

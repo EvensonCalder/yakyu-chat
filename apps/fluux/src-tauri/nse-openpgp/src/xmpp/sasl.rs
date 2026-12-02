@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.nse_openpgp.src.xmpp.sasl
+// @hash sha256:a250e7c9d2755e03
+// Implements XMPP stream authentication for the NSE: SASL2 (XEP-0388) with FAST HT-SHA-256-NONE tokens (XEP-0484), Bind 2, password fallback, and legacy RFC 6120 PLAIN.
+// Preserves rotated FAST tokens even if later steps fail, verifies bound account identity, and supports token invalidation without password fallback.
 //! Signs the extension in: SASL2 with its own FAST token (XEP-0388, XEP-0484), then the
 //! password, which also asks the server for a new token. Servers without SASL2 and Bind 2
 //! get the RFC 6120 PLAIN sign-in. The same exchange invalidates a token (XEP-0484 §6).

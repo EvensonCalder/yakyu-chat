@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.plugins.share_inbox.src.inbox
+// @hash sha256:e9d9e464d09c330d
+// Confined filesystem storage for shared-extension inbox items and locally staged photos (Inbox, Staging, Entry).
+// Enforces UUID-only directory confinement without symlink traversal, 20 MiB general and 64 MiB iOS verified JPEG/HEIF photo size caps, non-destructive chunked reads, and bounded reduced-copy attempts.
 #![cfg_attr(not(any(target_os = "ios", target_os = "android")), allow(dead_code))]
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};

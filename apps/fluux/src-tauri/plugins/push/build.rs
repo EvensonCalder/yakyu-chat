@@ -1,3 +1,6 @@
+// @scope.file tauri_ext.plugins.push.build
+// @hash sha256:74bac0d9a9578da1
+// Tauri plugin build script registering the iOS push plugin command surface (APNs registration, tap handoff, NSE metadata/preview/badge sync, diagnostics, and listeners) against ios/.
 fn main() {
     tauri_plugin::Builder::new(&[
         "register",

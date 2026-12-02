@@ -1,3 +1,6 @@
+// @scope.file tauri_ext.plugins.widgets.build
+// @hash sha256:91c0b9d83ce99caf
+// Tauri plugin build script declaring the Apple widget metadata commands for iOS and, on macOS, compiling and statically linking macos/WidgetLoader.m with Foundation.
 fn main() {
     tauri_plugin::Builder::new(&[
         "set_unread_list",

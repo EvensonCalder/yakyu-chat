@@ -1,3 +1,7 @@
+// @scope.file tauri_ext.check_tauri_features
+// @hash sha256:d03264bdea54b19e
+// Build-time guard asserting that Cargo.toml keeps tauri/unstable and tauri/devtools disabled and no tauri*.conf.json enables window devtools.
+// Preserves the single-webview focus path and prevents Inspect Element from shipping in release builds.
 import { readFileSync, readdirSync } from 'node:fs'
 import TOML from '@iarna/toml'
 
