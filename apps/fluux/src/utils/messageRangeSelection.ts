@@ -1,3 +1,6 @@
+// @scope.file app.utils.message_range_selection
+// @hash sha256:b237c9a07b08482e
+// Pure, DOM-free contiguous copy-range reducer and metadata slicer keyed by anchor/focus message IDs so bulk copy works across virtualized/unmounted rows and prunes safely on retractions.
 /**
  * messageRangeSelection — pure core for virtualization-friendly bulk copy.
  *

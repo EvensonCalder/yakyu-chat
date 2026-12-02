@@ -1,3 +1,6 @@
+// @scope.file app.utils.download
+// @hash sha256:62bbe5ad619ec4ab
+// Platform-aware file and attachment downloader routing through iOS share sheet, native Tauri save dialog/fs write, or browser `<a download>`, decrypting or resolving cached media first and surfacing failures via error toasts.
 import { platform } from '@/platform'
 import { useToastStore } from '@/stores/toastStore'
 import type { FileAttachment } from '@fluux/sdk'

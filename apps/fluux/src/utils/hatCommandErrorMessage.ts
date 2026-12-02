@@ -1,3 +1,6 @@
+// @scope.file app.utils.hat_command_error_message
+// @hash sha256:c9de63621ec3489d
+// Formats failed MUC hat management `HatCommandError` instances into localized user-facing messages distinguishing server timeouts, RFC 6120 conditions/text, and unknown failures.
 import { HatCommandError } from '@fluux/sdk'
 
 // Matches the TranslateFn convention in roomJoinError.ts.

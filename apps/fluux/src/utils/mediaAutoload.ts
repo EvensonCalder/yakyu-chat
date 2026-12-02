@@ -1,3 +1,6 @@
+// @scope.file app.utils.media_autoload
+// @hash sha256:4e081bbdc65336e9
+// Evaluates media auto-download policy against conversation trust—enforcing a hard block on direct strangers regardless of policy—and tracks per-session user-approved media URLs.
 import type { MediaAutoDownload } from '@/stores/settingsStore'
 
 /**

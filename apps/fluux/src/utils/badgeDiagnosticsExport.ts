@@ -1,3 +1,6 @@
+// @scope.file app.utils.badge_diagnostics_export
+// @hash sha256:eb273ce4e11b5205
+// Packages the sanitized badge diagnostic journal with app version/commit metadata into a downloadable JSON file, isolated from XMPP console logs so private payloads are never included.
 import { exportBadgeDiagnostics } from './badgeDiagnostics'
 import { downloadFile } from './download'
 

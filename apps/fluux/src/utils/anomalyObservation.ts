@@ -1,3 +1,6 @@
+// @scope.file app.utils.anomaly_observation
+// @hash sha256:4959323c01f480ad
+// Inverted seam carrying raw, source-thresholded scroll measurements (not verdicts) into the dev-only anomaly runtime so time-dependent detectors can judge settling without coupling production code to `src/anomaly/`.
 /**
  * The neutral seam for a raw OBSERVATION, as opposed to a verdict.
  *

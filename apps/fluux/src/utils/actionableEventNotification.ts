@@ -1,3 +1,6 @@
+// @scope.file app.utils.actionable_event_notification
+// @hash sha256:25207842fcfd2efe
+// Collects actionable contact-request, MUC-invitation, and voice-request events (excluding stranger messages and counter-only system notices) with stable deduplication keys and dispatches them to desktop native, mobile plugin, or web notifications while respecting staleness guards.
 import { getBareJid, getLocalPart } from '@fluux/sdk'
 import type { Room, RoomInvitation, RoomVoiceRequest, SubscriptionRequest } from '@fluux/sdk'
 import { isMobileTauri } from '@/utils/tauriPlatform'

@@ -1,3 +1,6 @@
+// @scope.file app.utils.anomaly_metric
+// @hash sha256:c70f81bd27694c89
+// Inverted production-safe counting seam into the dev-only anomaly runtime using a closed metric union so release builds never import `src/anomaly/` and hot render/scroll paths reduce to a non-throwing null check.
 /**
  * The neutral counting seam into the dev-only anomaly runtime.
  *

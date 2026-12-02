@@ -1,3 +1,6 @@
+// @scope.file app.utils.app_badge
+// @hash sha256:f8fe60f65303097a
+// Feature-detected, best-effort wrapper around the Web Badging API for installed PWA icons, clearing the badge at zero and silently no-oping when unsupported so the favicon badge remains the fallback.
 /**
  * Badging API wrapper for the installed PWA icon (complements the favicon
  * badge, which only covers a visible browser tab). Feature-detected and

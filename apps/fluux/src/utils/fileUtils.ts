@@ -1,3 +1,6 @@
+// @scope.file app.utils.file_utils
+// @hash sha256:9b5317dcd11dfa9e
+// Extension-based MIME type lookup (`application/octet-stream` fallback) and cross-platform Unix/Windows filename extraction for dropped and uploaded files.
 /**
  * Common MIME type mappings for file extensions.
  * Used when determining the content type of dropped/uploaded files.

@@ -1,3 +1,6 @@
+// @scope.file app.utils.menu_selection
+// @hash sha256:2a33de66f5c354ba
+// Captures pre-right-click text selection on pointer-down so context menus only expose intentional user selections and clear spurious browser-synthesized word selections.
 /**
  * The words a pointer menu treats as selected. A right-click (or Control-click) makes some engines
  * select the word under the pointer, and that word is not a selection the person made: the text is

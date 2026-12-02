@@ -1,3 +1,6 @@
+// @scope.file app.utils.keychain_fast_token_storage
+// @hash sha256:05db2328e171eb0b
+// Synchronous in-memory SDK `FastTokenStorageAdapter` backed by async OS keychain secrets, using a synchronous `localStorage` tombstone to prevent race-resurrection of deleted FAST tokens across restarts.
 import { getBareJid, setDefaultFastTokenStorage, type FastToken, type FastTokenStorageAdapter } from '@fluux/sdk'
 import { platform } from '@/platform'
 import { keychainSecrets, type SecretStore } from './keychainSecrets'

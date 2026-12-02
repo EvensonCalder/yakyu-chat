@@ -1,3 +1,6 @@
+// @scope.file app.utils.anomaly_signal
+// @hash sha256:d1b5e94d8a290321
+// Inverted fan-out seam delivering typed invariant-violation verdicts from always-shipped sentinels and dev detectors to the optional anomaly recorder without pulling `src/anomaly/` into release bundles or throwing into caller loops.
 /**
  * The neutral observation seam into the dev-only anomaly runtime.
  *

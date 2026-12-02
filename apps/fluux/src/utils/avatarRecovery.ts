@@ -1,3 +1,6 @@
+// @scope.file app.utils.avatar_recovery
+// @hash sha256:5bfdb2a2af2804fd
+// Coalesces broken avatar `blob:` URL reports and DOM scans into a single SDK cache refresh, enforcing debounce, global cooldown, and bounded per-URL cooldowns to recover WebKit-reclaimed blobs without retry loops.
 /**
  * Bridge between avatar <img> elements that failed to load a `blob:` URL and the
  * SDK call that mints fresh URLs from the avatar cache.

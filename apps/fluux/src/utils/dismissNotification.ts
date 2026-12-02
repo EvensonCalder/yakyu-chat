@@ -1,3 +1,6 @@
+// @scope.file app.utils.dismiss_notification
+// @hash sha256:a4765212e7c36ac6
+// Best-effort per-conversation notification dismissal routing to native desktop Tauri commands, iOS push plugin dismissal, or Web Service Worker tag lookup without disturbing other conversations.
 import { connectionStore, getBareJid } from '@fluux/sdk'
 import { isMobileTauri } from '@/utils/tauriPlatform'
 import { webTag, type NavType } from './notificationNavigation'

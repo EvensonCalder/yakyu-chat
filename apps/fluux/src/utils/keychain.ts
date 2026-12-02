@@ -1,3 +1,6 @@
+// @scope.file app.utils.keychain
+// @hash sha256:31c8a75960ffb9bf
+// Native OS keychain credential storage wrapper via dynamic Tauri invokes that serializes writes, caches per-launch unavailability to avoid repeated unlock prompts, and bounds deletion timeouts while always clearing local flags.
 /**
  * Keychain utilities for storing credentials securely
  * Uses the native OS keychain through Tauri commands (macOS and iOS Keychain, Windows Credential Manager, etc.)

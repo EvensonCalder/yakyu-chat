@@ -1,3 +1,6 @@
+// @scope.file app.utils.feature_flags
+// @hash sha256:ad75f2235760eece
+// Typed runtime feature-flag lookup combining shipped per-flag defaults with optional `localStorage` (`fluux:flags:<flag>`) overrides while safely falling back when storage is unavailable.
 export type FeatureFlag = 'enableMessageVirtualization'
 
 /** Default state per flag (the shipped behavior when localStorage has no override). */

@@ -1,3 +1,6 @@
+// @scope.file app.utils.link_preview
+// @hash sha256:1e4e6dc1e682dbc2
+// URL extraction, image-URL filtering, and CORS-bypassing Open Graph metadata fetching via Tauri's native `fetch_url_metadata` command when native HTTP fetch is available.
 /**
  * Link preview utilities for fetching URL metadata
  * Uses Tauri command to bypass CORS and fetch Open Graph metadata

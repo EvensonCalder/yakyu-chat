@@ -1,3 +1,6 @@
+// @scope.file app.utils.keychain_secrets
+// @hash sha256:3e9c4c8559f30569
+// Minimal typed `SecretStore` bridge delegating per-account native keychain secret reads, writes, and deletes to Tauri's `get_secret`, `set_secret`, and `delete_secret` commands.
 /**
  * Per-account secrets in the OS keychain, through the native host's
  * `get_secret` / `set_secret` / `delete_secret` commands.

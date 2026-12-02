@@ -1,3 +1,6 @@
+// @scope.file app.utils.contrast_color
+// @hash sha256:b5a48c948b45bb0a
+// WCAG relative-luminance and contrast utilities that iteratively darken or lighten hex sender colors to meet target contrast ratios and select accessible `#000000`/`#ffffff` foregrounds on solid fills.
 /** Color contrast helpers (WCAG). Shared by Avatar and sender-color generation. */
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
