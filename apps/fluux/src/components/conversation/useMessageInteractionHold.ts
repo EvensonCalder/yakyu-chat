@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_message_interaction_hold
+// @hash sha256:20949e55e142c788
+// Provides MessageInteractionContext and per-row useMessageInteractionHeld subscription tracking hovered, text-selected, or open-menu message rows. Uses useSyncExternalStore so ownership transitions re-render only the outgoing and incoming row rather than the full message list.
+
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { hasHover } from '@/hooks/useHasHover'
 import { findMessageRowElement, readMessageRowId } from './messageRowIdentity'

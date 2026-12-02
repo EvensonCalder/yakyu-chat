@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.pin_bottom_run
+// @hash sha256:bd288accbe1ed279
+// Pure per-run timing, repaint-gating, and probe-formatting helpers for the controller-owned live-edge executor on WebKitGTK. Skips costly full-scroller overflow repaints when scrollTop did not move or during background MAM loads unless overridden via localStorage.
+
 /**
  * Per-run browser-work helpers for the controller-owned live-edge executor.
  *

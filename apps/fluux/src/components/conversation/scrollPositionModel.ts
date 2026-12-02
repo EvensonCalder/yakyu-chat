@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.scroll_position_model
+// @hash sha256:783a8c0a6cda06fb
+// Pure semantic state machine defining desired positions, branded MessageFraction/PixelOffset coordinates, reachability resolution, request precedence, and user-takeover rules. Deliberately excludes DOM writes, rAF loops, and WebKit workarounds so positioning policy is exhaustively unit-testable.
+
 /**
  * Pure semantic model for message-list positioning.
  *

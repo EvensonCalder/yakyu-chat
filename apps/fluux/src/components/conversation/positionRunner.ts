@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.position_runner
+// @hash sha256:1729c1ba4e14a834
+// Shared execution engine driving all seven PlacementStrategy implementations with uniform run state, lease minting, drift convergence, and deterministic CANCEL_ORDER teardown. Decouples lifecycle mechanics and re-entrant cancellation ordering from strategy-specific frame judgment.
+
 import {
   advancePhaseIfCurrent,
   isCurrentGeneration,

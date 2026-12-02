@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.scroll_event_decisions
+// @hash sha256:036975c9744b6bd3
+// Pure interpreter mapping raw scroll geometry, controller ownership, growth flags, and directional wheel/touch inputs into presentation and pagination actions. Prevents transient growth-driven scroll events under active loops from flipping at-bottom state or falsely arming history loads.
+
 import type { ViewportGeometry } from './viewportSession'
 
 /**

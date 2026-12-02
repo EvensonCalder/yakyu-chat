@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.scroll_write_test_doubles
+// @hash sha256:be270f1c23e1b2d2
+// Shared Vitest helper doubles (appliedWrite, currentOwner, anOwner) for constructing virtualizer scroll-write receipts and lease owners in positioning adapter unit tests.
+
 import { expect } from 'vitest'
 import type { ScrollWrite, ScrollWriteOwner } from './messageVirtualizer'
 

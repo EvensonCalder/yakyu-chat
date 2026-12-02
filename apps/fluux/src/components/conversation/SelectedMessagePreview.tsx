@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.selected_message_preview
+// @hash sha256:b8110c07a898b52f
+// Clones a live message row DOM subtree into an inert, non-interactive preview card without mounting a second React message component. Strips duplicate IDs, data-message attributes, autoplay media, and action triggers while replacing triggers with hidden spacers to preserve row geometry.
+
 import { useLayoutEffect, useRef } from 'react'
 
 /** A non-interactive snapshot preserves rich message content without mounting a second live message row. */

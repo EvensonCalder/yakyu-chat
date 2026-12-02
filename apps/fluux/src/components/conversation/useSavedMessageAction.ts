@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_saved_message_action
+// @hash sha256:fbe70fefc1fa1802
+// Per-row hook providing saved-state lookup, save/remove toggle with capacity-limit toast handling, and direct removal against the active account's saved store. Exposes onToggleSaved as undefined for unsaveable rows (pending, failed, deleted, private) so menus omit invalid actions.
+
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import {

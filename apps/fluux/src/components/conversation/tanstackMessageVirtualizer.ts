@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.tanstack_message_virtualizer
+// @hash sha256:0449d009f00932ea
+// Wraps @tanstack/react-virtual into the app's MessageVirtualizer contract with staged entry-to-steady overscan, rAF offset polling, and owner-leased scroll writes. Coordinates library scroll adjustments and iOS gesture/clamped-write state through tanstackVirtualBridge.
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { defaultRangeExtractor, elementScroll, useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
 import type { MessageVirtualizer, ScrollWrite, ScrollWriteOutcome, ScrollWriteOwner } from './messageVirtualizer'

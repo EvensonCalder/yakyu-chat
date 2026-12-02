@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.room_sender_resolution
+// @hash sha256:3e96548dd8456636
+// Resolves MUC message senders, avatars, roles/affiliations, moderation/ban permissions, mention colors, and whisper counterpart presence prioritizing stable XEP-0421 occupant-id over recycled nicknames. Separates contact-lookup JID fallbacks from strict bare-JID ban checks.
+
 import { getBareJid, getPresenceFromShow, canModerate, canBan, getRoomModerationId } from '@fluux/sdk'
 import { whisperCounterpartPresent } from './'
 import { auroraSenderColor, nickColorSeed } from '@/utils/senderColor'

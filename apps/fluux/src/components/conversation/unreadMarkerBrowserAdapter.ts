@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.unread_marker_browser_adapter
+// @hash sha256:c93bfc41e728ec91
+// Browser adapter positioning the scrollport on the unread "New messages" marker under a controller-owned lease and reporting marker reachability and geometry. Refreshes scroll presentation and records programmatic writes while delegating live-edge fallbacks to the live-edge executor.
+
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
   PositionExecutionLease,

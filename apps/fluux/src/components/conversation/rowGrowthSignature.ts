@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.row_growth_signature
+// @hash sha256:cb63fbe681ca4ef6
+// Builds a lightweight per-render fingerprint of message mutations that alter row height (reactions, attachments, link previews, djb2-hashed edits, retractions) while skipping plain unchanged rows. Triggers bottom-pin absorption under virtualization where content ResizeObservers are disabled.
+
 /**
  * Signature of everything that can change a RESIDENT row's height IN PLACE.
  *

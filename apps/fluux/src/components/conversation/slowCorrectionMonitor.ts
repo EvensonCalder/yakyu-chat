@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.slow_correction_monitor
+// @hash sha256:b5c20088416fda8d
+// Diagnostic-only duration monitor detecting individual scroll corrections that blow the frame budget on large backlogs without exceeding resizeLoopMonitor's frequency threshold. Rate-limits warnings and leaves expensive DOM context assembly lazy on the caller's warn path.
+
 /**
  * Diagnostic-only monitor for SLOW message-list scroll corrections.
  *

@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_arrival_jump
+// @hash sha256:8defc8da883882cb
+// Resolves and executes pending arrival jumps for the active conversation, targeting the new-message divider or the first incoming message after the read pointer. Coordinates with arrivalJumpStore, catch-up state, and recent user input so manual reading is respected.
+
 import { useEffect, useMemo } from 'react'
 import { findMessageRowIndex, type MessageRowRef } from '@fluux/sdk'
 import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'

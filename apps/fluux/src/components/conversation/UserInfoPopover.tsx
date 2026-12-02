@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.user_info_popover
+// @hash sha256:73ef4ae279109441
+// Portal-mounted, click-triggered popover displaying contact JID, MUC role/affiliation, connected XMPP client devices, local time, last activity, and profile details. Traps focus, clamps to floating-layer viewport bounds, and supports occupant-JID profile lookups in anonymous rooms.
+
 /**
  * Click-triggered user info popover for message view.
  * Shows useful contact info like JID and connected devices.

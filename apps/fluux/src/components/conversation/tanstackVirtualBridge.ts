@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.tanstack_virtual_bridge
+// @hash sha256:0df0582f8625235b
+// Single boundary module encapsulating guarded access to @tanstack/virtual-core private state (scroll commands, hold offset, iOS gestures, clamped writes, commit hooks, resize batches). Exports LIBRARY_PRIVATE_NAMES and missingLibraryNames so contract tests fail loudly on upstream library changes.
+
 /**
  * The only file that reaches into @tanstack/virtual-core's private state.
  *

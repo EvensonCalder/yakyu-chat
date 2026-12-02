@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.room_message_link_preview
+// @hash sha256:cf79f42a002cae4c
+// Resolves and renders a reader-verified preview of a linked room message from the user's own local history or archive, staying live across edits and retractions. Never trusts sender-supplied quote text and skips retracted, undecrypted, or unsupported-encryption messages.
+
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CornerUpRight } from 'lucide-react'

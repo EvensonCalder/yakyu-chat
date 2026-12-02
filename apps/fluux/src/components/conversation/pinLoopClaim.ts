@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.pin_loop_claim
+// @hash sha256:3bd91af515e823be
+// Deadline-backed ownership claim indicating an active pin-bottom loop currently owns the live edge. Prevents competing row-growth re-pins, FAB flashes, and passive hover anchors while self-healing after PIN_CLAIM_STALE_MS if a scheduled frame never fires.
+
 /**
  * The "a pin-bottom loop already owns the bottom" claim.
  *

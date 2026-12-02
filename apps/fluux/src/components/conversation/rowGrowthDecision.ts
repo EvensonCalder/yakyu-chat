@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.row_growth_decision
+// @hash sha256:4e7f675367dfa1f7
+// Pure decision rule for whether an in-place row size change (reaction, edit, fastening, attachment) should re-pin a reader following the bottom. Preserves signed heightDelta so shrinking rows (retractions) never falsely trigger a pin for scrolled-up readers.
+
 /**
  * What to do about a row that grew in place (a fastening, attachment, reaction, correction, or
  * body replacement).

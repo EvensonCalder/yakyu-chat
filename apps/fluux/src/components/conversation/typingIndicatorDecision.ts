@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.typing_indicator_decision
+// @hash sha256:eca8a4f9272a759c
+// Pure commit-time decision determining whether mounting the typing-indicator band below the scrollport should trigger an immediate bottom re-pin. Triggers only on the off-to-on transition within the same conversation using live distanceFromBottom so scrolled-up readers are never yanked.
+
 /**
  * What to do when the typing indicator appears.
  *

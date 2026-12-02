@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.unsupported_encryption_notice
+// @hash sha256:18d7f50aa0a626d1
+// Renders a non-interactive localized notice inside message bubbles encrypted with an unsupported protocol such as OMEMO. Suppresses the sender's plaintext fallback body and mirrors EncryptedPlaceholder's muted lock styling for visual consistency.
+
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Lock } from 'lucide-react'

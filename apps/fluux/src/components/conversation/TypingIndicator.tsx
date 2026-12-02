@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.typing_indicator
+// @hash sha256:3f89c1c1ad51636a
+// Displays animated typing dots and localized active-typer names across both 1:1 chats and group rooms. Separates density (default vs compact sidebar variant) from line-clamping limits so each host slot controls truncation independently.
+
 import { useTranslation } from 'react-i18next'
 
 export interface TypingIndicatorProps {

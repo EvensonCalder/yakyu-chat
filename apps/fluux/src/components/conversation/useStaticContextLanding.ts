@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.use_static_context_landing
+// @hash sha256:5826b7b9817b457d
+// Lands read-only static context previews (such as search or Saved previews) onto a target row and re-asserts position across asynchronous row sizing until stable or user-scrolled. Keys strictly on target identity and holding state rather than message count so loading older context never yanks the reader back.
+
 import { useEffect, type RefObject } from 'react'
 import { findMessageRowElement } from './messageRowIdentity'
 

@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.reaction_mentions
+// @hash sha256:73ecffdb00ac911d
+// Displays dismissible mention chips for incoming reactions in a conversation from useReactionMentionStore. Delegates jump-to-message via parent targetMessageId routing so off-window targets trigger load-around rather than fragile DOM queries.
+
 import { useTranslation } from 'react-i18next'
 import { useReactionMentionStore } from '@/stores/reactionMentionStore'
 import { formatReactionNotification } from '@/utils/reactionNotificationText'

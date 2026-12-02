@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.room_system_line
+// @hash sha256:ac0d56add96437eb
+// Renders a lightweight, centered inline notice for transient session-scoped room system events such as occupant nick changes. Intentionally omits flanking divider rules so it reads as an inline aside rather than a structural timeline separator.
+
 import { useTranslation } from 'react-i18next'
 import type { RoomSystemEvent } from '@fluux/sdk'
 

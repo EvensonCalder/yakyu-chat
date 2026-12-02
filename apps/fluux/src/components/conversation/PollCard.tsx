@@ -1,3 +1,7 @@
+// @scope.file app.components.conversation.poll_card
+// @hash sha256:4de0784ce3f3fec0
+// Renders an interactive in-bubble poll with deterministic XEP-0392 per-option bar colors, voter tallies, expiration display, and optional creator close controls. Suppresses results and percentages until the user votes whenever hideResultsBeforeVote is enabled.
+
 /**
  * PollCard — Renders a poll within a message bubble.
  *
