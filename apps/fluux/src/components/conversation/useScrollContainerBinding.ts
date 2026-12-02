@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.use_scroll_container_binding
-// @ref default app.components.emoji.picker_input sha256:1e688bc4d70fa7ce
+// @ref default app.components.emoji.picker_input sha256:577c18382b09469a
 // @hash sha256:6f6d4726589ca473
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
 // @ref default app.components.conversation.resize_loop_monitor sha256:48b0c77ca252eb20

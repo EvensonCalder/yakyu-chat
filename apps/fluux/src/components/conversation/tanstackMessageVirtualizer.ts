@@ -1,7 +1,7 @@
 // @scope.file app.components.conversation.tanstack_message_virtualizer
 // @hash sha256:25e7d1ec0bb26fed
 // @ref default app.components.conversation.tanstack_virtual_bridge sha256:0df0582f8625235b
-// @ref default app.components.emoji.picker_input sha256:1e688bc4d70fa7ce
+// @ref default app.components.emoji.picker_input sha256:577c18382b09469a
 // @ref ui.file_attachments sha256:fb8113e76944792f : Recognize a preview that has acquired its intrinsic dimensions during async decode.
 // Wraps @tanstack/react-virtual into the app's MessageVirtualizer contract with staged entry-to-steady overscan, rAF offset polling, and owner-leased scroll writes. Coordinates library scroll adjustments and iOS gesture/clamped-write state through tanstackVirtualBridge.
 

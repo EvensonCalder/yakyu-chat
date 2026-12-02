@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.use_message_list_scroll
-// @hash sha256:7e244c050e3f26e3
+// @hash sha256:a45c8a73d61c5caa
 // @ref default app.components.conversation.arrival_baseline sha256:35d6d31e318615f1
 // @ref default app.components.conversation.commit_plan sha256:438891d413bbaa69
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
@@ -14,7 +14,7 @@
 // @ref default app.components.conversation.positioning_controller sha256:3f15abb889f00d86
 // @ref default app.components.conversation.row_growth_decision sha256:4e7f675367dfa1f7
 // @ref default app.components.conversation.scroll_event_decisions sha256:036975c9744b6bd3
-// @ref default app.components.emoji.picker_input sha256:1e688bc4d70fa7ce
+// @ref default app.components.emoji.picker_input sha256:577c18382b09469a
 // @ref default app.components.conversation.scroll_persistence_adapter sha256:fd8e4b2b3b72c05e
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // @ref default app.components.conversation.scroll_position_model sha256:783a8c0a6cda06fb
@@ -1730,7 +1730,7 @@ export function useMessageListScroll({
   }
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (isEmojiPickerInput(e.nativeEvent)) return
+    if (isEmojiPickerInput(e)) return
     // A wheel cancels any older controller generation before a new directional request is captured
     // below; later wheel input cancels that new request.
     engine.session.recordUserInput(conversationId, Date.now())
