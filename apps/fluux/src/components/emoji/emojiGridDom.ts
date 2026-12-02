@@ -1,5 +1,5 @@
 // @scope.file app.ui.emoji_grid_dom
-// @hash sha256:9b99522971a6b95e
+// @hash sha256:b3e3da7ae614372b
 // @implements spec.emoji_picker sha256:0f20c76a20defac6
 // @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
 // Own the pre-built, reusable native-DOM emoji grid outside React's Fiber tree: mount only the initial viewport head on frame 0, attach remaining category sections over subsequent frames without unmounting during scroll so macOS WKWebView maintains 0% blank frames, and collapse deferred chunks on unmount.
@@ -38,8 +38,10 @@ const DEFAULT_EN_LABELS: Readonly<Record<EmojiCategoryId, string>> = {
   flags: 'Flags',
 }
 
-/** Number of initial `people` emojis attached synchronously on frame 0 (~14 rows = 2 full viewports). */
-const INITIAL_PEOPLE_COUNT = 112
+/** Number of initial `people` emojis attached synchronously on frame 0 (8 rows = full visible viewport). */
+const INITIAL_PEOPLE_COUNT = 64
+/** Uniform deferred grid chunk size (6 rows = 48 buttons) so each rAF stays < 3ms even on cold CoreText. */
+const DEFERRED_CHUNK_SIZE = 48
 
 function createEmojiButton(entry: EmojiEntry, skinTone: number, posInSet?: number): HTMLButtonElement {
   const btn = document.createElement('button')
@@ -60,13 +62,14 @@ function buildButtonGrid(
   entries: readonly EmojiEntry[],
   skinTone: number,
   skinButtons: Array<{ btn: HTMLButtonElement; entry: EmojiEntry }>,
+  posOffset = 0,
 ): HTMLDivElement {
   const grid = document.createElement('div')
   grid.className = 'emoji-section-grid'
   const frag = document.createDocumentFragment()
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]
-    const btn = createEmojiButton(entry, skinTone, i + 1)
+    const btn = createEmojiButton(entry, skinTone, posOffset + i + 1)
     if (entry.skins.length > 1) {
       skinButtons.push({ btn, entry })
     }
@@ -191,7 +194,9 @@ export function createEmojiGridHandle(
 
   populateRecent(initialRecentIds, initialSkinTone, initialLabels.frequent)
 
-  // Category sections: attach `people` head synchronously, defer tail + other categories.
+  // Category sections: attach `people` head synchronously, split tail + remaining
+  // categories into small uniform 48-button chunks so no single animation frame
+  // ever lays out hundreds of uncached CoreText Apple Color Emoji glyphs at once.
   for (const cat of index.categories) {
     const section = document.createElement('section')
     section.className = 'emoji-section'
@@ -205,18 +210,32 @@ export function createEmojiGridHandle(
     sectionEls.set(cat.id, section)
     headerEls.set(cat.id, header)
 
-    if (cat.id === 'people' && cat.emojis.length > INITIAL_PEOPLE_COUNT) {
-      const headGrid = buildButtonGrid(cat.emojis.slice(0, INITIAL_PEOPLE_COUNT), initialSkinTone, skinButtons)
-      const tailGrid = buildButtonGrid(cat.emojis.slice(INITIAL_PEOPLE_COUNT), initialSkinTone, skinButtons)
-      section.appendChild(headGrid)
+    if (cat.id === 'people') {
+      const headCount = Math.min(INITIAL_PEOPLE_COUNT, cat.emojis.length)
+      section.appendChild(buildButtonGrid(cat.emojis.slice(0, headCount), initialSkinTone, skinButtons, 0))
       content.appendChild(section)
-      deferredAttachments.push({ parent: section, node: tailGrid })
-    } else if (cat.id === 'people') {
-      section.appendChild(buildButtonGrid(cat.emojis, initialSkinTone, skinButtons))
-      content.appendChild(section)
+      for (let start = headCount; start < cat.emojis.length; start += DEFERRED_CHUNK_SIZE) {
+        const chunk = buildButtonGrid(
+          cat.emojis.slice(start, start + DEFERRED_CHUNK_SIZE),
+          initialSkinTone,
+          skinButtons,
+          start,
+        )
+        deferredAttachments.push({ parent: section, node: chunk })
+      }
     } else {
-      section.appendChild(buildButtonGrid(cat.emojis, initialSkinTone, skinButtons))
+      const firstEnd = Math.min(DEFERRED_CHUNK_SIZE, cat.emojis.length)
+      section.appendChild(buildButtonGrid(cat.emojis.slice(0, firstEnd), initialSkinTone, skinButtons, 0))
       deferredAttachments.push({ parent: content, node: section })
+      for (let start = firstEnd; start < cat.emojis.length; start += DEFERRED_CHUNK_SIZE) {
+        const chunk = buildButtonGrid(
+          cat.emojis.slice(start, start + DEFERRED_CHUNK_SIZE),
+          initialSkinTone,
+          skinButtons,
+          start,
+        )
+        deferredAttachments.push({ parent: section, node: chunk })
+      }
     }
   }
 
@@ -246,9 +265,9 @@ export function createEmojiGridHandle(
     let idx = 0
     const step = () => {
       if (cancelled) return
-      // Attach 2 deferred chunks per animation frame (~4 frames = ~65ms total, well below fold).
-      for (let batch = 0; batch < 2 && idx < deferredAttachments.length; batch++, idx++) {
-        const { parent, node } = deferredAttachments[idx]
+      // Attach 1 small 48-button chunk per frame so every frame stays < 3ms on macOS WKWebView.
+      if (idx < deferredAttachments.length) {
+        const { parent, node } = deferredAttachments[idx++]
         if (node.parentNode !== parent) {
           parent.appendChild(node)
         }
@@ -312,38 +331,68 @@ export function createEmojiGridHandle(
 let sharedHandle: EmojiGridHandle | null = null
 let fontWarmed = false
 
+/**
+ * Warm WebKit's real DOM text-shaping and CoreText 22px `Apple Color Emoji` glyph
+ * cache during idle time after startup. Using a hidden 22px DOM element (instead of
+ * a 32px 2D canvas) primes the exact font strike and ComplexTextController path used
+ * by `.emoji-grid-btn`, eliminating the first-open freeze on macOS WKWebView.
+ */
 function warmEmojiGlyphsIdle(): void {
-  if (fontWarmed || typeof document === 'undefined') return
+  if (fontWarmed || typeof document === 'undefined' || !document.body) return
   if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) return
   fontWarmed = true
   try {
     const index = getEmojiIndex()
-    const canvas = document.createElement('canvas')
-    canvas.width = 256
-    canvas.height = 48
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    ctx.font = '32px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'
-    const all = index.all
+    const skinTone = loadEmojiSkinTone()
+    // Prioritize frequent + initial `people` emojis first so even an early click hits a warm cache.
+    const seen = new Set<string>()
+    const ordered: string[] = []
+    const pushEntry = (entry: EmojiEntry | undefined) => {
+      if (!entry || seen.has(entry.id)) return
+      seen.add(entry.id)
+      ordered.push(resolveEmojiSkin(entry, skinTone))
+    }
+    for (const id of loadRecentEmojiIds()) pushEntry(index.byId.get(id))
+    for (const cat of index.categories) {
+      for (const entry of cat.emojis) pushEntry(entry)
+    }
+
+    const probe = document.createElement('div')
+    probe.setAttribute('aria-hidden', 'true')
+    probe.style.cssText =
+      'position:fixed;left:-9999px;top:0;width:320px;height:36px;overflow:hidden;opacity:0;pointer-events:none;contain:strict;font-size:22px;line-height:36px;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;white-space:nowrap;'
+    document.body.appendChild(probe)
+
     let cursor = 0
-    const batchSize = 32
-    const pump = () => {
-      if (cursor >= all.length) return
-      let line = ''
-      const end = Math.min(all.length, cursor + batchSize)
-      for (let i = cursor; i < end; i++) {
-        line += all[i].skins[0]
-      }
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      ctx.fillText(line, 0, 36)
-      cursor = end
-      if (cursor < all.length) {
-        setTimeout(pump, 25)
+    const batchSize = 48
+    const scheduleNext = (fn: () => void, delayMs: number) => {
+      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback
+      if (typeof ric === 'function') {
+        ric(fn, { timeout: delayMs + 80 })
+      } else {
+        setTimeout(fn, delayMs)
       }
     }
-    setTimeout(pump, 50)
+
+    const pump = () => {
+      if (cursor >= ordered.length) {
+        probe.remove()
+        return
+      }
+      const end = Math.min(ordered.length, cursor + batchSize)
+      probe.textContent = ordered.slice(cursor, end).join('')
+      // Trigger WebKit DOM text shaping at 22px for this small slice (< 2ms).
+      void probe.offsetWidth
+      cursor = end
+      if (cursor < ordered.length) {
+        scheduleNext(pump, 35)
+      } else {
+        probe.remove()
+      }
+    }
+    scheduleNext(pump, 40)
   } catch {
-    // Non-fatal in headless or canvas-less environments
+    // Non-fatal in headless or DOM-less environments
   }
 }
 

@@ -2,9 +2,9 @@
 // @hash sha256:788b3ecfeaa9f63c
 // @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
-// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
+// @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
-// @ref default app.hooks.use_file_upload sha256:6e6af47da53cf989
+// @ref default app.hooks.use_file_upload sha256:4ad28ad6859fc5ab
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
 // @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
 // @ref default app.platform.index sha256:449319cfdb324843

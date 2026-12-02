@@ -1,10 +1,10 @@
 // @scope.file app.components.chat_view
-// @hash sha256:e85bd10101ff8991
+// @hash sha256:ec8b75664931dc85
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
-// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
-// @ref default app.hooks.use_conversation_thread sha256:c67aedffed5653cd
+// @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
+// @ref default app.hooks.use_conversation_thread sha256:39147ee1c8e263ba
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_slash_commands sha256:ae7a5468575547c4
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
@@ -162,16 +162,19 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
   // A file dropped on this conversation's sidebar row. It is staged here, after the thread's
   // reset on a conversation switch, because switching conversations clears the attachment.
   const isUploadSupported = thread.composerProps.isUploadSupported
+  const canStageSidebarDrop = isUploadSupported || thread.isConnected
+  const retryUploadDiscovery = thread.composerProps.uploadState.retryDiscovery
   const droppedOnConversation = useConversationFileDropStore((s) => s.pending)
   useEffect(() => {
     if (!droppedOnConversation || droppedOnConversation.conversationId !== activeConversation?.id) return
     useConversationFileDropStore.getState().take(droppedOnConversation)
     // A file dropped under another account is discarded, never staged for this one
-    if (!isUploadSupported || droppedOnConversation.account !== captureAccountScope().jid) return
+    if (!canStageSidebarDrop || droppedOnConversation.account !== captureAccountScope().jid) return
+    if (!isUploadSupported) retryUploadDiscovery?.()
     // The same staging as a drop on the chat: previews only, uploads on Send
     stageAttachment(droppedOnConversation.file)
     setTimeout(() => composerHandleRef.current?.focus(), 0)
-  }, [droppedOnConversation, activeConversation?.id, isUploadSupported, stageAttachment, composerHandleRef, captureAccountScope])
+  }, [droppedOnConversation, activeConversation?.id, canStageSidebarDrop, isUploadSupported, retryUploadDiscovery, stageAttachment, composerHandleRef, captureAccountScope])
 
 
   // E2EE: encryption status displayed as an icon in the chat header.

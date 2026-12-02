@@ -310,4 +310,30 @@ describe('useRowMetrics', () => {
     expect(onCalibrated.mock.calls).toEqual([[true], [false]])
     unmount()
   })
+
+  it('skips recalibration when initialMetrics already matches live DOM geometry, and calibrates when width differs', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const root = document.createElement('div')
+    document.body.append(root)
+    let width = 320
+    appendHeaderRow(root, { width: () => width, height: () => 56 })
+
+    // First mount calibrates from ROW_METRICS_FALLBACK
+    const firstMount = renderHook(() => useRowMetrics({ current: root }))
+    firstMount.result.current.sample()
+    const calibrated = firstMount.result.current.metricsRef.current
+    firstMount.unmount()
+
+    // Second mount seeded with calibrated metrics should skip redundant refresh
+    const onCalibrated = vi.fn()
+    const secondMount = renderHook(() => useRowMetrics({ current: root }, onCalibrated, undefined, calibrated))
+    secondMount.result.current.sample()
+    expect(onCalibrated).not.toHaveBeenCalled()
+
+    // A genuine layout width change still notifies
+    width = 240
+    secondMount.result.current.sample()
+    expect(onCalibrated).toHaveBeenCalledTimes(1)
+    secondMount.unmount()
+  })
 })

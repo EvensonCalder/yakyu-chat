@@ -1,11 +1,11 @@
 // @scope.file sdk.core.session_lifecycle
-// @hash sha256:c620b3658e127471
+// @hash sha256:97b0d3bd606523b3
 // @ref default sdk.connection.resume_room_reconcile sha256:cfddfe3a58342388
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.modules.admin sha256:8ef1b2ec33a8045e
 // @ref default sdk.core.modules.conversation_sync sha256:5a565460ebcf69e3
-// @ref default sdk.core.modules.discovery sha256:e60e59b61153fea1
+// @ref default sdk.core.modules.discovery sha256:fb37e42366dc975c
 // @ref default sdk.core.modules.muc sha256:b88d1a0d1bdf8345
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
@@ -277,6 +277,13 @@ export class SessionLifecycleEngine {
     if (stores?.connection.getWebPushEnabled() && stores.connection.getWebPushServices().length === 0) {
       void this.queryWebPushServices(gen, !stores.connection.getServerInfo?.())
         .catch((error) => logWarn(`Web Push discovery failed: ${error}`))
+    }
+
+    // Re-discover HTTP Upload on SM resumption whenever the hydrated snapshot lacks it
+    // (e.g., an earlier transient discovery error or upgrade from an older snapshot),
+    // so file attachments and clipboard image pastes never remain stuck disabled until restart.
+    if (!stores?.connection.getHttpUploadService?.()) {
+      this.deps.discovery.discoverHttpUploadService().catch(() => {})
     }
 
     const SM_SHORT_DISCONNECT_MS = 120_000

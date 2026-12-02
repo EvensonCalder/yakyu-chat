@@ -1,11 +1,12 @@
 // @scope.file app.hooks.use_file_upload
-// @hash sha256:6e6af47da53cf989
+// @hash sha256:4ad28ad6859fc5ab
 // @ref default app.hooks.upload_progress_reporter sha256:ebfa15e9ff972b1e
 // @ref default app.media.opfs_stream sha256:0c05b9c92e553a46
 // @ref default app.platform.index sha256:449319cfdb324843
 // @ref default app.utils.tauri_upload sha256:bed8432a06e80da1
 // @ref default app.utils.thumbnail sha256:61d5462ff99a033a
 // @ref default sdk.core.modules.media_encryption sha256:5b6607d393d385be
+// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Orchestrates XEP-0363 HTTP file uploads with optional XEP-0454 AES-256-GCM encryption (streaming large web blobs via OPFS or native Rust IPC on Tauri), thumbnail/dimension extraction, and throttled weighted progress reporting.
@@ -202,13 +203,20 @@ export function useFileUpload() {
     const shouldEncrypt = options?.encrypt === true
     const requestSlot: RequestSlot = options?.suggestedRetentionSeconds === undefined ? requestUploadSlot
       : (filename, size, contentType) => client.server.requestUploadSlot(filename, size, contentType, { suggestedRetentionSeconds: options.suggestedRetentionSeconds })
-    if (!httpUploadService) {
+    const canReprobeOnDemand =
+      !httpUploadService &&
+      typeof client.isConnected === 'function' &&
+      client.isConnected() &&
+      typeof client.server?.discoverHttpUploadService === 'function'
+
+    if (!httpUploadService && !canReprobeOnDemand) {
       setState(s => ({ ...s, error: t('upload.notSupported') }))
       return null
     }
 
-    // Check file size
-    if (httpUploadService.maxFileSize && file.size > httpUploadService.maxFileSize) {
+    // Check file size upfront when the cached service already reports a limit;
+    // when re-probing on demand, requestUploadSlot enforces the freshly discovered limit.
+    if (httpUploadService?.maxFileSize && file.size > httpUploadService.maxFileSize) {
       const maxMB = Math.round(httpUploadService.maxFileSize / 1024 / 1024)
       setState(s => ({ ...s, error: t('upload.fileTooLarge', { max: maxMB }) }))
       return null
@@ -331,16 +339,26 @@ export function useFileUpload() {
         ...(main.encryption && { encryption: main.encryption }),
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : t('upload.failed')
+      const rawMessage = err instanceof Error ? err.message : t('upload.failed')
+      const message = rawMessage === 'HTTP Upload service not available'
+        ? t('upload.notSupported')
+        : rawMessage
       setState({ isUploading: false, progress: 0, error: message })
       return null
     }
   }, [httpUploadService, t, requestUploadSlot, client])
 
+  const retryDiscovery = useCallback(() => {
+    if (typeof client.isConnected === 'function' && client.isConnected()) {
+      void client.server?.discoverHttpUploadService?.().catch(() => {})
+    }
+  }, [client])
+
   return {
     ...state,
     uploadFile,
     clearError,
+    retryDiscovery,
     isSupported: !!httpUploadService,
     maxFileSize: httpUploadService?.maxFileSize,
   }

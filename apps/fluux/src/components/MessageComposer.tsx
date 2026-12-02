@@ -1,8 +1,8 @@
 // @scope.file ui.message_composer
-// @hash sha256:6c0ddf04db2e1056
+// @hash sha256:acccfe5ea8931cca
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
 // @implements spec.emoji_picker sha256:0f20c76a20defac6
-// @ref default app.ui.emoji_picker_preload sha256:d93949d2b72b520d
+// @ref default app.ui.emoji_picker_preload sha256:bb5861a3dbd2f39c
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
 // @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
@@ -162,6 +162,7 @@ interface UploadState {
   progress: number
   error: string | null
   clearError: () => void
+  retryDiscovery?: () => void
 }
 
 export type { ComposerAutocompleteAriaProps }
@@ -1278,7 +1279,13 @@ export function MessageComposer({
           ) : (
             <button
               type="button"
-              onClick={() => setShowAttachMenu(!showAttachMenu)}
+              onClick={() => {
+                const next = !showAttachMenu
+                setShowAttachMenu(next)
+                if (next && !isUploadSupported && !attachmentDisabledReason) {
+                  uploadState?.retryDiscovery?.()
+                }
+              }}
               aria-label={t('upload.attachFile')}
               className={`p-3 transition-colors ${showAttachMenu ? 'text-fluux-brand' : 'text-fluux-muted hover:text-fluux-text'}`}
             >
@@ -1292,11 +1299,14 @@ export function MessageComposer({
                 type="button"
                 onClick={() => {
                   setShowAttachMenu(false)
+                  if (!isUploadSupported) {
+                    uploadState?.retryDiscovery?.()
+                  }
                   handleFileClick()
                 }}
-                disabled={!isUploadSupported || !!attachmentDisabledReason}
+                disabled={(!isUploadSupported && !uploadState?.retryDiscovery) || !!attachmentDisabledReason}
                 className={`w-full flex items-center gap-3 px-3 py-2 touch:py-3 text-sm text-start transition-colors ${
-                  isUploadSupported && !attachmentDisabledReason
+                  (isUploadSupported || !!uploadState?.retryDiscovery) && !attachmentDisabledReason
                     ? 'text-fluux-text hover:bg-fluux-hover'
                     : 'text-fluux-muted/50 cursor-not-allowed'
                 }`}

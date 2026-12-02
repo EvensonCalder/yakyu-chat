@@ -712,6 +712,56 @@ describe('XMPPClient HTTP Upload', () => {
       ).rejects.toThrow('HTTP Upload service not available')
     })
 
+    it('should re-discover HTTP Upload on demand in requestUploadSlot when cached service is null', async () => {
+      let cachedService: { jid: string; maxFileSize?: number } | null = null
+      mockStores.connection.getHttpUploadService = vi.fn(() => cachedService)
+      emitSDKSpy.mockImplementation((event: string, payload: any) => {
+        if (event === 'connection:http-upload-service') {
+          cachedService = payload.service
+        }
+      })
+
+      mockXmppClientInstance.iqCaller.request.mockImplementation(async (iq: any) => {
+        const xmlns = iq.children?.[0]?.attrs?.xmlns
+        if (xmlns === 'http://jabber.org/protocol/disco#info') {
+          return createMockElement('iq', { type: 'result' }, [{
+            name: 'query',
+            attrs: { xmlns: 'http://jabber.org/protocol/disco#info' },
+            children: [{ name: 'feature', attrs: { var: 'urn:xmpp:http:upload:0' } }],
+          }])
+        }
+        if (xmlns === 'urn:xmpp:http:upload:0') {
+          return createMockElement('iq', { type: 'result' }, [{
+            name: 'slot',
+            attrs: { xmlns: 'urn:xmpp:http:upload:0' },
+            children: [
+              { name: 'put', attrs: { url: 'https://upload.example.com/put/recovered' } },
+              { name: 'get', attrs: { url: 'https://upload.example.com/get/recovered' } },
+            ],
+          }])
+        }
+        return getDefaultIQResponse(iq)
+      })
+
+      const slot = await xmppClient.server.requestUploadSlot('recovered.jpg', 1024, 'image/jpeg')
+      expect(slot.putUrl).toBe('https://upload.example.com/put/recovered')
+      expect(slot.getUrl).toBe('https://upload.example.com/get/recovered')
+    })
+
+    it('should preserve cached HTTP Upload service when a refresh probe fails transiently', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      mockStores.connection.getHttpUploadService = vi.fn().mockReturnValue({
+        jid: 'upload.example.com',
+        maxFileSize: 10485760,
+      })
+      mockXmppClientInstance.iqCaller.request.mockRejectedValue(new Error('IQ timeout'))
+      emitSDKSpy.mockClear()
+
+      await xmppClient.server.discoverHttpUploadService()
+
+      expect(emitSDKSpy).not.toHaveBeenCalledWith('connection:http-upload-service', { service: null })
+    })
+
     it('should throw error when not connected', async () => {
       await xmppClient.disconnect()
 

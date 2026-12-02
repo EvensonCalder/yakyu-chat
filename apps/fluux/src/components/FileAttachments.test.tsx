@@ -190,8 +190,44 @@ describe('FileAttachments', () => {
 
       const video = document.querySelector('video')
       expect(video).toBeInTheDocument()
-      expect(video).toHaveAttribute('src', 'blob:http://localhost/image123')
+      expect(video).toHaveAttribute('src', 'blob:http://localhost/image123#t=0.001')
+      expect(video).toHaveAttribute('playsinline')
       expect(document.querySelector('source')).not.toBeInTheDocument()
+    })
+
+    it('nudges currentTime on loadedmetadata when no poster is present so WebKit paints frame 0', () => {
+      render(<VideoAttachment attachment={videoAttachment} />)
+
+      const video = document.querySelector('video') as HTMLVideoElement
+      Object.defineProperty(video, 'readyState', { configurable: true, value: 1 })
+      Object.defineProperty(video, 'duration', { configurable: true, value: 12 })
+      video.currentTime = 0
+      fireEvent.loadedMetadata(video)
+
+      expect(video.currentTime).toBeCloseTo(0.001, 5)
+    })
+
+    it('keeps clean src without #t=0.001 when a thumbnail poster is available', () => {
+      useAttachmentUrlSpy.mockImplementation((url: string | undefined) => ({
+        url: url ? `blob:http://localhost/${encodeURIComponent(url)}` : null,
+        isLoading: false,
+        error: null,
+        isDirectFallback: false,
+      }))
+      const withPoster: FileAttachment = {
+        ...videoAttachment,
+        thumbnail: {
+          uri: 'https://example.com/poster.jpg',
+          mediaType: 'image/jpeg',
+          width: 320,
+          height: 180,
+        },
+      }
+
+      render(<VideoAttachment attachment={withPoster} />)
+      const video = document.querySelector('video')!
+      expect(video).toHaveAttribute('poster', 'blob:http://localhost/https%3A%2F%2Fexample.com%2Fposter.jpg')
+      expect(video.getAttribute('src')).not.toContain('#t=')
     })
 
     it('should show loading state', () => {

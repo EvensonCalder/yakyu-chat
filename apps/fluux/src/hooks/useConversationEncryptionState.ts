@@ -1,5 +1,5 @@
 // @scope.file app.encryption.conversation_state
-// @hash sha256:423249c5e87fb6bd
+// @hash sha256:b63832ef256bb9b0
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref app.encryption.room_preference sha256:46469b66efc54c12 : Observe per-account room OpenPGP requirements to compute room encryption state and toggle eligibility.
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae : Read live conversation security, peer identities, and change subscriptions from the account E2EE manager.
@@ -298,6 +298,76 @@ async function resolveMucState(
 }
 
 /**
+ * Per-manager in-memory cache of the last resolved ConversationEncryptionState,
+ * keyed by (account, conversationType, peer, pluginRegisteredAt, room policy).
+ * Prevents the header shield from flashing back to `checking` on every chat
+ * switch while `useEffect` silently revalidates against the SDK in the
+ * background. WeakMap ensures entries are scoped to one E2EEManager instance
+ * and garbage-collected on logout/account switch.
+ */
+interface CachedEncryptionEntry {
+  peer: string
+  participants: ReadonlySet<string> | null
+  state: ConversationEncryptionState
+}
+
+const encryptionStateCache = new WeakMap<E2EEManager, Map<string, CachedEncryptionEntry>>()
+const MAX_CACHED_CONVERSATION_STATES = 200
+
+function getManagerCache(manager: E2EEManager): Map<string, CachedEncryptionEntry> {
+  let map = encryptionStateCache.get(manager)
+  if (!map) {
+    map = new Map()
+    encryptionStateCache.set(manager, map)
+  }
+  return map
+}
+
+function readCachedEncryptionState(
+  manager: E2EEManager,
+  cacheKey: string,
+): ConversationEncryptionState | null {
+  return encryptionStateCache.get(manager)?.get(cacheKey)?.state ?? null
+}
+
+function writeCachedEncryptionState(
+  manager: E2EEManager,
+  cacheKey: string,
+  peer: string,
+  participants: readonly string[] | null,
+  state: ConversationEncryptionState,
+): void {
+  // Never cache transient listing/network failures so retries and re-visits
+  // always probe fresh instead of replaying an error state.
+  if ('listError' in state && state.listError) return
+  const map = getManagerCache(manager)
+  map.delete(cacheKey)
+  map.set(cacheKey, {
+    peer,
+    participants: participants ? new Set(participants) : null,
+    state,
+  })
+  if (map.size > MAX_CACHED_CONVERSATION_STATES) {
+    const oldest = map.keys().next().value
+    if (oldest !== undefined) map.delete(oldest)
+  }
+}
+
+function invalidateCachedEncryptionState(manager: E2EEManager, changed: string | null): void {
+  const map = encryptionStateCache.get(manager)
+  if (!map) return
+  if (changed === null) {
+    map.clear()
+    return
+  }
+  for (const [key, entry] of map) {
+    if (entry.peer === changed || entry.participants?.has(changed)) {
+      map.delete(key)
+    }
+  }
+}
+
+/**
  * Hook powering the composer's encryption chip and header shield for both
  * 1:1 chats and MUC rooms. Asks the SDK's E2EEManager for the conversation's
  * security whenever the conversation, room policy/membership, or key state
@@ -363,8 +433,15 @@ export function useConversationEncryptionState(
     encryptionEnabled &&
     (!isGroup || requiresOpenPgp || roomEligible)
 
+  const cacheKey = peerJid
+    ? `${account}\u0000${conversationType}\u0000${peerJid}\u0000${pluginRegisteredAt}\u0000${
+        isGroup ? `${requiresOpenPgp ? 1 : 0}|${roomEligible ? 1 : 0}|${participantsKey}` : ''
+      }`
+    : null
+
   // The SDK's last answer, tagged with the conversation it answers for so a change of
-  // conversation shows `checking` rather than the previous contact's state.
+  // conversation shows cached state for visited chats or `checking` for unvisited ones,
+  // never the previous contact's state.
   const [answer, setAnswer] = useState<{
     account: string
     manager: E2EEManager
@@ -379,6 +456,7 @@ export function useConversationEncryptionState(
     if (!applicable || !e2eeManager || !peerJid) return
     const participantSet = isGroup ? new Set(participantsKey ? participantsKey.split('\u0000') : []) : null
     return e2eeManager.onConversationSecurityChanged((changed) => {
+      invalidateCachedEncryptionState(e2eeManager, changed)
       if (changed === null || changed === peerJid || participantSet?.has(changed)) {
         setRevision((r) => r + 1)
       }
@@ -386,13 +464,14 @@ export function useConversationEncryptionState(
   }, [account, applicable, e2eeManager, peerJid, isGroup, participantsKey])
 
   useEffect(() => {
-    if (!applicable || !e2eeManager || !peerJid) return
+    if (!applicable || !e2eeManager || !peerJid || !cacheKey) return
     let cancelled = false
+    const participantList = isGroup ? (participantsKey ? participantsKey.split('\u0000') : []) : null
     const query = isGroup
       ? resolveMucState(
           e2eeManager,
           peerJid,
-          participantsKey ? participantsKey.split('\u0000') : [],
+          participantList ?? [],
           requiresOpenPgp,
           roomEligible,
           retry,
@@ -400,7 +479,10 @@ export function useConversationEncryptionState(
       : resolveDirectState(e2eeManager, peerJid, retry)
     void query.then(
       (state) => {
-        if (!cancelled) setAnswer({ account, manager: e2eeManager, peer: peerJid, conversationType, state })
+        if (!cancelled) {
+          writeCachedEncryptionState(e2eeManager, cacheKey, peerJid, participantList, state)
+          setAnswer({ account, manager: e2eeManager, peer: peerJid, conversationType, state })
+        }
       },
       // A failed question is not a correctness signal: we just cannot encrypt right now.
       () => {
@@ -420,7 +502,7 @@ export function useConversationEncryptionState(
     return () => {
       cancelled = true
     }
-  }, [account, applicable, e2eeManager, peerJid, conversationType, isGroup, participantsKey, requiresOpenPgp, roomEligible, pluginRegisteredAt, revision, retry])
+  }, [account, applicable, cacheKey, e2eeManager, peerJid, conversationType, isGroup, participantsKey, requiresOpenPgp, roomEligible, pluginRegisteredAt, revision, retry])
 
   if (mucPluginDisabled && peerJid) {
     return { kind: 'rejected', reasons: [{ id: peerJid, code: 'plugin-disabled', detail: '' }] }
@@ -441,13 +523,17 @@ export function useConversationEncryptionState(
   }
   if (!applicable) return { kind: 'disabled' }
   if (
-    answer === null ||
-    answer.account !== account ||
-    answer.manager !== e2eeManager ||
-    answer.peer !== peerJid ||
-    answer.conversationType !== conversationType
+    answer !== null &&
+    answer.account === account &&
+    answer.manager === e2eeManager &&
+    answer.peer === peerJid &&
+    answer.conversationType === conversationType
   ) {
-    return { kind: 'checking' }
+    return answer.state
   }
-  return answer.state
+  if (e2eeManager && cacheKey) {
+    const cached = readCachedEncryptionState(e2eeManager, cacheKey)
+    if (cached) return cached
+  }
+  return { kind: 'checking' }
 }

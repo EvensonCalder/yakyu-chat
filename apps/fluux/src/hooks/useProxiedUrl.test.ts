@@ -12,6 +12,7 @@ function usePlatform(shell: 'desktop' | 'web', os: 'macos' | 'windows' | 'linux'
 
 
 // Mock mediaCache
+const mockPeekMediaUrlSync = vi.fn<() => string | null>(() => null)
 const mockResolveMediaUrl = vi.fn()
 const mockResolveWebMediaUrl = vi.fn()
 const mockResetMediaUrlCache = vi.fn()
@@ -19,6 +20,7 @@ vi.mock('@/utils/mediaCache', () => ({
   isMediaRetrievalError: (error: unknown) => (
     error instanceof Error && error.name === 'MediaRetrievalError'
   ),
+  peekMediaUrlSync: () => mockPeekMediaUrlSync(),
   resolveMediaUrl: (url: string) => mockResolveMediaUrl(url),
   resolveWebMediaUrl: (url: string) => mockResolveWebMediaUrl(url),
   resetMediaUrlCache: () => mockResetMediaUrlCache(),

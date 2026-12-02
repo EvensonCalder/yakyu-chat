@@ -17,7 +17,7 @@
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // @ref default sdk.core.e2ee.payload_envelope sha256:3ccd7d3d55a40f2b
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.discovery sha256:e60e59b61153fea1
+// @ref default sdk.core.modules.discovery sha256:fb37e42366dc975c
 // Own the backend-independent XEP-0373 (OX) protocol layer shared by desktop and web plugins, including PEP key publication/fetching, peer key management, trust evaluation, pending-verification draining, own-key conflict handling, and cross-device verification sync. Concrete subclasses implement only the abstract cryptographic operations.
 
 /**

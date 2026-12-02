@@ -1,8 +1,8 @@
 // @scope.file ui.file_attachments
-// @hash sha256:9ac53e02bdc5b340
+// @hash sha256:009570d0c99ebfc4
 // @implements spec.media_attachments sha256:664e9d761a017e9d
 // @ref default ui.reduced_motion sha256:e906379361f00734
-// @ref default ui.static_image_frame sha256:aa4a343447b725a8
+// @ref default ui.static_image_frame sha256:834e11c52f1c82ad
 // @ref default ui.media_display_size sha256:cf2d4d283f716f4d
 // @ref default ui.deferred_media_placeholder sha256:99e9274264c30c4e
 // @ref default ui.unplayable_media_card sha256:457f3cd618d6a0a7
@@ -363,7 +363,7 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
     attachment.encryption,
     isVideo && shouldLoad,
   )
-  const { url: proxiedPosterUrl } = useAttachmentUrl(
+  const { url: proxiedPosterUrl, isLoading: isPosterLoading } = useAttachmentUrl(
     attachment.thumbnail?.uri,
     attachment.thumbnail?.encryption,
     isVideo && shouldLoad && !!attachment.thumbnail?.uri,
@@ -479,6 +479,19 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
     )
   }
 
+  // Without a poster image, WebKit/Safari with preload="metadata" paints a
+  // black frame until playback starts. Appending the W3C media fragment
+  // #t=0.001 (plus playsInline and a guarded loadedmetadata nudge) asks the
+  // engine to decode and paint frame 0 without switching to preload="auto".
+  // Keep src stable while a thumbnail poster is still resolving so the video
+  // element does not reload mid-flight when the poster arrives.
+  const hasThumbnail = Boolean(attachment.thumbnail?.uri)
+  const effectivePosterUrl = hasThumbnail ? proxiedPosterUrl : null
+  const expectPoster = Boolean(effectivePosterUrl || (hasThumbnail && isPosterLoading))
+  const videoSrc = !expectPoster && !proxiedVideoUrl.includes('#')
+    ? `${proxiedVideoUrl}#t=0.001`
+    : proxiedVideoUrl
+
   return (
     <div className="pt-2" style={{ maxWidth: `${maxWidthPx}px` }}>
       <div className="rounded-lg overflow-hidden bg-black">
@@ -489,15 +502,32 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
             ResizeObserver scroll-correction feedback loop. */}
         <div className="relative w-full" style={containerStyle}>
           <video
-            src={proxiedVideoUrl}
+            src={videoSrc}
             controls
+            playsInline
             preload="metadata"
-            poster={proxiedPosterUrl || undefined}
+            poster={effectivePosterUrl || undefined}
             className="absolute inset-0 h-full w-full object-contain"
             tabIndex={-1}
             // No scroll-notify on metadata load: the box is height-locked (see above), so the load
             // never shifts layout — poking the scroll layer would only run a spurious re-anchor that
             // drifts the reading position (the same creep the ImageAttachment onLoad gate prevents).
+            onLoadedMetadata={(event) => {
+              if (expectPoster) return
+              const video = event.currentTarget
+              if (
+                video.readyState < 2 &&
+                video.currentTime === 0 &&
+                Number.isFinite(video.duration) &&
+                video.duration > 0
+              ) {
+                try {
+                  video.currentTime = Math.min(0.001, video.duration / 2)
+                } catch {
+                  // Ignore engines that forbid seeking before HAVE_CURRENT_DATA.
+                }
+              }
+            }}
             onError={(event) => {
               const failure = classifyMediaLoadFailure(event.currentTarget.error)
               mediaFailureCache.set(attachment.url, failure)

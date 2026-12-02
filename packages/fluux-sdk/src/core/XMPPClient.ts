@@ -18,7 +18,7 @@
 // @ref default sdk.core.modules.connection sha256:848f6406b6fc410c
 // @ref default sdk.core.modules.connection_utils sha256:dc72166db759259e
 // @ref default sdk.core.modules.conversation_sync sha256:5a565460ebcf69e3
-// @ref default sdk.core.modules.discovery sha256:e60e59b61153fea1
+// @ref default sdk.core.modules.discovery sha256:fb37e42366dc975c
 // @ref default sdk.core.modules.entity_time sha256:aa661340b372456f
 // @ref default sdk.core.modules.ignore sha256:3bbf737c26de1ee4
 // @ref default sdk.core.modules.last_activity sha256:b8ed6c0eb9c85319
@@ -39,7 +39,7 @@
 // @ref default sdk.core.polyfill sha256:123c0b6bd64252c6
 // @ref default sdk.core.presence_machine sha256:4a0c1985d7899ca4
 // @ref default sdk.core.presence_reader sha256:8c5edf9158da0175
-// @ref default sdk.core.session_lifecycle sha256:c620b3658e127471
+// @ref default sdk.core.session_lifecycle sha256:97b0d3bd606523b3
 // @ref default sdk.core.side_effects sha256:52ec526fd909499a
 // @ref default sdk.core.stanza_routing sha256:4b887fa89778c600
 // @ref default sdk.diagnostics.channel sha256:7545dcf51e357272

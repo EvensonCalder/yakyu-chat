@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.use_row_metrics
-// @hash sha256:15c3456b2599be59
+// @hash sha256:a7800c8e9445c3b6
 // @ref default app.components.conversation.message_width_context sha256:45e9feaaffac6f29
 // @ref default app.utils.message_height.predict_message_text_height sha256:4b90818f88ae524f
 // @ref default app.utils.scroll_debug sha256:8d9edf1254ebc00f
@@ -165,9 +165,11 @@ export function useRowMetrics(
   scrollRef: React.RefObject<HTMLElement | null>,
   onCalibrated?: (first: boolean) => void,
   onRealWidthChange?: (realWidthPx: number) => void,
+  initialMetrics?: RowEstimatorContext,
 ): RowMetrics {
-  const ctxRef = useRef<RowEstimatorContext>(ROW_METRICS_FALLBACK)
+  const ctxRef = useRef<RowEstimatorContext>(initialMetrics ?? ROW_METRICS_FALLBACK)
   const realWidthPxRef = useRef<number | undefined>(undefined)
+  const calibratedThisMountRef = useRef(false)
   const calibrationsRef = useRef(0)
   const onCalibratedRef = useRef(onCalibrated)
   onCalibratedRef.current = onCalibrated
@@ -226,12 +228,17 @@ export function useRowMetrics(
     if (footEl) chrome.footer = Math.round(footEl.getBoundingClientRect().height)
 
     const previous = ctxRef.current
-    const first = previous === ROW_METRICS_FALLBACK
-    const sameGeometry = !first &&
+    const fromFallback = previous === ROW_METRICS_FALLBACK
+    const sameGeometry = !fromFallback &&
       previous.contentWidthPx === contentWidthPx && previous.lineBoxPx === lineBoxPx &&
       Object.entries(fontSpec).every(([key, value]) => previous.fontSpec[key as keyof FontSpec] === value)
     if (sameGeometry &&
-      Object.entries(chrome).every(([key, value]) => previous.chrome[key as keyof RowChrome] === value)) return
+      Object.entries(chrome).every(([key, value]) => previous.chrome[key as keyof RowChrome] === value)) {
+      calibratedThisMountRef.current = true
+      return
+    }
+    const first = !calibratedThisMountRef.current
+    calibratedThisMountRef.current = true
     ctxRef.current = { fontSpec, contentWidthPx, lineBoxPx, chrome }
     calibrationsRef.current = sameGeometry ? calibrationsRef.current + 1 : 1
     estimateDebugLog('sample', {

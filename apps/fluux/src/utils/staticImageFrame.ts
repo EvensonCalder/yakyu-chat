@@ -1,5 +1,5 @@
 // @scope.file ui.static_image_frame
-// @hash sha256:aa4a343447b725a8
+// @hash sha256:834e11c52f1c82ad
 // @implements spec.media_attachments sha256:664e9d761a017e9d
 // Byte-sniffed animated-image first-frame extractor (GIF / APNG / animated WebP) with a
 // bounded LRU cache and unmount-resilient in-flight deduplication shared by Avatar and GIF attachments.
@@ -7,15 +7,16 @@
 import { useEffect, useState } from 'react'
 
 /**
- * Module-level cache of frozen first frames for animated images. Outlives
- * any single mount so a frozen frame is reused instantly when the same URL
- * mounts again — e.g. a virtualized message row scrolling back into view.
+ * Module-level cache of frozen first frames for animated images, plus negative
+ * (`null`) entries for URLs confirmed to be static images. Outlives any single
+ * mount so static avatars and frozen GIFs resolve synchronously in O(1) when
+ * switching conversations or scrolling virtualized rows back into view.
  * Bounded so churning blob: URLs can't grow it without limit.
  */
 const STATIC_FRAME_CACHE_CAP = 256
-const staticFrameCache = new Map<string, string>()
+const staticFrameCache = new Map<string, string | null>()
 
-function cacheStaticFrame(url: string, dataUrl: string): void {
+function cacheStaticFrame(url: string, dataUrl: string | null): void {
   if (staticFrameCache.size >= STATIC_FRAME_CACHE_CAP) {
     const oldest = staticFrameCache.keys().next().value
     if (oldest !== undefined) staticFrameCache.delete(oldest)
@@ -74,15 +75,17 @@ export function isAnimatedImage(buffer: ArrayBuffer): boolean {
  * any decode/CORS failure.
  */
 export function extractFirstFrame(url: string): Promise<string | null> {
-  const cached = staticFrameCache.get(url)
-  if (cached) return Promise.resolve(cached)
+  if (staticFrameCache.has(url)) return Promise.resolve(staticFrameCache.get(url) ?? null)
   const pending = inFlightFrames.get(url)
   if (pending) return pending
 
   const extraction = fetch(url)
     .then(r => r.arrayBuffer())
     .then(buffer => {
-      if (!isAnimatedImage(buffer)) return null
+      if (!isAnimatedImage(buffer)) {
+        cacheStaticFrame(url, null)
+        return null
+      }
       return new Promise<string | null>((resolve) => {
         const img = new Image()
         img.onload = () => {
@@ -128,8 +131,10 @@ export function useStaticFrameState(
 ): StaticFrameState {
   const [state, setState] = useState<StaticFrameState>(() => {
     if (!enabled || !url) return { frame: null, pending: false }
-    const cached = staticFrameCache.get(url)
-    return cached ? { frame: cached, pending: false } : { frame: null, pending: true }
+    if (staticFrameCache.has(url)) {
+      return { frame: staticFrameCache.get(url) ?? null, pending: false }
+    }
+    return { frame: null, pending: true }
   })
 
   useEffect(() => {
@@ -137,9 +142,8 @@ export function useStaticFrameState(
       setState({ frame: null, pending: false })
       return
     }
-    const cached = staticFrameCache.get(url)
-    if (cached) {
-      setState({ frame: cached, pending: false })
+    if (staticFrameCache.has(url)) {
+      setState({ frame: staticFrameCache.get(url) ?? null, pending: false })
       return
     }
     setState({ frame: null, pending: true })

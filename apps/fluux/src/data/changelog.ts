@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:a1b5870763295dc7
+// @hash sha256:0f8ff199b0489952
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,27 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.19',
+    date: '2026-12-02',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Eliminate first-open EmojiPicker lag on macOS WKWebView by warming CoreText glyphs at the exact 22px DOM font size during idle time and staging deferred categories in 48-button per-frame chunks',
+          'Speed up first chat switches by reusing calibrated message row metrics across conversation remounts, streaming plaintext desktop media directly to disk in Rust, resolving cached media URLs synchronously, caching static-avatar checks, and staging virtualizer overscan',
+          'Cache per-conversation encryption state with background revalidation and live SDK invalidation so switching back to visited chats no longer flashes the header encryption shield',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Recover HTTP File Upload discovery automatically after transient failures or Stream Management resume, and re-probe on demand when attaching, pasting, dropping, or uploading files so attachment controls never get permanently stuck disabled',
+          'Auto-display the first frame for inline video attachments without a poster thumbnail on macOS WKWebView and Safari using #t=0.001, playsInline, and a guarded loadedmetadata fallback',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.18',
     date: '2026-12-02',

@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.discovery
-// @hash sha256:e60e59b61153fea1
+// @hash sha256:fb37e42366dc975c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
@@ -75,6 +75,7 @@ export class Discovery extends BaseModule {
    * rejection so a failed probe can be retried.
    */
   private pepSupportProbe: Promise<boolean> | null = null
+  private httpUploadProbe: Promise<void> | null = null
   private sessionGeneration = 0
 
 
@@ -111,6 +112,7 @@ export class Discovery extends BaseModule {
    */
   resetSessionCache(): void {
     this.pepSupportProbe = null
+    this.httpUploadProbe = null
     this.sessionGeneration += 1
   }
 
@@ -271,91 +273,135 @@ export class Discovery extends BaseModule {
    * Discover HTTP Upload service (XEP-0363).
    * First checks disco#info directly on server domain (some servers like Prosody
    * advertise the feature there), then falls back to querying disco#items.
+   *
+   * Deduplicates concurrent probes, guards against stale session generations,
+   * queries disco#items components concurrently (prioritizing upload-like JIDs),
+   * and preserves any previously discovered service on transient IQ errors so
+   * flaky reconnects never leave file attachments stuck disabled.
    */
   async discoverHttpUploadService(): Promise<void> {
+    if (this.httpUploadProbe) return this.httpUploadProbe
+
     const currentJid = this.deps.getCurrentJid()
     if (!currentJid) return
 
     const domain = getDomain(currentJid)
     if (!domain) return
 
-    try {
-      // 1. First check disco#info directly on server domain
-      // Some servers (e.g., Prosody with http_file_share) advertise the upload
-      // feature directly on the server rather than as a separate component
-      const serverInfoIq = xml(
-        'iq',
-        { type: 'get', to: domain, id: `info_${generateUUID()}` },
-        xml('query', { xmlns: NS_DISCO_INFO })
-      )
-      const serverInfoResult = await this.deps.sendIQ(serverInfoIq)
-      const serverQuery = serverInfoResult.getChild('query', NS_DISCO_INFO)
-      const serverFeatures = serverQuery?.getChildren('feature') || []
-      const serverHasUpload = serverFeatures.some((f: Element) => f.attrs.var === NS_HTTP_UPLOAD)
+    const generation = this.sessionGeneration
+    const current = () =>
+      generation === this.sessionGeneration && this.deps.getCurrentJid() === currentJid
 
-      if (serverHasUpload) {
-        const uploadService = this.extractUploadService(domain, serverQuery)
-        this.deps.emitSDK('connection:http-upload-service', { service: uploadService })
-        logInfo(`HTTP Upload service: ${domain}${uploadService.maxFileSize ? ` (max ${Math.round(uploadService.maxFileSize / 1024 / 1024)}MB)` : ''}`)
-        this.deps.emitSDK('console:event', {
-          message: `HTTP Upload service discovered on server: ${domain}${uploadService.maxFileSize ? ` (max ${Math.round(uploadService.maxFileSize / 1024 / 1024)}MB)` : ''}`,
-          category: 'connection',
-        })
-        return
-      }
+    const probe = (async () => {
+      try {
+        // 1. First check disco#info directly on server domain
+        // Some servers (e.g., Prosody with http_file_share) advertise the upload
+        // feature directly on the server rather than as a separate component
+        const serverInfoIq = xml(
+          'iq',
+          { type: 'get', to: domain, id: `info_${generateUUID()}` },
+          xml('query', { xmlns: NS_DISCO_INFO })
+        )
+        const serverInfoResult = await this.deps.sendIQ(serverInfoIq)
+        if (!current()) return
+        const serverQuery = serverInfoResult.getChild('query', NS_DISCO_INFO)
+        const serverFeatures = serverQuery?.getChildren('feature') || []
+        const serverHasUpload = serverFeatures.some((f: Element) => f.attrs.var === NS_HTTP_UPLOAD)
 
-      // 2. Query disco#items on server domain to find upload component
-      const itemsIq = xml(
-        'iq',
-        { type: 'get', to: domain, id: `items_${generateUUID()}` },
-        xml('query', { xmlns: NS_DISCO_ITEMS })
-      )
-      const itemsResult = await this.deps.sendIQ(itemsIq)
+        if (serverHasUpload) {
+          const uploadService = this.extractUploadService(domain, serverQuery)
+          this.deps.emitSDK('connection:http-upload-service', { service: uploadService })
+          logInfo(`HTTP Upload service: ${domain}${uploadService.maxFileSize ? ` (max ${Math.round(uploadService.maxFileSize / 1024 / 1024)}MB)` : ''}`)
+          this.deps.emitSDK('console:event', {
+            message: `HTTP Upload service discovered on server: ${domain}${uploadService.maxFileSize ? ` (max ${Math.round(uploadService.maxFileSize / 1024 / 1024)}MB)` : ''}`,
+            category: 'connection',
+          })
+          return
+        }
 
-      // 3. For each item, query disco#info to find HTTP Upload feature
-      const items = itemsResult.getChild('query', NS_DISCO_ITEMS)?.getChildren('item') || []
-      logInfo(`Disco#items: ${items.length} component(s) on ${domain}`)
+        // 2. Query disco#items on server domain to find upload component
+        const itemsIq = xml(
+          'iq',
+          { type: 'get', to: domain, id: `items_${generateUUID()}` },
+          xml('query', { xmlns: NS_DISCO_ITEMS })
+        )
+        const itemsResult = await this.deps.sendIQ(itemsIq)
+        if (!current()) return
 
-      for (const item of items) {
-        const itemJid = item.attrs.jid
-        if (!itemJid) continue
+        // 3. Query disco#info across components concurrently (prioritizing upload-like JIDs)
+        // so one slow or unreachable external component cannot block or time out upload discovery.
+        const rawItems = itemsResult.getChild('query', NS_DISCO_ITEMS)?.getChildren('item') || []
+        const itemJids = rawItems
+          .map((item: Element) => item.attrs.jid as string | undefined)
+          .filter((jid): jid is string => Boolean(jid))
+          .sort((a, b) => {
+            const aLikely = /(?:^|[.-])(upload|http|share|files?)(?:[.-]|$)/i.test(a) ? 0 : 1
+            const bLikely = /(?:^|[.-])(upload|http|share|files?)(?:[.-]|$)/i.test(b) ? 0 : 1
+            return aLikely - bLikely
+          })
+        logInfo(`Disco#items: ${itemJids.length} component(s) on ${domain}`)
 
-        try {
-          const infoIq = xml(
-            'iq',
-            { type: 'get', to: itemJid, id: `info_${generateUUID()}` },
-            xml('query', { xmlns: NS_DISCO_INFO })
-          )
-          const infoResult = await this.deps.sendIQ(infoIq)
+        let hadItemError = false
+        const results = await Promise.all(
+          itemJids.map(async (itemJid) => {
+            try {
+              const infoIq = xml(
+                'iq',
+                { type: 'get', to: itemJid, id: `info_${generateUUID()}` },
+                xml('query', { xmlns: NS_DISCO_INFO })
+              )
+              const infoResult = await this.deps.sendIQ(infoIq)
+              const query = infoResult.getChild('query', NS_DISCO_INFO)
+              const features = query?.getChildren('feature') || []
+              if (features.some((f: Element) => f.attrs.var === NS_HTTP_UPLOAD)) {
+                return this.extractUploadService(itemJid, query)
+              }
+              return null
+            } catch {
+              hadItemError = true
+              return null
+            }
+          })
+        )
+        if (!current()) return
 
-          // Check for HTTP Upload feature
-          const query = infoResult.getChild('query', NS_DISCO_INFO)
-          const features = query?.getChildren('feature') || []
-          const hasUpload = features.some((f: Element) => f.attrs.var === NS_HTTP_UPLOAD)
+        const discovered = results.find((svc): svc is HttpUploadService => svc !== null)
+        if (discovered) {
+          this.deps.emitSDK('connection:http-upload-service', { service: discovered })
+          logInfo(`HTTP Upload service: ${discovered.jid}${discovered.maxFileSize ? ` (max ${Math.round(discovered.maxFileSize / 1024 / 1024)}MB)` : ''}`)
+          this.deps.emitSDK('console:event', {
+            message: `HTTP Upload service discovered: ${discovered.jid}${discovered.maxFileSize ? ` (max ${Math.round(discovered.maxFileSize / 1024 / 1024)}MB)` : ''}`,
+            category: 'connection',
+          })
+          return
+        }
 
-          if (hasUpload) {
-            const uploadService = this.extractUploadService(itemJid, query)
-            this.deps.emitSDK('connection:http-upload-service', { service: uploadService })
-            logInfo(`HTTP Upload service: ${itemJid}${uploadService.maxFileSize ? ` (max ${Math.round(uploadService.maxFileSize / 1024 / 1024)}MB)` : ''}`)
-            this.deps.emitSDK('console:event', {
-              message: `HTTP Upload service discovered: ${itemJid}${uploadService.maxFileSize ? ` (max ${Math.round(uploadService.maxFileSize / 1024 / 1024)}MB)` : ''}`,
-              category: 'connection',
-            })
-            return
-          }
-        } catch {
-          // Failed to query this item, continue to next
+        // Preserve any previously known upload service if one or more component probes failed transiently.
+        const existingService = this.deps.stores?.connection.getHttpUploadService?.() ?? null
+        if (hadItemError && existingService) {
+          logWarn(`HTTP Upload discovery had component probe error(s) — keeping cached service ${existingService.jid}`)
+          return
+        }
+
+        // No HTTP Upload service found
+        logInfo('No HTTP Upload service found')
+        this.deps.emitSDK('connection:http-upload-service', { service: null })
+      } catch (err) {
+        if (!current()) return
+        // disco#info/items failed transiently — keep any previously hydrated service instead of wiping it.
+        const existingService = this.deps.stores?.connection.getHttpUploadService?.() ?? null
+        logWarn(`HTTP Upload discovery failed: ${err instanceof Error ? err.message : String(err)}`)
+        if (!existingService) {
+          this.deps.emitSDK('connection:http-upload-service', { service: null })
         }
       }
+    })()
 
-      // No HTTP Upload service found
-      logInfo('No HTTP Upload service found')
-      this.deps.emitSDK('connection:http-upload-service', { service: null })
-    } catch (err) {
-      // disco#info/items not available
-      logWarn(`HTTP Upload discovery failed: ${err instanceof Error ? err.message : String(err)}`)
-      this.deps.emitSDK('connection:http-upload-service', { service: null })
-    }
+    this.httpUploadProbe = probe
+    probe.finally(() => {
+      if (this.httpUploadProbe === probe) this.httpUploadProbe = null
+    })
+    return probe
   }
 
   /**
@@ -449,7 +495,13 @@ export class Discovery extends BaseModule {
       throw new Error('Not connected')
     }
 
-    const service = this.deps.stores?.connection.getHttpUploadService?.()
+    let service = this.deps.stores?.connection.getHttpUploadService?.()
+    if (!service) {
+      // Never stay permanently stuck after an earlier transient discovery miss:
+      // re-probe HTTP Upload on demand when a caller actually requests a slot.
+      await this.discoverHttpUploadService().catch(() => {})
+      service = this.deps.stores?.connection.getHttpUploadService?.()
+    }
     if (!service) {
       throw new Error('HTTP Upload service not available')
     }

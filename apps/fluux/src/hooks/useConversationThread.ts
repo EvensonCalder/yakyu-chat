@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_conversation_thread
-// @hash sha256:c67aedffed5653cd
+// @hash sha256:39147ee1c8e263ba
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.hooks.use_find_on_page sha256:343c8ad0654fdad3
 // @ref default app.hooks.use_message_list_handle sha256:01e236aea044d247
@@ -88,7 +88,7 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
     const latest = latestThread.current
     return latest.store === store && latest.accountScope === accountScope && latest.id === id
   }, [store, accountScope, id])
-  const { uploadFile, isUploading, progress, isSupported, error: uploadError, clearError: clearUploadError, maxFileSize } = useFileUpload()
+  const { uploadFile, isUploading, progress, isSupported, error: uploadError, clearError: clearUploadError, retryDiscovery, maxFileSize } = useFileUpload()
   const { processMessageForLinkPreview } = useLinkPreview()
   const { resolvedMode } = useMode()
 
@@ -137,8 +137,8 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
   }, [])
 
   const uploadState = useMemo(
-    () => ({ isUploading, progress, error: uploadError, clearError: clearUploadError }),
-    [isUploading, progress, uploadError, clearUploadError],
+    () => ({ isUploading, progress, error: uploadError, clearError: clearUploadError, retryDiscovery }),
+    [isUploading, progress, uploadError, clearUploadError, retryDiscovery],
   )
 
   // Composer handle, separate from the focus-zone ref
@@ -220,15 +220,19 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
     clearSelection()
   }, [id, store, accountScope, clearSelection, clearPendingAttachment, setReplyingTo, setEditingMessage])
 
-  // A dropped file is staged for preview only: nothing uploads before Send (privacy protection)
+  // A dropped or pasted file is staged for preview only: nothing uploads before Send (privacy protection).
+  // Do not silently drop files when an earlier HTTP Upload discovery missed — trigger a fresh
+  // discovery probe immediately and let uploadFile re-verify on Send.
   const hasConversation = Boolean(id)
+  const canStageUpload = isSupported || isConnected
   const handleFileDrop = useCallback((file: File) => {
-    if (!hasConversation || !isSupported) return
+    if (!hasConversation || !canStageUpload) return
+    if (!isSupported) retryDiscovery()
     // Previews images and videos; on iOS a large photo is reduced locally first
     stageAttachment(file)
     focusComposer()
-  }, [hasConversation, isSupported, stageAttachment, focusComposer])
-  const { isDragging, dragHandlers } = useDragAndDrop({ onFileDrop: handleFileDrop, isUploadSupported: isSupported })
+  }, [hasConversation, canStageUpload, isSupported, retryDiscovery, stageAttachment, focusComposer])
+  const { isDragging, dragHandlers } = useDragAndDrop({ onFileDrop: handleFileDrop, isUploadSupported: canStageUpload })
 
   const handleClearFirstNewMessageId = useCallback(() => {
     if (id) clearFirstNewMessageId(id)

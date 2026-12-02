@@ -7,7 +7,7 @@
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
-// @ref default app.utils.media_cache sha256:795fe5dfc1684802
+// @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
 // @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c

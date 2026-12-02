@@ -409,4 +409,44 @@ describe('useConversationEncryptionState', () => {
       expect(encryptionSendBlock(result.current)).toBeNull()
     })
   })
+
+  describe('per-manager conversation encryption cache', () => {
+    it('returns cached state synchronously when returning to a visited chat without flashing checking', async () => {
+      const { manager } = fakeManager(encrypted({ trust: 'verified', verified: 1 }))
+      wire({ manager })
+      const { result, rerender } = renderHook(({ jid }) => useConversationEncryptionState(jid, 'chat'), {
+        initialProps: { jid: PEER },
+      })
+      await waitFor(() => expect(result.current.kind).toBe('encrypted'))
+
+      // Switch to an unvisited peer: still shows checking (never leaks PEER's state)
+      manager.getConversationSecurity.mockImplementationOnce(() => new Promise(() => {}))
+      rerender({ jid: OTHER })
+      expect(result.current).toEqual({ kind: 'checking' })
+
+      // Switch back to PEER while revalidation is still pending: shows cached encrypted state immediately
+      manager.getConversationSecurity.mockImplementationOnce(() => new Promise(() => {}))
+      rerender({ jid: PEER })
+      expect(result.current).toMatchObject({ kind: 'encrypted', trust: 'verified' })
+    })
+
+    it('invalidates cached state for a background peer when onConversationSecurityChanged fires', async () => {
+      const { manager, emit } = fakeManager(encrypted({ trust: 'verified', verified: 1 }))
+      wire({ manager })
+      const { result, rerender } = renderHook(({ jid }) => useConversationEncryptionState(jid, 'chat'), {
+        initialProps: { jid: PEER },
+      })
+      await waitFor(() => expect(result.current.kind).toBe('encrypted'))
+
+      // Move to OTHER, then invalidate PEER from the SDK
+      rerender({ jid: OTHER })
+      await waitFor(() => expect(result.current.kind).toBe('encrypted'))
+      await emit(PEER)
+
+      // Returning to PEER with an unresolved probe now checks fresh instead of serving stale state
+      manager.getConversationSecurity.mockImplementationOnce(() => new Promise(() => {}))
+      rerender({ jid: PEER })
+      expect(result.current).toEqual({ kind: 'checking' })
+    })
+  })
 })

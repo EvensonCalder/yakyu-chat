@@ -1,5 +1,5 @@
 // @scope.file app.utils.media_cache
-// @hash sha256:795fe5dfc1684802
+// @hash sha256:1219a595d6ba0bf7
 // @ref default app.media.encrypted_request sha256:3a49a0f4a7f6e5ff
 // @ref default app.media.opfs_stream sha256:0c05b9c92e553a46
 // @ref default app.platform.index sha256:449319cfdb324843
@@ -46,6 +46,7 @@ function classifyNativeDownloadError(error: unknown): MediaRetrievalError | null
   if (
     message.startsWith('download_file: GET request failed:')
     || message.startsWith('download_file: reading response body failed:')
+    || message.startsWith('download_file_to_path: GET request failed:')
   ) {
     return new MediaRetrievalError(message)
   }
@@ -54,6 +55,15 @@ function classifyNativeDownloadError(error: unknown): MediaRetrievalError | null
 
 /** In-memory index: original URL → local URL (asset.localhost or blob:) */
 const urlCache = new Map<string, string>()
+
+/**
+ * Synchronous in-memory cache lookup for a plaintext media URL.
+ * Allows hooks to resolve already-cached URLs on the initial render without
+ * flashing a loading spinner or scheduling an async effect round-trip.
+ */
+export function peekMediaUrlSync(originalUrl: string): string | null {
+  return urlCache.get(originalUrl) ?? null
+}
 
 /** Native cache only: asset URL handed out → the file it serves */
 const filePathByAssetUrl = new Map<string, string>()
@@ -116,6 +126,16 @@ async function getMediaDir(): Promise<string> {
   return mediaDir
 }
 
+function extractUrlExtension(url: string): string | undefined {
+  try {
+    const urlPath = new URL(url).pathname
+    const match = urlPath.match(/\.([a-zA-Z0-9]+)$/)
+    return match ? match[1].toLowerCase() : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Generate a deterministic cache filename from a URL.
  * Uses SHA-256 hash of the URL + extension from MIME type.
@@ -127,12 +147,7 @@ async function getCacheFileName(url: string, mimeType?: string): Promise<string>
     .join('')
 
   // Determine extension from MIME type, or extract from URL, fallback to 'bin'
-  let ext = mimeType ? MIME_TO_EXT[mimeType] : undefined
-  if (!ext) {
-    const urlPath = new URL(url).pathname
-    const match = urlPath.match(/\.([a-zA-Z0-9]+)$/)
-    ext = match ? match[1].toLowerCase() : 'bin'
-  }
+  const ext = (mimeType ? MIME_TO_EXT[mimeType] : undefined) ?? extractUrlExtension(url) ?? 'bin'
 
   return `${hex}.${ext}`
 }
@@ -200,12 +215,25 @@ async function doResolve(originalUrl: string): Promise<string> {
   const peeked = await peekMediaCache(originalUrl)
   if (peeked) return peeked
 
-  // 3. Fetch and cache. Native `download_file` command, NOT
-  // @tauri-apps/plugin-http — its chunked number-array marshaling blocks the
-  // WebView main thread ~20ms/MB on large media (see tauriDownload.ts).
+  // 3. Fetch and cache. When the URL already carries a file extension, stream
+  // straight to the deterministic disk path in Rust via `download_file_to_path`
+  // so zero file bytes cross WebView IPC or trigger `@tauri-apps/plugin-fs`
+  // `writeFile` main-thread stalls on large videos/GIFs, and future sessions'
+  // `peekMediaCache(originalUrl)` hits the exact same extension.
   const { convertFileSrc } = await import('@tauri-apps/api/core')
-  const { downloadFileTauri } = await import('./tauriDownload')
+  if (extractUrlExtension(originalUrl)) {
+    const { downloadFileToPathTauri } = await import('./tauriDownload')
+    const finalPath = await getCacheFilePath(originalUrl)
+    try {
+      await downloadFileToPathTauri({ url: originalUrl, destPath: finalPath })
+    } catch (error) {
+      throw classifyNativeDownloadError(error) ?? error
+    }
+    return indexCachedFile(originalUrl, finalPath, convertFileSrc)
+  }
 
+  // Extensionless URL fallback: read response Content-Type to pick an extension.
+  const { downloadFileTauri } = await import('./tauriDownload')
   let bytes: Uint8Array
   let contentType: string | null
   try {

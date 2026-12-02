@@ -1,6 +1,6 @@
 // @scope.file app.components.contact_profile_view
 // @hash sha256:a65887cda4f15f90
-// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
+// @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
 // @ref default app.utils.status_text sha256:3b2fc0783063177f
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b

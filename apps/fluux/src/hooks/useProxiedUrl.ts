@@ -1,13 +1,14 @@
 // @scope.file app.hooks.use_proxied_url
-// @hash sha256:b9340ec3b9312cac
+// @hash sha256:082822619e26343f
 // @ref default app.platform.index sha256:449319cfdb324843
-// @ref default app.utils.media_cache sha256:795fe5dfc1684802
+// @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
 // Resolves media element URLs through the native Tauri filesystem cache or web Cache API with RFC 3986 path-segment sanitization for WKWebView/AVFoundation compatibility. Surfaces confirmed retrieval errors while falling back to direct sanitized URLs on CORS or cache failures.
 
 import { useState, useEffect } from 'react'
 import { platform } from '@/platform'
 import {
   isMediaRetrievalError,
+  peekMediaUrlSync,
   resolveMediaUrl,
   resolveWebMediaUrl,
   resetMediaUrlCache,
@@ -86,6 +87,12 @@ export function useProxiedUrl(originalUrl: string | undefined, enabled: boolean 
       // No async cache available — use direct URL
       return { url: sanitizeMediaUrl(originalUrl), isLoading: false, error: null, isDirectFallback: true }
     }
+    // In-memory cache hit: resolve synchronously so returning to a chat or
+    // scrolling back past cached media never flashes a loading state.
+    const syncCached = peekMediaUrlSync(originalUrl)
+    if (syncCached) {
+      return { url: syncCached, isLoading: false, error: null, isDirectFallback: false }
+    }
     // Tauri or web with Cache API — resolve asynchronously
     return { url: null, isLoading: true, error: null, isDirectFallback: false }
   })
@@ -101,6 +108,16 @@ export function useProxiedUrl(originalUrl: string | undefined, enabled: boolean 
     // Web without Cache API: direct URL passthrough
     if (!platform().nativeMediaCache && !hasWebCache) {
       setState({ url: sanitized, isLoading: false, error: null, isDirectFallback: true })
+      return
+    }
+
+    const syncCached = peekMediaUrlSync(originalUrl)
+    if (syncCached) {
+      setState((prev) =>
+        prev.url === syncCached && !prev.isLoading && prev.error === null && !prev.isDirectFallback
+          ? prev
+          : { url: syncCached, isLoading: false, error: null, isDirectFallback: false },
+      )
       return
     }
 

@@ -91,7 +91,7 @@ export function KeyLockedIcon({ fingerprint }: { fingerprint?: string }) {
 // @scope app.encryption.shield_popover
 // @hash sha256:b5645116d69b6e01
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref app.encryption.conversation_state sha256:423249c5e87fb6bd : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
+// @ref app.encryption.conversation_state sha256:b63832ef256bb9b0 : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
 // @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb

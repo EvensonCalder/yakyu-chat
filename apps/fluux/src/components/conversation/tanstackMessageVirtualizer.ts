@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.tanstack_message_virtualizer
-// @hash sha256:2eb1baa13d206a5f
+// @hash sha256:585a5d1f8a60abdc
 // @ref default app.components.conversation.tanstack_virtual_bridge sha256:0df0582f8625235b
 // Wraps @tanstack/react-virtual into the app's MessageVirtualizer contract with staged entry-to-steady overscan, rAF offset polling, and owner-leased scroll writes. Coordinates library scroll adjustments and iOS gesture/clamped-write state through tanstackVirtualBridge.
 
@@ -28,17 +28,20 @@ import {
 // Exported for the end-to-end settle wait, which must outlast it.
 export const OFFSET_POLL_IDLE_FRAMES = 6
 const ENTRY_OVERSCAN = 2
+const INTERMEDIATE_OVERSCAN = 6
 const STEADY_OVERSCAN = 12
 
 function useEntryOverscan(hasRows: boolean): number {
   const [overscan, setOverscan] = useState(ENTRY_OVERSCAN)
   useEffect(() => {
     if (!hasRows || overscan === STEADY_OVERSCAN) return
-    // Visible rows and a small margin measure immediately. The larger offscreen buffer can
-    // wait for a paint, keeping its React commit and geometry reads out of the entry task.
+    // Visible rows and a small margin measure immediately. Ramp the offscreen
+    // buffer in two gentle stages (2 → 6 → 12) so opening a media-heavy chat
+    // never mounts 20 offscreen rows in a single frame right after entry.
+    const nextOverscan = overscan < INTERMEDIATE_OVERSCAN ? INTERMEDIATE_OVERSCAN : STEADY_OVERSCAN
     let secondFrame: number | undefined
     const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => setOverscan(STEADY_OVERSCAN))
+      secondFrame = requestAnimationFrame(() => setOverscan(nextOverscan))
     })
     return () => {
       cancelAnimationFrame(firstFrame)

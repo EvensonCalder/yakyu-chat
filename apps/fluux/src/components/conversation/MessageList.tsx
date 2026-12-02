@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_list
-// @hash sha256:5405b809b630366b
+// @hash sha256:533d7f7277520438
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
 // @ref default app.components.conversation.fab_animation_class sha256:4fedb8a53db52794
@@ -13,11 +13,11 @@
 // @ref default app.components.conversation.row_growth_signature sha256:cb63fbe681ca4ef6
 // @ref default app.components.conversation.row_height_estimator sha256:ba7c22ae569c52a7
 // @ref default app.components.conversation.settled_row_snapshot sha256:c5422b11288418c4
-// @ref default app.components.conversation.tanstack_message_virtualizer sha256:2eb1baa13d206a5f
+// @ref default app.components.conversation.tanstack_message_virtualizer sha256:585a5d1f8a60abdc
 // @ref default app.components.conversation.use_arrival_jump sha256:138d06d328269677
 // @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
 // @ref default app.components.conversation.use_message_list_scroll sha256:d134c6b9408ff4d6
-// @ref default app.components.conversation.use_row_metrics sha256:15c3456b2599be59
+// @ref default app.components.conversation.use_row_metrics sha256:a7800c8e9445c3b6
 // @ref default app.components.conversation.use_static_context_landing sha256:8370193ac502576b
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
 // @ref default app.hooks.use_focused_visible_rows sha256:d6c8b6dc650e7ee8
@@ -94,7 +94,7 @@ import {
 } from './activeMessageListController'
 import { MessageTargetProvider } from './messageTargetContext'
 import { useRowMetrics } from './useRowMetrics'
-import { estimateRowHeight } from './rowHeightEstimator'
+import { estimateRowHeight, type RowEstimatorContext } from './rowHeightEstimator'
 import { computeRowGrowthSignature } from './rowGrowthSignature'
 import { isEstimateDebugEnabled, estimateDebugLog } from '@/utils/scrollDebug'
 import {
@@ -119,6 +119,15 @@ import { ForwardMessageProvider } from './forwardMessageContext'
 // Selection is row-identified; an id-less row falls back to its client id.
 const EMPTY_TYPING_USERS: string[] = []
 const getMessageId = (message: BaseMessage) => messageRowId(message) ?? message.id
+
+/**
+ * Last live DOM-calibrated RowEstimatorContext per (fontSize, densityMode).
+ * MessageList remounts on every conversation switch; starting from the last
+ * real geometry avoids estimating all ~100 uncached rows once with
+ * ROW_METRICS_FALLBACK and then immediately re-running pretext + flushSync
+ * after mount when the first sample reads the real system font and width.
+ */
+const lastCalibratedRowMetrics = new Map<string, RowEstimatorContext>()
 
 // ============================================================================
 // TYPES
@@ -338,8 +347,10 @@ export function MessageList<T extends BaseMessage>({
   // changed tag wipes them with the stale heights, and their settled heights are recorded again.
   // Font scale changes invalidate row-height assumptions.
   const scalePct = useSettingsStore((s) => s.fontSize)
+  const metricsCacheKey = `${scalePct}|${densityMode}`
   const metricsCallbacksRef = useRef({ refresh: (_first: boolean) => {}, reassert: () => {} })
   const { metricsRef: rowMetricsRef, realWidthPxRef: rowRealWidthPxRef, sample: sampleRowMetrics } = useRowMetrics(scrollContainerRef, first => {
+    lastCalibratedRowMetrics.set(metricsCacheKey, rowMetricsRef.current)
     metricsCallbacksRef.current.refresh(first)
     if (first) metricsCallbacksRef.current.reassert()
   }, realWidthPx => {
@@ -352,7 +363,7 @@ export function MessageList<T extends BaseMessage>({
     for (const [key, height] of collectSettledRowHeights(scroller, items, scale)) {
       recordMeasuredHeight(cid, key, height)
     }
-  })
+  }, lastCalibratedRowMetrics.get(metricsCacheKey))
 
   // --------------------------------------------------------------------------
   // PERSISTENT HEIGHT CACHE (virtualized path only)

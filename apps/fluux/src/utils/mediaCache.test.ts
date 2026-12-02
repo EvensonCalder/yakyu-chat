@@ -50,6 +50,7 @@ vi.mock('./tauriDownload', () => ({
 
 import {
   MediaRetrievalError,
+  peekMediaUrlSync,
   resolveMediaUrl,
   resolveWebMediaUrl,
   resolveEncryptedMediaUrl,
@@ -80,27 +81,41 @@ describe('mediaCache', () => {
   })
 
   describe('resolveMediaUrl', () => {
-    it('should fetch, cache, and return asset URL on cache miss', async () => {
-      const imageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47]) // PNG header
-
-      mockDownloadFileTauri.mockResolvedValue({ bytes: imageData, contentType: 'image/png' })
+    it('should stream-fetch directly to disk without plugin-fs writeFile when URL has an extension', async () => {
+      mockDownloadFileTauri.mockResolvedValue({ bytes: 4, contentType: 'image/png' })
 
       const result = await resolveMediaUrl('https://upload.example.com/files/photo.png')
 
-      // Should have fetched the URL through the native transport
+      // Should stream directly to the deterministic cache path via downloadFileToPathTauri
       expect(mockDownloadFileTauri).toHaveBeenCalledWith({
         url: 'https://upload.example.com/files/photo.png',
+        destPath: expect.stringMatching(/\.png$/),
       })
 
-      // Should have written the file
-      expect(mockWriteFile).toHaveBeenCalledTimes(1)
+      // Zero-copy: WebView never passes bytes back through plugin-fs writeFile
+      expect(mockWriteFile).not.toHaveBeenCalled()
 
-      // Should return an asset.localhost URL
+      // Should return an asset.localhost URL and populate the sync memory index
       expect(result).toMatch(/^https:\/\/asset\.localhost\//)
       expect(result).toMatch(/\.png$/)
+      expect(peekMediaUrlSync('https://upload.example.com/files/photo.png')).toBe(result)
       // ...whose file can be handed to the share sheet
-      expect(cachedMediaFilePath(result)).toBe(mockWriteFile.mock.calls[0][0])
+      const destPath = (mockDownloadFileTauri.mock.calls[0][0] as { destPath: string }).destPath
+      expect(cachedMediaFilePath(result)).toBe(destPath)
       expect(cachedMediaFilePath('https://upload.example.com/files/photo.png')).toBeNull()
+    })
+
+    it('should fall back to Content-Type extension and writeFile for extensionless URLs', async () => {
+      const imageData = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
+      mockDownloadFileTauri.mockResolvedValue({ bytes: imageData, contentType: 'image/png' })
+
+      const result = await resolveMediaUrl('https://upload.example.com/files/opaque-id')
+
+      expect(mockDownloadFileTauri).toHaveBeenCalledWith({
+        url: 'https://upload.example.com/files/opaque-id',
+      })
+      expect(mockWriteFile).toHaveBeenCalledTimes(1)
+      expect(result).toMatch(/\.png$/)
     })
 
     it('should return cached URL from memory on second call', async () => {
@@ -166,15 +181,17 @@ describe('mediaCache', () => {
 
     it('should infer extension from URL when MIME type is unknown', async () => {
       mockDownloadFileTauri.mockResolvedValue({
-        bytes: new Uint8Array([1]),
+        bytes: 1,
         contentType: null,
       })
 
-      await resolveMediaUrl('https://upload.example.com/files/photo.webp')
+      const result = await resolveMediaUrl('https://upload.example.com/files/photo.webp')
 
-      // File should end with .webp (inferred from URL)
-      const writtenPath = mockWriteFile.mock.calls[0][0] as string
-      expect(writtenPath).toMatch(/\.webp$/)
+      // File should end with .webp (inferred from URL) and stream directly to disk
+      const destPath = (mockDownloadFileTauri.mock.calls[0][0] as { destPath: string }).destPath
+      expect(destPath).toMatch(/\.webp$/)
+      expect(result).toMatch(/\.webp$/)
+      expect(mockWriteFile).not.toHaveBeenCalled()
     })
   })
 

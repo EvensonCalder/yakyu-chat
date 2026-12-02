@@ -5,6 +5,19 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.19] - 2026-12-02
+
+### Changed
+
+- Warm macOS WKWebView CoreText emoji glyphs at the exact `22px` picker font size via hidden offscreen DOM slices during idle time, and attach deferred emoji categories in uniform `48`-button chunks (1 chunk per animation frame) to eliminate first-open UI stalls.
+- Stream plaintext desktop media with URL extensions directly to the local filesystem cache via Rust `download_file_to_path` (avoiding WebView RAM buffering and `plugin-fs` `writeFile` IPC stalls), add synchronous in-memory lookup (`peekMediaUrlSync`) in `useProxiedUrl`, cache negative (static-image) results in `staticImageFrame.ts`, reuse calibrated `RowEstimatorContext` across `MessageList` switches, and ramp virtualizer overscan in two stages (`2 → 6 → 12`) to eliminate first chat-switch stalls.
+- Cache resolved conversation encryption states per `E2EEManager` instance with live `onConversationSecurityChanged` invalidation and background revalidation so switching back to previously visited chats or rooms no longer flashes the header shield through `checking`.
+
+### Fixed
+
+- Prevent HTTP File Upload (`XEP-0363`) discovery from getting permanently stuck disabled after transient errors or Stream Management resume: probe components concurrently (prioritizing upload-named JIDs), preserve cached upload services on transient errors, re-probe on SM resume and on demand when opening the composer attachment menu, pasting/dropping files, or requesting an upload slot.
+- Automatically display the first video frame on macOS WKWebView / Safari when a video attachment has no thumbnail poster by appending `#t=0.001`, enabling `playsInline`, and nudging `currentTime` once on `loadedmetadata`.
+
 ## [0.19.0-yakyu.18] - 2026-12-02
 
 ### Changed

@@ -2,7 +2,7 @@
 // @hash sha256:53a640971a71f563
 // @implements spec.media_attachments sha256:664e9d761a017e9d
 // @ref default ui.avatar sha256:b14db9e53632207b
-// @ref default app.ui.emoji_picker_preload sha256:d93949d2b72b520d
+// @ref default app.ui.emoji_picker_preload sha256:bb5861a3dbd2f39c
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default app.components.conversation.forward_message_context sha256:085af31a6aca7704
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
