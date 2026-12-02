@@ -39,7 +39,8 @@ test('Chinese picker labels and shared emoji artwork in app text and composers',
   const font = /Yakyu Emoji/
   await activateChat(page, conversation)
   await page.evaluate(({ conversation, name, preview }) => {
-    const store = (window as Window & { __chatStore: typeof chatStore }).__chatStore
+    const store = (window as Window & { __chatStore?: typeof chatStore }).__chatStore
+    if (!store) throw new Error('Missing demo chat store')
     const state = store.getState()
     const conversations = new Map(state.conversations)
     const original = conversations.get(conversation)
@@ -98,7 +99,8 @@ test('Chinese picker labels and shared emoji artwork in app text and composers',
 
   await navigateToStressRoom(page, false, ROOM_JID)
   await page.evaluate(({ jid, name }) => {
-    const store = (window as Window & { __roomStore: typeof roomStore }).__roomStore
+    const store = (window as Window & { __roomStore?: typeof roomStore }).__roomStore
+    if (!store) throw new Error('Missing demo room store')
     store.getState().updateRoom(jid, { name })
   }, { jid: ROOM_JID, name })
   const roomRow = page.locator(`[data-room-jid="${ROOM_JID}"]`)
