@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_reactions
+// @hash sha256:51ac0e067cb35d64
+// Memoized reaction chip bar sorting emojis by count with inline/overflow caps, reactor-name tooltips, add-reaction burst animations, and a 500ms touch long-press to open the reactors sheet while suppressing the follow-up synthetic click.
 import { iosHaptic } from '@/platform/ios/haptics'
 import { memo, useCallback, useMemo, useState, useRef, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'

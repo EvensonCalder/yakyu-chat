@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.flatten_message_items
+// @hash sha256:a802ca827e35656e
+// Flattens date-grouped messages into a linear virtualizer array with stable presentation keys and builds an alias-aware indexById map covering presentation keys, row handles, client/origin/stanza ids, and room localRowRef aliases.
 import type { MessageRowRef } from '@fluux/sdk'
 import type { MessageListItem } from './messageVirtualizer'
 import { messageRowId, messageRowKey } from './messageRowIdentity'

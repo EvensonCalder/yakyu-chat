@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.date_pill_focus
+// @hash sha256:64dd0a2635110a78
+// Tracks visibility, find-bar overlap occlusion, and accessible focus fallback for inline and floating date pills. Observes resize, DOM mutations, and capturing scroll events to mark find-covered pills inert/aria-hidden and shift focus to conversation actions when a focused pill becomes occluded.
 const findCoverageUpdates = new WeakMap<HTMLElement, () => void>()
 
 /** A date opener must still be visible, including inside the clipped timeline. */

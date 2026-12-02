@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.jump_to_last_read_pill
+// @hash sha256:4cd9809b6200e441
+// Top-center catch-up pill displayed while the unread divider sits above the viewport, showing either the formatted unread count or a fallback away label for a one-click jump back to the last-read boundary.
 import { useTranslation } from 'react-i18next'
 import { formatUnreadCount } from '@/utils/formatUnreadCount'
 

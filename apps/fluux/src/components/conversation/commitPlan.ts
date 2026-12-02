@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.commit_plan
+// @hash sha256:438891d413bbaa69
+// Pure commit-planning rule table (planCommit, layoutEvents, passiveEvents) turning previous and current CommitFacts into a deterministic ordered list of layout and passive scroll events, replacing fragile multi-effect declaration ordering.
 /**
  * The commit plan: which scroll work a React commit owes, and in what order.
  *

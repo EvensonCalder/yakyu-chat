@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_selection_bar
+// @hash sha256:ee6e138a40581955
+// Centered bottom overlay bar displayed while a bulk-copy message range is active, exposing the selection count plus Copy and Done controls clear of the end-aligned scroll-to-bottom FAB.
 /**
  * MessageSelectionBar — floating bar shown while a bulk-copy range is active. Centered at
  * the bottom of the message list (distinct from the end-aligned scroll-to-bottom FAB).

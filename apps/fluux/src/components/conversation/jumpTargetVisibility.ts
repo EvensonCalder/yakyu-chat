@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.jump_target_visibility
+// @hash sha256:ea2c4d4a91bf733a
+// Pure vertical-overlap invariant (evaluateJumpTarget) verifying that a settled explicit-target jump placed the target row inside the viewport. Lives outside src/anomaly/ with zero anomaly imports so release builds never bundle dev recorders.
 /**
  * Did a settled go-to-message actually put the row on screen?
  *

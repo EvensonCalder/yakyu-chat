@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.directional_history_browser_adapter
+// @hash sha256:2695320f0a44b1ea
+// Browser-side capture, live scroll-following, and restore executor for directional history loads. Follows the reader's top-visible anchor while a fetch is in flight (handling iOS top bounce and mid-load scrolling), cancels WebKit kinetic momentum on restore, and holds the virtualizer anchor until settlement.
 import type { DirectionalHistoryCapture } from './directionalHistoryWindowCoordinator'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {

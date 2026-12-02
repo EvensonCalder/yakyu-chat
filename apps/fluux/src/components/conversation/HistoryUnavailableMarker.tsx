@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.history_unavailable_marker
+// @hash sha256:5044c1b5b1c25a1c
+// Renders a persistent flanked-rule notice above the load-earlier retry button when a backward archive fetch fails, distinct from HistoryGapMarker for forward catch-up gaps.
 import { useTranslation } from 'react-i18next'
 import { CloudOff } from 'lucide-react'
 

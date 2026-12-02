@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.forwarded_copy_card
+// @hash sha256:497f7d3dd0cd10d2
+// Renders a forwarded message card with click/Enter navigation to the original message and stale-lookup guards across account switches or unmount. When linked to a readable room message, displays the room's authoritative message instead of the forwarder's claim and flags any text or attachment discrepancy.
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CornerUpRight, MessageSquare, Users } from 'lucide-react'

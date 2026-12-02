@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.arrival_baseline
+// @hash sha256:35d6d31e318615f1
+// Tracks the composite (count, lastMessageId, windowAtLiveEdge) baseline that message arrivals are evaluated against rather than comparing to the previous commit. Provides rebaseCountOnly for backward history prepends so a concurrent live-edge arrival is never swallowed.
 /**
  * What an arrival is measured against.
  *

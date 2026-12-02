@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.history_gap_marker
+// @hash sha256:f88f0b3c1a5366ea
+// Renders an inline timeline divider for an incomplete forward MAM catch-up gap with a retry control that transitions to a disabled spinner while loading missing messages.
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 

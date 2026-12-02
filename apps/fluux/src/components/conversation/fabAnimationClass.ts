@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.fab_animation_class
+// @hash sha256:4fedb8a53db52794
+// Computes the scroll-to-bottom FAB's CSS animation classes, withholding the spring-out exit animation until hasBeenVisible is true so fresh conversation opens at the bottom never flash on frame 0.
 /**
  * Compute the animation/visibility class for the scroll-to-bottom FAB.
  *

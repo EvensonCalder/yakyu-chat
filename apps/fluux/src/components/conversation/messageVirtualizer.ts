@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_virtualizer
+// @hash sha256:dfe5b86c47ff78c2
+// Stable abstraction interface (MessageVirtualizer, MessageListItem, VirtualWindowItem, ScrollWrite, ScrollWriteOwner) decoupling scroll hooks and positioning adapters from @tanstack/react-virtual while formalizing queued/refused iOS fling writes, anchor holds, and estimate refresh semantics.
 /**
  * MessageVirtualizer — the facts the imperative scroll hook (useMessageListScroll)
  * needs about messages, for mounted AND unmounted rows alike. This interface is the

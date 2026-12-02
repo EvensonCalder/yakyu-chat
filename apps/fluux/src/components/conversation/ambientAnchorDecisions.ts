@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.ambient_anchor_decisions
+// @hash sha256:eb6ec03f7077b37c
+// Pure value-only decision rules for ambient reading-position preservation across unread-divider moves and mid-array resident insertions. Gates capture on unchanged tracking state so post-mutation geometry never overwrites the pre-mutation anchor, and separates interior insertions from live-edge arrivals or directional history loads.
 /**
  * Pure decisions for ambient layout preservation.
  *

@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.message_list_items
+// @hash sha256:18331c421ed40f62
+// Wraps flattenMessageItems to prepend/append MessageList-specific __header and __footer virtual items in one scroll coordinate space (avoiding @tanstack scrollMargin) and shifts indexById offsets by the header slot.
 import { flattenMessageItems } from './flattenMessageItems'
 import type { MessageListItem } from './messageVirtualizer'
 

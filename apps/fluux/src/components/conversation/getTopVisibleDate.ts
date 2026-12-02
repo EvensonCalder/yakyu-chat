@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.get_top_visible_date
+// @hash sha256:74d6399f0c34c921
+// Pure geometry helper deriving the yyyy-MM-dd date of the topmost visible message in the virtual window for FloatingDateHeader, returning null when an inline date separator is already at the top or no preceding date item exists.
 import type { RenderItem } from './messageListItems'
 import type { VirtualWindowItem } from './messageVirtualizer'
 

@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.conversation_thread
+// @hash sha256:d9f0f6c9dcbdcb67
+// Shared conversation layout shell coordinating the header, focusable message zone, FindOnPageBar, drag-and-drop overlay, mention chips, composer, easter-egg animations, and JumpToDateDialog. Toggles .composer-active via CSS to hide hover toolbars while typing without re-rendering rows and guards focus restoration across switches and modals.
 import { useCallback, useLayoutEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Upload } from 'lucide-react'

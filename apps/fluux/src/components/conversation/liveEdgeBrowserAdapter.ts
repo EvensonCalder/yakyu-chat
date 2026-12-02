@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.live_edge_browser_adapter
+// @hash sha256:63c8e065efe130a4
+// Browser-side LiveEdgeExecutor and emergency bottom-write adapter implementing WebKit tail-layout flushes, BOTTOM_PIN_TOLERANCE missed-frame self-healing, adapter-scoped repaint-burst coalescing for content arrivals, background-MAM repaint suppression, and overflowY stale-paint repair under a controller lease.
 import { createScrollAnimation } from './scrollAnimationStep'
 import type { MessageVirtualizer, ScrollWriteOwner } from './messageVirtualizer'
 import { messageRowElements } from './messageRowIdentity'

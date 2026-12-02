@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.collapsible_content
+// @hash sha256:06831f749f1e8a44
+// Clamps tall message content behind a session-persisted "Show more" / "Show less" toggle without remounting children. Uses the shared debounced width observer for pure-text re-measures and attaches per-message ResizeObservers only to hasMedia rows to avoid resize storms.
 import { useRef, useEffect, useState, useCallback, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp } from 'lucide-react'

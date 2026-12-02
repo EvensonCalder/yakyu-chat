@@ -1,3 +1,6 @@
+// @scope.file app.components.conversation.fab_visibility
+// @hash sha256:abeb7fcb9a5df35a
+// Pure visibility predicates for the scroll-to-bottom FAB (shouldShowScrollToBottomFab, latestJumpVisible), suppressing transient WebKit flicker during active bottom-pin settling and yielding the corner while a message menu is open.
 /**
  * Decide whether the scroll-to-bottom FAB should be shown for the current scroll position.
  *
