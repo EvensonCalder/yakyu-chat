@@ -1,6 +1,6 @@
 /* @scope.file app.styles.paper */
-/* @hash sha256:9d524a784f86f1c3 */
-/* @ref app.ui.emoji_font sha256:668d62945f7f001f : Preserve the shared emoji face in Paper's typography overrides. */
+/* @hash sha256:ae7cc42b3b4cc351 */
+/* @ref app.ui.font_stacks sha256:fec24fee8b1e78b0 : Preserve the shared emoji face in Paper's typography overrides. */
 /* Apply Paper's theme colors, fonts, and component geometry, including the initial shell before theme hydration. */
 /* Native Paper minimalist theme structural polish.
  * Scoped to :root[data-theme="paper"] (and initial unpainted :root:not([data-theme]))
