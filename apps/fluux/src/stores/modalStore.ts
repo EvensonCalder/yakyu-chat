@@ -1,5 +1,6 @@
 // @scope.file app.stores.modal_store
-// @hash sha256:94cf279cd166157f
+// @hash sha256:e32c89ed6a5b0dcd
+// @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // Fine-grained Zustand store managing app-level modal visibility, `MODAL_ESCAPE_PRIORITY` dismissal order, and prefilled `addContactJid`.
 // Dismisses lingering portal tooltips on modal open and isolates selectors so toggling one modal never re-renders unrelated layout columns.
 

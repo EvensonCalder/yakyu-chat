@@ -1,5 +1,9 @@
 // @scope.file app.hooks.use_link_preview
-// @hash sha256:960d3f0de2440c4e
+// @hash sha256:7e61c3d8968ab53b
+// @ref default app.utils.link_preview sha256:c2efdf9255a1ce56
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Extracts the first non-image URL from a sent message, fetches OpenGraph metadata via the native/backend helper, and publishes it as an XMPP message fastening.
 // Guards async completion against account switches or store replacement so previews are never attached to the wrong account.
 /**

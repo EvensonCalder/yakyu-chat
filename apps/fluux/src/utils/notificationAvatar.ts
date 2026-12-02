@@ -1,5 +1,6 @@
 // @scope.file app.utils.notification_avatar
-// @hash sha256:cadb08ef7f7ee6f7
+// @hash sha256:ab44dac7e8ec55f7
+// @ref default app.platform.index sha256:449319cfdb324843
 // Resolve notification avatar URLs across web and native shells, materializing blob URLs into hash-cached temporary file:// attachments where Tauri desktop notifications require filesystem paths and passing URLs through directly on web.
 
 /**

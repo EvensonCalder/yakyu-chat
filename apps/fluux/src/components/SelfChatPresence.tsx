@@ -1,5 +1,8 @@
 // @scope.file app.components.self_chat_presence
-// @hash sha256:3e3452a6c7b82532
+// @hash sha256:975d164067c73378
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Self-chat helpers and presentation primitives (useIsSelfChat, SelfChatAvatar, SelfChatStatus) for the local account's note-to-self conversation, deriving avatar and presence from the connection store and reporting offline whenever the XMPP session is not online.
 import { getBareJid, usePresence } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'

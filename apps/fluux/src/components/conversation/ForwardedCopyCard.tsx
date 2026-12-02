@@ -1,5 +1,17 @@
 // @scope.file app.components.conversation.forwarded_copy_card
-// @hash sha256:497f7d3dd0cd10d2
+// @hash sha256:6385fd1ba11d5c67
+// @ref default app.components.conversation.room_message_link_preview sha256:35daae17109063d4
+// @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default app.utils.deep_link_router sha256:e0988055073b9c68
+// @ref default app.utils.message_styles sha256:d4677af631cfba8e
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.utils.forward_origin sha256:313a572e69778592
+// @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d
+// @ref default ui.avatar sha256:b14db9e53632207b
 // Renders a forwarded message card with click/Enter navigation to the original message and stale-lookup guards across account switches or unmount. When linked to a readable room message, displays the room's authoritative message instead of the forwarder's claim and flags any text or attachment discrepancy.
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -1,9 +1,34 @@
 // @scope.file ui.message_bubble
-// @hash sha256:a59330469d02ba66
+// @hash sha256:53a640971a71f563
 // @implements spec.media_attachments sha256:664e9d761a017e9d
-// @ref default ui.avatar sha256:6d3bf25e94c71002
+// @ref default ui.avatar sha256:b14db9e53632207b
 // @ref default app.ui.emoji_picker_preload sha256:d93949d2b72b520d
-// @ref default sdk.messages.room_authority sha256:6c76400772154ead
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default app.components.conversation.forward_message_context sha256:085af31a6aca7704
+// @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
+// @ref default app.components.conversation.message_grouping sha256:4aa81d04946cabfd
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_target_context sha256:ff0eec4b838f7901
+// @ref default app.components.conversation.message_trust sha256:6eb5d13716d6ebbe
+// @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
+// @ref default app.components.conversation.use_saved_message_action sha256:566cd8b2eaf631eb
+// @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
+// @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
+// @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
+// @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
+// @ref default app.utils.clipboard sha256:f41505c6f890b4be
+// @ref default app.utils.copy_message_body sha256:989c9103a617269f
+// @ref default app.utils.download sha256:d88b71355bcb55ad
+// @ref default app.utils.forward_message sha256:3994a709bdfa4668
+// @ref default app.utils.menu_selection sha256:2a33de66f5c354ba
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
+// @ref default app.utils.message_styles sha256:d4677af631cfba8e
+// @ref default app.utils.room_message_link sha256:c5623a252000fcc2
+// @ref default app.utils.thumbnail sha256:61d5462ff99a033a
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.utils.forward_origin sha256:313a572e69778592
+// @ref default sdk.utils.message_preview sha256:14e4e7fbc4e84b22
+// @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Shared chat/room message bubble wrapping long text in CollapsibleContent while rendering MessageAttachments outside so images and videos are never clipped behind "Show more".
 import { iosHaptic } from '@/platform/ios/haptics'
 /**

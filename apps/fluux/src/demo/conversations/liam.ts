@@ -1,5 +1,6 @@
 // @scope.file app.demo.conversations.liam
-// @hash sha256:f3d88716f5ea2d93
+// @hash sha256:ebc51a3e517d8c77
+// @ref default sdk.demo.time_helpers sha256:6b56accd22ea1526
 // Curated 1:1 demo message history with Liam featuring casual DevOps exchanges, reactions, and an Ogg voice-note audio attachment.
 
 import type { Message } from '@fluux/sdk'

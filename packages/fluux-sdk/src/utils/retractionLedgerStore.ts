@@ -1,5 +1,6 @@
 // @scope.file sdk.utils.retraction_ledger_store
-// @hash sha256:1340794e3c0548dc
+// @hash sha256:db0241733dadf156
+// @ref default sdk.utils.idb_connection sha256:ba47f2044ac1870f
 // Per-account IndexedDB backing store for the verified retraction ledger, isolated in its own database outside fluux-message-cache so schema upgrades on cached messages never block or re-walk retraction persistence.
 
 /**

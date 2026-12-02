@@ -1,5 +1,9 @@
 // @scope.file sdk.hooks.use_events
-// @hash sha256:6353b42b0b3ce542
+// @hash sha256:bccd4e72aee7cc41
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.nick sha256:08637632fa60e1ac
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Expose pending subscription requests, stranger messages, MUC invitations, and system notifications with memoized resolution actions. Migrates accepted stranger messages with isLiveArrival: false to prevent duplicate notifications and awaits joinResult before clearing an accepted MUC invitation so failed joins remain retryable.
 
 import { useCallback, useMemo } from 'react'

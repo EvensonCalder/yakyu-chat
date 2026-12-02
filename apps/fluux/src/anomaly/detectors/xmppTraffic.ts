@@ -1,5 +1,6 @@
 // @scope.file app.anomaly.detectors.xmpp_traffic
-// @hash sha256:b5b56d4ed21d55a2
+// @hash sha256:2f8ae90d8c8da405
+// @ref default app.anomaly.values sha256:f96eedc82c87fef4
 // Pure bounded detector for `redundant-query` (duplicate dedupable queries re-sent within a cooldown window after an answer) and `iq-unanswered` (outbound IQ requests exceeding the pending age limit). Clamps per-sweep age steps against sleep gaps, evicts oldest entries past `maxTracked`, and resets cleanly on connection boundaries.
 /**
  * The two invariants observable from the outbound application stanza seam.

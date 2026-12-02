@@ -1,5 +1,7 @@
 // @scope.file app.components.emoji_picker
-// @hash sha256:6a0be4b0a915a7cd
+// @hash sha256:6b22340c6555a6df
+// @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
+// @ref default app.ui.emoji_grid_dom sha256:9b99522971a6b95e
 // Host the native-DOM-backed <em-emoji-picker> component and idle preloader, decoupling grid scrolling from React reconciliation while managing search, category navigation, recents, and skin-tone selection.
 
 import {
@@ -104,9 +106,12 @@ function buildCategoryLabels(isZh: boolean): Record<EmojiCategoryId, string> {
  * `getByRole('button', { name: '😀', exact: true })`) continue to work seamlessly.
  */
 // @scope app.ui.emoji_picker
-// @hash sha256:c3bf9751f85ce1b0
+// @hash sha256:fef7f34f19362966
 // @implements spec.emoji_picker sha256:0f20c76a20defac6
-// @ref app.ui.emoji_grid_dom sha256:108ca537dfe20ec5 : Attach the pre-built native-DOM emoji grid outside React's Fiber tree and sync skin tone, recent history, and labels in place.
+// @ref app.ui.emoji_grid_dom sha256:9b99522971a6b95e : Attach the pre-built native-DOM emoji grid outside React's Fiber tree and sync skin tone, recent history, and labels in place.
+// @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
+// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // Render the <em-emoji-picker> host with cached native-DOM scrolling, accessible Search Results (aria-posinset), radiogroup skin-tone selector with layered Escape dismissal, and searchbox keyboard editing capture.
 export function EmojiPicker({
   onSelect,

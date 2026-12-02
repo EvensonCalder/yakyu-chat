@@ -1,5 +1,19 @@
 // @scope.file sdk.core.session_lifecycle
-// @hash sha256:94a22b43fc8bd51d
+// @hash sha256:c620b3658e127471
+// @ref default sdk.connection.resume_room_reconcile sha256:cfddfe3a58342388
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.admin sha256:8ef1b2ec33a8045e
+// @ref default sdk.core.modules.conversation_sync sha256:5a565460ebcf69e3
+// @ref default sdk.core.modules.discovery sha256:e60e59b61153fea1
+// @ref default sdk.core.modules.muc sha256:b88d1a0d1bdf8345
+// @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+// @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
+// @ref default sdk.core.modules.roster sha256:2f9656b96dbf7cc0
+// @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
+// @ref default sdk.core.platform sha256:0bbfdf0352644808
+// @ref default sdk.utils.deadline sha256:0f2975ac425f8046
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Orchestrate post-connection session setup by branching between Stream Management resumption and fresh-session bootstrapping (disco, carbons, roster, bookmarks, push, and conversation sync). Uses a monotonic session-generation counter and live getter collaborators so superseded async setup chains bail cleanly.
 
 /**
@@ -274,9 +288,11 @@ export class SessionLifecycleEngine {
     // the URLs are still live there, so refreshing would re-read every avatar from
     // IndexedDB and re-create its blob URL on every reconnection for no benefit.
     // @scope.begin sdk.avatar.resume_repair kind=block
-    // @hash sha256:c2bec67aba14a2d5
+    // @hash sha256:9ab9c922c0708d81
     // @implements spec.avatar sha256:fd553c19dd13d6db
-    // @ref default sdk.avatar.refresh sha256:0fd86191888d91d1
+    // @ref default sdk.avatar.refresh sha256:911ef890aed68170
+    // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+    // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
     // After an extended interruption, recover local pointers and reconcile the account's avatar with PEP.
     if (!isShortDisconnect) {
       bumpAvatarResumeCount() // diagnostic: count refresh-triggering resumes (memory probe)
@@ -343,8 +359,10 @@ export class SessionLifecycleEngine {
   }
 
   // @scope sdk.connection.resume_room_reconcile
-  // @hash sha256:3844842371397419
+  // @hash sha256:cfddfe3a58342388
   // @implements spec.connection sha256:695901b5840f8b1c
+  // @ref default sdk.core.logger sha256:31434abac5cb53fc
+  // @ref default sdk.core.modules.muc sha256:b88d1a0d1bdf8345
   // After Stream Management resumption, reconcile rooms hydrated from legacy or incomplete snapshots by refreshing missing room capability flags and affiliated members, and rejoining rooms with empty occupant maps.
   private reconcileResumedRooms(gen: number, isShortDisconnect: boolean): void {
     const joined = this.deps.getStores()?.room.joinedRooms?.() ?? []

@@ -1,5 +1,6 @@
 // @scope.file app.utils.push_badge
-// @hash sha256:ee78b62db8b699c7
+// @hash sha256:256777c6b49fb7b2
+// @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
 // Build and deduplicate the PushBadgeState snapshot shared with the iOS notification service extension via plugin:push|set_badge so background pushes update the app icon badge using the same unread conversations, pending events, and notify-all room rules as the foreground app.
 
 import { roomSelectors, notifiesForAllMessages } from '@fluux/sdk'

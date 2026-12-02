@@ -1,7 +1,10 @@
 // @scope.file ui.avatar
-// @hash sha256:6d3bf25e94c71002
+// @hash sha256:b14db9e53632207b
 // @implements spec.media_attachments sha256:664e9d761a017e9d
 // @ref default ui.static_image_frame sha256:aa4a343447b725a8
+// @ref default app.utils.avatar_recovery sha256:5bfdb2a2af2804fd
+// @ref default app.utils.contrast_color sha256:b5a48c948b45bb0a
+// @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
 // Consistent XEP-0392 avatar component delegating animated-image first-frame freezing to the shared `staticImageFrame` utility.
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { generateConsistentColorHexSync, type PresenceStatus, type PresenceShow } from '@fluux/sdk'

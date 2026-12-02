@@ -1,5 +1,8 @@
 // @scope.file app.platform.apple.conversation_mirror
-// @hash sha256:f8cc3e89c720138b
+// @hash sha256:296330c491347aa2
+// @ref default app.platform.apple.widget_support sha256:8aab67be8870b529
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.shortcut_conversation sha256:474513dfe82d79c4
 // Mirrors active-account contact/room display names and resized avatars into Apple native extensions (iOS push extension and macOS unread widget) via a serialized write queue.
 // Aborts stale reads and revokes mirrored metadata on account switch or logout so extensions never expose a previous account.
 

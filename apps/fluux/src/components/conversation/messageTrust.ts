@@ -1,5 +1,7 @@
 // @scope.file app.components.conversation.message_trust
-// @hash sha256:a7749e5adc47f4e7
+// @hash sha256:6eb5d13716d6ebbe
+// @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
+// @ref default openpgp.trust_records sha256:3f570f5db9a320b6
 // Computes live display E2EE lock trust (resolveDisplayTrust) for OpenPGP messages by combining decrypt-time baked trust with current per-key user KeyDecisions, passing own messages, non-OpenPGP protocols, and unverified/introduced states through verbatim while handling pre-fingerprint legacy messages.
 import type { MessageSecurityContext } from '@fluux/sdk'
 import { canonicalFingerprint, fingerprintsEqual, type KeyDecision } from '@fluux/openpgp-plugin'

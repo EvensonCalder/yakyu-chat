@@ -1,5 +1,6 @@
 // @scope.file app.components.occupant_moderation_modal
-// @hash sha256:4ad7423932c8c4c5
+// @hash sha256:79db3b6d12d0ea6f
+// @ref default sdk.utils.muc_permissions sha256:f394fc9d0def094c
 // Single-occupant MUC moderation modal for changing role or affiliation and executing confirmed kick or ban actions with an optional reason. Available controls are strictly gated by SDK permission helpers and exclude outcast from affiliation buttons so bans stay behind the danger-zone confirmation flow.
 /**
  * Modal for managing a room occupant's role, affiliation, kick, and ban.

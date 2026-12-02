@@ -1,5 +1,6 @@
 // @scope.file tauri_ext.nse_openpgp.src.tests
-// @hash sha256:e6db221e1dc865b6
+// @hash sha256:aa3cf7b2fe00fdf2
+// @ref default tauri_ext.nse_openpgp.src.lib sha256:c474ff7447488199
 // Unit tests verifying OpenPGP OX decryption, sender signature authentication, reaction/mutation classification, retracted-text suppression, and plaintext size bounds.
 // Also asserts that requests lacking opt-in or already cancelled never initiate a network connection.
 use super::*;

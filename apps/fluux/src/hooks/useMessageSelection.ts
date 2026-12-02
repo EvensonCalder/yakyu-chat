@@ -1,5 +1,8 @@
 // @scope.file app.hooks.use_message_selection
-// @hash sha256:90c59c87efbab5ec
+// @hash sha256:2ff7cd5b940b1372
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // Controls keyboard Arrow/Enter navigation, debounced action-toolbar reveal, and top-edge older-history lazy-loading cooldowns for message lists, ignoring events inside modals and Alt+Arrow sidebar combos.
 // Preserves selection across local-to-server row alias transitions and separates keyboard moves from scroll-induced mousemove events via a cooldown.
 import { useState, useRef, useEffect, useCallback } from 'react'

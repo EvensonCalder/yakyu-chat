@@ -1,5 +1,6 @@
 // @scope.file tauri_ext.plugins.share_inbox.src.lib
-// @hash sha256:2130e01ebf481c71
+// @hash sha256:d87320cc8457502f
+// @ref default tauri_ext.plugins.share_inbox.src.inbox sha256:e9d9e464d09c330d
 // Cross-platform (iOS, Android, macOS) Tauri plugin exposing share-inbox list/read/remove commands and iOS-only native Image I/O photo staging and reduction.
 // Resolves platform share-container paths internally so callers address items strictly by opaque ID rather than arbitrary filesystem paths.
 mod inbox;

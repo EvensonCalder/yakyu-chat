@@ -1,5 +1,8 @@
 // @scope.file sdk.core.modules.poll
-// @hash sha256:a5e81d6836aadbd4
+// @hash sha256:c44ec953edc6ec04
+// @ref default sdk.core.modules.chat sha256:63e2842ac63af345
+// @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Implements client-side MUC polls sent with a `urn:fluux:poll:0` payload and voted on via XEP-0444 numbered-emoji reactions. Tracks locally created and closed polls to prevent duplicate closes and exports `POLL_CLAIMS` to answer incoming poll-results IQ queries.
 
 /**

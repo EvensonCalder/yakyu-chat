@@ -1,5 +1,7 @@
 // @scope.file app.stores.conversation_plaintext_override_store
-// @hash sha256:540bae4229719de5
+// @hash sha256:1af8ee749a4962b5
+// @ref default app.accounts.security_account sha256:46e61f9177009838
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Account-scoped localStorage-backed Zustand store tracking direct conversations where the user explicitly forced plaintext sending.
 // Migrates legacy unscoped keys on first read and supports account rehydration and non-reactive per-account lookup.
 

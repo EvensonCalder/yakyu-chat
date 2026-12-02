@@ -1,8 +1,15 @@
 // @scope.file sdk.encryption.inbound_stanza
-// @hash sha256:f56f0d1c2b071966
+// @hash sha256:284b192204b02d4a
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref default sdk.e2ee.manager sha256:91e9143479395c58
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+// @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
+// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Project authenticated payload fields into live and archived messages, permanently rejecting reflected/stale envelopes, stripping outer payload children on claimed and unclaimed room OpenPGP stanzas, binding room envelopes to the room, and verifying signers against disclosed occupant addresses.
 
 import { createBadgeMessageKey } from '../../diagnostics/badgeIdentity'

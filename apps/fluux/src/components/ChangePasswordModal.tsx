@@ -1,5 +1,9 @@
 // @scope.file app.components.change_password_modal
-// @hash sha256:79d8598fe5df979c
+// @hash sha256:3eb5389be3177831
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.utils.keychain sha256:32bb8e83485a4a1c
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // Own the in-band account password change modal, synchronizing sessionStorage and saved keychain credentials after server acceptance and revoking stale saved credentials if keychain persistence fails.
 
 import { useState } from 'react'

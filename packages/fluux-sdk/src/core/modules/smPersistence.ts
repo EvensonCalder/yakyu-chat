@@ -1,7 +1,8 @@
 // @scope.file sdk.connection.sm_session
-// @hash sha256:2631b5a0a75a645a
+// @hash sha256:795caab4b5896835
 // @implements spec.connection sha256:695901b5840f8b1c
 // @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Preserve both the interruption timestamp and outstanding delivery state across transports.
 
 /**

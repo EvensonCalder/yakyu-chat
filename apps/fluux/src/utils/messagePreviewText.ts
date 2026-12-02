@@ -1,5 +1,6 @@
 // @scope.file app.utils.message_preview_text
-// @hash sha256:1a8d0bd6152f6fee
+// @hash sha256:02f0ae01f817cd11
+// @ref default sdk.utils.message_preview sha256:14e4e7fbc4e84b22
 // Localized message-preview resolver distinguishing genuinely unreadable ciphertext from deferred signature verification, mapping encryption/decryption/moderation states to i18n copy, and stripping reply quotes for compact surfaces.
 import { isSpamModerated } from './spamModeration'
 import { formatMessagePreview, type BaseMessage, type DecryptFailureReason } from '@fluux/sdk'

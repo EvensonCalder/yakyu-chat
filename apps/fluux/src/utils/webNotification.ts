@@ -1,5 +1,6 @@
 // @scope.file app.utils.web_notification
-// @hash sha256:b8d59e94406cc2d9
+// @hash sha256:8b6e91f8d1ff4e17
+// @ref default app.utils.notification_sound sha256:429b209eca100602
 // Display web notifications via ServiceWorkerRegistration.showNotification when an active registration exists (required on mobile browsers where new Notification throws) and fall back to the window constructor, gating final submission on supersession checks and sound settings.
 
 /**

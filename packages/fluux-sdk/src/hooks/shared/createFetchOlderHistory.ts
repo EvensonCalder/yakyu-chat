@@ -1,5 +1,7 @@
 // @scope.file sdk.hooks.shared.create_fetch_older_history
-// @hash sha256:40fed5ce1221ccfe
+// @hash sha256:78b7941a31f13297
+// @ref default sdk.hooks.shared.capture_history_target sha256:bb3bfca194039bc5
+// @ref default sdk.hooks.shared.mam_cursor sha256:db749b26395a1bce
 // Create the shared backward history pagination callback (IndexedDB cache first, then MAM archive) for useChat and useRoom. Continues past pages with no visible rows, scrubs poisoned archive cursors on item-not-found, and prevents stale walks from clobbering loading state after account or target changes.
 
 /**

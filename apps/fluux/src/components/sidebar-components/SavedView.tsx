@@ -1,5 +1,14 @@
 // @scope.file app.components.sidebar_components.saved_view
-// @hash sha256:000f05fc00d8f58c
+// @hash sha256:fdb24a6845c5b929
+// @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
+// @ref default app.hooks.use_is_mobile_web sha256:dad0b8d9b0b8fa50
+// @ref default app.hooks.use_saved_list sha256:282b6584a4db9a3a
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.utils.saved_latest_copy sha256:2fbf4d7cffde4e3d
 // Render the Saved messages sidebar list and expose live row-text/conversation-name hooks that resolve the latest cached copy for edits and retractions, handle encrypted/locked counts, and switch between wide-pane selection and mobile navigation.
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'

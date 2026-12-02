@@ -1,5 +1,21 @@
 // @scope.file tauri.main
-// @hash sha256:94dbba2af8c48d78
+// @hash sha256:32822715dcafd395
+// @ref default tauri.credentials sha256:c7442b265ec7fc83
+// @ref default tauri.identity_migration sha256:2545745a9425b059
+// @ref default tauri.linux_deep_link sha256:8df09b1f0adc1c4e
+// @ref default tauri.linux_tray sha256:36d0575ac84925db
+// @ref default tauri.macos_secrets sha256:921780e8124756da
+// @ref default tauri.mcp.bridge sha256:fe6765a0119b5473
+// @ref default tauri.mcp.server sha256:bfc427fed3b34b9e
+// @ref default tauri.notifications.mod sha256:a6f2cdb2dcce934e
+// @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
+// @ref default tauri.openpgp sha256:ef2d38ea34d7b348
+// @ref default tauri.startup_recovery.lab sha256:d46f128f186e9acb
+// @ref default tauri.startup_recovery.macos sha256:f8bc398f2257874c
+// @ref default tauri.tls sha256:27f3858b518fc252
+// @ref default tauri.window_behavior sha256:92ebc42383130fd5
+// @ref default tauri.windows_gui_test sha256:14697eb0113f56b6
+// @ref default tauri.xmpp_proxy.mod sha256:c7217bb1028e07a5
 // Desktop Tauri application entry point and composition root across macOS, Linux, and Windows. Configures pre-main Linux WebKitGTK workarounds, wires native IPC commands, system tray, idle/power observers, OpenPGP, MCP, notifications, and startup recovery.
 
 // Prevents additional console window on Windows in release

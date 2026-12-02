@@ -1,6 +1,7 @@
 // @scope.file app.accounts.tab_claims
-// @hash sha256:50febe5a22fce82c
+// @hash sha256:91c16a434674daaf
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Claims, contention and takeovers act on one bare JID at a time.
 
 import { generateUUID } from '@fluux/sdk'

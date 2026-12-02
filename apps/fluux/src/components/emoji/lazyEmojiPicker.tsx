@@ -1,7 +1,7 @@
 // @scope.file app.ui.emoji_picker_preload
 // @hash sha256:d93949d2b72b520d
 // @implements spec.emoji_picker sha256:0f20c76a20defac6
-// @ref app.ui.emoji_picker sha256:c3bf9751f85ce1b0 : Preload and render EmojiPicker synchronously once loaded so React 19 never applies its 300ms Suspense throttle on first click.
+// @ref app.ui.emoji_picker sha256:fef7f34f19362966 : Preload and render EmojiPicker synchronously once loaded so React 19 never applies its 300ms Suspense throttle on first click.
 // Share one preloaded EmojiPicker chunk across all five picker entry points, warming the native grid during idle and bypassing Suspense once resolved.
 import { createElement, lazy, Suspense, type ComponentType } from 'react'
 import type { EmojiPickerProps } from '../EmojiPicker'

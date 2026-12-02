@@ -1,6 +1,7 @@
 // @scope.file sdk.avatar.entity_state
-// @hash sha256:aff69684a68fab02
+// @hash sha256:fd82181f5c418205
 // @implements spec.avatar sha256:fd553c19dd13d6db
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Version tokens gate asynchronous updates and serialize writes per entity.
 
 import { getBareJid } from '../core/jid'

@@ -1,5 +1,6 @@
 // @scope.file app.utils.format
-// @hash sha256:a6890568d1cd7767
+// @hash sha256:0cf8c5fd30d8679e
+// @ref default app.utils.date_format sha256:1542069d6453934c
 // Shared value formatters for coarse two-unit durations, byte sizes, booleans, localized counts, clock-preference-aware dates/times, and `Intl.RelativeTimeFormat` relative timestamps.
 /**
  * Reusable value formatters — shared by admin views and general UI.

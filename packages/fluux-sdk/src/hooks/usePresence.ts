@@ -1,5 +1,7 @@
 // @scope.file sdk.hooks.use_presence
-// @hash sha256:e59a1341fc52ef2b
+// @hash sha256:c39054f1392d78fa
+// @ref default sdk.core.presence_machine sha256:4a0c1985d7899ca4
+// @ref default sdk.provider.presence_context sha256:b7dde1cdf9383c46
 // Subscribe to the XState presence actor via PresenceContext and expose derived presence status, auto-away state/config, and explicit transition dispatchers.
 
 /**

@@ -1,5 +1,6 @@
 // @scope.file app.demo.conversations.emma
-// @hash sha256:ae232a9409db2837
+// @hash sha256:4f338ffe91917b90
+// @ref default sdk.demo.time_helpers sha256:6b56accd22ea1526
 // Curated 1:1 demo message history with Emma showcasing image attachments, replies, reactions, and unread incoming messages for the initial active thread.
 
 import type { Message } from '@fluux/sdk'

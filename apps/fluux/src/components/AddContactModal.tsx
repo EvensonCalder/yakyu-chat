@@ -1,5 +1,6 @@
 // @scope.file app.components.add_contact_modal
-// @hash sha256:ccf649459c0fdd13
+// @hash sha256:fb3453892baa493b
+// @ref default sdk.hooks.use_roster sha256:8b69631de20ba1a2
 // Render the modal form for sending XMPP roster contact subscription requests with an optional nickname and prefilled initial JID.
 
 import { useState } from 'react'

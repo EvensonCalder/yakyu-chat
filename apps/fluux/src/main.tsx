@@ -1,5 +1,22 @@
 // @scope.file app.main
-// @hash sha256:12ea4d943e404422
+// @hash sha256:de6f21b74708252d
+// @ref default app.accounts.registry sha256:8d7489e7becd7f74
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
+// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
+// @ref default app.utils.focus_rings sha256:cb2f7c4c5af9f8b7
+// @ref default app.utils.keychain_fast_token_storage sha256:0c06c82200d493c7
+// @ref default app.utils.login_prefill_sources sha256:823848abaa14699e
+// @ref default app.utils.mobile_viewport sha256:c74e6b6f84d51d44
+// @ref default app.utils.notification_navigation sha256:c4e532a55a743711
+// @ref default app.utils.persist_storage sha256:fab7f195f962126b
+// @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
+// @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
+// @ref default app.utils.service_worker_update sha256:5b9432616c8039e0
+// @ref default app.utils.stall_sentinel sha256:542e02f5b137b264
+// @ref default app.utils.startup_diagnostics sha256:aaa090433d12caac
+// @ref default app.utils.tauri_input_fix sha256:453cc4bfd0027402
+// @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // Main application entry point initializing platform guards, service worker registration, keychain FAST token loading, `AccountRuntimeRegistry`, and the root React tree.
 // Mounts `WindowControls` outside `RenderLoopBoundary` so frameless desktop windows stay closable even after a UI crash.
 

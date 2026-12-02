@@ -1,5 +1,7 @@
 // @scope.file app.demo.showcase.index
-// @hash sha256:7a8b0b8e6d6a1f92
+// @hash sha256:4fbccd6a27d1410b
+// @ref default app.demo.showcase.conversations sha256:da45c0aa41aa50e9
+// @ref default app.demo.showcase.rooms sha256:9d77ba8a8a0e6a41
 // Entry point for demo.html?scene=showcase that builds curated DemoData with fresh relative timestamps, kept isolated from the default e2e test fixture.
 
 /**

@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.message_list_test_utils
-// @hash sha256:c69466fb1059539f
+// @hash sha256:d0f54a6237083274
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // Unit-test helpers for MessageList suites providing pure bottom/visibility/mouse-delta predicates, BaseMessage and synthetic event factories, and listHandleOver spies backed by real DOM queries.
 /**
  * Test utilities for MessageList component testing.

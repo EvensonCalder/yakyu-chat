@@ -1,5 +1,24 @@
 // @scope.file app.demo
-// @hash sha256:893679124631695c
+// @hash sha256:08ee9ada3f883f3b
+// @ref default app.demo.animation.index sha256:dfd4f842d845f058
+// @ref default app.demo.demo_data sha256:a86037c537efc0e8
+// @ref default app.demo.demo_load_older sha256:f1843cfa433c6fa6
+// @ref default app.demo.demo_open_pgpplugin sha256:502df262d8ad762c
+// @ref default app.demo.perf_harness sha256:8e41ee85124d4bef
+// @ref default app.demo.rooms.discoverable_rooms sha256:efa4e0123b097520
+// @ref default app.demo.showcase.index sha256:4fbccd6a27d1410b
+// @ref default app.demo.showcase.saved sha256:fe0ac4f9381ae0c7
+// @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
+// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
+// @ref default app.utils.focus_rings sha256:cb2f7c4c5af9f8b7
+// @ref default app.utils.mobile_viewport sha256:c74e6b6f84d51d44
+// @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
+// @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
+// @ref default openpgp.unlock_lease sha256:b5f56ed110305946
+// @ref default sdk.core.e2ee.plugin_storage sha256:122d77ac81ac8db2
+// @ref default sdk.demo.demo_client sha256:c5512dad4bdddbba
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.stores.shared.resident_window sha256:5b36158ee3ae8efd
 // Standalone `/demo.html` entry point mounting the full UI against `DemoClient`, in-memory storage, and `DemoOpenPGPPlugin` with no XMPP server required.
 // Supports URL-driven showcase data, stress/perf harnesses, tutorial toggling, share-inbox previews, and E2E recovery fixtures.
 

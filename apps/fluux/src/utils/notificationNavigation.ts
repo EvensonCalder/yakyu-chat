@@ -1,5 +1,6 @@
 // @scope.file app.utils.notification_navigation
-// @hash sha256:2ea872b91976a46e
+// @hash sha256:c4e532a55a743711
+// @ref default app.utils.notification_routing sha256:9ab6768102a9f693
 // Define the shared, runtime-agnostic notification tag scheme, target resolution, and service-worker-to-client navigation message contract imported by both sw.ts and the in-page router. Ensures push handlers, foreground alerts, click routing, and dismissal address identical tags and account-scoped routes.
 
 /**

@@ -1,5 +1,8 @@
 // @scope.file app.components.server_overview
-// @hash sha256:19e3a4edc8a8084a
+// @hash sha256:da565da04f65ec6e
+// @ref default app.utils.format sha256:0cf8c5fd30d8679e
+// @ref default sdk.hooks.use_admin sha256:fd4a3c18c5d877a5
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Admin dashboard overview rendering a discovery-driven grid of server vital-signs cards (OVERVIEW_CARDS) filtered to metrics reported by the server, with manual refresh, loading/empty states, share progress bars, and drill-down navigation into admin categories.
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'

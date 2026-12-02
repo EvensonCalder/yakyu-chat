@@ -1,6 +1,7 @@
 // @scope.file app.updates.desktop
-// @hash sha256:22c18813d78d0899
+// @hash sha256:7cd6f2cb4dfb96ca
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// @ref default app.hooks.use_auto_update sha256:fd9dac9026445fcb
 // Preserve one update check and download across account switches.
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'

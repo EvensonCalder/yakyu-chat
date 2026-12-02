@@ -1,5 +1,6 @@
 // @scope.file app.utils.copy_message_body
-// @hash sha256:31fa425b7dcc39a7
+// @hash sha256:989c9103a617269f
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // Single source of truth for per-message clipboard transcript text: enforces localized placeholders for retracted or unsupported-encrypted messages, preserves raw body verbatim for regular text, and falls back to shared previews for bodyless items.
 /**
  * copyMessageBody — the single derivation of the text a message contributes to a

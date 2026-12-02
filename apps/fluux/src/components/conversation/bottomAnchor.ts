@@ -1,6 +1,7 @@
 // @scope.file app.scroll.bottom_anchor
-// @hash sha256:be120493b38076fd
+// @hash sha256:c1a94b0374cfeb44
 // @implements spec.message_scroll sha256:dd28ca68219dcb9c
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // Capture content-stable bottom-visible row anchors and viewport geometry in a single bounding-rect pass so scroll and wheel handlers never double-scan all rendered message rows.
 import type { ScrollAnchor } from '@/utils/scrollStateManager'
 import { findMessageRowElement, messageRowElements, readMessageRowId } from './messageRowIdentity'

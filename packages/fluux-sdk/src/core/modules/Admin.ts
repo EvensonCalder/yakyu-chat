@@ -1,5 +1,10 @@
 // @scope.file sdk.core.modules.admin
-// @hash sha256:4af74b686de8d568
+// @hash sha256:8ef1b2ec33a8045e
+// @ref default sdk.core.admin.parse_last_login_timestamp sha256:ca11997ac0c3e288
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.utils.data_form sha256:2ba4f839deba5a90
+// @ref default sdk.utils.rsm sha256:5f31a19b6e4013ba
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Owns XEP-0050 Ad-Hoc Commands and XEP-0133 Service Administration for server stats, vhost/user/room directories, and admin command sessions. Captures account scope and transport per request so stale replies cannot mutate state across switches, and enforces a hard `MAX_USERS` cap on RSM directory fetches.
 
 import { xml, Element } from '@xmpp/client'

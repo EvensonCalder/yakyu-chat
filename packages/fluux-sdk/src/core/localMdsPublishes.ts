@@ -1,5 +1,6 @@
 // @scope.file sdk.core.local_mds_publishes
-// @hash sha256:c6d482215dcea8c8
+// @hash sha256:bbd201d244d5d54b
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
 // Track the furthest XEP-0490 read position this client has published or has in flight per account and conversation. Lets the new-message divider distinguish genuine advances from another device from self-echoes without maintaining a leaky, unbounded per-item ledger.
 
 import type { ReadPointer } from './types/readState'

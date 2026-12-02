@@ -1,5 +1,9 @@
 // @scope.file app.components.conversation.use_arrival_jump
-// @hash sha256:8defc8da883882cb
+// @hash sha256:138d06d328269677
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.stores.arrival_jump_store sha256:121e7f5889b144e1
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
 // Resolves and executes pending arrival jumps for the active conversation, targeting the new-message divider or the first incoming message after the read pointer. Coordinates with arrivalJumpStore, catch-up state, and recent user input so manual reading is respected.
 
 import { useEffect, useMemo } from 'react'

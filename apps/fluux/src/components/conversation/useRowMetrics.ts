@@ -1,5 +1,8 @@
 // @scope.file app.components.conversation.use_row_metrics
-// @hash sha256:56297d749587be5c
+// @hash sha256:15c3456b2599be59
+// @ref default app.components.conversation.message_width_context sha256:45e9feaaffac6f29
+// @ref default app.utils.message_height.predict_message_text_height sha256:4b90818f88ae524f
+// @ref default app.utils.scroll_debug sha256:8d9edf1254ebc00f
 // Measures live conversation typography, content width, and row chrome metrics from DOM samples to calibrate RowEstimatorContext for virtualized height prediction. Excludes whisper cards and Saved action slots when sampling width so local insets never skew conversation-wide estimates.
 
 import { useCallback, useRef } from 'react'

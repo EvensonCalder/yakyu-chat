@@ -1,6 +1,7 @@
 // @scope.file ui.unplayable_media_card
-// @hash sha256:c031a44fa1d2c005
+// @hash sha256:457f3cd618d6a0a7
 // @implements spec.media_attachments sha256:664e9d761a017e9d
+// @ref default app.utils.save_action sha256:7a4e114e3afdee5a
 // Fallback save card shown when audio/video playback fails, preserving responsive aspectRatio/maxWidthPx/maxHeightPx bounds without shifting row height.
 import { useTranslation } from 'react-i18next'
 import type { LucideIcon } from 'lucide-react'

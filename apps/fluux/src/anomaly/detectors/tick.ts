@@ -1,5 +1,14 @@
 // @scope.file app.anomaly.detectors.tick
-// @hash sha256:e5e4109a2fc37eca
+// @hash sha256:3dee3092f73f29d8
+// @ref default app.anomaly.detectors.fab_at_live_edge sha256:818f0a851b9c2efc
+// @ref default app.anomaly.detectors.live_edge_pin_short sha256:ae3f0518255f6b41
+// @ref default app.anomaly.detectors.scrollport_shrink_unreconciled sha256:cf1f4fa86fb9cec7
+// @ref default app.anomaly.detectors.unread_survives_focus sha256:cdf1de0387c8d9fb
+// @ref default app.anomaly.identity sha256:db7693773ee8b2f5
+// @ref default app.anomaly.values sha256:f96eedc82c87fef4
+// @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
+// @ref default app.utils.viewport_at_bottom sha256:ea51c80c74409da9
+// @ref default app.utils.viewport_scroller sha256:9126eb355920aee7
 // Single shared sampling clock driving the continuous-hold detectors (`unread-survives-focus`, `fab-at-live-edge`, `live-edge-pin-short`, and `scrollport-shrink-unreconciled`) without embedding verdict logic. Reads DOM FAB state and viewport metrics directly outside React so stale hook state cannot mask anomalies.
 /**
  * The sampling clock for the timed detectors.

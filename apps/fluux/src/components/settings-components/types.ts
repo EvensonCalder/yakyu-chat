@@ -1,5 +1,6 @@
 // @scope.file app.components.settings_components.types
-// @hash sha256:6121100d8286717c
+// @hash sha256:223a7a1b6763f2d4
+// @ref default app.platform.index sha256:449319cfdb324843
 // Declare the canonical settings category registry, platform/feature gating predicates (`getVisibleCategories`), deep-link fallback resolution (`resolveSettingsCategory`), and sidebar grouping (`getGroupedVisibleCategories`). Ensures platform-unavailable or disabled URLs fall back to `profile` and empty groups never render orphan headers.
 import type { LucideIcon } from 'lucide-react'
 import { User, Palette, Globe, Bell, Download, Ban, HardDrive, Lock, ShieldCheck, Wrench, Bot } from 'lucide-react'

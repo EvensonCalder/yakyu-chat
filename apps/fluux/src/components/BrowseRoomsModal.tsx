@@ -1,5 +1,14 @@
 // @scope.file app.components.browse_rooms_modal
-// @hash sha256:2fb4ea62a1c0d719
+// @hash sha256:513815a048862cc5
+// @ref default app.hooks.use_room_join_warning sha256:12f48db4947ca420
+// @ref default app.hooks.use_room_password_prompt sha256:966908b683492f43
+// @ref default app.utils.room_join_error sha256:060f3fb72bbef2f0
+// @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.nick sha256:08637632fa60e1ac
+// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.hooks.use_room sha256:942bbd0546274997
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Provide a paginated MUC room directory browser across discovered, well-known, and custom MUC services using RSM page-length boundary detection, keyboard list navigation, and join/password prompts.
 
 import { useState, useRef, useEffect } from 'react'

@@ -1,5 +1,13 @@
 // @scope.file app.hooks.use_reaction_notifications
-// @hash sha256:3903d070a43ebc49
+// @hash sha256:90d83b30c572b7dd
+// @ref default app.hooks.reaction_notification_decision sha256:9e7fc1a45e300c6b
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.utils.reaction_notification_text sha256:c622a18d6598d5f9
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Subscribes to live chat and room reaction events, resolving non-resident reacted messages from the conversation-scoped durable cache and normalizing stanza IDs to canonical client IDs. Dispatches clickable navigation toasts or in-flow mention chips guarded by current account ownership.
 
 import { useEffect, useRef } from 'react'

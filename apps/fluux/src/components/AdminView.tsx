@@ -1,5 +1,12 @@
 // @scope.file app.components.admin_view
-// @hash sha256:b80709d45bb754f8
+// @hash sha256:784b202b32c0693b
+// @ref default app.components.admin_back_target sha256:26782ce3babcab1b
+// @ref default app.hooks.use_windowed_list sha256:d410aaa56dc8025b
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_admin sha256:fd4a3c18c5d877a5
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Coordinate the XMPP server administration workspace across server overview, vhost-scoped user/room lists, entity detail views, ad-hoc command sessions, and the inline AddUserModal.
 
 import { useEffect, useRef, useState } from 'react'

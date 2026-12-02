@@ -1,5 +1,6 @@
 // @scope.file app.demo.conversations.sophia
-// @hash sha256:944dc760c297e02d
+// @hash sha256:d0f4d541f3d0e119
+// @ref default sdk.demo.time_helpers sha256:6b56accd22ea1526
 // Curated 1:1 demo message history with Sophia showcasing rich markdown heading rendering, PDF and video attachments, replies, and reactions.
 
 import type { Message } from '@fluux/sdk'

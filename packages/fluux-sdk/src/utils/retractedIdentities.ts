@@ -1,5 +1,9 @@
 // @scope.file sdk.utils.retracted_identities
-// @hash sha256:c41e4f8fb3f75811
+// @hash sha256:795fc87b95ad4571
+// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Maintains the account-scoped in-memory and sink-backed verified XEP-0424 retraction ledger plus in-session pending retraction aliases so cache and index writes racing ahead of or behind a retraction never resurrect deleted content; rotates whole records by count rather than age.
 
 /**

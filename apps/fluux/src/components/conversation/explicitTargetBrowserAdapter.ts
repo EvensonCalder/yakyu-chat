@@ -1,5 +1,10 @@
 // @scope.file app.components.conversation.explicit_target_browser_adapter
-// @hash sha256:b925607cb02c69b4
+// @hash sha256:a700fe5d20ff0230
+// @ref default app.components.conversation.jump_target_visibility sha256:ea2c4d4a91bf733a
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_target_element sha256:0b71fdc0efd3db48
+// @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
+// @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
 // Browser-side ExplicitTargetExecutor handling cache-slice loadAround, centered or keep-visible positioning under a controller lease, passive-handoff gating during conversation switches, post-settle .message-highlight flashing, and dev-only jump-target miss anomaly signaling.
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {

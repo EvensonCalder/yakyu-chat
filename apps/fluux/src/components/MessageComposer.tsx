@@ -1,8 +1,21 @@
 // @scope.file ui.message_composer
-// @hash sha256:63bfe40e2ded99b3
+// @hash sha256:6c0ddf04db2e1056
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
 // @implements spec.emoji_picker sha256:0f20c76a20defac6
 // @ref default app.ui.emoji_picker_preload sha256:d93949d2b72b520d
+// @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
+// @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
+// @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
+// @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
+// @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
+// @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
+// @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
+// @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.merge_failed_draft sha256:1adf2e1e1aad7a63
+// @ref default app.utils.native_clipboard sha256:c43b6895c819318e
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Shared 1:1 and room message composer with focus-preserving Send tap guard (preventing mobile keyboard jumps), synchronous pre-disable refocus, layout-effect autosizing, and inline emoji/mention completions.
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useId, type ReactNode, type RefObject, type Ref, useImperativeHandle } from 'react'
 import { useTranslation } from 'react-i18next'

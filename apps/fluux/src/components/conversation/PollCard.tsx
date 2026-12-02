@@ -1,5 +1,8 @@
 // @scope.file app.components.conversation.poll_card
-// @hash sha256:4de0784ce3f3fec0
+// @hash sha256:226c38b296b8f0d7
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
+// @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
 // Renders an interactive in-bubble poll with deterministic XEP-0392 per-option bar colors, voter tallies, expiration display, and optional creator close controls. Suppresses results and percentages until the user votes whenever hideResultsBeforeVote is enabled.
 
 /**

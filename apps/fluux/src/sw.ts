@@ -1,5 +1,8 @@
 // @scope.file app.sw
-// @hash sha256:34030119d1c5c9f7
+// @hash sha256:443814efc1622d2e
+// @ref default app.utils.notification_navigation sha256:c4e532a55a743711
+// @ref default app.utils.push_notification_coalesce sha256:9fde286dc7954e9d
+// @ref default app.utils.push_sound_preference sha256:61b566bee6e55e5b
 // PWA Service Worker handling Workbox asset precaching, cache-first cross-origin media caching (`fluux-media`), Web Push notification coalescing, and multi-account click routing.
 // Tracks active client accounts via `postMessage` so notification clicks focus or open the matching account window.
 

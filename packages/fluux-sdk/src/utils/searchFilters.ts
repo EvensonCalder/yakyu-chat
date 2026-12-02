@@ -1,5 +1,6 @@
 // @scope.file sdk.utils.search_filters
-// @hash sha256:215d65412c29ad24
+// @hash sha256:1a88747b4b2dbf92
+// @ref default sdk.utils.local_day sha256:afecb2ce4b4093cc
 // Tokenizes and parses structured search query operators (after:, before:, on:, during:, from:, is:mine, has:) with locale-aware date spans, builds normalized filter index tokens for messages, and removes chips by exact UTF-16 offset.
 
 /**

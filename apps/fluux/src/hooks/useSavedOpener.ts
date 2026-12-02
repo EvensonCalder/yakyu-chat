@@ -1,5 +1,15 @@
 // @scope.file app.hooks.use_saved_opener
-// @hash sha256:23eb550824710aca
+// @hash sha256:1ceb944ae984ffa6
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.hooks.use_room_message_link sha256:d3d5ae5ca3ec859f
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.utils.saved_latest_copy sha256:2fbf4d7cffde4e3d
+// @ref default sdk.utils.saved_message_builder sha256:7f077b587e708f24
+// @ref default sdk.utils.saved_message_keys sha256:455679804e12917e
 // Coordinates opening a saved chat or groupchat message in its source conversation above the Saved list/pane so pending joins and per-entry failure states survive view transitions. Aborts superseded or cross-account opens via AbortController, resolves missing room stanza IDs via local cache or bounded MAM context fetch after joining, and delegates room navigation to useRoomMessageLink.
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'

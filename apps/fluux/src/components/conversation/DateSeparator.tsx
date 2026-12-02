@@ -1,5 +1,7 @@
 // @scope.file app.components.conversation.date_separator
-// @hash sha256:e7ac3dab052fe787
+// @hash sha256:ff83427bff523ff2
+// @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
+// @ref default app.utils.date_format sha256:1542069d6453934c
 // Exports shared date pill styling/buttons (DatePill, DATE_PILL_CLASSES, DATE_PILL_BUTTON_CLASSES) and the centered inline DateSeparator between day groups. Subscribes to local day rollovers so relative labels update past midnight and stops Enter/Space propagation from triggering list selection or type-to-focus.
 import { CalendarDays } from 'lucide-react'
 import { useTranslation } from 'react-i18next'

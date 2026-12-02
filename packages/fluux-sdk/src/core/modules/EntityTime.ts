@@ -1,5 +1,6 @@
 // @scope.file sdk.core.modules.entity_time
-// @hash sha256:be97268271abd81f
+// @hash sha256:aa661340b372456f
+// @ref default sdk.utils.presence_utils sha256:a6c3b2b5e6e87421
 // Implements XEP-0202 Entity Time queries against a contact's highest-priority available resource, parsing timezone offsets and caching results per session. Negative-caches unsupported or failed peers and re-queries automatically when a contact's best resource changes.
 
 import { xml, Element } from '@xmpp/client'

@@ -1,5 +1,6 @@
 // @scope.file app.components.backup_passphrase_dialog
-// @hash sha256:274f85ff0a34c412
+// @hash sha256:d8b0b34de7f94174
+// @ref default openpgp.passphrase_generator sha256:0c2b50a9a6a1875c
 // Own the XEP-0373 secret-key backup passphrase modal, generating a fresh locale-aware diceware passphrase on every open and blocking publication until the user acknowledges saving it.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'

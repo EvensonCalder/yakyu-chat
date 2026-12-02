@@ -1,5 +1,8 @@
 // @scope.file app.components.sidebar_components.search_operators
-// @hash sha256:1bc86662f5474c69
+// @hash sha256:0f5e48f3d1249b3f
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default sdk.utils.local_day sha256:afecb2ce4b4093cc
+// @ref default sdk.utils.search_filters sha256:1a88747b4b2dbf92
 // Implement search operator autocomplete suggestions, token replacement, sender key normalization, and locale-aware filter chip/date-span formatting for SearchView and SearchFilterPanel.
 import type { TFunction } from 'i18next'
 import { format } from 'date-fns'

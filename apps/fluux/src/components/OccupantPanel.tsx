@@ -1,5 +1,18 @@
 // @scope.file app.components.occupant_panel
-// @hash sha256:3e92a11bdb436ed8
+// @hash sha256:09fc21c7cbf177a2
+// @ref default app.hooks.use_room_member_key_status sha256:14acd5fea03413f6
+// @ref default app.utils.contrast_color sha256:b5a48c948b45bb0a
+// @ref default app.utils.occupant_grouping sha256:d9ed1135931bd209
+// @ref default app.utils.presence sha256:56887234f0eae275
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.sender_color sha256:e92ba6e7aee04035
+// @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.utils.muc_permissions sha256:f394fc9d0def094c
+// @ref default sdk.utils.presence_utils sha256:a6c3b2b5e6e87421
 // Virtualized MUC occupant sidebar and full-screen panel grouping occupants by role and bare JID across connections, with affiliation badges, XEP-0317 hats, OpenPGP key status, and collapsible offline members. Memoizes rows with reference-identity checks on connection arrays and stable empty fallbacks so presence churn only re-renders affected rows.
 /**
  * Panel showing room occupants grouped by role.

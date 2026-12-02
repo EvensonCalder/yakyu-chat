@@ -1,5 +1,8 @@
 // @scope.file app.components.conversation.poll_banner
-// @hash sha256:d69f2d5daa7f0d34
+// @hash sha256:6aee557cc46003ba
+// @ref default app.components.conversation.message_grouping sha256:4aa81d04946cabfd
+// @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // Sticky banner above the message list surfacing the most recent active, unanswered, non-expired, non-closed, and non-dismissed room poll. Clicking scrolls to the poll row while dismissing persists exclusion per poll message ID.
 
 /**

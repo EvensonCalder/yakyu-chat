@@ -1,5 +1,7 @@
 // @scope.file openpgp.trust_state_integrity
-// @hash sha256:fbbd2d6b9f888dd9
+// @hash sha256:588da1fa074f7e23
+// @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
+// @ref default openpgp.trust_records sha256:3f570f5db9a320b6
 // Maintain an encrypt-and-sign-to-self integrity seal over local trust decisions and verification-sync metadata in plugin storage to detect out-of-band tampering. Reports a mismatched or missing post-write seal as compromised so the app can alert the user and require explicit resealing.
 
 /**

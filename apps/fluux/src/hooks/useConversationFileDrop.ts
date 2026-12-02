@@ -1,5 +1,9 @@
 // @scope.file app.hooks.use_conversation_file_drop
-// @hash sha256:fa6c2f08c6f3f438
+// @hash sha256:e4e3d1626a580bd4
+// @ref default app.utils.native_dropped_file sha256:b1172618dd5bb757
+// @ref default app.utils.tauri_file_drop sha256:73540b927e5613ae
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Handles files dropped onto sidebar conversation rows (both browser drops and Tauri native window drops) by selecting the target conversation and staging the file in the composer without uploading.
 // Discards late async native file reads if a newer drop, navigation, account change, or unmount intervenes.
 import { useCallback, useEffect, useRef } from 'react'

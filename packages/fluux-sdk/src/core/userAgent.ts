@@ -1,5 +1,7 @@
 // @scope.file sdk.core.user_agent
-// @hash sha256:c5a39153ef3f6d35
+// @hash sha256:438d8be9614c6b25
+// @ref default sdk.core.platform sha256:0bbfdf0352644808
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Manage the stable per-device XEP-0388 SASL2 <user-agent/> UUIDv4 and human-readable <device/> label persisted in localStorage (with process-lifetime fallback in headless runtimes). Guarantees user-agent id stability across sessions because XEP-0484 FAST tokens bind to it.
 
 /**

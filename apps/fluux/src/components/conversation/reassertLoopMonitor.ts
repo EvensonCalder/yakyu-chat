@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.reassert_loop_monitor
-// @hash sha256:dc7228cf716da651
+// @hash sha256:ed969a34d12c7d0b
+// @ref default app.utils.anomaly_metric sha256:c70f81bd27694c89
 // Diagnostic-only O(1)-per-frame monitor detecting non-converging or overlapping rAF scroll re-assert loops that evade React render-loop and ResizeObserver monitors on WebKitGTK. Emits rate-limited anomaly signals without ever cancelling or throttling live loops.
 
 /**

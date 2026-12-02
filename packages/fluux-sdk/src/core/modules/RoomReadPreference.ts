@@ -1,5 +1,9 @@
 // @scope.file sdk.core.modules.room_read_preference
-// @hash sha256:1dfe25850c45d568
+// @hash sha256:d9f89d09d4dd8dd3
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
+// @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Reads and writes per-room shared read-position consent on SHA-256-suffixed private PEP nodes (`urn:fluux:room-preferences:0`) so item eviction in one room cannot drop another room's choice. Canonicalizes bare room JIDs strictly and returns write receipts separating accepted publications from unconfirmable or stale reads.
 
 import { jid, xml, type Element } from '@xmpp/client'

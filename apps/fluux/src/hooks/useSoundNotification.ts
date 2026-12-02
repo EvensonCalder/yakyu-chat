@@ -1,5 +1,10 @@
 // @scope.file app.hooks.use_sound_notification
-// @hash sha256:9d91856afd08ff57
+// @hash sha256:d8062ffa370f9903
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
+// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Synthesizes a Web Audio two-tone chime for incoming conversation and room notifications while respecting DND presence, sound settings, and push-already-announced suppression. Coalesces post-reconnect backlog bursts into a single chime after CATCHUP_WINDOW_MS, re-checking read state and room mute level when the window ends.
 
 import { useEffect, useRef } from 'react'

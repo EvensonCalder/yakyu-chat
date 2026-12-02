@@ -1,5 +1,6 @@
 // @scope.file sdk.utils.saved_seal_hint
-// @hash sha256:c5fd2984e5024f2d
+// @hash sha256:1cd506b5c17a1546
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Reads and writes a per-account localStorage hint indicating whether OpenPGP sealing is enabled for Saved Messages, preventing plaintext saves during startup before the E2EE plugin finishes registering.
 
 import { buildScopedStorageKey } from './storageScope'

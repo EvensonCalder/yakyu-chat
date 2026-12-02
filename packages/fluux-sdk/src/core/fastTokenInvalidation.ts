@@ -1,5 +1,9 @@
 // @scope.file sdk.core.fast_token_invalidation
-// @hash sha256:24ae436b47eb5a38
+// @hash sha256:150ce6561804a0bc
+// @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // Perform best-effort server-side XEP-0484 FAST token invalidation by opening a short-lived SASL2 session and patching xmpp.js's outgoing <fast/> element with invalidate='true'. Returns a structured result without deleting client-side storage so logout callers remain in control of local cleanup and retries.
 
 /**

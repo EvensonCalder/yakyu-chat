@@ -1,5 +1,26 @@
 // @scope.file sdk.core.modules.mam
-// @hash sha256:6e43bf7084850a95
+// @hash sha256:cf16e0ce617f736f
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.moderation sha256:67c63df868917600
+// @ref default sdk.core.modules.correction_receipts sha256:d2ed1c0d2e26c2cd
+// @ref default sdk.core.modules.mam_preferences sha256:8d61865d28a14b01
+// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
+// @ref default sdk.encryption.inbound_stanza sha256:284b192204b02d4a
+// @ref default sdk.hooks.shared.mam_cursor sha256:db749b26395a1bce
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.stores.shared.mam_gap sha256:cc78958bdf71e01d
+// @ref default sdk.utils.concurrency_utils sha256:9f1c01e2fc4cea34
+// @ref default sdk.utils.mam_catch_up_utils sha256:05d253b60a413a98
+// @ref default sdk.utils.reactions sha256:3acc79739346c0e8
+// @ref default sdk.utils.room_self sha256:c2d79738fe84ba35
+// @ref default sdk.utils.rsm sha256:5f31a19b6e4013ba
+// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Implements XEP-0313 Message Archive Management querying, pagination, search, context fetching, and catch-up sync for 1:1 conversations and MUC rooms, applying archived corrections, retractions, fastenings, and reactions. Uses replay boundary guards and archive-attributed stanza IDs so concurrent replays cannot corrupt store state.
 
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
@@ -2552,8 +2573,11 @@ export class MAM extends BaseModule {
   }
 
   // @scope sdk.encryption.room_heal_missing_jid
-  // @hash sha256:7c8311880f7f27d7
+  // @hash sha256:b00ccabfeb3174c6
   // @implements spec.stanza_encryption sha256:675e698ae3feca9f
+  // @ref default sdk.core.modules.mam sha256:cf16e0ce617f736f
+  // @ref default sdk.utils.room_self sha256:c2d79738fe84ba35
+  // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
   // Re-fetch narrow MAM windows for room messages cached as missing-real-JID rejections and replace rows in place only when server MAM yields an authenticated, non-rejected decrypt.
   /**
    * Auto-heal cached room messages that were previously rejected with

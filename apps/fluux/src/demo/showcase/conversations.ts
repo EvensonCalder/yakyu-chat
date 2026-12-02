@@ -1,5 +1,7 @@
 // @scope.file app.demo.showcase.conversations
-// @hash sha256:74652b3d5548bd33
+// @hash sha256:da45c0aa41aa50e9
+// @ref default app.demo.showcase.builders sha256:f0136340051a488a
+// @ref default sdk.demo.time_helpers sha256:6b56accd22ea1526
 // Builds clean, error-free 1:1 showcase conversations themed around a product launch evening, covering verified OpenPGP chat, media attachments, audio, PDFs, link previews, and code without e2e edge-case clutter.
 
 /**

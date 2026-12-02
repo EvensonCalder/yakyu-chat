@@ -1,5 +1,8 @@
 // @scope.file app.components.text_file_preview
-// @hash sha256:2e2286f7ec678312
+// @hash sha256:28c8873c68bade45
+// @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
+// @ref default app.utils.download sha256:d88b71355bcb55ad
+// @ref default app.utils.thumbnail sha256:61d5462ff99a033a
 // Inline preview card for text-compatible attachments rendering a truncated monospace snippet and download footer gated by useDeferredMedia autoload policy for remote senders. Encrypted attachments always trigger client-side decryption via downloadAttachment rather than linking directly to the ciphertext URL.
 import { useTranslation } from 'react-i18next'
 import { FileText, Download, Loader2 } from 'lucide-react'

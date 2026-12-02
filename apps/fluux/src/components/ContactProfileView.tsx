@@ -1,5 +1,14 @@
 // @scope.file app.components.contact_profile_view
-// @hash sha256:c88fab18117ea046
+// @hash sha256:a65887cda4f15f90
+// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
+// @ref default app.utils.status_text sha256:3b2fc0783063177f
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
+// @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the contact profile and security management screen for renaming, blocking, roster membership, presence privacy, and per-key E2EE trust verification decisions.
 
 import { useEffect, useState } from 'react'

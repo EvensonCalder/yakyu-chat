@@ -1,5 +1,6 @@
 // @scope.file sdk.core.moderation
-// @hash sha256:ceb92387a847f904
+// @hash sha256:67c63df868917600
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Parse XEP-0425 message moderation signals and MAM moderation tombstones across v1 (retract/moderated) and legacy v0 (apply-to/moderated) namespaces, normalizing ejabberd reason placement quirks. Parses structure only; callers must verify the bare room sender before applying moderation.
 
 import type { Element } from '@xmpp/client'

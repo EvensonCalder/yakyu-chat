@@ -1,5 +1,6 @@
 // @scope.file app.components.app_bar
-// @hash sha256:254fc26aeb078ee2
+// @hash sha256:295b6385117d60d7
+// @ref default app.hooks.use_window_title sha256:98d8df4fd6e93529
 // Render the desktop window chrome bar with history back/forward controls, native window title or command-palette trigger, macOS traffic-light insets, and Tauri drag/maximize handling.
 
 import { memo, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from 'react'
@@ -61,8 +62,13 @@ function WindowTitle() {
  * webview ignores the drag region.
  */
 // @scope app.window.titlebar_drag_zoom
-// @hash sha256:64b2a56aa6ed47a3
+// @hash sha256:9ad6ca4e0d3d077d
 // @implements spec.desktop_window_chrome sha256:ee300e449ef92272
+// @ref default app.hooks.use_fullscreen sha256:f6c9e3788aead560
+// @ref default app.hooks.use_has_hover sha256:0f08b8fd6b885efb
+// @ref default app.hooks.use_is_desktop sha256:8512c45bd2778c85
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
 // Own the desktop AppBar drag region, double-click zoom/maximize (including macOS AppKit detail=1 synthetic detection and single-toggle dedupe), control exclusion, and modal isolation.
 export const AppBar = memo(function AppBar() {
   const isDesktop = useIsDesktop()

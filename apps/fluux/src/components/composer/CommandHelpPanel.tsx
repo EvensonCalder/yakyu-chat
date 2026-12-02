@@ -1,5 +1,6 @@
 // @scope.file app.components.composer.command_help_panel
-// @hash sha256:2fac2ab0b6c20fe0
+// @hash sha256:73621b6a0d6e46dc
+// @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // Renders the transient slash-command help popover anchored above the composer input (`aboveInput` slot) and registers its bounds with the floating-layer coordinator so viewport overflow stays clamped.
 
 import { useRef } from 'react'

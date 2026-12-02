@@ -1,5 +1,27 @@
 // @scope.file sdk.core.modules.connection
-// @hash sha256:0da0d850fc75fe07
+// @hash sha256:848f6406b6fc410c
+// @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
+// @ref default sdk.connection.sm_session sha256:795caab4b5896835
+// @ref default sdk.connection.state_machine sha256:7cfcb003f230e836
+// @ref default sdk.connection.transport_disposal sha256:1733e3e2a156dc47
+// @ref default sdk.core.caps sha256:93d6a0b17ad849ba
+// @ref default sdk.core.errors sha256:fa6dccf614da9ba0
+// @ref default sdk.core.fast_token_invalidation sha256:150ce6561804a0bc
+// @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.authentication sha256:aefd44a859e7f82d
+// @ref default sdk.core.modules.client_state_indication sha256:52e2f17fed3e9839
+// @ref default sdk.core.modules.connection_diagnostics sha256:f8e4f88f20378e66
+// @ref default sdk.core.modules.connection_utils sha256:dc72166db759259e
+// @ref default sdk.core.modules.proxy_manager sha256:94d131d086ce118a
+// @ref default sdk.core.modules.server_resolution sha256:05b3b0fbcdaac57e
+// @ref default sdk.core.modules.sm_patches sha256:9ee8d149d6bdc797
+// @ref default sdk.core.modules.stream_errors sha256:cbbbba183ca2083d
+// @ref default sdk.core.modules.transport_errors sha256:3f30dc51f054fccd
+// @ref default sdk.core.sasl_plain_utf8 sha256:051785c360a1afad
+// @ref default sdk.core.user_agent sha256:438d8be9614c6b25
+// @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Owns the XMPP connection lifecycle, XEP-0198 Stream Management resumption, XEP-0484 FAST token auth, exponential-backoff reconnection, sleep/wake health checks, and XEP-0352 CSI coordination. Funnels all automatic reconnects through one reconnect gate while coordinating proxy/WebSocket fallback, SM persistence, and dead-transport teardown.
 
 import type { DiscoveryDiagnostics } from '../../utils/websocketDiscovery'
@@ -2319,9 +2341,11 @@ export class Connection extends BaseModule {
   }
 
   // @scope.begin sdk.connection.handshake kind=method
-  // @hash sha256:3b5d1c69c911c448
+  // @hash sha256:fd03e65c16df18d4
   // @implements spec.connection sha256:695901b5840f8b1c
-  // @ref default sdk.connection.sm_session sha256:2631b5a0a75a645a
+  // @ref default sdk.connection.sm_session sha256:795caab4b5896835
+  // @ref default sdk.core.jid sha256:c00739073e04c890
+  // @ref default sdk.core.logger sha256:31434abac5cb53fc
   // Keep settlement and Stream Management events bound to the owning transport.
   /**
    * Sets up connection event handlers and starts the XMPP connection.

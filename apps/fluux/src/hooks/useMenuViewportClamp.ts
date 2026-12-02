@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_menu_viewport_clamp
-// @hash sha256:f526d3aad32c1bce
+// @hash sha256:9079c6be5b15cb24
+// @ref default app.hooks.floating_viewport sha256:1b1fac004beede65
 // Clamps an open fixed context menu inside the usable floating viewport, shifting horizontally on right-edge overflow and flipping above the click point or pinning vertically on bottom overflow.
 // Always re-computes from the original unadjusted clickPosition across ResizeObserver and window resizes.
 import { useLayoutEffect, type RefObject } from 'react'

@@ -1,5 +1,8 @@
 // @scope.file sdk.stores.shared.read_state_storage
-// @hash sha256:4d1cea0376046eeb
+// @hash sha256:60c00e1f92b6ef42
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
+// @ref default sdk.stores.shared.throttled_storage sha256:b8f6991e588cd19e
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Account-scoped throttled localStorage persistence for room readPointer and historyFloor state while deliberately omitting archive-derived unreadCount. Drops entire rows with corrupt pointers rather than retaining partial floors that risk over-advancing read position, and tracks written keys for clean test teardown.
 
 /**

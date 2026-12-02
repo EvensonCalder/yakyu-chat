@@ -1,5 +1,7 @@
 // @scope.file app.utils.reaction_notification_text
-// @hash sha256:1f0e43a38b57abd3
+// @hash sha256:c622a18d6598d5f9
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
+// @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
 // Format shared reaction notification copy for toasts and in-flow mention chips by reusing localized sidebar previews for bodiless messages (polls, files, retractions) and falling back to a quote-free label when no previewable text exists.
 
 import { isPreviewableMessage } from '@fluux/sdk'

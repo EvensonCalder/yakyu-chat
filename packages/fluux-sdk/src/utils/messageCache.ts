@@ -1,5 +1,21 @@
 // @scope.file sdk.utils.message_cache
-// @hash sha256:67f08ad7d49cf2a5
+// @hash sha256:4b2314673b853059
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.stores.cache_migration_store sha256:8756b7e9fea32027
+// @ref default sdk.stores.shared.read_state sha256:07019065de235461
+// @ref default sdk.utils.archive_signal sha256:65bcdbe0dad39c4b
+// @ref default sdk.utils.chat_identity_observer sha256:b0a4bdc8ee8d2a9b
+// @ref default sdk.utils.idb_connection sha256:ba47f2044ac1870f
+// @ref default sdk.utils.message_cache_updates sha256:c08a5a7398dabd21
+// @ref default sdk.utils.message_renderability sha256:4ef5433bc889b101
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
+// @ref default sdk.utils.reactions sha256:3acc79739346c0e8
+// @ref default sdk.utils.retracted_identities sha256:795fc87b95ad4571
+// @ref default sdk.utils.retraction_ledger_store sha256:db0241733dadf156
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Owns per-account scoped IndexedDB persistence for 1:1 chat messages, MUC room messages, and archive signals, enforcing the shared message-identity reconciliation ladder, correction revision ordering, retraction ledger integration, and atomic row merging across live and MAM paths.
 
 import { withoutLegacyRoomAuthority, backfillRoomStanzaId, getRoomModerationId, mergeRoomStanzaId, roomStanzaIdsMergeable } from './roomStanzaId'
@@ -3632,10 +3648,12 @@ export async function getPendingRoomMessages(scopeJid: string | null): Promise<R
 }
 
 // @scope sdk.encryption.settle_room_reaction
-// @hash sha256:828d6b10c710d116
+// @hash sha256:0e4362d27e72bc5f
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref default sdk.messages.identity sha256:6ac27683f8a35f00
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref.ignore isCurrent : Caller-supplied room cache freshness guard, not a tracked scope.
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.utils.reactions sha256:3acc79739346c0e8
 // Replace one reactor's state and delete only the matching ciphertext in the same account-local transaction.
 export async function settleRoomReaction(
   placeholder: RoomMessage,

@@ -1,5 +1,44 @@
 // @scope.file app.app
-// @hash sha256:7699a178f3544f3d
+// @hash sha256:973947644c6c3e15
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.e2ee.silent_restore sha256:ba7e12f373e194ee
+// @ref default app.effects.system_notification_effect sha256:cdb5e55591d270fd
+// @ref default app.hooks.use_account_scope_rehydration sha256:4ccd31ed167efe48
+// @ref default app.hooks.use_e2_eeplugin_registration sha256:748ac9b474928794
+// @ref default app.hooks.use_external_link_handler sha256:3f3c21760b2a70a0
+// @ref default app.hooks.use_finish_sends_in_background sha256:834e126372113add
+// @ref default app.hooks.use_forget_wrap_on_account_change sha256:b1934505525c16a7
+// @ref default app.hooks.use_fullscreen sha256:f6c9e3788aead560
+// @ref default app.hooks.use_ignore_sync sha256:a540ac1c943a1979
+// @ref default app.hooks.use_mcp_bridge sha256:acce84c68ad96817
+// @ref default app.hooks.use_native_context_menu_suppression sha256:32acf24b8cf057b5
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.hooks.use_platform_state sha256:6e379e5fb3f8e2e0
+// @ref default app.hooks.use_session_persistence sha256:255662a8e07aa5ab
+// @ref default app.hooks.use_tab_coordination sha256:4a6bf47f63b42ffb
+// @ref default app.hooks.use_tauri_close_handler sha256:242849134a1b8fd6
+// @ref default app.hooks.use_tauri_focus_restore sha256:c4913ad4fec23955
+// @ref default app.hooks.use_window_behavior_sync sha256:318eaeaf93e9f53e
+// @ref default app.hooks.use_wrap_identity_aliases sha256:7237c637b454c883
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
+// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
+// @ref default app.utils.avatar_recovery sha256:5bfdb2a2af2804fd
+// @ref default app.utils.clear_local_data sha256:04cfd9f32f9f68a0
+// @ref default app.utils.memory_probe sha256:66748419c6f2b169
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default app.utils.startup_recovery sha256:be915127bb597260
+// @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
+// @ref default openpgp.secret_key_probe sha256:5d48cebbad7e83f0
+// @ref default openpgp.unlock_lease sha256:b5f56ed110305946
+// @ref default sdk.avatar.refresh sha256:911ef890aed68170
+// @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Root application shell orchestrating XMPP session routing, desktop/web lifecycle hooks, tab coordination, and OpenPGP unlock, recovery, and identity-choice modals.
 // Renders the frameless window drag TitleBar only on pre-chat screens (login, reconnect, tab-blocked) since ChatLayout owns the desktop AppBar.
 

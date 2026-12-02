@@ -1,5 +1,17 @@
 // @scope.file omemo_plugin.omemo_plugin
-// @hash sha256:7aa6afbf55dc9510
+// @hash sha256:e44e1774b312f6c5
+// @ref default omemo.account.omemo_account sha256:04e790a5a9f64058
+// @ref default omemo.identity.identity sha256:e049fe6e2dd911eb
+// @ref default omemo.primitives.bytes sha256:fc214b05237fd9cd
+// @ref default omemo_plugin.encrypted_element sha256:237d708be1ee3381
+// @ref default omemo_plugin.pep sha256:d94432914203af68
+// @ref default omemo_plugin.sce sha256:d273c45d95ff3c93
+// @ref default omemo_plugin.stanza_data sha256:d5e02380a4de19d4
+// @ref default omemo_plugin.store sha256:0d30e62b96570128
+// @ref default omemo_plugin.trust sha256:771bd46726cc67b4
+// @ref default omemo_plugin.verified_devices sha256:c095d9e7112b4c2f
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+// @ref default sdk.transport.outbound_guard sha256:857daf88b41669bb
 // Implements the SDK E2EEPlugin adapter over @fluux/omemo, bridging serialized host <payload> fragments through XEP-0420 SCE envelopes and OMEMO 2 <encrypted> elements.
 // Enforces BTBV trust gating before wrapping keys, caps per-peer device fanout at 50, serializes bundle publications, and never triggers session repair on malformed or duplicate stanzas.
 

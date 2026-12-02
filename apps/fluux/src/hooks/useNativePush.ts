@@ -1,5 +1,14 @@
 // @scope.file app.hooks.use_native_push
-// @hash sha256:379dc64f5720a93f
+// @hash sha256:834b6bf1069a0edf
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.platform.apple.conversation_mirror sha256:296330c491347aa2
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.ios.notification_previews sha256:143c2dfdcf7af572
+// @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
+// @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Manages Apple/native APNs push registration lifecycle, per-account storage migration, serialized register/disable/retire-legacy queues, and logout content revocation. Tracks per-registrar generation and session counters so stale token requests or concurrent toggles cannot overwrite newer state.
 
 import { useEffect } from 'react'

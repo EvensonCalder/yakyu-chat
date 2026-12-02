@@ -1,5 +1,20 @@
 // @scope.file app.components.share_inbox
-// @hash sha256:f9ec45df4f6d11f8
+// @hash sha256:788b3ecfeaa9f63c
+// @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
+// @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
+// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
+// @ref default app.encryption.room_preference sha256:46469b66efc54c12
+// @ref default app.hooks.use_file_upload sha256:6e6af47da53cf989
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.ios.share_suggestions sha256:b52c3fc71fcdc100
+// @ref default app.utils.pending_sends sha256:459b313f8369146a
+// @ref default app.utils.share_inbox sha256:0064d13c2d028915
+// @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
+// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Native OS share-extension intake modal (mobile and macOS desktop) requiring explicit recipient confirmation before uploading and sending shared text or media. Keys the dialog by item and account JID to reset on account switch and re-validates account scope, connection, destination availability, and encryption state inside deliverShare's pre-send check.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

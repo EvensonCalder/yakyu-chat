@@ -1,5 +1,20 @@
 // @scope.file app.components.sidebar_components.conversation_list
-// @hash sha256:41bbf8be995bf7ae
+// @hash sha256:5da6d97034cd51b7
+// @ref default app.components.self_chat_presence sha256:975d164067c73378
+// @ref default app.components.sidebar_components.sidebar_list_menu sha256:78ceea605bf95a2f
+// @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
+// @ref default app.hooks.use_conversation_file_drop sha256:e4e3d1626a580bd4
+// @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
+// @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
+// @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.room_counts sha256:54edbe678ea12bda
+// @ref default sdk.core.e2ee.decryption_activity sha256:01741dc0078e86f6
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
 // Render the active and archived direct-message sidebar lists with keyboard navigation, file-drop routing, context menus, and per-row store subscriptions so message, unread, decryption, or presence churn only re-renders the affected memoized row.
 import React, { useState, useRef, useLayoutEffect, memo, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'

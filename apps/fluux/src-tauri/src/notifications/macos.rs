@@ -1,5 +1,6 @@
 // @scope.file tauri.notifications.macos
-// @hash sha256:3b6fc5ba8906b77d
+// @hash sha256:9006ab45e6f3afce
+// @ref default tauri.notifications.backend sha256:99082b555f9d9b40
 // Implement macOS native notifications, permission queries, dismissal, and communication-notification lifecycle over UNUserNotificationCenter. Guards against unbundled launches lacking a bundle identifier so dev binaries degrade cleanly instead of aborting across ObjC FFI.
 
 //! macOS native notifications via `UNUserNotificationCenter`.

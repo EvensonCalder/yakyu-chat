@@ -1,5 +1,6 @@
 // @scope.file tauri.xmpp_proxy.happy_eyeballs
-// @hash sha256:b9ffc62b11a462ba
+// @hash sha256:5120a22057ffadaa
+// @ref default tauri.xmpp_proxy.dns sha256:2d64dbc9e77016c2
 // Race outbound XMPP TCP connection attempts across address-family-interleaved socket addresses per RFC 8305 Happy Eyeballs. Staggers attempts by 250 ms and cancels losers on first connect so black-holed IPv6 routes do not stall reachable IPv4 endpoints.
 
 //! Happy Eyeballs (RFC 8305) connection racing for outbound XMPP connections.

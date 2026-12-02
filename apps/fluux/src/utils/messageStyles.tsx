@@ -1,5 +1,10 @@
 // @scope.file app.utils.message_styles
-// @hash sha256:82d2b40fbcfafcf2
+// @hash sha256:d4677af631cfba8e
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.clipboard sha256:f41505c6f890b4be
+// @ref default app.utils.code_highlight sha256:28862638f468a7cd
+// @ref default sdk.core.mention_detection sha256:cf8853a68a9c70cd
+// @ref default ui.avatar sha256:b14db9e53632207b
 // XEP-0393 and Markdown message renderer plus URL extractor supporting escapes, mentions, nested blockquotes, lists, headings, and interactive syntax-highlighted code blocks with wrap/expand controls.
 /**
  * XEP-0393: Message Styling (extended with Markdown compatibility)

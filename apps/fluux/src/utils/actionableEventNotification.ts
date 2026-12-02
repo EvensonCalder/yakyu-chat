@@ -1,5 +1,13 @@
 // @scope.file app.utils.actionable_event_notification
-// @hash sha256:25207842fcfd2efe
+// @hash sha256:1c4efba9770cf329
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.native_notification sha256:395520af320ae6d7
+// @ref default app.utils.notification_navigation sha256:c4e532a55a743711
+// @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
+// @ref default app.utils.post_plugin_notification sha256:558a01a71c1837c4
+// @ref default app.utils.tauri_platform sha256:b816102598c3e0bb
+// @ref default app.utils.web_notification sha256:8b6e91f8d1ff4e17
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Collects actionable contact-request, MUC-invitation, and voice-request events (excluding stranger messages and counter-only system notices) with stable deduplication keys and dispatches them to desktop native, mobile plugin, or web notifications while respecting staleness guards.
 import { getBareJid, getLocalPart } from '@fluux/sdk'
 import type { Room, RoomInvitation, RoomVoiceRequest, SubscriptionRequest } from '@fluux/sdk'

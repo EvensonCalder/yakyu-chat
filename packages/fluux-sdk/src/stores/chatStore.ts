@@ -1,5 +1,42 @@
 // @scope.file sdk.stores.chat_store
-// @hash sha256:1bda39a2d74bbd27
+// @hash sha256:a23366b883e1edc2
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
+// @ref default sdk.history.cache_loaders sha256:038a21f8bb70687d
+// @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
+// @ref default sdk.stores.shared.archive_revival sha256:c83f8171081f67ae
+// @ref default sdk.stores.shared.archive_save_chain sha256:cba615a458d8e04b
+// @ref default sdk.stores.shared.around_tail sha256:df27666d8218b58b
+// @ref default sdk.stores.shared.conversation_maps sha256:87bf6a1212c4ff00
+// @ref default sdk.stores.shared.correction_handoff sha256:4b32fdc8530f58ab
+// @ref default sdk.stores.shared.date_lookup_cache sha256:bb18d2846ff4edb0
+// @ref default sdk.stores.shared.draft_state sha256:f31d6e4ffaa1cf2f
+// @ref default sdk.stores.shared.durable_map_persist sha256:8a6e6d30975b83b6
+// @ref default sdk.stores.shared.keyed_map_edits sha256:02444b8af0ec7723
+// @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
+// @ref default sdk.stores.shared.mam_coverage sha256:d07351bd41205ec2
+// @ref default sdk.stores.shared.mam_gap sha256:cc78958bdf71e01d
+// @ref default sdk.stores.shared.mam_state sha256:d4b430c906027905
+// @ref default sdk.stores.shared.message_ingress sha256:39ce240525c4935b
+// @ref default sdk.stores.shared.message_update_handoff sha256:1bee4a72d4f537d7
+// @ref default sdk.stores.shared.pending_retractions sha256:39e1126f8a35ff42
+// @ref default sdk.stores.shared.preview_state sha256:718af4a552876691
+// @ref default sdk.stores.shared.read_marker_sync sha256:0c0ced2eadcb33ce
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
+// @ref default sdk.stores.shared.resident_window sha256:5b36158ee3ae8efd
+// @ref default sdk.stores.shared.retraction_storage sha256:c2514e2e9fec31b4
+// @ref default sdk.stores.shared.throttled_storage sha256:b8f6991e588cd19e
+// @ref default sdk.stores.shared.unread_log sha256:a7275c10953f6c97
+// @ref default sdk.stores.typing_timeout sha256:289ea0a9da1a118a
+// @ref default sdk.utils.marker_debug sha256:47527430ada39271
+// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.reactions sha256:3acc79739346c0e8
+// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
+// @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Owns 1:1 conversation state, resident message sliding windows, drafts, MAM query/gap/coverage metadata, typing timeouts, and local persistence for an account. Delegates read-position transitions, archive merges, and map fan-out to shared store primitives while enforcing account-scoped isolation and message identity reconciliation.
 
 import { saveDateLookupPage } from './shared/dateLookupCache'

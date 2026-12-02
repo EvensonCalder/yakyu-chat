@@ -1,5 +1,11 @@
 // @scope.file app.platform.ios.notification_previews
-// @hash sha256:7fd8d1ca24a14267
+// @hash sha256:143c2dfdcf7af572
+// @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.ios.preview_read_ledger sha256:bf5e4bb05b88ab6b
+// @ref default app.utils.keychain sha256:32bb8e83485a4a1c
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // Coordinates iOS Notification Service Extension provisioning for OpenPGP push previews, including FAST token issuance, peer verifier snapshots, and serialized native writes.
 // Revokes or purges extension capabilities before publishing updates so changed trust state or prior accounts never remain readable.
 

@@ -1,5 +1,10 @@
 // @scope.file app.hooks.use_context_menu
-// @hash sha256:ff32319a3fb391b2
+// @hash sha256:6d1d328bbb8519e6
+// @ref default app.hooks.use_click_outside sha256:008da1a393a2df14
+// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_menu_scroll_dismiss sha256:eea7e6b797a11ec8
+// @ref default app.hooks.use_menu_viewport_clamp sha256:9079c6be5b15cb24
+// @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
 // Manages desktop right-click and touch long-press context menu state, combining click-outside dismissal, anchor-aware scroll dismissal, stacked Escape handling, and viewport clamping.
 // Consumes the post-long-press touch release so a portaled action under the finger is not accidentally activated.
 import { iosHaptic } from '@/platform/ios/haptics'

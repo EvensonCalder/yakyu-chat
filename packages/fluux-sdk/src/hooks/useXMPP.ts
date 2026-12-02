@@ -1,5 +1,6 @@
 // @scope.file sdk.hooks.use_xmpp
-// @hash sha256:4ccb5d1272d7d52a
+// @hash sha256:76968f310001964f
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
 // Provide a low-level escape-hatch hook exposing the underlying XMPPClient instance, raw XML sending, raw stanza subscription, and direct presence/connection helpers.
 
 import { useCallback } from 'react'

@@ -1,5 +1,10 @@
 // @scope.file app.hooks.use_events_sound_notification
-// @hash sha256:aed64a732dc6b56c
+// @hash sha256:e0378a1eb442f691
+// @ref default app.utils.actionable_event_notification sha256:1c4efba9770cf329
+// @ref default app.utils.native_notification sha256:395520af320ae6d7
+// @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
+// @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
+// @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // Synthesizes a rising two-tone Web Audio alert when new contact subscription requests arrive while sound is enabled and presence is not DND.
 // Ignores requests already present at mount and deduplicates server-redelivered pending requests across sessions via notifiedEventMemory.
 import { useEffect, useRef } from 'react'

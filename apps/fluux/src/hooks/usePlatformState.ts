@@ -1,5 +1,16 @@
 // @scope.file app.hooks.use_platform_state
-// @hash sha256:4bc206f8841b48ac
+// @hash sha256:6e379e5fb3f8e2e0
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
+// @ref default sdk.hooks.use_system_state sha256:b352bd5daf28f51e
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Coordinates OS idle detection, sleep/wake/keepalive reconnects, WKWebView long-sleep reload with post-reload cooldown, proxy-close diagnostics, and XState presence sync across web and Tauri. Distinguishes real sleep (>= 3 min) and active-display wakes from macOS DarkWake/PowerNap and background timer throttling.
 
 import { useEffect, useRef, useState, useCallback } from 'react'

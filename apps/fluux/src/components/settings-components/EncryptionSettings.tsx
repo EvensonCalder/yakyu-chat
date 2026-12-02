@@ -1,5 +1,8 @@
 // @scope.file app.components.settings_components.encryption_settings
-// @hash sha256:fb88904c5dfac98b
+// @hash sha256:e170be3b706ca614
+// @ref default app.components.settings_components.open_pgp_overview_state sha256:75b628edcd9f93fe
+// @ref default app.components.settings_components.use_own_omemo_device_count sha256:cf47074a2da46e3f
+// @ref default app.hooks.use_route_sync sha256:4f209e7c1ce67656
 // Route Settings > Encryption between the overview screen and protocol-specific subpages (`OpenPgpSettings`, `OmemoSettings`). On the overview, synthesizes live OpenPGP status and other-app OMEMO device counts into summary navigation rows.
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'

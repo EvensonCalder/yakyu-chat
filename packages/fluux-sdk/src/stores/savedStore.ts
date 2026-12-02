@@ -1,5 +1,10 @@
 // @scope.file sdk.stores.saved_store
-// @hash sha256:38a350bfad44f974
+// @hash sha256:5c3e77ca4891c35d
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.utils.retracted_identities sha256:795fc87b95ad4571
+// @ref default sdk.utils.saved_message_keys sha256:455679804e12917e
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Tracks the connected account's saved messages with an offline-first pending-operation queue, server-known remote ID set, optimistic removal rollback cache, and per-item revision counters that ignore stale server acknowledgements. Handles account-scoped persistence and redaction of retracted copies.
 
 import { createStore } from 'zustand/vanilla'

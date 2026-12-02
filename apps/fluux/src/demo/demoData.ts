@@ -1,5 +1,7 @@
 // @scope.file app.demo.demo_data
-// @hash sha256:d830405cb8d3bf54
+// @hash sha256:a86037c537efc0e8
+// @ref default app.demo.conversations.index sha256:b9fe8289232023c0
+// @ref default app.demo.rooms.index sha256:0e7de3b67eb26e4e
 // Assembles the complete default DemoData payload (contacts, presences, conversations, rooms, subscription requests, password-gated MUC invite, stranger messages, and own resources) with fresh relative timestamps.
 // Kept separate from the marketing showcase scene because e2e tests depend on these specific threads and edge-case fixtures.
 

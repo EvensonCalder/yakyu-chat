@@ -1,5 +1,6 @@
 // @scope.file sdk.utils.idb_connection
-// @hash sha256:4a1a835f512aa712
+// @hash sha256:ba47f2044ac1870f
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
 // Guards IndexedDB connection opens against indefinite hangs behind frozen tabs or older clients via a pre-upgrade timeout (excluding migration time), aborts abandoned upgrades, releases connections on versionchange, and broadcasts outdated-storage notifications.
 
 import { logWarn } from '../core/logger'

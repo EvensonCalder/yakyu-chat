@@ -1,5 +1,20 @@
 // @scope.file app.hooks.use_deep_link
-// @hash sha256:dda62098ee14022a
+// @hash sha256:b5c03a23a96e355f
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.hooks.use_conversation_draft sha256:34003d6bf99f4d25
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.hooks.use_room_message_link sha256:d3d5ae5ca3ec859f
+// @ref default app.utils.deep_link_router sha256:e0988055073b9c68
+// @ref default app.utils.room_join_error sha256:060f3fb72bbef2f0
+// @ref default app.utils.shortcut_conversation sha256:474513dfe82d79c4
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d
+// @ref default sdk.utils.xmpp_uri sha256:607bf97688581b73
 // Registers the chat view's XMPP URI and app-shortcut navigation handler with deepLinkRouter, queuing and replaying links until the target account is online with roster and bookmarks ready.
 // Guards against silently auto-joining unacknowledged non-anonymous public rooms and stages message body parameters as drafts rather than sending.
 /**

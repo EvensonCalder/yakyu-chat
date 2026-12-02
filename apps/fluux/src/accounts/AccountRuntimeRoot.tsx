@@ -1,9 +1,23 @@
 // @scope.file app.accounts.foreground
-// @hash sha256:4848a05b25a7da9d
+// @hash sha256:5afea25c07b0ddd4
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.registry sha256:01887c263abff542 : Bind React and navigation to the selected runtime.
-// @ref app.openpgp.registration sha256:2dffe59a30ebf975 : Register plugins for background and foreground clients.
-// @ref sdk.e2ee.manager sha256:91e9143479395c58 : Read the selected account's trust view.
+// @ref app.accounts.registry sha256:8d7489e7becd7f74 : Bind React and navigation to the selected runtime.
+// @ref app.openpgp.registration sha256:676c4ca8bb18666f : Register plugins for background and foreground clients.
+// @ref sdk.e2ee.manager sha256:15de94aa550e19ae : Read the selected account's trust view.
+// @ref default app.accounts.account_hash_history sha256:d0a68bce5f599f7e
+// @ref default app.accounts.security_account sha256:46e61f9177009838
+// @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
+// @ref default app.hooks.use_appearance_sync sha256:5f48232d0ef1f039
+// @ref default app.hooks.use_desktop_notifications sha256:0f64050e8c3174e4
+// @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.hooks.use_web_push sha256:e1826164566a8479
+// @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
+// @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
+// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
+// @ref default app.utils.deep_link_router sha256:e0988055073b9c68
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
 // Change the foreground presentation without replacing background clients.
 
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'

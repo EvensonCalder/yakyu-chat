@@ -1,5 +1,6 @@
 // @scope.file sdk.stores.shared.preview_state
-// @hash sha256:30274d902ccece3e
+// @hash sha256:718af4a552876691
+// @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
 // Enforces the single bulk-merge sidebar-preview replacement policy shared by chatStore and roomStore: replaces lastMessage only when absent/placeholder, strictly newer, or a deferred-decrypt resolution of the same message, preventing deep-history loads from regressing the preview.
 
 /**

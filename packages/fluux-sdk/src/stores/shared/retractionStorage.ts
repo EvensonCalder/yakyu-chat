@@ -1,5 +1,12 @@
 // @scope.file sdk.stores.shared.retraction_storage
-// @hash sha256:4d5adb84b9b9101c
+// @hash sha256:c2514e2e9fec31b4
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
+// @ref default sdk.utils.retracted_identities sha256:795fc87b95ad4571
+// @ref default sdk.utils.saved_message_builder sha256:7f077b587e708f24
+// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Implements the durable half of XEP-0424/0425 message retractions for both resident and unresident chat/room targets: resolves canonical identity aliases in IndexedDB, scrubs cached message content, deletes search index documents, records retracted identities, and redacts matching saved copies.
 
 /**

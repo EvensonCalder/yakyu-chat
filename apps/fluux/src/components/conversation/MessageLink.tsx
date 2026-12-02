@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.message_link
-// @hash sha256:636a90e67888f950
+// @hash sha256:c8c7d1fa49e2ec59
+// @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
 // Renders message hyperlinks with a portaled LinkContextMenu when standing outside [data-message-id] bubbles, deferring right-click handling to MessageContextMenu and long-press to MessageActionSheet inside messages.
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'

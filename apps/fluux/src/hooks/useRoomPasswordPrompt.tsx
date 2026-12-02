@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_room_password_prompt
-// @hash sha256:225e6d53ac64fba7
+// @hash sha256:966908b683492f43
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // Wraps room join and invitation-acceptance flows to prompt and retry in place on XMPP password-required or wrong-password RoomJoinErrors. Preserves opaque passwords verbatim without trimming and rethrows all non-password join failures untouched.
 
 import { useCallback, useState } from 'react'

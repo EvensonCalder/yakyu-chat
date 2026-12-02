@@ -1,5 +1,10 @@
 // @scope.file sdk.core.modules.shared_room_read_markers
-// @hash sha256:1361daf77cff5e43
+// @hash sha256:ff568aaa861f4418
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.room_read_consent_controller sha256:d4bf10280fc8f271
+// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.modules.room_read_preference sha256:d9f89d09d4dd8dd3
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Subclasses `RoomReadMarkers` to back room read-marker permission with `RoomReadConsentController` and per-room PEP preferences (`RoomReadPreference`) while preserving base room eligibility and archive-ordering invariants. Coordinates PubSub node subscriptions, cross-tab profile-clear events, and session-scoped permission refreshes.
 
 import { xml, type Element } from '@xmpp/client'

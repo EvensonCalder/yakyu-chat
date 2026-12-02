@@ -1,5 +1,8 @@
 // @scope.file app.utils.external_link_handler
-// @hash sha256:83e9def940b83e0c
+// @hash sha256:ff4caa11039e7553
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.deep_link_router sha256:e0988055073b9c68
+// @ref default app.utils.open_in_browser sha256:b572e50b3d682716
 // Document-level capture listener routing `xmpp:` anchors through the in-app deep-link router on all platforms and opening external HTTP(S) links in the system browser on native shells, including iOS touch-tap handling.
 /**
  * Handle in-app XMPP links on every platform and external web links in native

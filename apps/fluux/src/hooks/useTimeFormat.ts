@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_time_format
-// @hash sha256:052d7af1fd377500
+// @hash sha256:a82bfb3a0578502d
+// @ref default app.utils.date_format sha256:1542069d6453934c
 // Provides a memoized formatTime callback and resolved effectiveTimeFormat (12h/24h) driven by the active i18n language and user setting, maintaining referential stability for memoized message rows.
 
 /**

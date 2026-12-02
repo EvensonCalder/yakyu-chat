@@ -1,5 +1,12 @@
 // @scope.file sdk.hooks.use_chat_active
-// @hash sha256:a83faad3aeb26a91
+// @hash sha256:3da02b170c9edd1b
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.hooks.shared.capture_history_target sha256:bb3bfca194039bc5
+// @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.shared.mam_gap sha256:cc78958bdf71e01d
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
 // Subscribe exclusively to the active 1:1 conversation's state and pair it with chat actions, scroll-window navigation, retry, and gap catch-up. Omits conversation-list subscriptions so background MAM sync for other chats does not re-render the active chat view.
 
 import { rowRefOfPointer } from '../stores/shared/readPointer'

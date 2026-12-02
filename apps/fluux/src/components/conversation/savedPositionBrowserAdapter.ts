@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.saved_position_browser_adapter
-// @hash sha256:491ba34d95577c2c
+// @hash sha256:c78f252b907a6b13
+// @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // Browser adapter restoring persisted reading positions via bottom-fraction anchors or legacy pixel offsets under a controller-owned lease. Evaluates desired-position reachability and rejects stale leases or live-edge fallbacks that belong to the dedicated live-edge executor.
 
 import type { MessageVirtualizer } from './messageVirtualizer'

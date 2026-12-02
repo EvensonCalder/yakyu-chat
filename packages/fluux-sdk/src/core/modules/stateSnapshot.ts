@@ -1,5 +1,8 @@
 // @scope.file sdk.core.modules.state_snapshot
-// @hash sha256:ce88df5a15034deb
+// @hash sha256:d0301e9180aa3fad
+// @ref default sdk.connection.room_snapshot sha256:0b8a483e1a85809a
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
 // Maintains an SDK-owned persisted snapshot of Stream-Management-resumable state (joined rooms with recent messages and forward-only read pointers, roster/presence, server discovery, and own profile) for fast reload hydration. Auto-persists debounced store updates and preserves room read pointers so restored rooms never silently mark older history as read.
 
 /**
@@ -177,8 +180,9 @@ function deserializeRoomMessage(m: SerializedRoomMessage): RoomMessage {
 }
 
 // @scope sdk.connection.room_snapshot
-// @hash sha256:9ef2e06f1a7d0c3c
+// @hash sha256:0b8a483e1a85809a
 // @implements spec.connection sha256:695901b5840f8b1c
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
 // Persist room capability flags (isMembersOnly, isNonAnonymous, isPrivate, supportsModeration), affiliatedMembers, and nickToJidCache alongside the room snapshot so resumed sessions keep OpenPGP eligibility and member rosters intact.
 /**
  * @param window - the room's resident messages. Passed in rather than read off

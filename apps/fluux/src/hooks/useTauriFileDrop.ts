@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_tauri_file_drop
-// @hash sha256:83cf98c6b004d56e
+// @hash sha256:989517d01050447a
+// @ref default app.utils.tauri_file_drop sha256:73540b927e5613ae
 // Subscribes React components to the eagerly installed global Tauri native drag-and-drop bridge so file drops work despite Tauri 2.0 intercepting HTML5 drag events before the WebView sees them.
 
 import { useEffect, useState, useRef } from 'react'

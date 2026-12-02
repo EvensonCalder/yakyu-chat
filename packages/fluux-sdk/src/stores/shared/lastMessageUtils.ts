@@ -1,5 +1,7 @@
 // @scope.file sdk.stores.shared.last_message_utils
-// @hash sha256:f6a5f7d96b410115
+// @hash sha256:6d2c081e359e7247
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // Shared preview-eligibility checks, timestamp comparison, tie-breaking, same-message identity resolution, and ignored-sender scanning helpers used by chatStore and roomStore to maintain lastMessage previews.
 
 /**

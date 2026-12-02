@@ -1,5 +1,7 @@
 // @scope.file app.anomaly.identity
-// @hash sha256:cd365efbe039fe61
+// @hash sha256:db7693773ee8b2f5
+// @ref default app.anomaly.values sha256:f96eedc82c87fef4
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Domain-specific tokenization wrappers (`convToken`, `roomToken`, `messageRef`, and warmers) over `values.ts` that fix entity namespaces and normalize full JIDs to bare JIDs before hashing. Prevents multi-device resources from splitting one contact into distinct tokens while delegating all privacy enforcement to `values.ts`.
 /**
  * Domain helpers over the anomaly value layer.

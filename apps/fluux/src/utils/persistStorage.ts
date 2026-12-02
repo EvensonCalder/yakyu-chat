@@ -1,5 +1,6 @@
 // @scope.file app.utils.persist_storage
-// @hash sha256:d5767aefbb79c758
+// @hash sha256:fab7f195f962126b
+// @ref default app.platform.index sha256:449319cfdb324843
 // Request browser persistent storage on evictable web/PWA and iOS WKWebView origins to protect IndexedDB state (such as E2EE device identity) from quota eviction alongside opaque media caches, acting as a no-op on durable desktop shells.
 
 import { platform } from '@/platform'

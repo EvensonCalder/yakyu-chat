@@ -1,5 +1,6 @@
 // @scope.file omemo_plugin.encrypted_element
-// @hash sha256:33b948ec286ebcaf
+// @hash sha256:237d708be1ee3381
+// @ref default omemo.omemo2.codec sha256:e5b82fe49b4ae04e
 // Maps between @fluux/omemo OmemoMessage records and XEP-0384 <encrypted xmlns='urn:xmpp:omemo:2'> elements, grouping flat recipient keys under per-JID <keys> elements and omitting <payload> on key-transport messages.
 // Rejects non-integer sid/rid attributes, missing jid attributes, and invalid base64 rather than coercing malformed wire input.
 

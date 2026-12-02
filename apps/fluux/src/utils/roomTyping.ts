@@ -1,5 +1,6 @@
 // @scope.file app.utils.room_typing
-// @hash sha256:845ad822f2211aec
+// @hash sha256:9c772cef331e56e4
+// @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // Filter a room's live typing nicknames for sidebar display by excluding ignored users (matching RoomView) and the user's own nickname while preserving arrival order.
 
 import { isMessageFromIgnoredUser, type Room } from '@fluux/sdk'

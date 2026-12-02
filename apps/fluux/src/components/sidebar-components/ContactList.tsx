@@ -1,5 +1,16 @@
 // @scope.file app.components.sidebar_components.contact_list
-// @hash sha256:863a0b8f74fdf99a
+// @hash sha256:c47936ae30262266
+// @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.status_text sha256:3b2fc0783063177f
+// @ref default sdk.accounts.admin_permissions sha256:32f441794f1aaf49
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
+// @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
+// @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
+// @ref default sdk.hooks.use_roster_actions sha256:71b57e2fb8443386
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the virtualized, searchable sidebar contacts list with subscription requests, presence-grouped sections, keyboard navigation, and context-menu actions. Subscribes shallowly to group-encoded ordered JIDs so per-contact presence flaps inside the same group do not re-render the list.
 import React, { useState, useRef, useLayoutEffect, useMemo, memo } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'

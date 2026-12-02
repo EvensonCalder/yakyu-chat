@@ -1,5 +1,6 @@
 // @scope.file sdk.core.modules.mam_preferences
-// @hash sha256:ce619b6fe61bf482
+// @hash sha256:8d61865d28a14b01
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Builds and parses XEP-0441 (formerly XEP-0313 §6) archiving preference IQs (`<prefs/>`) for the account's own archive. Omits the `to` attribute on preference requests per spec and returns `null` when an IQ result lacks a recognized default policy or contains malformed exception lists.
 
 /**

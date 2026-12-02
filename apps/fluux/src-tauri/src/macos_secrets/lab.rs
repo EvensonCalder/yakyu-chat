@@ -1,5 +1,6 @@
 // @scope.file tauri.macos_secrets.lab
-// @hash sha256:895224c6c4729116
+// @hash sha256:6c523cee05f1c615
+// @ref default tauri.macos_secrets sha256:921780e8124756da
 // Provide an in-memory SecretStore and Backend for the disposable macOS startup-recovery qualification lab. Supports configurable access delays via FLUUX_STARTUP_LAB_CREDENTIAL_DELAY_MS while driving the real AccessScope observer path.
 
 //! In-memory secret backend for disposable native startup qualification only.

@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_window_behavior_sync
-// @hash sha256:91794276ee4ce006
+// @hash sha256:318eaeaf93e9f53e
+// @ref default app.utils.window_behavior sha256:eb14b4323345254d
 // Synchronizes the persisted keepInSystemTray user preference from settingsStore to the Tauri Rust window-close policy on platforms that support tray behavior.
 
 import { useEffect } from 'react'

@@ -1,5 +1,8 @@
 // @scope.file sdk.core.modules.discovery
-// @hash sha256:a6bbf8422f8234ef
+// @hash sha256:e60e59b61153fea1
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Implements XEP-0030 Service Discovery and XEP-0363 HTTP File Upload discovery, slot requests, and MAM search capability detection. Caches the account bare-JID PEP support probe per session (deduplicating concurrent callers and clearing on reset or rejection) separately from domain-level server info.
 
 import { xml, Element } from '@xmpp/client'

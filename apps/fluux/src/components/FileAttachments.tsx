@@ -1,11 +1,17 @@
 // @scope.file ui.file_attachments
-// @hash sha256:adc12080f4e4f344
+// @hash sha256:9ac53e02bdc5b340
 // @implements spec.media_attachments sha256:664e9d761a017e9d
 // @ref default ui.reduced_motion sha256:e906379361f00734
 // @ref default ui.static_image_frame sha256:aa4a343447b725a8
 // @ref default ui.media_display_size sha256:cf2d4d283f716f4d
 // @ref default ui.deferred_media_placeholder sha256:99e9274264c30c4e
-// @ref default ui.unplayable_media_card sha256:c031a44fa1d2c005
+// @ref default ui.unplayable_media_card sha256:457f3cd618d6a0a7
+// @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
+// @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
+// @ref default app.utils.download sha256:d88b71355bcb55ad
+// @ref default app.utils.media_support sha256:7f82314839e23829
+// @ref default app.utils.save_action sha256:7a4e114e3afdee5a
+// @ref default app.utils.thumbnail sha256:61d5462ff99a033a
 // Inline image, GIF, video, audio, and file attachment renderers: animates GIFs by default (freezing under reduced motion), maps image/video preview sizes into consistent min/max bounds, and keeps videos height-locked without autoPlay.
 import { useState, memo } from 'react'
 import { useTranslation } from 'react-i18next'

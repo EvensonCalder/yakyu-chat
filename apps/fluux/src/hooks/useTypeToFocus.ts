@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_type_to_focus
-// @hash sha256:5515b7d5063af232
+// @hash sha256:55878e01ea46b30a
+// @ref default app.utils.focus_rings sha256:cb2f7c4c5af9f8b7
 // Listens globally for printable or delete/backspace keydowns outside modals and inputs to automatically focus a target composer or search ref without swallowing the keystroke. Preserves Spacebar activation on keyboard-focused interactive controls via keyboard-modality detection.
 
 import { useEffect, type RefObject } from 'react'

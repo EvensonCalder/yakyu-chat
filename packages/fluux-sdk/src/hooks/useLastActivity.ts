@@ -1,5 +1,6 @@
 // @scope.file sdk.hooks.use_last_activity
-// @hash sha256:38f5b88034de3993
+// @hash sha256:7b5b3a78fdca73b3
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Lazily trigger a one-shot XEP-0012 last-activity query per mount cycle when viewing an offline 1:1 contact lacking a known lastSeen timestamp, letting the roster store propagate the update reactively.
 
 import { useEffect, useRef } from 'react'

@@ -1,5 +1,7 @@
 // @scope.file tauri_ext.nse_openpgp.src.xmpp
-// @hash sha256:b1e8956b9db42bd9
+// @hash sha256:7022141361e2eba6
+// @ref default tauri_ext.nse_openpgp.src.identity sha256:0e0f9ea5f0f2ff16
+// @ref default tauri_ext.nse_openpgp.src.xml sha256:2d39a782b6e8d619
 // Minimal synchronous XMPP client over Direct TLS or STARTTLS for bounded iOS NSE MAM fetches, FAST token provisioning, and token invalidation.
 // Enforces hard socket deadlines via a dedicated watchdog thread, re-queries unsettled archives until the pushed message commits, and binds every archive result to the local account, sender, and query ID.
 use super::*;

@@ -1,5 +1,9 @@
 // @scope.file app.hooks.use_web_push
-// @hash sha256:a13848a51308a898
+// @hash sha256:e1826164566a8479
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Manages browser Web Push capability checks, VAPID-verified service worker subscription setup, automatic post-permission registration, user-gesture registration, and per-account server-side revocation. Deduplicates in-flight registrations per client and blocks new registrations once a session begins ending.
 
 import { useEffect, useRef, useCallback } from 'react'
@@ -51,9 +55,10 @@ export async function disableWebPushRegistration(client: WebPushClient, service:
 }
 
 // @scope app.webpush.logout
-// @hash sha256:57792adf1d3c8830
+// @hash sha256:3ad92ca5ef4b90af
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref.ignore sdk.connection.sm_session : getState here reads a Zustand store, not the SM session.
+// @ref default app.hooks.use_web_push sha256:e1826164566a8479
 // Revoke one account's registration without unsubscribing the shared browser endpoint.
 export async function endWebPushSession(client: Pick<XMPPClient, 'push' | 'sdkStores'>): Promise<void> {
   if (!isWebPushSupported) return

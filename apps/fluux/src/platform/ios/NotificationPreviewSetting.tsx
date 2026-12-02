@@ -1,5 +1,6 @@
 // @scope.file app.platform.ios.notification_preview_setting
-// @hash sha256:7b7e1ea8e93e6d79
+// @hash sha256:bfaf1a06aa7a7068
+// @ref default app.platform.ios.notification_previews sha256:143c2dfdcf7af572
 // iOS settings UI toggling encrypted OpenPGP push notification previews and displaying provisioning errors from `useIOSPreviewSettingsStore`.
 // Prompts inline for the account password only when no FAST token or stored credential can provision the Notification Service Extension.
 

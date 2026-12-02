@@ -1,5 +1,6 @@
 // @scope.file app.components.settings_components.accessibility_settings
-// @hash sha256:3b523d75b26b1c0f
+// @hash sha256:37fd08c1c992cad7
+// @ref default app.platform.index sha256:449319cfdb324843
 // Expose reading and visual-effect accessibility controls—font scaling (75%–150%), optional reading-width cap, motion preference, and transparency mode—backed by `useSettingsStore`. Conditionally annotates font sizing on platforms that follow OS text size.
 import { useTranslation } from 'react-i18next'
 import { Monitor, Sparkles, CircleSlash } from 'lucide-react'

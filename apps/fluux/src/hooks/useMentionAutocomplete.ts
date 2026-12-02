@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_mention_autocomplete
-// @hash sha256:8cf79e7909338efe
+// @hash sha256:e117a3fdd5bf6322
+// @ref default app.utils.suggestion_match_rank sha256:00e69cae75adc841
 // Detects @ mention triggers before the caret in MUC rooms, ranks @all, active occupants, and historical senders using NFC-normalized matching, and produces text insertions plus XEP-0372 MentionReference ranges.
 // Ignores triggers inside already-completed mention references and inserts a single separating space only when needed.
 import { useState } from 'react'

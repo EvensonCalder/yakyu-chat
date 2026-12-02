@@ -1,5 +1,16 @@
 // @scope.file app.components.sidebar
-// @hash sha256:c3d87cc40eb65c5b
+// @hash sha256:89d59599d3e924a8
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.accounts.registry sha256:8d7489e7becd7f74
+// @ref default app.accounts.use_account_switcher sha256:df520fe5a4434874
+// @ref default app.hooks.use_hinge_posture sha256:366ce2a7954a91f3
+// @ref default app.stores.app_update_store sha256:d3bfd8c88dc14aef
+// @ref default app.utils.perform_logout sha256:81b3eb3282df0b5b
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Primary navigation shell combining the icon rail, resizable desktop and hinge-aware sidebar list views, account switcher menu, and sidebar-owned modals (new message, quick chat, add contact, room creation/browse/join). Uses targeted per-slice store selectors and RegionErrorBoundary isolation to prevent post-connection render storms and contain list failures.
 import React, { useState, useRef, useEffect, useCallback, type RefObject } from 'react'
 import { RegionErrorBoundary } from './RegionErrorBoundary'

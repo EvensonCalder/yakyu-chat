@@ -1,5 +1,6 @@
 // @scope.file app.components.held_keys_banner
-// @hash sha256:0012e094702c79e6
+// @hash sha256:1abf095a2306f3d2
+// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
 // Classify and display an inline conversation alert whenever a contact's E2EE keys are held awaiting trust data, manual review, or distrusted, linking directly to key review.
 
 import { useTranslation } from 'react-i18next'

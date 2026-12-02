@@ -1,5 +1,8 @@
 // @scope.file app.components.composer.emoji_autocomplete_menu
-// @hash sha256:6e11a34831635ff9
+// @hash sha256:bb49970a09061277
+// @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
+// @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
+// @ref default app.hooks.use_keyboard_scroll_claim sha256:39b38d9026e1cf8f
 // Renders the inline `:shortcode:` emoji completion listbox popover above the composer, preventing mousedown focus theft from the input while coordinating keyboard scroll claims, outside-pointer dismissal, and ARIA option IDs.
 
 import { useKeyboardScrollClaim } from '../../hooks/useKeyboardScrollClaim'

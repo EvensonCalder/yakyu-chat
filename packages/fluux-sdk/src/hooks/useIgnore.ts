@@ -1,5 +1,7 @@
 // @scope.file sdk.hooks.use_ignore
-// @hash sha256:587f6bc3b21d1b6f
+// @hash sha256:d4cfa49618551cd8
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Expose client-side per-room ignored user state and mutation/lookup callbacks backed by ignoreStore (matching by occupantId, bare JID, or nick).
 
 import { useCallback } from 'react'

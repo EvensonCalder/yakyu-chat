@@ -1,5 +1,7 @@
 // @scope.file tauri.openpgp_storage
-// @hash sha256:cc7133b975f01248
+// @hash sha256:95f928eea8a29ba7
+// @ref default tauri.credentials sha256:c7442b265ec7fc83
+// @ref default tauri.macos_secrets sha256:921780e8124756da
 // Persist per-account OpenPGP TSKs on disk protected by Argon2id + AES-256-OCB under a random passphrase stored in the OS keychain. Disables the 0600 cleartext passphrase fallback on macOS so keychain failures surface as hard errors rather than silent at-rest downgrades.
 
 //! On-disk + OS-keychain persistence for OpenPGP key material.

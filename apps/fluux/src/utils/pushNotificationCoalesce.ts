@@ -1,5 +1,8 @@
 // @scope.file app.utils.push_notification_coalesce
-// @hash sha256:c489be5df0a749b6
+// @hash sha256:9fde286dc7954e9d
+// @ref default app.utils.notification_navigation sha256:c4e532a55a743711
+// @ref default app.utils.sw_messages sha256:99d87274fa8b19f9
+// @ref default sdk.utils.preview_quotes sha256:9496577e6a3bf117
 // Implement dependency-free service-worker push notification formatting and coalescing: align tags with webTag, hide encrypted fallback bodies, strip quoted lines, localize multi-message counts, and enable renotify only on Android.
 
 /**

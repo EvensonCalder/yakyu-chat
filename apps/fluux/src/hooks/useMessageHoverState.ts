@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_message_hover_state
-// @hash sha256:d58fa73db6960f5e
+// @hash sha256:53191b3d15081c96
+// @ref default app.hooks.use_has_hover sha256:0f08b8fd6b885efb
 // Manages delayed hover-intent and leave-grace timers for the per-message action toolbar while suppressing hover during pointer drags, active text selections inside the list, and touch-synthesized mouse events.
 // Resets drag/selection latches on conversation switches and keeps handler identities stable for row memoization.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'

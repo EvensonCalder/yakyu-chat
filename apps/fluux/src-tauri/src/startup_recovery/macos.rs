@@ -1,5 +1,6 @@
 // @scope.file tauri.startup_recovery.macos
-// @hash sha256:230c29ec3f9e5ecf
+// @hash sha256:f8bc398f2257874c
+// @ref default tauri.startup_recovery sha256:fe9ec72c7aa0dc59
 // Bridge the AppKit native startup-recovery shim (fluux_startup) with the pure StartupRecovery policy and webview IPC commands. Translates native lifecycle/drawing callbacks into policy transitions, retires XMPP transports before reload, and records bounded diagnostics.
 
 //! AppKit bridge. Policy stays in the parent module; Cocoa stays in macos/.

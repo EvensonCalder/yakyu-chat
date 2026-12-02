@@ -27,6 +27,10 @@ patches/
 e2e/
 tests/
 **/bench/
+**/scrollBench/
+**/*.testHelpers.ts
+**/*.testHelpers.tsx
+**/*TestVirtualizer.ts
 **/__fixtures__/
 **/__snapshots__/
 **/fixtures/

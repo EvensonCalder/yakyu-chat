@@ -1,5 +1,6 @@
 // @scope.file app.config.well_known_servers
-// @hash sha256:f40ef2cc06b3d1bd
+// @hash sha256:7c2079cbea325b45
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Exact-domain and suffix-wildcard fallback WebSocket endpoints for XMPP domains that omit XEP-0156 discovery documents.
 // Attaches a fallback only when the JID domain matches the connection target so explicit server overrides keep their own resolution path.
 

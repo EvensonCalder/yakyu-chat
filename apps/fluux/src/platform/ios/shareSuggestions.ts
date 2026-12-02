@@ -1,5 +1,6 @@
 // @scope.file app.platform.ios.share_suggestions
-// @hash sha256:32db2fb71c87cf0f
+// @hash sha256:b52c3fc71fcdc100
+// @ref default app.platform.index sha256:449319cfdb324843
 // Donates active-account chats and joined rooms to iOS system share suggestions after accepted sends (without message content) and removes donations on conversation deletion.
 // Verifies live account and roster/room membership before invoking native push commands.
 

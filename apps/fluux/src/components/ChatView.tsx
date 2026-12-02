@@ -1,5 +1,34 @@
 // @scope.file app.components.chat_view
-// @hash sha256:551fdfab8592ed8d
+// @hash sha256:e85bd10101ff8991
+// @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
+// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
+// @ref default app.hooks.use_conversation_thread sha256:c67aedffed5653cd
+// @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
+// @ref default app.hooks.use_slash_commands sha256:ae7a5468575547c4
+// @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
+// @ref default app.platform.ios.share_suggestions sha256:b52c3fc71fcdc100
+// @ref default app.utils.copy_message_body sha256:989c9103a617269f
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default app.utils.forward_message sha256:3994a709bdfa4668
+// @ref default app.utils.media_autoload sha256:4e081bbdc65336e9
+// @ref default app.utils.pending_sends sha256:459b313f8369146a
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.reply_encryption sha256:eb7a9fd4ed9182e5
+// @ref default app.utils.sender_color sha256:e92ba6e7aee04035
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+// @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
+// @ref default sdk.hooks.use_chat_active sha256:3da02b170c9edd1b
+// @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
+// @ref default sdk.hooks.use_referenced_message sha256:3c3e5188200672c2
+// @ref default sdk.hooks.use_roster_actions sha256:71b57e2fb8443386
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Own the 1:1 chat view, memoized message list, and composer integration, using focused store selectors and ref-backed message reads to avoid re-renders during background sync and enforcing pre-send E2EE checks.
 
 import { iosHaptic } from '@/platform/ios/haptics'

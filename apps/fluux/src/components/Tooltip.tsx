@@ -1,5 +1,8 @@
 // @scope.file app.components.tooltip
-// @hash sha256:58ac52f7849a5f37
+// @hash sha256:3eb0f0cb5ae9734d
+// @ref default app.hooks.floating_viewport sha256:1b1fac004beede65
+// @ref default app.hooks.use_is_mobile_web sha256:dad0b8d9b0b8fa50
+// @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // Portal-rendered, viewport-clamped Tooltip and SimpleTooltip supporting hover/focus and touch-friendly click disclosure with global dismissal via tooltipBus when modals open. Restricts scroll dismissal to trigger ancestors and honors hover-suspension guards to prevent flicker from unrelated scrolling or open menus.
 import { useState, useRef, useEffect, useCallback, useId, type ReactNode } from 'react'
 import { getFloatingViewport, limitFloatingHeight } from '@/hooks/floatingViewport'

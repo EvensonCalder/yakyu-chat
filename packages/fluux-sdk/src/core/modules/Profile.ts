@@ -1,5 +1,14 @@
 // @scope.file sdk.core.modules.profile
-// @hash sha256:d354a6a1260f1ede
+// @hash sha256:df7b5006c222ee0b
+// @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+// @ref default sdk.avatar.persist_bytes sha256:6226fb432db29075
+// @ref default sdk.avatar.retry sha256:cc7eb621e9f652f7
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
+// @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+// @ref default sdk.utils.image_type sha256:5f6ab632f44f3f5e
+// @ref default sdk.utils.unanswered_lookups sha256:4446376b64d6fce2
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Manages user and room profiles across XEP-0084 PEP avatars, XEP-0054 vCard-temp metadata/avatars, XEP-0172 nicknames, private PEP appearance settings, and XEP-0077 password changes. Coordinates avatar blob caching, negative vCard caching, bounded retry scheduling, and session password adoption.
 
 import { occupantAvatarKey, captureOccupantAvatar, snapshotOccupantAvatar, type AvatarVersion, type AvatarStateOwner } from '../../utils/avatarState'
@@ -404,9 +413,10 @@ export class Profile extends BaseModule {
   }
 
   // @scope.begin sdk.avatar.retry kind=method
-  // @hash sha256:cf0e1db323404574
+  // @hash sha256:cc7eb621e9f652f7
   // @implements spec.avatar sha256:fd553c19dd13d6db
-  // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
+  // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+  // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
   // Recheck the current entity before retrying a lookup for a captured avatar.
   private async runAvatarRetry(task: AvatarRetryTask): Promise<void> {
     const stores = this.deps.stores
@@ -1407,9 +1417,11 @@ export class Profile extends BaseModule {
   }
 
   // @scope.begin sdk.avatar.restore_own kind=method
-  // @hash sha256:f9b929ee758a29d7
+  // @hash sha256:715fc8dda722bce0
   // @implements spec.avatar sha256:fd553c19dd13d6db
-  // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
+  // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+  // @ref default sdk.core.jid sha256:c00739073e04c890
+  // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
   // Rebuild the signed-in account's blob URL from durable cache only while its snapshot remains current.
   async restoreOwnAvatarFromCache(avatarHash?: string): Promise<boolean> {
     const currentJid = this.deps.getCurrentJid()
@@ -1527,10 +1539,13 @@ export class Profile extends BaseModule {
   }
 
   // @scope.begin sdk.avatar.refresh kind=method
-  // @hash sha256:0fd86191888d91d1
+  // @hash sha256:911ef890aed68170
   // @implements spec.avatar sha256:fd553c19dd13d6db
   // @ref default sdk.avatar.repair_blob_urls sha256:779500d9c8092754
-  // @ref default sdk.avatar.entity_state sha256:aff69684a68fab02
+  // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+  // @ref default sdk.core.jid sha256:c00739073e04c890
+  // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+  // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
   // Repair avatar blob URLs lost during sleep and repoint this client's avatar stores while preserving readable URLs in the shared pool for peer accounts.
   async refreshAllAvatarBlobUrls(): Promise<void> {
     const snapshot = this.avatarState.snapshot()

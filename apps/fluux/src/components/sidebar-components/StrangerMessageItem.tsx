@@ -1,5 +1,6 @@
 // @scope.file app.components.sidebar_components.stranger_message_item
-// @hash sha256:dfad1921fb33cf17
+// @hash sha256:e79e73ded5b1ecfe
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Render a pending stranger message-request card whose info row opens a read-only thread preview independently of the sibling accept, ignore, and block RequestActions.
 import { useTranslation } from 'react-i18next'
 import { getLocalPart } from '@fluux/sdk'

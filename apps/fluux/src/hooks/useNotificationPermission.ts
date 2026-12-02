@@ -1,5 +1,8 @@
 // @scope.file app.hooks.use_notification_permission
-// @hash sha256:c83e77aaafdcbe1a
+// @hash sha256:6856f4917ae8617b
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.tauri_platform sha256:b816102598c3e0bb
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Owns module-level shared notification permission state and cross-platform read/prompt adapters (macOS UNUserNotificationCenter, Tauri notification plugin, and Web Notification API). Latches automatic prompting per bare JID so account switches re-arm the prompt while plain reconnects do not.
 
 import { useEffect } from 'react'

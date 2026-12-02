@@ -1,6 +1,8 @@
 // @scope.file app.openpgp.passkeys
-// @hash sha256:ee3180ac03516a83
+// @hash sha256:4c662008c8874073
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+// @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Enroll, unwrap and revoke verified browser credentials without sharing account secrets.
 
 import { getBareJid } from '@fluux/sdk'

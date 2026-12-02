@@ -1,5 +1,7 @@
 // @scope.file app.components.settings_components.blocked_users_settings
-// @hash sha256:533110f16627bab5
+// @hash sha256:19265ef1f128bc4d
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
 // Manage the XMPP blocklist (`useBlocking`) with mount-time fetching, manual JID blocking with basic validation and duplicate rejection, search filtering above five entries, individual unblocking, and confirmed bulk unblock-all.
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'

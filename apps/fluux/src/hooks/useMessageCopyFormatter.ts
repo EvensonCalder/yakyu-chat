@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_message_copy_formatter
-// @hash sha256:b2b06edf918d1c97
+// @hash sha256:d466fa4e822fe8f0
+// @ref default app.utils.build_copy_text sha256:9ae5bd9b0acf2fe4
 // Intercepts multi-message copy events to format clipboard text with date headers via buildCopyText, supporting both a pure-DOM attribute walk and a store-backed path for virtualized lists whose date separators are flattened.
 // Leaves single-bubble selections to native browser copy.
 /**

@@ -1,5 +1,11 @@
 // @scope.file app.components.room_header
-// @hash sha256:def3ef69a17c66ef
+// @hash sha256:525c32e80e92a7cf
+// @ref default app.components.header.encryption_shield sha256:104e4c7dab6f2c6e
+// @ref default app.components.header.header_overflow sha256:209eab23bdab79b3
+// @ref default app.components.header.room_header_actions sha256:eb24797d62ec5e25
+// @ref default app.utils.message_styles sha256:d4677af631cfba8e
+// @ref default app.utils.room_counts sha256:54edbe678ea12bda
+// @ref default sdk.hooks.use_saved_messages sha256:100a1ef0f32dd5f3
 // MUC conversation header rendering room avatar, name, linkified subject or live UpdateStatus, encryption shield, notification/management overflow actions, read-sharing toggle, and occupant-panel toggle while hosting room management modals. Uses container-query rules to hide the avatar gracefully when the in-flow occupant dock narrows the header.
 /**
  * Header component for MUC room conversations.

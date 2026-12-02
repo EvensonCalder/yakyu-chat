@@ -1,5 +1,6 @@
 // @scope.file app.components.new_message_modal
-// @hash sha256:c1da50ee3654a7f9
+// @hash sha256:3185671f4f9b1a6d
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Recipient-picker modal exposing a self-chat shortcut, single-pick ContactSelector, and links to add or manage contacts. Selecting a recipient or managing contacts closes the modal immediately, while adding a contact delegates transition handling to the caller.
 import { useTranslation } from 'react-i18next'
 import { NotebookPen, UserPlus, Users } from 'lucide-react'

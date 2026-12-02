@@ -1,5 +1,13 @@
 // @scope.file app.hooks.use_file_upload
-// @hash sha256:28b4329fde3c86a0
+// @hash sha256:6e6af47da53cf989
+// @ref default app.hooks.upload_progress_reporter sha256:ebfa15e9ff972b1e
+// @ref default app.media.opfs_stream sha256:0c05b9c92e553a46
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.tauri_upload sha256:bed8432a06e80da1
+// @ref default app.utils.thumbnail sha256:61d5462ff99a033a
+// @ref default sdk.core.modules.media_encryption sha256:5b6607d393d385be
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Orchestrates XEP-0363 HTTP file uploads with optional XEP-0454 AES-256-GCM encryption (streaming large web blobs via OPFS or native Rust IPC on Tauri), thumbnail/dimension extraction, and throttled weighted progress reporting.
 // Keeps local attachment URLs as plain HTTPS paired with explicit encryption metadata, encrypting thumbnails alongside encrypted files and obfuscating filenames on the wire.
 import { useCallback, useState } from 'react'

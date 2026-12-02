@@ -1,5 +1,6 @@
 // @scope.file app.components.key_picker_dialog
-// @hash sha256:b8c259d60788e633
+// @hash sha256:c294bb828c15ab3d
+// @ref default app.components.backup_recovery_error sha256:a97bdab540b175c8
 // Render the candidate OpenPGP key selection and recovery confirmation modal sorted newest-first, locking confirmation when a previous restore left an uncertain outcome.
 
 import { useCallback, useState } from 'react'

@@ -1,5 +1,6 @@
 // @scope.file omemo.identity.identity
-// @hash sha256:612bf9021f6c1e2c
+// @hash sha256:e049fe6e2dd911eb
+// @ref default omemo.primitives.curve sha256:1fd6a034ee27b3b3
 // Generates OMEMO Ed25519 identity records, non-zero positive 31-bit random device IDs, and Curve25519 Montgomery fingerprints derived from Ed25519 public keys.
 
 import { generateEd25519, ed25519PubToMontgomery } from '../primitives/curve'

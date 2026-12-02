@@ -1,10 +1,17 @@
 // @scope.file sdk.encryption.deferred_recovery
-// @hash sha256:d76085e679d19735
+// @hash sha256:1a9d3ce4766ffd8e
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref default sdk.encryption.inbound_stanza sha256:f56f0d1c2b071966
-// @ref default sdk.e2ee.manager sha256:91e9143479395c58
-// @ref default sdk.messages.identity sha256:6ac27683f8a35f00
+// @ref default sdk.encryption.inbound_stanza sha256:284b192204b02d4a
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.accounts.storage_scope sha256:357f042466b757da
+// @ref default sdk.core.e2ee.decryption_activity sha256:01741dc0078e86f6
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
+// @ref default sdk.utils.message_cache sha256:4b2314673b853059
 // Resume stored ciphertext within its owning account and conversation generation, settling recovered direct and cached/resident room messages, signals (reactions, retractions, corrections, fastenings), and bodiless rejections, while guarding deferred peer trust upgrades against coalescing races and untrusted keys.
 
 import { beginDecryptionActivity } from './decryptionActivity'

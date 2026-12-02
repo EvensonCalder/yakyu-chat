@@ -1,5 +1,8 @@
 // @scope.file app.accounts.room_open_pgp_preference
-// @hash sha256:9e5f69cb51b63aa7
+// @hash sha256:28a0b8477dcf0507
+// @ref default app.accounts.account_directory_storage sha256:5bf784a566313be8
+// @ref default app.encryption.room_preference sha256:46469b66efc54c12
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Per-account, per-room localStorage store and React subscription hook for mandatory MUC OpenPGP encryption requirements.
 // Fails closed (requires OpenPGP) when storage cannot be read and synchronizes changes across tabs and in-window subscribers.
 

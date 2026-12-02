@@ -1,5 +1,6 @@
 // @scope.file tauri.credential_account
-// @hash sha256:6c31bc297bc786c0
+// @hash sha256:02a13cd3646a7a3b
+// @ref default native.credentials.account_key sha256:8f7ee666c5e9b9b5
 // Validate bare-JID credential account keys independently of any OS keychain backend. Rejects resource JIDs, control/whitespace characters, overlong keys, and reserved storage names like last_user.
 
 // @scope native.credentials.account_key

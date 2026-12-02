@@ -1,5 +1,14 @@
 // @scope.file sdk.core.background_sync
-// @hash sha256:864c1b40ee6813ff
+// @hash sha256:9bd0d3e5e1bc9210
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.mam sha256:cf16e0ce617f736f
+// @ref default sdk.core.room_mam_handoff sha256:6beececa07a34b1a
+// @ref default sdk.core.room_membership_epoch sha256:b374993d968bb835
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.utils.concurrency_utils sha256:9f1c01e2fc4cea34
+// @ref default sdk.utils.mam_catch_up_utils sha256:05d253b60a413a98
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Orchestrate post-connect background MAM sync stages for conversations and delayed MUC room catch-up without colliding with foreground active-entity fetches. Distinguishes fresh sessions from SM resumption via SessionPhase, gating fresh bulk sync until both freshSessionInputsReady and live transport hold so cold profiles are never snapshotted empty.
 
 /**

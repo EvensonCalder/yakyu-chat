@@ -1,5 +1,6 @@
 // @scope.file app.platform.index
-// @hash sha256:5846ad28479f76de
+// @hash sha256:449319cfdb324843
+// @ref default app.platform.capabilities sha256:c8c2ae05b151747a
 // Single host-detection boundary reading runtime globals once and caching the derived `PlatformCapabilities` record.
 // Exposes test override/reset helpers and the macOS communication opt-in check.
 

@@ -1,5 +1,17 @@
 // @scope.file app.hooks.use_events_desktop_notifications
-// @hash sha256:57f0077a68ec7899
+// @hash sha256:d9af606ef722f0a5
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.hooks.use_notification_permission sha256:6856f4917ae8617b
+// @ref default app.utils.actionable_event_notification sha256:1c4efba9770cf329
+// @ref default app.utils.dismiss_notification sha256:8f26189cd9864d28
+// @ref default app.utils.native_notification sha256:395520af320ae6d7
+// @ref default app.utils.notification_navigation sha256:c4e532a55a743711
+// @ref default app.utils.notification_routing sha256:9ab6768102a9f693
+// @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
+// @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Posts and dismisses system notifications for actionable account events (contact requests, room invitations, and moderator voice requests) while deduplicating redeliveries across sessions via notifiedEventMemory.
 // Tracks in-flight deliveries to avoid racing dismissal when an event is resolved before OS submission completes.
 import { useEffect, useRef } from 'react'

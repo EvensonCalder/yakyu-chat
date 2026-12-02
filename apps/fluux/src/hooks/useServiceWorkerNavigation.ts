@@ -1,5 +1,10 @@
 // @scope.file app.hooks.use_service_worker_navigation
-// @hash sha256:56617b1da07b3787
+// @hash sha256:acda4432cfb84f13
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.utils.native_notification sha256:395520af320ae6d7
+// @ref default app.utils.notification_navigation sha256:c4e532a55a743711
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Bridges service-worker notification-navigate postMessages to the app's React Router and multi-account registry for warm/backgrounded PWA clicks, avoiding unreliable Android WindowClient.navigate hash routing. Also reports active account scope and count back to the service worker on account changes.
 
 import { useEffect, useRef } from 'react'

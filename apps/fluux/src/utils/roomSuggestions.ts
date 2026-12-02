@@ -1,5 +1,6 @@
 // @scope.file app.utils.room_suggestions
-// @hash sha256:1f6b29c8cc9e981c
+// @hash sha256:fca83271fba23e29
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Collect case-insensitively deduplicated bare-JID contact suggestions from a room's live occupants and cached affiliated members for room membership and hat-assignment pickers while preserving reported JID spelling.
 
 import type { Room } from '@fluux/sdk'

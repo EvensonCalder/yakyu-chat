@@ -1,5 +1,8 @@
 // @scope.file sdk.core.modules.pep_node
-// @hash sha256:011d92b1bdf4c93c
+// @hash sha256:d5cf519f33973d46
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
+// @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Provides a typed XEP-0163/XEP-0223 PEP node abstraction handling IQ construction, XEP-0060 `publish-options` serialization, and asymmetric read/write codecs. Classifies reads into `ok`, `absent`, `forbidden`, or `unavailable` (`PepFetch`) so callers never misread transport errors as empty account state.
 
 /**

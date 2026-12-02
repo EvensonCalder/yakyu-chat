@@ -1,5 +1,6 @@
 // @scope.file app.demo.conversations.james
-// @hash sha256:9228a58116296348
+// @hash sha256:3c9ecfaa281e1d48
+// @ref default sdk.demo.time_helpers sha256:6b56accd22ea1526
 // Curated 1:1 demo message history with James showcasing link previews, image attachments, reactions, and fenced Python code blocks for multi-language syntax highlighting.
 
 import type { Message } from '@fluux/sdk'

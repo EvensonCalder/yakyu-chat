@@ -1,5 +1,8 @@
 // @scope.file app.components.room_settings.room_settings_panel
-// @hash sha256:0adff97ad3b6f2be
+// @hash sha256:7968219c57b57562
+// @ref default app.components.data_form_fields sha256:1fb799367ff2eb35
+// @ref default app.components.room_settings.room_config_sections sha256:491967455a5b6108
+// @ref default app.hooks.use_is_desktop sha256:8512c45bd2778c85
 // Render the sectioned MUC room settings panel with a split desktop sidebar or mobile drill-in navigation, keyboard-accessible focus restoration, and per-section unsaved-change indicators. Stages server-driven XEP-0045 data-form edits locally for atomic submission while keeping dependent fields in the payload even when hidden and applying per-user notification choices immediately.
 
 /**

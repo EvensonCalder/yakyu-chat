@@ -1,5 +1,14 @@
 // @scope.file app.components.sidebar_components.account_menu
-// @hash sha256:346755ff01c4dd1b
+// @hash sha256:e54995a1b5ace297
+// @ref default app.components.connection_step sha256:7ba65ad214762d48
+// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.hooks.use_console sha256:7b590d3aba697b0c
+// @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Own the sidebar account footer trigger, presence/status popover (or mobile BottomSheet), account switcher integration, utility modals (about, changelog, console, logout confirmation), and unified degraded-connection status summary.
 import React, { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'

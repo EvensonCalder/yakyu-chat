@@ -1,5 +1,6 @@
 // @scope.file app.utils.save_action
-// @hash sha256:d2548061e950ebc6
+// @hash sha256:7a4e114e3afdee5a
+// @ref default app.platform.index sha256:449319cfdb324843
 // Provide platform-aware translation key and icon components for file save actions, switching between Share and Download terminology where files leave the app through a native share sheet.
 
 import { Download, Share } from 'lucide-react'

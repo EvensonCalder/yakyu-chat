@@ -1,5 +1,15 @@
 // @scope.file sdk.hooks.use_notification_events
-// @hash sha256:00e1963ee8e23a29
+// @hash sha256:d52fffe18d40e5ca
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.mention_detection sha256:cf8853a68a9c70cd
+// @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.hooks.shared.can_read_account_cache sha256:b7dbc0db2fb5db24
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
+// @ref default sdk.utils.message_cache_updates sha256:c08a5a7398dabd21
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
+// @ref default sdk.utils.notification_message sha256:ba609246f9096aa1
 // Subscribe imperatively to chat, room, cache-update, and account stores to fire notification and read-dismissal callbacks without triggering parent React re-renders. Holds unresolved encrypted/empty arrivals until decrypted or repaired, filters ignored/moderated/hidden rows, and resets tracking state cleanly on account switches.
 
 import { useEffect, useRef } from 'react'

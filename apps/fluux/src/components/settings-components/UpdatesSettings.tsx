@@ -1,5 +1,6 @@
 // @scope.file app.components.settings_components.updates_settings
-// @hash sha256:de22368b944288c3
+// @hash sha256:eb9727016aa83f26
+// @ref default app.updates.desktop sha256:7cd6f2cb4dfb96ca
 // Display the current desktop app version and drive the in-app updater lifecycle (`useDesktopUpdate`): checking, downloading with progress bar, installing or opening an external release page, relaunching, and reporting errors.
 import { useTranslation } from 'react-i18next'
 import { Download, ExternalLink, RefreshCw, CheckCircle, Loader2 } from 'lucide-react'

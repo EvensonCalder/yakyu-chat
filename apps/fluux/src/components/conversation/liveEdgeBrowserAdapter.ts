@@ -1,5 +1,12 @@
 // @scope.file app.components.conversation.live_edge_browser_adapter
-// @hash sha256:63c8e065efe130a4
+// @hash sha256:a5a4eb0d331669e2
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.pin_bottom_run sha256:bd288accbe1ed279
+// @ref default app.components.conversation.pin_repaint_burst sha256:a1afde3445b2da26
+// @ref default app.components.conversation.scroll_animation_step sha256:44451a2edef5f936
+// @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
+// @ref default app.utils.anomaly_observation sha256:4959323c01f480ad
+// @ref default app.utils.render_cost_probe sha256:9c8af215315db589
 // Browser-side LiveEdgeExecutor and emergency bottom-write adapter implementing WebKit tail-layout flushes, BOTTOM_PIN_TOLERANCE missed-frame self-healing, adapter-scoped repaint-burst coalescing for content arrivals, background-MAM repaint suppression, and overflowY stale-paint repair under a controller lease.
 import { createScrollAnimation } from './scrollAnimationStep'
 import type { MessageVirtualizer, ScrollWriteOwner } from './messageVirtualizer'

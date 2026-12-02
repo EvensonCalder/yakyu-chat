@@ -1,5 +1,14 @@
 // @scope.file openpgp.web_open_pgpplugin
-// @hash sha256:1e9027f5c9bcd099
+// @hash sha256:39339524da7c5237
+// @ref default openpgp.armor_detect sha256:784f386613a11de4
+// @ref default openpgp.backup_key_material sha256:c4fbc42a17614e71
+// @ref default openpgp.backup_passphrase sha256:64cbb7babb895a2d
+// @ref default openpgp.key_export_naming sha256:4cfee53ab23a7001
+// @ref default openpgp.local_unlock_gate sha256:a641bfcae4186ea0
+// @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad
+// @ref default openpgp.recovery_errors sha256:4a8041789a730559
+// @ref default openpgp.unlock_lease sha256:b5f56ed110305946
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // Browser OpenPGP plugin subclass of OpenPGPPluginBase backed by dynamically imported openpgp.js (excluded from Tauri builds) with Curve25519 keys stored encrypted in IndexedDB under a session passphrase. Coordinates browser unlock leases, auto-recovery from server backups, and key-version parity with the desktop backend.
 
 /**
@@ -733,7 +742,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   // @scope openpgp.passkey_local_unlock
   // @hash sha256:3af8f0ad5429a540
   // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
-  // @ref openpgp.local_unlock_gate sha256:8ebeb76d667172ad : Enforce local-only unlock, enrollment currency, and abort guards under a 24h timed lease.
+  // @ref openpgp.local_unlock_gate sha256:a641bfcae4186ea0 : Enforce local-only unlock, enrollment currency, and abort guards under a 24h timed lease.
   // Use a passkey only to open the existing local key under a timed lease.
   async unlockWithPasskey(passphrase: string, guard: PasskeyUnlockGuard): Promise<void> {
     await this.unlockPrivateKey(passphrase, Date.now() + WEB_UNLOCK_DURATION_MS, true, guard)
@@ -748,8 +757,9 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   }
 
   // @scope openpgp.local_unlock_gate
-  // @hash sha256:8ebeb76d667172ad
+  // @hash sha256:a641bfcae4186ea0
   // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+  // @ref default openpgp.recovery_errors sha256:4a8041789a730559
   // Gate private-key unlock and subscription activation on active lease ownership, passkey abort/currency checks, and localOnly non-recovery rules.
   private async unlockPrivateKey(
     passphrase: string,

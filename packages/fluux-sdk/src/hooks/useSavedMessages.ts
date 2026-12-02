@@ -1,5 +1,9 @@
 // @scope.file sdk.hooks.use_saved_messages
-// @hash sha256:4e7fa00179fcf2de
+// @hash sha256:100a1ef0f32dd5f3
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
+// @ref default sdk.utils.saved_message_builder sha256:7f077b587e708f24
 // Expose reactive saved-message entries (sorted newest-first), OpenPGP seal/lock status, save/remove helpers, and a focused per-conversation saved-count selector backed by savedStore.
 
 import { useCallback, useMemo } from 'react'

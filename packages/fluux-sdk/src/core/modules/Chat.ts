@@ -1,5 +1,28 @@
 // @scope.file sdk.core.modules.chat
-// @hash sha256:00fed6d7d2a1f47e
+// @hash sha256:63e2842ac63af345
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+// @ref default sdk.core.errors sha256:fa6dccf614da9ba0
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.mention_detection sha256:cf8853a68a9c70cd
+// @ref default sdk.core.moderation sha256:67c63df868917600
+// @ref default sdk.core.modules.attachment_elements sha256:a8e657519ea92be8
+// @ref default sdk.core.modules.correction_receipts sha256:d2ed1c0d2e26c2cd
+// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.encryption.inbound_stanza sha256:284b192204b02d4a
+// @ref default sdk.encryption.outbound_content sha256:01e3fd5c2b5a808e
+// @ref default sdk.media.file_sharing sha256:38db6d57a0d51ea0
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.utils.forwarded_copy_quote sha256:2bf28dfe7212b98b
+// @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d
+// @ref default sdk.utils.room_self sha256:c2d79738fe84ba35
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
+// @ref default sdk.utils.xep0426 sha256:f5a51b662bad5526
+// @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Handles live 1:1 and MUC message sends/receives including chat states, reactions (XEP-0444), corrections (XEP-0308), retractions (XEP-0424), link previews (XEP-0422), and E2EE encrypt/decrypt hooks, while delegating history and search to `MAM`. Tracks in-flight live decrypts via `whenLiveDecryptsSettled` and claims remaining message stanzas through `CHAT_CLAIMS`.
 
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
@@ -702,10 +725,13 @@ export class Chat extends BaseModule {
   }
 
   // @scope sdk.encryption.outbound_content
-  // @hash sha256:e94efb2d7ceed687
+  // @hash sha256:01e3fd5c2b5a808e
   // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-  // @ref sdk.encryption.room_recipients sha256:8c7fcf01d87f6af8 : Obtain the complete current affiliation set before sealing room content and recheck it before handing off to the writer.
-  // @ref default sdk.e2ee.manager sha256:91e9143479395c58
+  // @ref sdk.encryption.room_recipients sha256:e0e8764fe500f5ba : Obtain the complete current affiliation set before sealing room content and recheck it before handing off to the writer.
+  // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+  // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+  // @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
+  // @ref default sdk.core.logger sha256:31434abac5cb53fc
   // Seal selected children before replacing the plaintext stanza body, and fail closed when a room requires OpenPGP.
   private async applyE2EEToOutboundChat(
     recipient: string,

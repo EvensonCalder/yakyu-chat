@@ -1,5 +1,6 @@
 // @scope.file tauri.macos_secrets.cleanup
-// @hash sha256:7cc6ded5648dab30
+// @hash sha256:e5f3f73ad6626357
+// @ref default native.keychain.cleanup sha256:b4b261046db21889
 // Retire legacy individual macOS keychain items only after verifying they match owned entries in the combined bundle. Snapshots native references before exact-reference deletion and retains restored, conflicting, or inaccessible items without overwriting current secrets.
 
 //! Retire only verified duplicates. Never import an old value over a current

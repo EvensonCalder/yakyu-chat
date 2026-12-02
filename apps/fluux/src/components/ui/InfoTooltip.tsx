@@ -1,5 +1,6 @@
 // @scope.file app.components.ui.info_tooltip
-// @hash sha256:66510cd400184b16
+// @hash sha256:a15a803bf0d3017e
+// @ref default app.hooks.use_is_mobile_web sha256:dad0b8d9b0b8fa50
 // Wrap Tooltip in an accessible ? disclosure button that adapts between desktop hover/focus and mobile/explicit click triggers while blocking native label activation so inline help icons never toggle adjacent controls.
 import { useEffect, useRef, type ReactNode } from 'react'
 import { HelpCircle } from 'lucide-react'

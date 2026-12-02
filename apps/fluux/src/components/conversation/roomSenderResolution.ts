@@ -1,5 +1,10 @@
 // @scope.file app.components.conversation.room_sender_resolution
-// @hash sha256:3e96548dd8456636
+// @hash sha256:7b42b41c0fe6afb5
+// @ref default app.utils.sender_color sha256:e92ba6e7aee04035
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.utils.muc_permissions sha256:f394fc9d0def094c
+// @ref default sdk.utils.presence_utils sha256:a6c3b2b5e6e87421
 // Resolves MUC message senders, avatars, roles/affiliations, moderation/ban permissions, mention colors, and whisper counterpart presence prioritizing stable XEP-0421 occupant-id over recycled nicknames. Separates contact-lookup JID fallbacks from strict bare-JID ban checks.
 
 import { getBareJid, getPresenceFromShow, canModerate, canBan, getRoomModerationId } from '@fluux/sdk'

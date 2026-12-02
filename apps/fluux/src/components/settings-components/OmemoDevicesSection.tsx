@@ -1,5 +1,10 @@
 // @scope.file app.components.settings_components.omemo_devices_section
-// @hash sha256:230bbdc9d97752f2
+// @hash sha256:e84d176527c082d1
+// @ref default omemo_plugin.device_lists sha256:6e95426f6e6d2a70
+// @ref default omemo_plugin.devices sha256:64494246c9ed94e0
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Read and remove the account's published OMEMO 2 and legacy PEP device entries directly without registering an OMEMO plugin, storing trust, or enrolling this client as a device. Drops stale reads via a monotonic counter and reloads server state after every confirmed removal attempt.
 
 // The account's OMEMO devices, as other apps published them, with a confirmed Remove.

@@ -1,5 +1,12 @@
 // @scope.file app.components.contact_selector
-// @hash sha256:c2691971b91e2561
+// @hash sha256:c11006df83ddd60c
+// @ref default app.hooks.floating_viewport sha256:1b1fac004beede65
+// @ref default app.hooks.use_anchored_menu sha256:0bd8df98704f8b2b
+// @ref default app.utils.suggestion_match_rank sha256:00e69cae75adc841
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_roster sha256:8b69631de20ba1a2
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Implement a portaled, keyboard-first contact and JID picker supporting multi-chip or single-pick mode, address-keyed highlight stability, layered Escape dismissal, and unavailable-contact annotations.
 
 import { useState, useRef, useEffect, useLayoutEffect } from 'react'

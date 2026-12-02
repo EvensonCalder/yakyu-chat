@@ -1,5 +1,18 @@
 // @scope.file app.components.conversation.use_scroll_executors
-// @hash sha256:187157d6423b953a
+// @hash sha256:8d07ded1680f3fc4
+// @ref.ignore app.accounts.tab_claims : local scroll-hold claim.release, unrelated to tab_claims
+// @ref default app.components.conversation.anchor_preservation_browser_adapter sha256:f6809c7d169ff7d8
+// @ref default app.components.conversation.bottom_fraction_anchor_browser_adapter sha256:ac983a5aadd4e69e
+// @ref default app.components.conversation.controller_frame_loop sha256:d1abaea3ec875a65
+// @ref default app.components.conversation.directional_history_browser_adapter sha256:c42249e8604b47d2
+// @ref default app.components.conversation.explicit_target_browser_adapter sha256:a700fe5d20ff0230
+// @ref default app.components.conversation.live_edge_browser_adapter sha256:a5a4eb0d331669e2
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.reassert_loop_monitor sha256:ed969a34d12c7d0b
+// @ref default app.components.conversation.resident_top_browser_adapter sha256:2ee824f037191dcb
+// @ref default app.components.conversation.saved_position_browser_adapter sha256:c78f252b907a6b13
+// @ref default app.components.conversation.unread_marker_browser_adapter sha256:9b0e5d38b77231a0
+// @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
 // Assembles all leased browser positioning executors, long-lived adapters, and monitored rAF loop factories for PositioningController without owning lifecycle effects or positioning policy. Intentionally tracks render-scoped window facts in callback deps so dependent scroll effects refresh when the live window moves.
 
 /**

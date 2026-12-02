@@ -1,5 +1,6 @@
 // @scope.file app.components.admin_dashboard
-// @hash sha256:612c3b106cef03c8
+// @hash sha256:d2f413e9222a27b5
+// @ref default sdk.hooks.use_admin sha256:fd4a3c18c5d877a5
 // Render the admin category sidebar navigation with server-stats count badges, gating access on admin privileges and command discovery state.
 
 import { useEffect } from 'react'

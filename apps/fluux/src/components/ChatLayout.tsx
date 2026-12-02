@@ -1,5 +1,40 @@
 // @scope.file app.components.chat_layout
-// @hash sha256:c3120eb0c69f7a55
+// @hash sha256:558f820de246da5d
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
+// @ref default app.components.settings_components.encryption_pages sha256:1efc7d1f55f5e506
+// @ref default app.hooks.use_deep_link sha256:b5c03a23a96e355f
+// @ref default app.hooks.use_desktop_notifications sha256:0f64050e8c3174e4
+// @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
+// @ref default app.hooks.use_easter_egg_notifications sha256:2366e4ebb167889b
+// @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
+// @ref default app.hooks.use_events_sound_notification sha256:e0378a1eb442f691
+// @ref default app.hooks.use_ios_pane_navigation sha256:9fb6344b9e463785
+// @ref default app.hooks.use_keyboard_shortcuts sha256:80f5c9c68285ab20
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.hooks.use_notification_badge sha256:f51c2d6868ce136e
+// @ref default app.hooks.use_push_sender_names sha256:db4f3a1740b126a8
+// @ref default app.hooks.use_reaction_notifications sha256:90d83b30c572b7dd
+// @ref default app.hooks.use_saved_opener sha256:1ceb944ae984ffa6
+// @ref default app.hooks.use_saved_refusal_toast sha256:4c5d3f38bd0c1c2f
+// @ref default app.hooks.use_sdkerror_toasts sha256:a5aa209e7e14a2d8
+// @ref default app.hooks.use_service_worker_navigation sha256:acda4432cfb84f13
+// @ref default app.hooks.use_sound_notification sha256:d8062ffa370f9903
+// @ref default app.hooks.use_web_push sha256:e1826164566a8479
+// @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.scroll_debug sha256:8d9edf1254ebc00f
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default app.utils.startup_recovery sha256:be915127bb597260
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
+// @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
+// @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
+// @ref default sdk.hooks.use_roster_actions sha256:71b57e2fb8443386
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Own the authenticated multi-pane application shell, routing sidebar views, lazy-loaded secondary panels, modal hosting, keyboard focus zones, and isolated GlobalEffects so high-frequency notification hooks never cascade re-renders.
 
 import { ShareInbox } from './ShareInbox'

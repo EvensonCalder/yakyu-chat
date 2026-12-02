@@ -1,5 +1,6 @@
 // @scope.file openpgp.trust_records
-// @hash sha256:dceb93e2e2196042
+// @hash sha256:3f570f5db9a320b6
+// @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
 // Own per-contact, per-key trust decisions, certificate rejections, verification-sync cursor, and synced account-held keys inside plugin storage with synchronous in-memory reads and serialized background writes. Derives key standing (blind trust vs held vs trusted/refused) and verified-set update plans from canonical uppercase fingerprints.
 
 /**

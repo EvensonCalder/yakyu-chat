@@ -1,5 +1,6 @@
 // @scope.file app.demo.conversations.olivia
-// @hash sha256:c20f08f7e1931d3b
+// @hash sha256:6190cffcf25c7198
+// @ref default sdk.demo.time_helpers sha256:6b56accd22ea1526
 // Curated 1:1 demo message history with Olivia exercising XEP-0308 message correction/editing, replies, reactions, and dark-mode screenshot attachments.
 
 import type { Message } from '@fluux/sdk'

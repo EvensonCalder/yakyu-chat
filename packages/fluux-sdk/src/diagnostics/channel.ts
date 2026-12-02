@@ -1,5 +1,6 @@
 // @scope.file sdk.diagnostics.channel
-// @hash sha256:7cdabd1f50d2ce0e
+// @hash sha256:7545dcf51e357272
+// @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
 // Own the process-wide diagnostic pub/sub channel and discriminated DiagnosticEvent union for SDK observability across multi-entry builds. Enforces lazy payload construction when no listener subscribes, per-subscriber snapshot isolation, and exception containment on hot send/merge paths.
 
 /**

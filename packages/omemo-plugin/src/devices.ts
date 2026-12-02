@@ -1,5 +1,6 @@
 // @scope.file omemo_plugin.devices
-// @hash sha256:f8416ddc2f4c871c
+// @hash sha256:64494246c9ed94e0
+// @ref default sdk.xmpp.pep sha256:f7ef4d01fb0dd574
 // Public subpath entrypoint (@fluux/omemo-plugin/devices) exposing own-account OMEMO device list reads/removals and a direct XMPPClient PEP adapter for pre-activation device management.
 
 // Entry `@fluux/omemo-plugin/devices`: the account's own OMEMO device lists, readable and editable with no plugin

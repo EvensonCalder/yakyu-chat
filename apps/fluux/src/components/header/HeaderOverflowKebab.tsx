@@ -1,5 +1,9 @@
 // @scope.file app.components.header.header_overflow_kebab
-// @hash sha256:faf88e8cb9b4f802
+// @hash sha256:948d834b7c6af960
+// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
+// @ref default app.hooks.use_has_hover sha256:0f08b8fd6b885efb
+// @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // Renders the conversation header overflow (`⋯`) menu with one-level action and custom-panel submenus, switching between a focus-trapped anchored dropdown on hover devices and `TouchMenu` on touch devices while suppressing hover tooltips and managing Escape/Space focus semantics.
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'

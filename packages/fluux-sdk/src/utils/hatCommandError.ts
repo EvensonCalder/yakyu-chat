@@ -1,5 +1,6 @@
 // @scope.file sdk.utils.hat_command_error
-// @hash sha256:64668e2cb10a4512
+// @hash sha256:a0efe9aa2208e4fd
+// @ref default sdk.core.errors sha256:fa6dccf614da9ba0
 // Maps arbitrary failures from XEP-0317 hat ad-hoc commands into structured HatCommandError instances, distinguishing request timeouts, RFC 6120 stanza error conditions/types, and fallback undefined-condition transport errors.
 
 /**

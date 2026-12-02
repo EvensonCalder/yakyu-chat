@@ -1,5 +1,6 @@
 // @scope.file app.components.room_read_markers
-// @hash sha256:15ed542bf9f8f60d
+// @hash sha256:c206493a5fb48938
+// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
 // Room read-marker UI exporting the consent/disclosure switch (RoomReadSharing) and per-row read-receipt badge (RoomReadBadge) with a full-readers modal. Subscribes per row via useSyncExternalStore, measures localized name lists using hidden probes and ResizeObserver, and reconciles virtualized row layout whenever marker height appears or disappears.
 import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
@@ -15,8 +16,9 @@ import { RowLayoutContext } from './conversation/rowLayoutContext'
 type SharingPort = Pick<RoomReadMarkers, 'subscribe' | 'isEnabledFor' | 'setRoomEnabled' | 'sharingState' | 'watchConsent'>
 
 // @scope app.rooms.read_sharing
-// @hash sha256:85d42c232f59e1ef
+// @hash sha256:b40f7b59bc9f424a
 // @implements spec.rooms.read_sharing_ui sha256:0e598e058c479348
+// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
 // Keep consent independent of disclosure: associate sr-only privacy/Off consequences with the room switch via aria-describedby, expose privacy, Off, account-sync, and eligibility rules through a non-toggling InfoTooltip beside the label, and surface save failures inline; supports compact rendering inside the room's secondary submenu.
 export function RoomReadSharing({ markers, roomJid, compact = false }: { markers: SharingPort; roomJid: string; compact?: boolean }) {
   const { t } = useTranslation()

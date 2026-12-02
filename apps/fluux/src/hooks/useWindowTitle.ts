@@ -1,5 +1,7 @@
 // @scope.file app.hooks.use_window_title
-// @hash sha256:8cd773359d13578e
+// @hash sha256:98d8df4fd6e93529
+// @ref default app.hooks.use_route_sync sha256:4f209e7c1ce67656
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Formats and synchronizes the OS window title with the currently visible conversation or room, mirroring ChatLayout precedence (settings and message-request previews suppress titles; rooms precede 1:1 chats) and resetting to APP_NAME on unmount.
 
 import { useEffect } from 'react'

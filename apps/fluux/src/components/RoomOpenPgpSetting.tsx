@@ -1,5 +1,8 @@
 // @scope.file app.components.room_open_pgp_setting
-// @hash sha256:641a534c5ee72145
+// @hash sha256:ddc42bc60f60883b
+// @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Per-room OpenPGP requirement toggle persisted per account via roomOpenPgpPreference. Before enabling, verifies the account OpenPGP plugin is active and queries room recipients via queryRoomOpenPgpRecipients, surfacing unavailable-room or storage errors inline.
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'

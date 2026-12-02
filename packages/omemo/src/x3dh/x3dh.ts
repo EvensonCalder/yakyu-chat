@@ -1,5 +1,8 @@
 // @scope.file omemo.x3dh.x3dh
-// @hash sha256:bf2ad35684a4d594
+// @hash sha256:1e0060cd3e1c992b
+// @ref default omemo.primitives.bytes sha256:fc214b05237fd9cd
+// @ref default omemo.primitives.curve sha256:1fd6a034ee27b3b3
+// @ref default omemo.primitives.hash sha256:08983a4c7d9adf1c
 // Implements XEP-0384 Extended Triple Diffie-Hellman (X3DH) initiator and responder key agreement over Ed25519-converted Montgomery identity keys, X25519 signed prekeys, and optional one-time prekeys.
 // Prepends the 32-byte 0xFF curve domain separator and derives the 32-byte shared secret via HKDF-SHA256 with 'OMEMO X3DH'.
 

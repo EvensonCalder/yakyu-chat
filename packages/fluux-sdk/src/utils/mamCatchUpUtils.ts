@@ -1,5 +1,6 @@
 // @scope.file sdk.utils.mam_catch_up_utils
-// @hash sha256:87650fffb6510681
+// @hash sha256:05d253b60a413a98
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // Centralizes MAM catch-up pagination limits, cursor selection, resume-seed filtering, and connection-error classification so chat, room, and background sync share one anchor policy driven by local archive coverage rather than XEP-0490 read pointers.
 
 /**

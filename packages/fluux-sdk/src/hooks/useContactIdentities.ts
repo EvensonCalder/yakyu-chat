@@ -1,5 +1,6 @@
 // @scope.file sdk.hooks.use_contact_identities
-// @hash sha256:d77b7026f69485a2
+// @hash sha256:a8a77f856a6bb0ae
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Project roster entries into a stable Map of identity-only fields (jid, name, avatar, XEP-0392 colors) without subscribing to presence churn. Reuses the previous Map reference whenever identity fields are unchanged so message views skip re-renders on presence updates.
 
 import { useRef } from 'react'

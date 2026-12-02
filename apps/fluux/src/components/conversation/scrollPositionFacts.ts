@@ -1,5 +1,7 @@
 // @scope.file app.components.conversation.scroll_position_facts
-// @hash sha256:bfd750f543f3afee
+// @hash sha256:e08e19a3929af6cb
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.scroll_position_model sha256:783a8c0a6cda06fb
 // Pure fact-derivation layer converting raw DOM scroller geometry, virtualizer lookups, and window flags into typed inputs for scrollPositionModel. Centralizes at-live-edge checks, entry facts, live-edge navigation facts, and target reachability classification.
 
 import { AT_BOTTOM_THRESHOLD, type ScrollAnchor } from '@/utils/scrollStateManager'

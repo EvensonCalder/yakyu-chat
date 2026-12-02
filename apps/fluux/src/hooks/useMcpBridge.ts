@@ -1,5 +1,7 @@
 // @scope.file app.hooks.use_mcp_bridge
-// @hash sha256:340a7e97d80b825b
+// @hash sha256:acce84c68ad96817
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.mcp_tools sha256:9c8999d82fc955cd
 // Manages the Tauri desktop local MCP server lifecycle (start, stop, and token reset) through a serialized IPC op queue and dispatches incoming mcp:tool-call events to SDK store/client handlers.
 // Wraps replies in a typed ok/error envelope and lets respond failures time out rather than prompting clients to retry already-executed side effects like send_message.
 import { useEffect, useRef } from 'react'

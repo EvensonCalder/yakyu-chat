@@ -1,5 +1,7 @@
 // @scope.file app.anomaly.recorder
-// @hash sha256:1307e13c78bcbfc5
+// @hash sha256:fa8778fbceb82669
+// @ref default app.anomaly.serializer sha256:df082a59903f3051
+// @ref default app.anomaly.values sha256:f96eedc82c87fef4
 // Owns the bounded breadcrumb ring, counters, periodic digest emission, per-invariant cooldown coalescing, and self-announcing session record ceiling. Surfaces suppressed counts and ceiling trips in digests so bounding mechanisms never disguise anomaly frequency or silently truncate sessions.
 /**
  * Breadcrumb ring, counters, and the two bounding mechanisms.

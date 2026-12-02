@@ -1,5 +1,8 @@
 // @scope.file app.components.create_room_modal
-// @hash sha256:4fb490f5f3b2751b
+// @hash sha256:b73813876e0cdbf3
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the persistent MUC room creation modal with sanitized room-local JID entry, existence pre-check, and private/open/unlisted visibility templates.
 
 /**

@@ -1,5 +1,8 @@
 // @scope.file tauri.xmpp_proxy.mod
-// @hash sha256:d1b11808bf89220c
+// @hash sha256:c7217bb1028e07a5
+// @ref default tauri.tls sha256:27f3858b518fc252
+// @ref default tauri.xmpp_proxy.dns sha256:2d64dbc9e77016c2
+// @ref default tauri.xmpp_proxy.happy_eyeballs sha256:5120a22057ffadaa
 // Run the local loopback WebSocket-to-XMPP-TCP/TLS proxy with per-connection DNS resolution, Direct TLS/STARTTLS negotiation, and per-session secret WebSocket paths. Binds IPv4 loopback first with IPv6 fallback to avoid WebView2 and WKWebView literal IPv6 WebSocket failures.
 
 pub(crate) mod commands;

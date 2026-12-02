@@ -1,5 +1,8 @@
 // @scope.file app.components.conversation.use_viewport_resize_reconciliation
-// @hash sha256:fc8fd8cb71120c3e
+// @hash sha256:49ce52f0d6d438cc
+// @ref default app.components.conversation.resize_loop_monitor sha256:48b0c77ca252eb20
+// @ref default app.utils.anomaly_observation sha256:4959323c01f480ad
+// @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
 // Observes viewport and scroller resize events, coalescing width/content changes per frame while reconciling same-width shrinks immediately and monitoring for runaway resize loops. Emits semantic reconciliation requests only and never writes scroll pixels or owns positioning generations.
 
 /**

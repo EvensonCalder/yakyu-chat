@@ -1,5 +1,6 @@
 // @scope.file app.accounts.chat_state_preference
-// @hash sha256:20273c10564f3ddd
+// @hash sha256:d586af8c125a7649
+// @ref default app.accounts.account_directory_storage sha256:5bf784a566313be8
 // Per-account localStorage preference governing outbound XEP-0085 chat-state notifications across foreground and background runtimes.
 // Fails private (disabled) when storage is inaccessible and exposes per-account or full-wipe erasure helpers.
 

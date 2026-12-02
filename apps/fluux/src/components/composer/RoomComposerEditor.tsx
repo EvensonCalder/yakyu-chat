@@ -1,6 +1,7 @@
 // @scope.file ui.room_composer_editor
-// @hash sha256:127f9925d2a2a450
+// @hash sha256:ba35142830c9cb68
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
+// @ref default app.components.composer.room_editor_model sha256:ca77d314c0876b86
 // Lexical single-layer contenteditable room input supporting inline `@mention` highlighting while resetting active IME composition keys (`$setCompositionKey(null)`) on external clear without blurring.
 /**
  * The room composer's input: one contenteditable that draws the text, the

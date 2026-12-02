@@ -1,5 +1,6 @@
 // @scope.file app.utils.native_dropped_file
-// @hash sha256:106e1f12b3ad8fc2
+// @hash sha256:b1172618dd5bb757
+// @ref default app.utils.file_utils sha256:9b5317dcd11dfa9e
 // Read a native desktop drag-and-drop filesystem path into a browser File with MIME type inferred from its filename, lazily importing @tauri-apps/plugin-fs so web builds stay free of Tauri dependencies.
 
 import { getMimeType, getFilename } from '@/utils/fileUtils'

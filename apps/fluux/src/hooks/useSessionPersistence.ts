@@ -1,5 +1,24 @@
 // @scope.file app.hooks.use_session_persistence
-// @hash sha256:0183e4875e02817e
+// @hash sha256:255662a8e07aa5ab
+// @ref default app.config.well_known_servers sha256:7c2079cbea325b45
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
+// @ref default app.utils.deep_link_router sha256:e0988055073b9c68
+// @ref default app.utils.keychain sha256:32bb8e83485a4a1c
+// @ref default app.utils.openpgp_prewarm sha256:fde45e1ee78bd5fb
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default app.utils.sign_in_accepted sha256:40a878958699434f
+// @ref default app.utils.startup_connection_options sha256:edc51ba31319cf85
+// @ref default app.utils.startup_reconnect sha256:2bdb885c595855a6
+// @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
+// @ref default sdk.avatar.restore_own sha256:715fc8dda722bce0
+// @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_connection_actions sha256:7f4a53335e0577ed
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Single owner of startup auto-reconnection across tab sessions, FAST tokens, and native keychain credentials, exposing startupPending synchronously so the login form never flashes ahead of a pending reconnect. Guards stale attempts via an epoch counter, honors replacing login links, and allows at most one keychain fallback retry per settled failure episode to prevent infinite auth loops.
 
 import { prepareNativePushAccount } from '@/hooks/useNativePush'

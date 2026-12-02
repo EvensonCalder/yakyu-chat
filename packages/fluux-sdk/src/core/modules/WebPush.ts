@@ -1,5 +1,7 @@
 // @scope.file sdk.core.modules.web_push
-// @hash sha256:4cba35190badf6e0
+// @hash sha256:c857fecb1bf26e9e
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Implements ejabberd Business Edition VAPID Web Push service discovery, subscription registration, and device unregistration via the `p1:push` and `p1:push:webpush` IQ protocols. Operates purely via request/response IQs with no incoming stanza consumption and serves as the base class for `Push`.
 
 import { xml, Element } from '@xmpp/client'

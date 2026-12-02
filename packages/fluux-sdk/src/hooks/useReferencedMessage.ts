@@ -1,5 +1,12 @@
 // @scope.file sdk.hooks.use_referenced_message
-// @hash sha256:3fb699bd7a07cc05
+// @hash sha256:3c3e5188200672c2
+// @ref default sdk.hooks.shared.can_read_account_cache sha256:b7dbc0db2fb5db24
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.shared.pending_retractions sha256:39e1126f8a35ff42
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // Reactively resolve a referenced reply or correction target across client-id, stanza-id, and origin-id so memoized message rows update when targets paginate in later. Optionally reconciles resident rows, supplied snapshots, and account-scoped IndexedDB cache with pending room moderation without triggering network MAM queries.
 
 import { getRoomModerationId } from '../utils/roomStanzaId'

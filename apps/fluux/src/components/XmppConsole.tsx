@@ -1,5 +1,13 @@
 // @scope.file app.components.xmpp_console
-// @hash sha256:11e9fc95d2b53d2f
+// @hash sha256:6d7f826c5859efae
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
+// @ref default app.utils.stanza_preview_formatter sha256:c7bc7e7d8d8d3d35
+// @ref default app.utils.xmpp_console_export sha256:d8d286247e444b7c
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.hooks.use_console sha256:7b590d3aba697b0c
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Resizable virtualized developer XMPP XML stanza and lifecycle-event console with direction, stanza-type, and text filters, raw stanza injection, keyboard navigation, and diagnostic export including recount deferral telemetry. Uses focused connection selectors and memoized ConsoleEntry rows to keep high-volume stanza streams responsive.
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'

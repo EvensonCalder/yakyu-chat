@@ -1,5 +1,18 @@
 // @scope.file app.components.command_palette
-// @hash sha256:97a0a06e2682f3b5
+// @hash sha256:e6d219a095714309
+// @ref default app.stores.advanced_mode_store sha256:7295a402d7f969bb
+// @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
+// @ref default app.utils.suggestion_match_rank sha256:00e69cae75adc841
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_chat sha256:f9b22bd6b6735c1c
+// @ref default sdk.hooks.use_room sha256:942bbd0546274997
+// @ref default sdk.hooks.use_roster sha256:8b69631de20ba1a2
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.room_selectors sha256:3f16ade0f17d8bac
 // Render the global keyboard-driven command palette supporting prefix filters (>, @, #), unread/mention attention grouping, and ranked search across conversations, rooms, contacts, views, and actions.
 
 import { markUserScrollIntent } from '../utils/scrollbarReveal'

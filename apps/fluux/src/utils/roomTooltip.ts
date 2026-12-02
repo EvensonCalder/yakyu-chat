@@ -1,5 +1,6 @@
 // @scope.file app.utils.room_tooltip
-// @hash sha256:188c844fb1fe706a
+// @hash sha256:3f7a29d82d09947b
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Format localized tooltip text for a sidebar room row reflecting joining state, unjoined double-click hint, or deduplicated occupant count paired with the user's room nickname.
 
 import { getUniqueOccupantCount, type Room } from '@fluux/sdk'

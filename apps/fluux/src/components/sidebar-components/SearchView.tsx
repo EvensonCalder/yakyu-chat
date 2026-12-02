@@ -1,5 +1,20 @@
 // @scope.file app.components.sidebar_components.search_view
-// @hash sha256:7d4ccf443ed24ee3
+// @hash sha256:3d1d65289ae59c46
+// @ref default app.components.sidebar_components.search_operators sha256:0f5e48f3d1249b3f
+// @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
+// @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.search_result_identity sha256:c4ac209730466323
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_room_message_snapshots sha256:b03260f8bde7f2cf
+// @ref default sdk.hooks.use_search sha256:2a14219fcce9ed4a
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.search_store sha256:b7ab984a588930e7
+// @ref default sdk.utils.search_filters sha256:1a88747b4b2dbf92
 // Own the sidebar message search experience including locale-aware operator autocomplete, filter chips, debounced local/archive search results, keyboard navigation, and memoized SearchResultItem rows with reactive avatar subscriptions and render-loop grace.
 import { messageRowRef } from '@fluux/sdk'
 import { searchResultMessageIdentity } from '@/utils/searchResultIdentity'

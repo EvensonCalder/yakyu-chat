@@ -1,7 +1,8 @@
 // @scope.file sdk.messages.timeline
-// @hash sha256:d9c48ffb8fa63239
+// @hash sha256:0cc0a8ec66974e6d
 // @implements spec.message_identity sha256:34ceb15f66c9e804
-// @ref default sdk.messages.history_arrays sha256:36d03b87d4992f7d
+// @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
+// @ref default sdk.utils.measure sha256:689bbfa4be1b9054
 // Store callers supply identity rules and perform effects after pure window transitions.
 
 /**

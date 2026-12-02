@@ -1,5 +1,6 @@
 // @scope.file sdk.core.modules.mds
-// @hash sha256:d1c45406d9ca4fb0
+// @hash sha256:c682b3e685a69aaf
+// @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
 // Implements XEP-0490 Message Displayed Synchronization on the private `urn:xmpp:mds:displayed:0` PEP node, storing one last-displayed XEP-0359 `stanza-id` item per conversation bare JID. Accepts legacy pre-0.17.1 bare XEP-0333 `<displayed/>` payloads flagged for spec republication and sets `send_last_published_item='never'` to prevent reconnect replay storms.
 
 import { xml } from '@xmpp/client'

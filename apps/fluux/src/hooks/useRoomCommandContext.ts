@@ -1,5 +1,8 @@
 // @scope.file app.hooks.use_room_command_context
-// @hash sha256:0ee744e7985fc70a
+// @hash sha256:fa28f7bdf2ac6c0f
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
+// @ref default sdk.hooks.use_room_management sha256:a93886e1aca7eaa7
+// @ref default sdk.hooks.use_room_moderation sha256:39e0e09ae306441d
 // Assembles the memoized room-scoped CommandContext bridging SDK room actions, moderation, management, room UI modals, occupant nick-to-JID resolution, and translations for slash-command dispatch.
 
 import { useMemo } from 'react'

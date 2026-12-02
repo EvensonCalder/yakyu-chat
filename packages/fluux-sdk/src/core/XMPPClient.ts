@@ -1,5 +1,58 @@
 // @scope.file sdk.core.xmppclient
-// @hash sha256:5d69b464134b0749
+// @hash sha256:f5cd2fa1802b334c
+// @ref default sdk.accounts.storage_scope sha256:357f042466b757da
+// @ref default sdk.accounts.stores sha256:dcdd32e6baa62b00
+// @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+// @ref default sdk.bindings.store_bindings sha256:c0557e1a98128e61
+// @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
+// @ref default sdk.core.default_store_bindings sha256:7bd0be6d9a335f6a
+// @ref default sdk.core.e2ee.plugin_storage sha256:122d77ac81ac8db2
+// @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
+// @ref default sdk.core.e2ee_diagnostic_logger sha256:1aa400a25ba326fc
+// @ref default sdk.core.errors sha256:fa6dccf614da9ba0
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.local_mds_publishes sha256:bbd201d244d5d54b
+// @ref default sdk.core.modules.admin sha256:8ef1b2ec33a8045e
+// @ref default sdk.core.modules.blocking sha256:57bb3bdbf5cde0ff
+// @ref default sdk.core.modules.chat sha256:63e2842ac63af345
+// @ref default sdk.core.modules.connection sha256:848f6406b6fc410c
+// @ref default sdk.core.modules.connection_utils sha256:dc72166db759259e
+// @ref default sdk.core.modules.conversation_sync sha256:5a565460ebcf69e3
+// @ref default sdk.core.modules.discovery sha256:e60e59b61153fea1
+// @ref default sdk.core.modules.entity_time sha256:aa661340b372456f
+// @ref default sdk.core.modules.ignore sha256:3bbf737c26de1ee4
+// @ref default sdk.core.modules.last_activity sha256:b8ed6c0eb9c85319
+// @ref default sdk.core.modules.mam sha256:cf16e0ce617f736f
+// @ref default sdk.core.modules.mds sha256:c682b3e685a69aaf
+// @ref default sdk.core.modules.muc sha256:b88d1a0d1bdf8345
+// @ref default sdk.core.modules.poll sha256:c44ec953edc6ec04
+// @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+// @ref default sdk.core.modules.pub_sub sha256:d371146a60b40394
+// @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
+// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.modules.roster sha256:2f9656b96dbf7cc0
+// @ref default sdk.core.modules.saved_messages sha256:585dcc6490108fa1
+// @ref default sdk.core.modules.shared_room_read_markers sha256:ff568aaa861f4418
+// @ref default sdk.core.modules.sm_patches sha256:9ee8d149d6bdc797
+// @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
+// @ref default sdk.core.platform sha256:0bbfdf0352644808
+// @ref default sdk.core.polyfill sha256:123c0b6bd64252c6
+// @ref default sdk.core.presence_machine sha256:4a0c1985d7899ca4
+// @ref default sdk.core.presence_reader sha256:8c5edf9158da0175
+// @ref default sdk.core.session_lifecycle sha256:c620b3658e127471
+// @ref default sdk.core.side_effects sha256:52ec526fd909499a
+// @ref default sdk.core.stanza_routing sha256:4b887fa89778c600
+// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.encryption.deferred_recovery sha256:1a9d3ce4766ffd8e
+// @ref default sdk.encryption.room_heal_missing_jid sha256:b00ccabfeb3174c6
+// @ref default sdk.encryption.room_send_guard sha256:63591de58df049d0
+// @ref default sdk.privacy.apply_chat_state_preference sha256:90f80702de2cc892
+// @ref default sdk.transport.outbound_guard sha256:857daf88b41669bb
+// @ref default sdk.utils.deadline sha256:0f2975ac425f8046
+// @ref default sdk.utils.idb_connection sha256:ba47f2044ac1870f
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Top-level XMPP client facade that composes domain modules, XState connection/presence actors, per-account storage scopes, and store side effects behind one lifecycle. Enforces outbound privacy/encryption guards and routes incoming stanzas across registered claimants and observers.
 
 import { AvatarStateOwner, captureOccupantAvatar, registerAvatarStateOwner } from '../utils/avatarState'
@@ -54,8 +107,9 @@ import { NS_CHAT_MARKERS, NS_CHATSTATES, NS_HINTS, NS_MUC_USER, NS_STANZA_ID } f
 import { E2EEEncryptionRequiredError } from './e2ee/E2EEManager'
 
 // @scope sdk.privacy.chat_states
-// @hash sha256:77a341afcce42469
+// @hash sha256:b122a66160038c0d
 // @implements spec.activity_privacy sha256:b705b58a5f8c6954
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Suppress standalone activity and remove piggybacked chat states while preserving message content and delivery metadata.
 function omitChatStates(stanza: Element, jid: string, allowed: (bareJid: string) => boolean): boolean {
   if (!stanza.is('message')
@@ -1241,11 +1295,16 @@ export class XMPPClient {
   // ============================================================================
 
   // @scope sdk.accounts.connect
-  // @hash sha256:e458f7d0c6e24639
+  // @hash sha256:161b253ba93daf62
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
   // @ref sdk.accounts.storage_scope sha256:357f042466b757da : Scope the snapshot and cache initialization before starting transport.
-  // @ref default sdk.avatar.restore_own sha256:f9b929ee758a29d7
+  // @ref default sdk.avatar.restore_own sha256:715fc8dda722bce0
   // @ref.ignore sdk.connection.sm_session : Read the account's connection store, not the SM session.
+  // @ref default sdk.core.jid sha256:c00739073e04c890
+  // @ref default sdk.core.modules.connection sha256:848f6406b6fc410c
+  // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
+  // @ref default sdk.utils.message_cache sha256:4b2314673b853059
+  // @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
   // Scope startup data to the connecting account and restore its avatar without delaying transport.
   /**
    * Connect to an XMPP server.
@@ -1561,11 +1620,14 @@ export class XMPPClient {
   }
 
   // @scope sdk.accounts.destroy
-  // @hash sha256:778f570ad45d9485
+  // @hash sha256:3090b15081001eff
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-  // @ref sdk.accounts.stores sha256:7c3bae85629957cf : Dispose the stores created for this client.
-  // @ref sdk.avatar.entity_state sha256:aff69684a68fab02 : Cancel the retiring client's avatar lookups.
-  // @ref default sdk.e2ee.manager sha256:91e9143479395c58
+  // @ref sdk.accounts.stores sha256:dcdd32e6baa62b00 : Dispose the stores created for this client.
+  // @ref sdk.avatar.entity_state sha256:fd82181f5c418205 : Cancel the retiring client's avatar lookups.
+  // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+  // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+  // @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+  // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
   // Invalidate this client's asynchronous work before releasing stores, actors, bindings, and E2EE manager resources.
   /**
    * Clean up the client instance.
@@ -2236,7 +2298,7 @@ export class XMPPClient {
   // @scope sdk.privacy.apply_chat_state_preference
   // @hash sha256:90f80702de2cc892
   // @implements spec.activity_privacy sha256:b705b58a5f8c6954
-  // @ref default sdk.privacy.chat_states sha256:77a341afcce42469
+  // @ref default sdk.privacy.chat_states sha256:b122a66160038c0d
   // Evaluate the sending stream's chat-state preference predicate before live sends and SM retransmissions.
   private omitChatStates(stanza: Element, jid: string): boolean {
     const allowed = this.shouldSendChatStates
@@ -2248,8 +2310,9 @@ export class XMPPClient {
   }
 
   // @scope sdk.encryption.room_send_guard
-  // @hash sha256:3e84f0ebcef09c91
+  // @hash sha256:63591de58df049d0
   // @implements spec.stanza_encryption sha256:675e698ae3feca9f
+  // @ref default sdk.core.jid sha256:c00739073e04c890
   // Identify unencrypted groupchat content (excluding exempt protocol-only children) when the room requires OpenPGP.
   private blocksPlaintextRoomMessage(stanza: Element, jid: string): boolean {
     if (stanza.name !== 'message' || stanza.attrs.type !== 'groupchat' ||
@@ -2266,12 +2329,13 @@ export class XMPPClient {
   }
 
   // @scope sdk.transport.outbound_guard
-  // @hash sha256:ac246c1b4e703a2c
+  // @hash sha256:857daf88b41669bb
   // @implements spec.stanza_encryption sha256:675e698ae3feca9f
   // @implements spec.activity_privacy sha256:b705b58a5f8c6954
-  // @ref default sdk.encryption.room_send_guard sha256:3e84f0ebcef09c91
+  // @ref default sdk.encryption.room_send_guard sha256:63591de58df049d0
   // @ref default sdk.privacy.apply_chat_state_preference sha256:90f80702de2cc892
   // @ref.ignore sdk.e2ee.manager : E2EEEncryptionRequiredError is an error class, not a runtime dependency on E2EEManager.
+  // @ref default sdk.core.jid sha256:c00739073e04c890
   // Enforce fail-closed room OpenPGP rejection and chat-state suppression at the transport boundary before writing any stanza.
   protected async sendStanza(stanza: Element, beforeWrite?: () => void): Promise<void> {
     if (this.currentJid && this.blocksPlaintextRoomMessage(stanza, this.currentJid)) {

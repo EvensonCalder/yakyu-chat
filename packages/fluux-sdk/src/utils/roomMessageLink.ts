@@ -1,5 +1,6 @@
 // @scope.file sdk.utils.room_message_link
-// @hash sha256:40e73a659d757eb8
+// @hash sha256:8bc1d1320e95c75d
+// @ref default sdk.utils.xmpp_uri sha256:607bf97688581b73
 // Builds, parses, and extracts Fluux room-message xmpp:<room>?join;msg=<stanzaId> links and UTF-16 body DataReference spans, enforcing bare room addresses and archive stanza IDs while prioritizing forward-fallback references.
 
 import type { DataReference, MessageReference } from '../core/types/chat'

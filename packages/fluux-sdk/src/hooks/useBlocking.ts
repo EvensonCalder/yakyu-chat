@@ -1,5 +1,8 @@
 // @scope.file sdk.hooks.use_blocking
-// @hash sha256:a34f20861e9c6524
+// @hash sha256:3dadfb7d84e6354a
+// @ref default sdk.core.modules.blocking sha256:57bb3bdbf5cde0ff
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Expose reactive XEP-0191 blocklist state and stable block/unblock/fetch actions bound to the active SDK stores and XMPP client.
 
 import { useCallback } from 'react'

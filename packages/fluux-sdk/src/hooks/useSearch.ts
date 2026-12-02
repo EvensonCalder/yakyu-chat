@@ -1,5 +1,6 @@
 // @scope.file sdk.hooks.use_search
-// @hash sha256:684da61e1c791fa4
+// @hash sha256:2a14219fcce9ed4a
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Expose full-text local IndexedDB and server MAM search state, filter suggestions, result context, and search actions from the scoped searchStore via shallow subscription.
 
 /**

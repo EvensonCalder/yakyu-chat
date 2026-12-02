@@ -1,6 +1,7 @@
 // @scope.file app.ui.emoji_grid_dom
-// @hash sha256:108ca537dfe20ec5
+// @hash sha256:9b99522971a6b95e
 // @implements spec.emoji_picker sha256:0f20c76a20defac6
+// @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
 // Own the pre-built, reusable native-DOM emoji grid outside React's Fiber tree: mount only the initial viewport head on frame 0, attach remaining category sections over subsequent frames without unmounting during scroll so macOS WKWebView maintains 0% blank frames, and collapse deferred chunks on unmount.
 import {
   getEmojiIndex,

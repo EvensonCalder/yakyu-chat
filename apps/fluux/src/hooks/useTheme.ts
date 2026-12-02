@@ -1,5 +1,12 @@
 // @scope.file app.hooks.use_theme
-// @hash sha256:596ec471b39c0b55
+// @hash sha256:ab3638c231f39cdc
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.ios.appearance sha256:831d376a96966693
+// @ref default app.platform.ios.keyboard_backdrop sha256:b5e9ba175d6d0854
+// @ref default app.stores.theme_store sha256:6aaf7ebe6d49a26d
+// @ref default app.themes.focus_ring sha256:0ac537e0cd08c903
+// @ref default app.themes.transparency sha256:b578fd8beacb59be
+// @ref default app.utils.system_text_size sha256:a8c9f5702ca31055
 // Applies theme mode, theme CSS variables, WCAG-contrasting accent overrides, focus-ring contrast guards, emoji picker variables, dynamic font sizing, motion/transparency attributes, CSS snippets, and native window/iOS chrome appearance to the document root. Subscribes to live OS media queries and system text-size changes without stale style leakage across theme switches.
 
 import { useEffect, useLayoutEffect, useRef } from 'react'

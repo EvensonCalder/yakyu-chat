@@ -1,5 +1,7 @@
 // @scope.file sdk.core.conversation_sync_side_effects
-// @hash sha256:ade85e3675766716
+// @hash sha256:a18dc3e17d082964
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.conversation_sync sha256:5a565460ebcf69e3
 // Watch chat store conversation and archive changes and publish the synchronized conversation list to PEP with debouncing and bounded failure retries. Publishing stays disarmed until conversationListReady supplies a merged server baseline (or SM resumption restores it) so a partial local state never overwrites the account list.
 
 /**

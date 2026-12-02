@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.message_grouping
-// @hash sha256:f903324fad18d7e2
+// @hash sha256:4aa81d04946cabfd
+// @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // Pure chronological date grouping, avatar-burst boundary rules (shouldShowAvatar, groupHeaderIndex), whisper-thread span classification, reactive poll-close gating (canClosePoll), and active-list scrollToMessage forwarding. Breaks avatar groups on sender, 5-minute gap, /me exit, encryption protocol, or whisper-counterpart changes.
 import type { MessageRowRef } from '@fluux/sdk'
 import { format } from 'date-fns'

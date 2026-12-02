@@ -1,5 +1,6 @@
 // @scope.file app.components.login_error_panel
-// @hash sha256:d113bbc9c799f731
+// @hash sha256:4af9f2c2883d03ba
+// @ref default sdk.core.modules.transport_errors sha256:3f30dc51f054fccd
 // Render classified XMPP connection errors on the login screen, mapping TLS certificate sub-classes, transport failures, and optional discovery failure hints to localized guidance.
 
 import { useTranslation } from 'react-i18next'

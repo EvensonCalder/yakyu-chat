@@ -1,5 +1,6 @@
 // @scope.file tauri_ext.plugins.push.src.lib
-// @hash sha256:fb9f4790729c2eec
+// @hash sha256:16b85e28b9d46859
+// @ref default tauri_ext.plugins.push.src.conversation_destination sha256:283e2ce4f8b4b72d
 // iOS-only Tauri push plugin bridging APNs registration, pending notification taps, badges, dismissals, Siri conversation donations, and NSE shared metadata/preview snapshots.
 // Enforces input invariants at the Rust IPC boundary—validating bare JIDs, 40-hex avatar hashes, and payload size caps—before forwarding to Swift.
 //! Registers the device with the platform push service (APNs on iOS) and

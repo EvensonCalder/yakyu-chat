@@ -1,5 +1,6 @@
 // @scope.file sdk.core.modules.connection_utils
-// @hash sha256:4512e8e01ef273cf
+// @hash sha256:dc72166db759259e
+// @ref default sdk.utils.deadline sha256:0f2975ac425f8046
 // Provides pure connection lifecycle helpers extracted from `Connection` and `XMPPClient`: timeout racing, forceful `xmpp.js` client/transport disposal without hanging on dead sockets, wake-from-sleep timer-drift detection, network settle delay budgets, and dead-socket error classification.
 
 /**

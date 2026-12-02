@@ -1,5 +1,7 @@
 // @scope.file sdk.stores.shared.unread_log
-// @hash sha256:623007f45fc1a3cd
+// @hash sha256:a7275c10953f6c97
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
 // Structured diagnostic logger recording unread-count raises on inactive 1:1 conversations, recount count changes, and recounts held back by pending XEP-0490 markers, redacting 1:1 conversation localparts to domain-only labels.
 
 /**

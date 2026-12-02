@@ -1,5 +1,11 @@
 // @scope.file sdk.utils.forward_origin
-// @hash sha256:ac2c333002eca576
+// @hash sha256:313a572e69778592
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Locates the original message behind a forwarded copy using marked room message links, carried archive/sender IDs, or bounded local-history text/time matching, rejecting ambiguous ties and aborting if the active storage scope changes mid-search.
 
 import type { BaseMessage, FileAttachment } from '../core/types'

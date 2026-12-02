@@ -1,5 +1,9 @@
 // @scope.file app.e2ee.indexed_dbstorage_backend
-// @hash sha256:b6054dd188b8104c
+// @hash sha256:81cbc2dc0ddb0b6f
+// @ref default openpgp.armor_detect sha256:784f386613a11de4
+// @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad
+// @ref default openpgp.unlock_lease sha256:b5f56ed110305946
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // Browser IndexedDB implementation of `StorageBackend` persisting OpenPGP key material and trust state across reloads.
 // Isolates per-account databases by exact bare JID while allowing authenticated recovery of legacy sanitized-name databases without cross-account leakage.
 

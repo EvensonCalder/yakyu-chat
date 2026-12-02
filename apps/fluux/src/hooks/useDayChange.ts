@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_day_change
-// @hash sha256:428472ac8f5b0d6f
+// @hash sha256:939fd353ac9b6e80
+// @ref default app.stores.current_day_store sha256:4c16a763ef4a2f48
 // Subscribes components rendering relative date labels to the local yyyy-MM-dd day key and provides a single root midnight timer (useDayBoundaryWatcher) for windows left focused across midnight.
 // Recomputes timer delay from the wall clock on each arming to stay drift-free across DST, timezone changes, and sleep wake-ups.
 import { useEffect } from 'react'

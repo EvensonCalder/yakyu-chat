@@ -1,5 +1,8 @@
 // @scope.file app.components.sidebar_components.search_filter_panel
-// @hash sha256:08a8852a5ed3f9ba
+// @hash sha256:6720e53b36b7af7b
+// @ref default app.components.sidebar_components.search_operators sha256:0f5e48f3d1249b3f
+// @ref default sdk.utils.local_day sha256:afecb2ce4b4093cc
+// @ref default sdk.utils.search_filters sha256:1a88747b4b2dbf92
 // Render the modal search filter builder for sender, content type, and preset or custom date ranges while preserving unedited multi-sender or raw filter tokens when applying changes.
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'

@@ -1,5 +1,6 @@
 // @scope.file app.utils.attention
-// @hash sha256:924943c147c1a596
+// @hash sha256:28c13f979acb3bc4
+// @ref default app.platform.index sha256:449319cfdb324843
 // Requests best-effort native taskbar attention via dynamic Tauri window import only when the platform supports it and the app window is not visible.
 import { connectionStore } from '@fluux/sdk'
 import { platform } from '@/platform'

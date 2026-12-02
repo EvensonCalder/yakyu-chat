@@ -1,7 +1,7 @@
 [versions]
 annotation_spec = "0.1"
 data_spec = "0.1"
-cli = "0.2.2"
+cli = "0.2.3"
 
 [project]
 name = "yakyu-chat"

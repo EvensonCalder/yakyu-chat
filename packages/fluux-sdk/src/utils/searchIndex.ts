@@ -1,5 +1,15 @@
 // @scope.file sdk.utils.search_index
-// @hash sha256:3c3361a9d3b588cc
+// @hash sha256:aa1a70faee1922bd
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.utils.chat_identity_observer sha256:b0a4bdc8ee8d2a9b
+// @ref default sdk.utils.idb_connection sha256:ba47f2044ac1870f
+// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
+// @ref default sdk.utils.retracted_identities sha256:795fc87b95ad4571
+// @ref default sdk.utils.search_filters sha256:1a88747b4b2dbf92
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Owns the per-account IndexedDB full-text inverted index with time-sorted postings and filter tokens, coordinating tokenization, query execution, background backfill/migrations, retraction suppression, and chat identity rekeying via chatIdentityObserver.
 
 /**

@@ -1,5 +1,7 @@
 // @scope.file app.components.conversation.message_toolbar
-// @hash sha256:b70d49247b8908e6
+// @hash sha256:e5152b7d2b9d9299
+// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // Floating hover and keyboard-selection action bar (quick reactions, lazy emoji picker, reply, edit, forward, and viewport-aware overflow menu) for pointer/keyboard users. Freezes action slots and picker bounds while interactionHeld is true and keeps its outer padding halo pointer-events-none so message text stays selectable.
 import { useCallback, useRef, memo, useState, useEffect, useLayoutEffect } from 'react'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'

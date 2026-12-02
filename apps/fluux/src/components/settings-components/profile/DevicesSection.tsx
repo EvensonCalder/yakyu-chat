@@ -1,5 +1,6 @@
 // @scope.file app.components.settings_components.profile.devices_section
-// @hash sha256:c652adecb444bcce
+// @hash sha256:25afb36b2efe2eb3
+// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // List other connected XMPP sessions on the current account using simplified `DeviceListItem` rows paired with a collapsible technical disclosure showing raw session resource IDs and presence priorities.
 import { useTranslation } from 'react-i18next'
 import { type ResourcePresence, useConnection } from '@fluux/sdk'

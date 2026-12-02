@@ -1,5 +1,21 @@
 // @scope.file app.components.search_context_view
-// @hash sha256:df3ba34553bb89e4
+// @hash sha256:df4fe4b5a3b21be0
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.utils.search_result_identity sha256:c4ac209730466323
+// @ref default app.utils.sender_color sha256:e92ba6e7aee04035
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
+// @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
+// @ref default sdk.hooks.use_referenced_message sha256:3c3e5188200672c2
+// @ref default sdk.hooks.use_room_message_snapshots sha256:b03260f8bde7f2cf
+// @ref default sdk.hooks.use_search sha256:2a14219fcce9ed4a
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.utils.message_cache sha256:4b2314673b853059
 // Read-only message context viewer for search results (SearchContextView) plus shared SearchContextMessageList, chatSearchContextRowId, and mergeContextMessages helpers reused by SavedPane and StrangerRequestPreviewView. Loads surrounding history from IndexedDB cache (falling back to server MAM when sparse), deduplicates logical messages across sources, and cancels stale loads across account or result changes.
 import { searchResultMessageIdentity } from '@/utils/searchResultIdentity'
 import { isSpamModerated } from '@/utils/spamModeration'

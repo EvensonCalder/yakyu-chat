@@ -1,5 +1,8 @@
 // @scope.file app.components.conversation.floating_date_header
-// @hash sha256:06ad177e80e8871d
+// @hash sha256:2b76374ff78e006c
+// @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
+// @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
+// @ref default app.utils.date_format sha256:1542069d6453934c
 // Top-center floating date pill shown when scrolled past FLOATING_DATE_LIVE_EDGE_PX and hidden at the live edge, under an inline separator, or while suppressed by another top overlay. Owns its own passive rAF-coalesced scroll listener so scrolling never re-renders MessageList, and redirects focus to conversation actions if hidden while focused.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

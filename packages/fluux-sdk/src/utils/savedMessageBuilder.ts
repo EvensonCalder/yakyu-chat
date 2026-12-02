@@ -1,5 +1,7 @@
 // @scope.file sdk.utils.saved_message_builder
-// @hash sha256:c316220903482d71
+// @hash sha256:7f077b587e708f24
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.utils.saved_message_keys sha256:455679804e12917e
 // Determines save eligibility (excluding retracted, failed, whisper, and unconfirmed outgoing messages) and constructs SavedMessage snapshots capped at 4000 code points while stripping unreadable ciphertext placeholders and binding chat saves to own-archive IDs.
 
 import { getBareJid } from '../core/jid'

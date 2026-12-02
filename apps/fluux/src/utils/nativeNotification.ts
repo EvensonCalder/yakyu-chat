@@ -1,5 +1,8 @@
 // @scope.file app.utils.native_notification
-// @hash sha256:40f83df6b9dd8caa
+// @hash sha256:395520af320ae6d7
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.notification_sound sha256:429b209eca100602
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Post desktop notifications through native Rust commands so activation events route back into the app, supporting macOS communication notifications with a two-phase prepare/finish eligibility handshake before falling back to legacy banners. Never rejects so failed banners cannot disrupt message handling.
 
 import { invoke } from '@tauri-apps/api/core'

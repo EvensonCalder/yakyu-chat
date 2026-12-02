@@ -1,5 +1,6 @@
 // @scope.file sdk.utils.first_message_of_day
-// @hash sha256:b2cf5c2ec0921a5f
+// @hash sha256:aac97667b3ff1a05
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
 // Resolves the earliest message at or after a reader's local day start for jump-to-date navigation across resident memory, IndexedDB cache, and day-bounded MAM queries. Respects known gap intervals and only issues a follow-up open-ended archive query when the requested day itself is proven empty.
 
 import * as messageCache from './messageCache'

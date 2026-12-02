@@ -1,5 +1,7 @@
 // @scope.file app.components.invite_to_room_modal
-// @hash sha256:0d1869b43e00ef57
+// @hash sha256:fc9e57b7652ba46c
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // Render the XEP-0045 mediated MUC invitation modal, unmounting inner hooks when closed and pruning already-present occupants from the invitee selection.
 
 import { useState } from 'react'

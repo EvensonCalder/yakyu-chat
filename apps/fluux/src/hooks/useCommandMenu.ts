@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_command_menu
-// @hash sha256:792a454a4ac47265
+// @hash sha256:56a0bd2b04c1d450
+// @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // Matches bare leading /command prefixes at the end of the composer input against visible slash commands and manages menu selection and dismissal state.
 // Resets selection synchronously during render when text changes to avoid React nested-update loops under rapid typing.
 import { useMemo, useState } from 'react'

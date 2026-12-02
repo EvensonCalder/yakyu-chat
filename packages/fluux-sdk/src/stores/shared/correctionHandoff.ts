@@ -1,5 +1,10 @@
 // @scope.file sdk.stores.shared.correction_handoff
-// @hash sha256:c76dc7258419e693
+// @hash sha256:4b32fdc8530f58ab
+// @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Reconciles XEP-0308 message corrections and retractions across resident rows, cached history slices, and detached room quote previews while validating author identity and archive conflicts. Preserves resident row references and identity keys when hydration produces no effective content change.
 
 import type { RoomMessage } from '../../core/types/room'

@@ -1,5 +1,13 @@
 // @scope.file sdk.core.modules.messaging_utils
-// @hash sha256:fc5e02f020ed4ead
+// @hash sha256:d047c69da927190a
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.aesgcm_uri sha256:7b231ceee6f40c8c
+// @ref default sdk.encryption.inbound_stanza sha256:284b192204b02d4a
+// @ref default sdk.media.file_sharing sha256:38db6d57a0d51ea0
+// @ref default sdk.utils.fallback_utils sha256:67bc7c36171ccfc2
+// @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d
+// @ref default sdk.utils.xep0426 sha256:f5a51b662bad5526
 // Provides shared message stanza parsing and mutation helpers used by live `Chat`/`MUC` handling and `MAM` archive replay: OOB/SFS attachments, OGP link previews, XEP-0359 stanza/origin IDs, bounded non-recursive XEP-0297 forwarded copies, XEP-0428 fallback stripping, and reaction/retraction/correction signals. Enforces archive-attributed `stanza-id` matching and post-fallback renderability checks.
 
 /**

@@ -1,5 +1,6 @@
 // @scope.file app.utils.tauri_platform
-// @hash sha256:a8793a0cb5807b83
+// @hash sha256:b816102598c3e0bb
+// @ref default app.platform.index sha256:449319cfdb324843
 // Lazily query and cache the native OS string from @tauri-apps/plugin-os for async macOS-desktop and mobile-Tauri checks while returning early on web shells without loading Tauri APIs.
 
 /**

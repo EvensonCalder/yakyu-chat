@@ -1,5 +1,15 @@
 // @scope.file app.utils.perform_logout
-// @hash sha256:82afd3a586611568
+// @hash sha256:81b3eb3282df0b5b
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.utils.clear_local_data sha256:04cfd9f32f9f68a0
+// @ref default app.utils.deep_link_router sha256:e0988055073b9c68
+// @ref default app.utils.keychain sha256:32bb8e83485a4a1c
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default openpgp.unlock_lease sha256:b5f56ed110305946
+// @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Execute the single idempotent logout sequence, synchronously recording logout intent before any await so auto-reconnect engines cannot race cleanup, then bounding disconnect, FAST token invalidation, push teardown, and keychain deletion with timeouts so stalled I/O never traps the user.
 
 import { connectionStore, getBareJid } from '@fluux/sdk'

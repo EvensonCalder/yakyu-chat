@@ -1,5 +1,6 @@
 // @scope.file app.components.sidebar_components.avatar_unread_badge
-// @hash sha256:7cda7d941c867b9c
+// @hash sha256:979090e1d0c55c05
+// @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
 // Render the corner unread-count pill overlaid on sidebar avatars in accent or neutral tone, omitting output when count is zero and formatting capped counts via formatUnreadCount.
 import { formatUnreadCount } from '@/utils/formatUnreadCount'
 

@@ -1,5 +1,36 @@
 // @scope.file app.components.conversation.use_message_list_scroll
-// @hash sha256:ea07a6230002fc90
+// @hash sha256:d134c6b9408ff4d6
+// @ref default app.components.conversation.arrival_baseline sha256:35d6d31e318615f1
+// @ref default app.components.conversation.commit_plan sha256:438891d413bbaa69
+// @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
+// @ref default app.components.conversation.directional_history_window_coordinator sha256:5649f11268c791e9
+// @ref default app.components.conversation.entry_arbitration sha256:6ccdc10a74871f9e
+// @ref default app.components.conversation.fab_visibility sha256:abeb7fcb9a5df35a
+// @ref default app.components.conversation.mds_settle_decision sha256:62315435ae3aca2f
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.message_target_element sha256:0b71fdc0efd3db48
+// @ref default app.components.conversation.new_message_decision sha256:902cf5972bc6c770
+// @ref default app.components.conversation.pin_loop_claim sha256:3bd91af515e823be
+// @ref default app.components.conversation.positioning_controller sha256:3f15abb889f00d86
+// @ref default app.components.conversation.row_growth_decision sha256:4e7f675367dfa1f7
+// @ref default app.components.conversation.scroll_event_decisions sha256:036975c9744b6bd3
+// @ref default app.components.conversation.scroll_persistence_adapter sha256:fd8e4b2b3b72c05e
+// @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
+// @ref default app.components.conversation.scroll_position_model sha256:783a8c0a6cda06fb
+// @ref default app.components.conversation.scroll_position_shadow sha256:880510b33ab813d9
+// @ref default app.components.conversation.typing_indicator_decision sha256:eca8a4f9272a759c
+// @ref default app.components.conversation.use_ambient_anchor_preservation sha256:95494f3cb72c8439
+// @ref default app.components.conversation.use_directional_history_loads sha256:b087be3bfa7152e3
+// @ref default app.components.conversation.use_media_growth_preservation sha256:18343edffc178de1
+// @ref default app.components.conversation.use_scroll_container_binding sha256:214bf5a2dd133f26
+// @ref default app.components.conversation.use_scroll_executors sha256:8d07ded1680f3fc4
+// @ref default app.components.conversation.use_viewport_resize_reconciliation sha256:49ce52f0d6d438cc
+// @ref default app.components.conversation.viewport_session sha256:f95e15e9bc4582ed
+// @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
+// @ref default app.hooks.composed_focus sha256:edc22c873704ba3c
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.scroll.bottom_anchor sha256:c1a94b0374cfeb44
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // Top-level React hook orchestrating live message-list scroll lifecycle across entry restore, follow-live pinning, directional history loads, resize/media/ambient preservation, and scroll-to-bottom FAB state. Keeps high-frequency scroll state in refs and delegates all positioning generations and pixel writes to PositioningController and leased adapters.
 
 /**

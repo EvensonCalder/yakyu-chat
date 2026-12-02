@@ -4,8 +4,10 @@ import { useAdminStore } from '../react/storeHooks'
 import { USER_COMMANDS } from './adminCommands'
 
 // @scope sdk.accounts.admin_permissions
-// @hash sha256:6b91e3c44c9475f1
+// @hash sha256:32f441794f1aaf49
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Read administrative authority from the selected account and its allowed server domains.
 /**
  * Focused subscription for admin permission checks.

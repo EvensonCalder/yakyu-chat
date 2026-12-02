@@ -1,5 +1,9 @@
 // @scope.file omemo_plugin.pep
-// @hash sha256:fbba8866a9f344f5
+// @hash sha256:d94432914203af68
+// @ref default omemo.omemo2.codec sha256:e5b82fe49b4ae04e
+// @ref default omemo_plugin.device_lists sha256:6e95426f6e6d2a70
+// @ref default omemo_plugin.namespaces sha256:143f03c8ff39d9f1
+// @ref default omemo_plugin.stanza_data sha256:d5e02380a4de19d4
 // Maps OMEMO 2 device lists and key bundles to/from XML and publishes, queries, or subscribes to PEP nodes exclusively through host-provided XMPPPrimitives.
 // Caches the shared bundles node per JID in bundleSource so multi-device sends fetch it once, and delegates own-list insertion to addOwnOmemo2Device to preserve other clients' metadata.
 

@@ -1,5 +1,9 @@
 // @scope.file sdk.provider.xmppprovider
-// @hash sha256:f94b771d096a14b8
+// @hash sha256:e179b82ec71b6f9a
+// @ref default sdk.accounts.destroy sha256:3090b15081001eff
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.stores.search_store sha256:b7ab984a588930e7
+// @ref default sdk.utils.debug_utils sha256:9765502ca2908e13
 // Provide XMPPProvider (owning a single XMPPClient lifecycle, StrictMode-safe store bindings, debug utilities, and beforeunload/pagehide Stream Management persistence without sending a clean disconnect) and XMPPAccountProvider for externally managed multi-account clients.
 
 import { createContext, useContext, useRef, useEffect, useMemo, type ReactNode } from 'react'

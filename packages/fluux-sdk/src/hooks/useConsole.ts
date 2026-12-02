@@ -1,5 +1,7 @@
 // @scope.file sdk.hooks.use_console
-// @hash sha256:cb27e639d1e4302d
+// @hash sha256:7b590d3aba697b0c
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Expose reactive XML debug console state (visibility, panel height, and captured stanza entries) and stable control actions bound to the active console store.
 
 import { useCallback, useMemo } from 'react'

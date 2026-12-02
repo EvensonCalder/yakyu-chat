@@ -1,5 +1,6 @@
 // @scope.file omemo.omemo2.wire
-// @hash sha256:a8c9f7bec5d3f0f4
+// @hash sha256:8d4e594c558b5005
+// @ref default omemo.primitives.bytes sha256:fc214b05237fd9cd
 // Hand-rolled zero-dependency protobuf encoder/decoder for XEP-0384 §4.2 OMEMOMessage, OMEMOAuthenticatedMessage, and OMEMOKeyExchange wire payloads.
 // Preserves exact field numbers and wire types for Conversations/python-omemo interoperability while skipping unknown varint and length-delimited fields for forward compatibility.
 

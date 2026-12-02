@@ -1,5 +1,9 @@
 // @scope.file app.components.backup_recovery_dialog
-// @hash sha256:e83ac6d1d527ef99
+// @hash sha256:9db1eb0b047776ab
+// @ref default app.components.backup_recovery_error sha256:a97bdab540b175c8
+// @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // Orchestrate the account-bound OpenPGP key recovery wizard (source selection, passphrase entry, and fingerprint confirmation), aborting if the active account changes and never installing during preview.
 
 import { useEffect, useRef, useState } from 'react'

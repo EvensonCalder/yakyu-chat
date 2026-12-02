@@ -1,5 +1,16 @@
 // @scope.file sdk.core.modules.roster
-// @hash sha256:546541fa7463ec2e
+// @hash sha256:2f9656b96dbf7cc0
+// @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+// @ref default sdk.core.caps sha256:93d6a0b17ad849ba
+// @ref default sdk.core.clients sha256:14dd4cf7f0b726b4
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.entity_time sha256:aa661340b372456f
+// @ref default sdk.core.modules.last_activity sha256:b8ed6c0eb9c85319
+// @ref default sdk.privacy.presence_request sha256:87928d498a4227b2
+// @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
+// @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Implements RFC 6121 roster management, presence broadcasting/probing, XEP-0115 entity capabilities, and subscription/presence-sharing controls, delegating timezone and last-seen lookups to `EntityTime` and `LastActivity`. Exports broad `ROSTER_CLAIMS` intentionally outranked by MUC's narrower presence claims regardless of registration order.
 
 import { deleteAvatarHash } from '../../utils/avatarCache'
@@ -558,8 +569,11 @@ export class Roster extends BaseModule {
   }
 
   // @scope sdk.privacy.presence_sharing
-  // @hash sha256:dd28c495723e7820
+  // @hash sha256:589c72e5dd268b18
   // @implements spec.activity_privacy sha256:b705b58a5f8c6954
+  // @ref default sdk.core.jid sha256:c00739073e04c890
+  // @ref default sdk.core.modules.roster sha256:2f9656b96dbf7cc0
+  // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
   // Change one roster subscription direction and verify the server's state in the same authenticated session.
   async setPresenceSharing(jid: string, share: boolean): Promise<void> {
     const bareJid = getBareJid(jid)

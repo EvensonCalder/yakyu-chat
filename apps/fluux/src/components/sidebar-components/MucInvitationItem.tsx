@@ -1,5 +1,6 @@
 // @scope.file app.components.sidebar_components.muc_invitation_item
-// @hash sha256:25b6510fc20a2fc7
+// @hash sha256:e8dc2b8a341ea6d0
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Render a single pending MUC room invitation row displaying the room name, inviter, optional invitation reason, and shared accept/decline RequestActions.
 import { useTranslation } from 'react-i18next'
 import { getLocalPart, type RoomInvitation } from '@fluux/sdk'

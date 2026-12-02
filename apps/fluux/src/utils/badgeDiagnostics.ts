@@ -1,5 +1,10 @@
 // @scope.file app.utils.badge_diagnostics
-// @hash sha256:6356bd23ec84bfb1
+// @hash sha256:3918d38834e57499
+// @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
+// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.stores.read_state_generation sha256:b633fd96bf7fa881
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Bounded, allowlist-sanitized local diagnostic journal tracking badge, read-state, and visibility transitions with process-local anonymized tokens, TTL/byte eviction, and zero message payloads or account addresses.
 import { chatStore, connectionStore, generateUUID, getStorageScopeJid, hasBadgeActivity, readStateGeneration, resolveNotifyLevel, roomStore, subscribeDiagnostics, type RecountDeferralReason, type useSDKStores } from '@fluux/sdk'
 

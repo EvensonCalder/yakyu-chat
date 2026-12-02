@@ -1,5 +1,7 @@
 // @scope.file app.components.profile_shared.device_list_item
-// @hash sha256:81215d6f328f3b71
+// @hash sha256:1622e52105ee69d7
+// @ref default app.utils.presence sha256:56887234f0eae275
+// @ref default sdk.core.clients sha256:14dd4cf7f0b726b4
 // Render a single connected XMPP resource row shared by contact and own-profile device lists, mapping client type to an icon and showing presence color and status. Optionally hides technical priority and raw resource identifiers when simplified own-device presentation is requested.
 import { useTranslation } from 'react-i18next'
 import { Globe, Monitor, Smartphone } from 'lucide-react'

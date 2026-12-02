@@ -1,5 +1,6 @@
 // @scope.file app.stores.settings_store
-// @hash sha256:90fb56f1063e3c17
+// @hash sha256:f6963f43f745cae3
+// @ref default app.utils.push_sound_preference sha256:61b566bee6e55e5b
 // Persistent localStorage-backed Zustand store owning UI theme mode, reading layout, media auto-download, notification, tray, and per-account MAM archive-override preferences.
 // Mirrors push sound updates with timestamps via `persistPushSoundEnabled` so the service worker and main thread stay consistent.
 

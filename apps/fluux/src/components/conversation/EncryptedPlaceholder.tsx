@@ -1,5 +1,8 @@
 // @scope.file app.components.conversation.encrypted_placeholder
-// @hash sha256:f7f531d0c1a6fb1b
+// @hash sha256:9ae2a31645184c46
+// @ref default app.hooks.use_route_sync sha256:4f209e7c1ce67656
+// @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // Renders the undecryptable-message placeholder across OpenPGP-disabled, locked-key, plugin-initializing, and permanent-failure states. Routes disabled encryption to settings rather than silently re-enabling it, and surfaces the SDK's recorded DecryptFailureReason both inline and in a tooltip.
 import { memo } from 'react'
 import { useTranslation } from 'react-i18next'

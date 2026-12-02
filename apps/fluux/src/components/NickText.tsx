@@ -1,5 +1,6 @@
 // @scope.file app.components.nick_text
-// @hash sha256:a624458e689cc93d
+// @hash sha256:058a7e33b3e2d05d
+// @ref default sdk.core.nick sha256:08637632fa60e1ac
 // Renders MUC occupant nicks (NickText) and localized nick-interpolated sentences (NickSentence) while revealing spoofing vectors via visible edge-whitespace markers and hidden/bidi-character warnings without mutating or trimming the nick. Clean nicks without desktop truncation render verbatim with zero wrapper overhead.
 import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'

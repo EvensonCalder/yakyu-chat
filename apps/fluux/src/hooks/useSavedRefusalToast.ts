@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_saved_refusal_toast
-// @hash sha256:332867ac2f6fb55d
+// @hash sha256:4c5d3f38bd0c1c2f
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Watches the SDK saved-messages store's monotonic refusals counter and emits one translated error toast per definitive server refusal without re-firing on unchanged renders.
 
 import { useEffect } from 'react'

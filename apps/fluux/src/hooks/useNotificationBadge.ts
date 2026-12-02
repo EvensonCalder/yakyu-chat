@@ -1,5 +1,15 @@
 // @scope.file app.hooks.use_notification_badge
-// @hash sha256:2a82f2f3d19b3d0f
+// @hash sha256:f51c2d6868ce136e
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.app_badge sha256:f8fe60f65303097a
+// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
+// @ref default app.utils.push_badge sha256:256777c6b49fb7b2
+// @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
+// @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
 // Mirrors store-maintained unread chat, room, and pending event counts to the platform's badge target (Tauri dock/taskbar, iOS/macOS widget publisher or native push badge, or browser canvas favicon + Badging API) without independent focus tracking.
 
 import { recordBadgeDiagnostic } from '@/utils/badgeDiagnostics'

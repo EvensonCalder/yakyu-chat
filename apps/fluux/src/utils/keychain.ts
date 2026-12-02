@@ -1,5 +1,7 @@
 // @scope.file app.utils.keychain
-// @hash sha256:31c8a75960ffb9bf
+// @hash sha256:32bb8e83485a4a1c
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Native OS keychain credential storage wrapper via dynamic Tauri invokes that serializes writes, caches per-launch unavailability to avoid repeated unlock prompts, and bounds deletion timeouts while always clearing local flags.
 /**
  * Keychain utilities for storing credentials securely

@@ -1,5 +1,7 @@
 // @scope.file omemo.prekeys.prekeys
-// @hash sha256:b9c9e5ed0466aa4c
+// @hash sha256:138efe1686b003c2
+// @ref default omemo.primitives.curve sha256:1fd6a034ee27b3b3
+// @ref default omemo.primitives.xeddsa sha256:646eb8083a031025
 // Generates X25519 signed prekeys (signed with the Ed25519 identity seed) and sequential one-time prekey batches, plus signed-prekey signature verification.
 
 import { generateX25519 } from '../primitives/curve'

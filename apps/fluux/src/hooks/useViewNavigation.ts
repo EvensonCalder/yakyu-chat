@@ -1,5 +1,11 @@
 // @scope.file app.hooks.use_view_navigation
-// @hash sha256:2089f746e7a97dbd
+// @hash sha256:646c6c5ad795ba70
+// @ref default app.hooks.use_is_mobile_web sha256:dad0b8d9b0b8fa50
+// @ref default app.hooks.use_route_sync sha256:4f209e7c1ce67656
+// @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Coordinates top-level sidebar view switching on top of useRouteSync, maintaining account-scoped per-tab selection memory, clearing conflicting chat/room state on view transitions, and hydrating restored items via activateConversation/activateRoom. Skips desktop auto-selection on small screens so mobile users remain at the list level.
 
 /**

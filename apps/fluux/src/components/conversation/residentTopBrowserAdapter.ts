@@ -1,5 +1,7 @@
 // @scope.file app.components.conversation.resident_top_browser_adapter
-// @hash sha256:7b1df53ac5792a74
+// @hash sha256:2ee824f037191dcb
+// @ref default app.components.conversation.scroll_animation_step sha256:44451a2edef5f936
+// @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // Browser adapter executing Home/resident-top navigation through virtualizer or native scroll writes with eased multi-frame animation. Provides an instant unleased emergencyWrite fallback so controller rejection never leaves the Home key dead or re-arms top pagination.
 
 import { createScrollAnimation } from './scrollAnimationStep'

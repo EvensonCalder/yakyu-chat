@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_list_keyboard_nav
-// @hash sha256:efe64644b193da12
+// @hash sha256:a1923d1f1df1fe2d
+// @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // Implements reusable Arrow/Alt+Arrow/Enter keyboard navigation, optional boundary bounce, external activeItemId sync, and cached stable per-item hover handlers for scrollable lists.
 // Scrolls imperatively only on keyboard moves or genuine activeItemId changes (never on bare list reorders) and filters stationary-cursor mouse events triggered by scrolling.
 import { markUserScrollIntent } from '../utils/scrollbarReveal'

@@ -1,5 +1,7 @@
 // @scope.file app.e2ee.encryption_send_error
-// @hash sha256:10cf7f7afdf68d00
+// @hash sha256:9519589c7f0fbd3e
+// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // Maps SDK and E2EE plugin send failures to localized toast keys and provides the shared `checkEncryptionBeforeSend` pre-send gate.
 // Runs before HTTP Upload in ChatView, RoomView, and ShareInbox so locked or blocked conversations never upload orphaned attachments.
 

@@ -1,5 +1,6 @@
 // @scope.file sdk.core.modules.last_activity
-// @hash sha256:fb23be2d48854336
+// @hash sha256:b8ed6c0eb9c85319
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Implements XEP-0012 Last Activity queries for offline contacts, caching positive and negative results per session and writing `lastSeen` into the roster store. Passively observes available presence stanzas without claiming them so Roster routing is unaffected while stale entries invalidate on reconnect.
 
 import { xml, Element } from '@xmpp/client'

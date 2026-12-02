@@ -1,10 +1,22 @@
 // @scope.file app.openpgp.registration
-// @hash sha256:2dffe59a30ebf975
+// @hash sha256:676c4ca8bb18666f
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref sdk.e2ee.manager sha256:91e9143479395c58 : Reserve and publish the plugin on the owning manager.
-// @ref app.openpgp.cached_unlock sha256:7cdd39f1c204c1a7 : Restore only the lease owned by this manager's account.
+// @ref sdk.e2ee.manager sha256:15de94aa550e19ae : Reserve and publish the plugin on the owning manager.
+// @ref app.openpgp.cached_unlock sha256:0017bcf0a6f872bc : Restore only the lease owned by this manager's account.
 // @ref openpgp.unlock_lease sha256:b5f56ed110305946 : Test the lock state of this account's lease.
+// @ref default app.accounts.security_account sha256:46e61f9177009838
+// @ref default app.e2ee.app_desktop_host sha256:9355ea1a19d01d73
+// @ref default app.e2ee.indexed_dbstorage_backend sha256:81cbc2dc0ddb0b6f
+// @ref default app.e2ee.local_storage_storage_backend sha256:f160550c7e0eec1e
+// @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
+// @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
+// @ref default openpgp.classify_boundary_error sha256:fda43640881253ec
+// @ref default openpgp.sequoia_pgp_plugin sha256:7eab908b72a1be36
+// @ref default openpgp.web_open_pgpplugin sha256:39339524da7c5237
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
 // Publish the plugin, its per-account registration state, and its local key state to the owning account.
 
 /**

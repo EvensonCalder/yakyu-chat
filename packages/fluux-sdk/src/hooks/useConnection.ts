@@ -1,5 +1,7 @@
 // @scope.file sdk.hooks.use_connection
-// @hash sha256:ff4ce440bae0e940
+// @hash sha256:596fddc760600bc9
+// @ref default sdk.hooks.use_connection_actions sha256:7f4a53335e0577ed
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Expose the full reactive XMPP connection store slice (status, JID, server capabilities, stream management, and own profile) paired with actions from useConnectionActions.
 
 import { useMemo } from 'react'

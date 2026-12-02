@@ -1,5 +1,9 @@
 // @scope.file app.hooks.use_auto_update
-// @hash sha256:f08686d1c623aeb7
+// @hash sha256:fd9dac9026445fcb
+// @ref default app.hooks.download_progress_tracker sha256:0ed1ef2a87ae503e
+// @ref default app.hooks.yakyu_releases sha256:41b529c881654067
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.open_in_browser sha256:b572e50b3d682716
 // Manages desktop in-app update checks, downloads, and relaunches across signed Tauri updater manifests and fallback GitHub release checks.
 // Throttles chunk-level download progress via createDownloadProgressTracker and respects platform capability flags excluding package-manager-managed hosts.
 import { useState, useEffect, useCallback, useRef } from 'react'

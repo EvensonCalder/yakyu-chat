@@ -1,5 +1,7 @@
 // @scope.file sdk.utils.storage_scope
-// @hash sha256:08c92ca56a846ebd
+// @hash sha256:c427c4508b0b188c
+// @ref default sdk.accounts.storage_scope sha256:357f042466b757da
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Manages the active bare-JID storage scope and monotonic generation counter so asynchronous persistence operations can capture, check, or abort across account switches, plus JID-scoped storage key construction.
 
 import { getBareJid } from '../core/jid'

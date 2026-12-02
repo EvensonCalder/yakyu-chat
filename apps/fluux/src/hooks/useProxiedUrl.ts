@@ -1,5 +1,7 @@
 // @scope.file app.hooks.use_proxied_url
-// @hash sha256:aa881b80f0e6a8cc
+// @hash sha256:b9340ec3b9312cac
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.media_cache sha256:795fe5dfc1684802
 // Resolves media element URLs through the native Tauri filesystem cache or web Cache API with RFC 3986 path-segment sanitization for WKWebView/AVFoundation compatibility. Surfaces confirmed retrieval errors while falling back to direct sanitized URLs on CORS or cache failures.
 
 import { useState, useEffect } from 'react'

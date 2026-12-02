@@ -1,5 +1,28 @@
 // @scope.file app.components.login_screen
-// @hash sha256:c5450970bb8ec886
+// @hash sha256:2b5e2ab465d8b919
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.accounts.registry sha256:8d7489e7becd7f74
+// @ref default app.accounts.use_account_switcher sha256:df520fe5a4434874
+// @ref default app.config.well_known_servers sha256:7c2079cbea325b45
+// @ref default app.hooks.use_login_prefill_deep_link sha256:e7f9da58d176fa3a
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
+// @ref default app.utils.deep_link_router sha256:e0988055073b9c68
+// @ref default app.utils.keychain sha256:32bb8e83485a4a1c
+// @ref default app.utils.openpgp_prewarm sha256:fde45e1ee78bd5fb
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default app.utils.sign_in_accepted sha256:40a878958699434f
+// @ref default app.utils.startup_recovery sha256:be915127bb597260
+// @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
+// @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.transport_errors sha256:3f30dc51f054fccd
+// @ref default sdk.hooks.use_connection_actions sha256:7f4a53335e0577ed
+// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Own the XMPP sign-in screen, keychain credential auto-load/persistence, multi-account switcher, deep-link prefill, custom server options, and macOS WRY post-disconnect webview reload workaround.
 
 import { prepareNativePushAccount } from '@/hooks/useNativePush'

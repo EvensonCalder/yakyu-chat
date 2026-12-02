@@ -1,5 +1,7 @@
 // @scope.file sdk.hooks.use_roster_actions
-// @hash sha256:6adf64be94cea430
+// @hash sha256:71b57e2fb8443386
+// @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Provide zero-subscription roster mutation and lookup callbacks (add, remove, rename, nickname/profile/last-activity queries, and imperative store reads) for components that should not re-render on contact presence churn.
 
 import { useCallback, useMemo } from 'react'

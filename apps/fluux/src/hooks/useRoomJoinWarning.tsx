@@ -1,5 +1,7 @@
 // @scope.file app.hooks.use_room_join_warning
-// @hash sha256:3aca3fab5592e1de
+// @hash sha256:12f48db4947ca420
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // Gates joining non-anonymous, non-private MUC rooms behind a one-time fail-safe confirmation dialog after querying disco#info. Persists room acknowledgement upon confirmation so already-accepted rooms join without re-prompting.
 
 import { useCallback, useState } from 'react'

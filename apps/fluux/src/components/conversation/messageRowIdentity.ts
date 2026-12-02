@@ -1,5 +1,7 @@
 // @scope.file app.components.conversation.message_row_identity
-// @hash sha256:0c22b59199ad3568
+// @hash sha256:92b97ff24ddfe858
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // Owns injective encoding/decoding of qualified presentation row handles (messageRowId, messageRowRefFromRowId), deduplication/mount keys (messageRowKey, messageRowKeys), session UI wrap identity, and alias-aware DOM/resident row lookup. Preserves optional returns for id-less placeholder rows and hex-escapes CSS attribute selectors for jsdom compatibility.
 import { findMessageRowIndex, messageRowRef, matchesMessageRowAlias, isMessageRow, type MessageRowRef } from '@fluux/sdk'
 import type { MessageRowOccurrence } from './scrollPositionModel'

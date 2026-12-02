@@ -1,5 +1,8 @@
 // @scope.file sdk.core.modules.base_module
-// @hash sha256:07bc3a183494c6b0
+// @hash sha256:f04e1a35b0a6bde8
+// @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.nick sha256:08637632fa60e1ac
 // Defines `ModuleDependencies` and the `BaseModule` base class that decouple SDK protocol modules from `XMPPClient` while injecting stores, stanza transport, E2EE hooks, and event emitters. Provides account-scope and query capture helpers so async handlers never commit stale results across account or session boundaries.
 
 import { AvatarStateOwner } from '../../utils/avatarState'

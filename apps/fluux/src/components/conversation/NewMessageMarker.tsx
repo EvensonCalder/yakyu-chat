@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.new_message_marker
-// @hash sha256:104d7d39abf1cf7d
+// @hash sha256:4806cfcdce936fa3
+// @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
 // Renders the unread divider separating read and unread messages, with optional localized unread count formatting via shared formatUnreadCount. Supports a muted provisional state while a synced XEP-0490 read pointer is still unresolved against local history.
 
 import { useTranslation } from 'react-i18next'

@@ -1,5 +1,6 @@
 // @scope.file app.utils.room_counts
-// @hash sha256:4af022bcdbcb490a
+// @hash sha256:54edbe678ea12bda
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Compute and format MUC online and total member counts using bare-JID and nickname deduplication consistent with OccupantPanel, ensuring the sidebar, room header, and occupant list always report identical totals.
 
 import { getBareJid, getUniqueOccupantCount, type Room } from '@fluux/sdk'

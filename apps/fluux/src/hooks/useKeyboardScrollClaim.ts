@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_keyboard_scroll_claim
-// @hash sha256:a96ad9ae20d80b9b
+// @hash sha256:39b38d9026e1cf8f
+// @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // Translates monotonically increasing navSerial counters from external key handlers (such as composer completion popovers) into markUserScrollIntent claims before scrolling the highlighted option.
 // Ensures selection resets from typing or dismissal never reveal scrollbars as user-initiated scrolls.
 import { useCallback, useRef } from 'react'

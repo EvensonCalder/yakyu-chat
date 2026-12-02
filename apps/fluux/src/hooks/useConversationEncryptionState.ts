@@ -1,8 +1,13 @@
 // @scope.file app.encryption.conversation_state
-// @hash sha256:25cc40455851c218
+// @hash sha256:423249c5e87fb6bd
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref app.encryption.room_preference sha256:46469b66efc54c12 : Observe per-account room OpenPGP requirements to compute room encryption state and toggle eligibility.
-// @ref default sdk.e2ee.manager sha256:91e9143479395c58 : Read live conversation security, peer identities, and change subscriptions from the account E2EE manager.
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae : Read live conversation security, peer identities, and change subscriptions from the account E2EE manager.
+// @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Derive live 1:1 and room encryption state from the SDK manager, exposing partial-recipient missing-key lists, accurate room/plugin unavailability reasons, and on-demand refresh handles.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { getBareJid, useConnectionStatus, useXMPPContext } from '@fluux/sdk'

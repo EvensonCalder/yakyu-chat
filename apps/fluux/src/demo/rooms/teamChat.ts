@@ -1,5 +1,6 @@
 // @scope.file app.demo.rooms.team_chat
-// @hash sha256:40a67bb94ab0b3f7
+// @hash sha256:a0f965ed3f95294c
+// @ref default sdk.demo.time_helpers sha256:6b56accd22ea1526
 // Fixture for the primary Team Chat MUC room exercising closed, voted, and unvoted multi-option polls, Rust code blocks, colored @mentions, and alternating XEP-0045 private whisper threads.
 
 import type { RoomMessage } from '@fluux/sdk'

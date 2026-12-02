@@ -38,10 +38,23 @@ export const defaultStores = {
 export type SDKStores = typeof defaultStores
 
 // @scope sdk.accounts.stores
-// @hash sha256:7c3bae85629957cf
+// @hash sha256:dcdd32e6baa62b00
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref sdk.accounts.storage_scope sha256:357f042466b757da : The client's scope supplies the account and generation.
 // @ref.ignore sdk.connection.sm_session : getState here reads a Zustand store, not the SM session.
+// @ref.ignore sdk.core.modules.room_read_consent_controller : roomStore.dispose() lifecycle teardown, unrelated to consent controller
+// @ref default sdk.stores.admin_store sha256:a9f351adaafd0428
+// @ref default sdk.stores.blocking_store sha256:92f31d244549c60d
+// @ref default sdk.stores.chat_store sha256:a23366b883e1edc2
+// @ref default sdk.stores.connection_store sha256:97a551c731f6e886
+// @ref default sdk.stores.console_store sha256:3af7819013fe72f7
+// @ref default sdk.stores.events_store sha256:bdf807895dc148bf
+// @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
+// @ref default sdk.stores.room_store sha256:c2349a0cd3046ade
+// @ref default sdk.stores.roster_store sha256:1e870b4030053d68
+// @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
+// @ref default sdk.stores.search_store sha256:b7ab984a588930e7
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Instantiate independent stores using the client's storage owner.
 export function createSDKStores(scope: StorageScope, client: SearchStoreOptions['client']) {
   const connection = createConnectionStore(() => {

@@ -1,5 +1,8 @@
 // @scope.file app.components.attachment_download_button
-// @hash sha256:a2a6f4efc768449f
+// @hash sha256:bf197c2d03dc1289
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.download sha256:d88b71355bcb55ad
+// @ref default app.utils.save_action sha256:7a4e114e3afdee5a
 // Render an attachment download control using a plain anchor for plaintext web URLs while routing XEP-0454 encrypted or native downloads through async resolution so ciphertext URLs are never exposed as hrefs.
 
 import { useState } from 'react'

@@ -1,5 +1,6 @@
 // @scope.file app.demo.conversations.mia
-// @hash sha256:ebfbea9339e2b1e0
+// @hash sha256:2e4120eb50440b53
+// @ref default sdk.demo.time_helpers sha256:6b56accd22ea1526
 // Curated 1:1 demo message history with Mia exercising XEP-0424 message retraction rendering alongside unread sprint-planning messages.
 
 import type { Message } from '@fluux/sdk'

@@ -1,5 +1,59 @@
 // @scope.file app.components.room_view
-// @hash sha256:2c825f2b98adc3e9
+// @hash sha256:d56297f597caf1c0
+// @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
+// @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
+// @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
+// @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
+// @ref default app.components.composer.use_mention_references sha256:72f6d6266fa17c96
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.room_loading_state sha256:b5b1c0010d5012d4
+// @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
+// @ref default app.components.room_bulk_moderation sha256:ba8f34c8f18533df
+// @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
+// @ref default app.encryption.conversation_state sha256:423249c5e87fb6bd
+// @ref default app.encryption.room_partial_notice sha256:035e05b330ea1cbb
+// @ref default app.encryption.room_preference sha256:46469b66efc54c12
+// @ref default app.hooks.use_command_menu sha256:56a0bd2b04c1d450
+// @ref default app.hooks.use_conversation_thread sha256:c67aedffed5653cd
+// @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
+// @ref default app.hooks.use_room_command_context sha256:fa28f7bdf2ac6c0f
+// @ref default app.hooks.use_room_join_warning sha256:12f48db4947ca420
+// @ref default app.hooks.use_room_password_prompt sha256:966908b683492f43
+// @ref default app.hooks.use_slash_commands sha256:ae7a5468575547c4
+// @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
+// @ref default app.platform.ios.share_suggestions sha256:b52c3fc71fcdc100
+// @ref default app.utils.copy_message_body sha256:989c9103a617269f
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default app.utils.forward_message sha256:3994a709bdfa4668
+// @ref default app.utils.media_autoload sha256:4e081bbdc65336e9
+// @ref default app.utils.pending_sends sha256:459b313f8369146a
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.reply_encryption sha256:eb7a9fd4ed9182e5
+// @ref default app.utils.room_join_error sha256:060f3fb72bbef2f0
+// @ref default app.utils.sender_color sha256:e92ba6e7aee04035
+// @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
+// @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
+// @ref default sdk.hooks.use_metadata_subscriptions sha256:09337a46ecb29c28
+// @ref default sdk.hooks.use_polls sha256:92e7cf87426b09fc
+// @ref default sdk.hooks.use_referenced_message sha256:3c3e5188200672c2
+// @ref default sdk.hooks.use_room_active sha256:21e1f5c1deceb14d
+// @ref default sdk.hooks.use_room_management sha256:a93886e1aca7eaa7
+// @ref default sdk.hooks.use_room_message_snapshots sha256:b03260f8bde7f2cf
+// @ref default sdk.hooks.use_room_moderation sha256:39e0e09ae306441d
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
+// @ref default sdk.stores.shared.draft_state sha256:f31d6e4ffaa1cf2f
+// @ref default sdk.utils.muc_permissions sha256:f394fc9d0def094c
+// @ref default sdk.utils.room_message_snapshots sha256:3b3b6cbebc2e9799
 // Primary MUC conversation workspace exporting RoomView, RoomMessageList, and RoomMessageInput to coordinate history/catch-up, ignore and spam-moderation filtering, XEP-0045 whispers, polls, slash commands, mentions, OpenPGP gating, and the occupant panel. Relies on focused Zustand selectors, stable empty fallbacks, and referentially stable contact maps to prevent render loops and preserve row memoization.
 import { iosHaptic } from '@/platform/ios/haptics'
 import { editableForward } from '../utils/forwardMessage'

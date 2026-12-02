@@ -1,5 +1,24 @@
 // @scope.file app.utils.clear_local_data
-// @hash sha256:0a0b6cc07ece6e6e
+// @hash sha256:04cfd9f32f9f68a0
+// @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.openpgp.passkeys sha256:4c662008c8874073
+// @ref default app.privacy.erase_chat_state_preferences sha256:c5373b8c41df6178
+// @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
+// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
+// @ref default app.utils.keychain sha256:32bb8e83485a4a1c
+// @ref default app.utils.media_cache sha256:795fe5dfc1684802
+// @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
+// @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.user_agent sha256:438d8be9614c6b25
+// @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
+// @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Orchestrates account-scoped and full local-data wipes across SDK stores, caches, web passkeys, OpenPGP state, push registrations, keychain credentials, and browser storage while preserving app-wide UI preferences.
 import { purgeBadgeDiagnostics } from './badgeDiagnostics'
 import {
@@ -78,11 +97,22 @@ interface ClearLocalDataOptions {
 }
 
 // @scope app.accounts.erasure
-// @hash sha256:ff40be57721def34
+// @hash sha256:5534da31ebbeb1f6
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.openpgp.passkeys sha256:ee3180ac03516a83 : Revoke the erased account's browser enrollment.
+// @ref app.openpgp.passkeys sha256:4c662008c8874073 : Revoke the erased account's browser enrollment.
 // @ref default app.privacy.erase_chat_state_preferences sha256:c5373b8c41df6178
 // @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
+// @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
+// @ref default app.utils.session_storage sha256:151a493be1bd7444
+// @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.stores.chat_store sha256:a23366b883e1edc2
+// @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
+// @ref default sdk.stores.room_store sha256:c2349a0cd3046ade
+// @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
+// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
 // Remove the retired account's session, store, message, read-marker, passkey, cached-passphrase, E2EE settings/overrides/trust-store, chat-state, and room-OpenPGP data from explicit storage namespaces while preserving its OpenPGP private key storage.
 export async function clearAccountLocalData(jid: string): Promise<void> {
   const bareJid = getBareJid(jid)

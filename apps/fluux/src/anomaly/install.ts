@@ -1,5 +1,29 @@
 // @scope.file app.anomaly.install
-// @hash sha256:448606ef32f59716
+// @hash sha256:ecb76b5aafa4c386
+// @ref default app.anomaly.denominators sha256:b95a3ba68d71cf19
+// @ref default app.anomaly.detectors.archive_merge sha256:66781cc0fb46ff7d
+// @ref default app.anomaly.detectors.metric_counts sha256:b22646423106b4d7
+// @ref default app.anomaly.detectors.pointer_regression sha256:f14ff899e01afa26
+// @ref default app.anomaly.detectors.signal_records sha256:394ed79dc1a9f558
+// @ref default app.anomaly.detectors.stanza_facts sha256:9ce612711cff59c9
+// @ref default app.anomaly.detectors.tick sha256:3dee3092f73f29d8
+// @ref default app.anomaly.detectors.xmpp_traffic sha256:2f8ae90d8c8da405
+// @ref default app.anomaly.environment sha256:1e8e845a6b9ebb55
+// @ref default app.anomaly.gate sha256:2ee313976c5d8146
+// @ref default app.anomaly.identity sha256:db7693773ee8b2f5
+// @ref default app.anomaly.perf_measures sha256:86e5e1b8efdc88e7
+// @ref default app.anomaly.recorder sha256:fa8778fbceb82669
+// @ref default app.anomaly.sinks.memory sha256:c079ef7f13632b89
+// @ref default app.anomaly.sinks.tauri sha256:fb6f1646b6c91785
+// @ref default app.anomaly.values sha256:f96eedc82c87fef4
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.anomaly_metric sha256:c70f81bd27694c89
+// @ref default app.utils.anomaly_observation sha256:4959323c01f480ad
+// @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.stores.read_state_generation sha256:b633fd96bf7fa881
+// @ref default sdk.utils.measure sha256:689bbfa4be1b9054
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Module-level singleton lifecycle coordinator for the anomaly runtime that wires signal/metric/observation seams, SDK diagnostics, XMPP stanza observers, store denominators, and the detector tick. Keeps the recorder and its rate/cooldown bounds alive across `React.StrictMode` remounts while cleanly detaching and reattaching subscriptions.
 /**
  * Lifecycle for the anomaly system.

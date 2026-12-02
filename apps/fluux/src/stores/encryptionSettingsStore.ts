@@ -1,5 +1,7 @@
 // @scope.file app.stores.encryption_settings_store
-// @hash sha256:f69555d8240cf5e2
+// @hash sha256:5116cba3961c7570
+// @ref default app.accounts.security_account sha256:46e61f9177009838
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Account-scoped Zustand store persisting opt-in OpenPGP enablement (off by default) and tracking per-account plugin registration nonces and typed failures.
 // Reconciles foreground state against background runtime completions on account switch and synchronizes saved-message sealing preference.
 

@@ -1,5 +1,16 @@
 // @scope.file app.components.settings_components.notifications_settings
-// @hash sha256:00fd2d127dae5baf
+// @hash sha256:05b0d2e0f6ebb115
+// @ref default app.hooks.use_notification_permission sha256:6856f4917ae8617b
+// @ref default app.hooks.use_web_push sha256:e1826164566a8479
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.badge_diagnostics_export sha256:9354fc24a626deae
+// @ref default app.utils.tauri_platform sha256:b816102598c3e0bb
+// @ref default app.utils.window_behavior sha256:eb14b4323345254d
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
+// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Render platform-adaptive notification settings across iOS (delegating to `IosNotificationsCard` and native preview/sound controls), macOS/Linux/Windows desktop (OS permission, channel diagnostics, native settings shortcut, system tray), and web/PWA (browser permission and Web Push registration). Guards async permission refreshes with a monotonic read counter to prevent stale focus/unmount overwrites.
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -1,5 +1,11 @@
 // @scope.file sdk.core.chat_side_effects
-// @hash sha256:13b502483106ac1e
+// @hash sha256:6abfef842a8f9855
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.mam sha256:cf16e0ce617f736f
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
+// @ref default sdk.utils.mam_catch_up_utils sha256:05d253b60a413a98
 // Drive foreground lazy history loading for the active 1:1 conversation by combining immediate IndexedDB cache hydration with connected MAM catch-up. Uses the fresh SessionPhase so SM resumptions skip redundant MAM queries while guarding against overlapping fetches and connection errors.
 
 /**

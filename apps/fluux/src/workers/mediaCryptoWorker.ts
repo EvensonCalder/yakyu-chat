@@ -1,5 +1,6 @@
 // @scope.file app.workers.media_crypto_worker
-// @hash sha256:1907e3c1063a4261
+// @hash sha256:ec8b6e6ccd9baf2d
+// @ref default sdk.media.streaming_aes_gcm sha256:9c40a11e90a381ca
 // Dedicated Web Worker streaming AES-GCM attachment encryption and authenticated download decryption directly into OPFS temporary and committed directories.
 // Moves decrypted output into `fluux-media-dec` only after GCM tag verification succeeds and deletes temp files on any failure.
 

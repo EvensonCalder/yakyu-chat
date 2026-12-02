@@ -1,5 +1,11 @@
 // @scope.file app.hooks.use_easter_egg_notifications
-// @hash sha256:d92d32a91e2bba83
+// @hash sha256:2366e4ebb167889b
+// @ref default app.hooks.easter_egg_notification_decision sha256:4c7908cf07946c9a
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Subscribes to chat:animation and room:animation client events to show clickable toasts and queue pending Replay markers for easter eggs received in inactive conversations.
 // Verifies account ownership both on event arrival and when the toast action navigates.
 import { useEffect, useRef } from 'react'

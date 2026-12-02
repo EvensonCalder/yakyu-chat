@@ -1,5 +1,7 @@
 // @scope.file sdk.utils.message_preview
-// @hash sha256:6984305ce1347e66
+// @hash sha256:14e4e7fbc4e84b22
+// @ref default sdk.utils.forwarded_copy_quote sha256:2bf28dfe7212b98b
+// @ref default sdk.utils.preview_quotes sha256:9496577e6a3bf117
 // Formats concise conversation/room list previews by classifying file attachments, safely stripping XEP-0393 message styling without cross-line or placeholder corruption, removing reply/forwarded fallback quotes, and assembling fallback preview text.
 
 /**

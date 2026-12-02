@@ -1,5 +1,6 @@
 // @scope.file app.utils.open_in_browser
-// @hash sha256:09129e3c696d94db
+// @hash sha256:b572e50b3d682716
+// @ref default app.platform.index sha256:449319cfdb324843
 // Open external URLs in the system browser across shells, dispatching to @tauri-apps/plugin-opener on mobile, @tauri-apps/plugin-shell on desktop, and window.open with noopener,noreferrer on web/PWA.
 
 import { platform } from '@/platform'

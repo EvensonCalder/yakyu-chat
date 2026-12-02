@@ -1,5 +1,7 @@
 // @scope.file sdk.stores.shared.message_update_handoff
-// @hash sha256:74412260888b39d7
+// @hash sha256:1bee4a72d4f537d7
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Serializes per-entity cache operations and durable message-update handoffs against in-flight cache hydration so late hydration commits do not clobber live mutations. Tracks per-field supersession across overlapping resident updates so older completions never overwrite newer field values.
 
 import { captureStorageScope } from '../../utils/storageScope'

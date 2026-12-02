@@ -1,5 +1,22 @@
 // @scope.file app.components.sidebar_components.rooms_list
-// @hash sha256:5fd0d08a7af41b48
+// @hash sha256:3035d1a50205c716
+// @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
+// @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
+// @ref default app.hooks.use_room_password_prompt sha256:966908b683492f43
+// @ref default app.utils.date_format sha256:1542069d6453934c
+// @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
+// @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.room_counts sha256:54edbe678ea12bda
+// @ref default app.utils.room_join_error sha256:060f3fb72bbef2f0
+// @ref default app.utils.room_tooltip sha256:3f7a29d82d09947b
+// @ref default app.utils.room_typing sha256:9c772cef331e56e4
+// @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.room_selectors sha256:3f16ade0f17d8bac
+// @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
 // Render the sectioned sidebar rooms list, invitations banner, bookmark/join context menus, and memoized RoomItem rows. Subscribes only to section-encoded ordered room JIDs at the list level so multi-room join and MAM sync churn only re-renders individual affected rows.
 import { isSpamModerated } from '@/utils/spamModeration'
 import React, { useState, useRef, useLayoutEffect, memo } from 'react'

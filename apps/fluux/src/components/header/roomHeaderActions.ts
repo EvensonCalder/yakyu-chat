@@ -1,5 +1,6 @@
 // @scope.file app.components.header.room_header_actions
-// @hash sha256:1992c2456e074c36
+// @hash sha256:eb24797d62ec5e25
+// @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
 // Builds MUC header notification and room-management action groups (`buildNotifyGroup`, `buildManagementGroup`), encoding bookmark-persistence vs. session-only notification semantics, save-failure surfacing, and owner/admin capability gating.
 
 import type { TFunction } from 'i18next'

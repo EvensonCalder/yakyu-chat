@@ -1,5 +1,23 @@
 // @scope.file openpgp.open_pgpplugin_base
-// @hash sha256:2cd10e5c13bd935a
+// @hash sha256:de2ad247354f831b
+// @ref default openpgp.backup_identity sha256:902778b3655d1b98
+// @ref default openpgp.backup_marker sha256:3333d5919e876178
+// @ref default openpgp.backup_passphrase sha256:64cbb7babb895a2d
+// @ref default openpgp.classify_boundary_error sha256:fda43640881253ec
+// @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
+// @ref default openpgp.legacy_trust_migration sha256:f57a0c4f5b2d5917
+// @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad
+// @ref default openpgp.ox_public_keys_list sha256:678bf3b06d492a4c
+// @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
+// @ref default openpgp.peer_cert_cache sha256:4fdba7911b676bc3
+// @ref default openpgp.secret_key_probe sha256:5d48cebbad7e83f0
+// @ref default openpgp.trust_records sha256:3f570f5db9a320b6
+// @ref default openpgp.trust_state_integrity sha256:588da1fa074f7e23
+// @ref default openpgp.verification_sync sha256:57554a1ab1e20d31
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+// @ref default sdk.core.e2ee.payload_envelope sha256:3ccd7d3d55a40f2b
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.discovery sha256:e60e59b61153fea1
 // Own the backend-independent XEP-0373 (OX) protocol layer shared by desktop and web plugins, including PEP key publication/fetching, peer key management, trust evaluation, pending-verification draining, own-key conflict handling, and cross-device verification sync. Concrete subclasses implement only the abstract cryptographic operations.
 
 /**
@@ -3628,8 +3646,11 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   }
 
   // @scope openpgp.room_signcrypt
-  // @hash sha256:cf83a9b4277a087a
+  // @hash sha256:528e3cae56016659
   // @implements spec.stanza_encryption sha256:675e698ae3feca9f
+  // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+  // @ref default sdk.core.e2ee.payload_envelope sha256:3ccd7d3d55a40f2b
+  // @ref default sdk.core.jid sha256:c00739073e04c890
   // Bind signcrypt to the direct peer or room address across key-holding participants and own announced keys; skip MUC members confirmed without a published key while failing closed on own-key conflict, incomplete keysets, or distrusted/held keys.
   async encrypt(handle: ConversationHandle, plaintext: Uint8Array): Promise<EncryptedPayload> {
     const ctx = this.requireCtx()
@@ -3741,8 +3762,10 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   }
 
   // @scope openpgp.verify_signcrypt
-  // @hash sha256:f81ad674ff728654
+  // @hash sha256:1aa8fd9f0cdd1e32
   // @implements spec.stanza_encryption sha256:675e698ae3feca9f
+  // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+  // @ref default sdk.core.jid sha256:c00739073e04c890
   // Verify direct and room signcrypt envelopes against expected addressee, sender JID, and timestamp skew (skipped on retry); fail transiently on missing room signer keys instead of exposing untrusted plaintext.
   async decrypt(
     handle: ConversationHandle,

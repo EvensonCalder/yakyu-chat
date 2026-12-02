@@ -1,5 +1,7 @@
 // @scope.file tauri.download
-// @hash sha256:3bc3cd15966eaf7d
+// @hash sha256:f573a7412fc1554e
+// @ref default tauri.invoke_headers sha256:8cfec4fa9e19549b
+// @ref default tauri.upload sha256:4e087b35154d2427
 // Perform native HTTP downloads with optional XEP-0454 AES-256-GCM decryption and throttled progress events. Uses Tauri raw IPC envelopes and atomic streaming-to-disk to avoid JSON array serialization stalls on large attachments.
 
 //! Native HTTP download with optional AES-256-GCM media decryption

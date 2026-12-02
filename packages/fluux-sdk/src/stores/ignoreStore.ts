@@ -1,5 +1,7 @@
 // @scope.file sdk.stores.ignore_store
-// @hash sha256:0861f2432e27379e
+// @hash sha256:8f4c4896b2649d74
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Persists account-scoped per-room ignored user lists and provides message, reply, and reaction filters keyed by occupant ID, bare JID, or nick priority. Returns an explicit empty payload on missing storage keys so account switches clear prior in-memory lists instead of retaining stale state.
 
 import { createStore } from 'zustand/vanilla'

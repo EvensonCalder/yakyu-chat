@@ -1,5 +1,10 @@
 // @scope.file sdk.hooks.use_room_actions
-// @hash sha256:75f1d244fb99c879
+// @hash sha256:f869612ddfcb37f7
+// @ref default sdk.hooks.use_polls sha256:92e7cf87426b09fc
+// @ref default sdk.hooks.use_room_management sha256:a93886e1aca7eaa7
+// @ref default sdk.hooks.use_room_moderation sha256:39e0e09ae306441d
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // Provide stable MUC room action callbacks (join/leave, messaging, reactions, corrections, retractions, read pointers, drafts, backward history, plus composed poll, moderation, and management slices) with zero store subscriptions.
 
 import { isSpamModerated } from '../utils/moderation'

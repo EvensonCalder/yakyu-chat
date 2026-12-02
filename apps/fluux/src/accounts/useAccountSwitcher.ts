@@ -1,5 +1,7 @@
 // @scope.file app.accounts.use_account_switcher
-// @hash sha256:ad42377f488df166
+// @hash sha256:df520fe5a4434874
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // React hook deriving the sidebar AccountSwitcher model (presence, nickname, avatar, and combined chat+room unread count) across all active AccountRuntimes.
 // Coalesces bursty SDK store and presence updates into a 200 ms throttled refresh.
 

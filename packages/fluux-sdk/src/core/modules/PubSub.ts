@@ -1,5 +1,14 @@
 // @scope.file sdk.core.modules.pub_sub
-// @hash sha256:e47d85bd7376e87e
+// @hash sha256:d371146a60b40394
+// @ref default sdk.core.bookmark_item sha256:758c5e1f64d8aa1f
+// @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.conversation_sync sha256:5a565460ebcf69e3
+// @ref default sdk.core.modules.mds sha256:c682b3e685a69aaf
+// @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
+// @ref default sdk.core.modules.saved_messages sha256:585dcc6490108fa1
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Implements XEP-0060 PubSub and XEP-0163 PEP event dispatching alongside generic `publish`, `retract`, `deleteNode`, `query`, and `subscribe` APIs used by native features and E2EE plugins. Claims PEP event messages via `PUBSUB_CLAIMS` ahead of `Chat` and normalizes synthetic vCard avatar updates through `handlePubSubEvent`.
 
 /**

@@ -1,5 +1,25 @@
 // @scope.file sdk.stores.read_tracker.read_tracker
-// @hash sha256:f69a8fe8d638ef3c
+// @hash sha256:b9f18cf446bedcf0
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.local_mds_publishes sha256:bbd201d244d5d54b
+// @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
+// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.stores.local_read_events sha256:f7c5254e389fd377
+// @ref default sdk.stores.settled_read_events sha256:070acda61f1454ca
+// @ref default sdk.stores.shared.divider_advance sha256:22bf5a6f49dda938
+// @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
+// @ref default sdk.stores.shared.pending_entity_writes sha256:9646b338e365346c
+// @ref default sdk.stores.shared.purged_markers sha256:eaeacdf14b706697
+// @ref default sdk.stores.shared.read_marker_sync sha256:0c0ced2eadcb33ce
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
+// @ref default sdk.stores.shared.read_state sha256:07019065de235461
+// @ref default sdk.stores.shared.recount_diagnostics sha256:fc08c30dcb176ca7
+// @ref default sdk.stores.shared.recount_retry sha256:32cadc6929c77687
+// @ref default sdk.stores.shared.transient_unread sha256:54f829be4bd85ba7
+// @ref default sdk.stores.shared.viewport_evidence sha256:6c254d6603f8c9d2
+// @ref default sdk.utils.message_renderability sha256:4ef5433bc889b101
 // Encapsulates the shared read-position, unread-count, divider, and XEP-0490 remote-marker coordination engine for both chat and room stores via injected storage ports. Mediates live arrivals, viewport-at-edge evidence, transient unpersisted unread overlays, purged-marker caches, and deferred archive recounts in single-transaction patches.
 
 import { badgeMessageKey, createBadgeMessageKey } from '../../diagnostics/badgeIdentity'

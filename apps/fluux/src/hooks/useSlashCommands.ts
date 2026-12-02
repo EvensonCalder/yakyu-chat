@@ -1,5 +1,7 @@
 // @scope.file app.hooks.use_slash_commands
-// @hash sha256:fb26c4626270cd62
+// @hash sha256:ae7a5468575547c4
+// @ref default app.commands.parse_slash_input sha256:485446c632187e75
+// @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // Binds the slash-command parser and registry to a CommandContext, exposing resolveInput (returning sendable text or 'consumed' with toast feedback) and classifyInput for the composer send-button indicator.
 
 import { useCallback } from 'react'

@@ -1,5 +1,10 @@
 // @scope.file app.hooks.use_ignore_sync
-// @hash sha256:fc87a87d0b127f3b
+// @hash sha256:a540ac1c943a1979
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.ignore sha256:3bbf737c26de1ee4
+// @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Lazily syncs per-room ignored-user lists with XMPP PEP (XEP-0223), fetching once per room on first activation per session and debouncing subsequent local mutations.
 // Preserves edits made while an initial fetch is in flight and rolls back the tracked server baseline on publish failure so the next mutation retries.
 import { useEffect, useMemo, useRef } from 'react'

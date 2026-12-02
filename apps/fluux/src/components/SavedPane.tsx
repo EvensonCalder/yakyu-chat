@@ -1,5 +1,16 @@
 // @scope.file app.components.saved_pane
-// @hash sha256:ef573d3b26830cff
+// @hash sha256:7988c2e7dae05c7f
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.search_context_view sha256:df4fe4b5a3b21be0
+// @ref default app.components.sidebar_components.saved_view sha256:fdb24a6845c5b929
+// @ref default app.hooks.use_saved_list sha256:282b6584a4db9a3a
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.utils.saved_latest_copy sha256:2fbf4d7cffde4e3d
 // Wide-layout detail pane for the Saved tab showing a read-only local-cache context preview (SearchContextMessageList) around the selected saved message, or falling back to a saved copy blockquote, locked state, or empty onboarding illustration. Never joins rooms, fetches network history, or marks messages read; delegates opening the real conversation to the parent-owned onOpen.
 /**
  * SavedPane - the central pane of the Saved tab on a wide window.

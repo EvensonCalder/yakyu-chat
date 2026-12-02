@@ -1,5 +1,16 @@
 // @scope.file app.components.chat_header
-// @hash sha256:583a7d29bec0aa04
+// @hash sha256:0916a78a33bb2088
+// @ref default app.components.header.encryption_shield sha256:104e4c7dab6f2c6e
+// @ref default app.components.header.header_overflow sha256:209eab23bdab79b3
+// @ref default app.components.self_chat_presence sha256:975d164067c73378
+// @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
+// @ref default app.utils.clipboard sha256:f41505c6f890b4be
+// @ref default app.utils.menu_selection sha256:2a33de66f5c354ba
+// @ref default app.utils.status_text sha256:3b2fc0783063177f
+// @ref default sdk.hooks.use_contact_time sha256:dfc0a2efc2a8d72b
+// @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3
+// @ref default sdk.hooks.use_saved_messages sha256:100a1ef0f32dd5f3
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the conversation header for 1:1 chats and groupchats with focused per-contact presence/time subscriptions, encryption shield controls, overflow actions, and contact management dialogs.
 
 /**

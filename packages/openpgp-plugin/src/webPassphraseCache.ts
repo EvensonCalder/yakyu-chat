@@ -1,5 +1,7 @@
 // @scope.file openpgp.web_passphrase_cache
-// @hash sha256:1bc206541140e3eb
+// @hash sha256:95500b0e4384707c
+// @ref default openpgp.cached_lease sha256:7afc266fb2f97f96
+// @ref default openpgp.save_cached_lease sha256:aed3a8166e9048e4
 // Manage browser-local IndexedDB caching of explicitly remembered web OpenPGP unlock passphrases encrypted under a non-extractable AES-GCM CryptoKey per bare JID. Operates strictly best-effort so cache errors degrade cleanly to prompting the user without blocking unlock.
 
 /**

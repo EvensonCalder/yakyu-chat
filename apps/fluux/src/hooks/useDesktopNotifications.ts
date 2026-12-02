@@ -1,5 +1,34 @@
 // @scope.file app.hooks.use_desktop_notifications
-// @hash sha256:da4b720465f9c6b0
+// @hash sha256:0f64050e8c3174e4
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.accounts.apns_tap_route sha256:6d80a4c83ed4bcd7
+// @ref default app.hooks.notification_coalescer sha256:c49044307b7a03ff
+// @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default app.hooks.use_notification_permission sha256:6856f4917ae8617b
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
+// @ref default app.utils.attention sha256:28c13f979acb3bc4
+// @ref default app.utils.dismiss_notification sha256:8f26189cd9864d28
+// @ref default app.utils.local_message_notification sha256:efa91e52ae677d9a
+// @ref default app.utils.native_notification sha256:395520af320ae6d7
+// @ref default app.utils.notification_avatar sha256:ab44dac7e8ec55f7
+// @ref default app.utils.notification_navigation sha256:c4e532a55a743711
+// @ref default app.utils.notification_routing sha256:9ab6768102a9f693
+// @ref default app.utils.post_plugin_notification sha256:558a01a71c1837c4
+// @ref default app.utils.tauri_platform sha256:b816102598c3e0bb
+// @ref default app.utils.web_notification sha256:8b6e91f8d1ff4e17
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.mention_detection sha256:cf8853a68a9c70cd
+// @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
+// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
+// @ref default sdk.stores.settled_read_events sha256:070acda61f1454ca
+// @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
+// @ref default sdk.utils.notification_message sha256:ba609246f9096aa1
 // Coordinates incoming chat and room notifications across OS native backends, mobile push/action plugins, web Notification API, and foreground in-app banners, including post-reconnect coalescing and read-sync dismissal.
 // Revalidates session generation, DND status, foreground visibility, and message identity across async avatar/platform steps so stale or retracted notifications never surface.
 import { useEffect, useRef } from 'react'
@@ -207,11 +236,14 @@ export function useDesktopNotifications(background = false): void {
     let unlistenPushTap: (() => void) | undefined
     if (platform().usesNativePush) {
       // @scope app.accounts.apns_tap_route
-      // @hash sha256:44a83840a44a087c
+      // @hash sha256:6d80a4c83ed4bcd7
       // @implements spec.account_runtime sha256:e1dcaf1748eefa02
       // @ref app.accounts.apns_recipient sha256:e901dabe6134db1d : Distinguish missing legacy ownership from malformed ownership.
-      // @ref app.accounts.registry sha256:01887c263abff542 : Route only to the runtime that owns the notification recipient.
+      // @ref app.accounts.registry sha256:8d7489e7becd7f74 : Route only to the runtime that owns the notification recipient.
       // @ref.ignore sdk.connection.sm_session : getState here reads the recipient's room store.
+      // @ref default app.utils.native_notification sha256:395520af320ae6d7
+      // @ref default app.utils.notification_navigation sha256:c4e532a55a743711
+      // @ref default app.utils.push_tap_target sha256:31a323aef85527a9
       // Resolve and classify a retained tap against the recipient's account.
       const takePushTap = () => {
         void invoke<{ payload?: Record<string, unknown> | null }>('plugin:push|take_pending_tap')

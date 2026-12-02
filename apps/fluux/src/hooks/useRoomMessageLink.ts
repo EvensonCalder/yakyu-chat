@@ -1,5 +1,10 @@
 // @scope.file app.hooks.use_room_message_link
-// @hash sha256:8ff9b18aba3beb0d
+// @hash sha256:d3d5ae5ca3ec859f
+// @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Resolves room message links across a deliberate room join while chaining behind any in-flight archive catch-up bridge so earlier pages cannot displace the target. Preserves pending links across transient disconnects and StrictMode replays, clears them on account change, and bridges gaps only for freshly fetched archive hits.
 
 import { useCallback, useLayoutEffect, useRef } from 'react'

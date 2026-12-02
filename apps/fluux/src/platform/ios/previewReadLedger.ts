@@ -1,5 +1,10 @@
 // @scope.file app.platform.ios.preview_read_ledger
-// @hash sha256:e6989ca2a69a943e
+// @hash sha256:bf5e4bb05b88ab6b
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.stores.local_read_events sha256:f7c5254e389fd377
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
+// @ref default sdk.utils.message_cache sha256:4b2314673b853059
 // Synchronizes exact local read receipts and at-most-once app notification reservations (`claimApp`) with the iOS Notification Service Extension ledger keyed by authoritative archive stanza IDs.
 // Buffers early reads until the preview session epoch attaches and rejects stale or retracted claims.
 

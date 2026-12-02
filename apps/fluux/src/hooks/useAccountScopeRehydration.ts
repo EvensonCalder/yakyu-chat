@@ -1,5 +1,10 @@
 // @scope.file app.hooks.use_account_scope_rehydration
-// @hash sha256:809d3049a62720ef
+// @hash sha256:4ccd31ed167efe48
+// @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
+// @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
+// @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
 // Rehydrates app-layer account-scoped encryption and plaintext-override stores from localStorage whenever the active bare JID changes outside a multi-account runtime registry.
 // Must run before E2EE plugin registration so persisted preferences load first.
 import { useEffect, useRef } from 'react'

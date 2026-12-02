@@ -1,5 +1,7 @@
 // @scope.file sdk.stores.shared.pending_retractions
-// @hash sha256:0f48514a91091aba
+// @hash sha256:39e1126f8a35ff42
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // Stores bounded per-entity queues (capped at 50) of XEP-0424/0425 retractions whose targets were not resident on arrival, and replays them onto newly loaded or arriving message slices via tiered identity resolution so tombstones land late rather than never.
 
 /**

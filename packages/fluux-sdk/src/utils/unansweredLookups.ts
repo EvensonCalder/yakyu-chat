@@ -1,5 +1,7 @@
 // @scope.file sdk.utils.unanswered_lookups
-// @hash sha256:3694f98773ca57f6
+// @hash sha256:4446376b64d6fce2
+// @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+// @ref default sdk.utils.idb_connection sha256:ba47f2044ac1870f
 // Tracks avatar lookup timeouts in a dedicated IndexedDB store separate from definitive no-avatar entries, applying escalating backoff per avatar-version lineage and resetting immediately when a new avatar hash is announced or an answer arrives.
 
 import { avatarCacheState, invalidateAllAvatarVersions, type AvatarVersion } from './avatarState'

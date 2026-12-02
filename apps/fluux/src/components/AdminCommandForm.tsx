@@ -1,5 +1,6 @@
 // @scope.file app.components.admin_command_form
-// @hash sha256:cab1d81219e46985
+// @hash sha256:311d77cc74fe94ec
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Render multi-step XEP-0050/XEP-0133 admin command forms and result views, preserving hidden fields on submission and pre-filling accountjid or split user/host fields when targeting a user.
 
 import { useState } from 'react'

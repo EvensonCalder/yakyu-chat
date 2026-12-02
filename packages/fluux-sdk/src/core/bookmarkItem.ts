@@ -1,5 +1,8 @@
 // @scope.file sdk.core.bookmark_item
-// @hash sha256:666ad3d9dd066055
+// @hash sha256:758c5e1f64d8aa1f
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
 // Parse XEP-0402 conference bookmark items and round-trip foreign <extensions/> children with their inherited XML namespace declarations intact. Shared by initial bookmark loading and live PEP notifications so republishing never strips other clients' extensions (XEP-0402 §3.4) or normalizes absent nicknames.
 
 import { Element } from '@xmpp/client'

@@ -1,5 +1,6 @@
 // @scope.file app.components.header.encryption_shield
-// @hash sha256:b9bd53152f070b26
+// @hash sha256:104e4c7dab6f2c6e
+// @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
 // Provides header encryption status indicators (`EncryptionShield`, `KeyLockedIcon`, and `shouldShowEncryptionShield`), mapping `ConversationEncryptionState` across DM and MUC modes to tooltips, trust visuals, and actionable popovers.
 
 import { useEffect, useRef, useState } from 'react'
@@ -88,9 +89,12 @@ export function KeyLockedIcon({ fingerprint }: { fingerprint?: string }) {
 }
 
 // @scope app.encryption.shield_popover
-// @hash sha256:b04541376818fa09
+// @hash sha256:b5645116d69b6e01
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref app.encryption.conversation_state sha256:25cc40455851c218 : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
+// @ref app.encryption.conversation_state sha256:423249c5e87fb6bd : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
+// @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
+// @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
+// @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // Trigger live on-demand peer/room encryption refresh when opened and present actionable Room Settings / Encryption Settings shortcuts instead of misleading rejection headings.
 export function EncryptionShield({
   state,

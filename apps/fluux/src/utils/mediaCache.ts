@@ -1,5 +1,9 @@
 // @scope.file app.utils.media_cache
-// @hash sha256:93407495dc75542c
+// @hash sha256:795fe5dfc1684802
+// @ref default app.media.encrypted_request sha256:3a49a0f4a7f6e5ff
+// @ref default app.media.opfs_stream sha256:0c05b9c92e553a46
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.tauri_download sha256:1e316b5bd376b8e6
 // Platform-specific media cache (Tauri filesystem asset URLs and Web Cache API/OPFS blob URLs) with in-flight deduplication, encrypted-media decryption caching, size accounting, and teardown revocation.
 /**
  * Media cache with platform-specific backends:
@@ -437,10 +441,11 @@ export async function resolveWebEncryptedMediaUrl(
 }
 
 // @scope app.media.fetch_encrypted_web
-// @hash sha256:e454ca708c3b104c
+// @hash sha256:3ea6d6ac2cc97d01
 // @implements spec.encrypted_media sha256:b42e1b21e2aa922c
 // @ref default app.media.encrypted_request sha256:3a49a0f4a7f6e5ff
 // @ref app.media.opfs_stream sha256:0c05b9c92e553a46 : Hand large ciphertext streams to the authenticated disk pipeline.
+// @ref default sdk.core.modules.media_encryption sha256:5b6607d393d385be
 // Retry CORS-failing cached responses with cache reload while authenticating ciphertext via OPFS streaming or in-memory AES-GCM.
 async function doResolveWebEncrypted(request: EncryptedMediaRequest): Promise<string> {
   const { url, encryption, cacheId } = request

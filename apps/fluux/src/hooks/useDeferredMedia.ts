@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_deferred_media
-// @hash sha256:d51a699769f22f99
+// @hash sha256:0260da26e67b8f02
+// @ref default app.utils.media_autoload sha256:4e081bbdc65336e9
 // Gates a single remote media fetch behind the active conversation's media-autoload policy and per-session user approval.
 // Own-authored messages always bypass deferral since they carry no third-party IP-leak or safety risk.
 import { useState } from 'react'

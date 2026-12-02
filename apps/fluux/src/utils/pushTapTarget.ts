@@ -1,5 +1,6 @@
 // @scope.file app.utils.push_tap_target
-// @hash sha256:e9f6b3c75304eab5
+// @hash sha256:31a323aef85527a9
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Parse and validate APNs remote notification payloads into bare-JID conversation or room navigation targets and distinguish malformed recipients from absent legacy fields.
 
 import { getBareJid, validateBareJid } from '@fluux/sdk'

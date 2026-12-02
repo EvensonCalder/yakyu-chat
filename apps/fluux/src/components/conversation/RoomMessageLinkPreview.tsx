@@ -1,5 +1,15 @@
 // @scope.file app.components.conversation.room_message_link_preview
-// @hash sha256:cf79f42a002cae4c
+// @hash sha256:35daae17109063d4
+// @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
+// @ref default app.utils.message_styles sha256:d4677af631cfba8e
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.stores.shared.correction_handoff sha256:4b32fdc8530f58ab
+// @ref default sdk.utils.message_cache_updates sha256:c08a5a7398dabd21
+// @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d
+// @ref default ui.avatar sha256:b14db9e53632207b
 // Resolves and renders a reader-verified preview of a linked room message from the user's own local history or archive, staying live across edits and retractions. Never trusts sender-supplied quote text and skips retracted, undecrypted, or unsupported-encryption messages.
 
 import { useCallback, useEffect, useRef, useState } from 'react'

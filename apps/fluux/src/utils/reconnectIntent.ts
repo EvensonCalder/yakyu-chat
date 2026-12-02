@@ -1,8 +1,9 @@
 import { getBareJid } from '@fluux/sdk'
 
 // @scope.file app.startup.reconnect_intent
-// @hash sha256:7c669a9da3726feb
+// @hash sha256:d547a1307eaefe1d
 // @implements spec.connection sha256:695901b5840f8b1c
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Logout intent survives credential cleanup and WebView reloads.
 
 /**

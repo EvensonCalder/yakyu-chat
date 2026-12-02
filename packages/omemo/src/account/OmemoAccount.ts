@@ -1,5 +1,16 @@
 // @scope.file omemo.account.omemo_account
-// @hash sha256:e5a8ed1b160e89a2
+// @hash sha256:04e790a5a9f64058
+// @ref default omemo.errors sha256:a798ecaecb68baf7
+// @ref default omemo.identity.identity sha256:e049fe6e2dd911eb
+// @ref default omemo.omemo2.codec sha256:e5b82fe49b4ae04e
+// @ref default omemo.omemo2.wire sha256:8d4e594c558b5005
+// @ref default omemo.prekeys.prekeys sha256:138efe1686b003c2
+// @ref default omemo.primitives.aead sha256:eee542e3f909db83
+// @ref default omemo.primitives.bytes sha256:fc214b05237fd9cd
+// @ref default omemo.primitives.xeddsa sha256:646eb8083a031025
+// @ref default omemo.ratchet.ratchet sha256:6d8628d78d2e851a
+// @ref default omemo.x3dh.x3dh sha256:1e0060cd3e1c992b
+// @ref.ignore omemo_plugin.store : abstract OmemoStore interface parameter implemented by downstream plugins
 // Orchestrates XEP-0384 OMEMO 2 account lifecycle, key-bundle management, X3DH session setup, crossed-initiation tie-breaking, and multi-recipient content-agnostic encryption/decryption.
 // Serializes all session read-modify-write operations through an internal queue and enforces authenticate-before-commit so unverified messages never consume one-time prekeys, bind identities, or mutate ratchets.
 

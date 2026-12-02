@@ -1,5 +1,13 @@
 // @scope.file sdk.core.saved_messages_side_effects
-// @hash sha256:a17324685f8c178e
+// @hash sha256:54a3fa6ed21ccd02
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.logger sha256:31434abac5cb53fc
+// @ref default sdk.core.modules.saved_messages sha256:585dcc6490108fa1
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.hooks.shared.mam_cursor sha256:db749b26395a1bce
+// @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
+// @ref default sdk.utils.saved_latest_copy sha256:2fbf4d7cffde4e3d
+// @ref default sdk.utils.saved_message_keys sha256:455679804e12917e
 // Synchronize local saved-message saves and retractions with the account's private PEP node, reconcile +notify pushes from peer devices, and strip text from entries whose originals were deleted. Guards all async work with an account/teardown epoch and only replaces local state on an answered fetch.
 
 /**

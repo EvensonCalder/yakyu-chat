@@ -1,5 +1,6 @@
 // @scope.file app.utils.tauri_download
-// @hash sha256:bc3ac3c36b3b40f1
+// @hash sha256:1e316b5bd376b8e6
+// @ref default app.utils.tauri_invoke_headers sha256:40ebd208dc1e66a2
 // Download files over Tauri's raw binary IPC (download_file) or stream them directly to disk (download_file_to_path) with optional Rust-side XEP-0454 AES-256-GCM decryption and progress events, avoiding @tauri-apps/plugin-http JSON array main-thread stalls.
 
 /**

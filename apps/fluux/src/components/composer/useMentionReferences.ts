@@ -1,5 +1,6 @@
 // @scope.file app.components.composer.use_mention_references
-// @hash sha256:f8deae85feaa7ce2
+// @hash sha256:72f6d6266fa17c96
+// @ref default app.components.composer.reconcile_references sha256:ddc7941cefedff59
 // Tracks a room draft's `MentionReference[]` alongside the exact baseline text they belong to, adopting editor-emitted references directly while reconciling offsets across external composer rewrites, mention insertions, and draft restorations.
 
 import { useCallback, useRef, useState } from 'react'

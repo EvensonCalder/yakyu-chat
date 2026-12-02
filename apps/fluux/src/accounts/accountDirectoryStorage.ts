@@ -1,5 +1,6 @@
 // @scope.file app.accounts.account_directory_storage
-// @hash sha256:2ac6001def983d28
+// @hash sha256:5bf784a566313be8
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Persistent localStorage schema and validated codec for the native multi-account directory (`fluux:native-accounts:v1`).
 // Normalizes and deduplicates saved records by bare JID and drops invalid entries or dangling activeJid pointers on read.
 

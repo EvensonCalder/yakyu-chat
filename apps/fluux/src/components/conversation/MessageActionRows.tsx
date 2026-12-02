@@ -1,5 +1,6 @@
 // @scope.file app.components.conversation.message_action_rows
-// @hash sha256:c107c68548a4ef00
+// @hash sha256:b3c24cae8b715d57
+// @ref default app.utils.save_action sha256:7a4e114e3afdee5a
 // Single source of truth for message menu actions and their ordering, shared between pointer MessageContextMenu and touch MessageActionSheet with >=44px touch padding when touch is enabled.
 /** The message actions, in one order, for both menus: the touch sheet and the pointer menu. */
 import type { Ref } from 'react'

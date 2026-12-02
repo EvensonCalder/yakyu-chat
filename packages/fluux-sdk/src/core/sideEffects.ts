@@ -1,5 +1,11 @@
 // @scope.file sdk.core.side_effects
-// @hash sha256:b5f4f04d867d8db9
+// @hash sha256:52ec526fd909499a
+// @ref default sdk.core.background_sync sha256:9bd0d3e5e1bc9210
+// @ref default sdk.core.chat_side_effects sha256:6abfef842a8f9855
+// @ref default sdk.core.conversation_sync_side_effects sha256:a18dc3e17d082964
+// @ref default sdk.core.mds_side_effects sha256:6aab135e02414d34
+// @ref default sdk.core.room_side_effects sha256:5bce91e59a05bc17
+// @ref default sdk.core.saved_messages_side_effects sha256:54a3fa6ed21ccd02
 // Aggregate and wire all store-driven SDK side effects (chat, room, background sync, conversation sync, MDS, and saved messages) under one setupStoreSideEffects() entrypoint and unified teardown callback. Re-exports individual setup helpers and options for targeted composition and testing.
 
 /**

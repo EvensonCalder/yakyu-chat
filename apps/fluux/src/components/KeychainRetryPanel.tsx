@@ -1,5 +1,8 @@
 // @scope.file app.components.keychain_retry_panel
-// @hash sha256:c87ab7a6247fe9fe
+// @hash sha256:58e828b8477684fd
+// @ref default app.components.backup_recovery_error sha256:a97bdab540b175c8
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // Expose a macOS-desktop-only folded disclosure panel offering explicit retry or late-grant adoption for refused OpenPGP keychain access while coordinating busy state with parent recovery flows.
 
 import { useEffect, useState } from 'react'

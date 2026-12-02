@@ -1,5 +1,6 @@
 // @scope.file app.demo.showcase.saved
-// @hash sha256:4c47bf4f3fd0fe12
+// @hash sha256:fe0ac4f9381ae0c7
+// @ref default sdk.utils.saved_message_builder sha256:7f077b587e708f24
 // Seeds curated showcase saved messages through buildSavedMessage and savedStore so highlights and navigation match real user saves, while leaving the default demo's saved list empty for e2e/saved-messages.ts.
 
 /**

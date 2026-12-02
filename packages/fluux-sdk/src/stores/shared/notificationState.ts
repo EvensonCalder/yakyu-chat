@@ -1,5 +1,11 @@
 // @scope.file sdk.stores.shared.notification_state
-// @hash sha256:cefe72750641030a
+// @hash sha256:da5b6f127af2681c
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
+// @ref default sdk.stores.shared.read_state sha256:07019065de235461
+// @ref default sdk.utils.message_renderability sha256:4ef5433bc889b101
+// @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // Pure notification state machine shared by chatStore and roomStore that atomically transitions unreadCount, mentionsCount, firstNewMessageRow, and readPointer across arrival, activation, visibility, read, and divider events. Enforces forward-only read pointers and refuses to advance to positions unresolvable in the supplied slice.
 
 /**

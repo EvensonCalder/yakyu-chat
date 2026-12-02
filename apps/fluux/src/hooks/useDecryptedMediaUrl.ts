@@ -1,5 +1,8 @@
 // @scope.file app.hooks.use_decrypted_media_url
-// @hash sha256:d937dd02b67bfc24
+// @hash sha256:10587f79d4bb7150
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Fetches, AES-GCM decrypts, and caches encrypted attachment media into a playable native asset or blob URL scoped to the active account.
 // Rejects on AEAD authentication failure and discards stale resolutions if the request or account changes before completion.
 import { useState, useEffect, useMemo } from 'react'

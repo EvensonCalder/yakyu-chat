@@ -1,7 +1,8 @@
 // @scope.file sdk.messages.identity
-// @hash sha256:6ac27683f8a35f00
+// @hash sha256:73f8b6573882476f
 // @implements spec.message_identity sha256:34ceb15f66c9e804
-// @ref default sdk.messages.room_authority sha256:6c76400772154ead
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Shared identity tiers unify live, persisted and archived references.
 
 /**

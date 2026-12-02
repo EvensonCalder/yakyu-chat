@@ -1,5 +1,13 @@
 // @scope.file sdk.core.modules.saved_messages
-// @hash sha256:99d3d6964decd0e0
+// @hash sha256:585dcc6490108fa1
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+// @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.utils.saved_seal_hint sha256:1cd506b5c17a1546
+// @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Manages the private PEP node `urn:xmpp:fluux:saved-messages:0` storing one XEP-0297 forwarded copy per saved message with optional OpenPGP self-sealing and a concrete `max_items` ceiling. Exports `parseSavedItems` so live PubSub `+notify` events and IQ fetches share one codec while distinguishing open, locked, and invalid sealed items.
 
 import { xml } from '@xmpp/client'

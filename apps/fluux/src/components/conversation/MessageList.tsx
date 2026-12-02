@@ -1,5 +1,37 @@
 // @scope.file app.components.conversation.message_list
-// @hash sha256:8a844c349fa4412c
+// @hash sha256:5405b809b630366b
+// @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
+// @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
+// @ref default app.components.conversation.fab_animation_class sha256:4fedb8a53db52794
+// @ref default app.components.conversation.fab_visibility sha256:abeb7fcb9a5df35a
+// @ref default app.components.conversation.gap_marker_positions sha256:f07a390169835d76
+// @ref default app.components.conversation.get_top_visible_date sha256:74d6399f0c34c921
+// @ref default app.components.conversation.message_grouping sha256:4aa81d04946cabfd
+// @ref default app.components.conversation.message_height_cache sha256:fa7d7bd39a8c7c9d
+// @ref default app.components.conversation.message_list_items sha256:0f1f8b1439f98df9
+// @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.components.conversation.row_growth_signature sha256:cb63fbe681ca4ef6
+// @ref default app.components.conversation.row_height_estimator sha256:ba7c22ae569c52a7
+// @ref default app.components.conversation.settled_row_snapshot sha256:c5422b11288418c4
+// @ref default app.components.conversation.tanstack_message_virtualizer sha256:2eb1baa13d206a5f
+// @ref default app.components.conversation.use_arrival_jump sha256:138d06d328269677
+// @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
+// @ref default app.components.conversation.use_message_list_scroll sha256:d134c6b9408ff4d6
+// @ref default app.components.conversation.use_row_metrics sha256:15c3456b2599be59
+// @ref default app.components.conversation.use_static_context_landing sha256:8370193ac502576b
+// @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
+// @ref default app.hooks.use_focused_visible_rows sha256:d6c8b6dc650e7ee8
+// @ref default app.hooks.use_message_copy sha256:7922a1a433960128
+// @ref default app.hooks.use_render_cost_probe sha256:c7a4b63e7346210f
+// @ref default app.hooks.use_viewport_observer sha256:d9777001cbc5c82e
+// @ref default app.utils.anomaly_metric sha256:c70f81bd27694c89
+// @ref default app.utils.feature_flags sha256:ad75f2235760eece
+// @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.scroll_debug sha256:8d9edf1254ebc00f
+// @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
+// @ref default app.utils.viewport_metrics sha256:edacf2d74216dbbb
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
 // Core scrollable conversation list owning row deduplication, date grouping, @tanstack/react-virtual windowing (disabled in staticMode previews), persistent height-cache seeding/write-back, scroll-positioning delegation, range selection, floating date/unread overlays, and active-controller registration.
 import { latestJumpVisible } from './fabVisibility'
 /**

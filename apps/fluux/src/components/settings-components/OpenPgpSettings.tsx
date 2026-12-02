@@ -1,5 +1,22 @@
 // @scope.file app.components.settings_components.open_pgp_settings
-// @hash sha256:e4c9e7efd98a4e2b
+// @hash sha256:ff2349d94f61e2db
+// @ref default app.accounts.security_account sha256:46e61f9177009838
+// @ref default app.components.settings_components.open_pgp_backup_status sha256:72d109f8ac50488d
+// @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
+// @ref default app.openpgp.passkeys sha256:4c662008c8874073
+// @ref default app.openpgp.registration sha256:676c4ca8bb18666f
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default openpgp.delete_own_key sha256:155848dba058effd
+// @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
+// @ref default openpgp.secret_key_probe sha256:5d48cebbad7e83f0
+// @ref default openpgp.unlock_lease sha256:b5f56ed110305946
+// @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
+// @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
+// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // Orchestrate the full Settings > Encryption > OpenPGP control panel: PEP support probing, toggle-on silent-fork prevention and identity recovery dialogs, web session unlock, server backup inspection/upload/code-check/restore, file import/export, subkey rotation, and confirmed key deletion. Treats failed or unconfirmed backup probes conservatively as possibly present so replacement and rotation warnings are never skipped.
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -1,5 +1,10 @@
 // @scope.file sdk.utils.avatar_cache
-// @hash sha256:23fefcaffce62afd
+// @hash sha256:c4db9566663615e8
+// @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
+// @ref default sdk.avatar.read_verified_blob sha256:10e1b087fda9e035
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.utils.idb_connection sha256:ba47f2044ac1870f
+// @ref default sdk.utils.unanswered_lookups sha256:4446376b64d6fce2
 // Owns IndexedDB persistence and in-memory blob-URL pooling for contact, room, and XEP-0421 room-occupant avatars, JID-to-hash mappings, TTL-bounded negative no-avatar entries, and PEP-forbidden domain caches. Encodes room-scoped occupant keys to prevent cross-room collisions and coordinates versioned cache invalidation and post-sleep blob URL repair.
 
 /**

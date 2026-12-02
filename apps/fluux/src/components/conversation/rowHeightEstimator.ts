@@ -1,5 +1,7 @@
 // @scope.file app.components.conversation.row_height_estimator
-// @hash sha256:0725e755ec24eee2
+// @hash sha256:ba7c22ae569c52a7
+// @ref default app.utils.message_height.classify_message_body sha256:eb592caaeefd240a
+// @ref default app.utils.message_height.predict_message_text_height sha256:4b90818f88ae524f
 // Pre-DOM row height estimator combining pretext-based text measurement, collapsed-content caps, reserved media/code-block heights, and measured chrome offsets. Supplies accurate initial virtualizer estimates before ResizeObserver settles real row geometry.
 
 import type { RenderItem } from './messageListItems'

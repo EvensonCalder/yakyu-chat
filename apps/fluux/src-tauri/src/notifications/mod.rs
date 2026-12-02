@@ -1,5 +1,8 @@
 // @scope.file tauri.notifications.mod
-// @hash sha256:4c048e83304f86ad
+// @hash sha256:a6f2cdb2dcce934e
+// @ref default tauri.notifications.linux sha256:6872d0a38a32d7ee
+// @ref default tauri.notifications.macos sha256:9006ab45e6f3afce
+// @ref default tauri.notifications.windows sha256:5a08ce548b64dcde
 // Coordinate cross-platform local notification posting, dismissal, permission commands, and click-to-navigate routing. Buffers click targets received before the React listener signals readiness so cold-start notification activations are not lost.
 
 //! Native notification presentation + click routing.

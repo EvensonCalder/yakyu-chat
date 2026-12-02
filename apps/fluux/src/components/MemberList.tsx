@@ -1,5 +1,8 @@
 // @scope.file app.components.member_list
-// @hash sha256:7236d245a09faffb
+// @hash sha256:7fb9c919bb9fec42
+// @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default sdk.hooks.use_roster sha256:8b69631de20ba1a2
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the desktop groupchat right-hand member sidebar, gating store subscriptions so hidden 1:1 chats do not re-render on roster updates.
 
 import { useTranslation } from 'react-i18next'

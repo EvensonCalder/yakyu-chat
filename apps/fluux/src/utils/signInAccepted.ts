@@ -1,5 +1,7 @@
 // @scope.file app.utils.sign_in_accepted
-// @hash sha256:64034f0fff2ce40a
+// @hash sha256:40a878958699434f
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.core.xmppclient sha256:f5cd2fa1802b334c
 // Register a one-shot listener that persists credentials immediately upon connection:authenticated for the target bare JID rather than waiting for post-auth setup, ignoring overlapping connections and cleaning up automatically on terminal error or disconnect.
 
 import { connectionStore, getBareJid } from '@fluux/sdk'

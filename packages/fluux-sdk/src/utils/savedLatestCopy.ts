@@ -1,5 +1,9 @@
 // @scope.file sdk.utils.saved_latest_copy
-// @hash sha256:f744e7bf054df992
+// @hash sha256:2fbf4d7cffde4e3d
+// @ref default sdk.utils.retracted_identities sha256:795fc87b95ad4571
+// @ref default sdk.utils.saved_message_builder sha256:7f077b587e708f24
+// @ref default sdk.utils.saved_message_keys sha256:455679804e12917e
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Resolves the latest durable cache copy of saved message entries using shared saved-message identity checks and identifies saved entries whose original has been retracted in cache even after retraction-ledger rotation.
 
 import * as messageCache from './messageCache'

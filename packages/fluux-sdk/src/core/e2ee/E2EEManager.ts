@@ -1,6 +1,10 @@
 // @scope.file sdk.e2ee.manager
-// @hash sha256:91e9143479395c58
+// @hash sha256:15de94aa550e19ae
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
+// @ref default sdk.core.e2ee.capability_cache sha256:49d02cc53de1ff72
+// @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
+// @ref default sdk.core.e2ee.plugin_storage sha256:122d77ac81ac8db2
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // Own plugin publication, teardown and dispatch for a single account session.
 
 import { getDomain } from '../jid'

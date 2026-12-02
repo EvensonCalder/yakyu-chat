@@ -1,5 +1,7 @@
 // @scope.file app.components.save_to_password_manager_button
-// @hash sha256:963cf9dfc5a778c3
+// @hash sha256:6440d9b8e66c5856
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default app.utils.save_credential_to_manager sha256:53726d839f6f342a
 // Explicit save-to-password-manager button for Tauri native OpenPGP V6 passphrases where embedded webviews do not reliably detect form submission. Returns null on web or V4 backup-code mode and falls back to copying the passphrase to the clipboard when native credential storage fails.
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'

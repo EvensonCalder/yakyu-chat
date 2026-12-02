@@ -1,5 +1,6 @@
 // @scope.file sdk.core.caps
-// @hash sha256:4add3cea77625a68
+// @hash sha256:93d6a0b17ad849ba
+// @ref default sdk.core.platform sha256:0bbfdf0352644808
 // Define advertised XEP-0115 Entity Capabilities identities, feature lists, octet-sorted verification strings, and SHA-1 caps hashes across platforms. Deduplicates and sorts base plus runtime-enabled features so disco#info responses and presence <c/> hashes stay strictly consistent.
 
 /**

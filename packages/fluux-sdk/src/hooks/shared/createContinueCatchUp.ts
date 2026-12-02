@@ -1,5 +1,9 @@
 // @scope.file sdk.hooks.shared.create_continue_catch_up
-// @hash sha256:232e05ffbf40b8d6
+// @hash sha256:6b58497b81015fba
+// @ref default sdk.hooks.shared.capture_history_target sha256:bb3bfca194039bc5
+// @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
+// @ref default sdk.stores.shared.mam_gap sha256:cc78958bdf71e01d
+// @ref default sdk.utils.mam_catch_up_utils sha256:05d253b60a413a98
 // Create the shared forward-catch-up (load missing messages) callback for 1:1 chats and MUC rooms using selectCatchUpQuery cursor policy. Paginates oldest-first to completion under the manual page cap while guarding against account switches, generation changes, and parked scroll windows.
 
 /**

@@ -1,5 +1,9 @@
 // @scope.file app.hooks.use_web_key_locked
-// @hash sha256:5f82908e21ea1915
+// @hash sha256:ac8c4c7a1df0cfbb
+// @ref default app.platform.index sha256:449319cfdb324843
+// @ref default openpgp.unlock_lease sha256:b5f56ed110305946
+// @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Subscribes via useSyncExternalStore to the per-account web OpenPGP session passphrase lock state, defaulting to locked during SSR hydration and always returning false on platforms whose native key plugin does not use a web passphrase session.
 
 import { useSyncExternalStore } from 'react'

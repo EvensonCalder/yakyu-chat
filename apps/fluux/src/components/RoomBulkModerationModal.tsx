@@ -1,5 +1,12 @@
 // @scope.file app.components.room_bulk_moderation_modal
-// @hash sha256:e25b96cd8e069835
+// @hash sha256:7d4fd93ebfa17c5c
+// @ref default app.components.room_bulk_moderation sha256:ba8f34c8f18533df
+// @ref default app.hooks.use_time_format sha256:a82bfb3a0578502d
+// @ref default sdk.hooks.use_room_message_snapshots sha256:b03260f8bde7f2cf
+// @ref default sdk.messages.identity sha256:73f8b6573882476f
+// @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
+// @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
+// @ref default sdk.utils.room_message_snapshots sha256:3b3b6cbebc2e9799
 // Multi-phase modal (select, review, running, done) for XEP-0425 bulk MUC message moderation supporting general filtering and single-sender spam sweeps. Snapshots candidate membership on open while re-verifying live account scope, permissions, connection state, and non-retracted server stanza IDs after a 200ms rate-limit pause before every irreversible moderation request.
 import { SpamModerationOption } from './SpamModerationOption'
 import { getRoomModerationId, messageRowRef, sameMessageRow, resolveRoomMessageSnapshot, useRoomMessageSnapshots, useSDKStores, type Room, type RoomMessage } from '@fluux/sdk'
