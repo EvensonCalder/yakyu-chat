@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.chat_store
-// @hash sha256:a23366b883e1edc2
+// @hash sha256:a665ebc2ab020432
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
@@ -2450,9 +2450,12 @@ export function createChatStore(owner: {
           clearTypingTimeout(conversationId, jid)
         }
 
+        const existing = get().typingStates.get(conversationId)
+        if ((existing?.has(jid) ?? false) === isTyping) return
+
         set((state) => {
           const newTypingStates = new Map(state.typingStates)
-          const typingSet = new Set(newTypingStates.get(conversationId) || [])
+          const typingSet = new Set(existing)
 
           if (isTyping) {
             typingSet.add(jid)

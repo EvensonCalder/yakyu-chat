@@ -1,10 +1,12 @@
 // @scope.file app.hooks.use_ios_pane_navigation
-// @hash sha256:9fb6344b9e463785
+// @hash sha256:75051265fd0a0fcf
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
+// @ref default ui.reduced_motion sha256:9bd89b3cd55d5c8a
 // Drives native-like single-pane iOS slide-in, passive left-edge swipe-back, and animated exit navigation while respecting reduced-motion preferences and open dialogs.
 // Keeps the pane translated off-screen until the router hides it so a late frame never flashes it back, and uses passive touchmove listeners to avoid blocking message-list scrolling.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { platform } from '@/platform'
+import { getReducedMotion } from './useReducedMotion'
 
 const EDGE_WIDTH = 28
 const SWIPE_DISTANCE = 80
@@ -32,10 +34,6 @@ type Slide = { kind: 'enter' | 'settle' | 'exit' | 'gone'; stop: () => void }
 
 function isIosSinglePane(): boolean {
   return platform().shell === 'mobile' && platform().os === 'ios' && window.innerWidth < 768
-}
-
-function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
 /** Transitions `pane` to `transform` and calls `done` once; returns a function that cancels `done`. */
@@ -103,7 +101,7 @@ export function useIosPaneNavigation(
   const back = useCallback((navigate: () => void) => {
     if (slideRef.current?.kind === 'exit' || slideRef.current?.kind === 'gone') return
     const pane = paneRef.current
-    if (!pane || !isIosSinglePane() || prefersReducedMotion()) {
+    if (!pane || !isIosSinglePane() || getReducedMotion()) {
       if (slideRef.current) clear()
       navigate()
       return
@@ -120,7 +118,7 @@ export function useIosPaneNavigation(
     wasShownRef.current = shown
     if (!shown && slideRef.current?.kind === 'gone') clear()
     const pane = paneRef.current
-    if (!shown || wasShown || !enterAnimatedRef.current || !pane || !isIosSinglePane() || prefersReducedMotion()) return
+    if (!shown || wasShown || !enterAnimatedRef.current || !pane || !isIosSinglePane() || getReducedMotion()) return
     slideRef.current?.stop()
     Object.assign(pane.style, { transition: 'none', transform: 'translate3d(100%, 0, 0)', willChange: 'transform' })
     setPreview(true)
@@ -168,7 +166,7 @@ export function useIosPaneNavigation(
       const touch = event.touches[0]
       const edge = touch.clientX - pane.getBoundingClientRect().left
       if (edge < 0 || edge > EDGE_WIDTH) return
-      reducedMotion = prefersReducedMotion()
+      reducedMotion = getReducedMotion()
       start = { identifier: touch.identifier, x: touch.clientX, y: touch.clientY }
     }
     const onTouchMove = (event: TouchEvent) => {

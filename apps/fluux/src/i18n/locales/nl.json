@@ -683,7 +683,8 @@
             "places": "Reizen en plaatsen",
             "objects": "Voorwerpen",
             "symbols": "Symbolen",
-            "flags": "Vlaggen"
+            "flags": "Vlaggen",
+            "bundled": "Aangepaste emoji's"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "Offline. Je kunt verzenden zodra de verbinding is hersteld.",
         "loadImage": "Afbeelding laden",
+        "playGif": "GIF afspelen",
         "loadVideo": "Video laden",
         "loadAudio": "Audio laden",
         "loadFilePreview": "Voorbeeld laden",

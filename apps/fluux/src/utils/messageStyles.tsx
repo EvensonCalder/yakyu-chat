@@ -5,7 +5,7 @@
 // @ref default app.utils.code_highlight sha256:28862638f468a7cd
 // @ref default sdk.core.mention_detection sha256:cf8853a68a9c70cd
 // @ref default ui.avatar sha256:b14db9e53632207b
-// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
+// @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // XEP-0393 and Markdown message renderer plus URL extractor supporting escapes, mentions, nested blockquotes, lists, headings, and interactive syntax-highlighted code blocks with wrap/expand controls.
 /**
  * XEP-0393: Message Styling (extended with Markdown compatibility)

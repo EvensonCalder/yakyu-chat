@@ -683,7 +683,8 @@
             "places": "Utazás és helyek",
             "objects": "Tárgyak",
             "symbols": "Szimbólumok",
-            "flags": "Zászlók"
+            "flags": "Zászlók",
+            "bundled": "Egyéni emojik"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "Offline. Az újracsatlakozás után tudsz üzenetet küldeni.",
         "loadImage": "Kép betöltése",
+        "playGif": "GIF lejátszása",
         "loadVideo": "Videó betöltése",
         "loadAudio": "Hang betöltése",
         "loadFilePreview": "Előnézet betöltése",

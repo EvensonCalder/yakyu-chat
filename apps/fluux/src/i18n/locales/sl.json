@@ -687,7 +687,8 @@
             "places": "Potovanja in kraji",
             "objects": "Predmeti",
             "symbols": "Simboli",
-            "flags": "Zastave"
+            "flags": "Zastave",
+            "bundled": "Emodžiji po meri"
         }
     },
     "chat": {
@@ -936,6 +937,7 @@
         },
         "offlinePlaceholder": "Brez povezave. Pošiljate lahko takoj ob ponovni povezavi.",
         "loadImage": "Naloži sliko",
+        "playGif": "Predvajaj GIF",
         "loadVideo": "Naloži video",
         "loadAudio": "Naloži zvok",
         "loadFilePreview": "Naloži predogled",

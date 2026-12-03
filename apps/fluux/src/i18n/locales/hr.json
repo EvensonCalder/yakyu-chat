@@ -684,7 +684,8 @@
             "places": "Putovanja i mjesta",
             "objects": "Predmeti",
             "symbols": "Simboli",
-            "flags": "Zastave"
+            "flags": "Zastave",
+            "bundled": "Prilagođeni emojiji"
         }
     },
     "chat": {
@@ -932,6 +933,7 @@
         },
         "offlinePlaceholder": "Izvanmrežno. Slati možete čim se ponovno povežete.",
         "loadImage": "Učitaj sliku",
+        "playGif": "Reproduciraj GIF",
         "loadVideo": "Učitaj video",
         "loadAudio": "Učitaj zvuk",
         "loadFilePreview": "Učitaj pretpregled",

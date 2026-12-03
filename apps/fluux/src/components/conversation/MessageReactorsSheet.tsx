@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.message_reactors_sheet
 // @hash sha256:3adb0cd29a3f851e
-// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
+// @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // Accessible BottomSheet listing reactors per emoji via an RTL-aware keyboard-navigable tablist, preserving focus if the currently focused emoji tab disappears after live reaction updates.
 import { useLayoutEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

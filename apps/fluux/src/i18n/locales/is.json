@@ -683,7 +683,8 @@
             "places": "Ferðalög og staðir",
             "objects": "Hlutir",
             "symbols": "Tákn",
-            "flags": "Fánar"
+            "flags": "Fánar",
+            "bundled": "Sérsniðin tjákn"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "Ónettengt. Þú getur sent um leið og tengingin kemst á aftur.",
         "loadImage": "Hlaða mynd",
+        "playGif": "Spila GIF",
         "loadVideo": "Hlaða myndband",
         "loadAudio": "Hlaða hljóð",
         "loadFilePreview": "Hlaða forskoðun",

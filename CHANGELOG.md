@@ -5,6 +5,19 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.21] - 2026-12-03
+
+### Added
+
+- Support Emoji 17.0 additions in the picker, shortcode autocomplete, and local Twemoji artwork, including `:distorted_face:`.
+- Bundle 418 custom emoji. Use shortcodes such as `:s74:` in messages or select them from Custom Emoji in the picker.
+
+### Fixed
+
+- Keep typing indicators smooth in chats and rooms and pause their animation when the window is inactive.
+- Honor the app motion setting for animated attachments and keep the bottom safe area clear on mobile except while the docked keyboard covers the focused composer.
+- Keep verification digits readable when the emoji font is enabled.
+
 ## [0.19.0-yakyu.20] - 2026-12-03
 
 ### Changed

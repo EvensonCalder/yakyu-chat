@@ -15,6 +15,7 @@ import {
   type EvidenceKey,
 } from './shared/viewportEvidence'
 import { _resetForTesting, flush as flushThrottledStorage } from './shared/throttledStorage'
+import { TYPING_TIMEOUT_MS } from './typingTimeout'
 
 // Mock localStorage
 const localStorageMock = (() => {
@@ -139,6 +140,32 @@ describe('chatStore', () => {
     // Viewport evidence is ALSO a module-level Map outside any store —
     // same leakage risk across `it()` blocks reusing the same conversation id.
     _clearAllViewportEvidenceForTesting()
+  })
+
+  it('refreshes the typing deadline without publishing the same state again', () => {
+    const jid = 'typing@example.com'
+    chatStore.getState().addConversation(createConversation(jid))
+    const { setTyping } = chatStore.getState()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      setTyping(jid, jid, true)
+      const typing = chatStore.getState()
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS - 1)
+
+      setTyping(jid, jid, true)
+      vi.advanceTimersByTime(1)
+      expect(chatStore.getState()).toBe(typing)
+      expect(typing.typingStates.get(jid)).toEqual(new Set([jid]))
+
+      vi.advanceTimersByTime(TYPING_TIMEOUT_MS - 1)
+      const expired = chatStore.getState()
+      expect(expired.typingStates.has(jid)).toBe(false)
+      setTyping(jid, jid, false)
+      expect(chatStore.getState()).toBe(expired)
+    } finally {
+      setTyping(jid, jid, false)
+      vi.useRealTimers()
+    }
   })
 
   /**

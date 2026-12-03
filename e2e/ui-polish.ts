@@ -4,6 +4,7 @@ import type { chatStore, roomStore } from '@fluux/sdk'
 import { bootDemo } from './harness/demoBoot'
 import { syncEngineGeometry } from './harness/compositorSync'
 import { activateChat, navigateToStressRoom } from './harness/scrollHarness'
+import { setInteractionTyping, setupInteraction } from './harness/messageInteraction'
 import { ROOM_JID } from '../apps/fluux/src/demo/constants'
 
 const locales = Object.fromEntries(['en', 'fr', 'zh-CN'].map(lang => [lang,
@@ -109,6 +110,159 @@ test('Chinese picker labels and shared emoji artwork in app text and composers',
   await roomInput.fill(draft)
   await expect(roomInput).toHaveText(draft)
   await expect(roomInput).toHaveCSS('font-family', font)
+})
+
+test('OpenPGP verification digits stay visible without the system monospace font', async ({ page }) => {
+  await boot(page, 'en', 'dark')
+  await activateChat(page, 'ava@fluux.chat')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper')
+  await page.locator('main header').getByRole('button', { name: /^Encrypted to / }).click()
+  await page.getByRole('button', { name: /^View .+ verified OpenPGP key$/ }).click()
+
+  const code = page.locator('[data-modal="true"] code').filter({ hasText: /^\d{4}$/ })
+  await expect(code).toBeVisible()
+  const painted = await code.evaluate(async element => {
+    const style = getComputedStyle(element)
+    const family = style.fontFamily.replace(/^["']?SF Mono["']?,\s*/, '')
+    const font = `${style.fontWeight} 32px ${family}`
+    await document.fonts.load(font, '0123456789')
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 48
+    const context = canvas.getContext('2d')!
+    context.font = font
+    return Array.from('0123456789', digit => {
+      context.clearRect(0, 0, 48, 48)
+      context.fillText(digit, 2, 34)
+      return context.getImageData(0, 0, 48, 48).data.some((channel, index) => index % 4 === 3 && channel > 0)
+    })
+  })
+  expect(painted).toEqual(Array(10).fill(true))
+})
+
+test('Full motion in Accessibility Settings overrides system reduced motion for the composer drawer', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await boot(page, 'en', 'dark')
+  const root = page.locator('html')
+  const conversation = 'ava@fluux.chat'
+  await expect(root).toHaveAttribute('data-motion', 'reduced')
+
+  await activateChat(page, conversation)
+  const editor = page.locator('textarea.message-input')
+  const drawer = page.locator('.composer-drawer-item').first()
+  await editor.focus()
+  await expect(drawer).toHaveCSS('transition-property', 'none')
+
+  await page.evaluate(() => { location.hash = '#/settings/accessibility' })
+  const motion = page.getByRole('group', { name: 'Motion', exact: true })
+  await motion.getByRole('button', { name: 'Full', exact: true }).click()
+  await expect(root).toHaveAttribute('data-motion', 'full')
+  expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
+
+  await activateChat(page, conversation)
+  await editor.focus()
+  await expect(drawer).toHaveCSS('transition-property', 'max-height, opacity')
+  await expect(drawer).toHaveCSS('transition-duration', '0.16s, 0.16s')
+})
+
+test('typing dots animate without changing layout and respect motion settings', async ({ page }) => {
+  await setupInteraction(page, 'chat')
+  await setInteractionTyping(page, 'chat', 'one')
+  const band = page.locator('[data-typing-band]')
+  const dots = band.locator('.typing-dot')
+  await expect(dots).toHaveCount(3)
+  await expect(dots.first()).toHaveCSS('animation-name', 'none')
+  await page.evaluate(() => {
+    (window as any).__settingsStore.getState().setMotionPreference('full')
+  })
+  await expect(dots.first()).toHaveCSS('animation-name', 'typing-dot-bounce')
+  const { delays, properties, heights } = await dots.evaluateAll(async elements => {
+    const animations = elements.map(element => element.getAnimations())
+    const delays = elements.map(element => getComputedStyle(element).animationDelay)
+    const properties = animations.map(elementAnimations => elementAnimations.map(animation =>
+      [...new Set((animation.effect as KeyframeEffect).getKeyframes().flatMap(frame =>
+        Object.keys(frame).filter(key => ['transform', 'opacity', 'backgroundColor'].includes(key)),
+      ))].sort(),
+    ))
+    const band = elements[0].closest('[data-typing-band]')!
+    const heights = []
+    for (let frame = 0; frame < 8; frame++) {
+      await new Promise(requestAnimationFrame)
+      heights.push(band.getBoundingClientRect().height)
+    }
+    return { delays, properties, heights }
+  })
+  expect(new Set(delays).size).toBe(3)
+  expect(properties).toEqual(Array(3).fill([['opacity', 'transform']]))
+  expect(new Set(heights).size).toBe(1)
+  await page.locator('html').evaluate(root => root.setAttribute('data-window-inactive', ''))
+  await expect(dots.first()).toHaveCSS('animation-play-state', 'paused')
+  await page.locator('html').evaluate(root => root.removeAttribute('data-window-inactive'))
+  await expect(dots.first()).toHaveCSS('animation-play-state', 'running')
+})
+
+test('bundled emoji shortcodes in the picker, composer, and sent message', async ({ page }) => {
+  await boot(page, 'en', 'dark')
+  await activateChat(page, 'ava@fluux.chat')
+  const editor = page.locator('textarea.message-input')
+  await editor.fill(':s74')
+  await expect(page.getByRole('option').filter({ hasText: ':s74:' }).first()).toBeVisible()
+  await editor.press('Tab')
+  await expect(editor).toHaveValue(':s74:')
+
+  await editor.fill('')
+  await page.locator('[class~="[grid-area:emoji]"] > button').click()
+  const picker = page.locator('em-emoji-picker')
+  await picker.getByRole('tab', { name: 'Custom Emoji' }).click()
+  await expect(picker.getByRole('status')).toHaveText('1 / 7')
+  await picker.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(picker.getByRole('status')).toHaveText('2 / 7')
+  await picker.getByRole('searchbox').fill(':[s74]:')
+  const choice = picker.getByRole('button', { name: ':s74:', exact: true })
+  await expect(choice).toHaveClass(/emoji-grid-btn--sprite/)
+  await choice.click()
+  await expect(editor).toHaveValue(':s74:')
+
+  const source = '你好:s74: :[s74]: `:s74:` :s99999:'
+  await editor.fill(source)
+  await editor.press('Enter')
+  const message = page.locator('[data-msg-text]').filter({ hasText: '你好' })
+  const glyphs = message.locator('[data-bundled-emoji="s74"]')
+  await expect(glyphs).toHaveCount(2)
+  await expect(glyphs.first()).toHaveText(':s74:')
+  await expect(glyphs.last()).toHaveText(':[s74]:')
+  await expect(message.locator('code')).toHaveText(':s74:')
+  await expect(message).toContainText(':s99999:')
+  await expect(glyphs.locator('img')).toHaveCount(0)
+  await page.bringToFront()
+  await page.evaluate(() => {
+    (window as any).__settingsStore.getState().setMotionPreference('full')
+  })
+  await expect(glyphs.locator('img[data-emoji-animation-ready]')).toHaveCount(2)
+})
+
+test('Emoji 17 distorted face uses the same local artwork from picker to message', async ({ page }) => {
+  await boot(page, 'en', 'dark')
+  await activateChat(page, 'ava@fluux.chat')
+  const editor = page.locator('textarea.message-input')
+  await editor.fill(':distorted_face:')
+  await expect(editor).toHaveValue('🫪')
+
+  await editor.fill(':distorted_f')
+  const suggestion = page.getByRole('option').filter({ hasText: ':distorted_face:' })
+  await expect(suggestion.locator('[data-emoji-artwork]')).toHaveText('🫪')
+  await editor.press('Tab')
+  await expect(editor).toHaveValue('🫪')
+  await editor.fill('')
+  await page.locator('[class~="[grid-area:emoji]"] > button').click()
+
+  const picker = page.locator('em-emoji-picker')
+  await picker.getByRole('searchbox').fill(':distorted_face:')
+  const choice = picker.getByRole('button', { name: '🫪', exact: true })
+  await expect(choice).toHaveClass(/emoji-grid-btn--sprite/)
+  await choice.click()
+  await expect(editor).toHaveValue('🫪')
+  await editor.press('Enter')
+  await expect(page.locator('[data-msg-text] [data-emoji-artwork]').filter({ hasText: '🫪' })).toBeVisible()
 })
 
 async function isSearchFixtureIndexed(page: Page, hit: { conversationId: string; messageId: string; body: string }) {

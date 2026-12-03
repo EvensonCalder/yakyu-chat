@@ -1,8 +1,11 @@
 // @scope.file app.hooks.use_emoji_autocomplete
-// @hash sha256:3b1e4660caf51f3f
-// Implements :shortcode emoji autocomplete detection, lazy @emoji-mart/data loading, incremental candidate-pool narrowing, relevance ranking, and closed-shortcode (:name:) instant replacement.
+// @hash sha256:8a177f00ee970c87
+// @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
+// Resolve :shortcode completions from the local Emoji 17 additions and lazy base data. Narrow the candidate pool as typing extends the query.
 // Requires at least two characters for open triggers to avoid hijacking single-char emoticons like :D.
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { bundledEmojis, findBundledEmoji } from '@/components/emoji/bundledEmoji'
+import standardEmojiAdditions from '@/components/emoji/atlas/standard-emoji-additions.json'
 
 export interface EmojiMatch {
   id: string
@@ -45,6 +48,11 @@ export interface EmojiCompletion {
 }
 
 const MAX_EMOJI_MATCHES = 8
+const bundledCandidates = bundledEmojis.map(({ id, shortcode }) => ({ id, name: id, native: shortcode }))
+const addedStandardCandidates = Object.entries(standardEmojiAdditions.emojis).map(
+  ([id, { name, skins }]) => ({ id, name, native: skins[0] }),
+)
+const addedStandardById = new Map(addedStandardCandidates.map(candidate => [candidate.id, candidate]))
 /**
  * A single character after the colon is an emoticon (`:D`, `:p`, `:3`), not a
  * shortcode prefix. Matching those would open completion on almost every one and
@@ -312,8 +320,9 @@ export function useEmojiAutocomplete(
     [text, cursorPosition],
   )
   const triggerIdentity = trigger?.identity ?? null
-  const isTriggerActive = trigger !== null && triggerIdentity !== dismissedTriggerIdentity
-  const query = trigger?.query ?? ''
+  const isTriggerActive = trigger !== null && triggerIdentity !== dismissedTriggerIdentity &&
+    !(trigger.closed && findBundledEmoji(trigger.query))
+  const query = trigger?.query.replace(/^\[/, '') ?? ''
   const triggerIndex = trigger?.triggerIndex ?? -1
   const emojiData = useEmojiAutocompleteData(isTriggerActive)
 
@@ -324,12 +333,14 @@ export function useEmojiAutocomplete(
   // only cost time, never change the result.
   const poolRef = useRef<EmojiCandidatePool | undefined>(undefined)
   const matches = useMemo((): EmojiMatch[] => {
-    if (!isTriggerActive || !emojiData || !query) return []
-
-    const pool = emojiCandidatePool(emojiData, query, poolRef.current)
+    if (!isTriggerActive || !query) return []
+    const pool = emojiData ? emojiCandidatePool(emojiData, query, poolRef.current) : undefined
     poolRef.current = pool
-
-    return rankEmojiCandidates(pool.candidates, query).slice(0, MAX_EMOJI_MATCHES)
+    const custom = /^[a-z]+\d+$/.test(query)
+      ? bundledCandidates.filter(candidate => candidate.id.startsWith(query))
+      : []
+    return rankEmojiCandidates([...(pool?.candidates ?? []), ...addedStandardCandidates, ...custom], query)
+      .slice(0, MAX_EMOJI_MATCHES)
   }, [isTriggerActive, query, emojiData])
 
   // A changed token represents a new completion interaction, even at the same position.
@@ -368,12 +379,11 @@ export function useEmojiAutocomplete(
     nextText: string,
     nextCursorPosition: number,
   ): EmojiCompletion | null => {
-    if (!emojiData) return null
-
     const nextTrigger = matchEmojiAutocompleteTrigger(nextText, nextCursorPosition)
     if (!nextTrigger?.closed) return null
 
-    const match = findExactEmojiShortcode(emojiData, nextTrigger.query)
+    const match = addedStandardById.get(nextTrigger.query) ??
+      (emojiData && findExactEmojiShortcode(emojiData, nextTrigger.query))
     if (!match) return null
 
     return {

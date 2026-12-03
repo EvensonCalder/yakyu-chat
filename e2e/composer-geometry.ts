@@ -1204,13 +1204,13 @@ test.describe('native docked-keyboard composer spacing', () => {
       await setDraft(editor, 'Short draft')
       const card = page.locator('.composer-card')
       const form = page.locator('[data-conversation-tail] .composer-form')
-      // Browser engines expose no device safe area here. Reuse the iPhone's recorded 34px
-      // inset for both classes: the emulator's zero inset cannot exercise padding removal.
-      // Native keyboard delivery is checked in the installed demos.
-      const insetStyle = await page.addStyleTag({ content: '.composer-form {}' })
+      const inset = 34
+      await page.evaluate(inset => {
+        document.documentElement.style.setProperty('--fluux-safe-area-bottom', `${inset}px`)
+      }, inset)
       await page.evaluate(() => {
-        const outside = document.createElement('form')
-        outside.id = 'outside-conversation-composer'
+        const outside = document.createElement('input')
+        outside.id = 'outside-conversation-editor'
         document.body.append(outside)
       })
 
@@ -1222,6 +1222,7 @@ test.describe('native docked-keyboard composer spacing', () => {
         const button = send.querySelector('button')!.getBoundingClientRect()
         return {
           height: border.height,
+          compactCard: element.clientWidth < 420,
           editorHeight: editor.getBoundingClientRect().height,
           margin: parseFloat(getComputedStyle(send).marginBottom),
           padding: parseFloat(getComputedStyle(form).paddingBottom),
@@ -1231,26 +1232,22 @@ test.describe('native docked-keyboard composer spacing', () => {
             const rect = control.getBoundingClientRect()
             return [rect.width, rect.height]
           }),
-          outsidePadding: getComputedStyle(document.getElementById('outside-conversation-composer')!).paddingBottom,
+          mainPadding: getComputedStyle(form.closest('.content-panel')!).paddingBottom,
+          sidebarPadding: getComputedStyle(document.querySelector('.sidebar-account-footer')!).paddingBottom,
         }
       })
 
-      for (const width of [390, 960]) {
+      for (const width of [390, 440, 960]) {
         await page.setViewportSize({ width, height: 800 })
         for (const fontSize of [16, 19]) {
           await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
           for (const safeClass of ['pb-safe', 'pb-safe-2']) {
-            const inset = 34
-            const baseRem = (safeClass === 'pb-safe-2' ? 0.5 : 1) / (width < 420 ? 2 : 1)
-            const baseGap = baseRem * fontSize
+            const keyboardGap = (safeClass === 'pb-safe-2' ? 0.25 : 0.5) * fontSize
+            const idleGap = width < 420 ? keyboardGap : 10
             await form.evaluate((element, safeClass) => {
               element.classList.remove('pb-safe', 'pb-safe-2')
               element.classList.add(safeClass)
-              document.getElementById('outside-conversation-composer')!.className = `composer-form ${safeClass}`
             }, safeClass)
-            await insetStyle.evaluate((element, { safeClass, baseRem, inset }) => {
-              element.textContent = `.composer-form.${safeClass} { padding-bottom: calc(${baseRem}rem + ${inset}px); }`
-            }, { safeClass, baseRem, inset })
             await editor.focus()
             await expect(editor).toBeFocused()
             await card.locator('.composer-drawer-item').first().evaluate(async item => {
@@ -1258,21 +1255,24 @@ test.describe('native docked-keyboard composer spacing', () => {
             })
             await syncEngineGeometry(page)
             const before = await read()
-            expect(before.padding).toBeCloseTo(baseGap + inset, 2)
+            expect(before.padding).toBeCloseTo(idleGap + inset, 2)
+            expect(before.mainPadding).toBe('0px')
+            expect(parseFloat(before.sidebarPadding)).toBeGreaterThan(inset)
             expect(before.margin).toBeCloseTo(fontSize / 4, 2)
 
             await page.evaluate(() => { document.documentElement.dataset.keyboardDocked = 'true' })
-            await expect.poll(async () => (await read()).margin).toBeCloseTo(width < 420 ? 0 : fontSize / 4, 2)
+            const dockedMargin = before.compactCard ? 0 : before.margin
+            await expect.poll(async () => (await read()).margin).toBeCloseTo(dockedMargin, 2)
             await syncEngineGeometry(page)
             const docked = await read()
-            expect(docked.padding).toBeCloseTo(baseGap, 2)
-            expect(docked.height).toBeCloseTo(before.height - (width < 420 ? fontSize / 4 : 0), 2)
+            expect(docked.padding).toBeCloseTo(keyboardGap, 2)
+            expect(docked.height).toBeCloseTo(before.height - (before.margin - dockedMargin), 2)
             expect(docked.editorHeight).toBe(before.editorHeight)
             expect(docked.controls).toEqual(before.controls)
             if (view === 'chat') await expect(card.locator('[data-encryption-lock]')).toBeVisible()
             expect(docked.topClearance).toBeCloseTo(before.topClearance, 2)
             expect(docked.sideClearance).toBeCloseTo(before.sideClearance, 2)
-            expect(docked.outsidePadding).toBe(before.outsidePadding)
+            expect(docked.sidebarPadding).toBe(before.sidebarPadding)
             await expect(editor).toBeFocused()
             expect(await editor.evaluate(el => el instanceof HTMLTextAreaElement ? el.value : el.textContent)).toBe('Short draft')
 
@@ -1281,11 +1281,12 @@ test.describe('native docked-keyboard composer spacing', () => {
             expect((await read()).height).toBeCloseTo(before.height, 2)
             await expect(editor).toBeFocused()
 
-            await page.evaluate(() => {
-              document.documentElement.dataset.keyboardDocked = 'true'
-              ;(document.activeElement as HTMLElement).blur()
-            })
-            expect(await card.evaluate(element => element.matches(':focus-within'))).toBe(false)
+            await page.evaluate(() => { document.documentElement.dataset.keyboardDocked = 'true' })
+            await form.locator('.composer-send button').focus()
+            expect(await card.evaluate(element => element.matches(':focus-within'))).toBe(true)
+            await expect.poll(async () => (await read()).padding).toBeCloseTo(before.padding, 2)
+            await page.locator('#outside-conversation-editor').focus()
+            await expect.poll(async () => (await read()).padding).toBeCloseTo(before.padding, 2)
             expect((await read()).margin).toBeCloseTo(before.margin, 2)
             await page.evaluate(() => { delete document.documentElement.dataset.keyboardDocked })
           }
@@ -1293,6 +1294,22 @@ test.describe('native docked-keyboard composer spacing', () => {
       }
     })
   }
+
+  test('keeps the settings pane and sidebar clear of the bottom safe area', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 })
+    await bootDemo(page, DEMO_URL)
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty('--fluux-safe-area-bottom', '34px')
+      location.hash = '#/settings/profile'
+    })
+    const pane = page.locator('main.content-panel')
+    await expect(pane.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible()
+    await expect(pane).toHaveCSS('padding-bottom', '34px')
+
+    await page.evaluate(() => { document.documentElement.dataset.keyboardDocked = 'true' })
+    await expect(pane).toHaveCSS('padding-bottom', '34px')
+    await expect(page.locator('.sidebar-account-footer')).toHaveCSS('padding-bottom', '42px')
+  })
 })
 
 // The web view behind the iOS keyboard's rounded corners is native, so only the color Fluux

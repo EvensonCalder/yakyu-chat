@@ -1,11 +1,11 @@
 // @scope.file ui.reduced_motion
-// @hash sha256:c64d7d0f59523d25
+// @hash sha256:9bd89b3cd55d5c8a
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
-// Reactive reduced-motion hook matching `useTheme`: resolves in-app `motionPreference`
+// Resolve reduced motion for React subscribers and imperative animations using in-app `motionPreference`
 // (`system` | `full` | `reduced`) against live OS `(prefers-reduced-motion: reduce)` changes.
 
 import { useEffect, useState } from 'react'
-import { useSettingsStore } from '@/stores/settingsStore'
+import { useSettingsStore, type MotionPreference } from '@/stores/settingsStore'
 
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
 
@@ -14,6 +14,15 @@ function getSystemReducedMotion(): boolean {
     return false
   }
   return window.matchMedia(REDUCED_MOTION_QUERY)?.matches ?? false
+}
+
+function resolveReducedMotion(preference: MotionPreference, systemReduced: boolean): boolean {
+  return preference === 'system' ? systemReduced : preference === 'reduced'
+}
+
+export function getReducedMotion(): boolean {
+  const { motionPreference } = useSettingsStore.getState()
+  return resolveReducedMotion(motionPreference, motionPreference === 'system' && getSystemReducedMotion())
 }
 
 /**
@@ -43,7 +52,5 @@ export function useReducedMotion(): boolean {
     return () => media.removeEventListener('change', handleMediaChange)
   }, [])
 
-  if (motionPreference === 'reduced') return true
-  if (motionPreference === 'full') return false
-  return systemReduced
+  return resolveReducedMotion(motionPreference, systemReduced)
 }

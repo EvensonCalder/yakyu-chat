@@ -686,7 +686,8 @@
             "places": "Taisteal agus áiteanna",
             "objects": "Rudaí",
             "symbols": "Siombailí",
-            "flags": "Bratacha"
+            "flags": "Bratacha",
+            "bundled": "Emoji saincheaptha"
         }
     },
     "chat": {
@@ -936,6 +937,7 @@
         },
         "offlinePlaceholder": "As líne. Beidh tú in ann seoladh a luaithe a athnascfaidh tú.",
         "loadImage": "Luchtaigh íomhá",
+        "playGif": "Seinn GIF",
         "loadVideo": "Luchtaigh físeán",
         "loadAudio": "Luchtaigh fuaim",
         "loadFilePreview": "Luchtaigh réamhamharc",

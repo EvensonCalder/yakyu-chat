@@ -687,7 +687,8 @@
             "places": "Cestování a místa",
             "objects": "Předměty",
             "symbols": "Symboly",
-            "flags": "Vlajky"
+            "flags": "Vlajky",
+            "bundled": "Vlastní emoji"
         }
     },
     "chat": {
@@ -936,6 +937,7 @@
         },
         "offlinePlaceholder": "Offline. Odesílat budete moci po opětovném připojení.",
         "loadImage": "Načíst obrázek",
+        "playGif": "Přehrát GIF",
         "loadVideo": "Načíst video",
         "loadAudio": "Načíst zvuk",
         "loadFilePreview": "Načíst náhled",

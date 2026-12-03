@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.room_store
-// @hash sha256:c2349a0cd3046ade
+// @hash sha256:20ce62d4d5ef6533
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
@@ -3562,10 +3562,10 @@ function createRoomState(
     }
 
     set((state) => {
-      const newRooms = new Map(state.rooms)
-      const existing = newRooms.get(roomJid)
-      if (!existing) return state
+      const existing = state.rooms.get(roomJid)
+      if (!existing || existing.typingUsers.has(nick) === isTyping) return state
 
+      const newRooms = new Map(state.rooms)
       const newTypingUsers = new Set(existing.typingUsers)
       if (isTyping) {
         newTypingUsers.add(nick)

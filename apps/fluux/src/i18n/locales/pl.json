@@ -687,7 +687,8 @@
             "places": "Podróże i miejsca",
             "objects": "Przedmioty",
             "symbols": "Symbole",
-            "flags": "Flagi"
+            "flags": "Flagi",
+            "bundled": "Niestandardowe emoji"
         }
     },
     "chat": {
@@ -936,6 +937,7 @@
         },
         "offlinePlaceholder": "Offline. Wysyłanie będzie możliwe po ponownym połączeniu.",
         "loadImage": "Załaduj obraz",
+        "playGif": "Odtwórz GIF",
         "loadVideo": "Załaduj wideo",
         "loadAudio": "Załaduj audio",
         "loadFilePreview": "Załaduj podgląd",

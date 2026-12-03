@@ -3,7 +3,7 @@
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
-// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
+// @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // Renders an interactive in-bubble poll with deterministic XEP-0392 per-option bar colors, voter tallies, expiration display, and optional creator close controls. Suppresses results and percentages until the user votes whenever hideResultsBeforeVote is enabled.
 
 /**

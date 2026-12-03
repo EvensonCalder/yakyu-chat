@@ -873,7 +873,7 @@ em-emoji-picker {
 }
 
 /* @scope.begin app.ui.emoji_glyph_style */
-/* @hash sha256:e718a791a7c5c0b7 */
+/* @hash sha256:5021b8b09d177b2e */
 /* Paint artwork over a selectable Unicode text node with stable inline metrics. */
 .emoji-glyph {
   position: relative;
@@ -896,6 +896,24 @@ em-emoji-picker {
   background: var(--emoji-sprite);
   content: "";
   pointer-events: none;
+}
+
+.emoji-glyph[data-bundled-emoji] > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.emoji-glyph[data-bundled-emoji] > img[data-emoji-animation-ready] {
+  opacity: 1;
+}
+
+.emoji-glyph[data-bundled-emoji]:has(> img[data-emoji-animation-ready])::before {
+  visibility: hidden;
 }
 
 /* @scope.end app.ui.emoji_glyph_style */
@@ -1196,13 +1214,10 @@ html {
   scroll-behavior: smooth;
 }
 
-/* ============================================================
-   REDUCED MOTION
-   Driven by data-motion on <html> (set from the user's motion
-   setting in useTheme). Before JS runs — or when the setting
-   follows the OS — prefers-reduced-motion applies instead.
-   An explicit data-motion="full" opt-in overrides the OS query.
-   ============================================================ */
+/* @scope.begin app.ui.reduced_motion_styles */
+/* @hash sha256:d0e754554ef4a3fc */
+/* @ref default app.hooks.use_theme sha256:ab3638c231f39cdc */
+/* Respect the app's resolved motion preference and follow the system before the root attribute is set. Disable delayed drawer visibility changes when motion is reduced. */
 [data-motion="reduced"],
 [data-motion="reduced"] *,
 [data-motion="reduced"] *::before,
@@ -1223,6 +1238,11 @@ html {
 }
 
 [data-motion="reduced"] .message-row {
+  transition: none;
+}
+
+[data-motion="reduced"] .composer-drawer-item,
+[data-motion="reduced"] .composer-card:not(:focus-within) .composer-drawer-item {
   transition: none;
 }
 
@@ -1249,7 +1269,13 @@ html {
   :root:not([data-motion="full"]) .message-row {
     transition: none;
   }
+
+  :root:not([data-motion]) .composer-drawer-item,
+  :root:not([data-motion]) .composer-card:not(:focus-within) .composer-drawer-item {
+    transition: none;
+  }
 }
+/* @scope.end app.ui.reduced_motion_styles */
 
 /* Ensure full height layout - fixes macOS fullscreen white space issue */
 /* Set background color on html to prevent white flash when resizing window */
@@ -1300,10 +1326,7 @@ html, body {
 /* Safe area insets for mobile devices with notch/camera cutout and gesture bars */
 /* viewport-fit=cover in <meta> extends content behind safe areas; these insets */
 /* keep interactive content within the visible area. */
-/* Bottom inset is intentionally NOT applied to #root — instead, bottom-aligned */
-/* components (e.g. MessageComposer) add it to their own padding so their */
-/* background color fills the home-indicator zone seamlessly. */
-/* Web/PWA only: the desktop app (data-tauri on <html>, set in main.tsx) is
+/* The desktop app (data-tauri on <html>, set in main.tsx) is
    excluded because its macOS overlay title bar reports a non-zero
    env(safe-area-inset-top) that would push the AppBar — and thus the native
    traffic lights' alignment — down off the window's top edge. */
@@ -1343,37 +1366,33 @@ html, body {
   padding-top: calc(2 * var(--fluux-hinge-margin, 0px));
 }
 
-/* Utility: extend padding-bottom by the iOS/Android safe-area inset. */
-/* Use on bottom-aligned bars (composer, action bars) so their background */
-/* extends into the home-indicator zone while content stays above it. */
+/* @scope.begin app.ui.bottom_safe_area */
+/* @hash sha256:29539b3d51229270 */
+/* Reserve the system inset for full-height mobile surfaces. Authenticated panes with a safe-area footer let that footer own the inset so scrollers and backgrounds share a single boundary. */
+:root {
+  --fluux-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+:root:not([data-tauri]) #root:not(:has(> .chrome-shell)),
+.content-panel:not(:has([data-conversation-tail] :is(.pb-safe, .pb-safe-2))) {
+  padding-bottom: var(--fluux-safe-area-bottom);
+}
+
 .pb-safe {
-  padding-bottom: 1rem;
+  padding-bottom: calc(1rem + var(--fluux-safe-area-bottom));
 }
 
 /* Compact safe-area variants for persistent chrome such as the sidebar rail
    and account panel. They preserve each component's normal bottom rhythm while
    letting the surface color fill the gesture area. */
 .pb-safe-2 {
-  padding-bottom: 0.5rem;
+  padding-bottom: calc(0.5rem + var(--fluux-safe-area-bottom));
 }
 
 .pb-safe-3 {
-  padding-bottom: 0.75rem;
+  padding-bottom: calc(0.75rem + var(--fluux-safe-area-bottom));
 }
-
-@supports (padding-bottom: env(safe-area-inset-bottom)) {
-  .pb-safe {
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
-  }
-
-  .pb-safe-2 {
-    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
-  }
-
-  .pb-safe-3 {
-    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
-  }
-}
+/* @scope.end app.ui.bottom_safe_area */
 
 [data-date-pill][data-find-covered] {
   visibility: hidden;
@@ -1581,7 +1600,6 @@ html, body {
 .composer-form {
   padding-inline: 12px;
   padding-top: 2px;
-  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
 }
 
 .composer-actions {
@@ -1758,15 +1776,18 @@ html, body {
 }
 
 /* @scope.begin app.ui.composer_keyboard_padding */
-/* @hash sha256:7b77cbc4256a26c6 */
+/* @hash sha256:c0b5d320b6b70c55 */
 /* @ref default app.utils.mobile_viewport sha256:7c819a80185358d0 */
-/* Use the document keyboard-dock state to remove the gesture inset from the active conversation footer. */
-/* The keyboard covers the gesture edge even when the safe-area value stays non-zero.
- * Other bottom bars still need their ordinary inset. */
-[data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe {
+/* @ref default app.ui.bottom_safe_area sha256:29539b3d51229270 */
+/* Remove the gesture inset only from the focused composer when the docked keyboard covers the gesture edge. A focused editor without a docked keyboard still needs the inset. */
+.composer-form {
+  padding-bottom: calc(10px + var(--fluux-safe-area-bottom));
+}
+
+[data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe:has(.message-input:focus) {
   padding-bottom: 1rem;
 }
-[data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2 {
+[data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2:has(.message-input:focus) {
   padding-bottom: 0.5rem;
 }
 
@@ -1776,45 +1797,30 @@ html, body {
 @media (hover: none), (pointer: coarse) {
   @media (max-width: 419.98px) {
     .composer-form.pb-safe {
-      padding-bottom: 0.5rem;
+      padding-bottom: calc(0.5rem + var(--fluux-safe-area-bottom));
     }
     .composer-form.pb-safe-2 {
-      padding-bottom: 0.25rem;
-    }
-    @supports (padding-bottom: env(safe-area-inset-bottom)) {
-      .composer-form.pb-safe {
-        padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
-      }
-      .composer-form.pb-safe-2 {
-        padding-bottom: calc(0.25rem + env(safe-area-inset-bottom));
-      }
+      padding-bottom: calc(0.25rem + var(--fluux-safe-area-bottom));
     }
   }
   /* Collapse the bottom safe-area inset above the docked virtual keyboard across
    * all touch widths (including 428-440px iPhone Pro Max / large Android screens). */
-  [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe {
+  [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe:has(.message-input:focus) {
     padding-bottom: 0.5rem;
   }
-  [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2 {
+  [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe-2:has(.message-input:focus) {
     padding-bottom: 0.25rem;
   }
   @container (max-width: 419.98px) {
     .composer-input-frame {
       padding-block: 0.5rem;
     }
-    [data-keyboard-docked="true"] [data-conversation-tail] .composer-card:focus-within .composer-send {
+    [data-keyboard-docked="true"] [data-conversation-tail] .composer-card:has(.message-input:focus) .composer-send {
       margin-bottom: 0;
     }
   }
 }
 /* @scope.end app.ui.composer_keyboard_padding */
-
-@media (prefers-reduced-motion: reduce) {
-  .composer-drawer-item,
-  .composer-card:not(:focus-within) .composer-drawer-item {
-    transition: none;
-  }
-}
 
 /* Command palette (⌘K) search field — same soft accent focus ring as the
  * composer card, wrapping the whole field (icon + input + esc). The palette
@@ -2249,41 +2255,33 @@ header.aurora-horizon .tap-target svg {
   opacity: 0.65;
 }
 
-/* Typing indicator dots: they bounce and shimmer through the aurora hues — a
-   slow traveling wave of aurora light (staggered per dot). Reduced motion
-   stills both and leaves the dots a single aurora tone. */
+/* @scope.begin app.ui.typing_motion */
+/* @hash sha256:c985df7e599f1fe5 */
+/* Stagger a transform and opacity wave over a fixed-color dot so each frame can be composited without repainting the indicator or changing its layout. */
 @keyframes typing-dot-bounce {
-  0%, 80%, 100% { transform: translateY(0); }
-  40% { transform: translateY(-3px); }
-}
-@keyframes typing-dot-aurora {
-  0%   { background-color: var(--fluux-aurora-1); }
-  25%  { background-color: var(--fluux-aurora-2); }
-  50%  { background-color: var(--fluux-aurora-3); }
-  75%  { background-color: var(--fluux-aurora-4); }
-  100% { background-color: var(--fluux-aurora-1); }
+  0%, 72%, 100% { transform: translateY(0); opacity: 0.65; }
+  36% { transform: translateY(-3px); opacity: 1; }
 }
 .typing-dot {
   background-color: var(--fluux-aurora-3);
-  animation: typing-dot-bounce 1.2s ease-in-out infinite, typing-dot-aurora 2.4s linear infinite;
+  animation: typing-dot-bounce 1.2s ease-in-out infinite;
 }
-.typing-dot:nth-child(1) { animation-delay: 0ms, 0ms; }
-.typing-dot:nth-child(2) { animation-delay: 150ms, -0.8s; }
-.typing-dot:nth-child(3) { animation-delay: 300ms, -1.6s; }
-
-/* @scope.begin app.ui.inactive_decorative_motion */
-/* @hash sha256:50c06e2281a7d894 */
-/* @ref app.hooks.use_window_visibility sha256:6f26fc77427e12e0 : Read the authenticated window foreground state without React updates. */
-/* Suspend repeating progress and typing motion while the chat window is inactive. */
-[data-window-inactive] :is(.typing-dot, .animate-spin, .animate-pulse, .animate-bounce, .motion-safe\:animate-spin) {
-  animation-play-state: paused;
-}
-/* @scope.end app.ui.inactive_decorative_motion */
+.typing-dot:nth-child(1) { animation-delay: -300ms; }
+.typing-dot:nth-child(2) { animation-delay: -150ms; }
 
 [data-motion="reduced"] .typing-dot {
   animation: none;
-  background-color: var(--fluux-aurora-3);
 }
+/* @scope.end app.ui.typing_motion */
+
+/* @scope.begin app.ui.inactive_decorative_motion */
+/* @hash sha256:0a86570ba1e8651f */
+/* @ref app.hooks.use_window_visibility sha256:6f26fc77427e12e0 : Read the authenticated window foreground state without React updates. */
+/* Suspend repeating progress and typing motion while the chat window is inactive. */
+[data-window-inactive] :is(.typing-dot, .animate-spin, .animate-pulse, .animate-bounce) {
+  animation-play-state: paused;
+}
+/* @scope.end app.ui.inactive_decorative_motion */
 
 /* Aurora send button: liquid glass over an aurora glow, only when a message is
    ready to send. Disabled = the previous muted icon. Reduced transparency (and

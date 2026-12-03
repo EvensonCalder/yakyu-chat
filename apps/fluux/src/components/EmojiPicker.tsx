@@ -1,8 +1,8 @@
 // @scope.file app.components.emoji_picker
-// @hash sha256:1bad00123e7196c1
-// @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
-// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
-// @ref default app.ui.emoji_grid_dom sha256:6e781aeebfcd0494
+// @hash sha256:79076ce7218723ab
+// @ref default app.components.emoji.emoji_index sha256:848937a83f0b34a1
+// @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
+// @ref default app.ui.emoji_grid_dom sha256:99970a0d6f13e9be
 // Host the native-DOM-backed <em-emoji-picker> component and idle preloader, decoupling grid scrolling from React reconciliation while managing search, category navigation, recents, and skin-tone selection.
 
 import {
@@ -26,6 +26,7 @@ import {
   Lightbulb,
   Hash,
   Flag,
+  Sticker,
   Search,
   X,
 } from 'lucide-react'
@@ -50,6 +51,7 @@ import {
   type EmojiGridHandle,
 } from './emoji/emojiGridDom'
 import { EmojiGlyph } from './emoji/EmojiGlyph'
+import { bundledEmojis, findBundledEmoji } from './emoji/bundledEmoji'
 
 export interface EmojiPickerProps {
   onSelect: (emoji: string) => void
@@ -60,6 +62,8 @@ export interface EmojiPickerProps {
   maxHeight?: number
   /** Disable the built-in Escape close handler when a parent container owns Escape. */
   closeOnEscape?: boolean
+  /** Include chat shortcodes when the picker inserts message text. */
+  includeBundled?: boolean
 }
 
 interface CategoryMeta {
@@ -77,7 +81,14 @@ const CATEGORY_META: readonly CategoryMeta[] = [
   { id: 'objects', icon: Lightbulb },
   { id: 'symbols', icon: Hash },
   { id: 'flags', icon: Flag },
+  { id: 'bundled', icon: Sticker },
 ]
+
+const BUNDLED_ENTRIES: readonly EmojiEntry[] = bundledEmojis.map(({ id, shortcode }) => ({
+  id,
+  name: shortcode,
+  skins: [shortcode],
+}))
 
 const DEFAULT_PICKER_HEIGHT = 376
 const DEFAULT_PICKER_WIDTH = 336
@@ -107,11 +118,12 @@ function buildCategoryLabels(translate: (key: string) => string): Record<EmojiCa
  * `getByRole('button', { name: '😀', exact: true })`) continue to work seamlessly.
  */
 // @scope app.ui.emoji_picker
-// @hash sha256:67b16efcbe366350
+// @hash sha256:ab3c2d17922ef6a0
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
-// @ref app.ui.emoji_grid_dom sha256:6e781aeebfcd0494 : Reuse native browse and search cells, syncing their labels and artwork in place.
-// @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
-// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
+// @ref app.ui.emoji_grid_dom sha256:99970a0d6f13e9be : Reuse native browse and search cells, syncing their labels and artwork in place.
+// @ref default app.components.emoji.emoji_index sha256:848937a83f0b34a1
+// @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
+// @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
 // @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // Cache matches by query and send only the current page to the native grid, keeping page changes independent of result count and page depth.
@@ -121,6 +133,7 @@ export function EmojiPicker({
   dynamicWidth = false,
   maxHeight,
   closeOnEscape = true,
+  includeBundled = false,
 }: EmojiPickerProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -143,8 +156,12 @@ export function EmojiPicker({
   const index = useMemo(() => getEmojiIndex(), [])
   const labels = useMemo(() => buildCategoryLabels(t), [t])
   const [search, setSearch] = useState({ query: '', page: 0 })
+  const [showBundled, setShowBundled] = useState(false)
   const { query, page } = search
-  const setQuery = (value: string) => setSearch({ query: value, page: 0 })
+  const setQuery = (value: string) => {
+    setShowBundled(false)
+    setSearch({ query: value, page: 0 })
+  }
   const [skinTone, setSkinTone] = useState<number>(() => loadEmojiSkinTone())
   const [skinMenuOpen, setSkinMenuOpen] = useState(false)
   const [recentIds, setRecentIds] = useState<string[]>(() => loadRecentEmojiIds())
@@ -220,11 +237,15 @@ export function EmojiPicker({
   }, [skinMenuOpen])
 
   const trimmedQuery = query.trim()
+  const searchView = Boolean(trimmedQuery) || showBundled
 
   const searchMatches = useMemo<readonly EmojiEntry[]>(() => {
+    if (showBundled) return BUNDLED_ENTRIES
     if (!trimmedQuery) return []
-    return searchEmojis(trimmedQuery, index)
-  }, [trimmedQuery, index])
+    const queryId = trimmedQuery.toLowerCase().replace(/^[\[:]+|[\]:]+$/g, '')
+    const custom = includeBundled && queryId ? BUNDLED_ENTRIES.filter(entry => entry.id.startsWith(queryId)) : []
+    return [...custom, ...searchEmojis(queryId, index)]
+  }, [trimmedQuery, index, includeBundled, showBundled])
   const searchOffset = page * SEARCH_PAGE_SIZE
   const pageCount = Math.ceil(searchMatches.length / SEARCH_PAGE_SIZE)
   const searchHeading = t('emojiPicker.searchResults')
@@ -232,14 +253,14 @@ export function EmojiPicker({
 
   useLayoutEffect(() => {
     gridHandleRef.current?.updateSearch(
-      trimmedQuery ? searchMatches.slice(searchOffset, searchOffset + SEARCH_PAGE_SIZE) : null,
+      searchView ? searchMatches.slice(searchOffset, searchOffset + SEARCH_PAGE_SIZE) : null,
       skinTone,
       searchOffset,
       searchMatches.length,
-      searchHeading,
+      showBundled ? labels.bundled : searchHeading,
       searchEmptyLabel,
     )
-  }, [trimmedQuery, searchMatches, searchOffset, skinTone, searchHeading, searchEmptyLabel])
+  }, [searchView, searchMatches, searchOffset, skinTone, searchHeading, searchEmptyLabel, showBundled, labels.bundled])
 
   const pendingCategoryRef = useRef<EmojiCategoryId | null>(null)
   const scrollToCategory = useCallback((categoryId: EmojiCategoryId) => {
@@ -258,17 +279,22 @@ export function EmojiPicker({
     } else if (scrollRef.current) {
       scrollRef.current.scrollTop = 0
     }
-  }, [trimmedQuery, page, scrollToCategory])
+  }, [trimmedQuery, page, showBundled, scrollToCategory])
 
   const selectEntryById = useCallback(
     (entryId: string) => {
+      const bundled = includeBundled ? findBundledEmoji(entryId) : undefined
+      if (bundled) {
+        onSelectRef.current(bundled.shortcode)
+        return
+      }
       const entry = index.byId.get(entryId)
       if (!entry) return
       const native = resolveEmojiSkin(entry, skinToneRef.current)
       setRecentIds(recordRecentEmoji(entry.id))
       onSelectRef.current(native)
     },
-    [index],
+    [index, includeBundled],
   )
 
   useLayoutEffect(() => {
@@ -287,14 +313,18 @@ export function EmojiPicker({
   const handleJumpCategory = useCallback(
     (categoryId: EmojiCategoryId) => {
       setActiveCategory(categoryId)
-      if (trimmedQuery) {
+      if (categoryId === 'bundled') {
+        setShowBundled(true)
+        setSearch({ query: '', page: 0 })
+      } else if (searchView) {
         pendingCategoryRef.current = categoryId
+        setShowBundled(false)
         setSearch({ query: '', page: 0 })
       } else {
         scrollToCategory(categoryId)
       }
     },
-    [trimmedQuery, scrollToCategory],
+    [searchView, scrollToCategory],
   )
 
   // Lightweight rAF-throttled passive scroll tracker that ONLY updates the 9-button
@@ -306,7 +336,7 @@ export function EmojiPicker({
 
   useEffect(() => {
     const scrollEl = scrollRef.current
-    if (!scrollEl || trimmedQuery) return
+    if (!scrollEl || searchView) return
     let rafId = 0
     const updateActive = () => {
       rafId = 0
@@ -335,7 +365,7 @@ export function EmojiPicker({
       scrollEl.removeEventListener('scroll', onScroll)
       if (rafId) cancelAnimationFrame(rafId)
     }
-  }, [trimmedQuery])
+  }, [searchView])
 
   const handleChooseSkin = useCallback((nextSkin: number) => {
     setSkinTone(nextSkin)
@@ -406,6 +436,7 @@ export function EmojiPicker({
             className="flex items-center justify-between px-2 py-1.5 border-b border-[color:var(--fluux-surface-divider)] shrink-0"
           >
             {CATEGORY_META.map((meta) => {
+              if (meta.id === 'bundled' && !includeBundled) return null
               const Icon = meta.icon
               const isActive = !trimmedQuery && activeCategory === meta.id
               const disabled = meta.id === 'frequent' && recentIds.length === 0 && !trimmedQuery
@@ -517,7 +548,7 @@ export function EmojiPicker({
           >
             <div ref={gridHostRef} />
           </div>
-          {trimmedQuery && pageCount > 1 && (
+          {searchView && pageCount > 1 && (
             <div className="flex shrink-0 items-center justify-between gap-2 border-t border-fluux-border px-2 py-1 text-xs">
               <button
                 type="button"

@@ -1,5 +1,5 @@
 // @scope.file ui.message_composer
-// @hash sha256:22baab113cff004b
+// @hash sha256:bddcda607a3c3c12
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
@@ -9,6 +9,7 @@
 // @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
+// @ref default app.hooks.use_emoji_autocomplete sha256:8a177f00ee970c87
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
@@ -1431,6 +1432,7 @@ export function MessageComposer({
           {showEmojiPicker && (
             <div className="absolute bottom-full end-0 mb-3.5 [@media(pointer:fine)]:mb-[18px] z-50">
               <EmojiPicker
+                includeBundled
                 onSelect={handleEmojiSelect}
                 onClose={dismissEmojiPicker}
               />

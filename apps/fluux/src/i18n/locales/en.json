@@ -683,7 +683,8 @@
             "places": "Travel & Places",
             "objects": "Objects",
             "symbols": "Symbols",
-            "flags": "Flags"
+            "flags": "Flags",
+            "bundled": "Custom Emoji"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "Offline. You can send as soon as you reconnect.",
         "loadImage": "Load image",
+        "playGif": "Play GIF",
         "loadVideo": "Load video",
         "loadAudio": "Load audio",
         "loadFilePreview": "Load preview",

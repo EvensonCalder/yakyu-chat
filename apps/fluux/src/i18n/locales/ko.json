@@ -683,7 +683,8 @@
             "places": "여행 및 장소",
             "objects": "사물",
             "symbols": "기호",
-            "flags": "깃발"
+            "flags": "깃발",
+            "bundled": "사용자 지정 이모지"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "오프라인입니다. 다시 연결되면 바로 보낼 수 있습니다.",
         "loadImage": "이미지 불러오기",
+        "playGif": "GIF 재생",
         "loadVideo": "비디오 불러오기",
         "loadAudio": "오디오 불러오기",
         "loadFilePreview": "미리보기 불러오기",

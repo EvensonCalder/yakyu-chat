@@ -1,6 +1,7 @@
 import { act, fireEvent, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPlatformForTesting } from '@/platform'
+import { useSettingsStore } from '@/stores/settingsStore'
 import { useIosPaneNavigation, type IosPaneEntry } from './useIosPaneNavigation'
 
 describe('iOS pane navigation', () => {
@@ -10,6 +11,7 @@ describe('iOS pane navigation', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
+    useSettingsStore.setState({ motionPreference: 'system' })
     restore = setPlatformForTesting({ shell: 'mobile', os: 'ios' })
     width = window.innerWidth
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
@@ -24,6 +26,7 @@ describe('iOS pane navigation', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    useSettingsStore.setState({ motionPreference: 'system' })
   })
   const touch = (x: number, y = 300) => ({ identifier: 1, clientX: x, clientY: y })
   function start() { fireEvent.touchStart(pane, { touches: [touch(12)] }) }
@@ -85,6 +88,22 @@ describe('iOS pane navigation', () => {
     expect(pane.style.transform).toBe('')
     expect(back).not.toHaveBeenCalled()
     end(150)
+    expect(back).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    { mode: 'full', systemReduced: true, preview: true },
+    { mode: 'reduced', systemReduced: false, preview: false },
+  ] as const)('uses the app’s $mode motion preference for an edge swipe', ({ mode, systemReduced, preview }) => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: systemReduced } as MediaQueryList)
+    useSettingsStore.setState({ motionPreference: mode })
+    const back = vi.fn()
+    const ref = { current: pane }
+    const { result } = renderHook(() => useIosPaneNavigation(ref, true, back))
+    start(); move(150)
+    expect(result.current.preview).toBe(preview)
+    end(150)
+    act(() => vi.runAllTimers())
     expect(back).toHaveBeenCalledTimes(1)
   })
 

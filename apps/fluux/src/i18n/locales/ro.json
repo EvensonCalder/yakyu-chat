@@ -686,7 +686,8 @@
             "places": "Călătorii și locuri",
             "objects": "Obiecte",
             "symbols": "Simboluri",
-            "flags": "Steaguri"
+            "flags": "Steaguri",
+            "bundled": "Emoji personalizate"
         }
     },
     "chat": {
@@ -934,6 +935,7 @@
         },
         "offlinePlaceholder": "Offline. Vei putea trimite imediat ce te reconectezi.",
         "loadImage": "Încarcă imaginea",
+        "playGif": "Redă GIF-ul",
         "loadVideo": "Încarcă videoclipul",
         "loadAudio": "Încarcă sunetul",
         "loadFilePreview": "Încarcă previzualizarea",

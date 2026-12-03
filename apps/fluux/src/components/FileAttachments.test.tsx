@@ -8,6 +8,8 @@ import { resetMediaSupportCache } from '@/utils/mediaSupport'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { clearStaticFrameCacheForTests } from '@/utils/staticImageFrame'
 import type { FileAttachment } from '@fluux/sdk'
+import type { ComponentProps } from 'react'
+import type { ImageLightbox } from './ImageLightbox'
 
 const MEDIA_ERR_NETWORK = 2
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4
@@ -21,10 +23,11 @@ function fireMediaError(element: HTMLMediaElement, code: number) {
 }
 
 // Spy created via vi.hoisted so it exists when the hoisted vi.mock factory runs.
-const { useAttachmentUrlSpy, useCachedMediaUrlSpy, downloadAttachmentSpy } = vi.hoisted(() => ({
+const { useAttachmentUrlSpy, useCachedMediaUrlSpy, downloadAttachmentSpy, imageLightboxSpy } = vi.hoisted(() => ({
   useAttachmentUrlSpy: vi.fn(),
   useCachedMediaUrlSpy: vi.fn(),
   downloadAttachmentSpy: vi.fn(),
+  imageLightboxSpy: vi.fn<(props: ComponentProps<typeof ImageLightbox>) => null>(() => null),
 }))
 
 // Mock react-i18next
@@ -53,7 +56,7 @@ vi.mock('@/hooks', () => ({
 }))
 
 // Isolate ImageAttachment from heavy children rendered on the success path.
-vi.mock('./ImageLightbox', () => ({ ImageLightbox: () => null }))
+vi.mock('./ImageLightbox', () => ({ ImageLightbox: imageLightboxSpy }))
 vi.mock('./ImageContextMenu', () => ({ ImageContextMenu: () => null }))
 
 vi.mock('@/utils/download', () => ({
@@ -945,12 +948,12 @@ describe('GIF inline playback and reduced-motion freezing', () => {
       const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
       const gif: FileAttachment = { url: 'https://files.example/visible.gif', mediaType: 'image/gif' }
       const { unmount } = render(<ImageAttachment attachment={gif} />)
-      const intersect = (isIntersecting: boolean) => act(() => notify?.([{
-        target, isIntersecting, intersectionRatio: isIntersecting ? 1 : 0,
+      const intersect = (isIntersecting: boolean, intersectionRatio = isIntersecting ? 1 : 0) => act(() => notify?.([{
+        target, isIntersecting, intersectionRatio,
       } as IntersectionObserverEntry], {} as IntersectionObserver))
       expect(useAttachmentUrlSpy).toHaveBeenLastCalledWith(gif.url, undefined, false)
       expect(screen.queryByRole('img')).toBeNull()
-      intersect(true)
+      intersect(true, 0)
       expect(screen.getByRole('img')).toHaveAttribute('src', gif.url)
       visibility.mockReturnValue('hidden')
       fireEvent(document, new Event('visibilitychange'))
@@ -993,6 +996,26 @@ describe('GIF inline playback and reduced-motion freezing', () => {
     expect(container.querySelector('[data-gif-paused-badge]')).toBeNull()
   })
 
+  it('changes from the static thumbnail to the original GIF when full motion overrides the OS', () => {
+    const matchMedia = window.matchMedia.bind(window)
+    vi.stubGlobal('matchMedia', (query: string) => query === '(prefers-reduced-motion: reduce)'
+      ? { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+      : matchMedia(query))
+    useSettingsStore.setState({ motionPreference: 'system' })
+    const gif: FileAttachment = {
+      url: 'https://files.example/motion-override.gif',
+      mediaType: 'image/gif',
+      thumbnail: { uri: 'https://files.example/motion-override.jpg', mediaType: 'image/jpeg', width: 320, height: 240 },
+    }
+    const { container } = render(<ImageAttachment attachment={gif} />)
+    expect(screen.getByRole('img')).toHaveAttribute('src', gif.thumbnail!.uri)
+    expect(container.querySelector('[data-gif-paused-badge]')).toBeInTheDocument()
+
+    act(() => useSettingsStore.setState({ motionPreference: 'full' }))
+    expect(screen.getByRole('img')).toHaveAttribute('src', gif.url)
+    expect(container.querySelector('[data-gif-paused-badge]')).not.toBeInTheDocument()
+  })
+
   it('switches GIFs to the static JPEG thumbnail (with thumbnail encryption) and shows GIF badge when reduced motion is enabled', () => {
     useSettingsStore.setState({ motionPreference: 'reduced' })
     const gif: FileAttachment = {
@@ -1015,6 +1038,34 @@ describe('GIF inline playback and reduced-motion freezing', () => {
     expect(useAttachmentUrlSpy).toHaveBeenCalledWith(gif.thumbnail!.uri, thumbEnc, true)
     expect(container.querySelector('img')).toHaveAttribute('src', gif.thumbnail!.uri)
     expect(container.querySelector('[data-gif-paused-badge]')).toHaveTextContent('GIF')
+  })
+
+  it('allows an explicit GIF play without starting an automatic download from a cached thumbnail', () => {
+    useSettingsStore.setState({ motionPreference: 'reduced' })
+    imageLightboxSpy.mockClear()
+    useCachedMediaUrlSpy.mockReturnValue({ cachedUrl: 'blob:cached-gif-thumbnail', isPeeking: false })
+    const gif: FileAttachment = {
+      url: 'https://files.example/manual-play.gif',
+      mediaType: 'image/gif',
+      encryption: mainEnc,
+      thumbnail: { uri: 'https://files.example/manual-play.jpg', mediaType: 'image/jpeg', width: 320, height: 240, encryption: thumbEnc },
+    }
+    render(
+      <MediaAutoloadProvider autoLoad={false}>
+        <ImageAttachment attachment={gif} />
+      </MediaAutoloadProvider>,
+    )
+
+    expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:cached-gif-thumbnail')
+    expect(useAttachmentUrlSpy).toHaveBeenLastCalledWith(gif.thumbnail!.uri, thumbEnc, false)
+    expect(imageLightboxSpy).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'chat.playGif' }))
+    expect(imageLightboxSpy.mock.lastCall?.[0]).toMatchObject({
+      src: gif.url,
+      encryption: mainEnc,
+      allowFetch: true,
+    })
+    expect(useAttachmentUrlSpy).toHaveBeenLastCalledWith(gif.thumbnail!.uri, thumbEnc, false)
   })
 
   it('freezes a thumbnail-less GIF to its first frame via staticImageFrame when reduced motion is enabled', async () => {

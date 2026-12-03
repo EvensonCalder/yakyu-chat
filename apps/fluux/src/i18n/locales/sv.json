@@ -683,7 +683,8 @@
             "places": "Resor och platser",
             "objects": "Föremål",
             "symbols": "Symboler",
-            "flags": "Flaggor"
+            "flags": "Flaggor",
+            "bundled": "Anpassade emojier"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "Offline. Du kan skicka så fort anslutningen är återupprättad.",
         "loadImage": "Läs in bild",
+        "playGif": "Spela upp GIF",
         "loadVideo": "Läs in video",
         "loadAudio": "Läs in ljud",
         "loadFilePreview": "Läs in förhandsgranskning",

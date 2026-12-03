@@ -683,7 +683,8 @@
             "places": "Reiser og steder",
             "objects": "Gjenstander",
             "symbols": "Symboler",
-            "flags": "Flagg"
+            "flags": "Flagg",
+            "bundled": "Egendefinerte emojier"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "Frakoblet. Du kan sende så snart tilkoblingen er gjenopprettet.",
         "loadImage": "Last inn bilde",
+        "playGif": "Spill av GIF",
         "loadVideo": "Last inn video",
         "loadAudio": "Last inn lyd",
         "loadFilePreview": "Last inn forhåndsvisning",

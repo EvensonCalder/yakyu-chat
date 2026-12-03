@@ -107,9 +107,9 @@ interface ClearLocalDataOptions {
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
-// @ref default sdk.stores.chat_store sha256:a23366b883e1edc2
+// @ref default sdk.stores.chat_store sha256:a665ebc2ab020432
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
-// @ref default sdk.stores.room_store sha256:c2349a0cd3046ade
+// @ref default sdk.stores.room_store sha256:20ce62d4d5ef6533
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.utils.message_cache sha256:4b2314673b853059
 // @ref default sdk.utils.search_index sha256:aa1a70faee1922bd

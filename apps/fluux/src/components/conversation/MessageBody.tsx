@@ -2,7 +2,7 @@
 // @hash sha256:8b13f5ae2f9f1f62
 // @ref default app.utils.message_styles sha256:165a3ad24766ae72
 // @ref default app.utils.sender_color sha256:e92ba6e7aee04035
-// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
+// @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // Memoized message body renderer handling retracted/moderated placeholders, /me action formatting, styled text, edited indicators, and search highlighting that keeps emoji sequences whole.
 import { memo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'

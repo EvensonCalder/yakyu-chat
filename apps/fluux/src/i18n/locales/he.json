@@ -684,7 +684,8 @@
             "places": "נסיעות ומקומות",
             "objects": "חפצים",
             "symbols": "סמלים",
-            "flags": "דגלים"
+            "flags": "דגלים",
+            "bundled": "אימוג׳י מותאמים אישית"
         }
     },
     "chat": {
@@ -932,6 +933,7 @@
         },
         "offlinePlaceholder": "לא מקוון. אפשר יהיה לשלוח מיד עם החיבור מחדש.",
         "loadImage": "טען תמונה",
+        "playGif": "הפעלת GIF",
         "loadVideo": "טען סרטון",
         "loadAudio": "טען שמע",
         "loadFilePreview": "טען תצוגה מקדימה",

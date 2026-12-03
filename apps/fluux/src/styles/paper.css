@@ -1,6 +1,7 @@
 /* @scope.file app.styles.paper */
-/* @hash sha256:ae7cc42b3b4cc351 */
+/* @hash sha256:87ceb22e93df6c8e */
 /* @ref app.ui.font_stacks sha256:fec24fee8b1e78b0 : Preserve the shared emoji face in Paper's typography overrides. */
+/* @ref default app.ui.bottom_safe_area sha256:29539b3d51229270 */
 /* Apply Paper's theme colors, fonts, and component geometry, including the initial shell before theme hydration. */
 /* Native Paper minimalist theme structural polish.
  * Scoped to :root[data-theme="paper"] (and initial unpainted :root:not([data-theme]))
@@ -39,7 +40,7 @@
 
   --fluux-font-ui: "Inter", var(--fluux-font-emoji), -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
   --fluux-font-display: var(--fluux-font-ui);
-  --fluux-font-mono: "SF Mono", var(--fluux-font-emoji), ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  --fluux-font-mono: "SF Mono", "JetBrains Mono", var(--fluux-font-emoji), ui-monospace, Menlo, Consolas, monospace;
   --fluux-radius-s: 4px;
   --fluux-radius-m: 6px;
   --fluux-radius-l: 8px;
@@ -256,13 +257,13 @@
    40px rail settings icon so all three align cleanly on one centerline. */
 @media (min-width: 768px) and (hover: hover) and (pointer: fine) {
   :root[data-theme="paper"] .content-panel .composer-form.pb-safe {
-    padding-bottom: 12px;
+    padding-bottom: calc(12px + var(--fluux-safe-area-bottom));
   }
   :root[data-theme="paper"] .sidebar-account-footer.pb-safe-2 {
     padding-top: 12px;
-    padding-bottom: 12px;
+    padding-bottom: calc(12px + var(--fluux-safe-area-bottom));
   }
   :root[data-theme="paper"] .icon-rail.pb-safe-3 {
-    padding-bottom: 16px;
+    padding-bottom: calc(16px + var(--fluux-safe-area-bottom));
   }
 }

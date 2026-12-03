@@ -683,7 +683,8 @@
             "places": "Rejser og steder",
             "objects": "Genstande",
             "symbols": "Symboler",
-            "flags": "Flag"
+            "flags": "Flag",
+            "bundled": "Tilpassede emojis"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "Offline. Du kan sende, så snart forbindelsen er genoprettet.",
         "loadImage": "Indlæs billede",
+        "playGif": "Afspil GIF",
         "loadVideo": "Indlæs video",
         "loadAudio": "Indlæs lyd",
         "loadFilePreview": "Indlæs forhåndsvisning",

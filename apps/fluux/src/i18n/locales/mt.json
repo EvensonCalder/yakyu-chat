@@ -688,7 +688,8 @@
             "places": "Ivvjaġġar u postijiet",
             "objects": "Oġġetti",
             "symbols": "Simboli",
-            "flags": "Bnadar"
+            "flags": "Bnadar",
+            "bundled": "Emoji personalizzati"
         }
     },
     "chat": {
@@ -938,6 +939,7 @@
         },
         "offlinePlaceholder": "Offline. Tkun tista' tibgħat hekk kif terġa' tikkonnettja.",
         "loadImage": "Itgħabba l-immaġni",
+        "playGif": "Ilgħab il-GIF",
         "loadVideo": "Itgħabba l-vidjo",
         "loadAudio": "Itgħabba l-awdjo",
         "loadFilePreview": "Itgħabba l-anteprima",

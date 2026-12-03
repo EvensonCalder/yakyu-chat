@@ -4,7 +4,7 @@
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.message_styles sha256:165a3ad24766ae72
 // @ref default app.utils.open_in_browser sha256:b572e50b3d682716
-// @ref default app.components.emoji.emoji_glyph sha256:e36bab999924d953
+// @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // Portaled desktop right-click menu combining quick reactions, pointer-target context actions (live selection copy with WebKit range restoration, link actions, image actions), and MessageActionRows. Traps focus across shadow-DOM emoji picker inputs, prevents mousedown from clearing selection, and preserves Shift+right-click native menus.
 /** Pointer menu for a right-click on a message: the quick reactions, what sits under the pointer, then the message actions. */
 import { useRef, useState, useEffect } from 'react'

@@ -290,7 +290,6 @@ describe('useEmojiAutocomplete', () => {
         expect(result.current.state.isActive).toBe(true)
       })
 
-      expect(result.current.state.matches.length).toBe(1)
       expect(result.current.state.matches[0]).toEqual({
         id: 'heart',
         name: 'Red Heart',

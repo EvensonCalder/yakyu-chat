@@ -1,5 +1,5 @@
 // @scope.file app.components.room_view
-// @hash sha256:d56297f597caf1c0
+// @hash sha256:adc5f93e8112ebe2
 // @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
@@ -2770,7 +2770,7 @@ function RoomJoiningPanel() {
   return (
     <div className="p-4 pb-safe border-t border-fluux-hover">
       <div role="status" aria-live="polite" aria-atomic="true" className="flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-fluux-bg/50 border border-fluux-hover text-fluux-muted text-sm">
-        <Loader2 aria-hidden="true" className="size-4 text-fluux-brand animate-spin motion-reduce:animate-none" />
+        <Loader2 aria-hidden="true" className="size-4 text-fluux-brand animate-spin" />
         <span>{t('rooms.joining')}</span>
       </div>
     </div>

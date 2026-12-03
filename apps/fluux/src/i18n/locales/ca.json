@@ -686,7 +686,8 @@
             "places": "Viatges i llocs",
             "objects": "Objectes",
             "symbols": "Símbols",
-            "flags": "Banderes"
+            "flags": "Banderes",
+            "bundled": "Emojis personalitzats"
         }
     },
     "chat": {
@@ -934,6 +935,7 @@
         },
         "offlinePlaceholder": "Fora de línia. Podràs enviar en reconnectar.",
         "loadImage": "Carrega la imatge",
+        "playGif": "Reprodueix el GIF",
         "loadVideo": "Carrega el vídeo",
         "loadAudio": "Carrega l'àudio",
         "loadFilePreview": "Carrega la previsualització",

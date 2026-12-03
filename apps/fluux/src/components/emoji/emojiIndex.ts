@@ -1,7 +1,9 @@
 // @scope.file app.components.emoji.emoji_index
-// @hash sha256:d57aeab8ccee5f27
+// @hash sha256:848937a83f0b34a1
+// @ref default app.components.emoji.emoji_data sha256:9f7a4df9f6cfc5c4
 // Build and cache the lazy emoji lookup index, search corpus, Fitzpatrick skin-tone resolution, and localStorage-backed recent-emoji and skin-tone preferences with safe fallbacks on storage errors.
 import { COMPACT_EMOJI_DATA } from './emojiData'
+import standardEmojiAdditions from './atlas/standard-emoji-additions.json'
 
 export type EmojiCategoryId =
   | 'frequent'
@@ -13,6 +15,7 @@ export type EmojiCategoryId =
   | 'objects'
   | 'symbols'
   | 'flags'
+  | 'bundled'
 
 export interface EmojiEntry {
   readonly id: string
@@ -56,6 +59,16 @@ export function getEmojiIndex(): EmojiIndex {
     all.push(entry)
   }
 
+  const addedByCategory = new Map<string, EmojiEntry[]>()
+  for (const [id, { category, name, skins }] of Object.entries(standardEmojiAdditions.emojis)) {
+    const entry = { id, name, skins }
+    byId.set(id, entry)
+    all.push(entry)
+    const added = addedByCategory.get(category)
+    if (added) added.push(entry)
+    else addedByCategory.set(category, [entry])
+  }
+
   const categories: EmojiCategoryGroup[] = []
   for (const [catId, emojiIds] of COMPACT_EMOJI_DATA.categories) {
     const emojis: EmojiEntry[] = []
@@ -63,6 +76,7 @@ export function getEmojiIndex(): EmojiIndex {
       const entry = byId.get(id)
       if (entry) emojis.push(entry)
     }
+    emojis.push(...(addedByCategory.get(catId) ?? []))
     if (emojis.length > 0) {
       categories.push({ id: catId as Exclude<EmojiCategoryId, 'frequent'>, emojis })
     }

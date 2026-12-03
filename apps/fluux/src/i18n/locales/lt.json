@@ -685,7 +685,8 @@
             "places": "Kelionės ir vietos",
             "objects": "Daiktai",
             "symbols": "Simboliai",
-            "flags": "Vėliavos"
+            "flags": "Vėliavos",
+            "bundled": "Pasirinktiniai jaustukai"
         }
     },
     "chat": {
@@ -934,6 +935,7 @@
         },
         "offlinePlaceholder": "Neprisijungus. Siųsti galėsite prisijungę iš naujo.",
         "loadImage": "Įkelti nuotrauką",
+        "playGif": "Paleisti GIF",
         "loadVideo": "Įkelti vaizdo įrašą",
         "loadAudio": "Įkelti garsą",
         "loadFilePreview": "Įkelti peržiūrą",

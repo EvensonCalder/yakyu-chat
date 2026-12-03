@@ -20,6 +20,8 @@ apps/fluux/src/i18n/locales/
 apps/fluux/src/components/emoji/atlas/
 apps/fluux/scripts/
 scripts/*
+!scripts/build-bundled-emojis.py
+!scripts/build-emoji-atlas.py
 !scripts/build-emoji-font.py
 packages/fluux-sdk/examples/
 packages/fluux-sdk/test/

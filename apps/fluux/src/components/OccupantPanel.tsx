@@ -1,6 +1,7 @@
 // @scope.file app.components.occupant_panel
-// @hash sha256:09fc21c7cbf177a2
+// @hash sha256:1c6a7b8603e4c45f
 // @ref default app.hooks.use_room_member_key_status sha256:14acd5fea03413f6
+// @ref default app.ui.bottom_safe_area sha256:29539b3d51229270
 // @ref default app.utils.contrast_color sha256:b5a48c948b45bb0a
 // @ref default app.utils.occupant_grouping sha256:d9ed1135931bd209
 // @ref default app.utils.presence sha256:56887234f0eae275
@@ -770,7 +771,7 @@ export function OccupantPanel({
   }
 
   return (
-    <div className={`${fullScreen ? 'w-full h-full' : 'w-64 lg:w-full border-s border-[color:var(--fluux-surface-divider)]'} flex flex-col bg-fluux-chat`}>
+    <div className={`${fullScreen ? 'w-full h-full' : 'w-64 lg:w-full border-s border-[color:var(--fluux-surface-divider)]'} flex flex-col bg-fluux-chat pb-[var(--fluux-safe-area-bottom)]`}>
       {/* Panel header */}
       <div className="fluux-pane-header px-4 flex items-center justify-between">
         {fullScreen ? (

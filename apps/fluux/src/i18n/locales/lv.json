@@ -685,7 +685,8 @@
             "places": "Ceļojumi un vietas",
             "objects": "Priekšmeti",
             "symbols": "Simboli",
-            "flags": "Karogi"
+            "flags": "Karogi",
+            "bundled": "Pielāgotas emocijzīmes"
         }
     },
     "chat": {
@@ -933,6 +934,7 @@
         },
         "offlinePlaceholder": "Bezsaistē. Varēsi sūtīt, tiklīdz savienojums atjaunosies.",
         "loadImage": "Ielādēt attēlu",
+        "playGif": "Atskaņot GIF",
         "loadVideo": "Ielādēt videoklipu",
         "loadAudio": "Ielādēt audio",
         "loadFilePreview": "Ielādēt priekšskatījumu",

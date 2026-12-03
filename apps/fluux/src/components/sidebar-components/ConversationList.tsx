@@ -1,5 +1,5 @@
 // @scope.file app.components.sidebar_components.conversation_list
-// @hash sha256:5da6d97034cd51b7
+// @hash sha256:e9cec64553ed52c6
 // @ref default app.components.self_chat_presence sha256:975d164067c73378
 // @ref default app.components.sidebar_components.sidebar_list_menu sha256:78ceea605bf95a2f
 // @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
@@ -411,7 +411,7 @@ export const ConversationItem = memo(function ConversationItem({
                 // A bodiless encrypted placeholder carries a timestamp but no
                 // preview; do not turn it into a blank "Me:" line.
                 <p dir="auto" className={`truncate text-xs opacity-75 ${conversation.lastMessage.isRetracted ? 'italic' : ''}`}>
-                  {activeDecrypt && <Loader2 className="inline size-3 me-1 align-text-bottom motion-safe:animate-spin" aria-hidden="true" />}
+                  {activeDecrypt && <Loader2 className="inline size-3 me-1 align-text-bottom animate-spin" aria-hidden="true" />}
                   {conversation.lastMessage.isOutgoing ? `${t('chat.me')}: ` : ''}
                   <span>{formatLocalizedPreview(conversation.lastMessage, t, encryption)}</span>
                 </p>

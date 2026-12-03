@@ -686,7 +686,8 @@
             "places": "Viagens e locais",
             "objects": "Objetos",
             "symbols": "Símbolos",
-            "flags": "Bandeiras"
+            "flags": "Bandeiras",
+            "bundled": "Emojis personalizados"
         }
     },
     "chat": {
@@ -934,6 +935,7 @@
         },
         "offlinePlaceholder": "Sem conexão. Poderá enviar assim que reconectar.",
         "loadImage": "Carregar imagem",
+        "playGif": "Reproduzir GIF",
         "loadVideo": "Carregar vídeo",
         "loadAudio": "Carregar áudio",
         "loadFilePreview": "Carregar pré-visualização",

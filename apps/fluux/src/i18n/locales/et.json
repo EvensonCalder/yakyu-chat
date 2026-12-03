@@ -685,7 +685,8 @@
             "places": "Reisimine ja kohad",
             "objects": "Esemed",
             "symbols": "Sümbolid",
-            "flags": "Lipud"
+            "flags": "Lipud",
+            "bundled": "Kohandatud emotikonid"
         }
     },
     "chat": {
@@ -932,6 +933,7 @@
         },
         "offlinePlaceholder": "Võrguühenduseta. Saad saata kohe pärast taasühendamist.",
         "loadImage": "Laadi pilt",
+        "playGif": "Esita GIF",
         "loadVideo": "Laadi video",
         "loadAudio": "Laadi heli",
         "loadFilePreview": "Laadi eelvaade",

@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:73048fcb2580d3f3
+// @hash sha256:dd23e8cab8b7027f
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,27 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.21',
+    date: '2026-12-03',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Support Emoji 17.0 additions in the picker, shortcode autocomplete, and local Twemoji artwork, including :distorted_face:.',
+          'Bundle 418 custom emoji. Use shortcodes such as :s74: in messages or select them from Custom Emoji in the picker.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Keep typing indicators smooth in chats and rooms and pause their animation when the window is inactive.',
+          'Honor the app motion setting for animated attachments and keep the bottom safe area clear on mobile except while the docked keyboard covers the focused composer.',
+          'Keep verification digits readable when the emoji font is enabled.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.20',
     date: '2026-12-03',

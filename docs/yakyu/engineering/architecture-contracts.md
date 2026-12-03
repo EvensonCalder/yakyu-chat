@@ -240,6 +240,19 @@ emoji face so ordinary letters, digits, and punctuation retain their typography.
 Unrecognized sequences and unavailable artwork remain readable as Unicode.
 <!-- @scope.end spec.chat_emoji_artwork -->
 
+<!-- @scope.begin spec.bundled_chat_emoji kind=spec -->
+<!-- @hash sha256:85624fd5dd6d9876 -->
+<!-- Bundled chat emoji resolve explicit shortcodes to local artwork while retaining the original message text. -->
+## Bundled chat emoji
+
+Message composers insert canonical `:s74:`-style shortcodes. Renderers also
+recognize `:[s74]:`, keep unknown names and code literal, and preserve the
+original text for copying, history, and interoperable message transport.
+Only catalog entries can resolve artwork. The picker and autocomplete use static
+previews. Chat animations use the same foreground, viewport, and reduced-motion
+gates as inline animated attachments.
+<!-- @scope.end spec.bundled_chat_emoji -->
+
 <!-- @scope.begin spec.message_scroll kind=spec -->
 <!-- @hash sha256:dd28ca68219dcb9c -->
 <!-- Smooth virtualized message-list scrolling and zero-snap pre-paint live-edge arrivals. -->

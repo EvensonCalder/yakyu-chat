@@ -1,7 +1,7 @@
 // @scope.file app.components.chat_layout
 // @ref default app.components.toast_container sha256:e66cb89544bff10f
 // @ref default app.hooks.use_window_visibility sha256:6f26fc77427e12e0
-// @hash sha256:7140746b8dea061e
+// @hash sha256:a0cc1d08fed7243c
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.settings_components.encryption_pages sha256:1efc7d1f55f5e506
@@ -11,7 +11,7 @@
 // @ref default app.hooks.use_easter_egg_notifications sha256:2366e4ebb167889b
 // @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
 // @ref default app.hooks.use_events_sound_notification sha256:e0378a1eb442f691
-// @ref default app.hooks.use_ios_pane_navigation sha256:9fb6344b9e463785
+// @ref default app.hooks.use_ios_pane_navigation sha256:75051265fd0a0fcf
 // @ref default app.hooks.use_keyboard_shortcuts sha256:80f5c9c68285ab20
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.use_notification_badge sha256:f51c2d6868ce136e
@@ -192,7 +192,7 @@ function HistoryLoadingStatus() {
         <div className="w-64 max-w-full space-y-2">
           <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}
             className="h-1.5 overflow-hidden rounded-full bg-fluux-bg">
-            <div className="h-full bg-fluux-brand transition-[width] motion-reduce:transition-none" style={{ width: `${percent}%` }} />
+            <div className="h-full bg-fluux-brand transition-[width]" style={{ width: `${percent}%` }} />
           </div>
           <p className="text-sm tabular-nums" aria-hidden="true">
             {new Intl.NumberFormat(i18n.resolvedLanguage, { style: 'percent' }).format(percent / 100)}

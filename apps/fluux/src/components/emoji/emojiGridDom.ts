@@ -1,8 +1,9 @@
 // @scope.file app.ui.emoji_grid_dom
-// @hash sha256:6e781aeebfcd0494
+// @hash sha256:99970a0d6f13e9be
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
-// @ref default app.components.emoji.emoji_index sha256:d57aeab8ccee5f27
+// @ref default app.components.emoji.emoji_index sha256:848937a83f0b34a1
 // @ref default app.components.emoji.emoji_sprite sha256:7582301f60ee6ec0
+// @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
 // Cache the full browse grid and reuse search buttons across pages inside the shadow root. Replace fallback glyphs when each bundled atlas page decodes.
 import {
   getEmojiIndex,
@@ -21,6 +22,7 @@ import {
   isEmojiSpritePageReady,
   loadEmojiSpritePage,
 } from './emojiSprite'
+import { findBundledEmoji } from './bundledEmoji'
 
 export interface EmojiGridHandle {
   readonly root: HTMLDivElement
@@ -39,17 +41,20 @@ export interface EmojiGridHandle {
 }
 
 function paintEmojiButton(button: HTMLButtonElement, glyph: string): void {
+  const bundled = glyph.startsWith(':') && glyph.endsWith(':') ? findBundledEmoji(glyph.slice(1, -1)) : undefined
   const sprite = findEmojiSprite(glyph)
   const page = sprite === undefined ? undefined : emojiSpritePage(sprite)
   const ready = page !== undefined && isEmojiSpritePageReady(page)
-  if (sprite !== undefined && ready) {
+  if (bundled) {
+    button.style.setProperty('--emoji-sprite', bundled.poster)
+  } else if (sprite !== undefined && ready) {
     button.style.setProperty('--emoji-sprite', emojiSpriteBackground(sprite))
   } else {
     button.style.removeProperty('--emoji-sprite')
   }
-  const text = ready ? '' : glyph
+  const text = ready || bundled ? '' : glyph
   if (button.textContent !== text) button.textContent = text
-  button.classList.toggle('emoji-grid-btn--sprite', ready)
+  button.classList.toggle('emoji-grid-btn--sprite', ready || bundled !== undefined)
   if (page !== undefined && !ready) {
     button.dataset.pendingEmojiPage = String(page)
   } else {

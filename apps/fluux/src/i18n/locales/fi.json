@@ -683,7 +683,8 @@
             "places": "Matkailu ja paikat",
             "objects": "Esineet",
             "symbols": "Symbolit",
-            "flags": "Liput"
+            "flags": "Liput",
+            "bundled": "Mukautetut emojit"
         }
     },
     "chat": {
@@ -930,6 +931,7 @@
         },
         "offlinePlaceholder": "Offline-tilassa. Voit lähettää heti, kun yhteys palautuu.",
         "loadImage": "Lataa kuva",
+        "playGif": "Toista GIF",
         "loadVideo": "Lataa video",
         "loadAudio": "Lataa ääni",
         "loadFilePreview": "Lataa esikatselu",

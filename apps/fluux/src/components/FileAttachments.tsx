@@ -1,14 +1,14 @@
 // @scope.file ui.file_attachments
-// @hash sha256:fb8113e76944792f
+// @hash sha256:83b0e0351676c6d5
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
-// @ref default ui.reduced_motion sha256:c64d7d0f59523d25
+// @ref default ui.reduced_motion sha256:9bd89b3cd55d5c8a
 // @ref default ui.static_image_frame sha256:834e11c52f1c82ad
 // @ref default ui.media_display_size sha256:cf2d4d283f716f4d
 // @ref default ui.deferred_media_placeholder sha256:99e9274264c30c4e
 // @ref default ui.unplayable_media_card sha256:457f3cd618d6a0a7
 // @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
 // @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
-// @ref default app.hooks.use_inline_gif_activity sha256:df2e2565e757748a
+// @ref default app.hooks.use_inline_gif_activity sha256:f234b3ee13bdae7b
 // @ref default app.utils.download sha256:d88b71355bcb55ad
 // @ref default app.utils.media_support sha256:7f82314839e23829
 // @ref default app.utils.save_action sha256:7a4e114e3afdee5a
@@ -16,7 +16,7 @@
 // Render inline attachments within stable preview bounds. Only active, visible inline GIFs can fetch and animate, and manual playback stays independent of inline visibility.
 import { useState, memo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Music, Film, FileText, Archive, File, BookOpen, Loader2, ImageOff, FileX, Image as ImageIcon } from 'lucide-react'
+import { Music, Film, FileText, Archive, File, BookOpen, Loader2, ImageOff, FileX, Play, Image as ImageIcon } from 'lucide-react'
 import { Tooltip } from './Tooltip'
 import { AttachmentDownloadButton } from './AttachmentDownloadButton'
 import { ImageLightbox } from './ImageLightbox'
@@ -276,6 +276,7 @@ function ImageAttachmentPreview({
   }
 
   const showImage = displaySrc && !previewFailed && !loadingPreview
+  const showGifPlay = isGif && (reducedMotion || gifPaused)
 
   return (
     <>
@@ -283,7 +284,7 @@ function ImageAttachmentPreview({
         type="button"
         data-context-image=""
         data-intrinsic-image-size={activeDecoded ? '' : undefined}
-        aria-label={attachment.name || t('chat.imageAttachment')}
+        aria-label={showGifPlay ? t('chat.playGif') : attachment.name || t('chat.imageAttachment')}
         onClick={() => {
           if (imageMenu.isOpen || imageMenu.longPressTriggered.current) return
           setLightboxOpen(true)
@@ -296,7 +297,7 @@ function ImageAttachmentPreview({
         }}
         className={`relative block ${reserveBox ? 'w-full ' : ''}mt-2 rounded-lg overflow-hidden hover:opacity-90 transition-opacity cursor-pointer text-start${displayBox.isExtremeAspect ? ' bg-fluux-hover/40' : ''}`}
         style={{ width: `${displayBox.widthPx}px`, maxWidth: '100%' }}
-        tabIndex={-1}
+        tabIndex={showGifPlay && gifInViewport ? 0 : -1}
       >
         <div
           style={{
@@ -334,11 +335,13 @@ function ImageAttachmentPreview({
             }}
           /> : <ImageIcon className="size-6 text-fluux-muted" aria-hidden="true" />}
         </div>
-        {isGif && (reducedMotion || gifPaused) && (
+        {showGifPlay && (
           <span
             data-gif-paused-badge=""
-            className="pointer-events-none absolute bottom-2 start-2 px-1.5 py-0.5 rounded bg-black/70 text-[11px] font-semibold tracking-wide text-white"
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-2 start-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/70 text-[11px] font-semibold tracking-wide text-white"
           >
+            <Play className="size-3 fill-current" />
             GIF
           </span>
         )}
@@ -358,7 +361,7 @@ function ImageAttachmentPreview({
           downloadUrl={attachment.url}
           encryption={attachment.encryption}
           filename={attachment.name}
-          allowFetch={shouldLoad}
+          allowFetch={isGif || shouldLoad}
           onClose={() => setLightboxOpen(false)}
         />
       )}

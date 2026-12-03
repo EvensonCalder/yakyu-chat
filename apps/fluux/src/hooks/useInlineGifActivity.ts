@@ -1,8 +1,8 @@
 // @scope.file app.hooks.use_inline_gif_activity
-// @hash sha256:df2e2565e757748a
+// @hash sha256:f234b3ee13bdae7b
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default app.hooks.use_window_visibility sha256:6f26fc77427e12e0
-// Observe inline GIF previews with one intersection observer and one set of foreground listeners. Start previews only when their stable layout box intersects the viewport of a focused, visible window.
+// Observe inline GIF previews with one intersection observer and one set of foreground listeners. Use the observer's intersection state, including edge contact, to start previews in a focused, visible window.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isWindowForeground } from './useWindowVisibility'
 
@@ -32,8 +32,8 @@ function subscribeForeground(listener: () => void): () => void {
 let observer: IntersectionObserver | undefined
 const intersectionListeners = new Map<Element, (visible: boolean) => void>()
 
-export function useInlineGifActivity() {
-  const ref = useRef<HTMLDivElement>(null)
+export function useInlineGifActivity<ElementType extends HTMLElement = HTMLDivElement>() {
+  const ref = useRef<ElementType>(null)
   const foreground = useSyncExternalStore(subscribeForeground, isWindowForeground, () => false)
   const [inViewport, setInViewport] = useState(() => typeof IntersectionObserver === 'undefined')
 
@@ -43,7 +43,7 @@ export function useInlineGifActivity() {
 
     observer ??= new IntersectionObserver(entries => {
       for (const entry of entries) {
-        intersectionListeners.get(entry.target)?.(entry.isIntersecting && entry.intersectionRatio > 0)
+        intersectionListeners.get(entry.target)?.(entry.isIntersecting)
       }
     })
     intersectionListeners.set(element, setInViewport)

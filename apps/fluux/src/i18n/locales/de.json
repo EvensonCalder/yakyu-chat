@@ -685,7 +685,8 @@
             "places": "Reisen und Orte",
             "objects": "Gegenstände",
             "symbols": "Symbole",
-            "flags": "Flaggen"
+            "flags": "Flaggen",
+            "bundled": "Benutzerdefinierte Emojis"
         }
     },
     "chat": {
@@ -932,6 +933,7 @@
         },
         "offlinePlaceholder": "Offline. Senden ist nach der Wiederverbindung möglich.",
         "loadImage": "Bild laden",
+        "playGif": "GIF abspielen",
         "loadVideo": "Video laden",
         "loadAudio": "Audio laden",
         "loadFilePreview": "Vorschau laden",

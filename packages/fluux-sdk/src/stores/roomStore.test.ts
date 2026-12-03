@@ -17,6 +17,7 @@ import { ignoreStore } from './ignoreStore'
 import { getMessageIngressVersion, recordMessageIngress } from './shared/messageIngress'
 import { _clearAllTransientForTesting, transientCounts } from './shared/transientUnread'
 import { _clearRetractedIdentitiesForTesting } from '../utils/retractedIdentities'
+import { TYPING_TIMEOUT_MS } from './typingTimeout'
 import {
   reportViewport,
   currentViewportGeneration,
@@ -4201,14 +4202,30 @@ describe('roomStore', () => {
       expect(roomStore.getState().rooms.size).toBe(0)
     })
 
-    it('should not duplicate user when setting typing true twice', () => {
-      roomStore.getState().addRoom(createRoom('test@conference.example.com'))
+    it('refreshes the typing deadline without publishing the same state again', () => {
+      const jid = 'test@conference.example.com'
+      const { addRoom, setTyping } = roomStore.getState()
+      addRoom(createRoom(jid))
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        setTyping(jid, 'alice', true)
+        const typing = roomStore.getState()
+        vi.advanceTimersByTime(TYPING_TIMEOUT_MS - 1)
 
-      roomStore.getState().setTyping('test@conference.example.com', 'alice', true)
-      roomStore.getState().setTyping('test@conference.example.com', 'alice', true)
+        setTyping(jid, 'alice', true)
+        vi.advanceTimersByTime(1)
+        expect(roomStore.getState()).toBe(typing)
+        expect(typing.rooms.get(jid)?.typingUsers).toEqual(new Set(['alice']))
 
-      const room = roomStore.getState().rooms.get('test@conference.example.com')
-      expect(room?.typingUsers.size).toBe(1)
+        vi.advanceTimersByTime(TYPING_TIMEOUT_MS - 1)
+        const expired = roomStore.getState()
+        expect(expired.rooms.get(jid)?.typingUsers.size).toBe(0)
+        setTyping(jid, 'alice', false)
+        expect(roomStore.getState()).toBe(expired)
+      } finally {
+        setTyping(jid, 'alice', false)
+        vi.useRealTimers()
+      }
     })
   })
 
