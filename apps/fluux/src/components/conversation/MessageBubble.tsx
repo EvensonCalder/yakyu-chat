@@ -5,7 +5,7 @@
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default app.components.conversation.forward_message_context sha256:085af31a6aca7704
-// @ref default app.components.conversation.message_multi_select_context sha256:a2bc12cea85ada7a
+// @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
 // @ref default app.components.conversation.message_grouping sha256:4aa81d04946cabfd
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858

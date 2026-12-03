@@ -3,7 +3,7 @@
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
-// @ref default app.utils.clear_local_data sha256:31918f6c23d37788
+// @ref default app.utils.clear_local_data sha256:e6c30b4602d033e8
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
 // @ref default app.utils.session_storage sha256:151a493be1bd7444

@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.multi_select_action_bar
 // @hash sha256:e5b15e9cb0fa5cd9
-// @ref default app.components.conversation.message_multi_select_context sha256:a2bc12cea85ada7a
+// @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.forward_message_modal sha256:6e64c4850c1df7cc
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be

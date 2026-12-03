@@ -2,7 +2,7 @@
 // @hash sha256:4280522b511415f3
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
-// @ref default app.components.conversation.message_multi_select_context sha256:a2bc12cea85ada7a
+// @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e

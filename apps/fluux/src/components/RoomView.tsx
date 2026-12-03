@@ -6,7 +6,7 @@
 // @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
 // @ref default app.components.composer.use_mention_references sha256:72f6d6266fa17c96
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
-// @ref default app.components.conversation.message_multi_select_context sha256:a2bc12cea85ada7a
+// @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.room_loading_state sha256:b5b1c0010d5012d4

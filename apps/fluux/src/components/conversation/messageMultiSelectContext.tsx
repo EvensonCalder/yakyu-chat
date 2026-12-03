@@ -1,8 +1,7 @@
 // @scope.file app.components.conversation.message_multi_select_context
-// @hash sha256:a2bc12cea85ada7a
+// @hash sha256:021339ff885c4869
 // @ref default app.components.conversation.forward_message_context sha256:085af31a6aca7704
 // @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
-// @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
 // @ref default app.utils.copy_message_body sha256:989c9103a617269f
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
@@ -16,7 +15,6 @@ import { format } from 'date-fns'
 import type { TFunction } from 'i18next'
 import { getBareJid, type Message, type RoomMessage } from '@fluux/sdk'
 import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
-import { formatDateHeader } from '@/utils/dateFormat'
 import { roomMessageLinkFor } from '@/utils/roomMessageLink'
 import {
   forwardSourceIds,
@@ -107,12 +105,12 @@ export function buildForwardTargetForMessage(
   }
 }
 
-/** Format selected messages chronologically as `[time] Sender: body` (including date when entries span multiple days). */
+/** Format selected messages chronologically as `[time] Sender: body` (including ISO date when entries span multiple days). */
 export function formatMessagesForMultiCopy(
   entries: readonly Pick<SelectableMessageEntry, 'senderName' | 'timestamp' | 'copyBody'>[],
   formatTime: (date: Date) => string,
-  t: TFunction,
-  language: string,
+  _t?: TFunction,
+  _language?: string,
 ): string {
   if (entries.length === 0) return ''
   const days = new Set(entries.map((entry) => format(entry.timestamp, 'yyyy-MM-dd')))
@@ -121,7 +119,7 @@ export function formatMessagesForMultiCopy(
     .map((entry) => {
       const time = formatTime(entry.timestamp)
       const stamp = includeDate
-        ? `${formatDateHeader(format(entry.timestamp, 'yyyy-MM-dd'), t, language)} ${time}`
+        ? `${format(entry.timestamp, 'yyyy-MM-dd')} ${time}`
         : time
       return `[${stamp}] ${entry.senderName}: ${entry.copyBody}`
     })

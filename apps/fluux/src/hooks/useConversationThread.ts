@@ -3,7 +3,7 @@
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.hooks.use_find_on_page sha256:343c8ad0654fdad3
 // @ref default app.hooks.use_message_list_handle sha256:01e236aea044d247
-// @ref default app.hooks.use_pending_attachment sha256:0879a9b672624472
+// @ref default app.hooks.use_pending_attachment sha256:9102873fcf7ba80a
 // @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
 // @ref default app.utils.message_utils sha256:51871f3c4bfc8a93
 // @ref default sdk.core.jid sha256:c00739073e04c890

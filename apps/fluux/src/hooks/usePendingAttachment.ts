@@ -1,5 +1,6 @@
 // @scope.file app.hooks.use_pending_attachment
-// @hash sha256:0879a9b672624472
+// @hash sha256:9102873fcf7ba80a
+// @ref default app.hooks.pending_attachment_drafts sha256:f8f05a734aa1de2b
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.native_photo sha256:15e268c4ef640c2e
 // @ref default app.utils.photo_reduction sha256:f17de7788478198e
@@ -10,6 +11,15 @@ import { platform } from '@/platform'
 import { fitsUpload, preparePhoto, reduciblePhotoType, type PreparedPhoto } from '@/utils/photoReduction'
 import { sharedPhoto, stagePhoto, type NativePhoto } from '@/utils/nativePhoto'
 import type { ShareInbox, SharedItem } from '@/utils/shareInbox'
+import {
+  attachmentDrafts,
+  clearAttachmentDrafts,
+  revokeDraftSlot,
+  touchDraftSlot,
+  type AttachmentDraftSlot,
+} from './pendingAttachmentDrafts'
+
+export { clearAttachmentDrafts }
 
 /** A large photo Fluux may reduce before sending (iOS, FLM-22). */
 export interface PendingPhoto {
@@ -45,47 +55,6 @@ export function photoBlocksSend(attachment: PendingAttachment | null | undefined
   const photo = attachment?.photo
   if (!photo) return false
   return photo.status !== 'ready' || !fitsUpload(attachment.file.size, photo.limit, encrypted)
-}
-
-interface AttachmentDraftSlot {
-  generation: number
-  attachment: PendingAttachment | null
-  urls: string[]
-  original?: () => Promise<File>
-}
-
-const MAX_ATTACHMENT_DRAFTS = 20
-const attachmentDrafts = new Map<string, AttachmentDraftSlot>()
-
-function revokeSlot(slot: AttachmentDraftSlot): number {
-  for (const url of slot.urls) URL.revokeObjectURL(url)
-  slot.urls = []
-  slot.original = undefined
-  slot.attachment = null
-  slot.generation += 1
-  return slot.generation
-}
-
-function touchDraftSlot(key: string, slot: AttachmentDraftSlot): void {
-  attachmentDrafts.delete(key)
-  attachmentDrafts.set(key, slot)
-  while (attachmentDrafts.size > MAX_ATTACHMENT_DRAFTS) {
-    const oldestKey = attachmentDrafts.keys().next().value
-    if (oldestKey === undefined || oldestKey === key) break
-    const oldest = attachmentDrafts.get(oldestKey)
-    if (oldest) revokeSlot(oldest)
-    attachmentDrafts.delete(oldestKey)
-  }
-}
-
-/** Revoke and drop cached attachment drafts (all drafts, or those scoped to one account prefix). */
-export function clearAttachmentDrafts(accountPrefix?: string): void {
-  for (const [key, slot] of Array.from(attachmentDrafts.entries())) {
-    if (accountPrefix === undefined || key.startsWith(`${accountPrefix}|`)) {
-      revokeSlot(slot)
-      attachmentDrafts.delete(key)
-    }
-  }
 }
 
 /**
@@ -151,7 +120,7 @@ export function usePendingAttachment(limit: number | undefined, draftKey?: strin
       if (key) touchDraftSlot(key, fresh)
       return { slot: fresh, generation: fresh.generation }
     }
-    const generation = revokeSlot(slot)
+    const generation = revokeDraftSlot(slot)
     if (key) attachmentDrafts.delete(key)
     return { slot, generation }
   }, [])
@@ -160,7 +129,7 @@ export function usePendingAttachment(limit: number | undefined, draftKey?: strin
   // conversation-keyed drafts keep their object URLs alive across switches.
   useEffect(() => () => {
     if (!activeKeyRef.current) {
-      revokeSlot(ephemeralSlotRef.current)
+      revokeDraftSlot(ephemeralSlotRef.current)
     }
   }, [])
 
