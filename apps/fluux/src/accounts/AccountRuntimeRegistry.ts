@@ -6,7 +6,7 @@
 // @ref app.webpush.logout sha256:3ad92ca5ef4b90af : Revoke only the account's server-side Web Push registration.
 // @ref app.accounts.tab_claims sha256:91c16a434674daaf : Coordinate one browser owner per JID, not one account per tab.
 // @ref app.accounts.native_proxy sha256:344a2c3b9fa42ac3 : Give every client its own native transport owner.
-// @ref sdk.accounts.connect sha256:161b253ba93daf62 : Authenticate, hydrate and retain resources only for this client's JID.
+// @ref sdk.accounts.connect sha256:a5dfd261a9ed04b0 : Authenticate, hydrate and retain resources only for this client's JID.
 // @ref sdk.accounts.destroy sha256:3090b15081001eff : Dispose only the departing client's resources.
 // @ref app.privacy.chat_state_preference sha256:788e3bff3d951f96 : Apply chat activity preferences to each sending account, including in the background.
 // @ref.ignore sdk.connection.sm_session : getState here reads a Zustand store, not the SM session.

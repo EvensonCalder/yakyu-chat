@@ -1,8 +1,10 @@
 // @scope.file app.components.settings_components.notifications_settings
-// @hash sha256:05b0d2e0f6ebb115
+// @hash sha256:1a5da71f785f13d1
 // @ref default app.hooks.use_notification_permission sha256:6856f4917ae8617b
 // @ref default app.hooks.use_web_push sha256:e1826164566a8479
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
+// @ref default app.stores.settings_store sha256:54db3770ee97b852
+// @ref default app.ui.notification_volume_track sha256:56026d1d5141d9f4
 // @ref default app.utils.badge_diagnostics_export sha256:9354fc24a626deae
 // @ref default app.utils.tauri_platform sha256:b816102598c3e0bb
 // @ref default app.utils.window_behavior sha256:eb14b4323345254d
@@ -11,8 +13,8 @@
 // @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
-// Render platform-adaptive notification settings across iOS (delegating to `IosNotificationsCard` and native preview/sound controls), macOS/Linux/Windows desktop (OS permission, channel diagnostics, native settings shortcut, system tray), and web/PWA (browser permission and Web Push registration). Guards async permission refreshes with a monotonic read counter to prevent stale focus/unmount overwrites.
-import { useState, useEffect, useRef, useCallback } from 'react'
+// Render platform-adaptive permission and delivery settings with a local volume control for app-played alerts. Guards async permission refreshes with a monotonic read counter to prevent stale focus/unmount overwrites.
+import { useState, useEffect, useRef, useCallback, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, BellOff, Download, ExternalLink, Send } from 'lucide-react'
 import { useConnection, useXMPPContext, useSDKStores, getDomain } from '@fluux/sdk'
@@ -129,7 +131,7 @@ async function enableWebPush(client: Client, connectionStore: ConnectionStore): 
 }
 
 export function NotificationsSettings() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // "Desktop notifications" only makes sense on the desktop (Tauri) build; on
   // web/PWA — including phones — the copy must stay platform-neutral.
   const desktopBuild = platform().shell === 'desktop'
@@ -151,6 +153,8 @@ export function NotificationsSettings() {
   const [openSettingsFailed, setOpenSettingsFailed] = useState(false)
   const soundEnabled = useSettingsStore((state) => state.soundEnabled)
   const setSoundEnabled = useSettingsStore((state) => state.setSoundEnabled)
+  const soundVolume = useSettingsStore((state) => state.soundVolume)
+  const setSoundVolume = useSettingsStore((state) => state.setSoundVolume)
   const inAppBannerEnabled = useSettingsStore((state) => state.inAppBannerEnabled)
   const setInAppBannerEnabled = useSettingsStore((state) => state.setInAppBannerEnabled)
   const keepInSystemTray = useSettingsStore((state) => state.keepInSystemTray)
@@ -256,6 +260,30 @@ export function NotificationsSettings() {
     </button>
   )
 
+  const volumeLabel = new Intl.NumberFormat(i18n?.resolvedLanguage, { style: 'percent' }).format(soundVolume / 100)
+  const soundVolumeSetting = (
+    <div className="mt-2 space-y-2 p-4 fluux-card">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="notification-sound-volume" className="text-sm font-medium text-fluux-text">
+          {t('settings.inAppSoundVolume')}
+        </label>
+        <span aria-hidden="true" className="shrink-0 text-sm tabular-nums text-fluux-muted">{volumeLabel}</span>
+      </div>
+      <input
+        id="notification-sound-volume"
+        type="range"
+        min={0}
+        max={100}
+        value={soundVolume}
+        disabled={!soundEnabled}
+        aria-valuetext={volumeLabel}
+        onChange={(event) => setSoundVolume(event.currentTarget.valueAsNumber)}
+        className="notification-volume-slider block w-full min-w-0 disabled:opacity-50"
+        style={{ '--notification-volume-position': `${soundVolume}%` } as CSSProperties}
+      />
+    </div>
+  )
+
   if (platform().usesNativePush) {
     return (
       <section className="w-full space-y-8">
@@ -294,6 +322,7 @@ export function NotificationsSettings() {
               aria-label={t('settings.sound')}
             />
           </div>
+          {soundVolumeSetting}
         </SettingsSection>
 
         {inAppSection}
@@ -475,6 +504,7 @@ export function NotificationsSettings() {
             aria-label={t('settings.sound')}
           />
         </div>
+        {soundVolumeSetting}
       </SettingsSection>
 
       {inAppSection}

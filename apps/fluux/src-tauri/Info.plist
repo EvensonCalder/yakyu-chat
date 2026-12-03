@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- @scope.begin tauri.apple.info_plist kind=config -->
+<!-- @hash sha256:a52d84460d46c833 -->
+<!-- Supply shared Apple bundle defaults, including the public display name used by the system. -->
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>Fluux Messenger</string>
+    <string>Yakyu Chat</string>
     <key>NSCameraUsageDescription</key>
     <string>Fluux needs camera access to take a photo for your avatar.</string>
     <key>UIApplicationSceneManifest</key>
@@ -25,3 +28,4 @@
     </dict>
 </dict>
 </plist>
+<!-- @scope.end -->

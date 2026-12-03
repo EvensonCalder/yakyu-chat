@@ -873,8 +873,9 @@ em-emoji-picker {
 }
 
 /* @scope.begin app.ui.emoji_glyph_style */
-/* @hash sha256:5021b8b09d177b2e */
-/* Paint artwork over a selectable Unicode text node with stable inline metrics. */
+/* @hash sha256:d65cca22a9a82db8 */
+/* @ref app.components.conversation.message_body sha256:8b13f5ae2f9f1f62 : Limit the larger glyph slot to message bodies. */
+/* Paint artwork over selectable text. Give S-series glyphs in message bodies a larger slot shared by their poster and animation. */
 .emoji-glyph {
   position: relative;
   display: inline-block;
@@ -896,6 +897,13 @@ em-emoji-picker {
   background: var(--emoji-sprite);
   content: "";
   pointer-events: none;
+}
+
+[data-msg-text] .emoji-glyph[data-bundled-emoji^="s"] {
+  inline-size: 2.25em;
+  block-size: 2.25em;
+  vertical-align: middle;
+  overflow: clip;
 }
 
 .emoji-glyph[data-bundled-emoji] > img {
@@ -1776,12 +1784,17 @@ html, body {
 }
 
 /* @scope.begin app.ui.composer_keyboard_padding */
-/* @hash sha256:c0b5d320b6b70c55 */
+/* @hash sha256:da387be3933dc6f0 */
 /* @ref default app.utils.mobile_viewport sha256:7c819a80185358d0 */
 /* @ref default app.ui.bottom_safe_area sha256:29539b3d51229270 */
-/* Remove the gesture inset only from the focused composer when the docked keyboard covers the gesture edge. A focused editor without a docked keyboard still needs the inset. */
+/* @ref default tauri.android.keyboard_insets sha256:092b83ee9783117f */
+/* Use the larger native or WebView navigation inset at the conversation edge. Reclaim the inset only for the focused editor when a docked keyboard covers that edge. */
+[data-conversation-tail] .composer-form {
+  --fluux-composer-safe-area-bottom: max(var(--fluux-safe-area-bottom), var(--android-navigation-inset-bottom, 0px));
+}
+
 .composer-form {
-  padding-bottom: calc(10px + var(--fluux-safe-area-bottom));
+  padding-bottom: calc(10px + var(--fluux-composer-safe-area-bottom, var(--fluux-safe-area-bottom)));
 }
 
 [data-keyboard-docked="true"] [data-conversation-tail] .composer-form.pb-safe:has(.message-input:focus) {
@@ -1797,10 +1810,10 @@ html, body {
 @media (hover: none), (pointer: coarse) {
   @media (max-width: 419.98px) {
     .composer-form.pb-safe {
-      padding-bottom: calc(0.5rem + var(--fluux-safe-area-bottom));
+      padding-bottom: calc(0.5rem + var(--fluux-composer-safe-area-bottom, var(--fluux-safe-area-bottom)));
     }
     .composer-form.pb-safe-2 {
-      padding-bottom: calc(0.25rem + var(--fluux-safe-area-bottom));
+      padding-bottom: calc(0.25rem + var(--fluux-composer-safe-area-bottom, var(--fluux-safe-area-bottom)));
     }
   }
   /* Collapse the bottom safe-area inset above the docked virtual keyboard across
@@ -1872,6 +1885,24 @@ input[type="range"]::-moz-range-thumb {
   border: none;
   cursor: pointer;
 }
+
+/* @scope.begin app.ui.notification_volume_track */
+/* @hash sha256:56026d1d5141d9f4 */
+/* Paint a contrasting filled and unfilled rail inside the native volume slider's hit area. Mirror the fill when the input direction reverses. */
+input.notification-volume-slider {
+  --notification-volume-direction: to right;
+  height: 2rem;
+  background: linear-gradient(
+    var(--notification-volume-direction),
+    var(--fluux-brand) var(--notification-volume-position),
+    var(--fluux-base-70) var(--notification-volume-position)
+  ) center / 100% 6px no-repeat;
+}
+
+[dir="rtl"] input.notification-volume-slider {
+  --notification-volume-direction: to left;
+}
+/* @scope.end app.ui.notification_volume_track */
 
 /* Message input sizing. A textarea gets its height from MessageComposer's
    autosize; the room composer's contenteditable grows with its content between

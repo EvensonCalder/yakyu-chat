@@ -1079,6 +1079,7 @@
         "increaseFontSize": "Palielināt fonta lielumu",
         "sound": "Atskaņot paziņojumu skaņas",
         "soundDescription": "Atskaņot skaņu, kad pienāk jauns ziņojums vai kontaktpieprasījums",
+        "inAppSoundVolume": "Paziņojumu skaļums lietotnē",
         "language": "Valoda",
         "languageAndRegion": "Valoda un reģions",
         "languageStreamNote": "Servera valodas preference stājas spēkā nākamajā pieteikšanās reizē",

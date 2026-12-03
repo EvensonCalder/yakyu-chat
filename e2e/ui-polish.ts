@@ -205,7 +205,16 @@ test('bundled emoji shortcodes in the picker, composer, and sent message', async
   await activateChat(page, 'ava@fluux.chat')
   const editor = page.locator('textarea.message-input')
   await editor.fill(':s74')
-  await expect(page.getByRole('option').filter({ hasText: ':s74:' }).first()).toBeVisible()
+  const suggestion = page.getByRole('option').filter({ hasText: ':s74:' }).first()
+  await expect(suggestion).toBeVisible()
+  await expect(suggestion).toHaveAccessibleName(':s74:')
+  const sizeInEm = (glyph: Locator) => glyph.evaluate(element => {
+    const fontSize = parseFloat(getComputedStyle(element).fontSize)
+    const { width, height } = element.getBoundingClientRect()
+    return [width / fontSize, height / fontSize]
+  })
+  const [suggestionSize] = await sizeInEm(suggestion.locator('[data-bundled-emoji]'))
+  expect(suggestionSize).toBeCloseTo(1.15, 2)
   await editor.press('Tab')
   await expect(editor).toHaveValue(':s74:')
 
@@ -222,7 +231,7 @@ test('bundled emoji shortcodes in the picker, composer, and sent message', async
   await choice.click()
   await expect(editor).toHaveValue(':s74:')
 
-  const source = '你好:s74: :[s74]: `:s74:` :s99999:'
+  const source = '你好:s74: :[s74]: :a1135: 👍 `:s74:` :s99999:'
   await editor.fill(source)
   await editor.press('Enter')
   const message = page.locator('[data-msg-text]').filter({ hasText: '你好' })
@@ -233,11 +242,31 @@ test('bundled emoji shortcodes in the picker, composer, and sent message', async
   await expect(message.locator('code')).toHaveText(':s74:')
   await expect(message).toContainText(':s99999:')
   await expect(glyphs.locator('img')).toHaveCount(0)
+  const [mixedWidth, mixedHeight] = await sizeInEm(glyphs.first())
+  expect(mixedWidth).toBeCloseTo(2.25, 2)
+  expect(mixedHeight).toBeCloseTo(2.25, 2)
+  const otherGlyphs = message.locator('.emoji-glyph:not([data-bundled-emoji^="s"])')
+  await expect(otherGlyphs).toHaveCount(2)
+  for (const other of await otherGlyphs.all()) {
+    const [width, height] = await sizeInEm(other)
+    expect(width).toBeCloseTo(1.15, 2)
+    expect(height).toBeCloseTo(1.15, 2)
+  }
+
+  await editor.fill(':s670:')
+  await editor.press('Enter')
+  const solo = page.locator('[data-msg-text] [data-bundled-emoji="s670"]')
+  await expect(solo).toBeVisible()
+  const [soloWidth, soloHeight] = await sizeInEm(solo)
+  expect(soloWidth).toBeCloseTo(2.25, 2)
+  expect(soloHeight).toBeCloseTo(2.25, 2)
+
   await page.bringToFront()
   await page.evaluate(() => {
     (window as any).__settingsStore.getState().setMotionPreference('full')
   })
   await expect(glyphs.locator('img[data-emoji-animation-ready]')).toHaveCount(2)
+  expect(await sizeInEm(glyphs.first())).toEqual([mixedWidth, mixedHeight])
 })
 
 test('Emoji 17 distorted face uses the same local artwork from picker to message', async ({ page }) => {
@@ -249,6 +278,7 @@ test('Emoji 17 distorted face uses the same local artwork from picker to message
 
   await editor.fill(':distorted_f')
   const suggestion = page.getByRole('option').filter({ hasText: ':distorted_face:' })
+  await expect(suggestion).toHaveAccessibleName(':distorted_face: distorted face')
   await expect(suggestion.locator('[data-emoji-artwork]')).toHaveText('🫪')
   await editor.press('Tab')
   await expect(editor).toHaveValue('🫪')

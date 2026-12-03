@@ -18,7 +18,8 @@ apps/fluux/src-tauri/installer/
 apps/fluux/public/
 apps/fluux/src/i18n/locales/
 apps/fluux/src/components/emoji/atlas/
-apps/fluux/scripts/
+apps/fluux/scripts/*
+!apps/fluux/scripts/tauri-macos-share.mjs
 scripts/*
 !scripts/build-bundled-emojis.py
 !scripts/build-emoji-atlas.py

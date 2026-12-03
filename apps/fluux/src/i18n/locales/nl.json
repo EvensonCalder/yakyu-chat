@@ -1076,6 +1076,7 @@
         "increaseFontSize": "Lettergrootte vergroten",
         "sound": "Meldingsgeluiden afspelen",
         "soundDescription": "Een geluid afspelen wanneer een nieuw bericht of contactverzoek binnenkomt",
+        "inAppSoundVolume": "Volume van meldingen in de app",
         "language": "Taal",
         "languageAndRegion": "Taal & Regio",
         "languageStreamNote": "Servertaalvoorkeur geldt bij volgende aanmelding",

@@ -1,11 +1,12 @@
 // @scope.file app.hooks.use_sound_notification
-// @hash sha256:d8062ffa370f9903
+// @hash sha256:8442c855ad5b900d
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.stores.settings_store sha256:54db3770ee97b852
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
 // @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// Synthesizes a Web Audio two-tone chime for incoming conversation and room notifications while respecting DND presence, sound settings, and push-already-announced suppression. Coalesces post-reconnect backlog bursts into a single chime after CATCHUP_WINDOW_MS, re-checking read state and room mute level when the window ends.
+// Synthesizes a two-tone chime for incoming messages with push deduplication and DND handling. Coalesces reconnect bursts and reads current room mute and sound preferences when the deferred chime plays.
 
 import { useEffect, useRef } from 'react'
 import { usePresence, useConnectionStatus, useSDKStores, resolveNotifyLevel } from '@fluux/sdk'
@@ -17,10 +18,10 @@ import { announcedByPush } from './useNativePush'
  * Creates a notification sound using Web Audio API.
  * Generates a pleasant two-tone "ding" sound.
  */
-function createNotificationSound(): () => void {
+function createNotificationSound(): (volume: number) => void {
   let audioContext: AudioContext | null = null
 
-  return () => {
+  return (volume) => {
     if (typeof window === 'undefined' || typeof window.AudioContext === 'undefined') {
       return
     }
@@ -47,8 +48,8 @@ function createNotificationSound(): () => void {
       gain1.connect(audioContext.destination)
       osc1.frequency.value = 830 // G#5
       osc1.type = 'sine'
-      gain1.gain.setValueAtTime(0.3, now)
-      gain1.gain.exponentialRampToValueAtTime(0.01, now + 0.15)
+      gain1.gain.setValueAtTime(0.3 * volume, now)
+      gain1.gain.exponentialRampToValueAtTime(0.01 * volume, now + 0.15)
       osc1.start(now)
       osc1.stop(now + 0.15)
 
@@ -60,8 +61,8 @@ function createNotificationSound(): () => void {
       osc2.frequency.value = 622 // D#5
       osc2.type = 'sine'
       gain2.gain.setValueAtTime(0, now + 0.08)
-      gain2.gain.linearRampToValueAtTime(0.25, now + 0.1)
-      gain2.gain.exponentialRampToValueAtTime(0.01, now + 0.3)
+      gain2.gain.linearRampToValueAtTime(0.25 * volume, now + 0.1)
+      gain2.gain.exponentialRampToValueAtTime(0.01 * volume, now + 0.3)
       osc2.start(now + 0.08)
       osc2.stop(now + 0.3)
     } catch {
@@ -89,18 +90,12 @@ function isSilencedRoomKey(roomStore: ReturnType<typeof useSDKStores>['room'], k
 export function useSoundNotification(): void {
   const { room: roomStore } = useSDKStores()
   const { presenceStatus } = usePresence()
-  const soundEnabled = useSettingsStore((s) => s.soundEnabled)
   const presenceStatusRef = useRef(presenceStatus)
-  const soundEnabledRef = useRef(soundEnabled)
-  const playSoundRef = useRef<(() => void) | null>(null)
+  const playSoundRef = useRef<ReturnType<typeof createNotificationSound> | null>(null)
 
   useEffect(() => {
     presenceStatusRef.current = presenceStatus
   }, [presenceStatus])
-
-  useEffect(() => {
-    soundEnabledRef.current = soundEnabled
-  }, [soundEnabled])
 
   // Initialize sound player
   useEffect(() => {
@@ -121,8 +116,9 @@ export function useSoundNotification(): void {
   const burstPendingRef = useRef<Set<string> | null>(null)
 
   const playNow = () => {
-    if (presenceStatusRef.current === 'dnd' || !soundEnabledRef.current) return
-    playSoundRef.current?.()
+    const { soundEnabled, soundVolume } = useSettingsStore.getState()
+    if (presenceStatusRef.current === 'dnd' || !soundEnabled || soundVolume === 0) return
+    playSoundRef.current?.(soundVolume / 100)
   }
 
   useEffect(() => {

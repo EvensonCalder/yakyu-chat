@@ -1,8 +1,8 @@
 // @scope.file app.stores.settings_store
-// @hash sha256:f6963f43f745cae3
+// @hash sha256:54db3770ee97b852
 // @ref default app.utils.push_sound_preference sha256:61b566bee6e55e5b
 // Persistent localStorage-backed Zustand store owning UI theme mode, reading layout, media auto-download, notification, tray, and per-account MAM archive-override preferences.
-// Mirrors push sound updates with timestamps via `persistPushSoundEnabled` so the service worker and main thread stay consistent.
+// Keeps in-app audio volume local and mirrors the push sound toggle with timestamps for the service worker.
 
 import { create } from 'zustand'
 import { persistPushSoundEnabled, SOUND_KEY, SOUND_CHANGED_AT_KEY } from '../utils/pushSoundPreference'
@@ -51,6 +51,8 @@ interface SettingsState {
   setInAppBannerEnabled: (enabled: boolean) => void
   soundEnabled: boolean
   setSoundEnabled: (enabled: boolean) => void
+  soundVolume: number
+  setSoundVolume: (volume: number) => void
   keepInSystemTray: boolean
   setKeepInSystemTray: (enabled: boolean) => void
   /**
@@ -77,6 +79,7 @@ const TRANSPARENCY_KEY = 'fluux-transparency'
 const DENSITY_KEY = 'fluux-density'
 const READING_WIDTH_KEY = 'fluux-reading-width'
 const READING_WIDTH_ENABLED_KEY = 'fluux-reading-width-enabled'
+const SOUND_VOLUME_KEY = 'fluux-sound-volume'
 const KEEP_IN_TRAY_KEY = 'fluux-keep-in-tray'
 const ARCHIVE_OVERRIDES_KEY = 'fluux-archive-overrides'
 
@@ -227,6 +230,15 @@ function getInitialSoundEnabled(): boolean {
   return enabled
 }
 
+function getInitialSoundVolume(): number {
+  try {
+    const stored = localStorage.getItem(SOUND_VOLUME_KEY)
+    const volume = Number(stored)
+    if (stored?.trim() && Number.isInteger(volume) && volume >= 0 && volume <= 100) return volume
+  } catch { /* localStorage not available */ }
+  return 100
+}
+
 /**
  * Keep the current close-to-tray behavior for existing desktop users until
  * they explicitly opt out.
@@ -372,6 +384,15 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } catch { /* localStorage not available */ }
     void persistPushSoundEnabled(enabled, changedAt)
     set({ soundEnabled: enabled })
+  },
+
+  soundVolume: getInitialSoundVolume(),
+
+  setSoundVolume: (volume) => {
+    if (!Number.isFinite(volume)) return
+    const clamped = Math.round(Math.max(0, Math.min(100, volume)))
+    try { localStorage.setItem(SOUND_VOLUME_KEY, String(clamped)) } catch { /* localStorage not available */ }
+    set({ soundVolume: clamped })
   },
 
   keepInSystemTray: getInitialKeepInSystemTray(),

@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { XMPPClient, bindStoresForTesting } from './XMPPClient'
 import { createMockXmppClient, createMockStores, type MockXmppClient } from './test-utils'
 import * as index from '../utils/searchIndex'
+import { _resetStorageScopeForTesting, setStorageScopeJid } from '../utils/storageScope'
 
 let transport: MockXmppClient
 vi.mock('@xmpp/client', () => ({
@@ -21,6 +22,7 @@ describe('search preparation during sign-in', () => {
   let client: XMPPClient
   beforeEach(() => {
     vi.clearAllMocks()
+    _resetStorageScopeForTesting()
     index._resetDBForTesting()
     transport = createMockXmppClient()
     client = new XMPPClient({ debug: false })
@@ -33,6 +35,23 @@ describe('search preparation during sign-in', () => {
     transport._emit('online')
     await connected
   }
+
+  it.each(['initSearchIndex', 'backfillFromMessageCache'] as const)(
+    'stops stale preparation after %s even when the original account returns', async step => {
+      let release!: () => void
+      const pending = new Promise<void>(resolve => { release = resolve })
+      vi.mocked(index[step]).mockReturnValueOnce(pending)
+      await signIn()
+      expect(index[step]).toHaveBeenCalledOnce()
+      setStorageScopeJid('another@example.test')
+      setStorageScopeJid('search@example.test')
+      release()
+      await pending
+      expect(index.backfillFromMessageCache).toHaveBeenCalledTimes(step === 'initSearchIndex' ? 0 : 1)
+      expect(index.migrateSearchPostings).not.toHaveBeenCalled()
+      expect(index.migrateSearchFilters).not.toHaveBeenCalled()
+    },
+  )
 
   it.each(['initSearchIndex', 'backfillFromMessageCache', 'migrateSearchPostings'] as const)(
     'still prepares filters after %s fails', async step => {

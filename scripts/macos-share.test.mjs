@@ -7,7 +7,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { shareSettings, extensionPlist, describeFailure, hostMetadata } from '../apps/fluux/scripts/tauri-macos-share.mjs'
 
-const config = JSON.parse(readFileSync(new URL('../apps/fluux/src-tauri/tauri.conf.json', import.meta.url)))
+const yakyuConfig = JSON.parse(readFileSync(new URL('../apps/fluux/src-tauri/tauri.conf.json', import.meta.url)))
+const config = { ...yakyuConfig, identifier: 'net.processone.fluux' }
+
+test('host and extension use the configured product name over legacy display metadata', () => {
+  for (const productName of [yakyuConfig.productName, 'Yakyu Chat Test']) {
+    const settings = shareSettings({ ...yakyuConfig, productName }, {})
+    const metadata = hostMetadata(settings, { CFBundleDisplayName: 'Fluux Messenger' }, {})
+    assert.equal(metadata.info.CFBundleDisplayName, productName)
+    assert.equal(extensionPlist(settings).CFBundleDisplayName, productName)
+  }
+})
 test('signed production and development imports have separate group containers', () => {
   const env = { APPLE_TEAM_ID: 'ABCDE12345' }
   const production = shareSettings(config, env)

@@ -10,7 +10,7 @@
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_easter_egg_notifications sha256:2366e4ebb167889b
 // @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
-// @ref default app.hooks.use_events_sound_notification sha256:e0378a1eb442f691
+// @ref default app.hooks.use_events_sound_notification sha256:02397c86eb714224
 // @ref default app.hooks.use_ios_pane_navigation sha256:75051265fd0a0fcf
 // @ref default app.hooks.use_keyboard_shortcuts sha256:80f5c9c68285ab20
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
@@ -21,7 +21,7 @@
 // @ref default app.hooks.use_saved_refusal_toast sha256:4c5d3f38bd0c1c2f
 // @ref default app.hooks.use_sdkerror_toasts sha256:a5aa209e7e14a2d8
 // @ref default app.hooks.use_service_worker_navigation sha256:acda4432cfb84f13
-// @ref default app.hooks.use_sound_notification sha256:d8062ffa370f9903
+// @ref default app.hooks.use_sound_notification sha256:8442c855ad5b900d
 // @ref default app.hooks.use_web_push sha256:e1826164566a8479
 // @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e

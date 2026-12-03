@@ -1076,6 +1076,7 @@
         "increaseFontSize": "Suurenna kirjasinkokoa",
         "sound": "Toista ilmoitusäänet",
         "soundDescription": "Toista ääni, kun uusi viesti tai yhteystietopyyntö saapuu",
+        "inAppSoundVolume": "Sovelluksen sisäisten ilmoitusten äänenvoimakkuus",
         "language": "Kieli",
         "languageAndRegion": "Kieli ja alue",
         "languageStreamNote": "Palvelimen kieliasetus otetaan käyttöön seuraavassa kirjautumisessa",

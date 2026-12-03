@@ -1076,6 +1076,7 @@
         "increaseFontSize": "Betűméret növelése",
         "sound": "Értesítési hangok lejátszása",
         "soundDescription": "Hang lejátszása, amikor új üzenet vagy névjegykérés érkezik",
+        "inAppSoundVolume": "Alkalmazáson belüli értesítések hangereje",
         "language": "Nyelv",
         "languageAndRegion": "Nyelv és régió",
         "languageStreamNote": "A szerver nyelvi beállítása a következő bejelentkezésnél lép érvénybe",

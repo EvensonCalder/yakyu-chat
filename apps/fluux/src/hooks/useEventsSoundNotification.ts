@@ -1,11 +1,12 @@
 // @scope.file app.hooks.use_events_sound_notification
-// @hash sha256:e0378a1eb442f691
+// @hash sha256:02397c86eb714224
+// @ref default app.stores.settings_store sha256:54db3770ee97b852
 // @ref default app.utils.actionable_event_notification sha256:1c4efba9770cf329
 // @ref default app.utils.native_notification sha256:395520af320ae6d7
 // @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
-// Synthesizes a rising two-tone Web Audio alert when new contact subscription requests arrive while sound is enabled and presence is not DND.
+// Synthesizes a rising two-tone alert for new contact requests at the current in-app volume when sound is enabled and presence is not DND.
 // Ignores requests already present at mount and deduplicates server-redelivered pending requests across sessions via notifiedEventMemory.
 import { useEffect, useRef } from 'react'
 import { useEvents, usePresence } from '@fluux/sdk'
@@ -18,10 +19,10 @@ import { notifiedEventMemory } from '@/utils/notifiedEventMemory'
  * Creates a notification sound for events using Web Audio API.
  * Generates a softer, rising two-tone sound to distinguish from message notifications.
  */
-function createEventsNotificationSound(): () => void {
+function createEventsNotificationSound(): (volume: number) => void {
   let audioContext: AudioContext | null = null
 
-  return () => {
+  return (volume) => {
     if (typeof window === 'undefined' || typeof window.AudioContext === 'undefined') {
       return
     }
@@ -48,8 +49,8 @@ function createEventsNotificationSound(): () => void {
       gain1.connect(audioContext.destination)
       osc1.frequency.value = 440 // A4
       osc1.type = 'sine'
-      gain1.gain.setValueAtTime(0.2, now)
-      gain1.gain.exponentialRampToValueAtTime(0.01, now + 0.12)
+      gain1.gain.setValueAtTime(0.2 * volume, now)
+      gain1.gain.exponentialRampToValueAtTime(0.01 * volume, now + 0.12)
       osc1.start(now)
       osc1.stop(now + 0.12)
 
@@ -61,8 +62,8 @@ function createEventsNotificationSound(): () => void {
       osc2.frequency.value = 554 // C#5
       osc2.type = 'sine'
       gain2.gain.setValueAtTime(0, now + 0.1)
-      gain2.gain.linearRampToValueAtTime(0.2, now + 0.12)
-      gain2.gain.exponentialRampToValueAtTime(0.01, now + 0.25)
+      gain2.gain.linearRampToValueAtTime(0.2 * volume, now + 0.12)
+      gain2.gain.exponentialRampToValueAtTime(0.01 * volume, now + 0.25)
       osc2.start(now + 0.1)
       osc2.stop(now + 0.25)
     } catch {
@@ -82,10 +83,9 @@ function createEventsNotificationSound(): () => void {
 export function useEventsSoundNotification(): void {
   const { subscriptionRequests } = useEvents()
   const { presenceStatus } = usePresence()
-  const soundEnabled = useSettingsStore((s) => s.soundEnabled)
   // Requests already present at mount are not new.
   const observedRef = useRef<Set<string> | null>(null)
-  const playSoundRef = useRef<(() => void) | null>(null)
+  const playSoundRef = useRef<ReturnType<typeof createEventsNotificationSound> | null>(null)
 
   // Initialize sound player
   useEffect(() => {
@@ -111,8 +111,8 @@ export function useEventsSoundNotification(): void {
       if (!current.has(key)) memory?.forget(key)
     }
 
-    // Suppressed during DND or when sound is disabled
-    if (presenceStatus === 'dnd' || !soundEnabled) return
+    const { soundEnabled, soundVolume } = useSettingsStore.getState()
+    if (presenceStatus === 'dnd' || !soundEnabled || soundVolume === 0) return
 
     let alert = false
     for (const key of current) {
@@ -120,6 +120,6 @@ export function useEventsSoundNotification(): void {
       memory?.remember(key)
       alert = true
     }
-    if (alert) playSoundRef.current?.()
-  }, [subscriptionRequests, presenceStatus, soundEnabled])
+    if (alert) playSoundRef.current?.(soundVolume / 100)
+  }, [subscriptionRequests, presenceStatus])
 }

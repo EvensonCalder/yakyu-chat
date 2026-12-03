@@ -182,6 +182,36 @@ describe('settingsStore', () => {
   })
 })
 
+describe('notification volume persistence', () => {
+  beforeEach(() => {
+    vi.mocked(localStorage.getItem).mockReset().mockReturnValue(null)
+    vi.mocked(localStorage.setItem).mockReset()
+    vi.resetModules()
+  })
+
+  it('preserves the previous default loudness and restores a saved zero', async () => {
+    const saved = new Map<string, string>()
+    vi.mocked(localStorage.getItem).mockImplementation(key => saved.get(key) ?? null)
+    vi.mocked(localStorage.setItem).mockImplementation((key, value) => { saved.set(key, value) })
+    const { useSettingsStore: store } = await import('./settingsStore')
+    expect(store.getState().soundVolume).toBe(100)
+    store.getState().setSoundVolume(-10)
+    vi.resetModules()
+    const { useSettingsStore: restored } = await import('./settingsStore')
+    expect(restored.getState().soundVolume).toBe(0)
+    expect(restored.getState().soundEnabled).toBe(true)
+  })
+
+  it('rejects invalid stored values and ignores non-finite updates', async () => {
+    vi.mocked(localStorage.getItem).mockImplementation(key => key === 'fluux-sound-volume' ? ' ' : null)
+    const { useSettingsStore: store } = await import('./settingsStore')
+    expect(store.getState().soundVolume).toBe(100)
+    store.getState().setSoundVolume(42)
+    store.getState().setSoundVolume(NaN)
+    expect(store.getState().soundVolume).toBe(42)
+  })
+})
+
 describe('reading width persistence', () => {
   beforeEach(() => {
     vi.mocked(localStorage.getItem).mockReset().mockReturnValue(null)

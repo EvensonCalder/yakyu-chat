@@ -19,7 +19,7 @@
 // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
 // @ref default sdk.utils.room_self sha256:c2d79738fe84ba35
 // @ref default sdk.utils.rsm sha256:5f31a19b6e4013ba
-// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Implements XEP-0313 Message Archive Management querying, pagination, search, context fetching, and catch-up sync for 1:1 conversations and MUC rooms, applying archived corrections, retractions, fastenings, and reactions. Uses replay boundary guards and archive-attributed stanza IDs so concurrent replays cannot corrupt store state.
 

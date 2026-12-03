@@ -1,5 +1,5 @@
 // @scope.file sdk.utils.search_index
-// @hash sha256:aa1a70faee1922bd
+// @hash sha256:582351bb4a9248c5
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
@@ -11,6 +11,7 @@
 // @ref default sdk.utils.search_filters sha256:1a88747b4b2dbf92
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Owns the per-account IndexedDB full-text inverted index with time-sorted postings and filter tokens, coordinating tokenization, query execution, background backfill/migrations, retraction suppression, and chat identity rekeying via chatIdentityObserver.
+// Ready queries consult time-sorted postings directly, while legacy lists stay compatible with older version-6 readers.
 
 /**
  * Full-text search index using a custom inverted index stored in IndexedDB.
@@ -1297,7 +1298,11 @@ export async function search(
   if ((await db.get(META_STORE, POSTINGS_READY_KEY)) !== undefined) {
     return searchTimeSorted(db, parsed, uniqueAllTokens, limit, options, scopeJid)
   }
-  const tx = db.transaction([TOKENS_STORE, DOCS_STORE], 'readonly')
+  const tx = db.transaction([TOKENS_STORE, DOCS_STORE, META_STORE], 'readonly')
+  if ((await tx.objectStore(META_STORE).get(POSTINGS_READY_KEY)) !== undefined) {
+    await tx.done
+    return searchTimeSorted(db, parsed, uniqueAllTokens, limit, options, scopeJid)
+  }
   const tokensStore = tx.objectStore(TOKENS_STORE)
   const docsStore = tx.objectStore(DOCS_STORE)
 
@@ -1529,7 +1534,7 @@ async function searchTimeSorted(
     // Documents already taken, so a correction that moves one past the cursor cannot repeat it.
     const seen = new Set<string>()
     while (limited.length < limit) {
-      const tx = db.transaction([DOCS_STORE, POSTINGS_STORE, TOKENS_STORE], 'readonly')
+      const tx = db.transaction([DOCS_STORE, POSTINGS_STORE], 'readonly')
       void tx.done.catch(() => {})
       const rows = tx.objectStore(POSTINGS_STORE)
       const docs = tx.objectStore(DOCS_STORE)
@@ -1537,10 +1542,8 @@ async function searchTimeSorted(
       // The driving side is the one with the fewest rows; the rest are lookups.
       // Worked out once: later pages reuse it.
       if (!plan) {
-        const prefixTokens = prefixToken
-          ? await tx.objectStore(TOKENS_STORE).getAllKeys(IDBKeyRange.bound(prefixToken, prefixToken + '\uffff')) : []
-        // Row-only indexes remain readable after their legacy word lists are retired.
-        if (prefixToken && prefixTokens.length === 0) {
+        const prefixTokens: string[] = []
+        if (prefixToken) {
           let cursor = await rows.openKeyCursor(IDBKeyRange.bound([prefixToken], [prefixToken + '\uffff']))
           while (cursor) {
             const token = cursor.key[0]

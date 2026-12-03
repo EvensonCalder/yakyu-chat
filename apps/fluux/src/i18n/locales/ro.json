@@ -1080,6 +1080,7 @@
         "increaseFontSize": "Mărește dimensiunea fontului",
         "sound": "Redă sunetele de notificare",
         "soundDescription": "Redă un sunet când sosește un mesaj nou sau o cerere de contact",
+        "inAppSoundVolume": "Volumul notificărilor din aplicație",
         "language": "Limbă",
         "languageAndRegion": "Limbă și regiune",
         "languageStreamNote": "Preferința de limbă a serverului se aplică la următoarea conectare",

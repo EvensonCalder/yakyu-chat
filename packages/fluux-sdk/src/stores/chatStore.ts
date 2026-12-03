@@ -34,7 +34,7 @@
 // @ref default sdk.utils.marker_debug sha256:47527430ada39271
 // @ref default sdk.utils.message_cache sha256:4b2314673b853059
 // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Owns 1:1 conversation state, resident message sliding windows, drafts, MAM query/gap/coverage metadata, typing timeouts, and local persistence for an account. Delegates read-position transitions, archive merges, and map fan-out to shared store primitives while enforcing account-scoped isolation and message identity reconciliation.

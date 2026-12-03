@@ -1078,6 +1078,7 @@
         "increaseFontSize": "הגדל גודל גופן",
         "sound": "השמע צלילי התראה",
         "soundDescription": "השמע צליל כאשר מגיעה הודעה חדשה או בקשת קשר",
+        "inAppSoundVolume": "עוצמת הקול של התראות בתוך האפליקציה",
         "language": "שפה",
         "languageAndRegion": "שפה ואזור",
         "languageStreamNote": "העדפת שפת השרת תיכנס לתוקף בהתחברות הבאה",

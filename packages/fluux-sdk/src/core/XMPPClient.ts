@@ -1296,7 +1296,7 @@ export class XMPPClient {
   // ============================================================================
 
   // @scope sdk.accounts.connect
-  // @hash sha256:161b253ba93daf62
+  // @hash sha256:a5dfd261a9ed04b0
   // @implements spec.account_runtime sha256:e1dcaf1748eefa02
   // @ref sdk.accounts.storage_scope sha256:357f042466b757da : Scope the snapshot and cache initialization before starting transport.
   // @ref default sdk.avatar.restore_own sha256:715fc8dda722bce0
@@ -1305,7 +1305,7 @@ export class XMPPClient {
   // @ref default sdk.core.modules.connection sha256:848f6406b6fc410c
   // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
   // @ref default sdk.utils.message_cache sha256:4b2314673b853059
-  // @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+  // @ref default sdk.utils.search_index sha256:582351bb4a9248c5
   // Scope startup data to the connecting account and restore its avatar without delaying transport.
   /**
    * Connect to an XMPP server.
@@ -1371,7 +1371,9 @@ export class XMPPClient {
     void (async () => {
       try {
         await initSearchIndex(scopedJid)
+        searchScope.assertCurrent()
         await backfillFromMessageCache(searchScope)
+        searchScope.assertCurrent()
         await migrateSearchPostings(searchScope)
       } catch {
         // Search initialization must not prevent sign-in or filter recovery.

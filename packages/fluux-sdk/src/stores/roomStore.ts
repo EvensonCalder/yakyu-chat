@@ -39,7 +39,7 @@
 // @ref default sdk.utils.message_cache sha256:4b2314673b853059
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Owns MUC room entities, metadata, runtime occupant/affiliation state, resident message windows, typing timeouts, and manual account-scoped persistence for gaps, coverage, drafts, retractions, and read state. Enforces room stanza-ID authority, XEP-0425 moderation/retraction authorization, occupant flushing, and subscriber error containment.
 
@@ -2845,7 +2845,7 @@ function createRoomState(
   // @ref default sdk.stores.shared.message_update_handoff sha256:1bee4a72d4f537d7
   // @ref default sdk.utils.message_cache sha256:4b2314673b853059
   // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-  // @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+  // @ref default sdk.utils.search_index sha256:582351bb4a9248c5
   // Serialize recovery with hydration and keep the timeline, preview and unread state consistent.
   settleEncryptedReaction: async (placeholder, reaction) => {
     const { roomJid } = placeholder

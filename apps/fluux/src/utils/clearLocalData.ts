@@ -17,7 +17,7 @@
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
-// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Orchestrates account-scoped and full local-data wipes across SDK stores, caches, web passkeys, OpenPGP state, push registrations, keychain credentials, and browser storage while preserving app-wide UI preferences.
 import { purgeBadgeDiagnostics } from './badgeDiagnostics'
@@ -112,7 +112,7 @@ interface ClearLocalDataOptions {
 // @ref default sdk.stores.room_store sha256:20ce62d4d5ef6533
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.utils.message_cache sha256:4b2314673b853059
-// @ref default sdk.utils.search_index sha256:aa1a70faee1922bd
+// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
 // Remove the retired account's session, store, message, read-marker, passkey, cached-passphrase, E2EE settings/overrides/trust-store, chat-state, and room-OpenPGP data from explicit storage namespaces while preserving its OpenPGP private key storage.
 export async function clearAccountLocalData(jid: string): Promise<void> {
   const bareJid = getBareJid(jid)

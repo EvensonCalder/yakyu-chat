@@ -1382,6 +1382,7 @@
         "increaseFontSize": "글꼴 크기 증가",
         "sound": "알림 소리 재생",
         "soundDescription": "새 메시지 또는 연락처 요청이 도착하면 소리 재생",
+        "inAppSoundVolume": "앱 내 알림 음량",
         "language": "언어",
         "languageAndRegion": "언어 및 지역",
         "languageStreamNote": "서버 언어 기본 설정은 다음 로그인 시 적용됩니다",

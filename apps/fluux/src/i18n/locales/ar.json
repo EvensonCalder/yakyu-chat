@@ -1084,6 +1084,7 @@
         "increaseFontSize": "تكبير حجم الخط",
         "sound": "تشغيل أصوات الإشعارات",
         "soundDescription": "تشغيل صوت عند وصول رسالة جديدة أو طلب جهة اتصال",
+        "inAppSoundVolume": "مستوى صوت الإشعارات داخل التطبيق",
         "language": "اللغة",
         "languageAndRegion": "اللغة والمنطقة",
         "languageStreamNote": "سيتم تطبيق تفضيل لغة الخادم عند تسجيل الدخول التالي",

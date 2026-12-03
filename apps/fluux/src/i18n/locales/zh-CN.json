@@ -1073,6 +1073,7 @@
         "increaseFontSize": "增大字体大小",
         "sound": "播放通知声音",
         "soundDescription": "收到新消息或联系人请求时播放声音",
+        "inAppSoundVolume": "应用内通知音量",
         "language": "语言",
         "languageAndRegion": "语言和区域",
         "languageStreamNote": "下次登录时应用服务器语言首选项",

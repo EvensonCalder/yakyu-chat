@@ -1111,6 +1111,7 @@
         "increaseFontSize": "Augmenter la taille de la police",
         "sound": "Jouer les sons de notification",
         "soundDescription": "Jouer un son à la réception d'un nouveau message ou d'une demande de contact",
+        "inAppSoundVolume": "Volume des notifications dans l’application",
         "language": "Langue",
         "languageAndRegion": "Langue et région",
         "languageStreamNote": "La préférence de langue serveur s'applique à la prochaine connexion",

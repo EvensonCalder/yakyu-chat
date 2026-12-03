@@ -1080,6 +1080,7 @@
         "increaseFontSize": "Aumentar tamaño de fuente",
         "sound": "Reproducir sonidos de notificación",
         "soundDescription": "Reproducir un sonido cuando llega un nuevo mensaje o solicitud de contacto",
+        "inAppSoundVolume": "Volumen de las notificaciones dentro de la aplicación",
         "language": "Idioma",
         "languageAndRegion": "Idioma y región",
         "languageStreamNote": "La preferencia de idioma del servidor se aplica en el próximo inicio de sesión",

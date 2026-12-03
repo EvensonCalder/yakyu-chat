@@ -1078,6 +1078,7 @@
         "increaseFontSize": "Povećaj veličinu fonta",
         "sound": "Reproduciraj zvukove obavijesti",
         "soundDescription": "Reproduciraj zvuk kada stigne nova poruka ili zahtjev za kontakt",
+        "inAppSoundVolume": "Glasnoća obavijesti u aplikaciji",
         "language": "Jezik",
         "languageAndRegion": "Jezik i regija",
         "languageStreamNote": "Postavka jezika poslužitelja primjenjuje se pri sljedećoj prijavi",

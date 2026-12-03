@@ -1295,6 +1295,44 @@ test.describe('native docked-keyboard composer spacing', () => {
     })
   }
 
+  for (const view of ['chat', 'room'] as const) {
+    test(`keeps the ${view} composer clear of Android navigation across keyboard focus changes`, async ({ page }) => {
+      const editor = await openStableComposer(page, view)
+      if (view === 'chat') {
+        await page.evaluate(() => { location.hash = '#/messages/ava%40fluux.chat' })
+        await expect(editor).toHaveAttribute('placeholder', /Ava Martinez/)
+      }
+      await page.setViewportSize({ width: 390, height: 800 })
+      const form = page.locator('[data-conversation-tail] .composer-form')
+      const padding = () => form.evaluate(element => parseFloat(getComputedStyle(element).paddingBottom))
+      const base = await padding()
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty('--android-navigation-inset-bottom', '24px')
+        document.documentElement.dataset.keyboardDocked = 'true'
+      })
+      await setDraft(editor, 'Keep this draft')
+      await expect(editor).toBeFocused()
+      await expect.poll(padding).toBe(base)
+
+      await page.evaluate(() => { document.documentElement.dataset.keyboardDocked = 'false' })
+      await expect.poll(padding).toBe(base + 24)
+      await expect(editor).toBeFocused()
+      expect(await editor.evaluate(el => el instanceof HTMLTextAreaElement ? el.value : el.textContent)).toBe('Keep this draft')
+      const clearance = () => form.locator('.composer-card').evaluate(el => innerHeight - el.getBoundingClientRect().bottom)
+      await expect.poll(clearance).toBeGreaterThanOrEqual(24)
+
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty('--fluux-safe-area-bottom', '24px')
+        document.documentElement.dataset.keyboardDocked = 'true'
+      })
+      await expect.poll(padding).toBe(base)
+      await form.locator('.composer-send button').focus()
+      await expect.poll(padding).toBe(base + 24)
+      await page.evaluate(() => { document.documentElement.style.setProperty('--fluux-safe-area-bottom', '30px') })
+      await expect.poll(padding).toBe(base + 30)
+    })
+  }
+
   test('keeps the settings pane and sidebar clear of the bottom safe area', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 })
     await bootDemo(page, DEMO_URL)

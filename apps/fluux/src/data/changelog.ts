@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:dd23e8cab8b7027f
+// @hash sha256:e7395b081dce7516
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,27 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.22',
+    date: '2026-12-03',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Adjust in-app notification volume with a visible slider that shows the current level.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Show Yakyu Chat in macOS notification settings.',
+          'Keep Android navigation controls clear of chat and room composers when the keyboard closes.',
+          'Keep local message search accurate while the index migrates and stop stale search preparation during account switches.',
+          'Enlarge custom S-series emoji in message bodies and remove duplicate names from their autocomplete results.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.21',
     date: '2026-12-03',

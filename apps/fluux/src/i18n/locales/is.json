@@ -1076,6 +1076,7 @@
         "increaseFontSize": "Stækka leturstærð",
         "sound": "Spila tilkynningahljóð",
         "soundDescription": "Spila hljóð þegar ný skilaboð eða tengiliðabeiðni berst",
+        "inAppSoundVolume": "Hljóðstyrkur tilkynninga í forritinu",
         "language": "Tungumál",
         "languageAndRegion": "Tungumál og svæði",
         "languageStreamNote": "Tungumálaval þjóns tekur gildi við næstu innskráningu",

@@ -2,7 +2,7 @@
 // @hash sha256:d6df51dffabf2f91
 // @implements spec.chat_emoji_artwork sha256:283df51883e2099c
 // @ref default app.components.emoji.emoji_sprite sha256:7582301f60ee6ec0
-// @ref default app.ui.emoji_glyph_style sha256:5021b8b09d177b2e
+// @ref default app.ui.emoji_glyph_style sha256:d65cca22a9a82db8
 // @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
 // @ref default app.hooks.use_inline_gif_activity sha256:f234b3ee13bdae7b
 // @ref default ui.reduced_motion sha256:9bd89b3cd55d5c8a

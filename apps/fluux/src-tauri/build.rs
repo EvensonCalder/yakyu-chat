@@ -1,5 +1,6 @@
 // @scope.file tauri_ext.build
-// @hash sha256:1571379fffbe18d0
+// @hash sha256:057965ca01ac4e85
+// @ref default app.scripts.tauri_macos_share sha256:943bdfcbadce3922
 // Cargo build script for the Fluux Tauri app: derives SDK_DISCONNECT_CLEANUP_MS from the JS SDK timeout source, embeds GIT_HASH, and invokes tauri-build.
 // On Windows MSVC it embeds a Common Controls 6 manifest for window integration tests; on macOS it compiles Objective-C startup-recovery and optional communication-notification adapters and prepares sharing metadata.
 fn main() {

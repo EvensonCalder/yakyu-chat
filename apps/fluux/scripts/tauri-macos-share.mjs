@@ -1,3 +1,7 @@
+// @scope.file app.scripts.tauri_macos_share
+// @hash sha256:943bdfcbadce3922
+// @ref default tauri.apple.info_plist sha256:a52d84460d46c833
+// Prepares macOS host and share-extension metadata from the resolved Tauri product and signing configuration, then builds and signs the embedded extension.
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, rmSync, mkdtempSync, cpSync } from 'node:fs'
@@ -61,7 +65,7 @@ const writePlist = (path, value) => run('/usr/bin/plutil', ['-convert', 'xml1', 
 // #1386 and accepted Dev capability: exact production/Dev identities require the explicit feature.
 export function hostMetadata(settings, info, entitlements) {
   return {
-    info: { ...info, FluuxShareGroup: settings.group,
+    info: { ...info, CFBundleDisplayName: settings.name, FluuxShareGroup: settings.group,
       ...(settings.communication ? { FluuxCommunication: true, NSUserActivityTypes: ['INSendMessageIntent'] } : {}),
     },
     entitlements: { ...entitlements, 'com.apple.security.application-groups': [settings.group],

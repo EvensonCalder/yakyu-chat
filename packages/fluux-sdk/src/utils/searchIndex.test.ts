@@ -381,6 +381,52 @@ describe('searchIndex', () => {
     })
   })
 
+  describe('postings readiness during search', () => {
+    const databaseName = 'fluux-search-index:test@example.com'
+
+    it('finds every ready prefix match even when legacy keys are incomplete', async () => {
+      await indexMessages([
+        createChatMessage('alice@example.com', { id: 'first', body: 'preview', timestamp: new Date(1000) }),
+        createChatMessage('alice@example.com', { id: 'second', body: 'present', timestamp: new Date(2000) }),
+      ])
+      const db = await openDB(databaseName)
+      try {
+        await db.delete('search-tokens', 'present')
+        expect((await search('pre')).map(result => result.messageId)).toEqual(['second', 'first'])
+      } finally { db.close() }
+    })
+
+    it('switches to sorted postings when readiness commits before the legacy read', async () => {
+      await indexMessage(createChatMessage('alice@example.com', { id: 'ready', body: 'preview' }))
+      await useOldLists()
+      const db = await openDB(databaseName)
+      const get = IDBObjectStore.prototype.get
+      let publishReady: Promise<void> | undefined
+      const spy = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (this: IDBObjectStore, key) {
+        const request = get.call(this, key)
+        if (this.name === 'search-meta' && key === 'postings-ready' && this.transaction.objectStoreNames.length === 1) {
+          request.addEventListener('success', () => {
+            const tx = db.transaction(['search-meta', 'search-tokens'], 'readwrite')
+            publishReady = Promise.all([
+              tx.objectStore('search-meta').put({ key: 'postings-ready', value: '1' }),
+              tx.objectStore('search-tokens').clear(),
+              tx.done,
+            ]).then(() => {})
+          }, { once: true })
+        }
+        return request
+      })
+      try {
+        expect((await search('pre')).map(result => result.messageId)).toEqual(['ready'])
+        expect(publishReady).toBeDefined()
+      } finally {
+        spy.mockRestore()
+        await publishReady
+        db.close()
+      }
+    })
+  })
+
   // Both read paths owe the same scoped answers; only the old lists are pinned to
   // how they read, because the time-sorted path reads differently by design.
   describe.each([

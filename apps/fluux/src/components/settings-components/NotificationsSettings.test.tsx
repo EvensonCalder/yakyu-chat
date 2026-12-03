@@ -450,7 +450,7 @@ describe('NotificationsSettings — notification sound', () => {
     mockIsMac = true
     mockPermState = 'granted'
     mockBadges = 'enabled'
-    useSettingsStore.setState({ soundEnabled: true })
+    useSettingsStore.setState({ soundEnabled: true, soundVolume: 100 })
   })
 
   it('renders the sound toggle reflecting the store', async () => {
@@ -468,7 +468,19 @@ describe('NotificationsSettings — notification sound', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'settings.sound' }))
 
     expect(useSettingsStore.getState().soundEnabled).toBe(false)
+    expect(screen.getByRole('slider', { name: 'settings.inAppSoundVolume' })).toBeDisabled()
   })
+
+  it.each<[PlatformShell, PlatformOS]>([['desktop', 'macos'], ['mobile', 'ios']])(
+    'sets local volume independently of the sound toggle on %s/%s', async (shell, os) => {
+      usePlatform(shell, os)
+      render(<NotificationsSettings />)
+      const slider = await screen.findByRole('slider', { name: 'settings.inAppSoundVolume' })
+      await act(async () => { fireEvent.change(slider, { target: { value: '0' } }) })
+      expect(slider).toHaveValue('0')
+      expect(useSettingsStore.getState().soundEnabled).toBe(true)
+    },
+  )
 })
 
 

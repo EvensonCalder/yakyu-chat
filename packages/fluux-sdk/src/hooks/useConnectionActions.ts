@@ -1,6 +1,6 @@
 // @scope.file sdk.hooks.use_connection_actions
 // @hash sha256:7f4a53335e0577ed
-// @ref default sdk.accounts.connect sha256:161b253ba93daf62
+// @ref default sdk.accounts.connect sha256:a5dfd261a9ed04b0
 // @ref default sdk.avatar.restore_own sha256:715fc8dda722bce0
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d

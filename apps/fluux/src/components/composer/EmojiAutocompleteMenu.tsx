@@ -1,10 +1,11 @@
 // @scope.file app.components.composer.emoji_autocomplete_menu
-// @hash sha256:826b4cca6b679a04
+// @hash sha256:642bccefbe706bb2
 // @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.hooks.use_keyboard_scroll_claim sha256:39b38d9026e1cf8f
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // Renders the inline `:shortcode:` emoji completion listbox popover above the composer, preventing mousedown focus theft from the input while coordinating keyboard scroll claims, outside-pointer dismissal, and ARIA option IDs.
+// Displays a short code once when custom artwork has no separate name.
 
 import { useKeyboardScrollClaim } from '../../hooks/useKeyboardScrollClaim'
 import { useEffect, useRef } from 'react'
@@ -82,13 +83,15 @@ export function EmojiAutocompleteMenu({ id, matches, selectedIndex, navSerial, o
             <EmojiGlyph glyph={match.native} />
           </span>
           <span className="font-mono text-xs font-semibold">:{match.id}:</span>
-          <span
-            className={`text-xs truncate ${
-              idx === selectedIndex ? 'text-fluux-text-on-accent/70' : 'text-fluux-muted'
-            }`}
-          >
-            {match.name}
-          </span>
+          {(match.name !== match.id || match.native !== `:${match.id}:`) && (
+            <span
+              className={`text-xs truncate ${
+                idx === selectedIndex ? 'text-fluux-text-on-accent/70' : 'text-fluux-muted'
+              }`}
+            >
+              {match.name}
+            </span>
+          )}
         </button>
       ))}
     </div>

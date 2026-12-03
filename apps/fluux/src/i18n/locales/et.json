@@ -1078,6 +1078,7 @@
         "increaseFontSize": "Suurenda kirja suurust",
         "sound": "Esita teavitushelid",
         "soundDescription": "Esita heli, kui saabub uus sõnum või kontaktitaotlus",
+        "inAppSoundVolume": "Rakendusesiseste teavituste helitugevus",
         "language": "Keel",
         "languageAndRegion": "Keel ja piirkond",
         "languageStreamNote": "Serveri keele eelistus rakendub järgmisel sisselogimisel",

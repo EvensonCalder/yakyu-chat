@@ -1076,6 +1076,7 @@
         "increaseFontSize": "Øk skriftstørrelse",
         "sound": "Spill av varsellyder",
         "soundDescription": "Spill av en lyd når en ny melding eller kontaktforespørsel kommer",
+        "inAppSoundVolume": "Lydstyrke for varsler i appen",
         "language": "Språk",
         "languageAndRegion": "Språk og region",
         "languageStreamNote": "Serverspråkpreferanse gjelder ved neste innlogging",

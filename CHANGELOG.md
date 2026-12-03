@@ -5,6 +5,19 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.22] - 2026-12-03
+
+### Added
+
+- Adjust in-app notification volume with a visible slider that shows the current level.
+
+### Fixed
+
+- Show Yakyu Chat in macOS notification settings.
+- Keep Android navigation controls clear of chat and room composers when the keyboard closes.
+- Keep local message search accurate while the index migrates and stop stale search preparation during account switches.
+- Enlarge custom S-series emoji in message bodies and remove duplicate names from their autocomplete results.
+
 ## [0.19.0-yakyu.21] - 2026-12-03
 
 ### Added

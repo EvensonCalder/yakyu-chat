@@ -1,3 +1,6 @@
+// @scope.file tauri.android.keyboard_insets
+// @hash sha256:092b83ee9783117f
+// Resize the edge-to-edge WebView for the IME and report docked-keyboard state and the native navigation inset in CSS pixels.
 package com.processone.fluux.keyboard
 
 import android.app.Activity
@@ -44,8 +47,11 @@ class KeyboardInsetsPlugin(private val activity: Activity) : Plugin(activity) {
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             // Both page viewports shrink after consumption, so only the native IME can confirm occlusion.
             val docked = insets.isVisible(WindowInsetsCompat.Type.ime()) && keyboard > 0
+            val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom /
+                view.resources.displayMetrics.density
             findWebView(view)?.evaluateJavascript(
-                "document.documentElement.dataset.keyboardDocked = '$docked';", null
+                "document.documentElement.style.setProperty('--android-navigation-inset-bottom', '${navigation}px');" +
+                    "document.documentElement.dataset.keyboardDocked = '$docked';", null
             )
             view.setPadding(0, 0, 0, keyboard)
             // The WebView must not apply again what the padding already took.

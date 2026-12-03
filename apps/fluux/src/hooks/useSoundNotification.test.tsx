@@ -11,6 +11,7 @@ let onConversationMessage: ((conv: unknown, message: unknown) => void) | undefin
 let onConversationRead: ((id: string) => void) | undefined
 let onRoomMessage: ((room: unknown, message: unknown) => void) | undefined
 const oscillators = vi.fn()
+const setGain = vi.fn()
 
 const rooms = new Map<string, { notifyOffPersistent?: boolean }>()
 const room = { getState: () => ({ getRoom: (jid: string) => rooms.get(jid) }) }
@@ -35,15 +36,16 @@ describe('useSoundNotification', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     oscillators.mockClear()
+    setGain.mockClear()
     rooms.clear()
     status = 'online'
-    useSettingsStore.setState({ soundEnabled: true })
+    useSettingsStore.setState({ soundEnabled: true, soundVolume: 100 })
     ;(window as unknown as Record<string, unknown>).AudioContext = class {
       state = 'running'
       currentTime = 0
       destination = {}
       createOscillator() { oscillators(); return { connect() {}, start() {}, stop() {}, frequency: {}, type: '' } }
-      createGain() { return { connect() {}, gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} } } }
+      createGain() { return { connect() {}, gain: { setValueAtTime: setGain, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} } } }
     }
   })
   afterEach(() => {
@@ -81,6 +83,18 @@ describe('useSoundNotification', () => {
     expect(oscillators).not.toHaveBeenCalled()
     act(() => { vi.advanceTimersByTime(3000) })
     expect(oscillators).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([[0, 0], [50, 2]])('uses volume %s when a waiting chime plays', (volume, expectedTones) => {
+    status = 'reconnecting'
+    const { rerender } = renderHook(() => useSoundNotification())
+    status = 'online'
+    rerender()
+    onConversationMessage?.({ id: 'alice' }, {})
+    act(() => { useSettingsStore.getState().setSoundVolume(volume) })
+    act(() => { vi.advanceTimersByTime(3000) })
+    expect(oscillators).toHaveBeenCalledTimes(expectedTones)
+    if (expectedTones) expect(setGain).toHaveBeenCalledWith(0.15, 0)
   })
 
   // Review R4: a conversation read during the wait no longer needs its chime.

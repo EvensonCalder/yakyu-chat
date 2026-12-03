@@ -37,14 +37,17 @@ function deliver(rerender: () => void, ...from: string[]) {
 }
 
 describe('useEventsSoundNotification', () => {
+  const setGain = vi.fn()
+
   beforeEach(() => {
     localStorage.clear()
     oscillatorStart.mockClear()
+    setGain.mockClear()
     requests.current = []
-    useSettingsStore.setState({ soundEnabled: true })
+    useSettingsStore.setState({ soundEnabled: true, soundVolume: 100 })
     connectionStore.setState({ jid: 'me@example.com/laptop' })
 
-    const param = { value: 0, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }
+    const param = { value: 0, setValueAtTime: setGain, linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() }
     // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
     window.AudioContext = function AudioContext(this: Function) {
       return {
@@ -66,6 +69,18 @@ describe('useEventsSoundNotification', () => {
     const { rerender } = mount()
     deliver(rerender, 'alice@example.com')
     expect(oscillatorStart).toHaveBeenCalled()
+  })
+
+  it('applies volume changes to new contact requests and skips sound at zero', () => {
+    const { rerender } = mount()
+    useSettingsStore.getState().setSoundVolume(0)
+    deliver(rerender, 'alice@example.com')
+    expect(oscillatorStart).not.toHaveBeenCalled()
+
+    useSettingsStore.getState().setSoundVolume(50)
+    deliver(rerender, 'alice@example.com', 'bob@example.com')
+    expect(oscillatorStart).toHaveBeenCalledTimes(2)
+    expect(setGain).toHaveBeenCalledWith(0.1, 0)
   })
 
   it('plays once when several requests arrive together', () => {

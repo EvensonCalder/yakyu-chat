@@ -37,6 +37,44 @@ const enabled = 'App icon badges enabled'
 const unknown = 'Could not read macOS notification permission. Return to this page to check again.'
 const link = 'Open system notification settings'
 
+test('paints the volume track and updates its fill on drag and keyboard input', async ({ page }) => {
+  await setup(page)
+  const slider = page.getByRole('slider', { name: 'In-app notification volume' })
+  await page.evaluate(() => {
+    const settings = (window as any).__settingsStore.getState()
+    settings.setThemeMode('dark')
+    settings.setSoundEnabled(true)
+  })
+  await expect(page.locator('html')).not.toHaveClass(/\blight\b/)
+  await expect(slider).toBeEnabled()
+  await expect(slider).toHaveValue('100')
+  await expect(slider).toHaveCSS('background-image', /linear-gradient\(.*100%.*100%\)/)
+  await expect(slider).toHaveCSS('background-size', '100% 6px')
+
+  await slider.scrollIntoViewIfNeeded()
+  const bounds = (await slider.boundingBox())!
+  const centerY = bounds.y + bounds.height / 2
+  await page.mouse.move(bounds.x + bounds.width - 8, centerY)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width * 0.4, centerY, { steps: 5 })
+  await page.mouse.up()
+  await expect(slider).toHaveValue(/^[34]\d$/)
+  const currentVolume = await slider.inputValue()
+  await expect(slider).toHaveCSS('background-image', new RegExp(`${currentVolume}%.*${currentVolume}%`))
+
+  await slider.press('Home')
+  await expect(slider).toHaveValue('0')
+  await expect(slider).toHaveCSS('background-image', /linear-gradient\(.* 0%.* 0%\)/)
+  await capture(page, 'volume-track-dark')
+
+  await page.evaluate(() => { (window as any).__settingsStore.getState().setThemeMode('light') })
+  await expect(page.locator('html')).toHaveClass(/\blight\b/)
+  await slider.press('End')
+  await expect(slider).toHaveValue('100')
+  await expect(slider).toHaveCSS('background-image', /linear-gradient\(.*100%.*100%\)/)
+  await capture(page, 'volume-track-light')
+})
+
 test('shows precise permission states and refreshes without automatic actions', async ({ page }) => {
   await setup(page)
   await expect(page.getByText(badgeWarning, { exact: true })).toBeVisible()
