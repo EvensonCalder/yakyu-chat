@@ -945,7 +945,25 @@
         "imageAttachment": "Billedvedhæftning",
         "image": "Billede",
         "encryptedAriaLabel": "Krypteret med {{protocol}}, tillid {{trust}}",
-        "forwardFallbackHeader": "{{author}} skrev:"
+        "forwardFallbackHeader": "{{author}} skrev:",
+        "multiSelect": {
+            "select": "Select messages",
+            "selectedCount": "{{count}} selected",
+            "forward": "Forward",
+            "forwardTitle": "Forward {{count}} messages",
+            "forwardDescription": "Each selected message will be forwarded individually in chronological order, keeping its attachment, quote, and encryption rules.",
+            "forwardMore": "+{{count}} more messages",
+            "save": "Save",
+            "saveDisabledHint": "Selected messages are already saved or cannot be saved",
+            "saved": "Saved {{count}} messages",
+            "copy": "Copy",
+            "copied": "Copied {{count}} messages",
+            "delete": "Delete",
+            "deleteDisabledHint": "Selection includes messages you cannot delete",
+            "deleteConfirmTitle": "Delete {{count}} messages?",
+            "deleteConfirmBody": "This will retract the selected messages for everyone in the conversation.",
+            "deletePartialFailed": "Could not delete {{count}} messages"
+        }
     },
     "dates": {
         "today": "I dag",

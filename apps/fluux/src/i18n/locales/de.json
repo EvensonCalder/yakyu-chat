@@ -947,7 +947,25 @@
         "imageAttachment": "Bildanhang",
         "image": "Bild",
         "encryptedAriaLabel": "Verschlüsselt mit {{protocol}}, Vertrauensstatus {{trust}}",
-        "forwardFallbackHeader": "{{author}} schrieb:"
+        "forwardFallbackHeader": "{{author}} schrieb:",
+        "multiSelect": {
+            "select": "Nachrichten auswählen",
+            "selectedCount": "{{count}} ausgewählt",
+            "forward": "Weiterleiten",
+            "forwardTitle": "{{count}} Nachrichten weiterleiten",
+            "forwardDescription": "Jede ausgewählte Nachricht wird einzeln in chronologischer Reihenfolge weitergeleitet, samt Anhang, Zitat und Verschlüsselungsregeln.",
+            "forwardMore": "+{{count}} weitere Nachrichten",
+            "save": "Speichern",
+            "saveDisabledHint": "Ausgewählte Nachrichten sind bereits gespeichert oder können nicht gespeichert werden",
+            "saved": "{{count}} Nachrichten gespeichert",
+            "copy": "Kopieren",
+            "copied": "{{count}} Nachrichten kopiert",
+            "delete": "Löschen",
+            "deleteDisabledHint": "Die Auswahl enthält Nachrichten, die Sie nicht löschen können",
+            "deleteConfirmTitle": "{{count}} Nachrichten löschen?",
+            "deleteConfirmBody": "Die ausgewählten Nachrichten werden für alle Teilnehmer zurückgezogen.",
+            "deletePartialFailed": "{{count}} Nachrichten konnten nicht gelöscht werden"
+        }
     },
     "dates": {
         "today": "Heute",

@@ -1,5 +1,5 @@
 // @scope.file app.components.forward_message_modal
-// @hash sha256:5f30c282762fccec
+// @hash sha256:6e64c4850c1df7cc
 // @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
@@ -30,6 +30,8 @@ import { usesMobileEnterKey } from './composer/mobileEnter'
 import { ModalShell } from './ModalShell'
 import { TextArea } from './ui/TextInput'
 
+import type { ForwardTarget } from './conversation/forwardMessageContext'
+
 interface ForwardMessageModalProps {
   /** The room message link; left out for a one-to-one message, which has none. */
   link?: string
@@ -37,11 +39,17 @@ interface ForwardMessageModalProps {
   quote?: ForwardQuote
   /** The source's file, sent again as a file rather than only as a link or caption. */
   attachment?: FileAttachment
+  /** Multiple messages to forward chronologically, each keeping its own attachment, quote, link, and E2EE checks. */
+  items?: readonly ForwardTarget[]
+  /** Called right after all selected messages have been sent. */
+  onSent?: () => void
   onClose: () => void
 }
 
-/** Forward a message as a comment, an attributed quote and, for a room message, its link. */
-export function ForwardMessageModal({ link, quote, attachment, onClose }: ForwardMessageModalProps) {
+/** Forward one or more messages chronologically as an optional comment plus attributed quotes, files, and links. */
+export function ForwardMessageModal({ link, quote, attachment, items, onSent, onClose }: ForwardMessageModalProps) {
+  const targets: readonly ForwardTarget[] = items && items.length > 0 ? items : [{ link, quote, attachment }]
+  const isBatch = targets.length > 1
   const { room: roomStore, captureAccountScope } = useSDKStores()
   const accountJid = captureAccountScope?.().jid ?? ''
   const { t } = useTranslation()
@@ -71,7 +79,7 @@ export function ForwardMessageModal({ link, quote, attachment, onClose }: Forwar
   }
   // Encrypted quotes may go to direct chats (where the SDK enforces encryption) or
   // joined rooms that require OpenPGP for this account.
-  const encryptedSource = !!quote?.fromEncrypted
+  const encryptedSource = targets.some(item => !!item.quote?.fromEncrypted)
   const joinedRooms = Array.from(rooms.values()).filter(item =>
     item.joined &&
     item.selfOccupant?.role !== 'visitor' &&
@@ -112,24 +120,29 @@ export function ForwardMessageModal({ link, quote, attachment, onClose }: Forwar
         }
         const liveRoom = roomStore.getState().rooms.get(jid)
         if (!liveRoom?.joined || liveRoom.selfOccupant?.role === 'visitor') throw new Error('Room unavailable')
-        const { body, references } = composeForward(comment, link, quote)
-        await trackSend(room.sendMessage(jid, body, { references, ...(attachment && { attachment }) }))
+        for (let i = 0; i < targets.length; i++) {
+          const item = targets[i]
+          const { body, references } = composeForward(i === 0 ? comment : '', item.link, item.quote)
+          await trackSend(room.sendMessage(jid, body, { references, ...(item.attachment && { attachment: item.attachment }) }))
+        }
       } else {
         // The SDK routes known room addresses as groupchat even via chat actions.
         if (roomStore.getState().rooms.has(jid)) throw new Error('Destination changed')
-        // One stanza for every reader: the comment, quote and link, plus a structured copy. The quote
-        // is marked as the copy's fallback, so a reader that shows the copy hides it; no device is asked.
-        // The copy of a source from an encrypted chat is marked, so the SDK refuses the send unless this chat is encrypted too.
-        const fileOptions = attachment ? { attachment } : {}
-        const withCopy = composeForwardWithCopy(comment, link, quote)
-        if (withCopy) {
-          const { body, references, forwarded } = withCopy
-          await trackSend(chat.sendMessage(jid, body, { references, forwarded, ...fileOptions }))
-        } else {
-          const { body, references } = composeForward(comment, link, quote)
-          await trackSend(chat.sendMessage(jid, body, { references, ...fileOptions }))
+        for (let i = 0; i < targets.length; i++) {
+          const item = targets[i]
+          const itemComment = i === 0 ? comment : ''
+          const fileOptions = item.attachment ? { attachment: item.attachment } : {}
+          const withCopy = composeForwardWithCopy(itemComment, item.link, item.quote)
+          if (withCopy) {
+            const { body, references, forwarded } = withCopy
+            await trackSend(chat.sendMessage(jid, body, { references, forwarded, ...fileOptions }))
+          } else {
+            const { body, references } = composeForward(itemComment, item.link, item.quote)
+            await trackSend(chat.sendMessage(jid, body, { references, ...fileOptions }))
+          }
         }
       }
+      onSent?.()
       onClose()
     } catch (err) {
       // Encryption refusals say why: the message stays unsent rather than going out as plaintext.
@@ -141,11 +154,32 @@ export function ForwardMessageModal({ link, quote, attachment, onClose }: Forwar
     }
   }
 
+  const modalTitle = isBatch
+    ? t('chat.multiSelect.forwardTitle', { count: targets.length })
+    : t('chat.forwardMessageLink')
+
   return (
-    <ModalShell title={t('chat.forwardMessageLink')} dialogLabel={t('chat.forwardMessageLink')}
+    <ModalShell title={modalTitle} dialogLabel={modalTitle}
       dismissable={!sending} onClose={onClose} width="max-w-md" panelClassName="max-h-[90vh] flex flex-col">
       <div className="p-4 space-y-4 overflow-y-auto">
-        <p className="text-sm text-fluux-muted">{t(link ? 'chat.forwardLinkOnly' : 'chat.forwardQuoteOnly')}</p>
+        <p className="text-sm text-fluux-muted">
+          {isBatch
+            ? t('chat.multiSelect.forwardDescription', { count: targets.length })
+            : t(link ? 'chat.forwardLinkOnly' : 'chat.forwardQuoteOnly')}
+        </p>
+        {isBatch && (
+          <ul className="space-y-1.5 rounded-lg bg-fluux-bg p-2.5 text-xs text-fluux-muted border border-fluux-border">
+            {targets.slice(0, 3).map((item, idx) => (
+              <li key={idx} className="truncate">
+                {item.quote?.author ? <span className="font-medium text-fluux-text">{item.quote.author}: </span> : null}
+                <span>{item.quote?.text ?? item.attachment?.name ?? item.link ?? ''}</span>
+              </li>
+            ))}
+            {targets.length > 3 && (
+              <li className="text-fluux-muted/80">{t('chat.multiSelect.forwardMore', { count: targets.length - 3 })}</li>
+            )}
+          </ul>
+        )}
         {encryptedSource && <p className="text-sm text-fluux-muted">{t('chat.forwardEncryptedOnly')}</p>}
         <div className="text-sm text-fluux-text">
           <label htmlFor={pickerId} className="block mb-1">{t('chat.forwardDestination')}</label>

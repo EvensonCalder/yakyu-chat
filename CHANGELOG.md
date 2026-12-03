@@ -5,6 +5,23 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.24] - 2026-12-03
+
+### Added
+
+- Multi-select messages from the message overflow, context, or long-press menu to forward chronologically, save, copy formatted text (`[time] Sender: body`), or delete in batch (Delete disables with a hint whenever any selected message cannot be deleted).
+- Persist staged attachment drafts (such as pasted screenshots) across conversation switches until sent or removed.
+- Rank `:shortcode:` emoji autocomplete matches by most recently used after first selection while keeping exact shortcode matches first and preserving alphabetical order initially.
+
+### Changed
+
+- Compact forwarded message card headers (`Forwarded from ...`) onto a single line with clean ellipsis truncation on narrow windows.
+
+### Fixed
+
+- Remove remaining user-facing Fluux strings from the macOS startup recovery screen, Linux notifications, macOS keychain cleanup messages, iOS widgets/share extension, demo page, and built-in theme metadata (preserving upstream AGPLv3 attribution).
+- Land on the messages or rooms list when switching tabs on narrow windows instead of auto-reopening the previous conversation.
+
 ## [0.19.0-yakyu.23] - 2026-12-03
 
 ### Fixed

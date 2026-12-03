@@ -1,6 +1,6 @@
 // @scope.file app.stores.theme_store
 // @hash sha256:6aaf7ebe6d49a26d
-// @ref default app.themes.builtins.index sha256:e919ad7f16b26c10
+// @ref default app.themes.builtins.index sha256:cfcca2ec796efaab
 // Persistent localStorage-backed Zustand store managing the active built-in or custom theme, user CSS snippets, and accent overrides with one-time migration from legacy `fluux` default to `paper`.
 // Resolves stored accent snapshots against current theme presets by name via `resolveAccentPreset`.
 

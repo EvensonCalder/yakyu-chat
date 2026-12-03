@@ -1,5 +1,5 @@
 // @scope.file tauri.macos_secrets.cleanup
-// @hash sha256:e5f3f73ad6626357
+// @hash sha256:234d636f65dbe265
 // @ref default native.keychain.cleanup sha256:b4b261046db21889
 // Retire legacy individual macOS keychain items only after verifying they match owned entries in the combined bundle. Snapshots native references before exact-reference deletion and retains restored, conflicting, or inaccessible items without overwriting current secrets.
 
@@ -35,7 +35,7 @@ impl Summary {
             self.removed, self.retained, self.unavailable, self.changed,
         );
         if self.retained > 0 || self.unavailable > 0 || self.changed > 0 {
-            message.push_str(" Retained copies were not erased. Quit older Fluux copies and reopen the current app to retry; use explicit logout or OpenPGP forget to authorize erasing remaining copies.");
+            message.push_str(" Retained copies were not erased. Quit older Yakyu Chat copies and reopen the current app to retry; use explicit logout or OpenPGP forget to authorize erasing remaining copies.");
         }
         if !self.problems.is_empty() {
             message.push(' ');

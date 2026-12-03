@@ -949,7 +949,25 @@
         "imageAttachment": "Imagen adjunta",
         "image": "Imagen",
         "encryptedAriaLabel": "Cifrado con {{protocol}}, confianza {{trust}}",
-        "forwardFallbackHeader": "{{author}} escribió:"
+        "forwardFallbackHeader": "{{author}} escribió:",
+        "multiSelect": {
+            "select": "Seleccionar mensajes",
+            "selectedCount": "{{count}} seleccionados",
+            "forward": "Reenviar",
+            "forwardTitle": "Reenviar {{count}} mensajes",
+            "forwardDescription": "Cada mensaje seleccionado se reenviará individualmente en orden cronológico, conservando su archivo adjunto, cita y reglas de cifrado.",
+            "forwardMore": "+{{count}} mensajes más",
+            "save": "Guardar",
+            "saveDisabledHint": "Los mensajes seleccionados ya están guardados o no se pueden guardar",
+            "saved": "{{count}} mensajes guardados",
+            "copy": "Copiar",
+            "copied": "{{count}} mensajes copiados",
+            "delete": "Eliminar",
+            "deleteDisabledHint": "La selección incluye mensajes que no puedes eliminar",
+            "deleteConfirmTitle": "¿Eliminar {{count}} mensajes?",
+            "deleteConfirmBody": "Los mensajes seleccionados se retirarán para todos en la conversación.",
+            "deletePartialFailed": "No se pudieron eliminar {{count}} mensajes"
+        }
     },
     "dates": {
         "today": "Hoy",

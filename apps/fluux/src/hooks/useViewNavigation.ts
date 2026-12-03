@@ -1,12 +1,12 @@
 // @scope.file app.hooks.use_view_navigation
-// @hash sha256:646c6c5ad795ba70
+// @hash sha256:f0b53f48d62d49b9
 // @ref default app.hooks.use_is_mobile_web sha256:dad0b8d9b0b8fa50
 // @ref default app.hooks.use_route_sync sha256:4f209e7c1ce67656
 // @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
-// Coordinates top-level sidebar view switching on top of useRouteSync, maintaining account-scoped per-tab selection memory, clearing conflicting chat/room state on view transitions, and hydrating restored items via activateConversation/activateRoom. Skips desktop auto-selection on small screens so mobile users remain at the list level.
+// Coordinates top-level sidebar view switching on top of useRouteSync, maintaining account-scoped per-tab selection memory on wide layouts, clearing conflicting chat/room state on view transitions, and hydrating restored items via activateConversation/activateRoom. On small screens, always lands on the list level for messages, rooms, contacts, and settings instead of jumping into a previously opened item.
 
 /**
  * useViewNavigation - Consolidated navigation state coordination hook
@@ -158,17 +158,22 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
    * Auto-selects the first item if no previous selection exists.
    */
   const navigateToView = useCallback((newView: SidebarView, targetJid?: string) => {
+    const skipAutoSelect = isSmallScreen()
+    const currentConversationId = chatStore.getState().activeConversationId
+    const currentRoomJid = roomStore.getState().activeRoomJid
+    const hasOpenItemOnSameSmallTab =
+      skipAutoSelect &&
+      sidebarView === newView &&
+      !targetJid &&
+      ((newView === 'messages' && Boolean(currentConversationId)) ||
+        (newView === 'rooms' && Boolean(currentRoomJid)))
+
     // Explicit item choices still navigate within the current tab.
-    if (sidebarView === newView && !targetJid) return
+    if (sidebarView === newView && !targetJid && !hasOpenItemOnSameSmallTab) return
     if (targetJid && sidebarView === newView && activeJid === targetJid) {
       const pending = newView === 'messages' ? chatStore.getState() : newView === 'rooms' ? roomStore.getState() : null
       if (pending?.activationPending && pending.activationTarget === targetJid) return
     }
-
-    // Save current tab's active content before switching
-    // Read directly from stores to avoid stale hook values
-    const currentConversationId = chatStore.getState().activeConversationId
-    const currentRoomJid = roomStore.getState().activeRoomJid
 
     if (sidebarView !== newView) {
       const remember = (values: Partial<PerTabMemory>) => setMemory({
@@ -193,15 +198,14 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
 
     // Tab changes push; explicit items use the sidebar's consecutive-item deduplication.
     // A target bypasses remembered destination restoration, but not departure bookkeeping.
-    const skipAutoSelect = isSmallScreen()
 
     switch (newView) {
       case 'messages': {
         if (targetJid) void activateRoom(null)
         else setActiveRoom(null)
         // Use per-tab memory, or fall back to first non-archived conversation (sorted by most recent)
-        // On small screens, skip auto-selection so user sees the sidebar first
-        const targetConversation = targetJid ?? (skipAutoSelect ? lastMessagesConversation : (lastMessagesConversation ?? (() => {
+        // On small screens, always land on the conversation list so the user can choose
+        const targetConversation = targetJid ?? (skipAutoSelect ? undefined : (lastMessagesConversation ?? (() => {
           const chatState = chatStore.getState()
           const conversations = chatState.conversations
           if (!conversations || typeof conversations.values !== 'function') return undefined
@@ -229,8 +233,8 @@ export function useViewNavigation(selectedContact: Contact | null): ViewNavigati
         if (targetJid) void activateConversation(null)
         else setActiveConversation(null)
         // Use per-tab memory, or fall back to first joined room
-        // On small screens, skip auto-selection so user sees the sidebar first
-        const targetRoom = targetJid ?? (skipAutoSelect ? lastRoomsRoom : (lastRoomsRoom ?? (() => {
+        // On small screens, always land on the rooms list so the user can choose
+        const targetRoom = targetJid ?? (skipAutoSelect ? undefined : (lastRoomsRoom ?? (() => {
           const roomState = roomStore.getState()
           const joinedRooms = typeof roomState.joinedRooms === 'function' ? roomState.joinedRooms() : []
           const firstRoom = joinedRooms[0]

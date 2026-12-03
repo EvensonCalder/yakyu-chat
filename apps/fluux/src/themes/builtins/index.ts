@@ -1,5 +1,5 @@
 // @scope.file app.themes.builtins.index
-// @hash sha256:e919ad7f16b26c10
+// @hash sha256:cfcca2ec796efaab
 // Registry of all built-in Fluux themes (`builtinThemes`, `getBuiltinTheme`) and the default Aurora (`id: 'fluux'`) theme entry with curated accent presets. Keeps `id: 'fluux'` with empty variable overrides for backward compatibility with persisted selections while delegating Aurora's base variables to `index.css`.
 import type { ThemeDefinition } from '../types'
 import { nordTheme } from './nord'
@@ -25,9 +25,9 @@ import { paperTheme } from './paper'
 export const fluuxTheme: ThemeDefinition = {
   id: 'fluux',
   name: 'Aurora',
-  author: 'Fluux',
+  author: 'Yakyu',
   version: '1.0.0',
-  description: 'Aurora — the default Fluux identity: luminous periwinkle on deep ink',
+  description: 'Aurora — luminous periwinkle on deep ink',
   variables: {
     // No overrides — the :root / .light CSS defaults (Aurora) are used
     dark: {},

@@ -1,5 +1,5 @@
 // @scope.file tauri.startup_recovery.macos
-// @hash sha256:f8bc398f2257874c
+// @hash sha256:d5b52529980714d8
 // @ref default tauri.startup_recovery sha256:fe9ec72c7aa0dc59
 // Bridge the AppKit native startup-recovery shim (fluux_startup) with the pure StartupRecovery policy and webview IPC commands. Translates native lifecycle/drawing callbacks into policy transitions, retires XMPP transports before reload, and records bounded diagnostics.
 
@@ -288,7 +288,7 @@ extern "C" fn event(kind: i32, generation: u64, sequence: u64, value: i32, pixel
         }
         let diagnostics = if kind == 5 {
             Some(format!(
-                "Fluux {}\nStartup recovery\nstate={:?}\n{}\n",
+                "Yakyu Chat {}\nStartup recovery\nstate={:?}\n{}\n",
                 env!("CARGO_PKG_VERSION"),
                 session.policy.phase(),
                 session.diagnostics.text()

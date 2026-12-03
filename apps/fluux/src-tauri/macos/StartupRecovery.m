@@ -172,9 +172,9 @@ bool fluux_startup_request_matches(bool pending, uint64_t active_generation, uin
     self.cover.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [parent addSubview:self.cover positioned:NSWindowAbove relativeTo:web];
     [web.window makeFirstResponder:self.cover];
-    self.title = [NSTextField labelWithString:@"Starting Fluux…"];
+    self.title = [NSTextField labelWithString:@"Starting Yakyu Chat…"];
     self.title.font = [NSFont systemFontOfSize:18];
-    NSButton *restart = [NSButton buttonWithTitle:@"Restart Fluux" target:self action:@selector(restart:)];
+    NSButton *restart = [NSButton buttonWithTitle:@"Restart Yakyu Chat" target:self action:@selector(restart:)];
     NSButton *copy = [NSButton buttonWithTitle:@"Copy diagnostics" target:self action:@selector(copy:)];
     NSButton *quit = [NSButton buttonWithTitle:@"Quit" target:self action:@selector(quit:)];
     self.buttons = [NSStackView stackViewWithViews:@[restart, copy, quit]];
@@ -227,10 +227,10 @@ bool fluux_startup_request_matches(bool pending, uint64_t active_generation, uin
         self.title.stringValue = @"Waiting for credential access…";
     } else if (state == 5) {
         self.credentialWaiting = NO;
-        self.title.stringValue = @"Starting Fluux…";
+        self.title.stringValue = @"Starting Yakyu Chat…";
     } else {
         [self stopSampling];
-        self.title.stringValue = @"Fluux cannot display";
+        self.title.stringValue = @"Yakyu Chat cannot display";
         self.buttons.hidden = NO;
         self.cover.recoveryControlsVisible = YES;
         // Keep the cover opaque and the buttons native. No more auto attempts.

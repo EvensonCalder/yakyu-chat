@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setPlatformForTesting } from '@/platform'
 import { sharedPhoto, stagePhoto, type NativePhoto } from '@/utils/nativePhoto'
 import type { ShareInbox } from '@/utils/shareInbox'
-import { photoBlocksSend, usePendingAttachment } from './usePendingAttachment'
+import { clearAttachmentDrafts, photoBlocksSend, usePendingAttachment } from './usePendingAttachment'
 
 vi.mock('@/utils/nativePhoto', () => ({ stagePhoto: vi.fn(), sharedPhoto: vi.fn() }))
 
@@ -130,5 +130,45 @@ describe('a large photo shared to Fluux on iOS', () => {
     await act(() => result.current.choosePhoto('original'))
     expect(api.file).toHaveBeenCalledOnce()
     expect(result.current.pendingAttachment?.file).toBe(original)
+  })
+})
+
+describe('per-conversation attachment draft persistence', () => {
+  afterEach(() => {
+    clearAttachmentDrafts()
+  })
+
+  it('preserves a pasted screenshot across conversation switches and revokes only when cleared', () => {
+    restore()
+    restore = setPlatformForTesting({ shell: 'desktop', os: 'macos' })
+    const screenshot = new File([new Uint8Array([1, 2, 3])], 'screenshot.png', { type: 'image/png' })
+    const { result, rerender } = renderHook(
+      ({ draftKey }) => usePendingAttachment(undefined, draftKey),
+      { initialProps: { draftKey: 'me@x.com|chat|alice@x.com' as string | undefined } },
+    )
+
+    act(() => result.current.stage(screenshot))
+    const savedPreview = result.current.pendingAttachment?.previewUrl
+    expect(result.current.pendingAttachment?.file).toBe(screenshot)
+    expect(savedPreview).toBeDefined()
+
+    // Switch to another contact: composer is clean and Alice's preview URL is NOT revoked.
+    rerender({ draftKey: 'me@x.com|chat|bob@x.com' })
+    expect(result.current.pendingAttachment).toBeNull()
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+
+    // Switch back to Alice: the pasted screenshot and preview URL return intact.
+    rerender({ draftKey: 'me@x.com|chat|alice@x.com' })
+    expect(result.current.pendingAttachment).toEqual({ file: screenshot, previewUrl: savedPreview })
+
+    // Explicitly removing or sending clears the draft and revokes its preview URL.
+    act(() => result.current.clear())
+    expect(result.current.pendingAttachment).toBeNull()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(savedPreview)
+
+    // Returning again stays empty.
+    rerender({ draftKey: 'me@x.com|chat|bob@x.com' })
+    rerender({ draftKey: 'me@x.com|chat|alice@x.com' })
+    expect(result.current.pendingAttachment).toBeNull()
   })
 })

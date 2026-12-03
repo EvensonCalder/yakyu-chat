@@ -6,7 +6,7 @@
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.hooks.use_file_upload sha256:4ad28ad6859fc5ab
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
-// @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
+// @ref default app.hooks.use_pending_attachment sha256:0879a9b672624472
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.ios.share_suggestions sha256:b52c3fc71fcdc100
 // @ref default app.utils.pending_sends sha256:459b313f8369146a

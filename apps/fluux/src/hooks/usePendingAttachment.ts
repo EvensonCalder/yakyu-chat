@@ -1,9 +1,9 @@
 // @scope.file app.hooks.use_pending_attachment
-// @hash sha256:c1d09d4de0687c17
+// @hash sha256:0879a9b672624472
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.native_photo sha256:15e268c4ef640c2e
 // @ref default app.utils.photo_reduction sha256:f17de7788478198e
-// Manages composer-staged file attachments and on-device iOS large-photo reduction without uploading before Send. Generation-tags async preparation and object URLs so superseded or cleared attachments are discarded and revoked without silently substituting originals on failure.
+// Manages composer-staged file attachments, optional per-conversation attachment draft persistence across switches, and on-device iOS large-photo reduction without uploading before Send. Generation-tags async preparation and object URLs so superseded or cleared attachments are discarded and revoked without silently substituting originals on failure.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { platform } from '@/platform'
@@ -47,51 +47,149 @@ export function photoBlocksSend(attachment: PendingAttachment | null | undefined
   return photo.status !== 'ready' || !fitsUpload(attachment.file.size, photo.limit, encrypted)
 }
 
+interface AttachmentDraftSlot {
+  generation: number
+  attachment: PendingAttachment | null
+  urls: string[]
+  original?: () => Promise<File>
+}
+
+const MAX_ATTACHMENT_DRAFTS = 20
+const attachmentDrafts = new Map<string, AttachmentDraftSlot>()
+
+function revokeSlot(slot: AttachmentDraftSlot): number {
+  for (const url of slot.urls) URL.revokeObjectURL(url)
+  slot.urls = []
+  slot.original = undefined
+  slot.attachment = null
+  slot.generation += 1
+  return slot.generation
+}
+
+function touchDraftSlot(key: string, slot: AttachmentDraftSlot): void {
+  attachmentDrafts.delete(key)
+  attachmentDrafts.set(key, slot)
+  while (attachmentDrafts.size > MAX_ATTACHMENT_DRAFTS) {
+    const oldestKey = attachmentDrafts.keys().next().value
+    if (oldestKey === undefined || oldestKey === key) break
+    const oldest = attachmentDrafts.get(oldestKey)
+    if (oldest) revokeSlot(oldest)
+    attachmentDrafts.delete(oldestKey)
+  }
+}
+
+/** Revoke and drop cached attachment drafts (all drafts, or those scoped to one account prefix). */
+export function clearAttachmentDrafts(accountPrefix?: string): void {
+  for (const [key, slot] of Array.from(attachmentDrafts.entries())) {
+    if (accountPrefix === undefined || key.startsWith(`${accountPrefix}|`)) {
+      revokeSlot(slot)
+      attachmentDrafts.delete(key)
+    }
+  }
+}
+
 /**
  * The attachment staged in a composer, including the reduction of a large photo.
+ *
+ * When `draftKey` is provided (e.g. `${accountScope}|${kind}|${conversationId}`),
+ * the staged attachment and its preview URL survive conversation switches and
+ * view remounts until sent, explicitly removed, replaced, or evicted by LRU cap.
  *
  * Preparation, a change of representation, removal and cancellation stay on
  * the device: nothing is uploaded before Send. Off iOS a file is staged as it is.
  */
-export function usePendingAttachment(limit: number | undefined) {
-  const [pendingAttachment, setPendingAttachment] = useState<PendingAttachment | null>(null)
-  const latest = useRef(pendingAttachment)
-  latest.current = pendingAttachment
-  const session = useRef({ generation: 0, urls: [] as string[], original: undefined as (() => Promise<File>) | undefined })
+export function usePendingAttachment(limit: number | undefined, draftKey?: string) {
+  const [trackedKey, setTrackedKey] = useState(draftKey)
+  const [pendingAttachment, setPendingAttachment] = useState<PendingAttachment | null>(
+    () => (draftKey ? attachmentDrafts.get(draftKey)?.attachment ?? null : null),
+  )
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
+  const activeKeyRef = useRef(draftKey)
+  activeKeyRef.current = draftKey
+  const ephemeralSlotRef = useRef<AttachmentDraftSlot>({ generation: 0, attachment: null, urls: [] })
   const limitRef = useRef(limit)
   limitRef.current = limit
 
-  /** Ends the current attachment; results of its preparation that arrive later are ignored. */
-  const release = useCallback(() => {
-    for (const url of session.current.urls) URL.revokeObjectURL(url)
-    session.current = { generation: session.current.generation + 1, urls: [], original: undefined }
-    return session.current.generation
-  }, [])
-  useEffect(() => () => { release() }, [release])
+  // Synchronously swap displayed attachment when switching conversations so the
+  // previous conversation's thumbnail never flashes on the newly opened thread.
+  if (trackedKey !== draftKey) {
+    setTrackedKey(draftKey)
+    setPendingAttachment(draftKey ? attachmentDrafts.get(draftKey)?.attachment ?? null : null)
+  }
 
-  const preview = useCallback((file: File) => {
+  const getSlot = useCallback((key: string | undefined): AttachmentDraftSlot => {
+    if (!key) return ephemeralSlotRef.current
+    let slot = attachmentDrafts.get(key)
+    if (!slot) {
+      slot = { generation: 0, attachment: null, urls: [] }
+      touchDraftSlot(key, slot)
+    }
+    return slot
+  }, [])
+
+  const writeSlot = useCallback((key: string | undefined, slot: AttachmentDraftSlot, next: PendingAttachment | null) => {
+    slot.attachment = next
+    if (key) {
+      if (next) touchDraftSlot(key, slot)
+      else attachmentDrafts.delete(key)
+    }
+    if (mountedRef.current && activeKeyRef.current === key) {
+      setPendingAttachment(next)
+    }
+  }, [])
+
+  /** Ends the current attachment; results of its preparation that arrive later are ignored. */
+  const release = useCallback((key: string | undefined = activeKeyRef.current) => {
+    const slot = key ? attachmentDrafts.get(key) : ephemeralSlotRef.current
+    if (!slot) {
+      const fresh: AttachmentDraftSlot = { generation: 1, attachment: null, urls: [] }
+      if (key) touchDraftSlot(key, fresh)
+      return { slot: fresh, generation: fresh.generation }
+    }
+    const generation = revokeSlot(slot)
+    if (key) attachmentDrafts.delete(key)
+    return { slot, generation }
+  }, [])
+
+  // Ephemeral callers (no draftKey, e.g. ShareInbox) release URLs on unmount;
+  // conversation-keyed drafts keep their object URLs alive across switches.
+  useEffect(() => () => {
+    if (!activeKeyRef.current) {
+      revokeSlot(ephemeralSlotRef.current)
+    }
+  }, [])
+
+  const preview = useCallback((slot: AttachmentDraftSlot, file: File) => {
     const url = URL.createObjectURL(file)
-    session.current.urls.push(url)
+    slot.urls.push(url)
     return url
   }, [])
 
   const clear = useCallback(() => {
-    release()
+    const key = activeKeyRef.current
+    release(key)
     setPendingAttachment(null)
   }, [release])
 
   const prepare = useCallback(async (
+    key: string | undefined,
+    slot: AttachmentDraftSlot,
     generation: number,
     received: File,
     open: () => Promise<NativePhoto>,
     original: () => Promise<File>,
     size = received.size,
   ) => {
-    const live = () => session.current.generation === generation
-    session.current.original = original
+    const live = () => slot.generation === generation
+    slot.original = original
     const base = { name: received.name, size, limit: limitRef.current }
     // The received photo is not previewed: only its reduced copy is decoded at full size.
-    setPendingAttachment({ file: received, photo: { ...base, status: 'preparing', mode: 'reduced' } })
+    writeSlot(key, slot, { file: received, photo: { ...base, status: 'preparing', mode: 'reduced' } })
     let prepared: PreparedPhoto
     try {
       const native = await open()
@@ -102,15 +200,15 @@ export function usePendingAttachment(limit: number | undefined) {
       }
     } catch {
       // The original is never substituted silently: the user keeps it or removes the photo.
-      if (live()) setPendingAttachment({ file: received, photo: { ...base, status: 'failed', mode: 'original' } })
+      if (live()) writeSlot(key, slot, { file: received, photo: { ...base, status: 'failed', mode: 'original' } })
       return
     }
     if (!live()) return
     if (prepared.kind === 'reduced') {
       const reduced = { file: prepared.file, ...prepared.reduced }
-      setPendingAttachment({
+      writeSlot(key, slot, {
         file: prepared.file,
-        previewUrl: preview(prepared.file),
+        previewUrl: preview(slot, prepared.file),
         photo: { ...base, ...prepared.source, status: 'ready', mode: 'reduced', reduced },
       })
       return
@@ -119,27 +217,28 @@ export function usePendingAttachment(limit: number | undefined) {
     try {
       file = await original()
     } catch (error) {
-      if (live()) setPendingAttachment(null)
+      if (live()) writeSlot(key, slot, null)
       throw error
     }
     if (!live()) return
-    setPendingAttachment({
+    writeSlot(key, slot, {
       file,
-      previewUrl: preview(file),
+      previewUrl: preview(slot, file),
       photo: prepared.kind === 'skip' ? undefined : { ...base, ...prepared.source, status: 'ready', mode: 'original', unchanged: prepared.reason },
     })
-  }, [preview])
+  }, [preview, writeSlot])
 
   /** Stages a picked, pasted or dropped file. */
   const stage = useCallback((file: File) => {
-    const generation = release()
+    const key = activeKeyRef.current
+    const { slot, generation } = release(key)
     if (!platform().reducesLargePhotos || !reduciblePhotoType(file)) {
       const media = file.type.startsWith('image/') || file.type.startsWith('video/')
-      setPendingAttachment({ file, previewUrl: media ? preview(file) : undefined })
+      writeSlot(key, slot, { file, previewUrl: media ? preview(slot, file) : undefined })
       return
     }
-    void prepare(generation, file, () => stagePhoto(file), async () => file)
-  }, [release, preview, prepare])
+    void prepare(key, slot, generation, file, () => stagePhoto(file), async () => file)
+  }, [release, preview, prepare, writeSlot])
 
   /**
    * Stages an import of the share extension. A photo is prepared from the
@@ -147,13 +246,14 @@ export function usePendingAttachment(limit: number | undefined) {
    * Rejects when the import's file cannot be read.
    */
   const stageShared = useCallback(async (item: SharedItem, api: ShareInbox) => {
-    const generation = release()
-    setPendingAttachment(null)
+    const key = activeKeyRef.current
+    const { slot, generation } = release(key)
+    writeSlot(key, slot, null)
     // An import carries the type the extension read, which the plugin's reader checks against the file.
     if (item.name === null || !platform().reducesLargePhotos || !reduciblePhotoType({ name: '', type: item.mime ?? '' })) {
       const file = await api.file(item)
-      if (file && session.current.generation === generation) {
-        setPendingAttachment({ file, previewUrl: file.type.startsWith('image/') ? preview(file) : undefined })
+      if (file && slot.generation === generation) {
+        writeSlot(key, slot, { file, previewUrl: file.type.startsWith('image/') ? preview(slot, file) : undefined })
       }
       return
     }
@@ -163,32 +263,34 @@ export function usePendingAttachment(limit: number | undefined) {
       if (!file) throw new Error('Missing shared file')
       return file
     }
-    await prepare(generation, received, async () => sharedPhoto(item.id), original, item.size)
-  }, [release, preview, prepare])
+    await prepare(key, slot, generation, received, async () => sharedPhoto(item.id), original, item.size)
+  }, [release, preview, prepare, writeSlot])
 
   /** Switches between the reduced copy and the original, or keeps the original after a failure. */
   const choosePhoto = useCallback(async (mode: 'reduced' | 'original') => {
-    const current = latest.current
+    const key = activeKeyRef.current
+    const slot = getSlot(key)
+    const current = slot.attachment
     const photo = current?.photo
     if (!current || !photo || photo.status === 'preparing' || (photo.status === 'ready' && photo.mode === mode)) return
     if (mode === 'reduced') {
-      if (photo.reduced) setPendingAttachment({ ...current, file: photo.reduced.file, photo: { ...photo, mode } })
+      if (photo.reduced) writeSlot(key, slot, { ...current, file: photo.reduced.file, photo: { ...photo, mode } })
       return
     }
-    const load = session.current.original
+    const load = slot.original
     if (!load) return
-    const generation = session.current.generation
-    setPendingAttachment({ ...current, photo: { ...photo, status: 'preparing', mode } })
+    const generation = slot.generation
+    writeSlot(key, slot, { ...current, photo: { ...photo, status: 'preparing', mode } })
     try {
       const file = await load()
-      if (session.current.generation !== generation) return
-      session.current.original = async () => file
-      setPendingAttachment({ ...current, file, photo: { ...photo, status: 'ready', mode } })
+      if (slot.generation !== generation) return
+      slot.original = async () => file
+      writeSlot(key, slot, { ...current, file, photo: { ...photo, status: 'ready', mode } })
     } catch (error) {
-      if (session.current.generation === generation) setPendingAttachment(current)
+      if (slot.generation === generation) writeSlot(key, slot, current)
       throw error
     }
-  }, [])
+  }, [getSlot, writeSlot])
 
   return { pendingAttachment, stage, stageShared, choosePhoto, clear }
 }

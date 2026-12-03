@@ -1,9 +1,9 @@
 // @scope.file app.hooks.use_conversation_thread
-// @hash sha256:df4380c30ce17648
+// @hash sha256:a57c19d59c91d4b5
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.hooks.use_find_on_page sha256:343c8ad0654fdad3
 // @ref default app.hooks.use_message_list_handle sha256:01e236aea044d247
-// @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
+// @ref default app.hooks.use_pending_attachment sha256:0879a9b672624472
 // @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
 // @ref default app.utils.message_utils sha256:51871f3c4bfc8a93
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -105,8 +105,9 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
     if (message) updateReplyingTo(null)
     updateEditingMessage(message)
   }, [])
-  // Staged file ready to send with the next message
-  const { pendingAttachment, stage: stageAttachment, clear: clearPendingAttachment, choosePhoto } = usePendingAttachment(maxFileSize)
+  // Staged file ready to send with the next message (persisted per conversation draft across switches)
+  const attachmentDraftKey = id ? `${accountScope}|${kind}|${id}` : undefined
+  const { pendingAttachment, stage: stageAttachment, clear: clearPendingAttachment, choosePhoto } = usePendingAttachment(maxFileSize, attachmentDraftKey)
   const [lastSentMessageId, setLastSentMessageId] = useState<string | null>(null)
   const lastSentTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Typing hides the row toolbars; an open reaction picker hides every other row's toolbar
@@ -210,16 +211,14 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
     }
   }, [id, triggerAnimation])
 
-  // A new conversation starts clean. Declared before the view's own effects so a switch and
-  // anything it stages (a file dropped on a sidebar row) settle in order.
+  // A new conversation starts clean for transient reply/edit/date/selection state,
+  // while staged attachment drafts stay preserved per conversation key.
   useEffect(() => {
     setReplyingTo(null)
     setEditingMessage(null)
     setDateDialog(null)
-    // Releases the preview URL and any photo preparation of the previous conversation
-    clearPendingAttachment()
     clearSelection()
-  }, [id, store, accountScope, clearSelection, clearPendingAttachment, setReplyingTo, setEditingMessage])
+  }, [id, store, accountScope, clearSelection, setReplyingTo, setEditingMessage])
 
   // A dropped or pasted file is staged for preview only: nothing uploads before Send (privacy protection).
   // Do not silently drop files when an earlier HTTP Upload discovery missed — trigger a fresh

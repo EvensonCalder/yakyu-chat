@@ -1,7 +1,7 @@
 // @scope.file app.ui.emoji_grid_dom
 // @hash sha256:99970a0d6f13e9be
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
-// @ref default app.components.emoji.emoji_index sha256:848937a83f0b34a1
+// @ref default app.components.emoji.emoji_index sha256:0ee8232d867c1549
 // @ref default app.components.emoji.emoji_sprite sha256:7582301f60ee6ec0
 // @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
 // Cache the full browse grid and reuse search buttons across pages inside the shadow root. Replace fallback glyphs when each bundled atlas page decodes.

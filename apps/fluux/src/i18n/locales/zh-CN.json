@@ -945,7 +945,25 @@
         "imageAttachment": "图片附件",
         "image": "图片",
         "encryptedAriaLabel": "已使用 {{protocol}} 加密，信任状态：{{trust}}",
-        "forwardFallbackHeader": "{{author}} 说："
+        "forwardFallbackHeader": "{{author}} 说：",
+        "multiSelect": {
+            "select": "选择消息",
+            "selectedCount": "已选 {{count}} 条",
+            "forward": "转发",
+            "forwardTitle": "转发 {{count}} 条消息",
+            "forwardDescription": "所选消息将按时间正序逐条转发，完整保留每条的附件、引用与加密限制。",
+            "forwardMore": "还有 {{count}} 条消息",
+            "save": "保存",
+            "saveDisabledHint": "所选消息已保存或无法保存",
+            "saved": "已保存 {{count}} 条消息",
+            "copy": "复制",
+            "copied": "已复制 {{count}} 条消息",
+            "delete": "删除",
+            "deleteDisabledHint": "所选消息包含无权删除的消息",
+            "deleteConfirmTitle": "删除 {{count}} 条消息？",
+            "deleteConfirmBody": "此操作将在会话中撤回所选消息。",
+            "deletePartialFailed": "有 {{count}} 条消息删除失败"
+        }
     },
     "dates": {
         "today": "今天",

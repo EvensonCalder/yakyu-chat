@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:553f49c506dbbab4
+// @hash sha256:0a355f3eb8cab356
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,33 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.24',
+    date: '2026-12-03',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Multi-select messages from the overflow, context, or long-press menu to forward chronologically, save, copy formatted text, or delete in batch.',
+          'Preserve staged attachment drafts (such as pasted screenshots) when switching between conversations.',
+          'Rank :shortcode: emoji autocomplete suggestions by most recently used while keeping exact matches first and alphabetical order initially.',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Compact forwarded message card headers onto a single line with clean truncation on narrow windows.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Remove remaining user-facing Fluux branding from native startup recovery, notifications, widgets, and theme metadata.',
+          'Open the messages or rooms list when switching tabs on narrow windows instead of jumping back into the last opened conversation.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.23',
     date: '2026-12-03',

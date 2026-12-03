@@ -684,12 +684,15 @@ describe('useViewNavigation', () => {
       expect(currentLocation.current.pathname).toBe('/contacts')
     })
 
-    it('should still use per-tab memory on small screen if previously selected', () => {
+    it('should open the messages/rooms list instead of jumping back to the last conversation on small screen', () => {
       setMockState({
         conversations: new Map([
           ['user1@example.com', { id: 'user1@example.com' }],
           ['user2@example.com', { id: 'user2@example.com' }],
         ]),
+        joinedRooms: [
+          { jid: 'room1@conference.example.com' },
+        ],
         activeConversationId: 'user2@example.com',
       })
 
@@ -697,20 +700,25 @@ describe('useViewNavigation', () => {
         wrapper: createWrapper('/messages/user2@example.com'),
       })
 
-      // Navigate away (saves user2 to per-tab memory)
+      // Navigate away to rooms (saves user2 to per-tab memory)
       act(() => {
         result.current.navigateToView('rooms')
       })
+      expect(getDecodedPath()).toBe('/rooms')
 
-      setMockState({ activeConversationId: null })
+      setMockState({ activeConversationId: null, activeRoomJid: 'room1@conference.example.com' })
 
-      // Navigate back to messages
+      // Navigate back to messages: should open the messages list, not auto-open user2
       act(() => {
         result.current.navigateToView('messages')
       })
+      expect(getDecodedPath()).toBe('/messages')
 
-      // On mobile, per-tab memory should still be used (user manually selected before)
-      expect(getDecodedPath()).toBe('/messages/user2@example.com')
+      // Navigate back to rooms: should open the rooms list, not auto-open room1
+      act(() => {
+        result.current.navigateToView('rooms')
+      })
+      expect(getDecodedPath()).toBe('/rooms')
     })
   })
 

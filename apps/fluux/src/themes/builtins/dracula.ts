@@ -1,12 +1,12 @@
 // @scope.file app.themes.builtins.dracula
-// @hash sha256:f47545be4b110262
+// @hash sha256:d0acae49e1b35136
 // Built-in Dracula theme definition providing dark and light CSS variable ramps, syntax colors, and contrast-adjusted error text tokens. Preserves Dracula's signature purple, pink, and green fills while tuning text-level tokens to clear WCAG AA on chat surfaces.
 import type { ThemeDefinition } from '../types'
 
 export const draculaTheme: ThemeDefinition = {
   id: 'dracula',
   name: 'Dracula',
-  author: 'Fluux',
+  author: 'Yakyu',
   version: '1.0.0',
   description: 'Dark theme with purple, pink, and green accents',
   variables: {

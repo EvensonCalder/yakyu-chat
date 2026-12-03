@@ -948,7 +948,25 @@
         "imageAttachment": "Pièce jointe image",
         "image": "Image",
         "encryptedAriaLabel": "Chiffré avec {{protocol}}, confiance {{trust}}",
-        "forwardFallbackHeader": "{{author}} a écrit :"
+        "forwardFallbackHeader": "{{author}} a écrit :",
+        "multiSelect": {
+            "select": "Sélectionner des messages",
+            "selectedCount": "{{count}} sélectionné(s)",
+            "forward": "Transférer",
+            "forwardTitle": "Transférer {{count}} messages",
+            "forwardDescription": "Chaque message sélectionné sera transféré individuellement par ordre chronologique, en conservant sa pièce jointe, sa citation et son chiffrement.",
+            "forwardMore": "+{{count}} autres messages",
+            "save": "Enregistrer",
+            "saveDisabledHint": "Les messages sélectionnés sont déjà enregistrés ou ne peuvent pas être enregistrés",
+            "saved": "{{count}} messages enregistrés",
+            "copy": "Copier",
+            "copied": "{{count}} messages copiés",
+            "delete": "Supprimer",
+            "deleteDisabledHint": "La sélection contient des messages que vous ne pouvez pas supprimer",
+            "deleteConfirmTitle": "Supprimer {{count}} messages ?",
+            "deleteConfirmBody": "Les messages sélectionnés seront retirés pour tous les participants.",
+            "deletePartialFailed": "Impossible de supprimer {{count}} messages"
+        }
     },
     "dates": {
         "today": "Aujourd'hui",

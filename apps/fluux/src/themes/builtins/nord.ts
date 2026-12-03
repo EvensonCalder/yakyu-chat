@@ -1,12 +1,12 @@
 // @scope.file app.themes.builtins.nord
-// @hash sha256:19ccb390c30330f6
+// @hash sha256:9f25ff9d4e37ec96
 // Built-in Nord polar-night dark and snow-storm light theme definition with frost-cyan accents and syntax tokens. Uses `nord8` for text-capable accent readability and decouples muted text, error text, and `nord3` floating popovers to clear WCAG AA on Nord's relatively light dark surfaces.
 import type { ThemeDefinition } from '../types'
 
 export const nordTheme: ThemeDefinition = {
   id: 'nord',
   name: 'Nord',
-  author: 'Fluux',
+  author: 'Yakyu',
   version: '1.0.0',
   description: 'Arctic, north-bluish color palette inspired by the Nord theme',
   variables: {

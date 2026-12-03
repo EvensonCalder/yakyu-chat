@@ -1,12 +1,12 @@
 // @scope.file app.themes.builtins.solarized
-// @hash sha256:d39f234f1f17aa89
+// @hash sha256:d8e268d1ac5f39a2
 // Built-in Solarized dark and light theme definition implementing Ethan Schoonover's teal-and-cream precision palette. Decouples muted text, error text, and deep-teal floating surfaces where canonical base tones fall below WCAG AA on chat or sidebar backgrounds.
 import type { ThemeDefinition } from '../types'
 
 export const solarizedTheme: ThemeDefinition = {
   id: 'solarized',
   name: 'Solarized',
-  author: 'Fluux',
+  author: 'Yakyu',
   version: '1.0.0',
   description: 'Ethan Schoonover\'s precision color scheme for readability',
   variables: {

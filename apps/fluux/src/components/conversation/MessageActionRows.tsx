@@ -1,11 +1,11 @@
 // @scope.file app.components.conversation.message_action_rows
-// @hash sha256:b3c24cae8b715d57
+// @hash sha256:f5893bde13b87c1f
 // @ref default app.utils.save_action sha256:7a4e114e3afdee5a
 // Single source of truth for message menu actions and their ordering, shared between pointer MessageContextMenu and touch MessageActionSheet with >=44px touch padding when touch is enabled.
 /** The message actions, in one order, for both menus: the touch sheet and the pointer menu. */
 import type { Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Reply, Pencil, Trash2, Copy, SmilePlus, Link2, Forward, BookmarkPlus, BookmarkMinus } from 'lucide-react'
+import { Reply, Pencil, Trash2, Copy, SmilePlus, Link2, Forward, BookmarkPlus, BookmarkMinus, CheckSquare } from 'lucide-react'
 import { MenuButton } from '../sidebar-components/SidebarListMenu'
 import { SaveActionIcon, saveActionLabelKey } from '@/utils/saveAction'
 
@@ -20,6 +20,7 @@ export interface MessageActionRowsProps {
   onDelete: () => void | Promise<void>
   /** Copies the message text; undefined hides Copy text. */
   onCopyText?: () => void
+  onSelectMessage?: () => void
   onForward?: () => void
   /** Saves or removes the message; undefined hides the row. */
   onToggleSaved?: () => void | Promise<void>
@@ -35,7 +36,7 @@ export interface MessageActionRowsProps {
 }
 
 export function MessageActionRows({
-  touch, run, onShowReactors, onReply, onEdit, onDelete, onCopyText, onForward, onToggleSaved, isSaved, onCopyMessageLink,
+  touch, run, onShowReactors, onReply, onEdit, onDelete, onCopyText, onSelectMessage, onForward, onToggleSaved, isSaved, onCopyMessageLink,
   onCopyLink, copyLinkRef, onSaveAttachment, canReply, canEdit, canDelete,
 }: MessageActionRowsProps) {
   const { t } = useTranslation()
@@ -55,6 +56,9 @@ export function MessageActionRows({
       )}
       {onForward && (
         <MenuButton onClick={() => run(onForward)} icon={<Forward className={`rtl-mirror ${icon}`} />} label={t('chat.forwardMessageLink')} className={className} />
+      )}
+      {onSelectMessage && (
+        <MenuButton onClick={() => run(onSelectMessage)} icon={<CheckSquare className={icon} />} label={t('chat.multiSelect.select')} className={className} />
       )}
       {onToggleSaved && (
         <MenuButton

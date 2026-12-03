@@ -1,12 +1,12 @@
 // @scope.file app.themes.builtins.github
-// @hash sha256:82203222ca53a442
+// @hash sha256:0f4a40445f21da91
 // Built-in GitHub Primer dark and light theme definition including GitHub's system font stack overrides alongside neutral, accent, and syntax palettes. Adjusts error text tokens separately from status fills so inline error labels meet WCAG AA contrast.
 import type { ThemeDefinition } from '../types'
 
 export const githubTheme: ThemeDefinition = {
   id: 'github',
   name: 'GitHub',
-  author: 'Fluux',
+  author: 'Yakyu',
   version: '1.0.0',
   description: 'GitHub\'s clean design system from the Primer color palette',
   variables: {

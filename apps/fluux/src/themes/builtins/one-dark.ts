@@ -1,12 +1,12 @@
 // @scope.file app.themes.builtins.one_dark
-// @hash sha256:1e454c0f26d295c2
+// @hash sha256:e13c1d7839e279b4
 // Built-in Atom One Dark and One Light theme definition mapping syntax-bg neutral ramps, syntax blue accents, and code highlighting variables. Decouples muted text, error text, and elevated popover surfaces where canonical gray tones drop below WCAG AA contrast.
 import type { ThemeDefinition } from '../types'
 
 export const oneDarkTheme: ThemeDefinition = {
   id: 'one-dark',
   name: 'One Dark',
-  author: 'Fluux',
+  author: 'Yakyu',
   version: '1.0.0',
   description: 'Atom editor\'s iconic dark theme with clean contrast',
   variables: {

@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_context_menu
-// @hash sha256:29f42137132f3037
+// @hash sha256:b140fe6739a4cc96
 // @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.message_styles sha256:165a3ad24766ae72
@@ -53,7 +53,7 @@ export interface MessageContextMenuProps extends ActionProps {
 export function MessageContextMenu({
   menu, target, imageUrl, onSaveImage,
   onReaction, myReactions, onShowReactors, body, onReply, onEdit, onDelete,
-  onCopyMessageLink, onForward, onToggleSaved, isSaved, onSaveAttachment, canReply, canEdit, canDelete,
+  onCopyMessageLink, onSelectMessage, onForward, onToggleSaved, isSaved, onSaveAttachment, canReply, canEdit, canDelete,
 }: MessageContextMenuProps) {
   const { t } = useTranslation()
   const [view, setView] = useState<'actions' | 'emoji' | 'links'>('actions')
@@ -173,6 +173,7 @@ export function MessageContextMenu({
         onEdit={onEdit}
         onDelete={onDelete}
         onCopyText={body ? () => run(() => copyToClipboard(body)) : undefined}
+        onSelectMessage={onSelectMessage}
         onForward={onForward}
         onToggleSaved={onToggleSaved}
         isSaved={isSaved}

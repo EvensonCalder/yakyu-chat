@@ -1,10 +1,13 @@
 // @scope.file app.components.room_view
-// @hash sha256:adc5f93e8112ebe2
+// @hash sha256:8978fe168020bde4
 // @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
 // @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
 // @ref default app.components.composer.use_mention_references sha256:72f6d6266fa17c96
+// @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
+// @ref default app.components.conversation.message_multi_select_context sha256:a2bc12cea85ada7a
+// @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.room_loading_state sha256:b5b1c0010d5012d4
 // @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
@@ -14,7 +17,7 @@
 // @ref default app.encryption.room_partial_notice sha256:035e05b330ea1cbb
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.hooks.use_command_menu sha256:56a0bd2b04c1d450
-// @ref default app.hooks.use_conversation_thread sha256:df4380c30ce17648
+// @ref default app.hooks.use_conversation_thread sha256:a57c19d59c91d4b5
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_room_command_context sha256:fa28f7bdf2ac6c0f
 // @ref default app.hooks.use_room_join_warning sha256:12f48db4947ca420
@@ -96,6 +99,14 @@ import { useMentionReferences } from './composer/useMentionReferences'
 import { composerAutocompleteAriaProps } from './composer/autocompleteAria'
 import { usesMobileEnterKey } from './composer/mobileEnter'
 import { ConversationThread } from './conversation/ConversationThread'
+import { computeMessageActions } from './conversation/messageActionCapabilities'
+import {
+  MessageMultiSelectProvider,
+  buildForwardTargetForMessage,
+  multiSelectCopyBody,
+  type SelectableMessageEntry,
+} from './conversation/messageMultiSelectContext'
+import { MultiSelectComposerSlot } from './conversation/MultiSelectActionBar'
 import { useConversationThread } from '@/hooks/useConversationThread'
 import { useDraftResumeTarget, type RegisterDraftResume } from '@/hooks/useDraftResumeTarget'
 import { RoomHeader } from './RoomHeader'
@@ -620,6 +631,51 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
     onShowProfile(peerJid)
   }, [requestContactSecurity, onShowProfile])
 
+  const { formatTime: formatRoomTime } = useTimeFormat()
+  const multiSelectOrderedRowIds = useMemo(
+    () => displayMessages
+      .filter((msg) => !msg.isRetracted && !msg.systemEvent)
+      .map((msg) => messageRowId(msg) ?? msg.id),
+    [displayMessages],
+  )
+  const resolveMultiSelectEntries = useCallback((selectedIds: ReadonlySet<string>): SelectableMessageEntry[] => {
+    if (!activeRoom) return []
+    const roomJoined = selectRoomMembershipPhase(activeRoom) === 'joined'
+    const selfOccupant = activeRoom.selfOccupant ?? activeRoom.occupants.get(activeRoom.nickname)
+    const entries: SelectableMessageEntry[] = []
+    for (const msg of displayMessages) {
+      if (msg.isRetracted || msg.systemEvent) continue
+      const rowId = messageRowId(msg) ?? msg.id
+      if (!selectedIds.has(rowId)) continue
+      const sender = resolveRoomSender(msg, activeRoom, contactsByJid, selfOccupant)
+      const actions = computeMessageActions({
+        isOutgoing: msg.isOutgoing,
+        isPrivate: Boolean(msg.isPrivate),
+        isLastOutgoing: false,
+        counterpartGone: Boolean(msg.isPrivate) && sender.counterpartPresent === false,
+        isIrcGateway: activeRoom.isIrcGateway === true,
+        canModerate: sender.canModerate,
+        reactionsEnabled: activeRoom.supportsReactions !== false,
+      })
+      const canDeleteMsg = roomJoined && actions.canDelete && (msg.isOutgoing || Boolean(msg.stanzaId))
+      entries.push({
+        rowId,
+        message: msg,
+        senderName: sender.resolvedSenderName,
+        timestamp: msg.timestamp,
+        copyBody: multiSelectCopyBody(msg, t),
+        canDelete: canDeleteMsg,
+        deleteMessage: () => (
+          msg.isOutgoing
+            ? retractMessage(activeRoom.jid, archiveReference(msg))
+            : moderateMessage(activeRoom.jid, msg.stanzaId!)
+        ),
+        forwardTarget: buildForwardTargetForMessage(msg, sender.resolvedSenderName, activeRoom.supportsMAM === true),
+      })
+    }
+    return entries
+  }, [activeRoom, displayMessages, contactsByJid, t, retractMessage, moderateMessage])
+
   if (!activeRoom) return null
 
   const membershipPhase = selectRoomMembershipPhase(activeRoom)
@@ -631,6 +687,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
 
   return (
     <>
+      <MessageMultiSelectProvider conversationId={activeRoom.jid} orderedRowIds={multiSelectOrderedRowIds}>
       <ConversationThread
         thread={thread.layout}
         mainContentRef={mainContentRef}
@@ -751,7 +808,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
               />
         }
         composer={
-          <>
+          <MultiSelectComposerSlot resolveEntries={resolveMultiSelectEntries} formatTime={formatRoomTime}>
             {/* Membership owns the footer; joining never replaces the reading area. */}
             {membershipPhase === 'joined' ? (
               <RoomVoiceControls room={activeRoom} isConnected={thread.isConnected} allowWhisper={!!whisperTarget}>
@@ -836,7 +893,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
                 }}
               />
             )}
-          </>
+          </MultiSelectComposerSlot>
         }
         columnEnd={<>{warningDialog}{passwordDialog}</>}
         aside={
@@ -1016,6 +1073,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
           </>
         }
       />
+      </MessageMultiSelectProvider>
       {renderMobileOccupants?.(
         <RegionErrorBoundary region="occupants" variant="panel" resetKey={activeRoom.jid} onBack={onCloseMobileOccupants ?? handleCloseOccupants}>
         <OccupantPanel

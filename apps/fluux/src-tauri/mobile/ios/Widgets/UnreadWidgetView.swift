@@ -107,7 +107,7 @@ struct UnreadWidgetContent: View {
 
     private func message(_ key: LocalizedStringKey) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("Fluux").font(.caption.bold()).foregroundStyle(.secondary)
+            Text("Yakyu Chat").font(.caption.bold()).foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Text(key).font(.headline)
             Spacer(minLength: 0)
@@ -117,7 +117,7 @@ struct UnreadWidgetContent: View {
 
     private func small(_ list: UnreadList) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Fluux").font(.caption.bold()).foregroundStyle(.secondary)
+            Text("Yakyu Chat").font(.caption.bold()).foregroundStyle(.secondary)
             Text("\(list.total)").font(.system(size: 40, weight: .bold, design: .rounded))
             Text(Self.unreadLabel(list.total)).font(.caption).foregroundStyle(.secondary)
             Spacer(minLength: 4)

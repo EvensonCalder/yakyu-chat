@@ -1,15 +1,21 @@
 // @scope.file app.test_setup
-// @hash sha256:835f0944e78d7372
+// @hash sha256:e4a972d487a2cf21
+// @ref default app.hooks.use_pending_attachment sha256:0879a9b672624472
 // Vitest jsdom global setup configuring `@testing-library/jest-dom`, inline English i18n resources, and baseline mocks for `renderLoopDetector` and `@fluux/sdk` stores and hooks.
 // Keeps component unit tests deterministic without live XMPP connections or locale network fetches.
 
 /**
  * Vitest setup file for jsdom environment
  */
-import { vi } from 'vitest'
+import { afterEach, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
+import { clearAttachmentDrafts } from '@/hooks/usePendingAttachment'
+
+afterEach(() => {
+  clearAttachmentDrafts()
+})
 
 // Mock renderLoopDetector for tests (all exports become no-ops)
 vi.mock('@/utils/renderLoopDetector', () => ({

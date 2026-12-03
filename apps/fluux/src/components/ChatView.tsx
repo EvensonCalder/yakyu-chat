@@ -1,10 +1,13 @@
 // @scope.file app.components.chat_view
-// @hash sha256:ec8b75664931dc85
+// @hash sha256:4280522b511415f3
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
+// @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
+// @ref default app.components.conversation.message_multi_select_context sha256:a2bc12cea85ada7a
+// @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
-// @ref default app.hooks.use_conversation_thread sha256:df4380c30ce17648
+// @ref default app.hooks.use_conversation_thread sha256:a57c19d59c91d4b5
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_slash_commands sha256:ae7a5468575547c4
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
@@ -60,6 +63,14 @@ import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestS
 import { useConversationFileDropStore } from '@/stores/conversationFileDropStore'
 import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
 import { ConversationThread } from './conversation/ConversationThread'
+import { computeMessageActions } from './conversation/messageActionCapabilities'
+import {
+  MessageMultiSelectProvider,
+  buildForwardTargetForMessage,
+  multiSelectCopyBody,
+  type SelectableMessageEntry,
+} from './conversation/messageMultiSelectContext'
+import { MultiSelectComposerSlot } from './conversation/MultiSelectActionBar'
 import { ChatHeader } from './ChatHeader'
 import { MessageComposer, type ReplyInfo, type EditInfo, type MessageComposerHandle, type PendingAttachment } from './MessageComposer'
 import { useSlashCommands } from '@/hooks/useSlashCommands'
@@ -277,6 +288,44 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
     }
   }, [thread.isConnected, client])
 
+  const { formatTime: formatChatTime } = useTimeFormat()
+  const multiSelectOrderedRowIds = useMemo(
+    () => activeMessages.filter((msg) => !msg.isRetracted).map((msg) => messageRowId(msg) ?? msg.id),
+    [activeMessages],
+  )
+  const resolveMultiSelectEntries = useCallback((selectedIds: ReadonlySet<string>): SelectableMessageEntry[] => {
+    if (!activeConversation) return []
+    const entries: SelectableMessageEntry[] = []
+    for (const msg of activeMessages) {
+      if (msg.isRetracted) continue
+      const rowId = messageRowId(msg) ?? msg.id
+      if (!selectedIds.has(rowId)) continue
+      const senderName = msg.isOutgoing
+        ? (ownNickname || getLocalPart(msg.from))
+        : (contactsByJid.get(getBareJid(msg.from))?.name || getLocalPart(msg.from))
+      const actions = computeMessageActions({
+        isOutgoing: msg.isOutgoing,
+        isPrivate: false,
+        isLastOutgoing: false,
+        counterpartGone: false,
+        isIrcGateway: false,
+        canModerate: false,
+        reactionsEnabled: true,
+      })
+      entries.push({
+        rowId,
+        message: msg,
+        senderName,
+        timestamp: msg.timestamp,
+        copyBody: multiSelectCopyBody(msg, t),
+        canDelete: actions.canDelete,
+        deleteMessage: () => retractMessage(activeConversation.id, msg),
+        forwardTarget: buildForwardTargetForMessage(msg, senderName, false),
+      })
+    }
+    return entries
+  }, [activeConversation, activeMessages, ownNickname, contactsByJid, t, retractMessage])
+
   if (!activeConversation) return null
 
   // Get contact for 1:1 chats
@@ -295,6 +344,7 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
   )
 
   return (
+    <MessageMultiSelectProvider conversationId={activeConversation.id} orderedRowIds={multiSelectOrderedRowIds}>
     <ConversationThread
       thread={thread.layout}
       mainContentRef={mainContentRef}
@@ -418,32 +468,35 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
         />
       }
       composer={
-        <MessageInput
-          {...thread.composerProps}
-          onRegisterDraftResume={onRegisterDraftResume}
-          composerRef={composerHandleRef}
-          textareaRef={composerRef as React.RefObject<HTMLTextAreaElement | null>}
-          conversationId={activeConversation.id}
-          conversationName={activeConversation.name}
-          type={activeConversation.type}
-          sendMessage={sendMessage}
-          sendCorrection={sendCorrection}
-          retractMessage={retractMessage}
-          sendChatState={sendChatState}
-          isArchived={isArchived}
-          unarchiveConversation={unarchiveConversation}
-          setDraft={setDraft}
-          getDraft={getDraft}
-          clearDraft={clearDraft}
-          clearFirstNewMessageId={clearFirstNewMessageId}
-          contactsByJid={contactsByJid}
-          sendEasterEgg={sendEasterEgg}
-          onSwitchToMessages={onSwitchToMessages}
-          encryptionState={encryptionState}
-          onEncryptionClick={canDecideTrust ? handleEncryptionClick : undefined}
-        />
+        <MultiSelectComposerSlot resolveEntries={resolveMultiSelectEntries} formatTime={formatChatTime}>
+          <MessageInput
+            {...thread.composerProps}
+            onRegisterDraftResume={onRegisterDraftResume}
+            composerRef={composerHandleRef}
+            textareaRef={composerRef as React.RefObject<HTMLTextAreaElement | null>}
+            conversationId={activeConversation.id}
+            conversationName={activeConversation.name}
+            type={activeConversation.type}
+            sendMessage={sendMessage}
+            sendCorrection={sendCorrection}
+            retractMessage={retractMessage}
+            sendChatState={sendChatState}
+            isArchived={isArchived}
+            unarchiveConversation={unarchiveConversation}
+            setDraft={setDraft}
+            getDraft={getDraft}
+            clearDraft={clearDraft}
+            clearFirstNewMessageId={clearFirstNewMessageId}
+            contactsByJid={contactsByJid}
+            sendEasterEgg={sendEasterEgg}
+            onSwitchToMessages={onSwitchToMessages}
+            encryptionState={encryptionState}
+            onEncryptionClick={canDecideTrust ? handleEncryptionClick : undefined}
+          />
+        </MultiSelectComposerSlot>
       }
     />
+    </MessageMultiSelectProvider>
   )
 }
 

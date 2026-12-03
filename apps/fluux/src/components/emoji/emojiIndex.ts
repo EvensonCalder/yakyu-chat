@@ -1,5 +1,5 @@
 // @scope.file app.components.emoji.emoji_index
-// @hash sha256:848937a83f0b34a1
+// @hash sha256:0ee8232d867c1549
 // @ref default app.components.emoji.emoji_data sha256:9f7a4df9f6cfc5c4
 // Build and cache the lazy emoji lookup index, search corpus, Fitzpatrick skin-tone resolution, and localStorage-backed recent-emoji and skin-tone preferences with safe fallbacks on storage errors.
 import { COMPACT_EMOJI_DATA } from './emojiData'
@@ -38,9 +38,12 @@ export interface EmojiIndex {
 }
 
 const RECENT_STORAGE_KEY = 'yakyu-emoji-recent'
+const MRU_STORAGE_KEY = 'yakyu-emoji-mru'
 const SKIN_STORAGE_KEY = 'yakyu-emoji-skin'
 const MAX_RECENT = 24
+const MAX_MRU = 64
 const DEFAULT_RECENT_IDS = ['+1', 'heart', 'joy', 'fire', 'heart_eyes', 'tada', 'clap', 'pray']
+const mruListeners = new Set<() => void>()
 
 let cachedIndex: EmojiIndex | null = null
 let cachedSearchText: string[] | null = null
@@ -137,7 +140,41 @@ export function loadRecentEmojiIds(): string[] {
   return DEFAULT_RECENT_IDS
 }
 
+/** Load only emojis the user has explicitly selected (empty initially, never seeded with defaults). */
+export function loadEmojiMruIds(): string[] {
+  try {
+    const raw = localStorage.getItem(MRU_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed) && parsed.every((x) => typeof x === 'string')) {
+      return parsed.slice(0, MAX_MRU)
+    }
+  } catch {
+    // localStorage may be unavailable in restricted contexts
+  }
+  return []
+}
+
+/** Record an explicit emoji selection in MRU order and notify subscribers. */
+export function recordEmojiMru(entryId: string): string[] {
+  const current = loadEmojiMruIds()
+  const next = [entryId, ...current.filter((id) => id !== entryId)].slice(0, MAX_MRU)
+  try {
+    localStorage.setItem(MRU_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    // ignore quota / storage errors
+  }
+  for (const listener of mruListeners) listener()
+  return next
+}
+
+export function subscribeEmojiMru(listener: () => void): () => void {
+  mruListeners.add(listener)
+  return () => { mruListeners.delete(listener) }
+}
+
 export function recordRecentEmoji(entryId: string): string[] {
+  recordEmojiMru(entryId)
   const current = loadRecentEmojiIds()
   const next = [entryId, ...current.filter((id) => id !== entryId)].slice(0, MAX_RECENT)
   try {

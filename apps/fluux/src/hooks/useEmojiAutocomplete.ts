@@ -1,10 +1,12 @@
 // @scope.file app.hooks.use_emoji_autocomplete
-// @hash sha256:8a177f00ee970c87
+// @hash sha256:ca0e1e5d41eab7b9
 // @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
-// Resolve :shortcode completions from the local Emoji 17 additions and lazy base data. Narrow the candidate pool as typing extends the query.
+// @ref default app.components.emoji.emoji_index sha256:0ee8232d867c1549
+// Resolve :shortcode completions from the local Emoji 17 additions and lazy base data, preserving exact match first while promoting recently used emojis ahead of unused lexicographical candidates.
 // Requires at least two characters for open triggers to avoid hijacking single-char emoticons like :D.
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { bundledEmojis, findBundledEmoji } from '@/components/emoji/bundledEmoji'
+import { loadEmojiMruIds, recordEmojiMru, subscribeEmojiMru } from '@/components/emoji/emojiIndex'
 import standardEmojiAdditions from '@/components/emoji/atlas/standard-emoji-additions.json'
 
 export interface EmojiMatch {
@@ -245,21 +247,45 @@ export function emojiCandidatePool(
   return { query: normalizedQuery, candidates }
 }
 
-/** Order a pool's candidates best-match-first. The caller applies any display limit. */
-export function rankEmojiCandidates(candidates: EmojiCandidate[], query: string): EmojiMatch[] {
+/**
+ * Order a pool's candidates: exact shortcode match stays #1, then recently used
+ * emojis in most-recently-used order, then unused candidates by match tier,
+ * match length, and lexicographical id. The caller applies any display limit.
+ */
+export function rankEmojiCandidates(
+  candidates: EmojiCandidate[],
+  query: string,
+  recentIds?: readonly string[],
+): EmojiMatch[] {
   const normalizedQuery = normalizeEmojiSearchText(query)
+  const recentOrder = new Map<string, number>()
+  if (recentIds) {
+    for (let i = 0; i < recentIds.length; i++) {
+      const key = normalizeEmojiSearchText(recentIds[i])
+      if (!recentOrder.has(key)) recentOrder.set(key, i)
+    }
+  }
 
   return candidates
-    .map((candidate) => ({ candidate, score: scoreEmojiCandidate(candidate, normalizedQuery) }))
-    .filter((entry): entry is { candidate: EmojiCandidate; score: { rank: number; matchLength: number } } =>
+    .map((candidate) => ({
+      candidate,
+      score: scoreEmojiCandidate(candidate, normalizedQuery),
+      recentRank: recentOrder.get(normalizeEmojiSearchText(candidate.id)) ?? Number.POSITIVE_INFINITY,
+    }))
+    .filter((entry): entry is { candidate: EmojiCandidate; score: { rank: number; matchLength: number }; recentRank: number } =>
       entry.score !== null
     )
-    .sort(
-      (a, b) =>
+    .sort((a, b) => {
+      const aExact = a.score.rank === 0 ? 0 : 1
+      const bExact = b.score.rank === 0 ? 0 : 1
+      if (aExact !== bExact) return aExact - bExact
+      if (a.recentRank !== b.recentRank) return a.recentRank - b.recentRank
+      return (
         a.score.rank - b.score.rank ||
         a.score.matchLength - b.score.matchLength ||
         a.candidate.id.localeCompare(b.candidate.id)
-    )
+      )
+    })
     .map(({ candidate }) => ({ id: candidate.id, name: candidate.name, native: candidate.native }))
 }
 
@@ -271,10 +297,11 @@ export function matchEmojiAutocomplete(
   data: EmojiAutocompleteData,
   query: string,
   limit = MAX_EMOJI_MATCHES,
+  recentIds?: readonly string[],
 ): EmojiMatch[] {
   if (limit <= 0) return []
 
-  return rankEmojiCandidates(emojiCandidatePool(data, query).candidates, query).slice(0, limit)
+  return rankEmojiCandidates(emojiCandidatePool(data, query).candidates, query, recentIds).slice(0, limit)
 }
 
 /** The emoji whose shortcode is exactly `query`, used to resolve a closed `:name:`. */
@@ -315,6 +342,8 @@ export function useEmojiAutocomplete(
   const [selectedIndex, setSelectedIndex] = useState(0)
   const [navSerial, setNavSerial] = useState(0)
   const [dismissedTriggerIdentity, setDismissedTriggerIdentity] = useState<string | null>(null)
+  const [recentIds, setRecentIds] = useState<string[]>(() => loadEmojiMruIds())
+  useEffect(() => subscribeEmojiMru(() => setRecentIds(loadEmojiMruIds())), [])
   const trigger = useMemo(
     () => (cursorPosition === null ? null : matchEmojiAutocompleteTrigger(text, cursorPosition)),
     [text, cursorPosition],
@@ -339,9 +368,9 @@ export function useEmojiAutocomplete(
     const custom = /^[a-z]+\d+$/.test(query)
       ? bundledCandidates.filter(candidate => candidate.id.startsWith(query))
       : []
-    return rankEmojiCandidates([...(pool?.candidates ?? []), ...addedStandardCandidates, ...custom], query)
+    return rankEmojiCandidates([...(pool?.candidates ?? []), ...addedStandardCandidates, ...custom], query, recentIds)
       .slice(0, MAX_EMOJI_MATCHES)
-  }, [isTriggerActive, query, emojiData])
+  }, [isTriggerActive, query, emojiData, recentIds])
 
   // A changed token represents a new completion interaction, even at the same position.
   useEffect(() => {
@@ -358,6 +387,8 @@ export function useEmojiAutocomplete(
     if (!match || cursorPosition === null) {
       return { newText: text, newCursorPosition: cursorPosition ?? text.length }
     }
+
+    recordEmojiMru(match.id)
 
     // Replace :query with the emoji character
     const beforeTrigger = text.slice(0, triggerIndex)
@@ -382,9 +413,17 @@ export function useEmojiAutocomplete(
     const nextTrigger = matchEmojiAutocompleteTrigger(nextText, nextCursorPosition)
     if (!nextTrigger?.closed) return null
 
+    const bundled = findBundledEmoji(nextTrigger.query)
+    if (bundled) {
+      recordEmojiMru(bundled.id)
+      return null
+    }
+
     const match = addedStandardById.get(nextTrigger.query) ??
       (emojiData && findExactEmojiShortcode(emojiData, nextTrigger.query))
     if (!match) return null
+
+    recordEmojiMru(match.id)
 
     return {
       newText:

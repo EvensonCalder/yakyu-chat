@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_toolbar
-// @hash sha256:abf0f3e77600c767
+// @hash sha256:27e75d17cd15f37c
 // @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
@@ -8,7 +8,7 @@ import { useCallback, useRef, memo, useState, useEffect, useLayoutEffect } from 
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'
 import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
 import { useTranslation } from 'react-i18next'
-import { SmilePlus, Pencil, Forward, MoreHorizontal, Reply, Trash2, Link2, BookmarkPlus, BookmarkMinus } from 'lucide-react'
+import { SmilePlus, Pencil, Forward, MoreHorizontal, Reply, Trash2, Link2, BookmarkPlus, BookmarkMinus, CheckSquare } from 'lucide-react'
 import { useClickOutside } from '@/hooks'
 import { Tooltip } from '../Tooltip'
 import { ReactionBurst } from './ReactionBurst'
@@ -39,6 +39,8 @@ export interface MessageToolbarProps {
   isSaved?: boolean
   /** Keep the floating toolbar clear of the row's separate bookmark target. */
   hasTrailingAction?: boolean
+  /** Enter multi-select mode with this message selected. */
+  onSelectMessage?: () => void
   /** Shares only the room message link with a chosen chat. */
   onForward?: () => void
   /** Emojis the current user has already reacted with */
@@ -85,6 +87,7 @@ export const MessageToolbar = memo(function MessageToolbar({
   onToggleSaved,
   isSaved = false,
   hasTrailingAction = false,
+  onSelectMessage,
   onForward,
   myReactions,
   canReply,
@@ -130,10 +133,10 @@ export const MessageToolbar = memo(function MessageToolbar({
   const updateActionFocus = (target: EventTarget | null) => {
     setActionFocused(keyboardFocus.current && target instanceof Element && target.matches(':focus-visible'))
   }
-  const slotsRef = useRef({ reactions: !!onReaction, reply: canReply, edit: canEdit, delete: canDelete, copy: !!onCopyMessageLink, save: !!onToggleSaved })
-  if (!interactionHeld) slotsRef.current = { reactions: !!onReaction, reply: canReply, edit: canEdit, delete: canDelete, copy: !!onCopyMessageLink, save: !!onToggleSaved }
+  const slotsRef = useRef({ reactions: !!onReaction, reply: canReply, edit: canEdit, delete: canDelete, copy: !!onCopyMessageLink, save: !!onToggleSaved, select: !!onSelectMessage })
+  if (!interactionHeld) slotsRef.current = { reactions: !!onReaction, reply: canReply, edit: canEdit, delete: canDelete, copy: !!onCopyMessageLink, save: !!onToggleSaved, select: !!onSelectMessage }
   const slots = slotsRef.current
-  const canOpenMore = (slots.delete && canDelete) || (slots.copy && !!onCopyMessageLink) || (slots.save && !!onToggleSaved)
+  const canOpenMore = (slots.select && !!onSelectMessage) || (slots.delete && canDelete) || (slots.copy && !!onCopyMessageLink) || (slots.save && !!onToggleSaved)
   const toolbarRef = useRef<HTMLDivElement>(null)
   const moreMenuRef = useRef<HTMLDivElement>(null)
   const reactionButtonRef = useRef<HTMLButtonElement>(null)
@@ -389,8 +392,19 @@ export const MessageToolbar = memo(function MessageToolbar({
         </Tooltip>
 
         {/* More options dropdown menu */}
-        {showMoreMenu && (slots.delete || slots.copy || slots.save) && (
-          <div ref={morePanelRef} data-message-panel="more" className={`absolute end-0 ${slots.copy || slots.save ? 'min-w-[224px]' : 'min-w-[160px]'} fluux-popover rounded-lg py-1 z-30 overflow-hidden ${moreMenuDropUp ? 'bottom-full mb-2' : 'top-full mt-2'}`}>
+        {showMoreMenu && (slots.select || slots.delete || slots.copy || slots.save) && (
+          <div ref={morePanelRef} data-message-panel="more" className={`absolute end-0 ${slots.copy || slots.save || slots.select ? 'min-w-[224px]' : 'min-w-[160px]'} fluux-popover rounded-lg py-1 z-30 overflow-hidden ${moreMenuDropUp ? 'bottom-full mb-2' : 'top-full mt-2'}`}>
+            {slots.select && (
+              <button
+                type="button"
+                disabled={!onSelectMessage}
+                onClick={() => { onSelectMessage?.(); setShowMoreMenu(false) }}
+                className="focus-ring-inset w-full px-3 py-2 text-sm text-start hover:bg-fluux-hover transition-colors flex items-center gap-2"
+              >
+                <CheckSquare className="size-4" />
+                {t('chat.multiSelect.select')}
+              </button>
+            )}
             {slots.save && (
               <button
                 type="button"

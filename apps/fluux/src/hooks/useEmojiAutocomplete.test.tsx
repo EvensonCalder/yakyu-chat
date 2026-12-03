@@ -594,4 +594,66 @@ describe('useEmojiAutocomplete', () => {
       })
     })
   })
+
+  describe('MRU ordering', () => {
+    it('keeps lexicographical order initially and promotes recently used matches while preserving exact match #1', () => {
+      const data: EmojiAutocompleteData = {
+        emojis: {
+          heart: { name: 'Red Heart', skins: [{ native: '❤️' }] },
+          heart_eyes: { name: 'Smiling Face with Heart-Eyes', skins: [{ native: '😍' }] },
+          heart_hands: { name: 'Heart Hands', skins: [{ native: '🫶' }] },
+          heartbeat: { name: 'Beating Heart', skins: [{ native: '💓' }] },
+        },
+      }
+      // Initially (no recent usage): exact match first, then matchLength / alphabetical order.
+      expect(matchEmojiAutocomplete(data, 'hea', 8).map((m) => m.id)).toEqual([
+        'heart',
+        'heartbeat',
+        'heart_eyes',
+        'heart_hands',
+      ])
+
+      // With MRU usage: most recently used comes first for prefix queries...
+      expect(matchEmojiAutocomplete(data, 'hea', 8, ['heart_hands', 'heart_eyes']).map((m) => m.id)).toEqual([
+        'heart_hands',
+        'heart_eyes',
+        'heart',
+        'heartbeat',
+      ])
+
+      // ...but an exact shortcode match ALWAYS remains #1.
+      expect(matchEmojiAutocomplete(data, 'heart', 8, ['heart_hands', 'heart_eyes']).map((m) => m.id)).toEqual([
+        'heart',
+        'heart_hands',
+        'heart_eyes',
+        'heartbeat',
+      ])
+    })
+
+    it('records selection in MRU so subsequent autocomplete queries rank used emojis first', async () => {
+      localStorage.removeItem('yakyu-emoji-mru')
+      const { result, rerender } = renderHook(
+        ({ text, cursor }) => useEmojiAutocomplete(text, cursor),
+        { initialProps: { text: ':hea', cursor: 4 } },
+      )
+      await settleDynamicImports()
+
+      await waitFor(() => {
+        expect(result.current.state.matches.length).toBeGreaterThan(2)
+      })
+      const initialIds = result.current.state.matches.map((m) => m.id)
+      const pickIndex = initialIds.length - 1
+      const pickedId = initialIds[pickIndex]
+
+      act(() => {
+        result.current.selectMatch(pickIndex)
+      })
+
+      rerender({ text: ' :hea', cursor: 5 })
+      await waitFor(() => {
+        expect(result.current.state.matches[0]?.id).toBe(pickedId)
+      })
+      localStorage.removeItem('yakyu-emoji-mru')
+    })
+  })
 })

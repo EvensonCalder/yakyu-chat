@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.forwarded_copy_card
-// @hash sha256:da9b8ab5c60dab39
+// @hash sha256:10d52f538bcbaf3d
 // @ref default app.components.conversation.room_message_link_preview sha256:35daae17109063d4
 // @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
@@ -143,20 +143,20 @@ function CopyCardView({ message, formatTime, isDarkMode, onMediaLoad, isOwnMessa
         void open()
       }}
       onKeyDown={event => { if (event.key === 'Enter' && event.target === event.currentTarget) { event.preventDefault(); void open() } }}
-      className="mt-1.5 max-w-full cursor-pointer rounded-e border-s-[3px] bg-fluux-bg-secondary px-3 py-2 text-start shadow-sm transition-colors hover:bg-fluux-hover/50"
+      className="mt-1.5 max-w-full min-w-0 overflow-hidden cursor-pointer rounded-e border-s-[3px] bg-fluux-bg-secondary px-3 py-2 text-start shadow-sm transition-colors hover:bg-fluux-hover/50"
       style={{ borderInlineStartColor: color }}
     >
-      <div className="flex items-center gap-1 text-xs text-fluux-muted">
-        <CornerUpRight className="size-3 shrink-0 rtl-mirror" aria-hidden />
-        <span>{t('chat.forwardedFromLabel')}</span>
-      </div>
-      <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-sm">
-        <span className="font-medium" style={{ color }}>{author}</span>
-        <span className="inline-flex items-baseline gap-1 text-xs text-fluux-muted">
+      <div className="flex flex-nowrap items-baseline gap-x-1.5 min-w-0 overflow-hidden text-xs text-fluux-muted">
+        <span className="inline-flex items-baseline gap-1 shrink-0 whitespace-nowrap">
+          <CornerUpRight className="size-3 shrink-0 self-center rtl-mirror" aria-hidden />
+          <span>{t('chat.forwardedFromLabel')}</span>
+        </span>
+        <span className="font-medium text-sm leading-tight truncate min-w-0" style={{ color }}>{author}</span>
+        <span className="inline-flex items-baseline gap-1 min-w-0 truncate shrink-[2]">
           <SourceIcon className="size-3 shrink-0 self-center" aria-hidden />
           {source}
         </span>
-        {time && <span className="text-xs text-fluux-muted">· {time}</span>}
+        {time && <span className="shrink-0 whitespace-nowrap">· {time}</span>}
       </div>
       <div className="mt-1 text-sm text-fluux-text whitespace-pre-wrap break-words select-text cursor-text">{renderEmojiContent(renderStyledMessage(copy.text))}</div>
       {!fileDiffers && file}

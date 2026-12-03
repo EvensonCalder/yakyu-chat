@@ -1,5 +1,5 @@
 // @scope.file app.themes.builtins.indigo
-// @hash sha256:24fa5862dcc89cc8
+// @hash sha256:b23c561731ea7c20
 // Built-in Indigo theme preserving the classic pre-Aurora Fluux neutral-grey and indigo palette across dark and light modes. Retains classic red unread badges while tuning accent and error text lightness to maintain WCAG AA contrast on chat surfaces.
 import type { ThemeDefinition } from '../types'
 
@@ -15,9 +15,9 @@ import type { ThemeDefinition } from '../types'
 export const indigoTheme: ThemeDefinition = {
   id: 'indigo',
   name: 'Indigo',
-  author: 'Fluux',
+  author: 'Yakyu',
   version: '1.0.0',
-  description: 'The classic Fluux palette — indigo accent on neutral grey',
+  description: 'Classic indigo accent on neutral grey',
   variables: {
     dark: {
       // Neutral ramp (00 = darkest, 100 = lightest)

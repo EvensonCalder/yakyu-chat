@@ -1,10 +1,11 @@
 // @scope.file ui.message_bubble
-// @hash sha256:53a640971a71f563
+// @hash sha256:8004d814f0e9a02b
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.avatar sha256:b14db9e53632207b
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default app.components.conversation.forward_message_context sha256:085af31a6aca7704
+// @ref default app.components.conversation.message_multi_select_context sha256:a2bc12cea85ada7a
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
 // @ref default app.components.conversation.message_grouping sha256:4aa81d04946cabfd
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
@@ -39,7 +40,7 @@ import { iosHaptic } from '@/platform/ios/haptics'
  */
 import { useState, useMemo, useCallback, useRef, useEffect, useLayoutEffect, useContext, memo, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bookmark, CornerUpRight, AlertCircle, RefreshCw, Shield, ShieldCheck, ShieldX, ShieldAlert, Ear, UserX } from 'lucide-react'
+import { Bookmark, Check, CornerUpRight, AlertCircle, RefreshCw, Shield, ShieldCheck, ShieldX, ShieldAlert, Ear, UserX } from 'lucide-react'
 import { formatMessagePreview, formatXMPPError, forwardedFileName, getBareJid, type BaseMessage, type MentionReference, type Contact, type ContactIdentity, type RoomRole, type RoomAffiliation } from '@fluux/sdk'
 import { useKeyDecisions } from '@/e2ee/openpgpTrustView'
 import { useSettingsStore } from '@/stores/settingsStore'
@@ -48,6 +49,7 @@ import { NickText, NickSentence } from '../NickText'
 import { AvatarLightbox } from '../AvatarLightbox'
 import { MessageToolbar } from './MessageToolbar'
 import { useForwardMessage } from './forwardMessageContext'
+import { useMessageMultiSelect } from './messageMultiSelectContext'
 import { ForwardedCopyCard } from './ForwardedCopyCard'
 import { RoomMessageLinkPreview } from './RoomMessageLinkPreview'
 import { forwardFallbackRange, forwardSourceIds, forwardableText, forwardedCopyFallbackRange, withoutForwardFallback } from '@/utils/forwardMessage'
@@ -478,6 +480,11 @@ export const MessageBubble = memo(function MessageBubble({
   // suppressed on touch via `touch:select-none` so the hold opens the sheet cleanly.
   const [showActionSheet, setShowActionSheet] = useState(false)
   const forwardMessage = useForwardMessage()
+  const multiSelect = useMessageMultiSelect()
+  const multiSelectActive = Boolean(multiSelect?.isActive)
+  const multiSelected = Boolean(multiSelectActive && rowId && multiSelect?.selectedIds.has(rowId))
+  const canMultiSelectRow = Boolean(multiSelect && rowId && !message.isRetracted)
+  const onSelectMessage = canMultiSelectRow ? () => multiSelect!.enter(rowId!) : undefined
   // A forward's quote and link stay until its source is on screen; then the preview replaces them.
   const [sourceShown, setSourceShown] = useState(false)
   const hasForwardFallback = !!forwardFallbackRange(message.references)
@@ -673,7 +680,7 @@ export const MessageBubble = memo(function MessageBubble({
       setShowActionSheet(false)
     }
   }, [message.isRetracted])
-  const hasMessageActions = !message.isRetracted && (actions.canReact || canReply || canEdit || canDelete || canCopyBody || !!saveableAttachment || hasViewableReactions || !!messageLink || !!onForward || !!onToggleSaved)
+  const hasMessageActions = !message.isRetracted && (actions.canReact || canReply || canEdit || canDelete || canCopyBody || !!saveableAttachment || hasViewableReactions || !!messageLink || !!onForward || !!onToggleSaved || !!onSelectMessage)
 
   // Long-press (touch) → open the action menu; scrolling (touchmove) or lifting
   // before the threshold cancels it. longPressFired suppresses the click that a
@@ -681,7 +688,7 @@ export const MessageBubble = memo(function MessageBubble({
   useLayoutEffect(() => { hasMessageActionsRef.current = hasMessageActions }, [hasMessageActions])
   const handleContentTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
     cancelLongPress()
-    if (!hasMessageActions || event.touches.length > 1) return
+    if (multiSelectActive || !hasMessageActions || event.touches.length > 1) return
     const anchor = event.currentTarget
     longPressFired.current = false
     longPressTimer.current = setTimeout(() => {
@@ -716,6 +723,7 @@ export const MessageBubble = memo(function MessageBubble({
     selectionBeforeClick.current = selectionAtButtonDown(event)
   }
   const handleContentContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (multiSelectActive) return
     const el = event.target instanceof Element ? event.target : null
     if (event.shiftKey || event.defaultPrevented || el?.closest('input, textarea, [contenteditable="true"]')) return
     // Only a readable message offers its text: a deleted notice or an encrypted placeholder does not.
@@ -754,11 +762,37 @@ export const MessageBubble = memo(function MessageBubble({
       data-message-time={formatTime(message.timestamp)}
       data-msg-saved-slot={hasSavedAction ? '' : undefined}
       data-message-body={deriveCopyBody(message, t)}
-      data-hover-disabled={hasKeyboardSelection || isSelected || inThread ? '' : undefined}
-      className={`relative message-hover-surface ${outerRowClass}`}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
+      data-hover-disabled={multiSelectActive || hasKeyboardSelection || isSelected || inThread ? '' : undefined}
+      data-multi-selected={multiSelected ? '' : undefined}
+      className={`relative message-hover-surface ${outerRowClass}${multiSelectActive && canMultiSelectRow ? ' cursor-pointer select-none' : ''}${multiSelected ? ' bg-fluux-brand/10' : ''}`}
+      onMouseEnter={multiSelectActive ? undefined : onMouseEnter}
+      onMouseLeave={multiSelectActive ? undefined : onMouseLeave}
+      onClickCapture={multiSelectActive && canMultiSelectRow ? (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        multiSelect!.toggle(rowId!, event.shiftKey)
+      } : undefined}
     >
+      {/* Multi-select checkbox gutter */}
+      {multiSelectActive && (
+        <div className="w-6 flex-shrink-0 flex items-start justify-center pt-1.5" aria-hidden={!canMultiSelectRow}>
+          {canMultiSelectRow && (
+            <span
+              role="checkbox"
+              aria-checked={multiSelected}
+              aria-label={t('chat.multiSelect.select')}
+              className={`size-5 rounded-full border flex items-center justify-center transition-colors ${
+                multiSelected
+                  ? 'bg-fluux-brand border-fluux-brand text-fluux-text-on-accent'
+                  : 'border-fluux-muted/50 bg-transparent hover:border-fluux-brand'
+              }`}
+            >
+              {multiSelected && <Check className="size-3.5 stroke-[2.5]" />}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Avatar, timestamp (when selected), or spacer - width adapts to time format and density */}
       <div className={`${avatarColWidth} flex-shrink-0 flex flex-col`} data-msg-avatar-column="">
         {/* /me action messages always show timestamp instead of avatar */}
@@ -808,8 +842,8 @@ export const MessageBubble = memo(function MessageBubble({
         )}
       </div>
 
-      {/* Floating hover toolbar - hidden when user is composing or message is retracted */}
-      {!message.isRetracted && (
+      {/* Floating hover toolbar - hidden when user is composing, multi-selecting, or message is retracted */}
+      {!message.isRetracted && !multiSelectActive && (
         <MessageToolbar
           onReaction={handleReaction}
           onReply={onReply}
@@ -819,6 +853,7 @@ export const MessageBubble = memo(function MessageBubble({
           onToggleSaved={onToggleSaved}
           isSaved={isSaved}
           hasTrailingAction={hasSavedAction}
+          onSelectMessage={onSelectMessage}
           onForward={onForward}
           myReactions={reactionsEnabled ? myReactions : []}
           canReply={canReply}
@@ -1123,6 +1158,7 @@ export const MessageBubble = memo(function MessageBubble({
         onEdit={onEdit}
         onDelete={onDelete}
         onCopyMessageLink={onCopyMessageLink}
+        onSelectMessage={onSelectMessage}
         onForward={onForward}
         onToggleSaved={onToggleSaved}
         isSaved={isSaved}
@@ -1154,6 +1190,7 @@ export const MessageBubble = memo(function MessageBubble({
           onCopyMessageLink={onCopyMessageLink}
           onToggleSaved={onToggleSaved}
           isSaved={isSaved}
+          onSelectMessage={onSelectMessage}
           onForward={onForward}
           onSaveAttachment={saveableAttachment
             ? () => downloadAttachment(saveableAttachment, { errorMessage: t('common.downloadFailed') })

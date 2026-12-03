@@ -1,7 +1,8 @@
 // @scope.file app.utils.clear_local_data
-// @hash sha256:b6b6d2cad48d582f
+// @hash sha256:31918f6c23d37788
 // @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
+// @ref default app.hooks.use_pending_attachment sha256:0879a9b672624472
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
 // @ref default app.privacy.erase_chat_state_preferences sha256:c5373b8c41df6178
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
@@ -44,6 +45,7 @@ import { clearMediaCache } from '@/utils/mediaCache'
 import { clearCachedPassphrase, clearAllCachedPassphrases } from '@fluux/openpgp-plugin'
 import { removeAllWebPasskeys, removeWebPasskey } from '@/e2ee/webPasskey'
 import { endPushSession, type PushRegistrar } from '@/hooks/useNativePush'
+import { clearAttachmentDrafts } from '@/hooks/usePendingAttachment'
 import { clearNotifiedEventMemory } from '@/utils/notifiedEventMemory'
 import { clearChatStatePreferences } from '@/accounts/chatStatePreference'
 import { clearRoomOpenPgpPreferences } from '@/accounts/roomOpenPgpPreference'
@@ -215,6 +217,8 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
     if (allAccounts || scopedJid) await clearRoomOpenPgpPreferences(allAccounts ? undefined : scopedJid ?? undefined)
     if (allAccounts) clearNotifiedEventMemory()
     else if (scopedJid) clearNotifiedEventMemory(scopedJid)
+    if (allAccounts) clearAttachmentDrafts()
+    else if (scopedJid) clearAttachmentDrafts(scopedJid)
     if (allAccounts) clearE2EELocalStorage()
     else if (scopedJid) clearE2EELocalStorage(scopedJid)
 

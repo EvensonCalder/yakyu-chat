@@ -9,9 +9,9 @@
 // @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
-// @ref default app.hooks.use_emoji_autocomplete sha256:8a177f00ee970c87
+// @ref default app.hooks.use_emoji_autocomplete sha256:ca0e1e5d41eab7b9
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
-// @ref default app.hooks.use_pending_attachment sha256:c1d09d4de0687c17
+// @ref default app.hooks.use_pending_attachment sha256:0879a9b672624472
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.merge_failed_draft sha256:1adf2e1e1aad7a63
 // @ref default app.utils.native_clipboard sha256:c43b6895c819318e

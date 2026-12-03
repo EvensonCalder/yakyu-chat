@@ -1,9 +1,9 @@
 "widget.name" = "Conversations non lues";
 "widget.description" = "Les conversations qui ont des messages non lus.";
-"widget.signin" = "Connectez-vous à Fluux";
+"widget.signin" = "Connectez-vous à Yakyu Chat";
 "widget.empty" = "Aucune conversation non lue";
 "widget.unread.one" = "non lu";
 "widget.unread.other" = "non lus";
 "widget.count.one %lld" = "%lld non lu";
 "widget.count.other %lld" = "%lld non lus";
-"widget.stale" = "Dernière liste enregistrée · ouvrez Fluux pour actualiser";
+"widget.stale" = "Dernière liste enregistrée · ouvrez Yakyu Chat pour actualiser";

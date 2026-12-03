@@ -1,12 +1,12 @@
 // @scope.file app.themes.builtins.kanagawa
-// @hash sha256:2dcdac2daa61e857
+// @hash sha256:31de6f8cd2654113
 // Built-in Kanagawa theme definition inspired by Hokusai's Great Wave, providing dark and light CSS variable ramps and syntax colors. Tunes muted and error text tokens separately from palette fills to satisfy WCAG AA contrast across chat and sidebar backgrounds.
 import type { ThemeDefinition } from '../types'
 
 export const kanagawaTheme: ThemeDefinition = {
   id: 'kanagawa',
   name: 'Kanagawa',
-  author: 'Fluux',
+  author: 'Yakyu',
   version: '1.0.0',
   description: 'Dark theme inspired by Hokusai\'s The Great Wave off Kanagawa',
   variables: {

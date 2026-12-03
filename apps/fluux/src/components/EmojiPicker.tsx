@@ -1,6 +1,6 @@
 // @scope.file app.components.emoji_picker
 // @hash sha256:79076ce7218723ab
-// @ref default app.components.emoji.emoji_index sha256:848937a83f0b34a1
+// @ref default app.components.emoji.emoji_index sha256:0ee8232d867c1549
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // @ref default app.ui.emoji_grid_dom sha256:99970a0d6f13e9be
 // Host the native-DOM-backed <em-emoji-picker> component and idle preloader, decoupling grid scrolling from React reconciliation while managing search, category navigation, recents, and skin-tone selection.
@@ -121,7 +121,7 @@ function buildCategoryLabels(translate: (key: string) => string): Record<EmojiCa
 // @hash sha256:ab3c2d17922ef6a0
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref app.ui.emoji_grid_dom sha256:99970a0d6f13e9be : Reuse native browse and search cells, syncing their labels and artwork in place.
-// @ref default app.components.emoji.emoji_index sha256:848937a83f0b34a1
+// @ref default app.components.emoji.emoji_index sha256:0ee8232d867c1549
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
 // @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee

@@ -14,7 +14,7 @@ import os.log
 /// The extension imports only. XMPP and account selection stay in the main app.
 final class ShareViewController: ShareController {
     #if os(macOS)
-    private let status = NSTextField(wrappingLabelWithString: "Fluux")
+    private let status = NSTextField(wrappingLabelWithString: "Yakyu Chat")
     override func loadView() { view = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 220)) }
     #else
     private let status = UILabel()
@@ -33,7 +33,7 @@ final class ShareViewController: ShareController {
         stack.orientation = .vertical
         #else
         view.backgroundColor = .systemBackground
-        status.text = "Fluux"
+        status.text = "Yakyu Chat"
         status.numberOfLines = 0
         status.textAlignment = .center
         let done = UIButton(type: .system)

@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_action_sheet
-// @hash sha256:de80e6288dd39652
+// @hash sha256:b5c016e427f15e3c
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.message_styles sha256:165a3ad24766ae72
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
@@ -39,6 +39,7 @@ export interface MessageActionSheetProps {
   /** Save to, or remove from, the saved messages. Undefined when the message cannot be saved. */
   onToggleSaved?: () => void
   isSaved?: boolean
+  onSelectMessage?: () => void
   onForward?: () => void
   /** Saves or shares the message's attachment; undefined hides the action. */
   onSaveAttachment?: () => void | Promise<void>
@@ -61,6 +62,7 @@ export function MessageActionSheet({
   onCopyMessageLink,
   onToggleSaved,
   isSaved = false,
+  onSelectMessage,
   onForward,
   onSaveAttachment,
   canReply,
@@ -179,6 +181,7 @@ export function MessageActionSheet({
               onEdit={onEdit}
               onDelete={onDelete}
               onCopyText={canCopy ? copyBody : undefined}
+              onSelectMessage={onSelectMessage}
               onForward={onForward}
               onToggleSaved={onToggleSaved}
               isSaved={isSaved}
