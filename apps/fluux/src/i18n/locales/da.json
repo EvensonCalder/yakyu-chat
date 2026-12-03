@@ -1615,8 +1615,6 @@
         "title": "XMPP-konsol",
         "clear": "Ryd poster",
         "export": "Eksporter log",
-        "exportBadgeDiagnostics": "Eksportér badgediagnostik",
-        "exportBadgeDiagnosticsFailed": "Kunne ikke gemme badgediagnostik",
         "serverInfo": "Serverinfo",
         "serverInformation": "Serverinformation",
         "close": "Luk konsol",

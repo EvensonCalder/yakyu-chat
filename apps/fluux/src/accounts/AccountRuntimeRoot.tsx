@@ -1,5 +1,5 @@
 // @scope.file app.accounts.foreground
-// @hash sha256:5afea25c07b0ddd4
+// @hash sha256:2d7a251beb9fea20
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.accounts.registry sha256:8d7489e7becd7f74 : Bind React and navigation to the selected runtime.
 // @ref app.openpgp.registration sha256:676c4ca8bb18666f : Register plugins for background and foreground clients.
@@ -14,7 +14,6 @@
 // @ref default app.hooks.use_web_push sha256:e1826164566a8479
 // @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
-// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
@@ -37,7 +36,6 @@ import { useConversationFileDropStore } from '@/stores/conversationFileDropStore
 import { useExpandedMessagesStore } from '@/stores/expandedMessagesStore'
 import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'
 import { clearQueuedDeepLinks, ensureDeepLinkRouter } from '@/utils/deepLinkRouter'
-import { observeBadgeDiagnosticStores } from '@/utils/badgeDiagnostics'
 import { setOpenPGPTrustView, type OpenPGPTrustView } from '@/e2ee/openpgpTrustView'
 import { registerE2EEPlugins } from '@/e2ee/registerPlugins'
 import { rehydratePlaintextOverrides } from '@/stores/conversationPlaintextOverrideStore'
@@ -149,9 +147,8 @@ export function AccountRuntimeRoot({ registry, children }: { registry: AccountRu
     const stops = current.map(({ client }) => {
       const register = () => { if (client.e2ee) void registerE2EEPlugins(client) }
       const stop = client.subscribe('e2ee:manager-ready', register)
-      const stopDiagnostics = observeBadgeDiagnosticStores(client.sdkStores)
       register()
-      return () => { stop(); stopDiagnostics() }
+      return stop
     })
     return () => stops.forEach((stop) => stop())
   }, [active, accounts])

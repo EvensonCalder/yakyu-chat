@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:e7395b081dce7516
+// @hash sha256:553f49c506dbbab4
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,24 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.23',
+    date: '2026-12-03',
+    sections: [
+      {
+        type: 'fixed',
+        items: [
+          'Keep the in-app notification volume rail inside the slider travel and give its thumb a clear outline in light and dark themes.',
+        ],
+      },
+      {
+        type: 'removed',
+        items: [
+          'Remove the badge diagnostics export from Notifications and stop recording its local diagnostic journal.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.22',
     date: '2026-12-03',

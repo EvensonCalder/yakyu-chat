@@ -1,7 +1,7 @@
 // @scope.file app.demo.notification_settings_fixture
-// @hash sha256:32ba1805993be5e5
+// @hash sha256:d49fbde6d6b7ad5d
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// Installs deterministic Tauri IPC and platform mocks for the Notifications panel browser journey, simulating OS permission states, dialog saves, and diagnostic exports without reading or altering host OS settings.
+// Installs deterministic Tauri IPC and platform mocks for the Notifications panel browser journey without reading or altering host OS settings.
 
 /** Controlled OS responses for the Notifications panel browser journey.
  * These SDK-shaped states never query or change the computer's permissions.
@@ -15,14 +15,11 @@ export function installNotificationSettingsFixture(
 ) {
   const fixture = {
     authorization, badges, alerts: 'enabled', alertStyle: 'banner', calls: [] as string[], failOpen: false, failRead: false,
-    savePath: '/disposable/fluux-badge-diagnostics.json' as string | null,
-    saveOptions: [] as unknown[], writes: [] as string[], failWrite: false,
-    shares: [] as { path: string; name: string }[],
   }
   setPlatformForTesting(host)
   Object.assign(window, { __TAURI_OS_PLUGIN_INTERNALS__: { platform: host.os, version: '26.0' } })
   mockWindows('main')
-  mockIPC((command, args) => {
+  mockIPC(command => {
     fixture.calls.push(command)
     if (command === 'notification_settings_state') {
       if (fixture.failRead) throw new Error('Settings read failed')
@@ -36,19 +33,6 @@ export function installNotificationSettingsFixture(
       return 'granted'
     }
     if (command === 'open_notification_settings' && fixture.failOpen) throw new Error('Opening failed')
-    if (command === 'plugin:dialog|save') {
-      fixture.saveOptions.push(args)
-      return fixture.savePath
-    }
-    if (command === 'plugin:fs|write_file') {
-      if (fixture.failWrite) throw new Error('Disposable file write denied')
-      fixture.writes.push(new TextDecoder().decode(args as unknown as Uint8Array))
-    }
-    if (command === 'plugin:path|resolve_directory') return '/disposable/cache'
-    if (command === 'plugin:path|join') return (args as { paths: string[] }).paths.join('/')
-    if (command === 'plugin:share-sheet|share_file') {
-      fixture.shares.push(args as { path: string; name: string })
-    }
     // The full desktop shell also lists pending shares. No shares in this fixture.
     if (command === 'plugin:share-inbox|list') return []
     return undefined

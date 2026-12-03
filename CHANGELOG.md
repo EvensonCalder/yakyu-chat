@@ -5,6 +5,16 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.23] - 2026-12-03
+
+### Fixed
+
+- Keep the in-app notification volume rail inside the slider travel and give its thumb a clear outline in light and dark themes.
+
+### Removed
+
+- Remove the badge diagnostics export from Notifications and stop recording its local diagnostic journal.
+
 ## [0.19.0-yakyu.22] - 2026-12-03
 
 ### Added

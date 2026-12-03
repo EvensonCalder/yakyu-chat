@@ -1,7 +1,7 @@
 /** Accepted macOS badge-warning intent: actual Settings page, controlled OS
  * responses. No account, permission change, settings launch or Dock claim.
  */
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { bootDemo } from './harness/demoBoot'
 import { join } from 'node:path'
 
@@ -26,9 +26,9 @@ async function state(page: Page, authorization: string, badges: string, event = 
     else document.dispatchEvent(new Event('visibilitychange'))
   }, { authorization, badges, event })
 }
-async function capture(page: Page, name: string) {
+async function capture(target: Page | Locator, name: string) {
   if (process.env.FLUUX_NOTIFICATION_PROOF) {
-    await page.screenshot({ path: join(process.env.FLUUX_NOTIFICATION_PROOF, name + '.png') })
+    await target.screenshot({ path: join(process.env.FLUUX_NOTIFICATION_PROOF, name + '.png') })
   }
 }
 const badgeWarning = 'App icon badges disabled in macOS. Enable them in system settings.'
@@ -37,7 +37,7 @@ const enabled = 'App icon badges enabled'
 const unknown = 'Could not read macOS notification permission. Return to this page to check again.'
 const link = 'Open system notification settings'
 
-test('paints the volume track and updates its fill on drag and keyboard input', async ({ page }) => {
+test('fits the volume track to the thumb travel and updates its fill on drag and keyboard input', async ({ page, browserName }) => {
   await setup(page)
   const slider = page.getByRole('slider', { name: 'In-app notification volume' })
   await page.evaluate(() => {
@@ -49,7 +49,7 @@ test('paints the volume track and updates its fill on drag and keyboard input', 
   await expect(slider).toBeEnabled()
   await expect(slider).toHaveValue('100')
   await expect(slider).toHaveCSS('background-image', /linear-gradient\(.*100%.*100%\)/)
-  await expect(slider).toHaveCSS('background-size', '100% 6px')
+  await expect(slider).toHaveCSS('background-size', 'calc(100% - 16px) 6px')
 
   await slider.scrollIntoViewIfNeeded()
   const bounds = (await slider.boundingBox())!
@@ -65,19 +65,40 @@ test('paints the volume track and updates its fill on drag and keyboard input', 
   await slider.press('Home')
   await expect(slider).toHaveValue('0')
   await expect(slider).toHaveCSS('background-image', /linear-gradient\(.* 0%.* 0%\)/)
-  await capture(page, 'volume-track-dark')
-
-  await page.evaluate(() => { (window as any).__settingsStore.getState().setThemeMode('light') })
-  await expect(page.locator('html')).toHaveClass(/\blight\b/)
   await slider.press('End')
   await expect(slider).toHaveValue('100')
   await expect(slider).toHaveCSS('background-image', /linear-gradient\(.*100%.*100%\)/)
-  await capture(page, 'volume-track-light')
+
+  const volumeCard = slider.locator('..')
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate(theme => { (window as any).__settingsStore.getState().setThemeMode(theme) }, theme)
+    await expect(page.locator('html.light')).toHaveCount(theme === 'light' ? 1 : 0)
+    for (const volume of [0, 50, 100]) {
+      await page.evaluate(volume => { (window as any).__settingsStore.getState().setSoundVolume(volume) }, volume)
+      await expect(slider).toHaveValue(String(volume))
+      await capture(volumeCard, `volume-track-${browserName}-${theme}-${volume}`)
+    }
+  }
+})
+
+test('removes the retired badge journal from existing app installations', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('fluux:badge-diagnostics:v1', '[]')
+    localStorage.setItem('fluux:storage-fixture', 'keep')
+  })
+  await page.goto('/')
+  await expect(page.locator('#root')).not.toBeEmpty()
+  const keys = await page.evaluate(() => ({
+    journal: localStorage.getItem('fluux:badge-diagnostics:v1'),
+    other: localStorage.getItem('fluux:storage-fixture'),
+  }))
+  expect(keys).toEqual({ journal: null, other: 'keep' })
 })
 
 test('shows precise permission states and refreshes without automatic actions', async ({ page }) => {
   await setup(page)
   await expect(page.getByText(badgeWarning, { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Export badge diagnostics' })).toHaveCount(0)
   await capture(page, 'after-badges-disabled')
   await state(page, 'denied', 'disabled')
   await expect(page.getByText(denied, { exact: true })).toBeVisible()

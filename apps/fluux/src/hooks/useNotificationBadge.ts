@@ -1,9 +1,8 @@
 // @scope.file app.hooks.use_notification_badge
-// @hash sha256:f51c2d6868ce136e
+// @hash sha256:157cbfeced8c3466
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.app_badge sha256:f8fe60f65303097a
-// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.push_badge sha256:256777c6b49fb7b2
 // @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
@@ -12,7 +11,6 @@
 // @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
 // Mirrors store-maintained unread chat, room, and pending event counts to the platform's badge target (Tauri dock/taskbar, iOS/macOS widget publisher or native push badge, or browser canvas favicon + Badging API) without independent focus tracking.
 
-import { recordBadgeDiagnostic } from '@/utils/badgeDiagnostics'
 import { useEffect, useRef } from 'react'
 import { useEvents, computeBadgeCount, useSDKStores } from '@fluux/sdk'
 import { useChatStore, useRoomStore } from '@fluux/sdk/react'
@@ -24,7 +22,7 @@ import { DESKTOP_WIDGET_HEARTBEAT_MS, startUnreadWidgetPublisher } from '@/utils
 import { platform } from '@/platform'
 
 // Set Tauri dock/taskbar badge
-async function setTauriBadge(count: number, requestId: string, accountScope: string): Promise<void> {
+async function setTauriBadge(count: number): Promise<void> {
   if (!platform().hasNativeAppBadge) return
 
   try {
@@ -32,14 +30,10 @@ async function setTauriBadge(count: number, requestId: string, accountScope: str
     const window = getCurrentWindow()
     // Pass undefined to clear badge, number to set it
     await window.setBadgeCount(count > 0 ? count : undefined)
-    recordBadgeDiagnostic({ phase: 'badge-result', status: 'succeeded', accountScope, count, requestId, badgeTarget: 'desktop-native' })
   } catch {
-    recordBadgeDiagnostic({ phase: 'badge-result', status: 'failed', accountScope, count, requestId, badgeTarget: 'desktop-native' })
     // Badge API may not be available on all platforms
   }
 }
-
-let badgeRequestSequence = 0
 
 // Browser favicon badge implementation
 class FaviconBadge {
@@ -192,13 +186,8 @@ export function useNotificationBadge(): void {
       },
     })
 
-    const requestId = String(++badgeRequestSequence)
-    const accountScope = stores.captureAccountScope().jid ?? ''
-    recordBadgeDiagnostic({ phase: 'badge-request', status: 'pending', accountScope, requestId, count: totalCount,
-      chats: conversationsUnreadCount, rooms: roomsWithUnreadCount, events: eventsPendingCount,
-      badgeTarget: platform().hasNativeAppBadge ? 'desktop-native' : platform().publishesUnreadWidget ? 'widget-publisher' : platform().usesNativePush ? 'native-push' : 'web' })
     if (platform().hasNativeAppBadge) {
-      void setTauriBadge(totalCount, requestId, accountScope)
+      void setTauriBadge(totalCount)
     } else if (platform().publishesUnreadWidget) {
       // The store publisher sends badge membership and widget rows from the same snapshot,
       // including same-total membership changes and the end of wake catch-up.

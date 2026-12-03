@@ -1,5 +1,5 @@
 // @scope.file app.demo
-// @hash sha256:08ee9ada3f883f3b
+// @hash sha256:88881630d3b0d2f9
 // @ref default app.demo.animation.index sha256:dfd4f842d845f058
 // @ref default app.demo.demo_data sha256:a86037c537efc0e8
 // @ref default app.demo.demo_load_older sha256:f1843cfa433c6fa6
@@ -9,7 +9,6 @@
 // @ref default app.demo.showcase.index sha256:4fbccd6a27d1410b
 // @ref default app.demo.showcase.saved sha256:fe0ac4f9381ae0c7
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
-// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.focus_rings sha256:cb2f7c4c5af9f8b7
 // @ref default app.utils.mobile_viewport sha256:7c819a80185358d0
 // @ref default app.utils.recount_deferral_tally sha256:40368c8f9457dc95
@@ -22,7 +21,6 @@
 // Standalone `/demo.html` entry point mounting the full UI against `DemoClient`, in-memory storage, and `DemoOpenPGPPlugin` with no XMPP server required.
 // Supports URL-driven showcase data, stress/perf harnesses, tutorial toggling, share-inbox previews, and E2E recovery fixtures.
 
-import { startBadgeDiagnostics } from './utils/badgeDiagnostics'
 import { ShareInbox } from './components/ShareInbox'
 import { demoShareInbox } from './demo/shareInbox'
 /**
@@ -101,7 +99,6 @@ for (const key of Object.keys(localStorage)) {
     localStorage.removeItem(key)
   }
 }
-startBadgeDiagnostics()
 
 // Explicit values survive the demo's storage reset so browser journeys can
 // exercise both timeline paths even when the production default changes.

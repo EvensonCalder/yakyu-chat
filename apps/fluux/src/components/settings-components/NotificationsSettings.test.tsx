@@ -82,8 +82,6 @@ import { refreshNotificationPermission, requestNotificationPermission } from '@/
 import { act } from '@testing-library/react'
 import { useSettingsStore } from '@/stores/settingsStore'
 
-const mockSaveBadgeDiagnostics = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
-vi.mock('@/utils/badgeDiagnosticsExport', () => ({ saveBadgeDiagnostics: mockSaveBadgeDiagnostics }))
 
 const LINK = 'settings.openSystemNotificationSettings'
 
@@ -390,57 +388,6 @@ describe('NotificationsSettings — macOS alert warnings', () => {
     fireEvent.focus(window)
     expect(await screen.findByText('settings.alertsEnabledMac')).toBeVisible()
     expect(screen.queryByText('settings.alertsDisabledMac')).toBeNull()
-  })
-})
-
-// Captain's platform-neutral relocation request: export belongs to Notifications, without
-// depending on authorization or opening the advanced XMPP console.
-describe('NotificationsSettings — badge diagnostics download', () => {
-  beforeEach(() => {
-    usePlatform('desktop')
-    mockIsMac = true
-    mockBadges = 'disabled'
-    mockSaveBadgeDiagnostics.mockClear()
-  })
-
-  it.each([
-    ['granted', 'settings.notificationEnabled'],
-    ['denied', 'settings.notificationDeniedMac'],
-    ['default', 'settings.notificationDefault'],
-    ['unknown', 'settings.notificationUnknownMac'],
-    ['unsupported', 'settings.notificationUnsupportedMac'],
-  ])(
-    'keeps export available for %s permission, only saving on a click', async (authorization, statusText) => {
-      mockPermState = authorization
-      render(<NotificationsSettings />)
-      await screen.findByText(statusText)
-      const button = screen.getByRole('button', { name: 'console.exportBadgeDiagnostics' })
-      expect(button).toBeEnabled()
-      expect(mockSaveBadgeDiagnostics).not.toHaveBeenCalled()
-      fireEvent.click(button)
-      expect(mockSaveBadgeDiagnostics).toHaveBeenCalledExactlyOnceWith('console.exportBadgeDiagnosticsFailed')
-    },
-  )
-
-  afterEach(() => { vi.unstubAllGlobals() })
-
-  it.each<[PlatformShell, PlatformOS]>([
-    ['desktop', 'windows'],
-    ['desktop', 'linux'],
-    ['web', 'other'],
-    ['mobile', 'android'],
-    ['mobile', 'ios'],
-  ])('keeps the export in %s/%s Notifications, only saving on a click', async (shell, os) => {
-    usePlatform(shell, os)
-    mockIsMac = false
-    vi.stubGlobal('Notification', { permission: 'granted' })
-    render(<NotificationsSettings />)
-    const buttons = await screen.findAllByRole('button', { name: 'console.exportBadgeDiagnostics' })
-    expect(buttons).toHaveLength(1)
-    expect(buttons[0]).toBeEnabled()
-    expect(mockSaveBadgeDiagnostics).not.toHaveBeenCalled()
-    fireEvent.click(buttons[0])
-    expect(mockSaveBadgeDiagnostics).toHaveBeenCalledExactlyOnceWith('console.exportBadgeDiagnosticsFailed')
   })
 })
 

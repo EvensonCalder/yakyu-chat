@@ -1,16 +1,13 @@
 // @scope.file app.hooks.use_window_visibility
-// @hash sha256:6f26fc77427e12e0
+// @hash sha256:cdbd67c7a1699163
 // @ref default app.stores.current_day_store sha256:4c16a763ef4a2f48
-// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.dismiss_notification sha256:8f26189cd9864d28
 // @ref default app.utils.viewport_at_bottom sha256:ea51c80c74409da9
-// @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Tracks true foreground visibility for the connection store and decorative animations without React state re-renders. Refreshes day labels and dismisses OS notifications on return, gating markAsRead on the viewport position.
 
-import { recordBadgeDiagnostic } from '@/utils/badgeDiagnostics'
 import { useLayoutEffect } from 'react'
-import { getBareJid, useSDKStores } from '@fluux/sdk'
+import { useSDKStores } from '@fluux/sdk'
 import { dismissNotification } from '@/utils/dismissNotification'
 import { refreshCurrentDay } from '@/stores/currentDayStore'
 import { isViewportAtBottom } from '@/utils/viewportAtBottom'
@@ -41,15 +38,11 @@ export function useWindowVisibility(): void {
       // not left frozen at last night's answer. A no-op when the day is unchanged.
       refreshCurrentDay()
 
-      const { jid, windowVisible: wasFocused } = connectionStore.getState()
-      const accountScope = getBareJid(jid ?? '')
+      const { windowVisible: wasFocused } = connectionStore.getState()
       // ⌘H hides the page without a blur: hasFocus() stays true, so a hidden
       // page must also count as not-in-front or its messages are marked read
       // and its notifications suppressed.
       const isFocused = isWindowForeground()
-
-      recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', visible: isFocused, accountScope,
-        focused: document.hasFocus(), pageVisible: document.visibilityState === 'visible' })
 
       // Update store directly without going through React state
       connectionStore.getState().setWindowVisible(isFocused)
@@ -71,7 +64,6 @@ export function useWindowVisibility(): void {
         const activeConversationId = chatStore.getState().activeConversationId
         if (activeConversationId) {
           const atEdge = isViewportAtBottom('conversation', activeConversationId)
-          recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', entityKind: 'chat', entityId: activeConversationId, active: true, visible: isFocused, viewportAtEdge: atEdge, accountScope })
           if (atEdge) {
             chatStore.getState().markAsRead(activeConversationId)
           }
@@ -80,7 +72,6 @@ export function useWindowVisibility(): void {
         const activeRoomJid = roomStore.getState().activeRoomJid
         if (activeRoomJid) {
           const atEdge = isViewportAtBottom('room', activeRoomJid)
-          recordBadgeDiagnostic({ phase: 'visibility', status: 'observed', entityKind: 'room', entityId: activeRoomJid, active: true, visible: isFocused, viewportAtEdge: atEdge, accountScope })
           if (atEdge) {
             roomStore.getState().markAsRead(activeRoomJid)
           }

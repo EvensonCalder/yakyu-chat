@@ -1125,41 +1125,6 @@ placeholder keeps spinning, the last started phase without a terminal line
 identifies the initialization stage to investigate. A `ready` line means plugin
 registration completed, not that every pending message has decrypted.
 
-### Automatic badge diagnostics
-
-Fluux automatically keeps an independent local badge-decision journal during normal
-use, without enabling notification debugging. On any supported platform, open **Settings → Notifications**
-and choose **Export badge diagnostics** in the permission section. Advanced mode and
-the XMPP console are not required. The action remains available regardless of notification
-permission and works even when the XMPP log is empty. It saves `fluux-badge-diagnostics.json`.
-Desktop uses the normal save dialog; cancelling writes nothing. iOS uses its existing share sheet, and web and Android use the existing download path. A save failure shows
-an error rather than claiming success. This file is separate from the XMPP log, which
-can contain private protocol data.
-
-The journal records decryption start/completion, arrival acceptance and local cache
-write results, unread/read-pointer changes, visibility and viewport decisions, badge
-totals with their delivery target and desktop-native setter completion/failure. A pending
-decryption has a start without a completion. A native success means its promise completed, **not** that the operating
-system visibly drew the badge. Cache acceptance is not durable storage: those outcomes
-have separate events. Unavailable local storage leaves a bounded in-memory journal;
-the export reports `persistence: unavailable`, so it must not be mistaken for a durable
-record. The SDK publishes observations through its existing diagnostic channel;
-applications other than Fluux do not automatically persist them.
-
-Only allowlisted enums, booleans, counts, timestamps and random process-local correlation
-tokens enter storage or this export. No message content, addresses, protocol message IDs,
-passwords, key material or raw exception text is included. A bounded in-memory map joins
-related events; it is not persisted and tokens change after a restart or eviction.
-The record can still reveal timing and usage counts; review it before sharing. Fluux
-uploads nothing automatically.
-
-Retention is the most recent **1,000 events**, at most **one MiB**, with events older
-than **seven days** removed on startup, recording, export and scheduled idle expiry.
-The local journal survives ordinary restarts when storage is available. An explicit
-full local-data wipe removes its saved and in-memory history too. It cannot reconstruct
-events from before this feature or prove another device's behavior. Decryption algorithms, read-state policy and badge
-counts are unchanged.
-
 For deep SDK connection/proxy tracing (high-volume logs such as machine transitions, disconnect phase timing, and proxy op lifecycle), enable the connection trace flag:
 
 ```bash

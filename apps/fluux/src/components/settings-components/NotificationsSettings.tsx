@@ -1,11 +1,10 @@
 // @scope.file app.components.settings_components.notifications_settings
-// @hash sha256:1a5da71f785f13d1
+// @hash sha256:ef7cc0427b3136b2
 // @ref default app.hooks.use_notification_permission sha256:6856f4917ae8617b
 // @ref default app.hooks.use_web_push sha256:e1826164566a8479
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.stores.settings_store sha256:54db3770ee97b852
-// @ref default app.ui.notification_volume_track sha256:56026d1d5141d9f4
-// @ref default app.utils.badge_diagnostics_export sha256:9354fc24a626deae
+// @ref default app.ui.notification_volume_track sha256:9cf55c0f8c063b87
 // @ref default app.utils.tauri_platform sha256:b816102598c3e0bb
 // @ref default app.utils.window_behavior sha256:eb14b4323345254d
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -16,7 +15,7 @@
 // Render platform-adaptive permission and delivery settings with a local volume control for app-played alerts. Guards async permission refreshes with a monotonic read counter to prevent stale focus/unmount overwrites.
 import { useState, useEffect, useRef, useCallback, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bell, BellOff, Download, ExternalLink, Send } from 'lucide-react'
+import { Bell, BellOff, ExternalLink, Send } from 'lucide-react'
 import { useConnection, useXMPPContext, useSDKStores, getDomain } from '@fluux/sdk'
 import { isMacOSDesktop } from '@/utils/tauriPlatform'
 import {
@@ -32,7 +31,6 @@ import { Toggle } from '@/components/ui/Toggle'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { getTrayStatus, type TrayStatus } from '@/utils/windowBehavior'
 import { platform } from '@/platform'
-import { saveBadgeDiagnostics } from '@/utils/badgeDiagnosticsExport'
 
 type NotificationStatus = 'checking' | 'granted' | 'denied' | 'default' | 'unavailable' | 'unsupported'
 type NotificationSettingStatus = 'enabled' | 'disabled' | 'unknown' | 'unsupported'
@@ -249,17 +247,6 @@ export function NotificationsSettings() {
     </SettingsSection>
   )
 
-  const badgeDiagnosticsExport = (
-    <button
-      type="button"
-      onClick={() => { void saveBadgeDiagnostics(t('console.exportBadgeDiagnosticsFailed')) }}
-      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-fluux-text bg-[var(--fluux-input-bg)] border border-[color:var(--fluux-input-border)] hover:bg-fluux-hover transition-colors"
-    >
-      <Download className="size-3.5 text-fluux-muted" />
-      {t('console.exportBadgeDiagnostics')}
-    </button>
-  )
-
   const volumeLabel = new Intl.NumberFormat(i18n?.resolvedLanguage, { style: 'percent' }).format(soundVolume / 100)
   const soundVolumeSetting = (
     <div className="mt-2 space-y-2 p-4 fluux-card">
@@ -288,18 +275,15 @@ export function NotificationsSettings() {
     return (
       <section className="w-full space-y-8">
         <SettingsSection>
-          <div className="space-y-3">
-            <IosNotificationsCard
-              permission={notificationStatus === 'unsupported' ? 'unavailable' : notificationStatus}
-              onRequestPermission={() => void handleRequestPermission()}
-              push={client.push}
-              pushStatus={pushStatus}
-              pushEnabled={webPushEnabled}
-              isConnected={isConnected}
-              server={jid ? getDomain(jid) : ''}
-            />
-            {badgeDiagnosticsExport}
-          </div>
+          <IosNotificationsCard
+            permission={notificationStatus === 'unsupported' ? 'unavailable' : notificationStatus}
+            onRequestPermission={() => void handleRequestPermission()}
+            push={client.push}
+            pushStatus={pushStatus}
+            pushEnabled={webPushEnabled}
+            isConnected={isConnected}
+            server={jid ? getDomain(jid) : ''}
+          />
         </SettingsSection>
 
         <SettingsSection title={t('settings.messagePreviews')}>
@@ -421,7 +405,6 @@ export function NotificationsSettings() {
                 )}
               </div>
             )}
-          {badgeDiagnosticsExport}
         </div>
       </SettingsSection>
 

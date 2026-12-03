@@ -1887,8 +1887,8 @@ input[type="range"]::-moz-range-thumb {
 }
 
 /* @scope.begin app.ui.notification_volume_track */
-/* @hash sha256:56026d1d5141d9f4 */
-/* Paint a contrasting filled and unfilled rail inside the native volume slider's hit area. Mirror the fill when the input direction reverses. */
+/* @hash sha256:9cf55c0f8c063b87 */
+/* Inset the rail to the range thumb's center travel and outline the thumb against both rail colors. Keep the full hit area and mirror the fill in RTL. */
 input.notification-volume-slider {
   --notification-volume-direction: to right;
   height: 2rem;
@@ -1896,7 +1896,19 @@ input.notification-volume-slider {
     var(--notification-volume-direction),
     var(--fluux-brand) var(--notification-volume-position),
     var(--fluux-base-70) var(--notification-volume-position)
-  ) center / 100% 6px no-repeat;
+  ) center / calc(100% - 16px) 6px no-repeat;
+}
+
+input.notification-volume-slider::-webkit-slider-thumb {
+  box-sizing: border-box;
+  background: var(--fluux-input-bg);
+  border: 2px solid var(--fluux-text);
+}
+
+input.notification-volume-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  background: var(--fluux-input-bg);
+  border: 2px solid var(--fluux-text);
 }
 
 [dir="rtl"] input.notification-volume-slider {
@@ -2307,7 +2319,7 @@ header.aurora-horizon .tap-target svg {
 
 /* @scope.begin app.ui.inactive_decorative_motion */
 /* @hash sha256:0a86570ba1e8651f */
-/* @ref app.hooks.use_window_visibility sha256:6f26fc77427e12e0 : Read the authenticated window foreground state without React updates. */
+/* @ref app.hooks.use_window_visibility sha256:cdbd67c7a1699163 : Read the authenticated window foreground state without React updates. */
 /* Suspend repeating progress and typing motion while the chat window is inactive. */
 [data-window-inactive] :is(.typing-dot, .animate-spin, .animate-pulse, .animate-bounce) {
   animation-play-state: paused;

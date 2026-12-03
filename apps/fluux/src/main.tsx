@@ -1,9 +1,8 @@
 // @scope.file app.main
-// @hash sha256:de6f21b74708252d
+// @hash sha256:a3c837eea6ca7e8a
 // @ref default app.accounts.registry sha256:8d7489e7becd7f74
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
-// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.focus_rings sha256:cb2f7c4c5af9f8b7
 // @ref default app.utils.keychain_fast_token_storage sha256:0c06c82200d493c7
 // @ref default app.utils.login_prefill_sources sha256:823848abaa14699e
@@ -19,8 +18,8 @@
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // Main application entry point initializing platform guards, service worker registration, keychain FAST token loading, `AccountRuntimeRegistry`, and the root React tree.
 // Mounts `WindowControls` outside `RenderLoopBoundary` so frameless desktop windows stay closable even after a UI crash.
+// Discards the retired badge diagnostic journal without requiring browser storage to be available.
 
-import { startBadgeDiagnostics } from './utils/badgeDiagnostics'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { ThemeProvider } from './providers/ThemeProvider'
@@ -68,7 +67,11 @@ void detectWindowChrome()
 installMobileViewport()
 installScrollbarReveal()
 installFocusRings()
-startBadgeDiagnostics(false)
+try {
+  localStorage.removeItem('fluux:badge-diagnostics:v1')
+} catch {
+  console.debug('[Startup] Could not remove the retired badge diagnostic journal')
+}
 
 // Register service worker only in browser (not Tauri).
 // Tauri uses a custom protocol that doesn't support service workers.

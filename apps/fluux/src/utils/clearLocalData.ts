@@ -1,11 +1,10 @@
 // @scope.file app.utils.clear_local_data
-// @hash sha256:04cfd9f32f9f68a0
+// @hash sha256:b6b6d2cad48d582f
 // @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
 // @ref default app.privacy.erase_chat_state_preferences sha256:c5373b8c41df6178
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
-// @ref default app.utils.badge_diagnostics sha256:3918d38834e57499
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
 // @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
 // @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
@@ -20,7 +19,6 @@
 // @ref default sdk.utils.search_index sha256:582351bb4a9248c5
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Orchestrates account-scoped and full local-data wipes across SDK stores, caches, web passkeys, OpenPGP state, push registrations, keychain credentials, and browser storage while preserving app-wide UI preferences.
-import { purgeBadgeDiagnostics } from './badgeDiagnostics'
 import {
   chatStore,
   roomStore,
@@ -241,7 +239,6 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
     }
     console.log('[Fluux] clearLocalData: complete')
   } finally {
-    if (allAccounts) purgeBadgeDiagnostics()
     // 7. Reset URL to clear any stale conversation/room JID from the hash.
     // After clearing all data, the URL may still contain a JID (e.g., #/messages/user@example.com)
     // that no longer exists in the empty stores, causing a blank screen on re-login.
