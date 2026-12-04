@@ -1,5 +1,5 @@
 // @scope.file app.components.own_key_conflict_banner
-// @hash sha256:78cd88dd14483c84
+// @hash sha256:c597b56648b4f384
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
@@ -48,7 +48,7 @@ function formatFingerprintShort(fp: string): string {
  * the user picks one of the two paths. Renders null when there is no
  * active conflict.
  */
-export function OwnKeyConflictBanner() {
+export function OwnKeyConflictBanner({ onResolved }: { onResolved?: () => void } = {}) {
   const { t } = useTranslation()
   const { client } = useXMPPContext()
   const conflict = useOwnKeyConflict()
@@ -67,21 +67,23 @@ export function OwnKeyConflictBanner() {
     setBusy(true)
     try {
       await getPlugin()?.resolveOwnKeyConflict_overwriteServer?.()
+      onResolved?.()
       addToast('success', t('settings.encryption.ownKeyConflict.overwriteSuccess'))
     } catch {
       addToast('error', t('settings.encryption.ownKeyConflict.overwriteFailed'))
     } finally {
       setBusy(false)
     }
-  }, [getPlugin, addToast, t])
+  }, [getPlugin, onResolved, addToast, t])
 
   const handleImport = useCallback(
     async (passphrase: string) => {
       await getPlugin()?.resolveOwnKeyConflict_importFromServer?.(passphrase)
       setShowImportDialog(false)
+      onResolved?.()
       addToast('success', t('settings.encryption.ownKeyConflict.importSuccess'))
     },
-    [getPlugin, addToast, t],
+    [getPlugin, onResolved, addToast, t],
   )
 
   if (!conflict) return null

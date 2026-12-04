@@ -9,7 +9,7 @@
 // @ref default tauri.mcp.server sha256:bfc427fed3b34b9e
 // @ref default tauri.notifications.mod sha256:a6f2cdb2dcce934e
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
-// @ref default tauri.openpgp sha256:c1b59a62006c94a8
+// @ref default tauri.openpgp sha256:d6393ce07beb0707
 // @ref default tauri.startup_recovery.lab sha256:d46f128f186e9acb
 // @ref default tauri.startup_recovery.macos sha256:d5b52529980714d8
 // @ref default tauri.tls sha256:27f3858b518fc252

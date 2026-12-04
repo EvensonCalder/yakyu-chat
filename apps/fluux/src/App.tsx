@@ -1,5 +1,5 @@
 // @scope.file app.app
-// @hash sha256:973947644c6c3e15
+// @hash sha256:ab95220e113386d7
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.e2ee.silent_restore sha256:ba7e12f373e194ee
 // @ref default app.effects.system_notification_effect sha256:cdb5e55591d270fd
@@ -54,7 +54,7 @@ import { isKeyLocked, parseArmorPassphraseFormat } from '@fluux/openpgp-plugin'
 import { attemptCachedUnlockOrPrompt } from '@/e2ee/silentRestore'
 import { probeRemoteIdentityState, identityChoiceFromProbe, pepReaderFor, type BackupProbeResult, type RestoreResult } from '@fluux/openpgp-plugin'
 import type { OpenPGPPluginBase } from '@fluux/openpgp-plugin'
-import { isOpenpgpEnabled } from './stores/encryptionSettingsStore'
+import { isOpenpgpEnabled, useEncryptionSettingsStore } from './stores/encryptionSettingsStore'
 import { useToastStore } from './stores/toastStore'
 import { UnlockEncryptionDialog } from './components/UnlockEncryptionDialog'
 import { BackupRecoveryDialog } from './components/BackupRecoveryDialog'
@@ -474,6 +474,7 @@ function App() {
         return
       }
       setPendingIdentityChoice(null)
+      useEncryptionSettingsStore.getState().notifyPluginRegistered()
       // The plugin signals key-unlocked itself now (it re-runs deferred
       // decrypts via the SDK), so no notifyE2EEKeyUnlocked() call is needed.
       addToast('success', t('settings.encryption.restoreSuccess'))
@@ -516,6 +517,7 @@ function App() {
         return
       }
       setPendingImportFile(null)
+      useEncryptionSettingsStore.getState().notifyPluginRegistered()
       addToast('success', t('settings.encryption.restoreSuccess'))
     },
     [isCurrentManager, pendingImportFile, t, addToast],
@@ -651,6 +653,7 @@ function App() {
       {recoveryManager && <BackupRecoveryDialog client={client} manager={recoveryManager}
         onClose={() => setRecoveryManager(null)} onRestored={() => {
           setRecoveryManager(null)
+          useEncryptionSettingsStore.getState().notifyPluginRegistered()
           addToast('success', t('settings.encryption.restoreSuccess'))
         }} />}
       {startupPicker && client.e2ee === startupPicker.manager && <KeyPickerDialog
@@ -663,6 +666,7 @@ function App() {
             { typedPassphrase: result.backupContext.typedPassphrase })
           if (client.e2ee !== manager) return
           setStartupPicker(null)
+          useEncryptionSettingsStore.getState().notifyPluginRegistered()
           addToast('success', t('settings.encryption.restoreSuccess'))
         }} />}
       {pendingIdentityChoice && client.e2ee === pendingIdentityChoice.manager && (

@@ -1370,4 +1370,45 @@ describe('backup identity states', () => {
       expect(importKeyFromFile).not.toHaveBeenCalled()
     })
   })
+
+  it('refreshes decrypt-only secondary keys after server restore even when primary fingerprint is unchanged', async () => {
+    const legacyFp = '11223344556677889900AABBCCDDEEFF11223344'
+    let restoredVault: Array<{ fingerprint: string; version: number; primaryAlgorithm: string; isPostQuantum: boolean }> = []
+    const listDecryptOnlyKeys = vi.fn(async () => restoredVault)
+    const restoreSecretKey = vi.fn(async () => {
+      restoredVault = [
+        { fingerprint: legacyFp, version: 4, primaryAlgorithm: 'EdDSA (legacy)', isPostQuantum: false },
+      ]
+      // Same primary fingerprint as already displayed!
+      return { fingerprint: ALICE_FP }
+    })
+    inspect.mockResolvedValue('unconfirmed')
+    Object.assign(mockPlugin!, {
+      listDecryptOnlyKeys,
+      restoreSecretKey,
+    })
+
+    render(<OpenPgpSettings />)
+    await screen.findByText('settings.encryption.backupStatusUnconfirmed')
+    expect(screen.getByRole('button', { name: 'settings.encryption.decryptOnlyKeys.title' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.restoreAction' }))
+    const input = document.querySelector('input[name="backup-code"]') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ' } })
+    fireEvent.submit(input.closest('form')!)
+
+    await waitFor(() => {
+      expect(restoreSecretKey).toHaveBeenCalledWith('ABCD-EFGH-JKLM-NPQR-STUV-WXYZ')
+      expect(screen.getByRole('button', { name: 'settings.encryption.decryptOnlyKeys.title (1)' })).toBeInTheDocument()
+    })
+  })
+
+  it('hides the macOS standalone recoveryTitle button when the OpenPGP key is ready', async () => {
+    usePlatform('desktop', 'macos')
+    inspect.mockResolvedValue('confirmed')
+    render(<OpenPgpSettings />)
+    await screen.findByText('settings.encryption.backupStatusInSync')
+    expect(screen.queryByRole('button', { name: 'settings.encryption.recoveryTitle' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'settings.encryption.restoreAction' })).toBeInTheDocument()
+  })
 })

@@ -1,12 +1,13 @@
 // @scope.file openpgp.web_open_pgpplugin
-// @hash sha256:f594ba74bcce2767
+// @hash sha256:4419f414c75a4881
 // @ref default openpgp.armor_detect sha256:784f386613a11de4
 // @ref default openpgp.backup_passphrase sha256:64cbb7babb895a2d
 // @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
 // @ref default openpgp.key_export_naming sha256:3179153e36461acd
-// @ref default openpgp.local_unlock_gate sha256:4aa15d2866eac4eb
+// @ref default openpgp.local_unlock_gate sha256:1fb61df2bc29bcc8
 // @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad
 // @ref default openpgp.recovery_errors sha256:4a8041789a730559
+// @ref default openpgp.save_cached_lease sha256:aed3a8166e9048e4
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // @ref default sequoia_wasm.js_bridge sha256:51db82308aa43ed9
@@ -52,6 +53,7 @@ import {
   type RestoreResult,
   type SecondaryKeyInfo,
 } from './index'
+import { saveCachedUnlock } from './webPassphraseCache'
 import { WEB_UNLOCK_DURATION_MS, webPassphraseSession, type WebUnlockLease } from './webPassphraseStore'
 
 const PRIVATE_KEY_STORAGE_KEY = 'private-key'
@@ -308,9 +310,10 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     passphrase: string,
   ): Promise<KeyBundle> {
     const wasm = await import('@fluux/sequoia-wasm')
+    const effectivePassphrase = prepareBackupPassphrase(passphrase)
     let parsed: WasmKeyBundle[]
     try {
-      parsed = await wasm.backupDecryptAll(backupMessage, prepareBackupPassphrase(passphrase))
+      parsed = await wasm.backupDecryptAll(backupMessage, effectivePassphrase)
     } catch (err) {
       const msg = errorMessage(err)
       if (isWrongPassphraseMessage(msg)) {
@@ -341,7 +344,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       first.secretArmored,
       accountUserId(accountJid),
     )
-    const locked = await wasm.lockSecretKey(canonical.secretArmored, passphrase)
+    const locked = await wasm.lockSecretKey(canonical.secretArmored, effectivePassphrase)
     const ctx = this.requireCtx()
 
     // Never silently destroy a distinct unlocked local primary key: archive it
@@ -357,13 +360,13 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       [...this.decryptOnlyKeys, ...previousOwn, ...extras],
       canonical.fingerprint,
     )
-    await this.persistDecryptOnlyKeys(ctx.storage, passphrase, mergedSecondary)
+    await this.persistDecryptOnlyKeys(ctx.storage, effectivePassphrase, mergedSecondary)
     await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(locked))
 
     if (this.ctx !== ctx) throw this.keyLockedError()
     this.ownSecretKey = canonical
     this.decryptOnlyKeys = mergedSecondary
-    this.session.set(passphrase)
+    this.syncSessionAfterRestore(effectivePassphrase)
 
     return this.bundleFromKey(canonical)
   }
@@ -411,16 +414,22 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
 
     if (stageForInstall) this.pendingImportKeys.clear()
     const bundles: KeyBundle[] = []
+    let unsupportedKeyFp: string | null = null
     for (const key of keys) {
-      if (!key.hasEncryptionSubkey) {
-        throw new E2EEPluginError(
-          'permanent',
-          'unsupported-key-algorithm',
-          `WebOpenPGPPlugin: imported key ${key.fingerprint} has no usable encryption subkey`,
-        )
-      }
       if (stageForInstall) this.pendingImportKeys.set(key.fingerprint, key)
+      if (!key.hasEncryptionSubkey) {
+        unsupportedKeyFp ??= key.fingerprint
+        continue
+      }
       bundles.push(this.bundleFromKey(key))
+    }
+    if (bundles.length === 0 && unsupportedKeyFp) {
+      if (stageForInstall) this.pendingImportKeys.clear()
+      throw new E2EEPluginError(
+        'permanent',
+        'unsupported-key-algorithm',
+        `WebOpenPGPPlugin: imported key ${unsupportedKeyFp} has no usable encryption subkey`,
+      )
     }
     return bundles
   }
@@ -450,11 +459,12 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     }
 
     const wasm = await import('@fluux/sequoia-wasm')
+    const effectivePassphrase = prepareBackupPassphrase(passphrase)
     const canonical = await wasm.ensureAccountUserIdAndClearExpiry(
       pending.secretArmored,
       accountUserId(accountJid),
     )
-    const locked = await wasm.lockSecretKey(canonical.secretArmored, passphrase)
+    const locked = await wasm.lockSecretKey(canonical.secretArmored, effectivePassphrase)
     const ctx = this.requireCtx()
 
     // Never silently destroy a distinct unlocked local primary key: archive it
@@ -470,13 +480,13 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       [...this.decryptOnlyKeys, ...previousOwn, ...extras],
       canonical.fingerprint,
     )
-    await this.persistDecryptOnlyKeys(ctx.storage, passphrase, mergedSecondary)
+    await this.persistDecryptOnlyKeys(ctx.storage, effectivePassphrase, mergedSecondary)
     await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(locked))
 
     if (this.ctx !== ctx) throw this.keyLockedError()
     this.ownSecretKey = canonical
     this.decryptOnlyKeys = mergedSecondary
-    this.session.set(passphrase)
+    this.syncSessionAfterRestore(effectivePassphrase)
     this.pendingImportKeys.clear()
 
     return this.bundleFromKey(canonical)
@@ -868,7 +878,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   // @scope openpgp.passkey_local_unlock
   // @hash sha256:3af8f0ad5429a540
   // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
-  // @ref openpgp.local_unlock_gate sha256:4aa15d2866eac4eb : Enforce local-only unlock, enrollment currency, and abort guards under a 24h timed lease.
+  // @ref openpgp.local_unlock_gate sha256:1fb61df2bc29bcc8 : Enforce local-only unlock, enrollment currency, and abort guards under a 24h timed lease.
   // Use a passkey only to open the existing local key under a timed lease.
   async unlockWithPasskey(passphrase: string, guard: PasskeyUnlockGuard): Promise<void> {
     await this.unlockPrivateKey(passphrase, Date.now() + WEB_UNLOCK_DURATION_MS, true, guard)
@@ -882,8 +892,9 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   }
 
   // @scope openpgp.local_unlock_gate
-  // @hash sha256:4aa15d2866eac4eb
+  // @hash sha256:1fb61df2bc29bcc8
   // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+  // @ref default openpgp.backup_passphrase sha256:64cbb7babb895a2d
   // @ref default openpgp.recovery_errors sha256:4a8041789a730559
   // Gate private-key unlock and subscription activation on active lease ownership, passkey abort/currency checks, and localOnly non-recovery rules.
   private async unlockPrivateKey(
@@ -933,7 +944,8 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
         if (this.session.get() === lease) this.session.clear()
         throw new KeyPickerRequiredError(result.candidates, result.backupContext)
       }
-      if (this.scopedAccountJid && !this.session.set(passphrase, expiresAt)) {
+      const restoredPassphrase = this.session.get()?.passphrase ?? prepareBackupPassphrase(passphrase)
+      if (this.scopedAccountJid && !this.session.set(restoredPassphrase, expiresAt)) {
         throw this.keyLockedError()
       }
       return { recovered: true }
@@ -1073,6 +1085,21 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       DECRYPT_ONLY_KEYS_STORAGE_KEY,
       new TextEncoder().encode(JSON.stringify(locked)),
     )
+  }
+
+  private syncSessionAfterRestore(effectivePassphrase: string): void {
+    const existing = this.session.get()
+    const expiresAt = existing ? existing.expiresAt : Date.now() + WEB_UNLOCK_DURATION_MS
+    const lease = this.session.set(effectivePassphrase, expiresAt)
+    if (lease && existing?.remembered && this.scopedAccountJid) {
+      this.session.updatePolicy(lease, expiresAt, true)
+      const accountJid = this.scopedAccountJid
+      void saveCachedUnlock(
+        accountJid,
+        { passphrase: effectivePassphrase, expiresAt },
+        () => this.session.get() === lease,
+      ).catch(() => {})
+    }
   }
 
   private bundleFromKey(key: WasmKeyBundle): KeyBundle {

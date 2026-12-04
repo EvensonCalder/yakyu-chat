@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { webPassphraseSession } from '@fluux/openpgp-plugin'
+import { KeyPickerRequiredError, webPassphraseSession } from '@fluux/openpgp-plugin'
 import { UnlockEncryptionDialog } from './UnlockEncryptionDialog'
 
 const saveCachedUnlock = vi.fn()
@@ -188,6 +188,85 @@ describe('UnlockEncryptionDialog lock policy', () => {
     finish({ recovered: false })
     await waitFor(() => expect(saveCachedUnlock).not.toHaveBeenCalled())
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('persists the unlock policy when restoring from server backup in restore mode', async () => {
+    const unlock = vi.fn().mockResolvedValue({ recovered: true })
+    const onClose = vi.fn()
+    const client = makeClient(unlock, {
+      hasNoLocalKey: async () => true,
+      probeSecretKeyBackup: async () => 'present',
+    })
+    render(<UnlockEncryptionDialog client={client} onClose={onClose} />)
+
+    expect(await screen.findByText('settings.encryption.unlockDialogRestoreTitle')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.day' })).toBeChecked()
+
+    fireEvent.change(screen.getByPlaceholderText('settings.encryption.restorePassphrasePlaceholder'), {
+      target: { value: '  ABCD-EFGH-JKLM-NPQR-STUV-WXYZ  ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.restoreAction' }))
+
+    await waitFor(() => {
+      expect(unlock).toHaveBeenCalledWith('ABCD-EFGH-JKLM-NPQR-STUV-WXYZ', expect.any(Number))
+      expect(saveCachedUnlock).toHaveBeenCalledWith(
+        'alice@example.com',
+        { passphrase: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ', expiresAt: expect.any(Number) },
+        expect.any(Function),
+      )
+    })
+  })
+
+  it('persists the selected unlock policy after completing KeyPickerDialog restore', async () => {
+    const pqcFp = 'A'.repeat(64)
+    const legacyFp = 'B'.repeat(40)
+    const installSelectedKey = vi.fn(async (_msg: string, pp: string, fp: string) => {
+      webPassphraseSession('alice@example.com').set(pp)
+      return { fingerprint: fp }
+    })
+    const unlock = vi.fn().mockRejectedValue(
+      new KeyPickerRequiredError(
+        [
+          { fingerprint: pqcFp, publicArmored: 'pqc', keychainBacked: false, isPostQuantum: true, primaryAlgorithm: 'ML-DSA-65+Ed25519', createdAt: '2026-06-01T00:00:00Z' },
+          { fingerprint: legacyFp, publicArmored: 'legacy', keychainBacked: false, isPostQuantum: false, primaryAlgorithm: 'Ed25519', createdAt: '2025-01-01T00:00:00Z' },
+        ],
+        { message: '-----BEGIN PGP MESSAGE-----', passphrase: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ' },
+      ),
+    )
+    const onClose = vi.fn()
+    const client = makeClient(unlock, {
+      hasNoLocalKey: async () => true,
+      probeSecretKeyBackup: async () => 'present',
+      installSelectedKey,
+    })
+    render(<UnlockEncryptionDialog client={client} onClose={onClose} />)
+
+    expect(await screen.findByText('settings.encryption.unlockDialogRestoreTitle')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'settings.encryption.unlockPolicyOptions.trusted' }))
+    fireEvent.change(screen.getByPlaceholderText('settings.encryption.restorePassphrasePlaceholder'), {
+      target: { value: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.restoreAction' }))
+
+    // KeyPickerDialog renders both PQC and classical badges + confirm button
+    expect(await screen.findByText('settings.encryption.pqc.badgePostQuantum')).toBeInTheDocument()
+    expect(screen.getByText('settings.encryption.pqc.badgeClassical')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.keyPicker.confirm' }))
+
+    await waitFor(() => {
+      expect(installSelectedKey).toHaveBeenCalledWith(
+        '-----BEGIN PGP MESSAGE-----',
+        'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ',
+        pqcFp,
+        { typedPassphrase: undefined },
+      )
+      expect(saveCachedUnlock).toHaveBeenCalledWith(
+        'alice@example.com',
+        { passphrase: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ', expiresAt: null },
+        expect.any(Function),
+      )
+      expect(onClose).toHaveBeenCalledWith(true)
+    })
   })
 })
 

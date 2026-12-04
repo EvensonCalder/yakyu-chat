@@ -1,5 +1,5 @@
 // @scope.file app.components.unlock_encryption_dialog
-// @hash sha256:6534f324cf43dbf1
+// @hash sha256:8c59a6b930239504
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.save_cached_lease sha256:aed3a8166e9048e4
@@ -67,7 +67,7 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
   const accountJid = fullJid ? getBareJid(fullJid) : null
   type DialogMode = 'unlock' | 'restore' | 'setup'
   const [mode, setMode] = useState<DialogMode | null>(null)
-  const canRemember = platform().keyNeedsSessionPassphrase && !!accountJid && (mode === 'unlock' || mode === 'setup')
+  const canRemember = platform().keyNeedsSessionPassphrase && !!accountJid && (mode === 'unlock' || mode === 'setup' || mode === 'restore')
   const [recovered, setRecovered] = useState(false)
   const [noRecovery, setNoRecovery] = useState<{ hadLocalKey: boolean } | null>(null)
   const [picker, setPicker] = useState<{
@@ -182,13 +182,47 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
     inputRef.current?.focus()
   }, [mode])
 
+  const persistUnlockPolicy = useCallback(
+    async (
+      manager: XMPPClient['e2ee'],
+      expiresAt: number | null,
+    ): Promise<boolean> => {
+      const stillCurrent = () => {
+        const currentJid = client.getJid?.()
+        return client.e2ee === manager && (!accountJid || (!!currentJid && getBareJid(currentJid) === accountJid))
+      }
+      if (!stillCurrent()) return false
+      if (!canRemember || !accountJid) return true
+      const session = webPassphraseSession(accountJid)
+      let lease = session.get()
+      if (!lease) return false
+      if (lease.expiresAt !== expiresAt) {
+        lease = session.set(lease.passphrase, expiresAt)
+        if (!lease) return false
+      }
+      const stillUnlocked = () => stillCurrent() && session.get() === lease
+      const stored = unlockPolicy === 'session'
+        ? await clearCachedPassphrase(accountJid)
+        : await saveCachedUnlock(accountJid, { passphrase: lease.passphrase, expiresAt }, stillUnlocked)
+      if (!stillUnlocked()) return false
+      if (!stored) {
+        session.clear()
+        throw new Error(t('settings.encryption.unlockStorageFailed'))
+      }
+      session.updatePolicy(lease, expiresAt, unlockPolicy !== 'session')
+      return true
+    },
+    [accountJid, canRemember, client, t, unlockPolicy],
+  )
+
   const handleConfirm = useCallback(async () => {
     if (isWorking || passkeyOperation.current || !passphrase.trim()) return
-    if (passphrase.length < 8) {
+    const submittedPassphrase = mode === 'restore' ? passphrase.trim() : passphrase
+    if (mode !== 'restore' && submittedPassphrase.length < 8) {
       setError(t('settings.encryption.unlockPassphraseTooShort'))
       return
     }
-    if (mode === 'setup' && passphrase !== confirmPassphrase) {
+    if (mode === 'setup' && submittedPassphrase !== confirmPassphrase) {
       setError(t('settings.encryption.unlockPassphraseMismatch'))
       return
     }
@@ -205,27 +239,8 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
         throw new Error(t('settings.encryption.backupPluginUnavailable'))
       }
       const expiresAt = canRemember && unlockPolicy === 'trusted' ? null : Date.now() + WEB_UNLOCK_DURATION_MS
-      const result = await plugin.unlock(passphrase, expiresAt)
-      const stillCurrent = () => {
-        const currentJid = client.getJid?.()
-        return client.e2ee === manager && (!accountJid || (!!currentJid && getBareJid(currentJid) === accountJid))
-      }
-      if (!stillCurrent()) return
-      if (canRemember && accountJid) {
-        const session = webPassphraseSession(accountJid)
-        const lease = session.get()
-        if (!lease) return
-        const stillUnlocked = () => stillCurrent() && session.get() === lease
-        const stored = unlockPolicy === 'session'
-          ? await clearCachedPassphrase(accountJid)
-          : await saveCachedUnlock(accountJid, { passphrase, expiresAt }, stillUnlocked)
-        if (!stillUnlocked()) return
-        if (!stored) {
-          session.clear()
-          throw new Error(t('settings.encryption.unlockStorageFailed'))
-        }
-        session.updatePolicy(lease, expiresAt, unlockPolicy !== 'session')
-      }
+      const result = await plugin.unlock(submittedPassphrase, expiresAt)
+      if (!(await persistUnlockPolicy(manager, expiresAt))) return
       if (result?.recovered) {
         setRecovered(true)
         setTimeout(() => onClose(true), 1500)
@@ -246,7 +261,7 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
       setError(err instanceof Error ? err.message : String(err))
       setIsWorking(false)
     }
-  }, [isWorking, passphrase, confirmPassphrase, mode, client, onClose, t, unlockPolicy, canRemember, accountJid])
+  }, [isWorking, passphrase, confirmPassphrase, mode, client, onClose, t, unlockPolicy, canRemember, persistUnlockPolicy])
 
   const handleImportKeyFile = useCallback(async () => {
     const plugin = client.e2ee?.getPlugin('openpgp') as
@@ -437,17 +452,20 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
         <KeyPickerDialog
           candidates={picker.candidates}
           onConfirm={async (selectedFingerprint) => {
-            const plugin = client.e2ee?.getPlugin('openpgp') as
+            const manager = client.e2ee
+            const plugin = manager?.getPlugin('openpgp') as
               | { installSelectedKey?: (msg: string, pp: string, fp: string, options?: KeyInstallOptions) => Promise<{ fingerprint: string }> }
               | null
               | undefined
             if (!plugin?.installSelectedKey) return
+            const expiresAt = canRemember && unlockPolicy === 'trusted' ? null : Date.now() + WEB_UNLOCK_DURATION_MS
             await plugin.installSelectedKey(
               picker.backupContext.message,
               picker.backupContext.passphrase,
               selectedFingerprint,
               { typedPassphrase: picker.backupContext.typedPassphrase },
             )
+            if (!(await persistUnlockPolicy(manager, expiresAt))) return
             setPicker(null)
             onClose(true)
           }}

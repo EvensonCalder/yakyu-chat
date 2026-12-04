@@ -136,7 +136,7 @@ export function OpenPgpPqcControls({
   useEffect(() => {
     void refreshServerKeys()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plugin, fingerprint])
+  }, [plugin, fingerprint, refreshNonce])
 
   const handleUpgradeConfirm = async () => {
     if (!plugin?.upgradeToPostQuantum) return

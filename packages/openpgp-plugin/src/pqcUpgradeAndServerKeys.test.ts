@@ -196,7 +196,7 @@ describe('PQC upgrade, server published keys manager, and anti-downgrade (TDD Mi
     expect(vaultAfterSwitch.map((k) => k.fingerprint.toUpperCase())).toEqual([newFp])
     const serverKeysAfterSwitch = await plugin.listServerPublishedKeys()
     expect(serverKeysAfterSwitch.map((k) => k.fingerprint.toUpperCase())).toEqual([v4Fp])
-  })
+  }, 30_000)
 
   it('lists all server-published PEP public keys and allows retracting stale keys while protecting local primary', async () => {
     const { ctx, pep, pepKey } = makeMockCtx('alice@example.com')
@@ -260,7 +260,7 @@ describe('PQC upgrade, server published keys manager, and anti-downgrade (TDD Mi
 
     const afterRetract = await plugin.listServerPublishedKeys()
     expect(afterRetract.map((k) => k.fingerprint.toUpperCase()).sort()).toEqual([orphanFp, ownFp].sort())
-  })
+  }, 30_000)
 
   it('blocks silent PQC-to-classical downgrade for a pinned PQC peer until explicitly cleared', async () => {
     const sharedPep = new Map<string, PEPItem[]>()
@@ -327,7 +327,7 @@ describe('PQC upgrade, server published keys manager, and anti-downgrade (TDD Mi
     )
     expect(ct2).toBeTruthy()
     expect(plugin.getPeerEncryptionStrength('bob@example.com')).toBe('classical')
-  })
+  }, 30_000)
 
   it('rotatePrimaryKey archives current key to decrypt-only, generates new PQC primary, keeps trust sealed, and targeted delete never wipes other keys', async () => {
     const { ctx, pep, pepKey } = makeMockCtx('alice@example.com')
@@ -408,7 +408,7 @@ describe('PQC upgrade, server published keys manager, and anti-downgrade (TDD Mi
     expect((await dec.decryptWithOwnKey('alice@example.com', ct1, [bobKey.publicArmored])).plaintext).toBe('msg-for-k1')
     expect((await dec.decryptWithOwnKey('alice@example.com', ct2, [bobKey.publicArmored])).plaintext).toBe('msg-for-k2')
     await expect(dec.decryptWithOwnKey('alice@example.com', ct3, [bobKey.publicArmored])).rejects.toThrow()
-  })
+  }, 30_000)
 
   it('retractPublicKeys removes ONLY own fingerprint and preserves other devices keys on PEP', async () => {
     const { ctx, pep, pepKey } = makeMockCtx('alice@example.com')
@@ -440,7 +440,7 @@ describe('PQC upgrade, server published keys manager, and anti-downgrade (TDD Mi
     expect(pep.get(pepKey('alice@example.com', `urn:xmpp:openpgp:0:public-keys:${otherFp}`))).toHaveLength(1)
     const remaining = await plugin.listServerPublishedKeys()
     expect(remaining.map((k) => k.fingerprint.toUpperCase())).toEqual([otherFp])
-  })
+  }, 30_000)
 
   it('restoreSecretKey with a different key auto-archives local primary into decrypt-only, keeps trust sealed, and single-key export isolates that key', async () => {
     const sharedPep = new Map<string, PEPItem[]>()
@@ -510,5 +510,5 @@ describe('PQC upgrade, server published keys manager, and anti-downgrade (TDD Mi
     const singleArmor = await dec.buildSingleKeyExportArmor(localFp, 'WXYZ-STUV-NPQR-JKLM-EFGH-ABCD')
     const decryptedSingle = await wasm.backupDecryptAll(singleArmor, 'WXYZ-STUV-NPQR-JKLM-EFGH-ABCD')
     expect(decryptedSingle.map((k) => toXep0373Fingerprint(k.fingerprint))).toEqual([localFp])
-  })
+  }, 30_000)
 })

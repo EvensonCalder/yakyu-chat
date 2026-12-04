@@ -1,11 +1,11 @@
 // @scope.file app.components.identity_choice_dialog
-// @hash sha256:db82c36ad022aa8b
+// @hash sha256:578293af7f57f999
 // @ref default app.components.backup_recovery_error sha256:a97bdab540b175c8
 // Gate OpenPGP initialization when server identity material exists without a usable local key, forcing an explicit restore, file import, or replace decision and never silently generating a new key on cancel.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Loader2, Server, FileUp, RotateCcw } from 'lucide-react'
+import { AlertTriangle, Eye, EyeOff, Loader2, Server, FileUp, RotateCcw } from 'lucide-react'
 import { backupRecoveryError } from './backupRecoveryError'
 import { BackupRecoveryFailure } from './BackupRecoveryFailure'
 import { ModalOverlay } from './ModalOverlay'
@@ -101,6 +101,7 @@ export function IdentityChoiceDialog({
 
   const [phase, setPhase] = useState<Phase>('choose')
   const [passphrase, setPassphrase] = useState('')
+  const [showPassphrase, setShowPassphrase] = useState(false)
   const [error, setError] = useState<unknown>(null)
   // Fetching and unlocking the backup takes seconds (Argon2id); a second
   // restore must not start while one is running.
@@ -128,6 +129,7 @@ export function IdentityChoiceDialog({
     if (phase === 'restoring' || phase === 'confirm-replace') {
       setPhase('choose')
       setPassphrase('')
+      setShowPassphrase(false)
       setError(null)
     } else if (phase === 'choose') {
       onCancel()
@@ -137,15 +139,17 @@ export function IdentityChoiceDialog({
   const handleStartRestore = useCallback(() => {
     setPhase('restoring')
     setPassphrase('')
+    setShowPassphrase(false)
     setError(null)
   }, [])
 
   const handleConfirmRestore = useCallback(async () => {
-    if (!passphrase.trim() || isRestoring) return
+    const trimmed = passphrase.trim()
+    if (!trimmed || isRestoring) return
     setError(null)
     setIsRestoring(true)
     try {
-      await onRestoreFromServer(passphrase)
+      await onRestoreFromServer(trimmed)
       // Parent unmounts the dialog on success — no need to reset state.
     } catch (err) {
       setError(err)
@@ -247,23 +251,38 @@ export function IdentityChoiceDialog({
               <label className="block text-sm text-fluux-text mb-1">
                 {t('settings.encryption.identityChoice.restorePassphraseLabel')}
               </label>
-              <input
-                ref={passphraseInputRef}
-                type="password"
-                value={passphrase}
-                disabled={isRestoring}
-                onChange={(e) => {
-                  setPassphrase(e.target.value)
-                  if (error) setError(null)
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && passphrase.trim()) {
-                    void handleConfirmRestore()
-                  }
-                }}
-                placeholder={t('settings.encryption.identityChoice.restorePassphrasePlaceholder')}
-                className="w-full px-3 py-2 mb-4 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text disabled:opacity-50"
-              />
+              <div className="relative mb-4">
+                <input
+                  ref={passphraseInputRef}
+                  type={showPassphrase ? 'text' : 'password'}
+                  value={passphrase}
+                  disabled={isRestoring}
+                  onChange={(e) => {
+                    setPassphrase(e.target.value)
+                    if (error) setError(null)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && passphrase.trim()) {
+                      void handleConfirmRestore()
+                    }
+                  }}
+                  placeholder={t('settings.encryption.identityChoice.restorePassphrasePlaceholder')}
+                  className="w-full px-3 py-2 pe-10 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text disabled:opacity-50"
+                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => {
+                    setShowPassphrase((v) => !v)
+                    passphraseInputRef.current?.focus()
+                  }}
+                  disabled={isRestoring}
+                  className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-fluux-muted hover:text-fluux-text disabled:opacity-50 transition-colors"
+                  aria-label={showPassphrase ? t('login.hidePassword') : t('login.showPassword')}
+                >
+                  {showPassphrase ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+                </button>
+              </div>
             </>
           )}
 

@@ -1,5 +1,5 @@
 // @scope.file tauri.openpgp
-// @hash sha256:c1b59a62006c94a8
+// @hash sha256:d6393ce07beb0707
 // @ref default tauri.macos_secrets sha256:921780e8124756da
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
 // @ref default tauri.openpgp_backup sha256:f3ca716c981d4b7c
@@ -5864,5 +5864,95 @@ mod tests {
             .unwrap();
         assert_eq!(parsed.len(), 1);
         assert_eq!(parsed[0].fingerprint, local_key.fingerprint);
+    }
+
+    #[tokio::test]
+    async fn multi_key_pqc_and_legacy_backup_restores_both_keys_on_clean_storage_with_and_without_migration() {
+        // Source device: classical key upgraded to PQC so backup bundles [PQC primary, legacy secondary].
+        let dir_src = fresh_tmp_dir();
+        let state_src = Arc::new(OpenpgpState::for_testing(dir_src));
+        let legacy_cert = generate_v4_cert("xmpp:alice@example.com");
+        let legacy_fp = legacy_cert.fingerprint().to_hex();
+        state_src
+            .storage
+            .save("alice@example.com", &legacy_cert)
+            .unwrap();
+        let loaded_legacy = state_src
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_eq!(loaded_legacy.fingerprint, legacy_fp);
+
+        let pqc_primary = state_src
+            .upgrade_to_pqc("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert!(pqc_primary.is_post_quantum);
+        assert_ne!(pqc_primary.fingerprint, legacy_fp);
+
+        let bob = state_src
+            .ensure_key("bob@example.com".into(), "xmpp:bob@example.com".into())
+            .await
+            .unwrap();
+        let ct_pqc = state_src
+            .encrypt("bob@example.com", &[pqc_primary.public_armored.clone()], "pqc-history")
+            .unwrap();
+        let ct_legacy = state_src
+            .encrypt("bob@example.com", &[loaded_legacy.public_armored.clone()], "legacy-history")
+            .unwrap();
+
+        let backup = state_src
+            .encrypt_backup("alice@example.com".into(), "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF".into())
+            .await
+            .unwrap();
+
+        for without_migration in [false, true] {
+            let dir_dst = fresh_tmp_dir();
+            let state_dst = Arc::new(OpenpgpState::for_testing(dir_dst.clone()));
+
+            let restored = state_dst
+                .import_backup_selected(
+                    "alice@example.com".into(),
+                    backup.clone(),
+                    "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF".into(),
+                    pqc_primary.fingerprint.clone(),
+                    without_migration,
+                )
+                .await
+                .unwrap();
+            assert_eq!(restored.fingerprint, pqc_primary.fingerprint);
+
+            let vault = state_dst.list_decrypt_only_keys("alice@example.com").unwrap();
+            assert_eq!(vault.len(), 1, "without_migration={without_migration}");
+            assert_eq!(vault[0].fingerprint, legacy_fp);
+            assert!(!vault[0].is_post_quantum);
+
+            // Cold restart from disk must reload BOTH primary PQC and archived legacy secondary key.
+            drop(state_dst);
+            let reloaded = Arc::new(OpenpgpState::for_testing(dir_dst));
+            let reloaded_primary = reloaded
+                .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+                .await
+                .unwrap();
+            assert_eq!(reloaded_primary.fingerprint, pqc_primary.fingerprint);
+            let reloaded_vault = reloaded.list_decrypt_only_keys("alice@example.com").unwrap();
+            assert_eq!(reloaded_vault.len(), 1);
+            assert_eq!(reloaded_vault[0].fingerprint, legacy_fp);
+
+            assert_eq!(
+                reloaded
+                    .decrypt("alice@example.com", &ct_pqc, &[bob.public_armored.clone()])
+                    .unwrap()
+                    .plaintext,
+                "pqc-history"
+            );
+            assert_eq!(
+                reloaded
+                    .decrypt("alice@example.com", &ct_legacy, &[bob.public_armored.clone()])
+                    .unwrap()
+                    .plaintext,
+                "legacy-history"
+            );
+        }
     }
 }

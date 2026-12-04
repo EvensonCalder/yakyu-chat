@@ -1,11 +1,11 @@
 // @scope.file app.components.key_picker_dialog
-// @hash sha256:c294bb828c15ab3d
+// @hash sha256:95f2b36018fa8342
 // @ref default app.components.backup_recovery_error sha256:a97bdab540b175c8
 // Render the candidate OpenPGP key selection and recovery confirmation modal sorted newest-first, locking confirmation when a previous restore left an uncertain outcome.
 
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Key, Loader2, Star } from 'lucide-react'
+import { Key, Loader2, ShieldAlert, ShieldCheck, Star } from 'lucide-react'
 import type { KeyBundle } from '@fluux/openpgp-plugin'
 import { BackupRecoveryFailure } from './BackupRecoveryFailure'
 import { backupRecoveryError } from './backupRecoveryError'
@@ -79,7 +79,14 @@ export function KeyPickerDialog({ restoreBlocked = false, warning, recommendedFi
 
         <div className="flex-1 overflow-y-auto min-h-0 px-5">
           <div className="space-y-2 mb-4">
-            {sorted.map((bundle) => (
+            {sorted.map((bundle) => {
+              const algorithmSummary = [
+                bundle.primaryAlgorithm,
+                ...(bundle.encryptionAlgorithms ?? []),
+              ]
+                .filter(Boolean)
+                .join(' · ')
+              return (
               <label
                 key={bundle.fingerprint}
                 className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
@@ -98,11 +105,29 @@ export function KeyPickerDialog({ restoreBlocked = false, warning, recommendedFi
                   className="accent-fluux-brand"
                 />
                 <Key className="size-4 text-fluux-muted flex-shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                <div className="flex-1 min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className={`text-xs font-mono text-fluux-text ${warning ? 'break-all' : 'truncate'}`}>
                       {warning ? bundle.fingerprint.toUpperCase() : `…${bundle.fingerprint.slice(-8).toUpperCase()}`}
                     </span>
+                    {typeof bundle.isPostQuantum === 'boolean' && (
+                      <span
+                        className={`inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full ${
+                          bundle.isPostQuantum
+                            ? 'bg-fluux-green/15 text-fluux-green'
+                            : 'bg-fluux-yellow/15 text-fluux-yellow'
+                        }`}
+                      >
+                        {bundle.isPostQuantum ? (
+                          <ShieldCheck className="size-2.5" aria-hidden="true" />
+                        ) : (
+                          <ShieldAlert className="size-2.5" aria-hidden="true" />
+                        )}
+                        {bundle.isPostQuantum
+                          ? t('settings.encryption.pqc.badgePostQuantum')
+                          : t('settings.encryption.pqc.badgeClassical')}
+                      </span>
+                    )}
                     {bundle.fingerprint === recommendation && (
                       <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-fluux-brand">
                         <Star className="size-3" />
@@ -110,16 +135,29 @@ export function KeyPickerDialog({ restoreBlocked = false, warning, recommendedFi
                       </span>
                     )}
                   </div>
-                  {bundle.createdAt && (
-                    <span className="text-[11px] text-fluux-muted">
-                      {t('settings.encryption.keyPicker.created')}{' '}
-                      {formatDate(bundle.createdAt)}
-                    </span>
+                  {(bundle.createdAt || algorithmSummary) && (
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-fluux-muted">
+                      {bundle.createdAt && (
+                        <span>
+                          {t('settings.encryption.keyPicker.created')}{' '}
+                          {formatDate(bundle.createdAt)}
+                        </span>
+                      )}
+                      {bundle.createdAt && algorithmSummary && <span aria-hidden="true">·</span>}
+                      {algorithmSummary && <span className="font-mono">{algorithmSummary}</span>}
+                    </div>
                   )}
                 </div>
               </label>
-            ))}
+              )
+            })}
           </div>
+
+          {sorted.length > 1 && (
+            <p className="text-xs text-fluux-muted leading-snug mb-4">
+              {t('settings.encryption.decryptOnlyKeys.description')}
+            </p>
+          )}
 
           <BackupRecoveryFailure failure={failure} blocked={blocked} />
         </div>

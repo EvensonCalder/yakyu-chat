@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:c1763bf5e2ea213b
+// @hash sha256:ffecc6db104a24d2
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,27 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.26',
+    date: '2026-12-05',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Show key type badges (Post-quantum / Non-post-quantum), algorithms, and an archive preservation note in the multi-key backup picker.',
+          'Add a show/hide toggle and automatic whitespace trimming to the new-device server backup recovery input.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Refresh archived decrypt-only keys and server published keys immediately after server backup restore, key conflict resolution, rotation, or primary key switching.',
+          'Keep Web/PWA remembered unlock passphrases synchronized with restored backups across direct and multi-key picker restores so reloads do not prompt twice.',
+          'Hide the duplicate macOS standalone recovery button in OpenPGP settings when the local key is already active.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.25',
     date: '2026-12-04',

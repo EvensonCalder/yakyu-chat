@@ -1,5 +1,5 @@
 // @scope.file app.components.settings_components.open_pgp_settings
-// @hash sha256:f49c12f39dc920bf
+// @hash sha256:fb5b036143167893
 // @ref default app.accounts.security_account sha256:46e61f9177009838
 // @ref default app.components.settings_components.open_pgp_backup_status sha256:72d109f8ac50488d
 // @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
@@ -214,6 +214,16 @@ export function OpenPgpSettings() {
   const [showImportFileDialog, setShowImportFileDialog] = useState(false)
   const [pendingImportFileArmored, setPendingImportFileArmored] = useState<string | null>(null)
   const [keyVaultRefreshNonce, setKeyVaultRefreshNonce] = useState(0)
+  // Probe the server for an existing backup once the local plugin is
+  // ready. We don't spam this — fire once per transition into `ready`
+  // (or after the user has just published/restored, which we do by
+  // bumping a local "needs-refresh" nonce).
+  const [backupProbeNonce, setBackupProbeNonce] = useState(0)
+  const syncKeyVaultAfterChange = useCallback((nextFingerprint?: string | null) => {
+    if (nextFingerprint) setFingerprint(nextFingerprint)
+    setKeyVaultRefreshNonce((n) => n + 1)
+    setBackupProbeNonce((n) => n + 1)
+  }, [])
   const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
   const [pendingKeyPicker, setPendingKeyPicker] = useState<{
     candidates: KeyBundle[]
@@ -625,11 +635,11 @@ export function OpenPgpSettings() {
         setPendingIdentityChoice(null)
         return
       }
-      setFingerprint(result.fingerprint)
+      syncKeyVaultAfterChange(result.fingerprint)
       setPendingIdentityChoice(null)
       addToast('success', t('settings.encryption.restoreSuccess'))
     },
-    [client, t, addToast],
+    [client, syncKeyVaultAfterChange, t, addToast],
   )
 
   const handleIdentityChoiceImportFile = useCallback(async () => {
@@ -661,10 +671,10 @@ export function OpenPgpSettings() {
       throw new Error(t('settings.encryption.backupPluginUnavailable'))
     }
     const result = await plugin.retireAndGenerateIdentity()
-    setFingerprint(result.fingerprint)
+    syncKeyVaultAfterChange(result.fingerprint)
     setPendingIdentityChoice(null)
     addToast('success', t('settings.encryption.restoreSuccess'))
-  }, [client, t, addToast])
+  }, [client, syncKeyVaultAfterChange, t, addToast])
 
   const handleIdentityChoiceCancel = useCallback(() => {
     // User opted out — turn the toggle back off rather than leaving
@@ -684,11 +694,6 @@ export function OpenPgpSettings() {
     }
   }, [fingerprint, addToast, t])
 
-  // Probe the server for an existing backup once the local plugin is
-  // ready. We don't spam this — fire once per transition into `ready`
-  // (or after the user has just published/restored, which we do by
-  // bumping a local "needs-refresh" nonce).
-  const [backupProbeNonce, setBackupProbeNonce] = useState(0)
   useEffect(() => {
     if (pluginStatus !== 'ready') {
       setBackupStatus('checking')
@@ -810,16 +815,14 @@ export function OpenPgpSettings() {
         setShowRestoreDialog(false)
         return
       }
-      setFingerprint(result.fingerprint)
+      // Always bump both key-vault and backup-probe nonces so archived
+      // secondary keys refresh even when the restored primary fingerprint
+      // matches the already-displayed primary key.
+      syncKeyVaultAfterChange(result.fingerprint)
       setShowRestoreDialog(false)
-      // A successful restore is proof the server backup exists — bump the
-      // nonce so the effect re-probes instead of leaving a stale
-      // `unknown`/`checking` status line telling the user we still can't
-      // tell whether a backup exists.
-      setBackupProbeNonce((n) => n + 1)
       addToast('success', t('settings.encryption.restoreSuccess'))
     },
-    [client, addToast, t],
+    [client, syncKeyVaultAfterChange, addToast, t],
   )
 
   const handleKeyPickerConfirm = useCallback(
@@ -840,13 +843,12 @@ export function OpenPgpSettings() {
         selectedFingerprint,
         { typedPassphrase: pendingKeyPicker.typedPassphrase },
       )
-      setFingerprint(info.fingerprint)
+      syncKeyVaultAfterChange(info.fingerprint)
       setPendingKeyPicker(null)
       setPendingImportFileArmored(null)
-      setBackupProbeNonce((n) => n + 1)
       addToast('success', t('settings.encryption.restoreSuccess'))
     },
-    [pendingKeyPicker, client, addToast, t],
+    [pendingKeyPicker, client, syncKeyVaultAfterChange, addToast, t],
   )
 
   /**
@@ -902,6 +904,7 @@ export function OpenPgpSettings() {
         // Also on the failure path: the rotation itself committed, so
         // whatever the status line claimed before is stale either way.
         setBackupProbeNonce((n) => n + 1)
+        setKeyVaultRefreshNonce((n) => n + 1)
       }
       if (rotated?.fingerprint) {
         setFingerprint(rotated.fingerprint)
@@ -1003,10 +1006,9 @@ export function OpenPgpSettings() {
           }
           const targetFp = promoteFingerprint ?? liveArchived[0].fingerprint
           const result = await plugin.deletePrimaryKeyPromotingSecondary(targetFp)
-          setFingerprint(result.promotedFingerprint)
+          syncKeyVaultAfterChange(result.promotedFingerprint)
           setDeleteDialogArchivedKeys([])
           setShowDeleteConfirm(false)
-          setBackupProbeNonce((n) => n + 1)
           addToast('success', t('settings.encryption.deleteKeyPromotedSuccess'))
           setShowBackupDialog(true)
           return
@@ -1201,7 +1203,16 @@ export function OpenPgpSettings() {
 
         {/* Own-key conflict banner — shown above status when init detects a
             mismatch between the local key and what the server advertises */}
-        {openpgpEnabled && <OwnKeyConflictBanner />}
+        {openpgpEnabled && (
+          <OwnKeyConflictBanner
+            onResolved={() => {
+              const nextFp = (
+                client.e2ee?.getPlugin('openpgp') as { getOwnFingerprint?: () => string | null } | null | undefined
+              )?.getOwnFingerprint?.()
+              syncKeyVaultAfterChange(nextFp ?? undefined)
+            }}
+          />
+        )}
         {openpgpEnabled && <TrustStateCompromisedBanner />}
 
         {/* Web locked banner — shown when key exists but no session passphrase */}
@@ -1293,7 +1304,7 @@ export function OpenPgpSettings() {
           </div>
         )}
 
-        {platform().shell === 'desktop' && platform().os === 'macos' && (
+        {platform().shell === 'desktop' && platform().os === 'macos' && pluginStatus === 'recovery-needed' && (
           <button type="button" className="px-3 py-2 text-sm rounded-lg bg-fluux-hover text-fluux-text hover:bg-fluux-active disabled:opacity-60"
             disabled={!online || !client.e2ee?.getPlugin('openpgp') || keychainRetryBusy}
             onClick={() => setRecoveryManager(client.e2ee ?? null)}>
@@ -1442,7 +1453,7 @@ export function OpenPgpSettings() {
           <OpenPgpPqcControls
             plugin={client.e2ee?.getPlugin('openpgp') as OpenPgpPqcPlugin | null | undefined}
             fingerprint={fingerprint}
-            refreshNonce={keyVaultRefreshNonce}
+            refreshNonce={keyVaultRefreshNonce + pluginRegisteredAt}
             onCopyFingerprint={() => { void handleCopyFingerprint() }}
             isFingerprintCopied={isCopied}
             onExportPrimary={() => setShowExportFileDialog(true)}
@@ -1452,9 +1463,7 @@ export function OpenPgpSettings() {
             onDeletePrimary={() => { void handleDeleteKeyRequest() }}
             isDeletingPrimary={isDeleting}
             onUpgraded={(newFingerprint) => {
-              setFingerprint(newFingerprint)
-              setBackupProbeNonce((n) => n + 1)
-              setKeyVaultRefreshNonce((n) => n + 1)
+              syncKeyVaultAfterChange(newFingerprint)
               setShowBackupDialog(true)
             }}
           />
@@ -1546,7 +1555,7 @@ export function OpenPgpSettings() {
 
       {recoveryManager && <BackupRecoveryDialog client={client} manager={recoveryManager}
         onClose={() => setRecoveryManager(null)} onRestored={restoredFingerprint => {
-          setFingerprint(restoredFingerprint)
+          syncKeyVaultAfterChange(restoredFingerprint)
           setRecoveryNeeded(false)
           setGenerationFailed(false)
           setRecoveryManager(null)

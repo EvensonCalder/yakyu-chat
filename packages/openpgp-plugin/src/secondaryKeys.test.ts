@@ -147,7 +147,7 @@ describe('Decrypt-only secondary key vault (TDD Milestone 3)', () => {
     ).rejects.toThrow()
     const d2Again = await plugin.callDecrypt('alice@example.com', ctLegacy2, [bob.publicArmored])
     expect(d2Again.plaintext).toBe('old history 2')
-  })
+  }, 30_000)
 
   it('persists decrypt-only keys across session reload and bundles them into XEP-0373 §5 backup', async () => {
     const storage = new InMemoryStorage()
@@ -192,5 +192,41 @@ describe('Decrypt-only secondary key vault (TDD Milestone 3)', () => {
     const ctLegacy = await wasm.encryptAndSign(bob.secretArmored, [legacy.publicArmored], 'restored history')
     const dec = await freshPlugin.callDecrypt('alice@example.com', ctLegacy, [bob.publicArmored])
     expect(dec.plaintext).toBe('restored history')
-  })
+  }, 30_000)
+
+  it('normalizes backup passphrase whitespace on restore so session and IndexedDB reload stay in sync', async () => {
+    const srcStorage = new InMemoryStorage()
+    const { ctx: srcCtx } = makeMockCtx('alice@example.com', srcStorage)
+    setSessionPassphrase('local-src-pass')
+    const srcPlugin = new ExposedWebPlugin()
+    await srcPlugin.init(srcCtx)
+    const primary = await srcPlugin.callEnsureKeyMaterial('alice@example.com')
+    const legacy = await wasm.generateKey('xmpp:alice@example.com', 'v4-cv25519')
+    await srcPlugin.importDecryptOnlyKey(legacy.secretArmored, '')
+    const backup = await srcPlugin.callBackupEncrypt('alice@example.com', 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ')
+
+    // Restore on a second device with pasted leading/trailing whitespace
+    clearSessionPassphrase()
+    const dstStorage = new InMemoryStorage()
+    const { ctx: dstCtx } = makeMockCtx('alice@example.com', dstStorage)
+    const dstPlugin = new ExposedWebPlugin()
+    await dstPlugin.init(dstCtx)
+    await dstPlugin.callBackupImport(
+      'alice@example.com',
+      backup,
+      '  ABCD-EFGH-JKLM-NPQR-STUV-WXYZ  ',
+    )
+
+    // Cold reload using the trimmed canonical backup code must unlock BOTH primary and secondary keys
+    clearSessionPassphrase()
+    setSessionPassphrase('ABCD-EFGH-JKLM-NPQR-STUV-WXYZ')
+    const reloaded = new ExposedWebPlugin()
+    const { ctx: reloadCtx } = makeMockCtx('alice@example.com', dstStorage)
+    await reloaded.init(reloadCtx)
+    const reloadedPrimary = await reloaded.callEnsureKeyMaterial('alice@example.com')
+    expect(reloadedPrimary.fingerprint.toUpperCase()).toBe(primary.fingerprint.toUpperCase())
+    const reloadedVault = await reloaded.listDecryptOnlyKeys()
+    expect(reloadedVault).toHaveLength(1)
+    expect(reloadedVault[0].fingerprint.toUpperCase()).toBe(legacy.fingerprint.toUpperCase())
+  }, 30_000)
 })

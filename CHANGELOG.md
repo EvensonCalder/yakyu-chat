@@ -5,6 +5,19 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.26] - 2026-12-05
+
+### Improved
+
+- Show key type badges (Post-quantum / Non-post-quantum), algorithms, and a note explaining that unselected keys stay archived for decrypting message history in the multi-key backup picker.
+- Add a show/hide visibility toggle and automatic whitespace trimming to the server-backup recovery passphrase field on new devices.
+
+### Fixed
+
+- Immediately refresh the archived decrypt-only keys list and server published keys in OpenPGP settings after restoring from a server backup, resolving a key conflict, rotating, or switching primary keys (even when the primary fingerprint does not change).
+- Keep Web/PWA remembered unlock leases synchronized with the restored recovery code across direct and multi-key picker restores so reloading the browser does not fail and prompt for the passphrase a second time.
+- Hide the duplicate macOS standalone recovery button in OpenPGP settings once the local key is active and ready.
+
 ## [0.19.0-yakyu.25] - 2026-12-04
 
 ### Added
