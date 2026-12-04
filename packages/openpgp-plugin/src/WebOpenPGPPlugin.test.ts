@@ -2620,7 +2620,15 @@ describe('WebOpenPGPPlugin', () => {
         expect(fp).toMatch(/^[0-9A-Fa-f]{40,64}$/)
         let list = await alice.plugin.listPeerIdentities('bob@example.com')
         expect(list).toEqual([
-          { id: fp, fingerprint: fp, trust: 'tofu', usedForEncryption: true, allowedDecisions: ['verified', 'untrusted'] },
+          {
+            id: fp,
+            fingerprint: fp,
+            trust: 'tofu',
+            usedForEncryption: true,
+            algorithm: 'ML-DSA-65+Ed25519 · ML-KEM-768+X25519',
+            isPostQuantum: true,
+            allowedDecisions: ['verified', 'untrusted'],
+          },
         ])
 
         await alice.plugin.setIdentityTrust('bob@example.com', fp, 'verified')

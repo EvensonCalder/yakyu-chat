@@ -1,5 +1,5 @@
 // @scope.file app.components.delete_openpgp_key_dialog
-// @hash sha256:0e38e8f5ad186be0
+// @hash sha256:06338cc9ab476045
 // Own the confirmation modal for destroying the local OpenPGP identity key, exposing an opt-in server-backup deletion toggle only when a backup exists and surfacing partial failures inline.
 
 import { useCallback, useState } from 'react'
@@ -118,7 +118,7 @@ export function DeleteOpenpgpKeyDialog({
                       key={item.fingerprint}
                       className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
                         checked
-                          ? 'border-fluux-accent bg-fluux-accent/10'
+                          ? 'border-fluux-brand bg-fluux-brand/10'
                           : 'border-fluux-hover bg-fluux-surface hover:bg-fluux-hover/50'
                       }`}
                     >

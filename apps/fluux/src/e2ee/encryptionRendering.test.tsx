@@ -245,10 +245,11 @@ describe('encryption state as people see it', () => {
         "fingerprints": [
           "AAAA 1111 BBBB 2222 CCCC 3333 DDDD 4444 EEEE 5555",
         ],
-        "glance": "Encrypted, not verified",
+        "glance": "Encrypted, not verifiedOpenPGP",
         "glanceColors": [
           "text-fluux-muted",
           "text-fluux-text",
+          "text-fluux-muted",
           "text-fluux-muted",
         ],
         "headerButtons": [
@@ -285,10 +286,11 @@ describe('encryption state as people see it', () => {
         "fingerprints": [
           "AAAA 1111 BBBB 2222 CCCC 3333 DDDD 4444 EEEE 5555",
         ],
-        "glance": "Encrypted, not verified",
+        "glance": "Encrypted, not verifiedOpenPGP",
         "glanceColors": [
           "text-fluux-muted",
           "text-fluux-text",
+          "text-fluux-muted",
           "text-fluux-muted",
         ],
         "headerButtons": [
@@ -325,10 +327,11 @@ describe('encryption state as people see it', () => {
         "fingerprints": [
           "AAAA 1111 BBBB 2222 CCCC 3333 DDDD 4444 EEEE 5555",
         ],
-        "glance": "Verified and encrypted",
+        "glance": "Verified and encryptedOpenPGP",
         "glanceColors": [
           "text-fluux-encryption",
           "text-fluux-text",
+          "text-fluux-muted",
           "text-fluux-muted",
         ],
         "headerButtons": [
@@ -375,10 +378,11 @@ describe('encryption state as people see it', () => {
           "AAAA 1111 BBBB 2222 CCCC 3333 DDDD 4444 EEEE 5555",
           "BBBB 1111 CCCC 2222 DDDD 3333 EEEE 4444 FFFF 5555",
         ],
-        "glance": "Verified and encrypted",
+        "glance": "Verified and encryptedOpenPGP",
         "glanceColors": [
           "text-fluux-encryption",
           "text-fluux-text",
+          "text-fluux-muted",
           "text-fluux-muted",
         ],
         "headerButtons": [

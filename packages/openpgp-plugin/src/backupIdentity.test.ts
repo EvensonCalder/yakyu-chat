@@ -286,6 +286,10 @@ describe('server backup identity after file installation', () => {
     await f.plugin.backupSecretKey(meta.backupPassphrase)
     expect(f.plugin.getBackedUpFingerprint()).toBe(webMeta.bobFingerprint.toLowerCase())
     const server = await f.plugin.fetchSecretKeyBackup()
-    expect((await decode(server!)).map(key => key.getFingerprint().toLowerCase())).toEqual([webMeta.bobFingerprint.toLowerCase()])
+    // Bob is the active primary key (tsks[0]); Alice was preserved as decrypt-only when Bob was imported.
+    expect((await decode(server!)).map(key => key.getFingerprint().toLowerCase())).toEqual([
+      webMeta.bobFingerprint.toLowerCase(),
+      aliceFingerprint,
+    ])
   })
 })
