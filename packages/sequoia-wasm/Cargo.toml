@@ -1,0 +1,33 @@
+[package]
+name = "sequoia-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "WebAssembly Sequoia-PGP engine for Yakyu Chat (RFC 4880, RFC 9580, RFC 9980 PQC)."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen = "=0.2.130"
+sequoia-openpgp = { version = "2.5.0", default-features = false, features = [
+    "crypto-rust",
+    "compression-deflate",
+    "allow-experimental-crypto",
+    "allow-variable-time-crypto",
+] }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = "0.3"
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "debuginfo"

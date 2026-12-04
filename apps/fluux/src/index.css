@@ -873,7 +873,7 @@ em-emoji-picker {
 }
 
 /* @scope.begin app.ui.emoji_glyph_style */
-/* @hash sha256:d65cca22a9a82db8 */
+/* @hash sha256:2be5b349cb8c8129 */
 /* @ref app.components.conversation.message_body sha256:8b13f5ae2f9f1f62 : Limit the larger glyph slot to message bodies. */
 /* Paint artwork over selectable text. Give S-series glyphs in message bodies a larger slot shared by their poster and animation. */
 .emoji-glyph {
@@ -881,7 +881,8 @@ em-emoji-picker {
   display: inline-block;
   inline-size: 1.15em;
   block-size: 1.15em;
-  vertical-align: -0.18em;
+  vertical-align: -0.14em;
+  overflow: hidden;
   line-height: 1;
   white-space: nowrap;
   text-align: center;
@@ -899,11 +900,15 @@ em-emoji-picker {
   pointer-events: none;
 }
 
+[data-msg-text] .emoji-glyph[data-bundled-emoji] {
+  margin-inline: 0.2em;
+}
+
 [data-msg-text] .emoji-glyph[data-bundled-emoji^="s"] {
   inline-size: 2.25em;
   block-size: 2.25em;
-  vertical-align: middle;
-  overflow: clip;
+  vertical-align: text-bottom;
+  overflow: hidden;
 }
 
 .emoji-glyph[data-bundled-emoji] > img {

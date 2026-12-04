@@ -3,7 +3,7 @@
 // @ref default app.demo.animation.index sha256:dfd4f842d845f058
 // @ref default app.demo.demo_data sha256:a86037c537efc0e8
 // @ref default app.demo.demo_load_older sha256:f1843cfa433c6fa6
-// @ref default app.demo.demo_open_pgpplugin sha256:502df262d8ad762c
+// @ref default app.demo.demo_open_pgpplugin sha256:5786e7188d0f43c5
 // @ref default app.demo.perf_harness sha256:8e41ee85124d4bef
 // @ref default app.demo.rooms.discoverable_rooms sha256:efa4e0123b097520
 // @ref default app.demo.showcase.index sha256:4fbccd6a27d1410b

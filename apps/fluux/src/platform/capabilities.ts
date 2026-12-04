@@ -1,5 +1,5 @@
 // @scope.file app.platform.capabilities
-// @hash sha256:32fac08bd04675c3
+// @hash sha256:be039ee13749e108
 // Central capability model (`PlatformCapabilities` and `deriveCapabilities`) translating `(shell, os, osVersion)` into explicit feature flags and XEP-0198 Stream Management resumption windows.
 // Replaces scattered platform-identity checks with self-documenting, testable capability predicates.
 
@@ -243,7 +243,8 @@ export function deriveCapabilities(shell: PlatformShell, os: PlatformOS, osVersi
   const native = desktop || shell === 'mobile'
   const web = shell === 'web'
   const ios = shell === 'mobile' && os === 'ios'
-  const nativeOpenpgp = desktop || ios
+  const android = shell === 'mobile' && os === 'android'
+  const nativeOpenpgp = desktop || ios || android
   return {
     shell,
     os,
@@ -270,9 +271,10 @@ export function deriveCapabilities(shell: PlatformShell, os: PlatformOS, osVersi
     hasStableInstallIdentity: native,
 
     // Encryption. The native engine keeps the key's secret in the OS keychain,
-    // so nothing has to be unlocked per session there.
+    // so nothing has to be unlocked per session there. Web runs Sequoia WASM,
+    // so subkey rotation is supported on all platforms.
     keyNeedsSessionPassphrase: !nativeOpenpgp,
-    supportsKeyRotation: nativeOpenpgp,
+    supportsKeyRotation: true,
 
     // Notifications.
     notificationsManagedByOS: desktop || (shell === 'mobile' && (os === 'android' || os === 'ios')),

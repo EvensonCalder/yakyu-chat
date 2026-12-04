@@ -70,7 +70,7 @@ type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => bool
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.privacy.chat_state_preference sha256:788e3bff3d951f96
 // @ref default app.accounts.native_proxy sha256:344a2c3b9fa42ac3
-// @ref default app.platform.capabilities sha256:32fac08bd04675c3
+// @ref default app.platform.capabilities sha256:be039ee13749e108
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // Wire each account's XMPPClient with its own native proxy owner, chat-state preference, room OpenPGP policy, and E2EE/SM configuration.

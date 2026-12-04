@@ -1,11 +1,11 @@
 // @scope.file tauri.lib
-// @hash sha256:b4444a9462f12ac0
+// @hash sha256:fdf095e414f04688
 // @ref default tauri.android.keyboard_insets sha256:092b83ee9783117f
 // @ref default tauri.native_storage sha256:25787ad873c49d8f
-// @ref default tauri.openpgp sha256:ef2d38ea34d7b348
+// @ref default tauri.openpgp sha256:c1b59a62006c94a8
 // @ref default tauri.tls sha256:27f3858b518fc252
 // @ref default tauri.xmpp_proxy.mod sha256:c7217bb1028e07a5
-// Mobile Tauri entry point for iOS and Android, wiring the shared native XMPP proxy, TLS provider, and mobile-safe plugins. On iOS it also initializes keychain-backed OpenPGP key storage and prewarms the remembered account's key at launch; on Android it registers the native keyboard-insets plugin.
+// Mobile Tauri entry point for iOS and Android, wiring the shared native XMPP proxy, TLS provider, Sequoia-PGP OpenPGP backend, and mobile-safe plugins. On iOS it also initializes keychain-backed storage and prewarms the remembered account's key at launch; on Android it registers the native keyboard-insets plugin and app-sandboxed OpenPGP storage.
 
 //! Mobile host with the shared native XMPP proxy and mobile-safe plugins.
 #![cfg(any(target_os = "ios", target_os = "android"))]
@@ -25,17 +25,13 @@ mod ios_keychain;
 #[cfg(target_os = "ios")]
 #[path = "ios/notification_previews.rs"]
 mod ios_notification_previews;
-#[cfg(target_os = "ios")]
 mod keychain_refusal;
 #[cfg(target_os = "ios")]
 mod link_preview;
 #[cfg(target_os = "ios")]
 mod native_storage;
-#[cfg(target_os = "ios")]
 mod openpgp;
-#[cfg(target_os = "ios")]
 mod openpgp_backup;
-#[cfg(target_os = "ios")]
 mod openpgp_storage;
 mod tls;
 #[cfg(target_os = "ios")]
@@ -72,12 +68,10 @@ fn keyboard_insets<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-/// Keys live in the app data directory, unlocked by a passphrase in the
-/// keychain, as on desktop. The remembered account's key starts unlocking at
-/// launch so the Argon2id cost overlaps the XMPP login.
-#[cfg(target_os = "ios")]
+/// Keys live in the app data directory (unlocked by keychain on iOS, or
+/// app-sandboxed file storage on Android). On iOS the remembered account's key
+/// starts unlocking at launch so the Argon2id cost overlaps XMPP login.
 fn setup_openpgp(app: &mut tauri::App) {
-    use credentials::SecretStore;
     use std::sync::Arc;
     use tauri::Manager;
 
@@ -91,7 +85,9 @@ fn setup_openpgp(app: &mut tauri::App) {
     let state = Arc::new(openpgp::OpenpgpState::new(data_dir));
     app.manage(Arc::clone(&state));
 
+    #[cfg(target_os = "ios")]
     tauri::async_runtime::spawn_blocking(move || {
+        use credentials::SecretStore;
         if let Ok(Some(jid)) = ios_keychain::IosKeychain.get("last_user") {
             // The XEP-0373 trust-anchor UID, as `accountUserId` builds it in
             // `packages/openpgp-plugin/src/openpgpUserId.ts`.
@@ -125,7 +121,12 @@ pub fn run() {
     xmpp_proxy::set_dangerous_insecure_tls(false);
     let builder = tauri::Builder::default().plugin(xmpp_proxy::page_lifecycle());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(keyboard_insets());
+    let builder = builder
+        .plugin(keyboard_insets())
+        .setup(|app| {
+            setup_openpgp(app);
+            Ok(())
+        });
     #[cfg(target_os = "ios")]
     let builder = builder
         .plugin(tauri_plugin_push::init())
@@ -167,10 +168,18 @@ pub fn run() {
             openpgp::openpgp_keychain_retry_available,
             openpgp::openpgp_retry_keychain_access,
             openpgp::openpgp_backup_encrypt,
+            openpgp::openpgp_backup_encrypt_single_key,
             openpgp::openpgp_backup_import,
             openpgp::openpgp_backup_import_all,
             openpgp::openpgp_backup_import_selected,
             openpgp::openpgp_rotate_encryption_subkey,
+            openpgp::openpgp_list_decrypt_only_keys,
+            openpgp::openpgp_import_decrypt_only_keys,
+            openpgp::openpgp_remove_decrypt_only_key,
+            openpgp::openpgp_upgrade_to_pqc,
+            openpgp::openpgp_promote_decrypt_only_key,
+            openpgp::openpgp_delete_primary_key_promoting_secondary,
+            openpgp::openpgp_rotate_primary_key,
             upload::upload_file,
             upload::upload_file_from_path,
             download::download_file,
@@ -181,7 +190,30 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         xmpp_proxy::commands::xmpp_proxy_page_generation,
         xmpp_proxy::commands::start_xmpp_proxy,
-        xmpp_proxy::commands::stop_xmpp_proxy
+        xmpp_proxy::commands::stop_xmpp_proxy,
+        openpgp::openpgp_ensure_key,
+        openpgp::openpgp_prewarm,
+        openpgp::openpgp_encrypt,
+        openpgp::openpgp_decrypt,
+        openpgp::openpgp_fingerprint,
+        openpgp::openpgp_validate_cert,
+        openpgp::openpgp_forget_account,
+        openpgp::openpgp_has_persisted_key,
+        openpgp::openpgp_keychain_retry_available,
+        openpgp::openpgp_retry_keychain_access,
+        openpgp::openpgp_backup_encrypt,
+        openpgp::openpgp_backup_encrypt_single_key,
+        openpgp::openpgp_backup_import,
+        openpgp::openpgp_backup_import_all,
+        openpgp::openpgp_backup_import_selected,
+        openpgp::openpgp_rotate_encryption_subkey,
+        openpgp::openpgp_list_decrypt_only_keys,
+        openpgp::openpgp_import_decrypt_only_keys,
+        openpgp::openpgp_remove_decrypt_only_key,
+        openpgp::openpgp_upgrade_to_pqc,
+        openpgp::openpgp_promote_decrypt_only_key,
+        openpgp::openpgp_delete_primary_key_promoting_secondary,
+        openpgp::openpgp_rotate_primary_key
     ]);
     builder
         .plugin(tauri_plugin_notification::init())

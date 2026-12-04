@@ -1,5 +1,5 @@
 // @scope.file sdk.core.e2ee.types
-// @hash sha256:6c0ff255cf0168b8
+// @hash sha256:7edba2ad7a690e4e
 // Define the E2EEPlugin trait, protocol descriptors, trust/verification models, and host XMPPPrimitives/PluginContext contracts for protocol-agnostic encryption plugins. Keeps payloads JSON-serializable so plugins can run in TypeScript, WASM, or native runtimes while strategy selection stays in E2EEManager.
 
 /**
@@ -389,6 +389,10 @@ export interface PeerIdentity {
   problem?: { code: string; detail: string }
   /** Device name, when the protocol publishes one. */
   label?: string
+  /** Key algorithm summary (e.g. `ML-DSA-65+Ed25519 · ML-KEM-768+X25519`). */
+  algorithm?: string
+  /** True when this identity uses post-quantum encryption. */
+  isPostQuantum?: boolean
   /** True while the identity appeared without the user having seen it; drives the "new contact" nudge. */
   isNew?: boolean
   /** Decisions {@link E2EEPlugin.setIdentityTrust} accepts for this identity right now. */

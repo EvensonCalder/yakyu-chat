@@ -1,7 +1,7 @@
 // @scope.file openpgp.sequoia_pgp_plugin
-// @hash sha256:7eab908b72a1be36
+// @hash sha256:6d8e4208e112653f
 // @ref default openpgp.classify_boundary_error sha256:fda43640881253ec
-// @ref default openpgp.key_export_naming sha256:4cfee53ab23a7001
+// @ref default openpgp.key_export_naming sha256:3179153e36461acd
 // @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // Desktop OpenPGP plugin subclass of OpenPGPPluginBase that delegates all cryptographic and secret-key persistence operations to the Rust Sequoia-PGP backend over Tauri IPC. Wraps native invocations with per-operation timeouts, error classification, and injected host file I/O so no Tauri dialog or filesystem modules leak into the package.
@@ -25,7 +25,7 @@
 import { E2EEPluginError } from '@fluux/sdk'
 import { OpenPGPPluginBase } from './OpenPGPPluginBase'
 import { accountUserId } from './openpgpUserId'
-import { keyExportFilename } from './keyExportNaming'
+import { keyExportFilename, singleKeyExportFilename } from './keyExportNaming'
 import { classifyBoundaryError } from './classifyBoundaryError'
 import type { OpenPGPFileIO } from './hostFileIO'
 import type {
@@ -34,6 +34,7 @@ import type {
   DecryptOutput,
   KeyBundle,
   KeychainRetryAvailability,
+  SecondaryKeyInfo,
 } from './types'
 
 /**
@@ -87,7 +88,14 @@ const NATIVE_CALL_TIMEOUTS_MS: NativeCallTimeouts = {
 const KEY_MATERIAL_COMMANDS = new Set([
   'openpgp_ensure_key',
   'openpgp_rotate_encryption_subkey',
+  'openpgp_upgrade_to_pqc',
+  'openpgp_promote_decrypt_only_key',
+  'openpgp_delete_primary_key_promoting_secondary',
+  'openpgp_rotate_primary_key',
+  'openpgp_import_decrypt_only_keys',
+  'openpgp_remove_decrypt_only_key',
   'openpgp_backup_encrypt',
+  'openpgp_backup_encrypt_single_key',
   'openpgp_backup_import',
   'openpgp_backup_import_all',
   'openpgp_backup_import_selected',
@@ -226,8 +234,82 @@ export class SequoiaPgpPlugin extends OpenPGPPluginBase {
     return this.invoke<KeyBundle>('openpgp_rotate_encryption_subkey', { accountJid })
   }
 
+  protected override async listDecryptOnlyKeyMaterial(
+    accountJid: string,
+  ): Promise<SecondaryKeyInfo[]> {
+    return this.invoke<SecondaryKeyInfo[]>('openpgp_list_decrypt_only_keys', { accountJid })
+  }
+
+  protected override async importDecryptOnlyKeyMaterial(
+    accountJid: string,
+    armoredOrBackup: string,
+    passphrase: string,
+  ): Promise<SecondaryKeyInfo[]> {
+    return this.invoke<SecondaryKeyInfo[]>('openpgp_import_decrypt_only_keys', {
+      accountJid,
+      armoredOrBackup,
+      passphrase,
+    })
+  }
+
+  protected override async removeDecryptOnlyKeyMaterial(
+    accountJid: string,
+    fingerprint: string,
+  ): Promise<void> {
+    await this.invoke<void>('openpgp_remove_decrypt_only_key', {
+      accountJid,
+      fingerprint,
+    })
+  }
+
+  protected override async upgradeKeyMaterialToPqc(accountJid: string): Promise<KeyBundle> {
+    return this.invoke<KeyBundle>('openpgp_upgrade_to_pqc', {
+      accountJid,
+      userId: accountUserId(accountJid),
+    })
+  }
+
+  protected override async promoteDecryptOnlyKeyMaterial(
+    accountJid: string,
+    fingerprint: string,
+  ): Promise<KeyBundle> {
+    return this.invoke<KeyBundle>('openpgp_promote_decrypt_only_key', {
+      accountJid,
+      fingerprint,
+    })
+  }
+
+  protected override async deletePrimaryKeyPromotingSecondaryMaterial(
+    accountJid: string,
+    promoteFingerprint: string,
+  ): Promise<KeyBundle> {
+    return this.invoke<KeyBundle>('openpgp_delete_primary_key_promoting_secondary', {
+      accountJid,
+      promoteFingerprint,
+    })
+  }
+
+  protected override async rotatePrimaryKeyMaterial(accountJid: string): Promise<KeyBundle> {
+    return this.invoke<KeyBundle>('openpgp_rotate_primary_key', {
+      accountJid,
+      userId: accountUserId(accountJid),
+    })
+  }
+
   protected async backupEncrypt(accountJid: string, passphrase: string): Promise<string> {
     return this.invoke<string>('openpgp_backup_encrypt', { accountJid, passphrase })
+  }
+
+  protected override async backupEncryptSingleKey(
+    accountJid: string,
+    fingerprint: string,
+    passphrase: string,
+  ): Promise<string> {
+    return this.invoke<string>('openpgp_backup_encrypt_single_key', {
+      accountJid,
+      fingerprint,
+      passphrase,
+    })
   }
 
   protected async backupImport(
@@ -342,6 +424,27 @@ export class SequoiaPgpPlugin extends OpenPGPPluginBase {
       throw this.toPluginError('exportKeyToFile', err)
     }
     return this.fileIO.saveFile(keyExportFilename(ctx.account.jid), armoredMessage)
+  }
+
+  async exportSingleKeyToFile(fingerprint: string, passphrase: string): Promise<boolean> {
+    const ctx = this.requireCtx()
+    if (!this.ownBundle) {
+      throw new E2EEPluginError(
+        'permanent',
+        'no-identity',
+        'SequoiaPgpPlugin: no identity to export — call ensureIdentity first',
+      )
+    }
+    let armoredMessage: string
+    try {
+      armoredMessage = await this.buildSingleKeyExportArmor(fingerprint, passphrase)
+    } catch (err) {
+      throw this.toPluginError('exportSingleKeyToFile', err)
+    }
+    return this.fileIO.saveFile(
+      singleKeyExportFilename(ctx.account.jid, fingerprint),
+      armoredMessage,
+    )
   }
 
   async pickKeyFile(): Promise<string | null> {

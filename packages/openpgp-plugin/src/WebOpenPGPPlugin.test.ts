@@ -353,8 +353,9 @@ describe('WebOpenPGPPlugin', () => {
       await plugin.init(ctx)
 
       const bundle = await plugin.callEnsureKeyMaterial('alice@example.com')
-      // v4 ECC fingerprint is 40 hex chars (SHA-1). openpgp.js emits lowercase.
-      expect(bundle.fingerprint).toMatch(/^[a-f0-9]{40}$/)
+      // v6 RFC 9980 PQC fingerprint is 64 hex chars (SHA-256).
+      expect(bundle.fingerprint).toMatch(/^[a-f0-9]{64}$/)
+      expect(bundle.isPostQuantum).toBe(true)
       expect(bundle.publicArmored).toContain('BEGIN PGP PUBLIC KEY BLOCK')
       expect(bundle.keychainBacked).toBe(false)
     })
@@ -369,20 +370,19 @@ describe('WebOpenPGPPlugin', () => {
 
       // The internal bundle representation stays lower-case (openpgp.js form);
       // only the wire form is upper-cased.
-      expect(bundle.fingerprint).toMatch(/^[a-f0-9]{40}$/)
+      expect(bundle.fingerprint).toMatch(/^[a-f0-9]{64}$/)
       const upper = bundle.fingerprint.toUpperCase()
 
-      // Metadata node: a v4 (40-hex) key advertises v4-fingerprint in
-      // upper-case hex and must NOT advertise a (malformed 40-hex)
-      // v6-fingerprint.
+      // Metadata node: a v6 (64-hex) key advertises v6-fingerprint in
+      // upper-case hex and must NOT advertise a v4-fingerprint.
       const metaItems = shared.get(pepKey('alice@example.com', 'urn:xmpp:openpgp:0:public-keys'))
       expect(metaItems).toBeDefined()
       const pubkeyMeta = (metaItems![0].payload as XMLElementData).children.find(
         (c): c is XMLElementData => typeof c !== 'string' && c.name === 'pubkey-metadata',
       )
-      expect(pubkeyMeta?.attrs['v4-fingerprint']).toBe(upper)
-      expect(pubkeyMeta?.attrs['v6-fingerprint']).toBeUndefined()
-      expect(pubkeyMeta?.attrs['v4-fingerprint']).toMatch(/^[A-F0-9]{40}$/)
+      expect(pubkeyMeta?.attrs['v6-fingerprint']).toBe(upper)
+      expect(pubkeyMeta?.attrs['v4-fingerprint']).toBeUndefined()
+      expect(pubkeyMeta?.attrs['v6-fingerprint']).toMatch(/^[A-F0-9]{64}$/)
 
       // Data node id must use the same upper-case fingerprint, never the lower-case one.
       expect(
@@ -657,26 +657,20 @@ describe('WebOpenPGPPlugin', () => {
 
       // A peer signs a message addressed to us, but their clock is 2 minutes
       // ahead of ours.
-      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-      const { privateKey: senderPriv } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:bob@example.com' }],
-        format: 'object',
-      })
-      const twoMinutesAhead = new Date(Date.now() + 2 * 60 * 1000)
-      const ciphertext = await encrypt({
-        message: await createMessage({ text: 'hello from a fast clock' }),
-        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-        signingKeys: senderPriv,
-        date: twoMinutesAhead,
-        format: 'armored',
-      })
+      const wasm = await import('@fluux/sequoia-wasm')
+      const sender = await wasm.generateKey('xmpp:bob@example.com', 'v6-pqc')
+      const twoMinutesAhead = Date.now() + 2 * 60 * 1000
+      const ciphertext = await wasm.encryptAndSignAt(
+        sender.secretArmored,
+        [ownBundle.publicArmored],
+        'hello from a fast clock',
+        twoMinutesAhead,
+      )
 
       const decrypted = await plugin.callDecryptWithOwnKey(
         'bob@example.com',
         ciphertext,
-        senderPriv.toPublic().armor(),
+        sender.publicArmored,
       )
 
       expect(decrypted.plaintext).toBe('hello from a fast clock')
@@ -695,26 +689,20 @@ describe('WebOpenPGPPlugin', () => {
       await plugin.init(ctx)
       const ownBundle = await plugin.callEnsureKeyMaterial('alice@example.com')
 
-      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-      const { privateKey: senderPriv } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:bob@example.com' }],
-        format: 'object',
-      })
-      const thirtyDaysAhead = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-      const ciphertext = await encrypt({
-        message: await createMessage({ text: 'far-future forgery attempt' }),
-        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-        signingKeys: senderPriv,
-        date: thirtyDaysAhead,
-        format: 'armored',
-      })
+      const wasm = await import('@fluux/sequoia-wasm')
+      const sender = await wasm.generateKey('xmpp:bob@example.com', 'v6-pqc')
+      const thirtyDaysAhead = Date.now() + 30 * 24 * 60 * 60 * 1000
+      const ciphertext = await wasm.encryptAndSignAt(
+        sender.secretArmored,
+        [ownBundle.publicArmored],
+        'far-future forgery attempt',
+        thirtyDaysAhead,
+      )
 
       const decrypted = await plugin.callDecryptWithOwnKey(
         'bob@example.com',
         ciphertext,
-        senderPriv.toPublic().armor(),
+        sender.publicArmored,
       )
 
       expect(decrypted.signaturePresent).toBe(true)
@@ -731,26 +719,20 @@ describe('WebOpenPGPPlugin', () => {
       await plugin.init(ctx)
       const ownBundle = await plugin.callEnsureKeyMaterial('alice@example.com')
 
-      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-      const { privateKey: senderPriv } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:bob@example.com' }],
-        format: 'object',
-      })
-      const twoHoursAhead = new Date(Date.now() + 2 * 60 * 60 * 1000)
-      const ciphertext = await encrypt({
-        message: await createMessage({ text: 'too far in the future' }),
-        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-        signingKeys: senderPriv,
-        date: twoHoursAhead,
-        format: 'armored',
-      })
+      const wasm = await import('@fluux/sequoia-wasm')
+      const sender = await wasm.generateKey('xmpp:bob@example.com', 'v6-pqc')
+      const twoHoursAhead = Date.now() + 2 * 60 * 60 * 1000
+      const ciphertext = await wasm.encryptAndSignAt(
+        sender.secretArmored,
+        [ownBundle.publicArmored],
+        'too far in the future',
+        twoHoursAhead,
+      )
 
       const decrypted = await plugin.callDecryptWithOwnKey(
         'bob@example.com',
         ciphertext,
-        senderPriv.toPublic().armor(),
+        sender.publicArmored,
       )
 
       expect(decrypted.signatureVerified).toBe(false)
@@ -766,30 +748,19 @@ describe('WebOpenPGPPlugin', () => {
       await plugin.init(ctx)
       const ownBundle = await plugin.callEnsureKeyMaterial('alice@example.com')
 
-      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-      const { privateKey: actualSigner } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:bob@example.com' }],
-        format: 'object',
-      })
-      const { privateKey: wrongKey } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:mallory@example.com' }],
-        format: 'object',
-      })
-      const ciphertext = await encrypt({
-        message: await createMessage({ text: 'signed by the wrong key' }),
-        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-        signingKeys: actualSigner,
-        format: 'armored',
-      })
+      const wasm = await import('@fluux/sequoia-wasm')
+      const actualSigner = await wasm.generateKey('xmpp:bob@example.com', 'v6-pqc')
+      const wrongKey = await wasm.generateKey('xmpp:mallory@example.com', 'v6-pqc')
+      const ciphertext = await wasm.encryptAndSign(
+        actualSigner.secretArmored,
+        [ownBundle.publicArmored],
+        'signed by the wrong key',
+      )
 
       const decrypted = await plugin.callDecryptWithOwnKey(
         'bob@example.com',
         ciphertext,
-        wrongKey.toPublic().armor(), // verify against a different key
+        wrongKey.publicArmored, // verify against a different key
       )
 
       expect(decrypted.signatureVerified).toBe(false)
@@ -1378,7 +1349,7 @@ describe('WebOpenPGPPlugin', () => {
       // Must be the full 40-char v4 fingerprint, matching Alice's primary FP.
       // Upper-cased to the XEP-0373 wire form (toXep0373Fingerprint), matching
       // Sequoia's UPPERCASE hex so cross-backend trust lookups agree.
-      expect(decrypted.signerFingerprint).toMatch(/^[A-F0-9]{40}$/)
+      expect(decrypted.signerFingerprint).toMatch(/^[A-F0-9]{64}$/)
       expect(decrypted.signerFingerprint!.toLowerCase()).toBe(
         aliceBundle.fingerprint.toLowerCase(),
       )
@@ -1432,32 +1403,21 @@ describe('WebOpenPGPPlugin', () => {
       await alice.init(ctx)
       const ownBundle = await alice.callEnsureKeyMaterial('alice@example.com')
 
-      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-      const { privateKey: decoy } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:decoy@example.com' }],
-        format: 'object',
-      })
-      const { privateKey: signer } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:bob@example.com' }],
-        format: 'object',
-      })
+      const wasm = await import('@fluux/sequoia-wasm')
+      const decoy = await wasm.generateKey('xmpp:decoy@example.com', 'v6-pqc')
+      const signer = await wasm.generateKey('xmpp:bob@example.com', 'v6-pqc')
 
-      const ciphertext = await encrypt({
-        message: await createMessage({ text: 'signed by one of several' }),
-        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-        signingKeys: signer,
-        format: 'armored',
-      })
+      const ciphertext = await wasm.encryptAndSign(
+        signer.secretArmored,
+        [ownBundle.publicArmored],
+        'signed by one of several',
+      )
 
       // The signer is the SECOND key supplied — verification must find it
       // among the candidates, not assume the first.
       const decrypted = await alice.callDecryptWithSenders('alice@example.com', ciphertext, [
-        decoy.toPublic().armor(),
-        signer.toPublic().armor(),
+        decoy.publicArmored,
+        signer.publicArmored,
       ])
 
       expect(decrypted.plaintext).toBe('signed by one of several')
@@ -1466,7 +1426,7 @@ describe('WebOpenPGPPlugin', () => {
       expect(decrypted.signaturePresent).toBe(true)
       // The PRIMARY certificate fingerprint of the signer, upper-cased — NOT
       // the signature's short key ID (which would break trust lookups).
-      expect(decrypted.signerFingerprint).toBe(signer.getFingerprint().toUpperCase())
+      expect(decrypted.signerFingerprint).toBe(signer.fingerprint.toUpperCase())
     })
 
     it('reports missing-key with null fingerprint when the signing key is absent', async () => {
@@ -1476,31 +1436,20 @@ describe('WebOpenPGPPlugin', () => {
       await alice.init(ctx)
       const ownBundle = await alice.callEnsureKeyMaterial('alice@example.com')
 
-      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-      const { privateKey: decoy } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:decoy@example.com' }],
-        format: 'object',
-      })
-      const { privateKey: signer } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:bob@example.com' }],
-        format: 'object',
-      })
+      const wasm = await import('@fluux/sequoia-wasm')
+      const decoy = await wasm.generateKey('xmpp:decoy@example.com', 'v6-pqc')
+      const signer = await wasm.generateKey('xmpp:bob@example.com', 'v6-pqc')
 
-      const ciphertext = await encrypt({
-        message: await createMessage({ text: 'signed but signer not supplied' }),
-        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-        signingKeys: signer,
-        format: 'armored',
-      })
+      const ciphertext = await wasm.encryptAndSign(
+        signer.secretArmored,
+        [ownBundle.publicArmored],
+        'signed but signer not supplied',
+      )
 
       // Only a decoy sender key is supplied — the real signer is absent, so
       // verification cannot be attempted: missing-key, not a bad signature.
       const decrypted = await alice.callDecryptWithSenders('alice@example.com', ciphertext, [
-        decoy.toPublic().armor(),
+        decoy.publicArmored,
       ])
 
       expect(decrypted.plaintext).toBe('signed but signer not supplied')
@@ -1517,20 +1466,14 @@ describe('WebOpenPGPPlugin', () => {
       await alice.init(ctx)
       const ownBundle = await alice.callEnsureKeyMaterial('alice@example.com')
 
-      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-      const { privateKey: signer } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:bob@example.com' }],
-        format: 'object',
-      })
+      const wasm = await import('@fluux/sequoia-wasm')
+      const signer = await wasm.generateKey('xmpp:bob@example.com', 'v6-pqc')
 
-      const ciphertext = await encrypt({
-        message: await createMessage({ text: 'signed before sender key cached' }),
-        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-        signingKeys: signer,
-        format: 'armored',
-      })
+      const ciphertext = await wasm.encryptAndSign(
+        signer.secretArmored,
+        [ownBundle.publicArmored],
+        'signed before sender key cached',
+      )
 
       const decrypted = await alice.callDecryptWithSenders('alice@example.com', ciphertext, [])
 
@@ -1548,34 +1491,25 @@ describe('WebOpenPGPPlugin', () => {
       await alice.init(ctx)
       const ownBundle = await alice.callEnsureKeyMaterial('alice@example.com')
 
-      const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-      const { privateKey: signer } = await generateKey({
-        type: 'ecc',
-        curve: 'curve25519Legacy',
-        userIDs: [{ name: 'xmpp:gajim@example.com' }],
-        subkeys: [
-          { type: 'ecc', curve: 'curve25519Legacy', sign: true },
-          { type: 'ecc', curve: 'curve25519Legacy', sign: false },
-        ],
-        format: 'object',
-      })
+      // Sequoia generates a dedicated [S] signing subkey + [E] encryption subkey (same layout as Gajim/Sequoia).
+      const wasm = await import('@fluux/sequoia-wasm')
+      const signer = await wasm.generateKey('xmpp:gajim@example.com', 'v4-cv25519')
 
-      const ciphertext = await encrypt({
-        message: await createMessage({ text: 'hello from Gajim Sequoia-PGP subkey' }),
-        encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-        signingKeys: signer,
-        format: 'armored',
-      })
+      const ciphertext = await wasm.encryptAndSign(
+        signer.secretArmored,
+        [ownBundle.publicArmored],
+        'hello from Gajim Sequoia-PGP subkey',
+      )
 
       const decrypted = await alice.callDecryptWithSenders('alice@example.com', ciphertext, [
-        signer.toPublic().armor(),
+        signer.publicArmored,
       ])
 
       expect(decrypted.plaintext).toBe('hello from Gajim Sequoia-PGP subkey')
       expect(decrypted.signatureStatus).toBe('verified')
       expect(decrypted.signatureVerified).toBe(true)
       expect(decrypted.signaturePresent).toBe(true)
-      expect(decrypted.signerFingerprint).toBe(signer.getFingerprint().toUpperCase())
+      expect(decrypted.signerFingerprint).toBe(signer.fingerprint.toUpperCase())
     })
   })
 
@@ -2137,7 +2071,7 @@ describe('WebOpenPGPPlugin', () => {
       expect(retractedNodes).toContain(`urn:xmpp:openpgp:0:public-keys:${oldFp2}`)
 
       // Step 4: a fresh fingerprint was generated.
-      expect(result.fingerprint).toMatch(/^[a-f0-9]{40}$/)
+      expect(result.fingerprint).toMatch(/^[a-f0-9]{64}$/)
       expect(result.fingerprint).not.toBe(oldFp1)
       expect(result.fingerprint).not.toBe(oldFp2)
 
@@ -2225,7 +2159,7 @@ describe('WebOpenPGPPlugin', () => {
       await plugin.init(ctx)
 
       const result = await plugin.retireAndGenerateIdentity()
-      expect(result.fingerprint).toMatch(/^[a-f0-9]{40}$/)
+      expect(result.fingerprint).toMatch(/^[a-f0-9]{64}$/)
       expect(publishedNew).toBe(true)
     })
   })
@@ -3379,8 +3313,9 @@ describe('key expiration (XEP-0373 §5 cross-client restore)', () => {
     await plugin.init(ctx)
 
     const bundle = await plugin.callEnsureKeyMaterial('alice@example.com')
-
-    expect(await primaryExpiration(bundle.publicArmored)).toBe(Infinity)
+    const wasm = await import('@fluux/sequoia-wasm')
+    const validated = await wasm.validateCert(bundle.publicArmored)
+    expect(validated.hasExpiration).toBe(false)
   })
 
   it('clears the expiration on a stored key when unlocking it', async () => {
@@ -3501,25 +3436,20 @@ describe('WebOpenPGPPlugin seal to self', () => {
 
   it('discards text sealed to the key but signed by another key', async () => {
     const { plugin, ownBundle } = await readyPlugin()
-    const { generateKey, createMessage, encrypt, readKey } = await import('openpgp')
-    const { privateKey: stranger } = await generateKey({ type: 'ecc', curve: 'curve25519Legacy', userIDs: [{ name: 'xmpp:mallory@example.com' }], format: 'object' })
-    const forged = await encrypt({
-      message: await createMessage({ text: 'forged entry' }),
-      encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-      signingKeys: stranger,
-      format: 'armored',
-    })
+    const wasm = await import('@fluux/sequoia-wasm')
+    const stranger = await wasm.generateKey('xmpp:mallory@example.com', 'v6-pqc')
+    const forged = await wasm.encryptAndSign(
+      stranger.secretArmored,
+      [ownBundle.publicArmored],
+      'forged entry',
+    )
     expect(await plugin.openFromSelf(forged)).toBeNull()
   })
 
   it('discards text sealed to the key with no signature at all', async () => {
     const { plugin, ownBundle } = await readyPlugin()
-    const { createMessage, encrypt, readKey } = await import('openpgp')
-    const unsigned = await encrypt({
-      message: await createMessage({ text: 'unsigned entry' }),
-      encryptionKeys: await readKey({ armoredKey: ownBundle.publicArmored }),
-      format: 'armored',
-    })
+    const wasm = await import('@fluux/sequoia-wasm')
+    const unsigned = await wasm.encryptUnsigned([ownBundle.publicArmored], 'unsigned entry')
     expect(await plugin.openFromSelf(unsigned)).toBeNull()
   })
 

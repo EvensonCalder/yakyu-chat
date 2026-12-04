@@ -1,7 +1,7 @@
 // @scope.file app.components.contact_profile.tabs.security_tab
-// @hash sha256:bc42617e81b761b8
+// @hash sha256:584fcd021987444e
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
-// @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
+// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
 // Render the full per-contact E2EE security inspector across all conversation encryption states, protocol identity groups, key fingerprints (`formatFingerprint`), rejection details, and per-key trust decisions. Distinguishes keys awaiting trust data from keys requiring user decisions and surfaces only SDK-permitted `allowedDecisions` actions.
 import { useTranslation } from 'react-i18next'
 import { Loader2, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react'
@@ -269,16 +269,34 @@ function IdentityRow({
   const visual = trustVisual(identity.trust)
   return (
     <div className="rounded-lg bg-fluux-bg/40 px-3 py-2 space-y-1.5" data-testid="identity-row">
-      <div className="flex items-center justify-between gap-2">
-        <span className={`text-xs font-medium ${visual.colorClass}`}>
-          {/* A key waiting for trust data of an earlier version or of the
-              account's other devices needs no decision yet: say what it waits for. */}
-          {identity.notUsedReason === 'trust-pending'
-            ? t('contacts.encryption.trustPendingTitle')
-            : t(`contacts.encryption.keyTrust.${identity.trust}`)}
-        </span>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className={`text-xs font-medium ${visual.colorClass}`}>
+            {/* A key waiting for trust data of an earlier version or of the
+                account's other devices needs no decision yet: say what it waits for. */}
+            {identity.notUsedReason === 'trust-pending'
+              ? t('contacts.encryption.trustPendingTitle')
+              : t(`contacts.encryption.keyTrust.${identity.trust}`)}
+          </span>
+          {identity.isPostQuantum !== undefined && (
+            <span
+              className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
+                identity.isPostQuantum
+                  ? 'bg-fluux-green/15 text-fluux-green'
+                  : 'bg-fluux-yellow/15 text-fluux-yellow'
+              }`}
+            >
+              {identity.isPostQuantum
+                ? t('settings.encryption.pqc.badgePostQuantum')
+                : t('settings.encryption.pqc.badgeClassical')}
+            </span>
+          )}
+        </div>
         {identity.label && <span className="text-xs text-fluux-muted truncate">{identity.label}</span>}
       </div>
+      {identity.algorithm && (
+        <div className="text-[11px] font-mono text-fluux-muted">{identity.algorithm}</div>
+      )}
       {identity.fingerprint && (
         <code className="block text-xs font-mono text-fluux-text break-all leading-relaxed">
           {formatFingerprint(identity.fingerprint)}

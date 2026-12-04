@@ -34,6 +34,7 @@
   },
   "dependencies": {
     "@fluux/sdk": "*",
+    "@fluux/sequoia-wasm": "*",
     "openpgp": "^6.3.0"
   },
   "devDependencies": {

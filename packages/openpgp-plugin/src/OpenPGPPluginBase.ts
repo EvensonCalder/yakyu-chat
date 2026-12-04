@@ -1,5 +1,5 @@
 // @scope.file openpgp.open_pgpplugin_base
-// @hash sha256:de2ad247354f831b
+// @hash sha256:aba9d873162ec8d6
 // @ref default openpgp.backup_identity sha256:902778b3655d1b98
 // @ref default openpgp.backup_marker sha256:3333d5919e876178
 // @ref default openpgp.backup_passphrase sha256:64cbb7babb895a2d
@@ -8,10 +8,10 @@
 // @ref default openpgp.legacy_trust_migration sha256:f57a0c4f5b2d5917
 // @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad
 // @ref default openpgp.ox_public_keys_list sha256:678bf3b06d492a4c
-// @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
-// @ref default openpgp.peer_cert_cache sha256:4fdba7911b676bc3
+// @ref default openpgp.passphrase_format_header sha256:e9c1efd06945392c
+// @ref default openpgp.peer_cert_cache sha256:d224c52c99308104
 // @ref default openpgp.secret_key_probe sha256:5d48cebbad7e83f0
-// @ref default openpgp.trust_records sha256:3f570f5db9a320b6
+// @ref default openpgp.trust_records sha256:9786b32625d18c14
 // @ref default openpgp.trust_state_integrity sha256:588da1fa074f7e23
 // @ref default openpgp.verification_sync sha256:57554a1ab1e20d31
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
@@ -124,6 +124,8 @@ import {
   serializePeerCache,
   activePublics,
   activeFingerprints,
+  selectEncryptionCerts,
+  hasPostQuantumCert,
   eligibleVerifierPublics,
   upsertActive,
   markDepartedInactive,
@@ -168,6 +170,8 @@ import {
   type KeychainRetryState,
   type KeyInstallOptions,
   type RestoreResult,
+  type SecondaryKeyInfo,
+  type ServerPublishedKeyInfo,
 } from './types'
 import {
   type CertRejection,
@@ -744,6 +748,96 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
    */
   protected abstract forgetAccount(accountJid: string): Promise<void>
 
+  /** List all decrypt-only secondary (legacy/archived) secret keys stored for `accountJid`. */
+  protected async listDecryptOnlyKeyMaterial(_accountJid: string): Promise<SecondaryKeyInfo[]> {
+    return []
+  }
+
+  /**
+   * Import one or more secret keys (raw armored TSK or encrypted backup) into the
+   * decrypt-only vault without altering the primary identity or publishing to PEP.
+   */
+  protected async importDecryptOnlyKeyMaterial(
+    _accountJid: string,
+    _armoredOrBackup: string,
+    _passphrase: string,
+  ): Promise<SecondaryKeyInfo[]> {
+    throw new E2EEPluginError(
+      'permanent',
+      'not-supported',
+      `${this.pluginName()}: decrypt-only key vault is not supported on this backend`,
+    )
+  }
+
+  /** Remove one decrypt-only secondary key by fingerprint (case-insensitive). */
+  protected async removeDecryptOnlyKeyMaterial(
+    _accountJid: string,
+    _fingerprint: string,
+  ): Promise<void> {
+    throw new E2EEPluginError(
+      'permanent',
+      'not-supported',
+      `${this.pluginName()}: decrypt-only key vault is not supported on this backend`,
+    )
+  }
+
+  /**
+   * Upgrade a classical primary key to RFC 9580 v6 + RFC 9980 post-quantum
+   * (`ML-DSA-65+Ed25519` + `ML-KEM-768+X25519`), persisting the previous primary
+   * into the decrypt-only secondary vault BEFORE overwriting primary storage.
+   * Idempotent when the primary key is already post-quantum.
+   */
+  protected async upgradeKeyMaterialToPqc(_accountJid: string): Promise<KeyBundle> {
+    throw new E2EEPluginError(
+      'permanent',
+      'not-supported',
+      `${this.pluginName()}: post-quantum key upgrade is not supported on this backend`,
+    )
+  }
+
+  /**
+   * Promote an archived decrypt-only secondary key to become the active primary
+   * key, persisting the previous primary into the decrypt-only vault FIRST.
+   */
+  protected async promoteDecryptOnlyKeyMaterial(
+    _accountJid: string,
+    _fingerprint: string,
+  ): Promise<KeyBundle> {
+    throw new E2EEPluginError(
+      'permanent',
+      'not-supported',
+      `${this.pluginName()}: promoting decrypt-only keys is not supported on this backend`,
+    )
+  }
+
+  /**
+   * Permanently delete ONLY the currently active primary key and promote the
+   * specified archived decrypt-only key to become the new active primary key,
+   * leaving all other archived keys intact.
+   */
+  protected async deletePrimaryKeyPromotingSecondaryMaterial(
+    _accountJid: string,
+    _promoteFingerprint: string,
+  ): Promise<KeyBundle> {
+    throw new E2EEPluginError(
+      'permanent',
+      'not-supported',
+      `${this.pluginName()}: targeted primary key deletion is not supported on this backend`,
+    )
+  }
+
+  /**
+   * Archive the current primary key into the decrypt-only vault FIRST and
+   * generate a fresh primary key (preserving all previously archived keys).
+   */
+  protected async rotatePrimaryKeyMaterial(_accountJid: string): Promise<KeyBundle> {
+    throw new E2EEPluginError(
+      'permanent',
+      'not-supported',
+      `${this.pluginName()}: primary key rotation is not supported on this backend`,
+    )
+  }
+
   /**
    * Build the armored backup MESSAGE for a file export: the XEP-0373 §5 SKESK
    * wrap plus a `Passphrase-Format` armor header describing the passphrase
@@ -757,12 +851,45 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   }
 
   /**
+   * Produce a passphrase-encrypted backup MESSAGE containing ONLY the single
+   * key identified by `fingerprint` (either the active primary key or an
+   * archived decrypt-only key).
+   */
+  protected async backupEncryptSingleKey(
+    _accountJid: string,
+    _fingerprint: string,
+    _passphrase: string,
+  ): Promise<string> {
+    throw new E2EEPluginError(
+      'permanent',
+      'not-supported',
+      `${this.pluginName()}: single-key export is not supported on this backend`,
+    )
+  }
+
+  /**
+   * Build the armored backup MESSAGE for exporting a single key to a file,
+   * including the `Passphrase-Format` armor header.
+   */
+  protected async buildSingleKeyExportArmor(
+    fingerprint: string,
+    passphrase: string,
+  ): Promise<string> {
+    const ctx = this.requireCtx()
+    const armored = await this.backupEncryptSingleKey(ctx.account.jid, fingerprint, passphrase)
+    return withPassphraseFormatHeader(armored)
+  }
+
+  /**
    * Export the key to a user-chosen file. Platform-specific: Tauri uses a
    * native save dialog; web uses a browser download link.
    * Returns `true` when the file was written, `false` when the user
    * dismissed the dialog without choosing a path.
    */
   abstract exportKeyToFile(passphrase: string): Promise<boolean>
+
+  /** Export a single specific key (primary or archived decrypt-only) to file. */
+  abstract exportSingleKeyToFile(fingerprint: string, passphrase: string): Promise<boolean>
 
   /**
    * Open a file picker and return the armored content of the selected
@@ -1815,15 +1942,71 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   async retractPublicKeys(): Promise<void> {
     const ctx = this.requireCtx()
     const fingerprint = this.ownBundle?.fingerprint
-    await ctx.xmpp
-      .retractPEP(PUBLIC_KEYS_METADATA_NODE, CURRENT_ITEM_ID)
-      .catch((err) => {
-        ctx.logger.debug(
-          `${this.pluginName()}: retract metadata failed: ${formatError(err)}`,
-        )
-      })
     if (fingerprint) {
+      // Read the current PEP public-keys-list first so we ONLY remove this
+      // key's fingerprint and never wipe other devices' published keys.
+      let kept: XMLElementData[] | null = null
+      try {
+        const existing = await ctx.xmpp.queryPEP(ctx.account.jid, PUBLIC_KEYS_METADATA_NODE, 1)
+        const target = normalizeFingerprint(fingerprint)
+        const remaining: XMLElementData[] = []
+        for (const item of existing) {
+          const list = item.payload
+          if (list.name !== 'public-keys-list' || list.attrs?.xmlns !== OX_NAMESPACE) continue
+          for (const child of list.children) {
+            if (typeof child === 'string' || child.name !== 'pubkey-metadata') continue
+            const fp = child.attrs?.['v6-fingerprint'] ?? child.attrs?.['v4-fingerprint']
+            if (fp && normalizeFingerprint(fp) === target) continue
+            remaining.push({ name: 'pubkey-metadata', attrs: { ...child.attrs }, children: [] })
+          }
+        }
+        kept = remaining
+      } catch (err) {
+        ctx.logger.debug(
+          `${this.pluginName()}: read metadata before retract failed: ${formatError(err)}`,
+        )
+      }
+
+      if (kept && kept.length > 0) {
+        await this.publishWithPreconditionHeal(
+          PUBLIC_KEYS_METADATA_NODE,
+          {
+            id: CURRENT_ITEM_ID,
+            payload: {
+              name: 'public-keys-list',
+              attrs: { xmlns: OX_NAMESPACE },
+              children: kept,
+            },
+          },
+          PUBLIC_KEYS_METADATA_NODE_OPTIONS,
+          PUBLIC_KEY_NODE_OPTIONS,
+        ).catch((err) => {
+          ctx.logger.debug(
+            `${this.pluginName()}: remove own key from metadata list failed: ${formatError(err)}`,
+          )
+        })
+      } else {
+        await ctx.xmpp
+          .retractPEP(PUBLIC_KEYS_METADATA_NODE, CURRENT_ITEM_ID)
+          .catch((err) => {
+            ctx.logger.debug(
+              `${this.pluginName()}: retract metadata failed: ${formatError(err)}`,
+            )
+          })
+      }
       await this.retractPublicKeyDataNode(fingerprint)
+      const upper = toXep0373Fingerprint(fingerprint)
+      if (upper !== fingerprint) {
+        await this.retractPublicKeyDataNode(upper)
+      }
+    } else {
+      await ctx.xmpp
+        .retractPEP(PUBLIC_KEYS_METADATA_NODE, CURRENT_ITEM_ID)
+        .catch((err) => {
+          ctx.logger.debug(
+            `${this.pluginName()}: retract metadata failed: ${formatError(err)}`,
+          )
+        })
     }
   }
 
@@ -2301,6 +2484,7 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     this.assertRecoveryAccount(recovery)
     if (this.runningOwnKeyOperations) throw new E2EEPluginError('transient', 'identity-change-pending', 'An identity change is already in progress')
     const previousFingerprint = this.ownBundle?.fingerprint
+    const shouldResealTrust = this.trustStateAccepted()
     const identity = await this.ownKeyOperation(async () => {
       let bundle: KeyBundle
       try {
@@ -2318,6 +2502,17 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
       this.ownBundle = bundle
       this._keyRecoveryReason = null
       if (this.ctx) this.notifyKeysetChanged(this.ctx.account.jid)
+
+      // When replacing an unlocked local key whose trust state was already
+      // verified intact, re-seal trust records under the newly installed key
+      // so switching to a restored key does not falsely raise a compromised banner.
+      if (
+        shouldResealTrust &&
+        previousFingerprint &&
+        !fingerprintsEqual(previousFingerprint, bundle.fingerprint)
+      ) {
+        await this.sealTrustStateNow()
+      }
 
       // Direct server restores already read their source. File and generic
       // picker installs must check the server, without publishing a backup.
@@ -3286,6 +3481,11 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
           fingerprint: validation.fingerprint,
           publicArmored: armored,
           keychainBacked: false,
+          ...(validation.createdAt ? { createdAt: validation.createdAt } : {}),
+          ...(validation.version !== undefined ? { version: validation.version } : {}),
+          ...(validation.primaryAlgorithm ? { primaryAlgorithm: validation.primaryAlgorithm } : {}),
+          ...(validation.encryptionAlgorithms ? { encryptionAlgorithms: validation.encryptionAlgorithms } : {}),
+          ...(validation.isPostQuantum !== undefined ? { isPostQuantum: validation.isPostQuantum } : {}),
         },
       }
     }
@@ -3313,6 +3513,15 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     // verified key and announces it again. The trust-state check accepts a
     // hold saved before the state could be sealed (see `withoutHoldsAddedSince`).
     this.holdWaitingKeys([...waitingBefore, ...this.waitingKeys(peer)])
+    // Pin PQC upgrade once a contact has an approved/used RFC 9980 post-quantum cert,
+    // so a later strip of their PQC key cannot silently downgrade traffic back to classical ECC.
+    const ownJid = this.ctx ? getBareJid(this.ctx.account.jid) : null
+    if (peer !== ownJid) {
+      const hasApprovedPqc = this.activeKeyStandings(peer).some(
+        (k) => k.standing.used && k.cert.isPostQuantum === true,
+      )
+      if (hasApprovedPqc) this.trustRecords.notePeerPostQuantum(peer)
+    }
     if (changed) this.notifyKeysetChanged(peer)
   }
 
@@ -3488,11 +3697,499 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     return this._deferredMigration?.unresolved.has(peer) === true && !this.trustRecords.hasVerified(peer)
   }
 
-  /** Active certs encrypt() sends to: those neither waiting for a decision nor refused. */
+  /**
+   * Active certs encrypt() sends to: those neither waiting for a decision nor refused,
+   * filtered through PQC-exclusive preference (`selectEncryptionCerts`) so a peer with
+   * an approved RFC 9980 PQC key never also receives a weaker classical ECC/RSA PKESK.
+   * Refuses silent downgrade back to classical-only keys for peers previously pinned as PQC.
+   */
   private getUsedPeerPublics(peer: BareJID): string[] {
-    return this.activeKeyStandings(peer)
+    const used = this.activeKeyStandings(peer)
       .filter((k) => k.standing.used)
-      .map((k) => k.cert.publicArmored)
+      .map((k) => k.cert)
+    const selected = selectEncryptionCerts(used)
+    const ownJid = this.ctx ? getBareJid(this.ctx.account.jid) : null
+    if (
+      peer !== ownJid &&
+      selected.length > 0 &&
+      !hasPostQuantumCert(selected) &&
+      this.trustRecords.hasPeerPostQuantum(peer)
+    ) {
+      throw new E2EEPluginError(
+        'permanent',
+        'pqc-downgrade',
+        `${this.pluginName()}: contact ${peer} previously used post-quantum encryption; refusing silent downgrade to classical key`,
+      )
+    }
+    return selected.map((c) => c.publicArmored)
+  }
+
+  /** True when this account's current primary identity key uses RFC 9980 post-quantum algorithms. */
+  isOwnKeyPostQuantum(): boolean {
+    return this.ownBundle?.isPostQuantum === true
+  }
+
+  /** Current unlocked primary identity bundle (including algorithm & PQC metadata), or null. */
+  getOwnKeyInfo(): KeyBundle | null {
+    return this.ownBundle ? { ...this.ownBundle } : null
+  }
+
+  /** Effective outbound encryption strength for `peer` given currently active approved keys. */
+  getPeerEncryptionStrength(peer: BareJID): 'post-quantum' | 'classical' | 'none' {
+    const used = this.activeKeyStandings(peer)
+      .filter((k) => k.standing.used)
+      .map((k) => k.cert)
+    if (used.length === 0) return 'none'
+    return hasPostQuantumCert(used) ? 'post-quantum' : 'classical'
+  }
+
+  /** Explicitly clear the PQC anti-downgrade pin for `peer` after user confirmation. */
+  clearPeerPostQuantumPin(peer: BareJID): void {
+    this.trustRecords.clearPeerPostQuantum(peer)
+  }
+
+  /** List all decrypt-only secondary keys currently stored for this account. */
+  async listDecryptOnlyKeys(): Promise<SecondaryKeyInfo[]> {
+    const ctx = this.requireCtx()
+    return this.listDecryptOnlyKeyMaterial(ctx.account.jid)
+  }
+
+  /**
+   * Import one or more legacy/historical secret keys (armored private key block or
+   * encrypted backup) into the decrypt-only vault. Never modifies the primary key
+   * or publishes to PEP, and notifies the host so deferred historical messages re-decrypt.
+   */
+  async importDecryptOnlyKey(
+    armoredOrBackup: string,
+    passphrase: string,
+  ): Promise<SecondaryKeyInfo[]> {
+    const ctx = this.requireCtx()
+    let added: SecondaryKeyInfo[]
+    try {
+      added = await this.importDecryptOnlyKeyMaterial(
+        ctx.account.jid,
+        armoredOrBackup,
+        passphrase,
+      )
+    } catch (originalErr) {
+      const legacy = legacyNormalizeBackupPassphrase(passphrase)
+      if (legacy === prepareBackupPassphrase(passphrase)) {
+        throw this.toPluginError('importDecryptOnlyKey', originalErr)
+      }
+      try {
+        added = await this.importDecryptOnlyKeyMaterial(
+          ctx.account.jid,
+          armoredOrBackup,
+          legacy,
+        )
+      } catch {
+        throw this.toPluginError('importDecryptOnlyKey', originalErr)
+      }
+    }
+    if (added.length > 0) {
+      ctx.notifyKeyUnlocked?.()
+    }
+    return added
+  }
+
+  /** Remove a decrypt-only secondary key by fingerprint without affecting the primary key. */
+  async removeDecryptOnlyKey(fingerprint: string): Promise<void> {
+    const ctx = this.requireCtx()
+    await this.removeDecryptOnlyKeyMaterial(ctx.account.jid, fingerprint)
+  }
+
+  /**
+   * One-click upgrade from a classical (e.g. v4) primary key to RFC 9580 v6 +
+   * RFC 9980 post-quantum (`ML-DSA-65+Ed25519` + `ML-KEM-768+X25519`).
+   *
+   * Demotes the previous primary key into the local decrypt-only secondary vault
+   * so historical MAM messages remain readable, publishes the new v6 PQC public
+   * key to PEP, drops the old fingerprint from `<public-keys-list>`, and
+   * retracts/deletes the old public-key data node.
+   *
+   * Idempotent when the current primary key is already post-quantum.
+   */
+  async upgradeToPostQuantum(): Promise<IdentityInfo> {
+    const ctx = this.requireCtx()
+    if (this.runningOwnKeyOperations) {
+      throw new E2EEPluginError(
+        'transient',
+        'identity-change-pending',
+        'An identity change is already in progress',
+      )
+    }
+    const identity = await this.ownKeyOperation(async () => {
+      if (!this.ownBundle) {
+        this.ownBundle = await this.ensureKeyMaterial(ctx.account.jid)
+      }
+      if (this.ownBundle.isPostQuantum) {
+        return { fingerprint: this.ownBundle.fingerprint }
+      }
+      const shouldResealTrust = this.trustStateAccepted()
+      const oldFingerprint = this.ownBundle.fingerprint
+      const newBundle = await this.upgradeKeyMaterialToPqc(ctx.account.jid)
+      this.ownBundle = newBundle
+      if (this.ctx) this.notifyKeysetChanged(this.ctx.account.jid)
+
+      // Re-seal intact trust state under the new primary key so post-upgrade
+      // verification does not falsely flag the old-key seal as tampered.
+      if (shouldResealTrust) {
+        await this.sealTrustStateNow()
+      }
+
+      try {
+        await this.publishOwnPublicKeyData(newBundle)
+        await this.publishOwnPublicKeyMetadata(newBundle, [oldFingerprint])
+        const oldUpper = toXep0373Fingerprint(oldFingerprint)
+        await this.retractPublicKeyDataNode(oldUpper)
+        await this.retractStalePublicKeyDataNode(oldFingerprint, newBundle.fingerprint)
+      } catch (err) {
+        ctx.logger.warn(
+          `${this.pluginName()}: post-quantum upgrade publish failed: ${formatError(err)}`,
+        )
+      }
+
+      this.setOwnKeyConflict(null)
+      ctx.notifyKeyUnlocked?.()
+      return { fingerprint: newBundle.fingerprint }
+    })
+    this.reverifyTrustStateAfterKeyChange()
+    return identity
+  }
+
+  /**
+   * Promote an archived decrypt-only secondary key (including a legacy v4 key)
+   * back to become the single active primary key. The previous primary key is
+   * safely demoted into the decrypt-only vault first, intact trust records are
+   * re-sealed under the promoted key, and PEP is updated to advertise the new
+   * primary while retracting the old one.
+   */
+  async promoteDecryptOnlyKeyToPrimary(fingerprint: string): Promise<IdentityInfo> {
+    const ctx = this.requireCtx()
+    if (this.runningOwnKeyOperations) {
+      throw new E2EEPluginError(
+        'transient',
+        'identity-change-pending',
+        'An identity change is already in progress',
+      )
+    }
+    const identity = await this.ownKeyOperation(async () => {
+      if (!this.ownBundle) {
+        this.ownBundle = await this.ensureKeyMaterial(ctx.account.jid)
+      }
+      if (fingerprintsEqual(this.ownBundle.fingerprint, fingerprint)) {
+        return { fingerprint: this.ownBundle.fingerprint }
+      }
+      const shouldResealTrust = this.trustStateAccepted()
+      const oldFingerprint = this.ownBundle.fingerprint
+      const newBundle = await this.promoteDecryptOnlyKeyMaterial(ctx.account.jid, fingerprint)
+      this.ownBundle = newBundle
+      if (this.ctx) this.notifyKeysetChanged(this.ctx.account.jid)
+
+      if (shouldResealTrust) {
+        await this.sealTrustStateNow()
+      }
+
+      try {
+        await this.publishOwnPublicKeyData(newBundle)
+        await this.publishOwnPublicKeyMetadata(newBundle, [oldFingerprint])
+        const oldUpper = toXep0373Fingerprint(oldFingerprint)
+        await this.retractPublicKeyDataNode(oldUpper)
+        await this.retractStalePublicKeyDataNode(oldFingerprint, newBundle.fingerprint)
+      } catch (err) {
+        ctx.logger.warn(
+          `${this.pluginName()}: primary key switch publish failed: ${formatError(err)}`,
+        )
+      }
+
+      this.setOwnKeyConflict(null)
+      ctx.notifyKeyUnlocked?.()
+      return { fingerprint: newBundle.fingerprint }
+    })
+    this.reverifyTrustStateAfterKeyChange()
+    return identity
+  }
+
+  /**
+   * Permanently delete ONLY the currently active primary key while promoting an
+   * archived decrypt-only key (`promoteFingerprint`, or the first archived key
+   * when omitted) to become the active primary key. Never deletes or modifies
+   * any other archived key.
+   */
+  async deletePrimaryKeyPromotingSecondary(
+    promoteFingerprint?: string,
+  ): Promise<{ deletedFingerprint: string; promotedFingerprint: string }> {
+    const ctx = this.requireCtx()
+    if (!this.ownBundle) {
+      throw new E2EEPluginError(
+        'permanent',
+        'no-identity',
+        `${this.pluginName()}: no active primary key to delete`,
+      )
+    }
+    if (this.runningOwnKeyOperations) {
+      throw new E2EEPluginError(
+        'transient',
+        'identity-change-pending',
+        'An identity change is already in progress',
+      )
+    }
+    const result = await this.ownKeyOperation(async () => {
+      if (!this.ownBundle) {
+        throw new E2EEPluginError(
+          'permanent',
+          'no-identity',
+          `${this.pluginName()}: no active primary key to delete`,
+        )
+      }
+      const archived = await this.listDecryptOnlyKeyMaterial(ctx.account.jid)
+      if (archived.length === 0) {
+        throw new E2EEPluginError(
+          'permanent',
+          'no-secondary-keys',
+          `${this.pluginName()}: no archived decrypt-only key available to promote`,
+        )
+      }
+      const target = promoteFingerprint
+        ? archived.find((k) => fingerprintsEqual(k.fingerprint, promoteFingerprint))?.fingerprint
+        : archived[0].fingerprint
+      if (!target) {
+        throw new E2EEPluginError(
+          'permanent',
+          'not-found',
+          `${this.pluginName()}: decrypt-only key not found for fingerprint ${promoteFingerprint}`,
+        )
+      }
+
+      const shouldResealTrust = this.trustStateAccepted()
+      const deletedFingerprint = this.ownBundle.fingerprint
+      const newBundle = await this.deletePrimaryKeyPromotingSecondaryMaterial(
+        ctx.account.jid,
+        target,
+      )
+      this.ownBundle = newBundle
+      if (this.ctx) this.notifyKeysetChanged(this.ctx.account.jid)
+
+      if (shouldResealTrust) {
+        await this.sealTrustStateNow()
+      }
+
+      try {
+        await this.publishOwnPublicKeyData(newBundle)
+        await this.publishOwnPublicKeyMetadata(newBundle, [deletedFingerprint])
+        const deletedUpper = toXep0373Fingerprint(deletedFingerprint)
+        await this.retractPublicKeyDataNode(deletedUpper)
+        await this.retractStalePublicKeyDataNode(deletedFingerprint, newBundle.fingerprint)
+      } catch (err) {
+        ctx.logger.warn(
+          `${this.pluginName()}: post-delete primary publish failed: ${formatError(err)}`,
+        )
+      }
+
+      this.setOwnKeyConflict(null)
+      ctx.notifyKeyUnlocked?.()
+      return { deletedFingerprint, promotedFingerprint: newBundle.fingerprint }
+    })
+    this.reverifyTrustStateAfterKeyChange()
+    return result
+  }
+
+  /**
+   * Full primary key rotation: archive the current primary key into the
+   * decrypt-only vault FIRST so historical messages stay readable, generate a
+   * fresh primary key, re-seal intact trust state, update PEP to advertise the
+   * new key while dropping ONLY the previous primary fingerprint, and
+   * optionally upload a fresh XEP-0373 §5 multi-key server backup.
+   */
+  async rotatePrimaryKey(backupPassphrase?: string): Promise<IdentityInfo> {
+    const ctx = this.requireCtx()
+    if (!this.ownBundle) {
+      throw new E2EEPluginError(
+        'permanent',
+        'no-identity',
+        `${this.pluginName()}: cannot rotate before ensureIdentity has completed`,
+      )
+    }
+    if (this.runningOwnKeyOperations) {
+      throw new E2EEPluginError(
+        'transient',
+        'identity-change-pending',
+        'An identity change is already in progress',
+      )
+    }
+    const identity = await this.ownKeyOperation(async () => {
+      if (!this.ownBundle) {
+        throw new E2EEPluginError(
+          'permanent',
+          'no-identity',
+          `${this.pluginName()}: cannot rotate before ensureIdentity has completed`,
+        )
+      }
+      const shouldResealTrust = this.trustStateAccepted()
+      const oldFingerprint = this.ownBundle.fingerprint
+      let newBundle: KeyBundle
+      try {
+        newBundle = await this.rotatePrimaryKeyMaterial(ctx.account.jid)
+      } catch (err) {
+        throw this.toPluginError('rotatePrimaryKey', err)
+      }
+      this.ownBundle = newBundle
+      if (this.ctx) this.notifyKeysetChanged(this.ctx.account.jid)
+
+      if (shouldResealTrust) {
+        await this.sealTrustStateNow()
+      }
+
+      try {
+        await this.publishOwnPublicKeyData(newBundle)
+        await this.publishOwnPublicKeyMetadata(newBundle, [oldFingerprint])
+        const oldUpper = toXep0373Fingerprint(oldFingerprint)
+        await this.retractPublicKeyDataNode(oldUpper)
+        await this.retractStalePublicKeyDataNode(oldFingerprint, newBundle.fingerprint)
+      } catch (err) {
+        ctx.logger.warn(
+          `${this.pluginName()}: rotated primary key publish failed: ${formatError(err)}`,
+        )
+      }
+
+      this.setOwnKeyConflict(null)
+      ctx.notifyKeyUnlocked?.()
+
+      if (backupPassphrase !== undefined) {
+        try {
+          await this.backupSecretKey(backupPassphrase)
+        } catch (err) {
+          ctx.logger.error(
+            `${this.pluginName()}: rotated backup publish failed: ${formatError(err)}`,
+          )
+          const classified = this.toPluginError('rotatePrimaryKey', err)
+          throw new E2EEPluginError(
+            classified.kind,
+            'backup-publish-failed',
+            `${this.pluginName()}: key rotated, but publishing the new backup failed: ${formatError(err)}`,
+            err,
+          )
+        }
+      }
+
+      return { fingerprint: newBundle.fingerprint }
+    })
+    this.reverifyTrustStateAfterKeyChange()
+    return identity
+  }
+
+  /**
+   * Enumerate all public keys currently advertised on the account's XEP-0373
+   * `urn:xmpp:openpgp:0:public-keys` PEP node, enriching each entry with
+   * algorithm / post-quantum metadata from its data node when available.
+   */
+  async listServerPublishedKeys(): Promise<ServerPublishedKeyInfo[]> {
+    const ctx = this.requireCtx()
+    const fps = await probeRemotePublishedFingerprints(ctx.xmpp.queryPEP, ctx.account.jid)
+    const ownFp = this.ownBundle?.fingerprint
+    const results: ServerPublishedKeyInfo[] = []
+    for (const fp of fps) {
+      const isLocalPrimary = Boolean(ownFp && fingerprintsEqual(fp, ownFp))
+      let dataNodePresent = false
+      let createdAt: string | undefined
+      let version: number | undefined
+      let primaryAlgorithm: string | undefined
+      let encryptionAlgorithms: string[] | undefined
+      let isPostQuantum = false
+
+      try {
+        const items = await ctx.xmpp.queryPEP(ctx.account.jid, publicKeyDataNodeFor(fp), 1)
+        const armored = items[0]?.payload ? parsePublicKeyDataItem(items[0].payload) : null
+        if (armored) {
+          const validated = await this.validateCert(armored)
+          dataNodePresent = true
+          createdAt = validated.createdAt
+          version = validated.version
+          primaryAlgorithm = validated.primaryAlgorithm
+          encryptionAlgorithms = validated.encryptionAlgorithms
+          isPostQuantum = Boolean(validated.isPostQuantum)
+        }
+      } catch (err) {
+        ctx.logger.debug(
+          `${this.pluginName()}: inspect server published key ${fp} failed: ${formatError(err)}`,
+        )
+      }
+
+      results.push({
+        fingerprint: fp,
+        isLocalPrimary,
+        dataNodePresent,
+        createdAt,
+        version,
+        primaryAlgorithm,
+        encryptionAlgorithms,
+        isPostQuantum,
+      })
+    }
+    return results
+  }
+
+  /**
+   * Remove a stale or legacy public key from the account's XEP-0373 PEP
+   * `urn:xmpp:openpgp:0:public-keys` list and retract/delete its data node.
+   * Refuses to retract the active local primary key.
+   */
+  async retractServerPublishedKey(fingerprint: string): Promise<void> {
+    const ctx = this.requireCtx()
+    if (this.ownBundle && fingerprintsEqual(fingerprint, this.ownBundle.fingerprint)) {
+      throw new E2EEPluginError(
+        'permanent',
+        'cannot-retract-active-primary',
+        'Cannot retract the active primary OpenPGP key currently in use on this device',
+      )
+    }
+    if (this.runningOwnKeyOperations) {
+      throw new E2EEPluginError(
+        'transient',
+        'identity-change-pending',
+        'An identity change is already in progress',
+      )
+    }
+    await this.ownKeyOperation(async () => {
+      if (this.ownBundle) {
+        await this.publishOwnPublicKeyMetadata(this.ownBundle, [fingerprint])
+      } else {
+        const existing = await ctx.xmpp.queryPEP(ctx.account.jid, PUBLIC_KEYS_METADATA_NODE, 1)
+        const target = normalizeFingerprint(fingerprint)
+        const kept: XMLElementData[] = []
+        for (const item of existing) {
+          const list = item.payload
+          if (list.name !== 'public-keys-list' || list.attrs?.xmlns !== OX_NAMESPACE) continue
+          for (const child of list.children) {
+            if (typeof child === 'string' || child.name !== 'pubkey-metadata') continue
+            const fp = child.attrs?.['v6-fingerprint'] ?? child.attrs?.['v4-fingerprint']
+            if (fp && normalizeFingerprint(fp) === target) continue
+            kept.push({ name: 'pubkey-metadata', attrs: { ...child.attrs }, children: [] })
+          }
+        }
+        await this.publishWithPreconditionHeal(
+          PUBLIC_KEYS_METADATA_NODE,
+          {
+            id: CURRENT_ITEM_ID,
+            payload: {
+              name: 'public-keys-list',
+              attrs: { xmlns: OX_NAMESPACE },
+              children: kept,
+            },
+          },
+          PUBLIC_KEYS_METADATA_NODE_OPTIONS,
+          PUBLIC_KEY_NODE_OPTIONS,
+        )
+      }
+
+      await this.retractPublicKeyDataNode(fingerprint)
+      await ctx.xmpp.deletePEP(publicKeyDataNodeFor(fingerprint)).catch(() => {})
+      const upper = toXep0373Fingerprint(fingerprint)
+      if (upper !== fingerprint) {
+        await this.retractPublicKeyDataNode(upper)
+        await ctx.xmpp.deletePEP(publicKeyDataNodeFor(upper)).catch(() => {})
+      }
+    })
   }
 
   /**
@@ -4067,14 +4764,21 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
    * since a verified contact gaining a key must not have it trusted silently.
    */
   async listPeerIdentities(peer: BareJID): Promise<PeerIdentity[]> {
-    const out: PeerIdentity[] = this.activeKeyStandings(peer).map(({ cert, standing }) => ({
-      id: cert.fingerprint,
-      fingerprint: cert.fingerprint,
-      trust: standing.trust,
-      usedForEncryption: standing.used,
-      ...(standing.notUsedReason ? { notUsedReason: standing.notUsedReason } : {}),
-      allowedDecisions: [...standing.allowedDecisions],
-    }))
+    const out: PeerIdentity[] = this.activeKeyStandings(peer).map(({ cert, standing }) => {
+      const algorithm = [cert.primaryAlgorithm, ...(cert.encryptionAlgorithms ?? [])]
+        .filter(Boolean)
+        .join(' · ')
+      return {
+        id: cert.fingerprint,
+        fingerprint: cert.fingerprint,
+        trust: standing.trust,
+        usedForEncryption: standing.used,
+        ...(algorithm ? { algorithm } : {}),
+        ...(cert.isPostQuantum !== undefined ? { isPostQuantum: Boolean(cert.isPostQuantum) } : {}),
+        ...(standing.notUsedReason ? { notUsedReason: standing.notUsedReason } : {}),
+        allowedDecisions: [...standing.allowedDecisions],
+      }
+    })
     const listed = (fp: string) => out.findIndex((i) => normalizeFingerprint(i.id) === normalizeFingerprint(fp))
     // A verified key the contact no longer announces: listed unused, so the
     // aggregate can tell a replaced verified key from a contact never

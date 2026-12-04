@@ -1,7 +1,7 @@
 // @scope.file openpgp.verification_sync
 // @hash sha256:57554a1ab1e20d31
 // @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
-// @ref default openpgp.trust_records sha256:3f570f5db9a320b6
+// @ref default openpgp.trust_records sha256:9786b32625d18c14
 // Synchronize verified peer keys and account-held keys across devices via a private PEP node sign+encrypted to the account's own OpenPGP key behind backend-agnostic EncryptFn/DecryptFn callbacks. Enforces own-key signature verification and strictly monotonic version numbers to prevent server forgery or trust-rollback replays.
 
 /**

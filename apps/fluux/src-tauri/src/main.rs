@@ -1,5 +1,5 @@
 // @scope.file tauri.main
-// @hash sha256:32822715dcafd395
+// @hash sha256:2797c4beade573f7
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
 // @ref default tauri.identity_migration sha256:2545745a9425b059
 // @ref default tauri.linux_deep_link sha256:8df09b1f0adc1c4e
@@ -9,7 +9,7 @@
 // @ref default tauri.mcp.server sha256:bfc427fed3b34b9e
 // @ref default tauri.notifications.mod sha256:a6f2cdb2dcce934e
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
-// @ref default tauri.openpgp sha256:ef2d38ea34d7b348
+// @ref default tauri.openpgp sha256:c1b59a62006c94a8
 // @ref default tauri.startup_recovery.lab sha256:d46f128f186e9acb
 // @ref default tauri.startup_recovery.macos sha256:d5b52529980714d8
 // @ref default tauri.tls sha256:27f3858b518fc252
@@ -1677,10 +1677,18 @@ fn main() {
             openpgp::openpgp_keychain_retry_available,
             openpgp::openpgp_retry_keychain_access,
             openpgp::openpgp_backup_encrypt,
+            openpgp::openpgp_backup_encrypt_single_key,
             openpgp::openpgp_backup_import,
             openpgp::openpgp_backup_import_all,
             openpgp::openpgp_backup_import_selected,
             openpgp::openpgp_rotate_encryption_subkey,
+            openpgp::openpgp_list_decrypt_only_keys,
+            openpgp::openpgp_import_decrypt_only_keys,
+            openpgp::openpgp_remove_decrypt_only_key,
+            openpgp::openpgp_upgrade_to_pqc,
+            openpgp::openpgp_promote_decrypt_only_key,
+            openpgp::openpgp_delete_primary_key_promoting_secondary,
+            openpgp::openpgp_rotate_primary_key,
             notifications::post_notification,
             notifications::prepare_communication_notification,
             notifications::finish_communication_notification,

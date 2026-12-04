@@ -1,5 +1,5 @@
 // @scope.file tauri.openpgp_storage
-// @hash sha256:95f928eea8a29ba7
+// @hash sha256:ea836771b141206a
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
 // @ref default tauri.macos_secrets sha256:921780e8124756da
 // Persist per-account OpenPGP TSKs on disk protected by Argon2id + AES-256-OCB under a random passphrase stored in the OS keychain. Disables the 0600 cleartext passphrase fallback on macOS so keychain failures surface as hard errors rather than silent at-rest downgrades.
@@ -65,10 +65,10 @@
 //! round-trips. macOS shares a process-wide secrets cache.
 
 use anyhow::{anyhow, Context, Result};
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
 use keyring::Entry;
 use sequoia_openpgp::{
-    cert::Cert,
+    cert::{Cert, CertParser},
     crypto::{Password, S2K},
     packet::{key, Key, Packet},
     parse::Parse,
@@ -85,7 +85,7 @@ use crate::keychain_refusal::RefusalState;
 
 /// Legacy desktop service. macOS uses a single shared secrets item; iOS
 /// uses the app's own keychain items. Service sharing alone does not share ACLs.
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
 const KEYRING_SERVICE: &str = "me.yakyu.chat";
 /// Keychain account prefix to namespace PGP passphrases away from XMPP
 /// credentials and the `last_user` marker.
@@ -620,6 +620,11 @@ impl KeyStorage {
             fs::remove_file(&saved_key)
                 .with_context(|| format!("remove {}", saved_key.display()))?;
         }
+        let secondary_path = self.secondary_key_file_path(jid)?;
+        if secondary_path.exists() {
+            fs::remove_file(&secondary_path)
+                .with_context(|| format!("remove {}", secondary_path.display()))?;
+        }
         let pass_path = self.passphrase_fallback_path(jid)?;
         if pass_path.exists() {
             fs::remove_file(&pass_path)
@@ -650,6 +655,83 @@ impl KeyStorage {
         Ok(self
             .keys_dir()?
             .join(format!("{}.tsk.asc", sanitize_jid(jid))))
+    }
+
+    fn secondary_key_file_path(&self, jid: &str) -> Result<PathBuf> {
+        Ok(self
+            .keys_dir()?
+            .join(format!("{}.decrypt-only.tsk.asc", sanitize_jid(jid))))
+    }
+
+    /// Load all persisted decrypt-only secondary (archived/legacy) secret keys
+    /// for `jid`, decrypting them with the same per-account passphrase as the
+    /// primary key. Returns an empty `Vec` when no secondary vault exists.
+    pub fn load_secondary(&self, jid: &str) -> Result<Vec<Cert>> {
+        let path = self.secondary_key_file_path(jid)?;
+        if !path.exists() {
+            return Ok(Vec::new());
+        }
+        let raw = fs::read(&path).with_context(|| format!("read {}", path.display()))?;
+        let Some((passphrase, _)) = self.read_passphrase(jid)? else {
+            return Ok(Vec::new());
+        };
+        let password = Password::from(passphrase);
+        let mut unlocked = Vec::new();
+        for item in CertParser::from_bytes(&raw).context("parse secondary TSK vault")? {
+            if let Ok(cert) = item {
+                if cert.is_tsk() {
+                    match decrypt_cert_secrets(cert, &password) {
+                        Ok(dec) => unlocked.push(dec),
+                        Err(err) => {
+                            tracing::warn!(
+                                "openpgp: skipping undecryptable secondary key for {jid}: {err:#}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        Ok(unlocked)
+    }
+
+    /// Persist the account's decrypt-only secondary keys encrypted under the
+    /// account's existing at-rest passphrase. Removes the file when `certs` is empty.
+    pub fn save_secondary(&self, jid: &str, certs: &[Cert]) -> Result<()> {
+        let path = self.secondary_key_file_path(jid)?;
+        if certs.is_empty() {
+            if path.exists() {
+                fs::remove_file(&path)
+                    .with_context(|| format!("remove {}", path.display()))?;
+            }
+            return Ok(());
+        }
+        let passphrase = match self.read_passphrase(jid)? {
+            Some((p, _)) => p,
+            None => {
+                let fresh = random_passphrase()?;
+                let _ = self.write_passphrase(jid, &fresh)?;
+                fresh
+            }
+        };
+        let password = Password::from(passphrase);
+        let mut combined = Vec::new();
+        for cert in certs {
+            let encrypted = encrypt_cert_secrets(cert.clone(), &password, self.argon2_override)
+                .context("encrypt secondary TSK for at-rest storage")?;
+            let armored = encrypted
+                .as_tsk()
+                .armored()
+                .to_vec()
+                .context("armor secondary TSK")?;
+            combined.extend_from_slice(&armored);
+            if !combined.ends_with(b"\n") {
+                combined.push(b'\n');
+            }
+        }
+        atomic_write(&path, &combined)?;
+        #[cfg(unix)]
+        restrict_permissions(&path);
+        Ok(())
     }
 
     fn passphrase_fallback_path(&self, jid: &str) -> Result<PathBuf> {
@@ -862,7 +944,7 @@ pub(crate) fn keyring_account(jid: &str) -> String {
     format!("{}{}", KEYRING_ACCOUNT_PREFIX, jid)
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
 fn read_keychain_passphrase(jid: &str) -> Result<Option<Vec<u8>>> {
     let entry = Entry::new(KEYRING_SERVICE, &keyring_account(jid))
         .context("open keychain entry for passphrase")?;
@@ -882,7 +964,7 @@ fn read_keychain_passphrase(jid: &str) -> Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
 fn write_keychain_passphrase(jid: &str, passphrase: &[u8]) -> Result<()> {
     Entry::new(KEYRING_SERVICE, &keyring_account(jid))
         .context("open keychain entry for passphrase")?
@@ -890,7 +972,7 @@ fn write_keychain_passphrase(jid: &str, passphrase: &[u8]) -> Result<()> {
         .context("store keychain passphrase")
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android")))]
 fn delete_keychain_entry(jid: &str) -> Result<()> {
     let entry = Entry::new(KEYRING_SERVICE, &keyring_account(jid))
         .context("open keychain entry for passphrase")?;
@@ -898,6 +980,23 @@ fn delete_keychain_entry(jid: &str) -> Result<()> {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(anyhow!(error)),
     }
+}
+
+// Android has no desktop `keyring` daemon; fall through to the app-private
+// sandboxed 0600 passphrase file inside `app_data_dir`.
+#[cfg(target_os = "android")]
+fn read_keychain_passphrase(_jid: &str) -> Result<Option<Vec<u8>>> {
+    Ok(None)
+}
+
+#[cfg(target_os = "android")]
+fn write_keychain_passphrase(_jid: &str, _passphrase: &[u8]) -> Result<()> {
+    Err(anyhow!("Android keyring unavailable; using app-sandbox file storage"))
+}
+
+#[cfg(target_os = "android")]
+fn delete_keychain_entry(_jid: &str) -> Result<()> {
+    Ok(())
 }
 
 // Shared result-preserving helpers keep actionable backend failures visible to

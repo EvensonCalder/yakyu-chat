@@ -1,5 +1,5 @@
 // @scope.file app_pkg.vitest_config
-// @hash sha256:7c7841e23007fa2f
+// @hash sha256:3fdb569f48ce2c3a
 // @ref default app.anomaly.gate sha256:2ee313976c5d8146
 // Run the app's tests with workspace source aliases, the shared build flags and bounded workers for DOM and crypto tests.
 import { defineConfig } from 'vitest/config'
@@ -29,6 +29,7 @@ export default defineConfig({
       '@fluux/omemo-plugin/devices': resolve(appDir, '../../packages/omemo-plugin/src/devices.ts'),
       '@fluux/omemo': resolve(appDir, '../../packages/omemo/src'),
       '@fluux/openpgp-plugin': resolve(appDir, '../../packages/openpgp-plugin/src'),
+      '@fluux/sequoia-wasm': resolve(appDir, '../../packages/sequoia-wasm/js/index.ts'),
     },
   },
   test: {

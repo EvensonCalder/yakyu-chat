@@ -22,7 +22,7 @@ describe('deriveCapabilities', () => {
         .filter(([key, value]) => value === true && key !== 'shell' && key !== 'os')
         .map(([key]) => key)
         .sort()
-      expect(granted, `web/${os}`).toEqual([...WEB_CAPABILITIES].sort())
+      expect(granted, `web/${os}`).toEqual([...WEB_CAPABILITIES, 'supportsKeyRotation'].sort())
     }
   })
 
@@ -153,7 +153,7 @@ describe('experimental mobile shell', () => {
     expect(platform().os).toBe(os)
     expect(platform().nativeXmppProxy).toBe(true)
     expect(platform().nativeKeychain).toBe(os === 'ios')
-    expect(platform().nativeOpenpgp).toBe(os === 'ios')
+    expect(platform().nativeOpenpgp).toBe(true)
   })
 
   it.each(['macos', 'windows', 'linux', undefined])('preserves desktop capabilities with plugin platform %s', (os) => {
@@ -177,14 +177,14 @@ describe('experimental mobile shell', () => {
       ...(os === 'ios' ? ['finishesWorkInBackground', 'followsSystemTextSize', 'hasDeepLinkEvents'] : ['hasInAppUpdates']),
       'hasStableInstallIdentity',
       'interceptsInAppNavigation',
-      ...(os === 'ios' ? ['keychainSessionSecrets'] : ['keyNeedsSessionPassphrase']),
-      ...(os === 'ios' ? ['nativeHaptics', 'nativeHttpFetch', 'nativeKeychain', 'nativeLocalStorage', 'nativeMediaCache', 'nativeOpenpgp', 'nativeUploads'] : []),
+      ...(os === 'ios' ? ['keychainSessionSecrets'] : []),
+      ...(os === 'ios' ? ['nativeHaptics', 'nativeHttpFetch', 'nativeKeychain', 'nativeLocalStorage', 'nativeMediaCache', 'nativeOpenpgp', 'nativeUploads'] : ['nativeOpenpgp']),
       'nativeXmppProxy',
       'notificationsManagedByOS',
       'opensLinksInSystemBrowser',
       ...(os === 'ios' ? ['publishesUnreadWidget', 'reducesLargePhotos', 'savesThroughShareSheet'] : []),
       'scrollInputAlwaysObserved',
-      ...(os === 'ios' ? ['supportsKeyRotation'] : []),
+      'supportsKeyRotation',
       'suspendedInBackground',
       ...(os === 'ios' ? ['syncsNativeAppearance', 'usesNativePush'] : []),
     ])

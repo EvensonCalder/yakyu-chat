@@ -1,5 +1,5 @@
 // @scope.file app_pkg.vite_config
-// @hash sha256:ae652ca899e1e609
+// @hash sha256:29d0a9d158a552e9
 // @ref default app.anomaly.gate sha256:2ee313976c5d8146
 // Vite build configuration wiring React Compiler, LightningCSS (preserving native `:dir()`), PWA `injectManifest` exclusions, source-aliased monorepo SDK/E2EE packages, SCRAM-SHA-1 polyfills, and manual vendor chunk splitting.
 // Supports `FLUUX_E2E_BUILD=1` bundled demo builds while stripping demo assets and auditing anomaly gates in production.
@@ -174,6 +174,7 @@ export default defineConfig(({ mode }) => ({
       '@fluux/omemo-plugin/devices': resolve(appDir, '../../packages/omemo-plugin/src/devices.ts'),
       '@fluux/omemo': resolve(appDir, '../../packages/omemo/src'),
       '@fluux/openpgp-plugin': resolve(appDir, '../../packages/openpgp-plugin/src'),
+      '@fluux/sequoia-wasm': resolve(appDir, '../../packages/sequoia-wasm/js/index.ts'),
       // Override @xmpp/client's browser field which excludes SCRAM-SHA-1 from browser builds.
       // The sasl-scram-sha-1 package uses create-hash/create-hmac (browserify-era crypto)
       // which need buffer and stream polyfills. Without this, servers that only offer
@@ -204,7 +205,7 @@ export default defineConfig(({ mode }) => ({
     __FLUUX_ANOMALY__: JSON.stringify(resolveAnomalyGate(mode, process.env)),
   },
   optimizeDeps: {
-    exclude: ['@fluux/sdk', '@fluux/openpgp-plugin', '@fluux/omemo-plugin'], // Don't pre-bundle local SDK so changes are picked up
+    exclude: ['@fluux/sdk', '@fluux/openpgp-plugin', '@fluux/omemo-plugin', '@fluux/sequoia-wasm'], // Don't pre-bundle local SDK so changes are picked up
   },
   build: {
     modulePreload: false,

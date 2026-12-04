@@ -30,7 +30,7 @@
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default app.utils.startup_recovery sha256:be915127bb597260
-// @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
+// @ref default openpgp.passphrase_format_header sha256:e9c1efd06945392c
 // @ref default openpgp.secret_key_probe sha256:5d48cebbad7e83f0
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default sdk.avatar.refresh sha256:911ef890aed68170

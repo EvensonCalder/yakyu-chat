@@ -9,7 +9,7 @@ const MSG = (headers = '') =>
   `-----BEGIN PGP MESSAGE-----\n${headers}\nwcDMAxk...base64body...\n-----END PGP MESSAGE-----\n`
 
 describe('currentPassphraseFormat', () => {
-  it('is xep0373 while USE_V6_KEYS is false (v4 default)', () => {
+  it('is xep0373 while USE_BIP39_BACKUP_PASSPHRASE is false', () => {
     expect(currentPassphraseFormat()).toBe('xep0373')
   })
 })
@@ -36,7 +36,7 @@ describe('withPassphraseFormatHeader', () => {
 
   it('defaults the format to currentPassphraseFormat()', () => {
     const out = withPassphraseFormatHeader(MSG())
-    expect(out).toContain('Passphrase-Format: xep0373')
+    expect(out).toContain(`Passphrase-Format: ${currentPassphraseFormat()}`)
   })
 
   it('leaves a non-MESSAGE blob untouched', () => {

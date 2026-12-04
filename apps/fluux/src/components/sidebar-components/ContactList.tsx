@@ -1,5 +1,6 @@
 // @scope.file app.components.sidebar_components.contact_list
-// @hash sha256:c47936ae30262266
+// @hash sha256:e2088d56b3e71632
+// @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
 // @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.status_text sha256:3b2fc0783063177f
@@ -17,7 +18,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { useContextMenu, useTypeToFocus, useListKeyboardNav } from '@/hooks'
-import { useContactIdentities, useRosterActions, useAdminPermissions, useEvents, useBlocking, useSDKStores, matchNameOrJid, type Contact } from '@fluux/sdk'
+import { getBareJid, getLocalPart, useContactIdentities, useRosterActions, useAdminPermissions, useEvents, useBlocking, useSDKStores, matchNameOrJid, type Contact } from '@fluux/sdk'
 import { useConnectionStore, useRosterStore } from '@fluux/sdk/react'
 import { SubscriptionRequestItem } from './SubscriptionRequestItem'
 import { Avatar } from '../Avatar'
@@ -31,6 +32,7 @@ import { MessageCircle, Trash2, Pencil, Server, Users, Search } from 'lucide-rea
 import { TextInput } from '../ui/TextInput'
 import { ListEmpty } from '../ui/ListEmpty'
 import { SidebarMenuPortal } from './SidebarMenuPortal'
+import { useSelfContact } from '../SelfChatPresence'
 
 interface ContactListProps {
   onStartChat?: (contact: Contact) => void
@@ -63,6 +65,11 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
     await blockJid(jid)
   }
   const connectionStatus = useConnectionStore((s) => s.status)
+  const ownJid = useConnectionStore((s) => s.jid)
+  const ownNickname = useConnectionStore((s) => s.ownNickname)
+  const ownAvatar = useConnectionStore((s) => s.ownAvatar)
+  const ownBareJid = ownJid ? getBareJid(ownJid) : null
+  const selfDisplayName = ownBareJid ? (ownNickname || getLocalPart(ownBareJid)) : ''
   const forceOffline = connectionStatus !== 'online'
   const [searchQuery, setSearchQuery] = useState('')
   const [renamingJid, setRenamingJid] = useState<string | null>(null)
@@ -84,25 +91,56 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
     const online: string[] = []
     const offline: string[] = []
     const errored: string[] = []
-    const flatJids: string[] = []
+    const includeSelf = !!ownBareJid && (
+      !query ||
+      matchNameOrJid(selfDisplayName, ownBareJid, query) ||
+      t('rooms.you').toLowerCase().includes(query)
+    )
+    if (includeSelf && ownBareJid) {
+      if (forceOffline) offline.push(ownBareJid)
+      else online.push(ownBareJid)
+    }
     for (const entry of entries) {
       const sep = entry.indexOf(' ')
       const group = entry.slice(0, sep)
       const jid = entry.slice(sep + 1)
+      if (ownBareJid && jid === ownBareJid) continue
       if (query && !matchNameOrJid(identities.get(jid)?.name ?? '', jid, query)) continue
-      flatJids.push(jid)
       if (group === 'errored') errored.push(jid)
       else if (forceOffline || group === 'offline') offline.push(jid)
       else online.push(jid)
     }
+    const flatJids = [...online, ...offline, ...errored]
     return { online, offline, errored, flatJids }
-  }, [entries, identities, query, forceOffline])
+  }, [entries, identities, query, forceOffline, ownBareJid, selfDisplayName, t])
   const jidToIndex = useMemo(() => new Map(flatJids.map((jid, i) => [jid, i])), [flatJids])
 
   // Mount-scoped handlers keep row props stable. Publish the latest actions
   // after commit, so an abandoned render cannot change a visible row's actions.
-  const latestRef = useRef({ onSelectContact, onStartChat, removeContact, onManageUser, rosterStore })
-  useLayoutEffect(() => { latestRef.current = { onSelectContact, onStartChat, removeContact, onManageUser, rosterStore } })
+  const latestRef = useRef({
+    onSelectContact,
+    onStartChat,
+    removeContact,
+    onManageUser,
+    rosterStore,
+    ownBareJid,
+    selfDisplayName,
+    ownAvatar,
+    forceOffline,
+  })
+  useLayoutEffect(() => {
+    latestRef.current = {
+      onSelectContact,
+      onStartChat,
+      removeContact,
+      onManageUser,
+      rosterStore,
+      ownBareJid,
+      selfDisplayName,
+      ownAvatar,
+      forceOffline,
+    }
+  })
   const [rowHandlers] = useState(() => ({
     onSelect: (contact: Contact) => latestRef.current.onSelectContact?.(contact),
     onStartChat: (contact: Contact) => latestRef.current.onStartChat?.(contact),
@@ -114,7 +152,18 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
 
   // Keyboard navigation works over the flat jid list; onSelect resolves jid -> contact.
   const [selectByJid] = useState(() => (jid: string) => {
-    const contact = latestRef.current.rosterStore.getState().contacts.get(jid)
+    const { rosterStore: rs, ownBareJid: selfJid, selfDisplayName: selfName, ownAvatar: selfAv, forceOffline: offline } = latestRef.current
+    if (selfJid && jid === selfJid) {
+      rowHandlers.onSelect({
+        jid: selfJid,
+        name: selfName,
+        avatar: selfAv ?? undefined,
+        presence: offline ? 'offline' : 'online',
+        subscription: 'both',
+      })
+      return
+    }
+    const contact = rs.getState().contacts.get(jid)
     if (contact) rowHandlers.onSelect(contact)
   })
   const { selectedIndex, isKeyboardNav, getItemProps, getContainerProps } = useListKeyboardNav<string>({
@@ -149,9 +198,9 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
       rows.push({ kind: 'header', key: `header:${group}`, title: `${title} — ${jids.length}` })
       jids.forEach((jid, index) => rows.push({ kind: 'contact', key: jid, jid, group, lastInGroup: index === jids.length - 1 }))
     }
-    if (flatJids.length === 0) rows.push({ kind: 'empty', key: 'empty', hasContacts: entries.length > 0 })
+    if (flatJids.length === 0) rows.push({ kind: 'empty', key: 'empty', hasContacts: entries.length > 0 || !!ownBareJid })
     return rows
-  }, [hasRequests, online, offline, errored, flatJids.length, entries.length, t])
+  }, [hasRequests, online, offline, errored, flatJids.length, entries.length, ownBareJid, t])
   const rowIndexByJid = useMemo(() => new Map(rows.flatMap((row, index) => row.kind === 'contact' ? [[row.jid, index] as const] : [])), [rows])
   const selectedRowIndex = selectedJid ? rowIndexByJid.get(selectedJid) : undefined
 
@@ -175,6 +224,23 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
     if (row.kind === 'empty') return <ListEmpty icon={row.hasContacts ? Search : Users} title={t(row.hasContacts ? 'contacts.noContactsFound' : 'contacts.noContacts')} />
     if (row.kind === 'header') return <h3 className="px-2 pb-1 text-xs font-semibold text-fluux-muted uppercase">{row.title}</h3>
     const itemProps = getItemProps(jidToIndex.get(row.jid) ?? -1)
+    if (ownBareJid && row.jid === ownBareJid) {
+      return (
+        <div data-contact-group={row.group} style={{ paddingBottom: row.lastInGroup ? 16 : 2 }}>
+          <SelfContactItem
+            jid={row.jid}
+            isActive={row.jid === activeJid}
+            isSelected={row.jid === selectedJid}
+            isKeyboardNav={isKeyboardNav}
+            onSelect={rowHandlers.onSelect}
+            onStartChat={rowHandlers.onStartChat}
+            onMouseEnter={itemProps.onMouseEnter}
+            onMouseMove={itemProps.onMouseMove}
+            forceOffline={forceOffline}
+          />
+        </div>
+      )
+    }
     return (
       <div data-contact-group={row.group} style={{ paddingBottom: row.lastInGroup ? 16 : 2 }}>
         <ContactItem
@@ -466,6 +532,119 @@ const ContactItem = memo(function ContactItem({
           >
             <Trash2 className="size-4" />
             <span>{t('contacts.removeContact')}</span>
+          </button>
+        </SidebarMenuPortal>
+      )}
+    </>
+  )
+})
+
+interface SelfContactItemProps {
+  jid: string
+  isActive?: boolean
+  isSelected?: boolean
+  isKeyboardNav?: boolean
+  onSelect: (contact: Contact) => void
+  onStartChat: (contact: Contact) => void
+  onMouseEnter?: (e: React.MouseEvent) => void
+  onMouseMove?: (e: React.MouseEvent) => void
+  forceOffline: boolean
+}
+
+const SelfContactItem = memo(function SelfContactItem({
+  jid,
+  isActive,
+  isSelected,
+  isKeyboardNav,
+  onSelect,
+  onStartChat,
+  onMouseEnter,
+  onMouseMove,
+  forceOffline,
+}: SelfContactItemProps) {
+  const { t } = useTranslation()
+  const menu = useContextMenu()
+  const densityMode = useSettingsStore((s) => s.densityMode)
+  const selfContact = useSelfContact()
+
+  if (!selfContact) return null
+
+  const avatarSize = densityMode === 'compact' ? 'sm' : 'md'
+
+  const handleClick = () => {
+    if (menu.isOpen) return
+    onSelect(selfContact)
+  }
+
+  const handleStartChat = () => {
+    menu.close()
+    onStartChat(selfContact)
+  }
+
+  return (
+    <>
+      <Tooltip
+        content={<ContactTooltipContent contact={selfContact} t={t} forceOffline={forceOffline} />}
+        position="right"
+        delay={600}
+        maxWidth={280}
+        className="w-full"
+      >
+        <div
+          data-contact-jid={jid}
+          onClick={handleClick}
+          onDoubleClick={() => onStartChat(selfContact)}
+          onContextMenu={menu.handleContextMenu}
+          onTouchStart={menu.handleTouchStart}
+          onTouchEnd={menu.handleTouchEnd}
+          onTouchMove={menu.handleTouchEnd}
+          onTouchCancel={menu.handleTouchEnd}
+          onMouseEnter={onMouseEnter}
+          onMouseMove={onMouseMove}
+          className={`w-full relative px-2 sidebar-row touch-menu-row ${isSelected && isKeyboardNav ? 'keyboard-focus-row' : ''} rounded border flex items-center text-start
+                     transition-colors cursor-pointer ${
+                       isActive
+                         ? "bg-fluux-sidebar-item-active text-fluux-text border-transparent before:content-[''] before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-fluux-sidebar-item-active-accent"
+                         : isSelected
+                           ? 'bg-fluux-hover text-fluux-text border-transparent'
+                           : isKeyboardNav
+                             ? 'text-fluux-muted border-transparent'
+                             : 'text-fluux-muted border-transparent hover:bg-fluux-hover hover:text-fluux-text'
+                     }`}
+        >
+          <Avatar
+            identifier={selfContact.jid}
+            name={selfContact.name}
+            avatarUrl={selfContact.avatar}
+            size={avatarSize}
+            presence={forceOffline ? 'offline' : selfContact.presence}
+            forceOffline={forceOffline}
+          />
+          <div className="flex-1 min-w-0">
+            <p dir="auto" className="truncate font-medium">
+              {selfContact.name}
+              <span className="ms-1 text-fluux-muted font-normal">{t('rooms.you')}</span>
+            </p>
+            {forceOffline ? (
+              <p className="truncate text-xs opacity-75">{t('presence.offline')}</p>
+            ) : selfContact.statusMessage ? (
+              <p className="truncate text-xs opacity-75">{selfContact.statusMessage}</p>
+            ) : (
+              <p className="truncate text-xs opacity-75">{getTranslatedStatusText(selfContact, t)}</p>
+            )}
+          </div>
+        </div>
+      </Tooltip>
+
+      {menu.isOpen && (
+        <SidebarMenuPortal menuRef={menu.menuRef} position={menu.position}>
+          <button
+            type="button"
+            onClick={handleStartChat}
+            className="focus-ring-inset w-full px-3 py-2 flex items-center gap-3 text-start text-fluux-text hover:bg-fluux-brand hover:text-fluux-text-on-accent transition-colors"
+          >
+            <MessageCircle className="size-4" />
+            <span>{t('contacts.startChat')}</span>
           </button>
         </SidebarMenuPortal>
       )}

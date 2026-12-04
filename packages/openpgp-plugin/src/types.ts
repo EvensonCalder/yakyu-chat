@@ -1,5 +1,5 @@
 // @scope.file openpgp.types
-// @hash sha256:a6446dc34d3211b6
+// @hash sha256:f48d44423128ad8c
 // Define backend-neutral OpenPGP data transfer types (KeyBundle, BackupContext, RestoreResult, DecryptOutput, CertValidation, KeychainRetryState) shared across OpenPGPPluginBase, platform subclasses, and UI screens without exposing secret key material.
 
 /** Shared OpenPGP plugin types, used by the base class, both plugins and the screens. */
@@ -23,6 +23,40 @@ export interface KeyBundle {
    * identity record reads this when the backend reports it.
    */
   componentFingerprints?: string[]
+  /** OpenPGP primary key packet version (4 = RFC 4880, 6 = RFC 9580). */
+  version?: number
+  /** Human-readable primary algorithm label (e.g. 'ML-DSA-65+Ed25519'). */
+  primaryAlgorithm?: string
+  /** Human-readable active transport-encryption subkey algorithms. */
+  encryptionAlgorithms?: string[]
+  /** True iff both primary and at least one active encryption subkey use RFC 9980 PQC. */
+  isPostQuantum?: boolean
+}
+
+/** Public metadata for a decrypt-only secondary (archived/legacy) secret key. */
+export interface SecondaryKeyInfo {
+  fingerprint: string
+  createdAt?: string
+  version?: number
+  primaryAlgorithm?: string
+  encryptionAlgorithms?: string[]
+  isPostQuantum?: boolean
+}
+
+/** Public metadata for a key currently advertised on `urn:xmpp:openpgp:0:public-keys`. */
+export interface ServerPublishedKeyInfo {
+  /** Fingerprint verbatim as published on the PEP metadata list. */
+  fingerprint: string
+  /** True iff this fingerprint matches the active local primary key on this device. */
+  isLocalPrimary: boolean
+  /** True iff the corresponding `urn:xmpp:openpgp:0:public-keys:<fp>` data node held a valid cert. */
+  dataNodePresent: boolean
+  /** ISO-8601 key creation time from the cert when `dataNodePresent` is true. */
+  createdAt?: string
+  version?: number
+  primaryAlgorithm?: string
+  encryptionAlgorithms?: string[]
+  isPostQuantum: boolean
 }
 
 /** Explicit consent to recover only this account; never inferred from an error. */
@@ -93,6 +127,10 @@ export interface DecryptOutput {
    * mark the message retryable rather than permanently rejected.
    */
   signatureNotYetValid?: boolean
+  /** Fingerprint of the local secret key (primary or decrypt-only legacy key) that decrypted the payload. */
+  decryptedByFingerprint?: string
+  /** True iff the PKESK used to decrypt this payload used a post-quantum KEM. */
+  decryptedWithPqc?: boolean
 }
 
 export interface CertValidation {
@@ -117,6 +155,10 @@ export interface CertValidation {
    * published" without a brittle raw-byte comparison.
    */
   subkeyFingerprints: string[]
+  version?: number
+  primaryAlgorithm?: string
+  encryptionAlgorithms?: string[]
+  isPostQuantum?: boolean
 }
 
 export type BackupProbeResult = 'present' | 'absent' | 'unknown'

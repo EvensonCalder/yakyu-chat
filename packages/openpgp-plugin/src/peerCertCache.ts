@@ -1,5 +1,5 @@
 // @scope.file openpgp.peer_cert_cache
-// @hash sha256:4fdba7911b676bc3
+// @hash sha256:d224c52c99308104
 // @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
 // Pure data model and serialization helpers for per-peer validated OX certificate sets partitioned into active (encryption recipients) and inactive (archived-message verification only) certs. Fails closed on malformed active flags when deserializing current array-format records while migrating legacy single-bundle entries.
 
@@ -20,6 +20,10 @@ export interface PeerBundleInput {
   publicArmored: string
   keychainBacked: boolean
   createdAt?: string
+  version?: number
+  primaryAlgorithm?: string
+  encryptionAlgorithms?: string[]
+  isPostQuantum?: boolean
 }
 export interface CachedPeerCert extends PeerBundleInput {
   active: boolean
@@ -49,6 +53,12 @@ function sanitizeCert(raw: unknown, requireActive: boolean): CachedPeerCert | nu
     publicArmored: r.publicArmored,
     keychainBacked: r.keychainBacked === true,
     ...(typeof r.createdAt === 'string' ? { createdAt: r.createdAt } : {}),
+    ...(typeof r.version === 'number' ? { version: r.version } : {}),
+    ...(typeof r.primaryAlgorithm === 'string' ? { primaryAlgorithm: r.primaryAlgorithm } : {}),
+    ...(Array.isArray(r.encryptionAlgorithms) && r.encryptionAlgorithms.every((a) => typeof a === 'string')
+      ? { encryptionAlgorithms: r.encryptionAlgorithms as string[] }
+      : {}),
+    ...(typeof r.isPostQuantum === 'boolean' ? { isPostQuantum: r.isPostQuantum } : {}),
     active: typeof r.active === 'boolean' ? r.active : true,
     ...(typeof r.inactiveAt === 'string' ? { inactiveAt: r.inactiveAt } : {}),
   }
@@ -89,6 +99,24 @@ export function activePublics(certs: CachedPeerCert[]): string[] {
 
 export function activeFingerprints(certs: CachedPeerCert[]): string[] {
   return certs.filter((c) => c.active).map((c) => c.fingerprint)
+}
+
+/**
+ * Select the encryption recipient certs for a peer with PQC-exclusive preference:
+ * - If any active cert is RFC 9980 post-quantum (`isPostQuantum === true`),
+ *   return ONLY those active PQC certs so the session key is never also wrapped
+ *   under a weaker classical ECC/RSA PKESK (preventing weakest-link downgrade).
+ * - Otherwise return all active certs, maintaining full compatibility with
+ *   classical v4/v6 RSA, NIST ECC, and Curve25519 peers.
+ */
+export function selectEncryptionCerts(certs: CachedPeerCert[]): CachedPeerCert[] {
+  const active = certs.filter((c) => c.active)
+  const pqc = active.filter((c) => c.isPostQuantum === true)
+  return pqc.length > 0 ? pqc : active
+}
+
+export function hasPostQuantumCert(certs: CachedPeerCert[]): boolean {
+  return certs.some((c) => c.active && c.isPostQuantum === true)
 }
 
 /**

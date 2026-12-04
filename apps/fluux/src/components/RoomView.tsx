@@ -13,7 +13,7 @@
 // @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
 // @ref default app.components.room_bulk_moderation sha256:ba8f34c8f18533df
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
-// @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
+// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
 // @ref default app.encryption.room_partial_notice sha256:035e05b330ea1cbb
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.hooks.use_command_menu sha256:56a0bd2b04c1d450

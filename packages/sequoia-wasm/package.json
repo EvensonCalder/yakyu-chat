@@ -1,0 +1,31 @@
+{
+  "name": "@fluux/sequoia-wasm",
+  "version": "0.1.0",
+  "description": "WebAssembly Sequoia-PGP engine for Yakyu Chat (RFC 4880, RFC 9580, RFC 9980 PQC).",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build:wasm": "cargo build --release --target wasm32-unknown-unknown && wasm-bindgen --target web --out-dir dist/wasm target/wasm32-unknown-unknown/release/sequoia_wasm.wasm",
+    "build": "npm run build:wasm && tsup",
+    "typecheck": "tsc --noEmit",
+    "test:run": "cargo test --lib",
+    "clean": "rm -rf dist target"
+  },
+  "devDependencies": {
+    "tsup": "^9.0.0",
+    "typescript": "^5.3.3"
+  }
+}

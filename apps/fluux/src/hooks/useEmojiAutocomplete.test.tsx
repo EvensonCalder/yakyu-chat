@@ -9,6 +9,7 @@ import {
   matchEmojiAutocompleteTrigger,
   normalizeEmojiSearchText,
   rankEmojiCandidates,
+  resolveClosedShortcodesInText,
   useEmojiAutocomplete,
   type EmojiAutocompleteData,
   type EmojiCandidatePool,
@@ -46,7 +47,11 @@ describe('useEmojiAutocomplete', () => {
     it.each([
       [':Hea', 4, 0],
       ['hello :Hea', 10, 6],
-    ])('finds a trigger at a supported boundary in %j', (text, cursor, triggerIndex) => {
+      ['水水:Hea', 6, 2],
+      ['123:Hea', 7, 3],
+      ['hello:Hea', 9, 5],
+      [':s74::Hea', 9, 5],
+    ])('finds a trigger without requiring a preceding space in %j', (text, cursor, triggerIndex) => {
       expect(matchEmojiAutocompleteTrigger(text, cursor)).toMatchObject({
         query: 'hea',
         triggerIndex,
@@ -133,9 +138,40 @@ describe('useEmojiAutocomplete', () => {
       expect(result.current.state.triggerIndex).toBe(6)
     })
 
-    it('should not be active when colon is in the middle of a word with no preceding space', () => {
-      const { result } = renderHook(() => useEmojiAutocomplete('hello:hea', 9))
-      expect(result.current.state.isActive).toBe(false)
+    it('should be active when colon follows text without a preceding space', async () => {
+      const { result } = renderHook(() => useEmojiAutocomplete('水水:hea', 6))
+      await settleDynamicImports()
+
+      await waitFor(() => {
+        expect(result.current.state.isActive).toBe(true)
+      })
+      expect(result.current.state.query).toBe('hea')
+      expect(result.current.state.triggerIndex).toBe(2)
+    })
+
+    it.each(['12:30', '23:59', 'https://example', '\\:heart', '\\:heart:'])(
+      'ignores timestamps, URLs, and escaped colons in %j',
+      (text) => {
+        expect(matchEmojiAutocompleteTrigger(text, text.length)).toBeNull()
+      },
+    )
+
+    it('resolves closed shortcodes immediately after text or another shortcode without spaces', () => {
+      expect(matchEmojiAutocompleteTrigger('123:heart:', 10)).toMatchObject({
+        query: 'heart',
+        closed: true,
+        triggerIndex: 3,
+      })
+      expect(matchEmojiAutocompleteTrigger('水水:heart:', 9)).toMatchObject({
+        query: 'heart',
+        closed: true,
+        triggerIndex: 2,
+      })
+      expect(matchEmojiAutocompleteTrigger(':s74::heart:', 12)).toMatchObject({
+        query: 'heart',
+        closed: true,
+        triggerIndex: 5,
+      })
     })
 
     it('should not be active when query contains whitespace', () => {
@@ -654,6 +690,34 @@ describe('useEmojiAutocomplete', () => {
         expect(result.current.state.matches[0]?.id).toBe(pickedId)
       })
       localStorage.removeItem('yakyu-emoji-mru')
+    })
+  })
+
+  describe('resolveClosedShortcodesInText', () => {
+    const data: EmojiAutocompleteData = {
+      emojis: {
+        '+1': { name: 'Thumbs Up', skins: [{ native: '👍' }] },
+        heart: { name: 'Red Heart', skins: [{ native: '❤️' }] },
+        upside_down_face: { name: 'Upside-Down Face', skins: [{ native: '🙃' }] },
+      },
+    }
+
+    it('converts closed standard shortcodes without requiring spaces around colons', () => {
+      expect(resolveClosedShortcodesInText('test:upside_down_face:', data)).toBe('test🙃')
+      expect(resolveClosedShortcodesInText('水水:heart:看看', data)).toBe('水水❤️看看')
+      expect(resolveClosedShortcodesInText(':+1::heart:', data)).toBe('👍❤️')
+    })
+
+    it('never converts words without colons, escaped shortcodes, bundled custom shortcodes, or code blocks', () => {
+      expect(resolveClosedShortcodesInText('heart upside_down_face', data)).toBe('heart upside_down_face')
+      expect(resolveClosedShortcodesInText('\\:heart:', data)).toBe('\\:heart:')
+      expect(resolveClosedShortcodesInText('水水:s74::heart:看看', data)).toBe('水水:s74:❤️看看')
+      expect(resolveClosedShortcodesInText('`:heart:` and ```\n:heart:\n``` and :heart:', data)).toBe(
+        '`:heart:` and ```\n:heart:\n``` and ❤️',
+      )
+      expect(resolveClosedShortcodesInText('12:30:45 https://example.com', data)).toBe(
+        '12:30:45 https://example.com',
+      )
     })
   })
 })

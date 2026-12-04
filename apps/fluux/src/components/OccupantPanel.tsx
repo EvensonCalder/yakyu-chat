@@ -1,5 +1,5 @@
 // @scope.file app.components.occupant_panel
-// @hash sha256:1c6a7b8603e4c45f
+// @hash sha256:cbb9d4b56d810af2
 // @ref default app.hooks.use_room_member_key_status sha256:14acd5fea03413f6
 // @ref default app.ui.bottom_safe_area sha256:29539b3d51229270
 // @ref default app.utils.contrast_color sha256:b5a48c948b45bb0a
@@ -47,6 +47,7 @@ import { getTranslatedShowText } from '@/utils/presence'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { groupOccupantsByRole, type GroupedOccupant } from '@/utils/occupantGrouping'
 import { OccupantModerationModal } from './OccupantModerationModal'
+import { PeerSecurityModal } from './contact-profile/PeerSecurityModal'
 import { UserInfoPopover } from './conversation/UserInfoPopover'
 import { useRoomMemberKeyStatus, type RoomMemberKeyStatus } from '@/hooks/useRoomMemberKeyStatus'
 import { Shield, ShieldCheck, ShieldAlert, ShieldOff, Crown, UserCheck, X, ArrowLeft, MessageCircle, EyeOff, User, Settings, Ear, ChevronRight, ChevronDown } from 'lucide-react'
@@ -89,9 +90,11 @@ function getAffiliationBadge(affiliation: string, t: (key: string) => string) {
 function MemberKeyBadge({
   status,
   t,
+  onClick,
 }: {
   status?: RoomMemberKeyStatus
   t: ReturnType<typeof useTranslation>['t']
+  onClick?: () => void
 }) {
   if (!status) return null
   let Icon = Shield
@@ -112,15 +115,32 @@ function MemberKeyBadge({
     colorClass = 'text-fluux-muted/45'
     label = t('rooms.memberOpenPgpMissing', 'No OpenPGP key (cannot read encrypted messages)')
   }
+  if (!onClick) {
+    return (
+      <span
+        className={`shrink-0 inline-flex items-center justify-center ${colorClass}`}
+        title={label}
+        aria-label={label}
+        data-member-key-status={status}
+      >
+        <Icon className="size-3.5" aria-hidden="true" />
+      </span>
+    )
+  }
   return (
-    <span
-      className={`shrink-0 inline-flex items-center justify-center ${colorClass}`}
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation()
+        onClick()
+      }}
+      className={`shrink-0 inline-flex items-center justify-center p-1 -me-1 rounded hover:bg-fluux-hover transition-colors cursor-pointer ${colorClass}`}
       title={label}
       aria-label={label}
       data-member-key-status={status}
     >
       <Icon className="size-3.5" aria-hidden="true" />
-    </span>
+    </button>
   )
 }
 
@@ -134,6 +154,7 @@ interface OccupantRowProps {
   contactsByJid: Map<string, ContactIdentity>
   ignored: boolean
   encryptionKeyStatus?: RoomMemberKeyStatus
+  onInspectKey?: (bareJid: string, displayName: string, isSelf: boolean) => void
   onContextMenu: (group: GroupedOccupant, e: React.MouseEvent) => void
   onTouchStart: (group: GroupedOccupant, e: React.TouchEvent) => void
   onTouchEnd: (e: React.TouchEvent) => void
@@ -165,6 +186,7 @@ function occupantRowPropsEqual(prev: OccupantRowProps, next: OccupantRowProps): 
     prev.contactsByJid === next.contactsByJid &&
     prev.ignored === next.ignored &&
     prev.encryptionKeyStatus === next.encryptionKeyStatus &&
+    prev.onInspectKey === next.onInspectKey &&
     prev.onContextMenu === next.onContextMenu &&
     prev.onTouchStart === next.onTouchStart &&
     prev.onTouchEnd === next.onTouchEnd &&
@@ -183,6 +205,7 @@ const OccupantRow = memo(function OccupantRow({
   contactsByJid,
   ignored,
   encryptionKeyStatus,
+  onInspectKey,
   onContextMenu,
   onTouchStart,
   onTouchEnd,
@@ -356,7 +379,15 @@ const OccupantRow = memo(function OccupantRow({
             <p className="text-xs text-fluux-muted truncate">{group.bareJid}</p>
           )}
         </div>
-        <MemberKeyBadge status={encryptionKeyStatus} t={t} />
+        <MemberKeyBadge
+          status={encryptionKeyStatus}
+          t={t}
+          onClick={
+            group.bareJid && onInspectKey
+              ? () => onInspectKey(group.bareJid!, group.primaryNick, isMe)
+              : undefined
+          }
+        />
       </div>
     </Tooltip>
   )
@@ -383,6 +414,11 @@ export function OccupantPanel({
   // Context menu state
   const menu = useContextMenu()
   const [menuTarget, setMenuTarget] = useState<GroupedOccupant | null>(null)
+  const [inspectingMember, setInspectingMember] = useState<{
+    bareJid: string
+    displayName: string
+    isSelf: boolean
+  } | null>(null)
 
   // Reference-STABLE row callbacks for the memoized OccupantRow. They must not be
   // recreated each render or the memo would no-op (it compares them by reference).
@@ -396,6 +432,7 @@ export function OccupantPanel({
     onTouchEnd: (e: React.TouchEvent) => void
     onTouchMove: (e: React.TouchEvent) => void
     onTouchCancel: (e: React.TouchEvent) => void
+    onInspectKey: (bareJid: string, displayName: string, isSelf: boolean) => void
   } | null>(null)
   if (!rowHandlersRef.current) {
     rowHandlersRef.current = {
@@ -417,6 +454,9 @@ export function OccupantPanel({
       onTouchEnd: () => rowCtxRef.current.menu.handleTouchEnd(),
       onTouchMove: () => rowCtxRef.current.menu.handleTouchEnd(),
       onTouchCancel: () => rowCtxRef.current.menu.handleTouchEnd(),
+      onInspectKey: (bareJid, displayName, isSelf) => {
+        setInspectingMember({ bareJid, displayName, isSelf })
+      },
     }
   }
   const rowHandlers = rowHandlersRef.current
@@ -653,6 +693,7 @@ export function OccupantPanel({
             contactsByJid={contactsByJid}
             ignored={isOccupantIgnored(item.group)}
             encryptionKeyStatus={item.group.bareJid ? memberKeyStatusByJid.get(item.group.bareJid) : undefined}
+            onInspectKey={rowHandlers.onInspectKey}
             onContextMenu={rowHandlers.onContextMenu}
             onTouchStart={rowHandlers.onTouchStart}
             onTouchEnd={rowHandlers.onTouchEnd}
@@ -703,7 +744,15 @@ export function OccupantPanel({
                 </div>
                 <p className="text-xs text-fluux-muted truncate">{member.jid}</p>
               </div>
-              <MemberKeyBadge status={memberKeyStatusByJid.get(getBareJid(member.jid))} t={t} />
+              <MemberKeyBadge
+                status={memberKeyStatusByJid.get(getBareJid(member.jid))}
+                t={t}
+                onClick={() => {
+                  const bare = getBareJid(member.jid)
+                  const st = memberKeyStatusByJid.get(bare)
+                  setInspectingMember({ bareJid: bare, displayName, isSelf: st === 'self' })
+                }}
+              />
             </div>
           </Tooltip>
         )
@@ -926,6 +975,16 @@ export function OccupantPanel({
           />
         )
       })()}
+
+      {/* Peer / member encryption key details modal */}
+      {inspectingMember && (
+        <PeerSecurityModal
+          bareJid={inspectingMember.bareJid}
+          displayName={inspectingMember.displayName}
+          isSelf={inspectingMember.isSelf}
+          onClose={() => setInspectingMember(null)}
+        />
+      )}
     </div>
   )
 }

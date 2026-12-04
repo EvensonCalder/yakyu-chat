@@ -1,60 +1,61 @@
 // @scope.file openpgp.web_open_pgpplugin
-// @hash sha256:39339524da7c5237
+// @hash sha256:f594ba74bcce2767
 // @ref default openpgp.armor_detect sha256:784f386613a11de4
-// @ref default openpgp.backup_key_material sha256:c4fbc42a17614e71
 // @ref default openpgp.backup_passphrase sha256:64cbb7babb895a2d
-// @ref default openpgp.key_export_naming sha256:4cfee53ab23a7001
-// @ref default openpgp.local_unlock_gate sha256:a641bfcae4186ea0
+// @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
+// @ref default openpgp.key_export_naming sha256:3179153e36461acd
+// @ref default openpgp.local_unlock_gate sha256:4aa15d2866eac4eb
 // @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad
 // @ref default openpgp.recovery_errors sha256:4a8041789a730559
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
-// Browser OpenPGP plugin subclass of OpenPGPPluginBase backed by dynamically imported openpgp.js (excluded from Tauri builds) with Curve25519 keys stored encrypted in IndexedDB under a session passphrase. Coordinates browser unlock leases, auto-recovery from server backups, and key-version parity with the desktop backend.
+// @ref default sequoia_wasm.js_bridge sha256:51db82308aa43ed9
+// Browser OpenPGP plugin subclass of OpenPGPPluginBase backed by lazily loaded Sequoia-PGP WebAssembly (`@fluux/sequoia-wasm`), giving Web/PWA full RFC 4880, RFC 9580 v6, and RFC 9980 post-quantum parity with native desktop and mobile apps. Keys are stored encrypted in IndexedDB under a session passphrase, with full backward compatibility for existing OpenPGP.js-encrypted keys and backups.
 
 /**
  * Web (browser) OpenPGP plugin for XEP-0373 (OpenPGP for XMPP, "OX").
  *
  * Concrete subclass of {@link OpenPGPPluginBase} that implements all crypto
- * operations using the openpgp.js library (dynamic import — excluded from
- * Tauri/desktop builds). Key material is stored in IndexedDB encrypted under
- * a session passphrase the user enters at login.
+ * operations using the lazily loaded `@fluux/sequoia-wasm` engine (excluded
+ * from native Tauri builds). Key material is stored in IndexedDB encrypted
+ * under a session passphrase the user enters at login.
  *
  * # Key model
  *
- * - One ECC Curve25519 key per account. The key version (v4 or v6) is
- *   controlled by {@link USE_V6_KEYS} — see the matching flag in openpgp.rs.
+ * - One primary identity key per account (plus optional decrypt-only legacy
+ *   keys added in later milestones). The key version is controlled by
+ *   {@link USE_V6_KEYS} — matching the native Rust backend.
  * - The private key is stored encrypted-under-passphrase in IndexedDB
- *   (via the plugin's namespaced {@link StorageBackend}).
+ *   (via the plugin's namespaced {@link StorageBackend}), transparently
+ *   unlocking both Sequoia-locked and legacy OpenPGP.js-locked blobs.
  * - The decrypted private key is held in module memory for the session;
  *   a page reload requires re-entry of the passphrase.
- *
- * # Backup compatibility with Sequoia/desktop
- *
- * Both backup and restore use the same internal format as desktop: an
- * armored OpenPGP MESSAGE (SKESK) that wraps the raw TSK armor. The shared
- * base class converts that armor to the XEP-0373 §5 PEP payload.
  */
 
-import type { PrivateKey } from 'openpgp'
+import type { WasmKeyBundle } from '@fluux/sequoia-wasm'
 import { E2EEPluginError, isE2EEPluginError, type PluginContext } from '@fluux/sdk'
 import { OpenPGPPluginBase } from './OpenPGPPluginBase'
+import { fingerprintsEqual } from './fingerprintCompare'
 import {
   accountUserId,
   keyExportFilename,
+  singleKeyExportFilename,
   USE_V6_KEYS,
+  USE_PQC_KEYS,
   prepareBackupPassphrase,
   detectArmorKind,
-  parseSecretKeysFromBackupPayload,
   KeyPickerRequiredError,
   NoRecoveryAvailableError,
   type CertValidation,
   type DecryptOutput,
   type KeyBundle,
   type RestoreResult,
+  type SecondaryKeyInfo,
 } from './index'
 import { WEB_UNLOCK_DURATION_MS, webPassphraseSession, type WebUnlockLease } from './webPassphraseStore'
 
 const PRIVATE_KEY_STORAGE_KEY = 'private-key'
+const DECRYPT_ONLY_KEYS_STORAGE_KEY = 'decrypt-only-keys'
 
 interface PasskeyUnlockGuard {
   fingerprint: string
@@ -63,28 +64,13 @@ interface PasskeyUnlockGuard {
 }
 
 /**
- * Clock-skew tolerance applied when verifying a signature's *creation time*.
- *
- * openpgp.js rejects any signature whose creation time is after the
- * verification date ("Signature creation time is in the future") with zero
- * tolerance. When a sender's machine clock runs even slightly ahead of the
- * verifier's, a freshly-signed message is rejected as "invalid signature" —
- * intermittently, depending on the instantaneous skew. We verify against
- * `now + this window` so modest clock skew doesn't cause spurious rejections.
- *
- * This only widens the *future* bound of the signature timestamp; message
- * freshness/replay is enforced separately by the signcrypt `<time>` envelope
- * check ({@link SIGNCRYPT_CLOCK_SKEW_MS}). Accepting a slightly-future
- * signature carries no authenticity risk — forging one still requires the
- * signing key.
+ * Clock-skew tolerance applied when verifying a signature's creation time.
+ * Allows modest forward clock skew without spurious signature rejections;
+ * message replay freshness is enforced separately by the signcrypt `<time>`
+ * envelope check.
  */
 const SIGNATURE_CLOCK_SKEW_TOLERANCE_MS = 60 * 60 * 1000 // 1 hour
 
-/**
- * A local-key failure that the server backup might fix: the stored blob
- * won't decrypt with this passphrase, or there's no local blob but the
- * server advertises an identity. Both are worth a backup-recovery attempt.
- */
 function isRecoverableLocalFailure(err: unknown): boolean {
   return (
     isE2EEPluginError(err) &&
@@ -92,14 +78,10 @@ function isRecoverableLocalFailure(err: unknown): boolean {
   )
 }
 
-/** Decide the final error after BOTH the local key and the backup failed. */
 function classifyRecoveryFailure(localErr: unknown, recoverErr: unknown): Error {
   const localCode = isE2EEPluginError(localErr) ? localErr.code : undefined
   const recoverCode = isE2EEPluginError(recoverErr) ? recoverErr.code : undefined
   if (recoverCode === 'no-backup') {
-    // No secret backup to recover from. When the local failure was a
-    // published-identity-without-backup, preserve that error so the host's
-    // existing IdentityChoiceDialog routing (import file / retire) applies.
     if (localCode === 'needs-identity-decision') {
       return localErr instanceof Error ? localErr : new Error(String(localErr))
     }
@@ -113,11 +95,17 @@ function classifyRecoveryFailure(localErr: unknown, recoverErr: unknown): Error 
       recoverErr,
     )
   }
-  // Transient (server unreachable, etc.) — surface as-is so the user retries.
   return recoverErr instanceof Error ? recoverErr : new Error(String(recoverErr))
 }
 
-/** Save `content` as `filename` via a transient `<a download>` anchor. */
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+function isWrongPassphraseMessage(msg: string): boolean {
+  return /wrong passphrase|decrypt.*secret|session key|bad password|invalid password/i.test(msg)
+}
+
 function triggerBrowserDownload(content: string, filename: string): void {
   const blob = new Blob([content], { type: 'text/plain' })
   const url = URL.createObjectURL(blob)
@@ -144,18 +132,22 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     this.scopedAccountJid = accountJid
     this.session = webPassphraseSession(accountJid)
   }
-  /** In-memory decrypted private key. Cleared on shutdown / page reload. */
-  private ownPrivateKey: PrivateKey | null = null
+
+  /** In-memory decrypted primary secret key bundle. Cleared on shutdown / lock. */
+  private ownSecretKey: WasmKeyBundle | null = null
+
+  /** In-memory decrypted decrypt-only secondary keys (never published or used to sign). */
+  private decryptOnlyKeys: WasmKeyBundle[] = []
 
   /** Transient cache of parsed keys from backupImportAll, keyed by fingerprint. */
-  private pendingImportKeys: Map<string, PrivateKey> = new Map()
+  private pendingImportKeys: Map<string, WasmKeyBundle> = new Map()
 
   protected pluginName(): string {
     return 'WebOpenPGPPlugin'
   }
 
   // ---------------------------------------------------------------------------
-  // Abstract crypto method implementations (openpgp.js)
+  // Abstract crypto method implementations (Sequoia WASM)
   // ---------------------------------------------------------------------------
 
   protected async ensureKeyMaterial(accountJid: string): Promise<KeyBundle> {
@@ -165,31 +157,28 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     const passkeyUnlock = this.passkeyUnlock?.lease === lease ? this.passkeyUnlock : null
     passkeyUnlock?.signal.throwIfAborted()
 
-    // Return already-decrypted key from session cache.
-    if (!passkeyUnlock && this.ownPrivateKey && this.ownBundle) {
+    if (!passkeyUnlock && this.ownSecretKey && this.ownBundle) {
       return this.ownBundle
     }
 
     const ctx = this.requireCtx()
-    const { readPrivateKey, decryptKey } = await import('openpgp')
+    const wasm = await import('@fluux/sequoia-wasm')
 
     const storedBytes = await ctx.storage.get(PRIVATE_KEY_STORAGE_KEY)
     if (storedBytes) {
       const armoredKey = new TextDecoder().decode(storedBytes)
-      const encryptedKey = await readPrivateKey({ armoredKey })
-      if (passkeyUnlock && encryptedKey.getFingerprint() !== passkeyUnlock.fingerprint) throw this.keyLockedError()
-      let decrypted: PrivateKey
+      if (passkeyUnlock) {
+        const localFp = await wasm.inspectKeyFingerprint(armoredKey)
+        if (!fingerprintsEqual(localFp, passkeyUnlock.fingerprint)) {
+          throw this.keyLockedError()
+        }
+      }
+      let decrypted: WasmKeyBundle
       try {
-        decrypted = await decryptKey({ privateKey: encryptedKey, passphrase })
+        decrypted = await wasm.unlockSecretKey(armoredKey, passphrase)
       } catch (err) {
-        // Do NOT swallow the real reason: the message is almost always a
-        // genuine wrong passphrase, but it can also be a corrupt/foreign
-        // blob. Log the underlying cause and keep it on the error chain so
-        // unlock()'s recovery path and any future diagnosis can see it.
         this.requireCtx().logger.warn(
-          `WebOpenPGPPlugin: stored private key did not decrypt: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
+          `WebOpenPGPPlugin: stored private key did not decrypt: ${errorMessage(err)}`,
         )
         throw new E2EEPluginError(
           'permanent',
@@ -198,25 +187,21 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
           err,
         )
       }
-      // Outside the catch on purpose: a heal failure must never be reported
-      // as a wrong passphrase.
-      const privateKey = await this.clearKeyExpiration(decrypted, accountJid, passphrase)
-      if (passkeyUnlock?.isCurrent && !await passkeyUnlock.isCurrent()) throw this.keyLockedError()
+      const healed = await this.clearKeyExpiration(decrypted, accountJid, passphrase)
+      const secondary = await this.loadDecryptOnlyKeys(ctx.storage, passphrase, healed.fingerprint)
+      if (passkeyUnlock?.isCurrent && !(await passkeyUnlock.isCurrent())) {
+        throw this.keyLockedError()
+      }
       this.assertUnlockLease(lease)
       passkeyUnlock?.signal.throwIfAborted()
-      this.ownPrivateKey = privateKey
-      return this.bundleFromKey(privateKey)
+      this.ownSecretKey = healed
+      this.decryptOnlyKeys = secondary
+      return this.bundleFromKey(healed)
     }
 
-    // Defence in depth: refuse to silent-generate when the server
-    // already holds OpenPGP identity material for this account. See
-    // {@link OpenPGPPluginBase.assertSilentGenerationAllowed} for the
-    // full rationale. Bypassable via `_allowSilentRegenerate` set by
-    // `retireAndGenerateIdentity`.
     if (this.cachedUnlockLease === lease) throw this.keyLockedError()
     await this.assertSilentGenerationAllowed(accountJid)
 
-    // Truly fresh account, OR explicit retire+regenerate. Safe to generate.
     return this.generateAndStoreKey(accountJid, lease, ctx.storage)
   }
 
@@ -225,25 +210,11 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     recipientPublics: string[],
     plaintext: string,
   ): Promise<string> {
-    this.requireUnlocked()
-    const { createMessage, readKey, encrypt } = await import('openpgp')
-    // Read EVERY recipient key up front. A malformed one throws here (parity
-    // with Rust's hard error) rather than silently encrypting to a subset —
-    // OX may advertise several public keys per JID (#1059) and the message
-    // must reach all of them.
-    const recipientKeys = await Promise.all(
-      recipientPublics.map((armored) => readKey({ armoredKey: armored })),
-    )
-    const message = await createMessage({ text: plaintext })
-    const privateKey = this.requireUnlocked()
-    const senderPublicKey = privateKey.toPublic()
-    const encrypted = await encrypt({
-      message,
-      encryptionKeys: [...recipientKeys, senderPublicKey],
-      signingKeys: privateKey,
-    })
-    if (this.requireUnlocked() !== privateKey) throw this.keyLockedError()
-    return encrypted as string
+    const own = this.requireUnlocked()
+    const wasm = await import('@fluux/sequoia-wasm')
+    const encrypted = await wasm.encryptAndSign(own.secretArmored, recipientPublics, plaintext)
+    if (this.requireUnlocked() !== own) throw this.keyLockedError()
+    return encrypted
   }
 
   protected async decryptWithOwnKey(
@@ -251,142 +222,84 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     ciphertext: string,
     senderPublics: string[],
   ): Promise<DecryptOutput> {
-    this.requireUnlocked()
-    const { readMessage, decrypt, readKey } = await import('openpgp')
-
-    const message = await readMessage({ armoredMessage: ciphertext })
-    const verificationKeys = await Promise.all(
-      senderPublics.map((armored) => readKey({ armoredKey: armored })),
+    const own = this.requireUnlocked()
+    const wasm = await import('@fluux/sequoia-wasm')
+    const secretArmoreds = [
+      own.secretArmored,
+      ...this.decryptOnlyKeys.map((k) => k.secretArmored),
+    ]
+    const result = await wasm.decryptAndVerify(
+      secretArmoreds,
+      ciphertext,
+      senderPublics,
+      SIGNATURE_CLOCK_SKEW_TOLERANCE_MS,
     )
-
-    const privateKey = this.requireUnlocked()
-    const { data: plaintext, signatures } = await decrypt({
-      message,
-      decryptionKeys: privateKey,
-      // Verify against now + skew tolerance so a sender whose clock runs
-      // slightly ahead doesn't trip openpgp.js's zero-tolerance "creation
-      // time is in the future" rejection. See SIGNATURE_CLOCK_SKEW_TOLERANCE_MS.
-      date: new Date(Date.now() + SIGNATURE_CLOCK_SKEW_TOLERANCE_MS),
-      ...(verificationKeys.length > 0 && { verificationKeys }),
-    })
-
-    if (this.requireUnlocked() !== privateKey) throw this.keyLockedError()
-    let signatureStatus: DecryptOutput['signatureStatus'] = 'none'
-    let signerFingerprint: string | null = null
-    let signatureNotYetValid = false
-
-    if (signatures.length > 0) {
-      const sig = signatures[0]
-      try {
-        await sig.verified
-        signatureStatus = 'verified'
-        // signerFingerprint MUST be the full PRIMARY certificate fingerprint,
-        // never the signature's 8-byte key ID — trust lookups compare through
-        // fingerprintsEqual against the pinned/announced primary FP, and a key
-        // ID would never match. Locate the verificationKey whose (sub)key
-        // issued this signature and take its primary fingerprint, upper-cased
-        // to match the XEP-0373 wire form (toXep0373Fingerprint) and Sequoia.
-        const signerKey = verificationKeys.find(
-          (key) => key.getKeys(sig.keyID).length > 0,
-        )
-        signerFingerprint = signerKey ? signerKey.getFingerprint().toUpperCase() : null
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err)
-        // openpgp.js throws "Could not find signing key with key ID …" when
-        // none of the supplied verificationKeys is the signature's issuer.
-        // That is a missing-key condition, not a bad signature: the caller can
-        // refetch the sender's announced keyset and retry. The missing-key
-        // path refetches the whole keyset, so no key-ID hint is returned.
-        if (/could not find signing key/i.test(reason)) {
-          signatureStatus = 'missing-key'
-        } else {
-          signatureStatus = 'bad'
-        }
-        // A failure caused purely by the signature being dated ahead of our
-        // clock (beyond the skew tolerance) is transient — clocks may
-        // converge. Flag it so the decrypt path retries instead of issuing a
-        // permanent rejection. Any other reason (bad key, tamper) is genuine.
-        signatureNotYetValid = /creation time is in the future|not yet valid/i.test(reason)
-        // DIAGNOSTIC: surface why openpgp.js rejected the signature — the
-        // message names the cause (time-window vs EdDSA/MPI vs key lookup).
-        // The signature creation time is pulled separately so this log can
-        // never throw out of the catch even if `.signature` rejected too.
-        let sigCreated = '?'
-        try {
-          const sigPacket = await sig.signature
-          sigCreated = sigPacket?.packets?.[0]?.created?.toISOString() ?? '?'
-        } catch {
-          /* signature packet unavailable — leave as '?' */
-        }
-        this.requireCtx().logger.warn(
-          `WebOpenPGPPlugin: signature verify failed (status ${signatureStatus}, ` +
-            `sigCreated ${sigCreated}, now ${new Date().toISOString()}): ${reason}`,
-        )
-      }
+    if (this.requireUnlocked() !== own) throw this.keyLockedError()
+    if (!result.signatureVerified && result.signaturePresent) {
+      this.requireCtx().logger.warn(
+        `WebOpenPGPPlugin: signature verify failed (status ${result.signatureStatus}, now ${new Date().toISOString()})`,
+      )
     }
-
-    if (this.requireUnlocked() !== privateKey) throw this.keyLockedError()
     return {
-      plaintext: plaintext as string,
-      signatureVerified: signatureStatus === 'verified',
-      signerFingerprint,
-      signaturePresent: signatureStatus !== 'none',
-      signatureStatus,
-      ...(signatureNotYetValid && { signatureNotYetValid }),
+      plaintext: result.plaintext,
+      signatureVerified: result.signatureVerified,
+      signerFingerprint: result.signerFingerprint,
+      signaturePresent: result.signaturePresent,
+      signatureStatus: result.signatureStatus,
+      ...(result.signatureNotYetValid && { signatureNotYetValid: true }),
+      ...(result.decryptedByFingerprint && { decryptedByFingerprint: result.decryptedByFingerprint }),
+      decryptedWithPqc: result.decryptedWithPqc,
     }
   }
 
-  protected async validateCert(
-    publicArmored: string,
-  ): Promise<CertValidation> {
-    const { readKey } = await import('openpgp')
-    const key = await readKey({ armoredKey: publicArmored })
-    const fingerprint = key.getFingerprint()
-    const createdAt = key.getCreationTime().toISOString()
-    let encryptionSubkeyCount = 0
-    try {
-      await key.getEncryptionKey()
-      encryptionSubkeyCount = 1
-    } catch {
-      // No usable encryption-capable subkey (expired, revoked, or absent).
-    }
-    const userIds = key.getUserIDs()
-    // Every subkey fingerprint, independent of usage/expiry — these identify
-    // the key material so the own-key consistency check can tell "same key,
-    // re-signed" from "a different key was published" (OpenPGPPluginBase).
-    const subkeyFingerprints = key.getSubkeys().map((sk) => sk.getFingerprint())
+  protected async validateCert(publicArmored: string): Promise<CertValidation> {
+    const wasm = await import('@fluux/sequoia-wasm')
+    const validated = await wasm.validateCert(publicArmored)
     return {
-      fingerprint,
-      createdAt,
-      encryptionSubkeyCount,
-      hasEncryptionSubkey: encryptionSubkeyCount > 0,
-      userIds,
-      subkeyFingerprints,
+      fingerprint: validated.fingerprint.toLowerCase(),
+      createdAt: validated.createdAt,
+      encryptionSubkeyCount: validated.encryptionSubkeyCount,
+      hasEncryptionSubkey: validated.hasEncryptionSubkey,
+      userIds: validated.userIds,
+      subkeyFingerprints: validated.subkeyFingerprints.map((fp) => fp.toLowerCase()),
+      version: validated.version,
+      primaryAlgorithm: validated.primaryAlgorithm,
+      encryptionAlgorithms: validated.encryptionAlgorithms,
+      isPostQuantum: validated.isPostQuantum,
     }
   }
 
   protected async rotateKeyMaterial(_accountJid: string): Promise<KeyBundle> {
-    // Key rotation on web requires adding a new subkey. openpgp.js v6 supports
-    // this via `addSubkey`. For MVP we throw a clear error so the UI can hide
-    // the rotation button on web.
-    throw new E2EEPluginError(
-      'permanent',
-      'not-supported',
-      'WebOpenPGPPlugin: key rotation is not yet supported on web — use the desktop app',
+    const lease = this.session.get()
+    if (!lease) throw this.keyLockedError()
+    const own = this.requireUnlocked()
+    const wasm = await import('@fluux/sequoia-wasm')
+    const rotated = await wasm.rotateEncryptionSubkey(own.secretArmored)
+    const locked = await wasm.lockSecretKey(rotated.secretArmored, lease.passphrase)
+    this.assertUnlockLease(lease)
+    await this.requireCtx().storage.put(
+      PRIVATE_KEY_STORAGE_KEY,
+      new TextEncoder().encode(locked),
     )
+    this.assertUnlockLease(lease)
+    this.ownSecretKey = rotated
+    return this.bundleFromKey(rotated)
   }
 
   protected async backupEncrypt(_accountJid: string, passphrase: string): Promise<string> {
-    const { createMessage, encrypt } = await import('openpgp')
-    // Wrap binary TSK packets (not armored text) to match Sequoia's format.
-    const privateKey = this.requireUnlocked()
-    const tskBinary = privateKey.write() as Uint8Array
-    const message = await createMessage({ binary: tskBinary })
-    // #1021: the passphrase is used verbatim (trim only) so the code shown
-    // to the user unlocks this backup in Gajim and other XEP-0373 clients.
-    const encrypted = await encrypt({ message, passwords: [prepareBackupPassphrase(passphrase)] })
-    if (this.requireUnlocked() !== privateKey) throw this.keyLockedError()
-    return encrypted as string
+    const own = this.requireUnlocked()
+    const wasm = await import('@fluux/sequoia-wasm')
+    const secretArmoreds = [
+      own.secretArmored,
+      ...this.decryptOnlyKeys.map((k) => k.secretArmored),
+    ]
+    const encrypted = await wasm.backupEncrypt(
+      secretArmoreds,
+      prepareBackupPassphrase(passphrase),
+      USE_V6_KEYS,
+    )
+    if (this.requireUnlocked() !== own) throw this.keyLockedError()
+    return encrypted
   }
 
   protected async backupImport(
@@ -394,125 +307,65 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     backupMessage: string,
     passphrase: string,
   ): Promise<KeyBundle> {
-    const { readMessage, decrypt, encryptKey } = await import('openpgp')
-
-    // Decrypt the backup message. Use format:'binary' to handle both
-    // Sequoia-generated backups (binary TSK) and legacy web backups
-    // (armored TSK text) uniformly.
-    const message = await readMessage({ armoredMessage: backupMessage })
-    let tskBytes: Uint8Array
+    const wasm = await import('@fluux/sequoia-wasm')
+    let parsed: WasmKeyBundle[]
     try {
-      const { data } = await decrypt({ message, passwords: [prepareBackupPassphrase(passphrase)], format: 'binary' })
-      tskBytes = data as Uint8Array
+      parsed = await wasm.backupDecryptAll(backupMessage, prepareBackupPassphrase(passphrase))
     } catch (err) {
-      throw new E2EEPluginError(
-        'permanent',
-        'wrong-passphrase',
-        'WebOpenPGPPlugin: backup decryption failed — wrong passphrase',
-        err,
-      )
-    }
-
-    // Recover the secret key, accepting a binary TSK, a single armored private
-    // key, or OpenKeychain's public-then-private armored payload. A single-key
-    // backup yields exactly one; take the first.
-    const [parsed] = await parseSecretKeysFromBackupPayload(tskBytes)
-    const privateKey = await this.ensureAccountUserId(parsed, accountJid)
-
-    // Store encrypted with the backup passphrase (which becomes the session passphrase)
-    const encrypted = await encryptKey({ privateKey, passphrase })
-    const ctx = this.requireCtx()
-    await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(encrypted.armor()))
-
-    // Accept the backup passphrase as the session passphrase for this session
-    if (this.ctx !== ctx) throw this.keyLockedError()
-    this.ownPrivateKey = privateKey
-    this.session.set(passphrase)
-
-    return this.bundleFromKey(privateKey)
-  }
-
-  /**
-   * Decrypt a Fluux/Sequoia backup container (an OpenPGP MESSAGE wrapping
-   * a binary TSK under a passphrase-derived SKESK) and return the
-   * decrypted PrivateKey objects found inside.
-   *
-   * Wrong-passphrase failures are translated to E2EEPluginError; parse
-   * failures propagate so the caller can decide whether to retry with a
-   * different format.
-   */
-  private async decryptBackupMessage(
-    backupMessage: string,
-    passphrase: string,
-  ): Promise<PrivateKey[]> {
-    const { readMessage, decrypt } = await import('openpgp')
-
-    const message = await readMessage({ armoredMessage: backupMessage })
-    let tskBytes: Uint8Array
-    try {
-      const { data } = await decrypt({
-        message,
-        passwords: [prepareBackupPassphrase(passphrase)],
-        format: 'binary',
-      })
-      tskBytes = data as Uint8Array
-    } catch (err) {
-      throw new E2EEPluginError(
-        'permanent',
-        'wrong-passphrase',
-        'WebOpenPGPPlugin: backup decryption failed — wrong passphrase',
-        err,
-      )
-    }
-
-    // The payload is either a binary TSK (Fluux/Sequoia) or armored key blocks
-    // (OpenKeychain: a public block then a private block); branch accordingly.
-    return parseSecretKeysFromBackupPayload(tskBytes)
-  }
-
-  /**
-   * Decrypt a raw armored OpenPGP transferable secret key (the output of
-   * `gpg --export-secret-keys --armor`). Each key's secret material is
-   * S2K-protected with the user's GnuPG passphrase; we unlock them all
-   * up front so the rest of the import pipeline sees decrypted keys, the
-   * same shape `decryptBackupMessage` returns.
-   */
-  private async decryptRawPrivateKeys(
-    armoredKey: string,
-    passphrase: string,
-  ): Promise<PrivateKey[]> {
-    const { readPrivateKeys, decryptKey } = await import('openpgp')
-
-    let keys: PrivateKey[]
-    try {
-      keys = await readPrivateKeys({ armoredKeys: armoredKey })
-    } catch (err) {
-      throw new E2EEPluginError(
-        'permanent',
-        'malformed-data',
-        'WebOpenPGPPlugin: could not parse private key block',
-        err,
-      )
-    }
-
-    const decrypted: PrivateKey[] = []
-    for (const key of keys) {
-      if (key.isDecrypted()) {
-        decrypted.push(key)
-        continue
-      }
-      try {
-        decrypted.push(await decryptKey({ privateKey: key, passphrase }))
-      } catch (err) {
+      const msg = errorMessage(err)
+      if (isWrongPassphraseMessage(msg)) {
         throw new E2EEPluginError(
           'permanent',
           'wrong-passphrase',
-          'WebOpenPGPPlugin: private key decryption failed — wrong passphrase',
+          'WebOpenPGPPlugin: backup decryption failed — wrong passphrase',
           err,
         )
       }
+      throw new E2EEPluginError(
+        'permanent',
+        'malformed-data',
+        `WebOpenPGPPlugin: backup parse failed — ${msg}`,
+        err,
+      )
     }
-    return decrypted
+
+    const first = parsed[0]
+    if (!first) {
+      throw new E2EEPluginError(
+        'permanent',
+        'malformed-data',
+        'WebOpenPGPPlugin: backup contains no secret key material',
+      )
+    }
+    const canonical = await wasm.ensureAccountUserIdAndClearExpiry(
+      first.secretArmored,
+      accountUserId(accountJid),
+    )
+    const locked = await wasm.lockSecretKey(canonical.secretArmored, passphrase)
+    const ctx = this.requireCtx()
+
+    // Never silently destroy a distinct unlocked local primary key: archive it
+    // into the decrypt-only vault FIRST so historical local messages stay readable.
+    const previousOwn =
+      this.ownSecretKey && !fingerprintsEqual(this.ownSecretKey.fingerprint, canonical.fingerprint)
+        ? [this.ownSecretKey]
+        : []
+    const extras = parsed
+      .slice(1)
+      .filter((k) => !fingerprintsEqual(k.fingerprint, canonical.fingerprint))
+    const mergedSecondary = this.dedupSecondaryKeys(
+      [...this.decryptOnlyKeys, ...previousOwn, ...extras],
+      canonical.fingerprint,
+    )
+    await this.persistDecryptOnlyKeys(ctx.storage, passphrase, mergedSecondary)
+    await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(locked))
+
+    if (this.ctx !== ctx) throw this.keyLockedError()
+    this.ownSecretKey = canonical
+    this.decryptOnlyKeys = mergedSecondary
+    this.session.set(passphrase)
+
+    return this.bundleFromKey(canonical)
   }
 
   protected async backupImportAll(
@@ -522,12 +375,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     stageForInstall = true,
   ): Promise<KeyBundle[]> {
     const kind = detectArmorKind(backupMessage)
-    let keys: PrivateKey[]
-    if (kind === 'private-key') {
-      keys = await this.decryptRawPrivateKeys(backupMessage, passphrase)
-    } else if (kind === 'message') {
-      keys = await this.decryptBackupMessage(backupMessage, passphrase)
-    } else {
+    if (kind !== 'private-key' && kind !== 'message') {
       throw new E2EEPluginError(
         'permanent',
         'malformed-data',
@@ -535,61 +383,46 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       )
     }
 
-    if (stageForInstall) this.pendingImportKeys.clear()
-    const bundles: KeyBundle[] = []
-    for (const key of keys) {
-      try {
-        // openpgp.js applies `rejectPublicKeyAlgorithms` here, so a key
-        // whose only encryption-capable subkey is ElGamal (or whose
-        // primary key alone has no encryption subkey) throws.
-        await key.getEncryptionKey()
-      } catch (err) {
+    const wasm = await import('@fluux/sequoia-wasm')
+    let keys: WasmKeyBundle[]
+    try {
+      const effectivePassphrase =
+        kind === 'message' ? prepareBackupPassphrase(passphrase) : passphrase
+      keys = await wasm.backupDecryptAll(backupMessage, effectivePassphrase)
+    } catch (err) {
+      const msg = errorMessage(err)
+      if (isWrongPassphraseMessage(msg)) {
         throw new E2EEPluginError(
           'permanent',
-          'unsupported-key-algorithm',
-          `WebOpenPGPPlugin: imported key ${key.getFingerprint()} has no usable encryption subkey`,
+          'wrong-passphrase',
+          kind === 'private-key'
+            ? 'WebOpenPGPPlugin: private key decryption failed — wrong passphrase'
+            : 'WebOpenPGPPlugin: backup decryption failed — wrong passphrase',
           err,
         )
       }
-      if (stageForInstall) this.pendingImportKeys.set(key.getFingerprint(), key)
-      bundles.push({
-        fingerprint: key.getFingerprint(),
-        publicArmored: key.toPublic().armor(),
-        keychainBacked: false,
-        createdAt: key.getCreationTime().toISOString(),
-      })
+      throw new E2EEPluginError(
+        'permanent',
+        'malformed-data',
+        `WebOpenPGPPlugin: could not parse backup or private key block — ${msg}`,
+        err,
+      )
+    }
+
+    if (stageForInstall) this.pendingImportKeys.clear()
+    const bundles: KeyBundle[] = []
+    for (const key of keys) {
+      if (!key.hasEncryptionSubkey) {
+        throw new E2EEPluginError(
+          'permanent',
+          'unsupported-key-algorithm',
+          `WebOpenPGPPlugin: imported key ${key.fingerprint} has no usable encryption subkey`,
+        )
+      }
+      if (stageForInstall) this.pendingImportKeys.set(key.fingerprint, key)
+      bundles.push(this.bundleFromKey(key))
     }
     return bundles
-  }
-
-  /**
-   * Canonicalize an imported key to the XEP-0373 §8.5 trust anchor: a single
-   * `xmpp:<jid>` User ID. A foreign key (GnuPG / OpenKeychain) carries a
-   * `Name <email>` UID, so we re-sign it with just the `xmpp:` UID: adding the
-   * anchor peers verify and dropping the name/email (Fluux publishes no
-   * real-name component). The primary key is preserved, so the fingerprint (and
-   * trust pinning) is unchanged. A key that is already exactly `xmpp:`-only
-   * (e.g. a restored Fluux backup) is returned untouched, so it isn't re-signed.
-   *
-   * NOTE: if key generation ever starts adding a name/email UID, relax this to
-   * keep them rather than stripping to xmpp:-only.
-   */
-  private async ensureAccountUserId(
-    privateKey: PrivateKey,
-    accountJid: string,
-  ): Promise<PrivateKey> {
-    const expected = accountUserId(accountJid)
-    const uids = privateKey.getUserIDs()
-    if (uids.length === 1 && uids[0].toLowerCase() === expected.toLowerCase()) {
-      return privateKey
-    }
-    const { reformatKey } = await import('openpgp')
-    const { privateKey: reformatted } = await reformatKey({
-      privateKey,
-      userIDs: [{ name: expected }],
-      format: 'object',
-    })
-    return reformatted
   }
 
   protected async backupImportSelected(
@@ -598,9 +431,15 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     passphrase: string,
     selectedFingerprint: string,
   ): Promise<KeyBundle> {
-    const { encryptKey } = await import('openpgp')
-
-    const pending = this.pendingImportKeys.get(selectedFingerprint)
+    let pending = this.pendingImportKeys.get(selectedFingerprint)
+    if (!pending) {
+      for (const [fp, candidate] of this.pendingImportKeys.entries()) {
+        if (fingerprintsEqual(fp, selectedFingerprint)) {
+          pending = candidate
+          break
+        }
+      }
+    }
     if (!pending) {
       this.pendingImportKeys.clear()
       throw new E2EEPluginError(
@@ -609,24 +448,276 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
         `WebOpenPGPPlugin: no pending import key for fingerprint ${selectedFingerprint}`,
       )
     }
-    const privateKey = await this.ensureAccountUserId(pending, accountJid)
 
-    const encrypted = await encryptKey({ privateKey, passphrase })
+    const wasm = await import('@fluux/sequoia-wasm')
+    const canonical = await wasm.ensureAccountUserIdAndClearExpiry(
+      pending.secretArmored,
+      accountUserId(accountJid),
+    )
+    const locked = await wasm.lockSecretKey(canonical.secretArmored, passphrase)
     const ctx = this.requireCtx()
-    await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(encrypted.armor()))
+
+    // Never silently destroy a distinct unlocked local primary key: archive it
+    // into the decrypt-only vault FIRST so historical local messages stay readable.
+    const previousOwn =
+      this.ownSecretKey && !fingerprintsEqual(this.ownSecretKey.fingerprint, canonical.fingerprint)
+        ? [this.ownSecretKey]
+        : []
+    const extras = [...this.pendingImportKeys.values()].filter(
+      (k) => !fingerprintsEqual(k.fingerprint, canonical.fingerprint),
+    )
+    const mergedSecondary = this.dedupSecondaryKeys(
+      [...this.decryptOnlyKeys, ...previousOwn, ...extras],
+      canonical.fingerprint,
+    )
+    await this.persistDecryptOnlyKeys(ctx.storage, passphrase, mergedSecondary)
+    await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(locked))
 
     if (this.ctx !== ctx) throw this.keyLockedError()
-    this.ownPrivateKey = privateKey
+    this.ownSecretKey = canonical
+    this.decryptOnlyKeys = mergedSecondary
     this.session.set(passphrase)
     this.pendingImportKeys.clear()
 
-    return this.bundleFromKey(privateKey)
+    return this.bundleFromKey(canonical)
+  }
+
+  protected async listDecryptOnlyKeyMaterial(_accountJid: string): Promise<SecondaryKeyInfo[]> {
+    this.requireUnlocked()
+    return this.decryptOnlyKeys.map((k) => this.secondaryInfoFromKey(k))
+  }
+
+  protected async importDecryptOnlyKeyMaterial(
+    _accountJid: string,
+    armoredOrBackup: string,
+    passphrase: string,
+  ): Promise<SecondaryKeyInfo[]> {
+    const lease = this.session.get()
+    if (!lease) throw this.keyLockedError()
+    const own = this.requireUnlocked()
+
+    const kind = detectArmorKind(armoredOrBackup)
+    if (kind !== 'private-key' && kind !== 'message') {
+      throw new E2EEPluginError(
+        'permanent',
+        'malformed-data',
+        'WebOpenPGPPlugin: file is neither an OpenPGP message nor a private key block',
+      )
+    }
+
+    const wasm = await import('@fluux/sequoia-wasm')
+    let parsed: WasmKeyBundle[]
+    try {
+      const effectivePassphrase =
+        kind === 'message' ? prepareBackupPassphrase(passphrase) : passphrase
+      parsed = await wasm.backupDecryptAll(armoredOrBackup, effectivePassphrase)
+    } catch (err) {
+      const msg = errorMessage(err)
+      if (isWrongPassphraseMessage(msg)) {
+        throw new E2EEPluginError(
+          'permanent',
+          'wrong-passphrase',
+          'WebOpenPGPPlugin: decrypt-only key decryption failed — wrong passphrase',
+          err,
+        )
+      }
+      throw new E2EEPluginError(
+        'permanent',
+        'malformed-data',
+        `WebOpenPGPPlugin: could not parse decrypt-only key — ${msg}`,
+        err,
+      )
+    }
+
+    const added: WasmKeyBundle[] = []
+    for (const candidate of parsed) {
+      if (fingerprintsEqual(candidate.fingerprint, own.fingerprint)) continue
+      if (this.decryptOnlyKeys.some((k) => fingerprintsEqual(k.fingerprint, candidate.fingerprint))) {
+        continue
+      }
+      if (added.some((k) => fingerprintsEqual(k.fingerprint, candidate.fingerprint))) continue
+      added.push(candidate)
+    }
+    if (added.length === 0) return []
+
+    const next = [...this.decryptOnlyKeys, ...added]
+    await this.persistDecryptOnlyKeys(this.requireCtx().storage, lease.passphrase, next)
+    this.assertUnlockLease(lease)
+    this.decryptOnlyKeys = next
+    return added.map((k) => this.secondaryInfoFromKey(k))
+  }
+
+  protected async removeDecryptOnlyKeyMaterial(
+    _accountJid: string,
+    fingerprint: string,
+  ): Promise<void> {
+    const lease = this.session.get()
+    if (!lease) throw this.keyLockedError()
+    this.requireUnlocked()
+    const next = this.decryptOnlyKeys.filter((k) => !fingerprintsEqual(k.fingerprint, fingerprint))
+    if (next.length === this.decryptOnlyKeys.length) return
+    await this.persistDecryptOnlyKeys(this.requireCtx().storage, lease.passphrase, next)
+    this.assertUnlockLease(lease)
+    this.decryptOnlyKeys = next
+  }
+
+  protected async upgradeKeyMaterialToPqc(accountJid: string): Promise<KeyBundle> {
+    const lease = this.session.get()
+    if (!lease) throw this.keyLockedError()
+    const own = this.requireUnlocked()
+    if (own.isPostQuantum) {
+      return this.bundleFromKey(own)
+    }
+
+    const wasm = await import('@fluux/sequoia-wasm')
+    const upgraded = await wasm.generateKey(accountUserId(accountJid), 'v6-pqc')
+    const lockedNew = await wasm.lockSecretKey(upgraded.secretArmored, lease.passphrase)
+
+    const ctx = this.requireCtx()
+    // Persist the old primary into the decrypt-only vault FIRST so an
+    // interrupted upgrade never loses the ability to read historical messages.
+    const nextSecondary = this.dedupSecondaryKeys(
+      [...this.decryptOnlyKeys, own],
+      upgraded.fingerprint,
+    )
+    await this.persistDecryptOnlyKeys(ctx.storage, lease.passphrase, nextSecondary)
+    this.assertUnlockLease(lease)
+
+    await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(lockedNew))
+    this.assertUnlockLease(lease)
+
+    this.ownSecretKey = upgraded
+    this.decryptOnlyKeys = nextSecondary
+    return this.bundleFromKey(upgraded)
+  }
+
+  protected override async promoteDecryptOnlyKeyMaterial(
+    accountJid: string,
+    fingerprint: string,
+  ): Promise<KeyBundle> {
+    const lease = this.session.get()
+    if (!lease) throw this.keyLockedError()
+    const own = this.requireUnlocked()
+    if (fingerprintsEqual(own.fingerprint, fingerprint)) {
+      return this.bundleFromKey(own)
+    }
+
+    const idx = this.decryptOnlyKeys.findIndex((k) => fingerprintsEqual(k.fingerprint, fingerprint))
+    if (idx === -1) {
+      throw new E2EEPluginError(
+        'permanent',
+        'not-found',
+        `WebOpenPGPPlugin: decrypt-only key not found for fingerprint ${fingerprint}`,
+      )
+    }
+
+    const candidate = this.decryptOnlyKeys[idx]
+    const wasm = await import('@fluux/sequoia-wasm')
+    const canonical = await wasm.ensureAccountUserIdAndClearExpiry(
+      candidate.secretArmored,
+      accountUserId(accountJid),
+    )
+    const lockedNew = await wasm.lockSecretKey(canonical.secretArmored, lease.passphrase)
+
+    const ctx = this.requireCtx()
+    // Persist the updated secondary vault (now holding the previous primary) FIRST!
+    const remaining = this.decryptOnlyKeys.filter((_, i) => i !== idx)
+    const nextSecondary = this.dedupSecondaryKeys([...remaining, own], canonical.fingerprint)
+    await this.persistDecryptOnlyKeys(ctx.storage, lease.passphrase, nextSecondary)
+    this.assertUnlockLease(lease)
+
+    await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(lockedNew))
+    this.assertUnlockLease(lease)
+
+    this.ownSecretKey = canonical
+    this.decryptOnlyKeys = nextSecondary
+    return this.bundleFromKey(canonical)
+  }
+
+  protected override async deletePrimaryKeyPromotingSecondaryMaterial(
+    accountJid: string,
+    promoteFingerprint: string,
+  ): Promise<KeyBundle> {
+    const lease = this.session.get()
+    if (!lease) throw this.keyLockedError()
+    const own = this.requireUnlocked()
+    if (fingerprintsEqual(own.fingerprint, promoteFingerprint)) {
+      throw new E2EEPluginError(
+        'permanent',
+        'invalid-argument',
+        'WebOpenPGPPlugin: cannot promote the primary key that is being deleted',
+      )
+    }
+
+    const idx = this.decryptOnlyKeys.findIndex((k) =>
+      fingerprintsEqual(k.fingerprint, promoteFingerprint),
+    )
+    if (idx === -1) {
+      throw new E2EEPluginError(
+        'permanent',
+        'not-found',
+        `WebOpenPGPPlugin: decrypt-only key not found for fingerprint ${promoteFingerprint}`,
+      )
+    }
+
+    const candidate = this.decryptOnlyKeys[idx]
+    const wasm = await import('@fluux/sequoia-wasm')
+    const canonical = await wasm.ensureAccountUserIdAndClearExpiry(
+      candidate.secretArmored,
+      accountUserId(accountJid),
+    )
+    const lockedNew = await wasm.lockSecretKey(canonical.secretArmored, lease.passphrase)
+
+    const ctx = this.requireCtx()
+    // Keep all remaining archived keys intact; do NOT add the deleted primary key back.
+    const nextSecondary = this.decryptOnlyKeys.filter((_, i) => i !== idx)
+    await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(lockedNew))
+    this.assertUnlockLease(lease)
+
+    await this.persistDecryptOnlyKeys(ctx.storage, lease.passphrase, nextSecondary)
+    this.assertUnlockLease(lease)
+
+    this.ownSecretKey = canonical
+    this.decryptOnlyKeys = nextSecondary
+    return this.bundleFromKey(canonical)
+  }
+
+  protected override async rotatePrimaryKeyMaterial(accountJid: string): Promise<KeyBundle> {
+    const lease = this.session.get()
+    if (!lease) throw this.keyLockedError()
+    const own = this.requireUnlocked()
+
+    const wasm = await import('@fluux/sequoia-wasm')
+    const rotated = await wasm.generateKey(
+      accountUserId(accountJid),
+      USE_V6_KEYS ? (USE_PQC_KEYS ? 'v6-pqc' : 'v6-cv25519') : 'v4-cv25519',
+    )
+    const lockedNew = await wasm.lockSecretKey(rotated.secretArmored, lease.passphrase)
+
+    const ctx = this.requireCtx()
+    // Persist the previous primary into the decrypt-only vault FIRST so an
+    // interrupted rotation never loses the ability to read historical messages.
+    const nextSecondary = this.dedupSecondaryKeys(
+      [...this.decryptOnlyKeys, own],
+      rotated.fingerprint,
+    )
+    await this.persistDecryptOnlyKeys(ctx.storage, lease.passphrase, nextSecondary)
+    this.assertUnlockLease(lease)
+
+    await ctx.storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(lockedNew))
+    this.assertUnlockLease(lease)
+
+    this.ownSecretKey = rotated
+    this.decryptOnlyKeys = nextSecondary
+    return this.bundleFromKey(rotated)
   }
 
   protected async forgetAccount(_accountJid: string): Promise<void> {
     const ctx = this.requireCtx()
     await ctx.storage.delete(PRIVATE_KEY_STORAGE_KEY).catch(() => {})
-    this.ownPrivateKey = null
+    await ctx.storage.delete(DECRYPT_ONLY_KEYS_STORAGE_KEY).catch(() => {})
+    this.ownSecretKey = null
+    this.decryptOnlyKeys = []
     this.pendingImportKeys.clear()
     if (this.scopedAccountJid) this.session.clear()
   }
@@ -646,6 +737,44 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     }
     const armoredMessage = await this.buildExportArmor(passphrase)
     triggerBrowserDownload(armoredMessage, keyExportFilename(ctx.account.jid))
+    return true
+  }
+
+  protected override async backupEncryptSingleKey(
+    _accountJid: string,
+    fingerprint: string,
+    passphrase: string,
+  ): Promise<string> {
+    const own = this.requireUnlocked()
+    const target = fingerprintsEqual(own.fingerprint, fingerprint)
+      ? own
+      : this.decryptOnlyKeys.find((k) => fingerprintsEqual(k.fingerprint, fingerprint))
+    if (!target) {
+      throw new E2EEPluginError(
+        'permanent',
+        'not-found',
+        `WebOpenPGPPlugin: key not found for fingerprint ${fingerprint}`,
+      )
+    }
+    const wasm = await import('@fluux/sequoia-wasm')
+    return wasm.backupEncrypt(
+      [target.secretArmored],
+      prepareBackupPassphrase(passphrase),
+      USE_V6_KEYS,
+    )
+  }
+
+  async exportSingleKeyToFile(fingerprint: string, passphrase: string): Promise<boolean> {
+    const ctx = this.requireCtx()
+    if (!this.ownBundle) {
+      throw new E2EEPluginError(
+        'permanent',
+        'no-identity',
+        'WebOpenPGPPlugin: no identity to export',
+      )
+    }
+    const armoredMessage = await this.buildSingleKeyExportArmor(fingerprint, passphrase)
+    triggerBrowserDownload(armoredMessage, singleKeyExportFilename(ctx.account.jid, fingerprint))
     return true
   }
 
@@ -683,7 +812,6 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   // Lifecycle overrides
   // ---------------------------------------------------------------------------
 
-  /** True while no session passphrase is set, so the own key cannot be used. */
   isLocked(): boolean {
     return this.session.get() === null
   }
@@ -691,10 +819,15 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   private unsubscribeKeyLockState: (() => void) | null = null
 
   async init(ctx: PluginContext): Promise<void> {
-    if (this.scopedAccountJid && this.scopedAccountJid !== ctx.account.jid) throw new Error('OpenPGP session account mismatch')
+    if (this.scopedAccountJid && this.scopedAccountJid !== ctx.account.jid) {
+      throw new Error('OpenPGP session account mismatch')
+    }
     this.unsubscribeKeyLockState?.()
     this.unsubscribeKeyLockState = this.session.subscribe(() => {
-      if (this.scopedAccountJid && this.isLocked()) this.ownPrivateKey = null
+      if (this.scopedAccountJid && this.isLocked()) {
+        this.ownSecretKey = null
+        this.decryptOnlyKeys = []
+      }
       ctx.reportLocalKeyStateChanged?.()
     })
     if (this.scopedAccountJid && typeof window !== 'undefined') {
@@ -713,7 +846,8 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   async shutdown(): Promise<void> {
     this.unsubscribeKeyLockState?.()
     this.unsubscribeKeyLockState = null
-    this.ownPrivateKey = null
+    this.ownSecretKey = null
+    this.decryptOnlyKeys = []
     this.pendingImportKeys.clear()
     if (this.scopedAccountJid) this.session.clear()
     await super.shutdown()
@@ -723,14 +857,6 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   // Web-specific public API
   // ---------------------------------------------------------------------------
 
-  /**
-   * Unlock the plugin with a passphrase (decrypts the stored private key
-   * into memory). Called by the unlock dialog after the user confirms.
-   *
-   * On a normal unlock, returns `{ recovered: false }`. If the local key
-   * could not be decrypted but a server backup was successfully restored,
-   * returns `{ recovered: true }`. Throws on unrecoverable failures.
-   */
   async unlock(
     passphrase: string,
     expiresAt: number | null = Date.now() + WEB_UNLOCK_DURATION_MS,
@@ -742,7 +868,7 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   // @scope openpgp.passkey_local_unlock
   // @hash sha256:3af8f0ad5429a540
   // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
-  // @ref openpgp.local_unlock_gate sha256:a641bfcae4186ea0 : Enforce local-only unlock, enrollment currency, and abort guards under a 24h timed lease.
+  // @ref openpgp.local_unlock_gate sha256:4aa15d2866eac4eb : Enforce local-only unlock, enrollment currency, and abort guards under a 24h timed lease.
   // Use a passkey only to open the existing local key under a timed lease.
   async unlockWithPasskey(passphrase: string, guard: PasskeyUnlockGuard): Promise<void> {
     await this.unlockPrivateKey(passphrase, Date.now() + WEB_UNLOCK_DURATION_MS, true, guard)
@@ -751,13 +877,12 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   async getLocalFingerprint(): Promise<string | null> {
     const bytes = await this.requireCtx().storage.get(PRIVATE_KEY_STORAGE_KEY)
     if (!bytes) return null
-    const { readPrivateKey } = await import('openpgp')
-    const key = await readPrivateKey({ armoredKey: new TextDecoder().decode(bytes) })
-    return key.getFingerprint()
+    const wasm = await import('@fluux/sequoia-wasm')
+    return (await wasm.inspectKeyFingerprint(new TextDecoder().decode(bytes))).toLowerCase()
   }
 
   // @scope openpgp.local_unlock_gate
-  // @hash sha256:a641bfcae4186ea0
+  // @hash sha256:4aa15d2866eac4eb
   // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
   // @ref default openpgp.recovery_errors sha256:4a8041789a730559
   // Gate private-key unlock and subscription activation on active lease ownership, passkey abort/currency checks, and localOnly non-recovery rules.
@@ -769,7 +894,9 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
   ): Promise<{ recovered: boolean }> {
     passkey?.signal.throwIfAborted()
     const ctx = this.requireCtx()
-    if (this.scopedAccountJid && this.session.get()?.passphrase !== passphrase) this.ownPrivateKey = null
+    if (this.scopedAccountJid && this.session.get()?.passphrase !== passphrase) {
+      this.ownSecretKey = null
+    }
     const lease = this.session.set(passphrase, expiresAt)
     if (!lease) throw this.keyLockedError()
     if (localOnly) this.cachedUnlockLease = lease
@@ -781,23 +908,13 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
       passkey.signal.addEventListener('abort', abortUnlock, { once: true })
     }
     try {
-      // Happy path: decrypt the local key and publish/subscribe.
       await this.ensureIdentity()
-      if (passkey?.isCurrent && !await passkey.isCurrent()) throw this.keyLockedError()
+      if (passkey?.isCurrent && !(await passkey.isCurrent())) throw this.keyLockedError()
       this.assertUnlockLease(lease)
       passkey?.signal.throwIfAborted()
       if (this.passkeyUnlock?.lease === lease) this.passkeyUnlock = null
       this.activateSubscriptions()
-      // The local key is now decrypted into memory — re-run deferred decrypts
-      // so messages stashed while locked are recovered. (The recovery branch
-      // below routes through restoreSecretKey → doInstallKey, which already
-      // notifies, so only this happy path needs an explicit call.)
       ctx.notifyKeyUnlocked?.()
-      // The key is usable now — re-run the trust-state seal check so a deferred
-      // `awaiting-key` verdict resolves to `sealed`. `init()` returns early
-      // (no subscriptions) when the key was locked, so `activateSubscriptions()`
-      // above runs it for that case; this explicit call covers re-unlock where
-      // subscriptions were already active.
       void this.verifyTrustStateOnInit()
       return { recovered: false }
     } catch (err) {
@@ -805,9 +922,6 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
         if (this.session.get() === lease) this.session.clear()
         throw err
       }
-      // The local copy is missing or won't open with this passphrase. The
-      // key is recoverable from the server backup if the passphrase is the
-      // current one — try that before giving up.
       let result: RestoreResult
       try {
         result = await this.restoreSecretKey(passphrase)
@@ -819,10 +933,9 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
         if (this.session.get() === lease) this.session.clear()
         throw new KeyPickerRequiredError(result.candidates, result.backupContext)
       }
-      // restoreSecretKey installed + published the recovered key and set the
-      // session passphrase. Report recovery.
-      // restoreSecretKey() -> doInstallKey() already re-verifies the trust state.
-      if (this.scopedAccountJid && !this.session.set(passphrase, expiresAt)) throw this.keyLockedError()
+      if (this.scopedAccountJid && !this.session.set(passphrase, expiresAt)) {
+        throw this.keyLockedError()
+      }
       return { recovered: true }
     } finally {
       if (this.cachedUnlockLease === lease) this.cachedUnlockLease = null
@@ -831,7 +944,6 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     }
   }
 
-  /** True when no private key is stored in IndexedDB for this account yet. */
   async hasNoLocalKey(): Promise<boolean> {
     if (!this.ctx) return true
     const stored = await this.ctx.storage.get(PRIVATE_KEY_STORAGE_KEY)
@@ -847,87 +959,132 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     lease: WebUnlockLease,
     storage: { put(key: string, value: Uint8Array): Promise<void> },
   ): Promise<KeyBundle> {
-    const { generateKey, encryptKey } = await import('openpgp')
-    const { privateKey } = await generateKey({
-      type: 'ecc',
-      curve: (USE_V6_KEYS ? 'curve25519' : 'curve25519Legacy') as 'curve25519Legacy',
-      userIDs: [{ name: accountUserId(accountJid) }],
-      // Stated rather than inherited from the library default: Gajim refuses
-      // to restore an expiring secret key from the XEP-0373 §5 node, so a
-      // silent upstream change here would break cross-client recovery.
-      keyExpirationTime: 0,
-      format: 'object',
-    })
-    const encrypted = await encryptKey({ privateKey, passphrase: lease.passphrase })
+    const wasm = await import('@fluux/sequoia-wasm')
+    const generated = await wasm.generateKey(
+      accountUserId(accountJid),
+      USE_V6_KEYS ? (USE_PQC_KEYS ? 'v6-pqc' : 'v6-cv25519') : 'v4-cv25519',
+    )
+    const locked = await wasm.lockSecretKey(generated.secretArmored, lease.passphrase)
     this.assertUnlockLease(lease)
-    await storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(encrypted.armor()))
+    await storage.put(PRIVATE_KEY_STORAGE_KEY, new TextEncoder().encode(locked))
     this.assertUnlockLease(lease)
-    this.ownPrivateKey = privateKey
-    return this.bundleFromKey(privateKey)
+    this.ownSecretKey = generated
+    return this.bundleFromKey(generated)
   }
 
-  /**
-   * Clear the key expiration that blocks a cross-client restore, returning
-   * the key unchanged when it already has none.
-   *
-   * Gajim's XEP-0373 §5 restore refuses outright any secret key whose
-   * primary carries an expiration ("Imported key has expiration date"). The
-   * expiry lives in the key's self-signatures rather than in the backup
-   * blob, so re-publishing the backup cannot fix it — the key itself has to
-   * be re-signed. `reformatKey` rebuilds the self-signatures over the same
-   * key packets, so the fingerprint (and every published identity and pinned
-   * peer trust that hangs off it) survives.
-   *
-   * Mirrors `strip_key_expiration` in `src-tauri/src/openpgp.rs`; openpgp.js
-   * defaults to no expiry, so this is reached only by keys imported from
-   * another implementation.
-   *
-   * A failure is logged and tolerated: an unhealed key still works locally,
-   * and failing the unlock would lock the user out of their own messages
-   * over an interop nicety.
-   */
   private async clearKeyExpiration(
-    privateKey: PrivateKey,
+    key: WasmKeyBundle,
     accountJid: string,
     passphrase: string,
-  ): Promise<PrivateKey> {
-    if ((await privateKey.getExpirationTime()) === Infinity) return privateKey
-
-    const { reformatKey, encryptKey } = await import('openpgp')
+  ): Promise<WasmKeyBundle> {
+    const wasm = await import('@fluux/sequoia-wasm')
     try {
-      const { privateKey: reformatted } = await reformatKey({
-        privateKey,
-        // The canonical XEP-0373 §8.5 trust anchor, matching what
-        // generateAndStoreKey emits and what ensureAccountUserId enforces.
-        userIDs: [{ name: accountUserId(accountJid) }],
-        keyExpirationTime: 0,
-        format: 'object',
-      })
-      const encrypted = await encryptKey({ privateKey: reformatted, passphrase })
-      await this.requireCtx().storage.put(
-        PRIVATE_KEY_STORAGE_KEY,
-        new TextEncoder().encode(encrypted.armor()),
+      const healed = await wasm.ensureAccountUserIdAndClearExpiry(
+        key.secretArmored,
+        accountUserId(accountJid),
       )
-      this.requireCtx().logger.info(
-        'WebOpenPGPPlugin: cleared key expiration so the backup can be restored elsewhere',
-      )
-      return reformatted
+      if (healed.secretArmored !== key.secretArmored) {
+        const locked = await wasm.lockSecretKey(healed.secretArmored, passphrase)
+        await this.requireCtx().storage.put(
+          PRIVATE_KEY_STORAGE_KEY,
+          new TextEncoder().encode(locked),
+        )
+        this.requireCtx().logger.info(
+          'WebOpenPGPPlugin: cleared key expiration so the backup can be restored elsewhere',
+        )
+      }
+      return healed
     } catch (err) {
       this.requireCtx().logger.warn(
-        `WebOpenPGPPlugin: could not clear key expiration: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `WebOpenPGPPlugin: could not clear key expiration: ${errorMessage(err)}`,
       )
-      return privateKey
+      return key
     }
   }
 
-  private bundleFromKey(privateKey: PrivateKey): KeyBundle {
+  private secondaryInfoFromKey(key: WasmKeyBundle): SecondaryKeyInfo {
     return {
-      fingerprint: privateKey.getFingerprint(),
-      publicArmored: privateKey.toPublic().armor(),
+      fingerprint: key.fingerprint.toLowerCase(),
+      createdAt: key.createdAt,
+      version: key.version,
+      primaryAlgorithm: key.primaryAlgorithm,
+      encryptionAlgorithms: key.encryptionAlgorithms,
+      isPostQuantum: key.isPostQuantum,
+    }
+  }
+
+  private dedupSecondaryKeys(
+    keys: WasmKeyBundle[],
+    primaryFingerprint: string,
+  ): WasmKeyBundle[] {
+    const out: WasmKeyBundle[] = []
+    for (const k of keys) {
+      if (fingerprintsEqual(k.fingerprint, primaryFingerprint)) continue
+      if (out.some((existing) => fingerprintsEqual(existing.fingerprint, k.fingerprint))) continue
+      out.push(k)
+    }
+    return out
+  }
+
+  private async loadDecryptOnlyKeys(
+    storage: { get(key: string): Promise<Uint8Array | null> },
+    passphrase: string,
+    primaryFingerprint: string,
+  ): Promise<WasmKeyBundle[]> {
+    const bytes = await storage.get(DECRYPT_ONLY_KEYS_STORAGE_KEY)
+    if (!bytes) return []
+    let lockedList: unknown
+    try {
+      lockedList = JSON.parse(new TextDecoder().decode(bytes))
+    } catch {
+      return []
+    }
+    if (!Array.isArray(lockedList)) return []
+    const wasm = await import('@fluux/sequoia-wasm')
+    const unlocked: WasmKeyBundle[] = []
+    for (const entry of lockedList) {
+      if (typeof entry !== 'string') continue
+      try {
+        unlocked.push(await wasm.unlockSecretKey(entry, passphrase))
+      } catch (err) {
+        this.requireCtx().logger.warn(
+          `WebOpenPGPPlugin: could not unlock a stored decrypt-only key: ${errorMessage(err)}`,
+        )
+      }
+    }
+    return this.dedupSecondaryKeys(unlocked, primaryFingerprint)
+  }
+
+  private async persistDecryptOnlyKeys(
+    storage: { put(key: string, value: Uint8Array): Promise<void>; delete(key: string): Promise<void> },
+    passphrase: string,
+    keys: WasmKeyBundle[],
+  ): Promise<void> {
+    if (keys.length === 0) {
+      await storage.delete(DECRYPT_ONLY_KEYS_STORAGE_KEY).catch(() => {})
+      return
+    }
+    const wasm = await import('@fluux/sequoia-wasm')
+    const locked: string[] = []
+    for (const key of keys) {
+      locked.push(await wasm.lockSecretKey(key.secretArmored, passphrase))
+    }
+    await storage.put(
+      DECRYPT_ONLY_KEYS_STORAGE_KEY,
+      new TextEncoder().encode(JSON.stringify(locked)),
+    )
+  }
+
+  private bundleFromKey(key: WasmKeyBundle): KeyBundle {
+    return {
+      fingerprint: key.fingerprint.toLowerCase(),
+      publicArmored: key.publicArmored,
       keychainBacked: false,
-      createdAt: privateKey.getCreationTime().toISOString(),
+      createdAt: key.createdAt,
+      version: key.version,
+      primaryAlgorithm: key.primaryAlgorithm,
+      encryptionAlgorithms: key.encryptionAlgorithms,
+      isPostQuantum: key.isPostQuantum,
     }
   }
 
@@ -939,11 +1096,11 @@ export class WebOpenPGPPlugin extends OpenPGPPluginBase {
     if (this.session.get() !== lease) throw this.keyLockedError()
   }
 
-  private requireUnlocked(): PrivateKey {
+  private requireUnlocked(): WasmKeyBundle {
     this.session.expire()
-    if (this.isLocked() || !this.ownPrivateKey || this.passkeyUnlock?.lease === this.session.get()) {
+    if (this.isLocked() || !this.ownSecretKey || this.passkeyUnlock?.lease === this.session.get()) {
       throw this.keyLockedError()
     }
-    return this.ownPrivateKey
+    return this.ownSecretKey
   }
 }

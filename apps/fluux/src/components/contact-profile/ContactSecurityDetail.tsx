@@ -1,5 +1,5 @@
 // @scope.file app.components.contact_profile.contact_security_detail
-// @hash sha256:1f56ac54262cc433
+// @hash sha256:a9627554d9cf61b9
 // Present a contact's encryption and key-trust management view (`SecurityTab`) inside a responsive modal overlay that fills the viewport on mobile. Keeps security detail navigation self-contained with a pane back button and delegates all trust and toggle callbacks to the caller.
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
@@ -9,6 +9,7 @@ import { SecurityTab, type SecurityTabProps } from './tabs/SecurityTab'
 
 interface ContactSecurityDetailProps {
   state: ConversationEncryptionState
+  subtitle?: string
   onDecide: SecurityTabProps['onDecide']
   onDisableEncryption: () => void
   onEnableEncryption: () => void
@@ -17,6 +18,7 @@ interface ContactSecurityDetailProps {
 
 export function ContactSecurityDetail({
   state,
+  subtitle,
   onDecide,
   onDisableEncryption,
   onEnableEncryption,
@@ -39,7 +41,10 @@ export function ContactSecurityDetail({
         >
           <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
         </button>
-        <h2 className="type-view-title text-fluux-text">{t('contacts.securityDetailsTitle')}</h2>
+        <div className="min-w-0">
+          <h2 className="type-view-title text-fluux-text truncate">{t('contacts.securityDetailsTitle')}</h2>
+          {subtitle && <p className="text-xs text-fluux-muted truncate">{subtitle}</p>}
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto min-h-0">
         <SecurityTab

@@ -1,12 +1,16 @@
 // @scope.file app.components.backup_passphrase_dialog
-// @hash sha256:d8b0b34de7f94174
-// @ref default openpgp.passphrase_generator sha256:0c2b50a9a6a1875c
+// @hash sha256:bd9f2c023c228e9f
+// @ref default openpgp.passphrase_generator sha256:ad1d6db3c432ee65
 // Own the XEP-0373 secret-key backup passphrase modal, generating a fresh locale-aware diceware passphrase on every open and blocking publication until the user acknowledges saving it.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Copy, Check, AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
-import { generateBackupPassphrase, generateBackupCode, USE_V6_KEYS } from '@fluux/openpgp-plugin'
+import {
+  generateBackupPassphrase,
+  generateBackupCode,
+  USE_BIP39_BACKUP_PASSPHRASE,
+} from '@fluux/openpgp-plugin'
 import { SaveToPasswordManagerButton } from './SaveToPasswordManagerButton'
 import { ModalOverlay } from './ModalOverlay'
 
@@ -70,7 +74,7 @@ export function BackupPassphraseDialog({
   useEffect(() => {
     let cancelled = false
     setPassphrase(null)
-    const generate = USE_V6_KEYS
+    const generate = USE_BIP39_BACKUP_PASSPHRASE
       ? generateBackupPassphrase(BACKUP_WORD_COUNT, i18n.language)
       : Promise.resolve(generateBackupCode())
     generate
@@ -91,7 +95,7 @@ export function BackupPassphraseDialog({
     setIsCopied(false)
     setPassphrase(null)
     try {
-      const pp = USE_V6_KEYS
+      const pp = USE_BIP39_BACKUP_PASSPHRASE
         ? await generateBackupPassphrase(BACKUP_WORD_COUNT, i18n.language)
         : generateBackupCode()
       setPassphrase(pp)
@@ -127,7 +131,7 @@ export function BackupPassphraseDialog({
     }
   }, [onConfirm, passphrase])
 
-  const isBackupCode = !USE_V6_KEYS
+  const isBackupCode = !USE_BIP39_BACKUP_PASSPHRASE
   // Group the space-separated words into a grid of three columns so
   // long passphrases wrap cleanly and each word is readable on its
   // own — transcription onto a second device is the main use case.

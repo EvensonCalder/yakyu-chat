@@ -1,5 +1,5 @@
 // @scope.file app.demo.demo_open_pgpplugin
-// @hash sha256:502df262d8ad762c
+// @hash sha256:5786e7188d0f43c5
 // In-memory demo implementation of E2EEPlugin plus the extra OpenPGP settings and conflict-resolution methods expected by UI panels, using simulated delays instead of IndexedDB, keychain, or PEP.
 // Pre-verifies Ava's fingerprint so verified badges appear immediately, and supports ?e2ee=conflict to force a missing-local-key server conflict state.
 
@@ -22,6 +22,8 @@ import type {
   BackupStatus,
   KeyDecision,
   OwnKeyConflict,
+  SecondaryKeyInfo,
+  ServerPublishedKeyInfo,
   TrustStateVerdict,
 } from '@fluux/openpgp-plugin'
 
@@ -40,6 +42,9 @@ const OPENPGP_DESCRIPTOR: E2EEProtocolDescriptor = {
 }
 
 const DEMO_FINGERPRINT = 'BAF0DF7BE3E7B61C891E7FEB3E37798300000001'
+const DEMO_PQC_FINGERPRINT =
+  '9F4E8C21A7B3056D1C2E3F4A5B6C7D8E90123456789ABCDEF0123456789ABCDE'
+const DEMO_STALE_SERVER_FINGERPRINT = '7C1D2E3F4A5B6C7D8E9F00112233445566778899'
 const DEMO_AVA_FINGERPRINT = 'A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2'
 const DEMO_BACKUP_PASSPHRASE = 'correct horse battery staple demo phrase two three'
 const NO_DECISIONS: Readonly<Record<string, KeyDecision>> = Object.freeze({})
@@ -81,6 +86,28 @@ export class DemoOpenPGPPlugin implements E2EEPlugin {
   readonly descriptor = OPENPGP_DESCRIPTOR
 
   private state: DemoE2EEState
+  private isPostQuantum = false
+  private secondaryKeys: SecondaryKeyInfo[] = []
+  private serverKeys: ServerPublishedKeyInfo[] = [
+    {
+      fingerprint: DEMO_FINGERPRINT,
+      isLocalPrimary: true,
+      dataNodePresent: true,
+      version: 4,
+      primaryAlgorithm: 'EdDSA (legacy)',
+      encryptionAlgorithms: ['ECDH (legacy)'],
+      isPostQuantum: false,
+    },
+    {
+      fingerprint: DEMO_STALE_SERVER_FINGERPRINT,
+      isLocalPrimary: false,
+      dataNodePresent: true,
+      version: 4,
+      primaryAlgorithm: 'RSA',
+      encryptionAlgorithms: ['RSA'],
+      isPostQuantum: false,
+    },
+  ]
   private ctx: PluginContext | null = null
   private avaDecisions: Readonly<Record<string, KeyDecision>> = Object.freeze({ [DEMO_AVA_FINGERPRINT]: 'verified' })
   private readonly trustListeners = new Set<(peers: readonly string[] | null) => void>()
@@ -292,13 +319,78 @@ export class DemoOpenPGPPlugin implements E2EEPlugin {
   }
 
   async rotateEncryptionKey(passphrase?: string): Promise<{ fingerprint: string }> {
+    return this.rotatePrimaryKey(passphrase)
+  }
+
+  async rotatePrimaryKey(passphrase?: string): Promise<{ fingerprint: string }> {
     await delay(500)
-    const fp = this.state.fingerprint ?? randomFingerprint()
+    const prevFp = this.state.fingerprint
+    const nextFp = randomFingerprint()
+    if (prevFp) {
+      this.secondaryKeys = [
+        {
+          fingerprint: prevFp,
+          version: this.isPostQuantum ? 6 : 4,
+          primaryAlgorithm: this.isPostQuantum ? 'ML-DSA-65+Ed25519' : 'EdDSA (legacy)',
+          isPostQuantum: this.isPostQuantum,
+        },
+        ...this.secondaryKeys.filter((k) => k.fingerprint.toUpperCase() !== prevFp.toUpperCase()),
+      ]
+    }
+    this.isPostQuantum = true
+    this.state.fingerprint = nextFp
+    this.serverKeys = [
+      {
+        fingerprint: nextFp,
+        isLocalPrimary: true,
+        dataNodePresent: true,
+        version: 6,
+        primaryAlgorithm: 'ML-DSA-65+Ed25519',
+        encryptionAlgorithms: ['ML-KEM-768+X25519'],
+        isPostQuantum: true,
+      },
+      ...this.serverKeys.filter((k) => k.fingerprint !== prevFp),
+    ]
     if (passphrase && this.state.hasBackup) {
       this.state.backupPassphrase = passphrase
-      this.state.backupFingerprint = fp
+      this.state.backupFingerprint = nextFp
     }
-    return { fingerprint: fp }
+    return { fingerprint: nextFp }
+  }
+
+  async deletePrimaryKeyPromotingSecondary(
+    promoteFingerprint?: string,
+  ): Promise<{ deletedFingerprint: string; promotedFingerprint: string }> {
+    await delay(300)
+    const deletedFingerprint = this.state.fingerprint ?? ''
+    const target = promoteFingerprint
+      ? this.secondaryKeys.find(
+          (k) => k.fingerprint.toUpperCase() === promoteFingerprint.toUpperCase(),
+        )
+      : this.secondaryKeys[0]
+    if (!target) {
+      throw new Error('No archived decrypt-only key available to promote')
+    }
+    this.secondaryKeys = this.secondaryKeys.filter(
+      (k) => k.fingerprint.toUpperCase() !== target.fingerprint.toUpperCase(),
+    )
+    this.isPostQuantum = Boolean(target.isPostQuantum)
+    this.state.fingerprint = target.fingerprint
+    this.serverKeys = [
+      {
+        fingerprint: target.fingerprint,
+        isLocalPrimary: true,
+        dataNodePresent: true,
+        version: target.version,
+        primaryAlgorithm: target.primaryAlgorithm,
+        encryptionAlgorithms: target.encryptionAlgorithms,
+        isPostQuantum: Boolean(target.isPostQuantum),
+      },
+      ...this.serverKeys.filter(
+        (k) => k.fingerprint !== deletedFingerprint && k.fingerprint !== target.fingerprint,
+      ),
+    ]
+    return { deletedFingerprint, promotedFingerprint: target.fingerprint }
   }
 
   async retractPublicKeys(): Promise<void> {
@@ -332,6 +424,10 @@ export class DemoOpenPGPPlugin implements E2EEPlugin {
     return false
   }
 
+  async exportSingleKeyToFile(_fingerprint: string, _passphrase: string): Promise<boolean> {
+    return false
+  }
+
   async pickKeyFile(): Promise<string | null> {
     return null
   }
@@ -361,6 +457,116 @@ export class DemoOpenPGPPlugin implements E2EEPlugin {
       this.state.fingerprint = DEMO_FINGERPRINT
     }
     this.state.forceNoLocalKey = false
+  }
+
+  getOwnKeyInfo() {
+    if (!this.state.fingerprint) return null
+    return this.isPostQuantum
+      ? {
+          fingerprint: this.state.fingerprint,
+          version: 6,
+          primaryAlgorithm: 'ML-DSA-65+Ed25519',
+          encryptionAlgorithms: ['ML-KEM-768+X25519'],
+          isPostQuantum: true,
+        }
+      : {
+          fingerprint: this.state.fingerprint,
+          version: 4,
+          primaryAlgorithm: 'EdDSA (legacy)',
+          encryptionAlgorithms: ['ECDH (legacy)'],
+          isPostQuantum: false,
+        }
+  }
+
+  async upgradeToPostQuantum(): Promise<{ fingerprint: string }> {
+    await delay(350)
+    if (!this.isPostQuantum && this.state.fingerprint) {
+      const oldFp = this.state.fingerprint
+      this.secondaryKeys = [
+        ...this.secondaryKeys,
+        {
+          fingerprint: oldFp,
+          version: 4,
+          primaryAlgorithm: 'EdDSA (legacy)',
+          encryptionAlgorithms: ['ECDH (legacy)'],
+          isPostQuantum: false,
+        },
+      ]
+      this.isPostQuantum = true
+      this.state.fingerprint = DEMO_PQC_FINGERPRINT
+      this.serverKeys = [
+        {
+          fingerprint: DEMO_PQC_FINGERPRINT,
+          isLocalPrimary: true,
+          dataNodePresent: true,
+          version: 6,
+          primaryAlgorithm: 'ML-DSA-65+Ed25519',
+          encryptionAlgorithms: ['ML-KEM-768+X25519'],
+          isPostQuantum: true,
+        },
+        ...this.serverKeys.filter((k) => k.fingerprint !== oldFp),
+      ]
+      this.ctx?.notifyKeyUnlocked?.()
+    }
+    return { fingerprint: this.state.fingerprint ?? DEMO_PQC_FINGERPRINT }
+  }
+
+  async listDecryptOnlyKeys(): Promise<SecondaryKeyInfo[]> {
+    return [...this.secondaryKeys]
+  }
+
+  async removeDecryptOnlyKey(fingerprint: string): Promise<void> {
+    await delay(150)
+    this.secondaryKeys = this.secondaryKeys.filter((k) => k.fingerprint !== fingerprint)
+  }
+
+  async promoteDecryptOnlyKeyToPrimary(fingerprint: string): Promise<{ fingerprint: string }> {
+    await delay(250)
+    const target = this.secondaryKeys.find((k) => k.fingerprint === fingerprint)
+    if (!target || !this.state.fingerprint) {
+      return { fingerprint: this.state.fingerprint ?? fingerprint }
+    }
+    const oldInfo = this.getOwnKeyInfo()
+    const oldFp = this.state.fingerprint
+    this.secondaryKeys = [
+      ...this.secondaryKeys.filter((k) => k.fingerprint !== fingerprint),
+      ...(oldInfo
+        ? [
+            {
+              fingerprint: oldInfo.fingerprint,
+              version: oldInfo.version,
+              primaryAlgorithm: oldInfo.primaryAlgorithm,
+              encryptionAlgorithms: oldInfo.encryptionAlgorithms,
+              isPostQuantum: oldInfo.isPostQuantum,
+            },
+          ]
+        : []),
+    ]
+    this.state.fingerprint = target.fingerprint
+    this.isPostQuantum = Boolean(target.isPostQuantum)
+    this.serverKeys = [
+      {
+        fingerprint: target.fingerprint,
+        isLocalPrimary: true,
+        dataNodePresent: true,
+        version: target.version,
+        primaryAlgorithm: target.primaryAlgorithm,
+        encryptionAlgorithms: target.encryptionAlgorithms,
+        isPostQuantum: Boolean(target.isPostQuantum),
+      },
+      ...this.serverKeys.filter((k) => k.fingerprint !== oldFp && k.fingerprint !== target.fingerprint),
+    ]
+    this.ctx?.notifyKeyUnlocked?.()
+    return { fingerprint: target.fingerprint }
+  }
+
+  async listServerPublishedKeys(): Promise<ServerPublishedKeyInfo[]> {
+    return [...this.serverKeys]
+  }
+
+  async retractServerPublishedKey(fingerprint: string): Promise<void> {
+    await delay(150)
+    this.serverKeys = this.serverKeys.filter((k) => k.fingerprint !== fingerprint)
   }
 }
 

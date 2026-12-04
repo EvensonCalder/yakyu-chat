@@ -1,5 +1,5 @@
 // @scope.file openpgp.key_export_naming
-// @hash sha256:4cfee53ab23a7001
+// @hash sha256:3179153e36461acd
 // Generate descriptive, cross-platform-safe filenames for exported OpenPGP key backups embedding the sanitized account bare JID. Strips path-unsafe characters and leading/trailing dots so external tools can distinguish per-account exports without emitting hidden files or traversal segments.
 
 /**
@@ -23,6 +23,18 @@
 export function keyExportFilename(jid: string): string {
   const safeJid = sanitizeForFilename(jid)
   return safeJid ? `openpgp-backup-${safeJid}.asc` : 'openpgp-backup.asc'
+}
+
+/**
+ * Build the suggested filename for exporting a single OpenPGP key (identified
+ * by its fingerprint suffix) so per-key exports don't collide with each other
+ * or with full account backups.
+ */
+export function singleKeyExportFilename(jid: string, fingerprint: string): string {
+  const safeJid = sanitizeForFilename(jid)
+  const shortFp = fingerprint.replace(/[^A-Fa-f0-9]/g, '').slice(-8).toUpperCase()
+  const fpPart = shortFp ? `-${shortFp}` : ''
+  return safeJid ? `openpgp-key-${safeJid}${fpPart}.asc` : `openpgp-key${fpPart}.asc`
 }
 
 /**

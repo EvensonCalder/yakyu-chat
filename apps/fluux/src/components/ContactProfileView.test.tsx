@@ -45,6 +45,11 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
       blockJid: vi.fn().mockResolvedValue(undefined),
       unblockJid: vi.fn().mockResolvedValue(undefined),
     }),
+    usePresence: () => ({
+      presenceStatus: 'online',
+      presenceShow: undefined,
+      statusMessage: null,
+    }),
   }
 })
 
@@ -55,7 +60,13 @@ vi.mock('@fluux/sdk/react', async (importOriginal) => {
     useConnectionStore: vi.fn((selector) => {
       const state = {
         status: 'online',
-        jid: 'me@example.com',
+        jid: 'me@example.com/mac-session',
+        ownAvatar: null,
+        ownNickname: 'Evenson',
+        ownProfileDetails: null,
+        ownResources: new Map([
+          ['iphone-session', { show: null, priority: 5, client: 'Fluux Mobile' }],
+        ]),
         windowVisible: true,
       }
       return selector ? selector(state) : state
@@ -164,5 +175,23 @@ describe('ContactProfileView', () => {
     await waitFor(() =>
       expect(useToastStore.getState().toasts.some((t) => t.type === 'error' && t.message === 'decision not allowed')).toBe(true),
     )
+  })
+
+  it('hydrates self profile with live online presence, current and other connected devices, and hides contact actions menu', () => {
+    const offlineSelfStub = {
+      jid: 'me@example.com',
+      name: 'me',
+      presence: 'offline',
+      subscription: 'none',
+    } as Contact
+    render(<ContactProfileView {...props} contact={offlineSelfStub} isInRoster={false} />)
+
+    expect(screen.getByText('Evenson')).toBeInTheDocument()
+    expect(screen.getAllByText('presence.online').length).toBeGreaterThan(0)
+    expect(screen.queryByText('presence.offline')).not.toBeInTheDocument()
+    expect(screen.getByText('Connected devices')).toBeInTheDocument()
+    expect(screen.getByText(/mac-session/)).toBeInTheDocument()
+    expect(screen.getByText('Fluux Mobile')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /actionsMenu|More actions/i })).not.toBeInTheDocument()
   })
 })

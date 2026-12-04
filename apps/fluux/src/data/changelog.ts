@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:0a355f3eb8cab356
+// @hash sha256:c1763bf5e2ea213b
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,38 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.25',
+    date: '2026-12-04',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Generate hybrid post-quantum OpenPGP keys (ML-DSA-65 + ML-KEM-768) by default across desktop, iOS, Android, and Web/PWA.',
+          'Upgrade non-post-quantum OpenPGP keys to post-quantum and rotate your primary key while archiving previous keys in a local decrypt-only vault for reading message history.',
+          'Promote any archived decrypt-only key (including legacy keys) back to primary, export individual primary or archived keys to files, and default file imports to decrypt-only once a primary key exists.',
+          'Inspect and delete stale OpenPGP public keys published on your XMPP server directly from Encryption settings.',
+          'Prefer post-quantum keys when encrypting to peers who support them and guard against silent downgrades while staying compatible with existing OpenPGP keys.',
+          'Display encryption key types on conversation shields and contact security views, and open encryption details by clicking group member or contact profile shields.',
+          'Show your own account in the Contacts list with live online presence and connected devices in your profile view.',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Reorganize OpenPGP settings into a dedicated Primary Key card (export, rotate, delete), archived decrypt-only keys, and server backup controls.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Limit OpenPGP key deletion strictly to the targeted key (promoting an archived key when present and keeping other devices’ server keys), and archive any distinct local primary key as decrypt-only before restoring a different key from server backup.',
+          'Recognize :shortcode: emojis without requiring a preceding space during autocomplete, typing, and sending while keeping colon triggers required and ignoring timestamps, URLs, and code.',
+          'Adjust inline emoji vertical alignment so standard and custom emojis sit higher along text, with breathing room around custom emojis.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.24',
     date: '2026-12-03',

@@ -1,5 +1,5 @@
 // @scope.file app.encryption.conversation_state
-// @hash sha256:b63832ef256bb9b0
+// @hash sha256:780a73fdc8358506
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref app.encryption.room_preference sha256:46469b66efc54c12 : Observe per-account room OpenPGP requirements to compute room encryption state and toggle eligibility.
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae : Read live conversation security, peer identities, and change subscriptions from the account E2EE manager.
@@ -72,6 +72,10 @@ export type ConversationEncryptionState =
       protocolId: string
       displayName: string
       fingerprint?: string
+      /** True when all active encryption keys for this conversation are post-quantum. */
+      isPostQuantum?: boolean
+      /** Human-readable algorithm summary for the active key (e.g. `ML-DSA-65+Ed25519 · ML-KEM-768+X25519`). */
+      keyAlgorithm?: string
       /** The key a trust decision applies to; set with `canVerify` or `canClearVerification`. */
       identityId?: string
       /** Every method's keys for this contact, for the Security tab's list. */
@@ -220,6 +224,12 @@ async function resolveDirectState(manager: E2EEManager, peer: string, retry: () 
       const shown = shownIdentity(group?.identities ?? [])
       // A decision is offered only for a contact with exactly one key in use.
       const only = used.length === 1 ? used[0] : undefined
+      const keyAlgorithm = shown?.algorithm
+      const hasPqcMetadata = used.some((i) => typeof i.isPostQuantum === 'boolean')
+      const isPostQuantum =
+        security.protocolId === 'openpgp' && hasPqcMetadata
+          ? used.every((i) => i.isPostQuantum === true)
+          : undefined
       return {
         kind: 'encrypted',
         protocolId: security.protocolId,
@@ -228,6 +238,8 @@ async function resolveDirectState(manager: E2EEManager, peer: string, retry: () 
         groups,
         ...(group ? {} : { listError: { retry } }),
         ...((security.fingerprint ?? shown?.fingerprint) ? { fingerprint: security.fingerprint ?? shown?.fingerprint } : {}),
+        ...(isPostQuantum !== undefined ? { isPostQuantum } : {}),
+        ...(keyAlgorithm ? { keyAlgorithm } : {}),
         ...(only ? { identityId: only.id } : {}),
         ...(security.isNew ? { isNew: true as const } : {}),
         ...(security.partlyVerified ? { partlyVerified: true as const } : {}),
@@ -281,12 +293,37 @@ async function resolveMucState(
         ...(security.problems.some((p) => p.code === 'distrusted') ? { distrusted: true as const } : {}),
       }
     }
-    case 'encrypted':
+    case 'encrypted': {
+      let isPostQuantum: boolean | undefined
+      if (security.protocolId === 'openpgp') {
+        const pgpPlugin = manager.getPlugin?.('openpgp') as
+          | {
+              isOwnKeyPostQuantum?: () => boolean
+              getPeerEncryptionStrength?: (peer: string) => 'post-quantum' | 'classical' | 'none'
+            }
+          | null
+          | undefined
+        if (pgpPlugin?.isOwnKeyPostQuantum) {
+          const ownPqc = pgpPlugin.isOwnKeyPostQuantum()
+          const missingSet = new Set(security.missingKeyPeers ?? [])
+          const peersToCheck = participants.filter((p) => !missingSet.has(p))
+          if (peersToCheck.length === 0) {
+            isPostQuantum = ownPqc
+          } else if (pgpPlugin.getPeerEncryptionStrength) {
+            const peerStrengths = peersToCheck
+              .map((p) => pgpPlugin.getPeerEncryptionStrength!(p))
+              .filter((s) => s !== 'none')
+            isPostQuantum =
+              ownPqc && (peerStrengths.length === 0 || peerStrengths.every((s) => s === 'post-quantum'))
+          }
+        }
+      }
       return {
         kind: 'encrypted',
         protocolId: security.protocolId,
         displayName: security.displayName,
         trust: security.trust,
+        ...(isPostQuantum !== undefined ? { isPostQuantum } : {}),
         ...(security.partlyVerified ? { partlyVerified: true as const } : {}),
         ...(security.waiting > 0 ? { waiting: security.waiting } : {}),
         ...(security.pending > 0 ? { pending: security.pending } : {}),
@@ -294,6 +331,7 @@ async function resolveMucState(
         ...(security.verifiedMembers !== undefined ? { verifiedMembers: security.verifiedMembers } : {}),
         ...(security.missingKeyPeers?.length ? { missingKeyPeers: security.missingKeyPeers } : {}),
       }
+    }
   }
 }
 

@@ -132,19 +132,13 @@ describe('backup interop: WebOpenPGPPlugin produces a Sequoia-compatible wire fo
     const backupPp = 'long-and-strong-passphrase'
     const backup = await plugin.callBackupEncrypt('alice@example.com', backupPp)
 
-    // Decrypt the outer container as binary — this mirrors what Sequoia
-    // does on the Rust side (`std::io::copy` from the decryptor into
-    // `tsk_bytes`, then `Cert::from_bytes`). The payload is raw OpenPGP
-    // packets (not ASCII armor), matching Sequoia's format.
-    const openpgp = await import('openpgp')
-    const message = await openpgp.readMessage({ armoredMessage: backup })
-    const { data } = await openpgp.decrypt({ message, passwords: [backupPp], format: 'binary' })
-    const tskBytes = data as Uint8Array
-
-    // Parse the recovered binary TSK — Rust's `cert.is_tsk()` rejects
-    // public-only certs, and `readPrivateKey` does the same.
-    const recoveredKey = await openpgp.readPrivateKey({ binaryKey: tskBytes })
-    expect(recoveredKey.isPrivate()).toBe(true)
+    // Decrypt the outer container via Sequoia WASM (which supports RFC 9980 v6 PQC TSKs
+    // as well as v4 TSKs) and verify the recovered payload is a valid private key bundle.
+    const wasm = await import('@fluux/sequoia-wasm')
+    const recoveredKeys = await wasm.backupDecryptAll(backup, backupPp)
+    expect(recoveredKeys).toHaveLength(1)
+    expect(recoveredKeys[0].secretArmored).toContain('BEGIN PGP PRIVATE KEY BLOCK')
+    expect(recoveredKeys[0].hasEncryptionSubkey).toBe(true)
   })
 
   it('encrypts with the passphrase verbatim — displayed code unlocks, case-folded does not (#1021)', async () => {
@@ -237,7 +231,9 @@ describe('backup interop: WebOpenPGPPlugin produces a Sequoia-compatible wire fo
     )
 
     expect(recovered.fingerprint.toUpperCase()).toBe(tsk.getFingerprint().toUpperCase())
-    expect(recovered.publicArmored).toBe(tsk.toPublic().armor())
+    const recoveredBytes = (await openpgp.unarmor(recovered.publicArmored)).data
+    const originalBytes = (await openpgp.unarmor(tsk.toPublic().armor())).data
+    expect(recoveredBytes).toEqual(originalBytes)
   })
 
   it('rejects a fixture decrypted with the wrong passphrase (matches Rust error code)', async () => {

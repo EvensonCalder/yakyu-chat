@@ -1,6 +1,6 @@
 // @scope.file app.components.sidebar_components.conversation_list
 // @hash sha256:e9cec64553ed52c6
-// @ref default app.components.self_chat_presence sha256:975d164067c73378
+// @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
 // @ref default app.components.sidebar_components.sidebar_list_menu sha256:78ceea605bf95a2f
 // @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
 // @ref default app.hooks.use_conversation_file_drop sha256:e4e3d1626a580bd4

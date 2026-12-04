@@ -1,9 +1,9 @@
 // @scope.file app.demo.backup_recovery_fixture
 // @hash sha256:f8f88fdf31daf30a
-// @ref default app.e2ee.app_desktop_host sha256:9355ea1a19d01d73
+// @ref default app.e2ee.app_desktop_host sha256:55e4037b6aef05ef
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.backup_key_material sha256:c4fbc42a17614e71
-// @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
+// @ref default openpgp.passphrase_format_header sha256:e9c1efd06945392c
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // Opt-in browser and unsigned-native test fixture for OpenPGP backup recovery, keychain refusal, and retry flows using non-sensitive committed crypto keys without network access.

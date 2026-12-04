@@ -1,7 +1,7 @@
 // @scope.file app.e2ee.app_desktop_host
-// @hash sha256:9355ea1a19d01d73
+// @hash sha256:55e4037b6aef05ef
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// Desktop host adapter supplying lazy-loaded Tauri key-file save/pick dialogs (`OpenPGPFileIO`) and macOS-desktop detection to the OpenPGP plugin.
+// Desktop and mobile host adapter supplying key-file save/pick I/O (`OpenPGPFileIO`) and macOS-desktop detection to the OpenPGP plugin. Uses lazy-loaded Tauri dialog/fs plugins on desktop and iOS, and browser download/file-input fallback on Android where those plugins are not registered.
 // Keeps `@fluux/openpgp-plugin` free of direct Tauri dialog, filesystem, and platform imports.
 
 /**
@@ -17,7 +17,57 @@ import { platform } from '@/platform'
 
 const KEY_FILE_FILTERS = [{ name: 'OpenPGP Armor', extensions: ['asc', 'pgp', 'gpg'] }]
 
+function createBrowserFileIO(): OpenPGPFileIO {
+  return {
+    async saveFile(defaultName, armored) {
+      const blob = new Blob([armored], { type: 'text/plain' })
+      const url = URL.createObjectURL(blob)
+      try {
+        const a = document.createElement('a')
+        a.href = url
+        a.download = defaultName
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+      return true
+    },
+    async pickFile() {
+      return new Promise((resolve) => {
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = '.asc,.pgp,.gpg'
+        input.style.display = 'none'
+        document.body.appendChild(input)
+        input.onchange = () => {
+          const file = input.files?.[0]
+          document.body.removeChild(input)
+          if (!file) {
+            resolve(null)
+            return
+          }
+          const reader = new FileReader()
+          reader.onload = () => resolve(reader.result as string)
+          reader.onerror = () => resolve(null)
+          reader.readAsText(file)
+        }
+        input.oncancel = () => {
+          document.body.removeChild(input)
+          resolve(null)
+        }
+        input.click()
+      })
+    },
+  }
+}
+
 export function createAppFileIO(): OpenPGPFileIO {
+  const { shell, os } = platform()
+  if (shell === 'mobile' && os === 'android') {
+    return createBrowserFileIO()
+  }
   return {
     async saveFile(defaultName, armored) {
       const { save } = await import('@tauri-apps/plugin-dialog')

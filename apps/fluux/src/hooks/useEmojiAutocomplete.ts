@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_emoji_autocomplete
-// @hash sha256:ca0e1e5d41eab7b9
+// @hash sha256:7c614ea28bc6b441
 // @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
 // @ref default app.components.emoji.emoji_index sha256:0ee8232d867c1549
 // Resolve :shortcode completions from the local Emoji 17 additions and lazy base data, preserving exact match first while promoting recently used emojis ahead of unused lexicographical candidates.
@@ -81,23 +81,32 @@ export interface EmojiCandidatePool {
   candidates: EmojiCandidate[]
 }
 
+const SHORTCODE_QUERY_CHAR = /^[\p{L}\p{M}\p{N}_+\-[\]]$/u
+
 /** Pure: find the emoji shortcode token immediately before the caret. */
 export function matchEmojiAutocompleteTrigger(
   text: string,
   cursorPosition: number,
 ): EmojiAutocompleteTrigger | null {
   const beforeCursor = text.slice(0, cursorPosition)
+  if (!beforeCursor) return null
+
+  // A trailing colon terminates the shortcode — it is punctuation, not query
+  // text — so `:+1:` searches for "+1" the same way `:+1` does.
+  const closed = beforeCursor.endsWith(':')
+  const scanEnd = closed ? beforeCursor.length - 2 : beforeCursor.length - 1
+  if (scanEnd < 0) return null
+
   let colonIndex = -1
-
-  for (let index = beforeCursor.length - 1; index >= 0; index--) {
-    if (beforeCursor[index] === ':') {
-      if (index === 0 || /\s/.test(beforeCursor[index - 1])) {
-        colonIndex = index
-        break
-      }
+  for (let index = scanEnd; index >= 0; index--) {
+    const ch = beforeCursor[index]
+    if (ch === ':') {
+      // Respect backslash escapes like `\:s74:` (matches bundledEmojiTextMatches).
+      if (index > 0 && beforeCursor[index - 1] === '\\') return null
+      colonIndex = index
+      break
     }
-
-    if (/\s/.test(beforeCursor[index])) break
+    if (!SHORTCODE_QUERY_CHAR.test(ch)) break
   }
 
   if (colonIndex === -1) return null
@@ -105,13 +114,17 @@ export function matchEmojiAutocompleteTrigger(
   const token = beforeCursor.slice(colonIndex + 1)
   if (/\s/.test(token)) return null
 
-  // A trailing colon terminates the shortcode — it is punctuation, not query
-  // text — so `:+1:` searches for "+1" the same way `:+1` does.
-  const closed = token.endsWith(':')
   const query = closed ? token.slice(0, -1) : token
   // The two-character floor only guards the open form, where `:D` and `:p` are
   // emoticons rather than shortcode prefixes. Nobody types `:v:` as a smiley.
   if (query.length < (closed ? 1 : MIN_EMOJI_QUERY_LENGTH)) return null
+
+  // Avoid triggering the autocomplete popup on timestamps like `12:30` or
+  // `23:59` while still allowing closed shortcodes like `123:100:` or
+  // alphanumeric shortcodes like `123:herb` / `123:s74`.
+  if (!closed && colonIndex > 0 && /\d/.test(beforeCursor[colonIndex - 1]) && /^\d+$/.test(query)) {
+    return null
+  }
 
   return {
     query: normalizeEmojiSearchText(query),
@@ -312,6 +325,11 @@ export function findExactEmojiShortcode(
   const normalizedQuery = normalizeEmojiSearchText(query)
   if (!normalizedQuery || !data.emojis) return null
 
+  const direct = data.emojis[normalizedQuery]
+  if (direct?.skins?.[0]?.native) {
+    return { id: normalizedQuery, name: direct.name, native: direct.skins[0].native }
+  }
+
   for (const [id, emoji] of Object.entries(data.emojis)) {
     const native = emoji.skins?.[0]?.native
     if (native && normalizeEmojiSearchText(id) === normalizedQuery) {
@@ -320,6 +338,46 @@ export function findExactEmojiShortcode(
   }
 
   return null
+}
+
+const CLOSED_SHORTCODE_TOKEN = /(?<!\\):([a-z0-9_+-]+):/gi
+const CODE_SEGMENT_SPLIT = /(```[\s\S]*?```|`[^`\n]+`)/g
+
+/** Quick check for whether `text` may contain any closed `:shortcode:` candidate. */
+export function containsClosedShortcodeCandidate(text: string): boolean {
+  if (!text.includes(':')) return false
+  CLOSED_SHORTCODE_TOKEN.lastIndex = 0
+  return CLOSED_SHORTCODE_TOKEN.test(text)
+}
+
+/**
+ * Convert closed standard `:shortcode:` tokens anywhere in `text` (without
+ * requiring surrounding whitespace) into Unicode emoji, while preserving:
+ * - words without colons
+ * - escaped colons (`\:heart:`)
+ * - bundled custom emoji shortcodes (`:s74:`)
+ * - inline code spans and fenced code blocks
+ */
+export function resolveClosedShortcodesInText(
+  text: string,
+  data: EmojiAutocompleteData | null,
+): string {
+  if (!containsClosedShortcodeCandidate(text)) return text
+  return text
+    .split(CODE_SEGMENT_SPLIT)
+    .map((segment, index) => {
+      // Odd indices are matched code spans / fenced blocks — leave verbatim.
+      if (index % 2 === 1) return segment
+      return segment.replace(CLOSED_SHORTCODE_TOKEN, (full, rawId: string) => {
+        const normalized = normalizeEmojiSearchText(rawId)
+        if (findBundledEmoji(normalized)) return full
+        const match =
+          addedStandardById.get(normalized) ??
+          (data ? findExactEmojiShortcode(data, normalized) : null)
+        return match ? match.native : full
+      })
+    })
+    .join('')
 }
 
 /**

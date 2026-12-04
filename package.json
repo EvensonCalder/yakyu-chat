@@ -15,6 +15,7 @@
     "dev": "npm run dev -w @xmpp/fluux",
     "prebuild": "npm run guard:sdk-link && node scripts/select-icon-variant.mjs",
     "build": "npm run build -w @fluux/sdk && npm run build -w @xmpp/fluux",
+    "build:wasm": "npm run build -w @fluux/sequoia-wasm",
     "prebuild:sdk": "npm run guard:sdk-link",
     "build:sdk": "npm run build -w @fluux/sdk",
     "prebuild:app": "npm run guard:sdk-link",

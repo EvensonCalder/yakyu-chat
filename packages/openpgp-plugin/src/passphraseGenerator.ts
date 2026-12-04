@@ -1,6 +1,6 @@
 // @scope.file openpgp.passphrase_generator
-// @hash sha256:0c2b50a9a6a1875c
-// Generate and entropy-check backup passphrases for XEP-0373 §5 secret-key backups, switching via USE_V6_KEYS between XEP-0373 §5.4 24-character codes (v4 default) and lazily code-split 8-word BIP-39 phrases (v6). Keeps USE_V6_KEYS aligned with the Rust backend and enforces a minimum acceptable entropy floor.
+// @hash sha256:ad1d6db3c432ee65
+// Generate and entropy-check backup passphrases for XEP-0373 §5 secret-key backups, switching via USE_V6_KEYS between XEP-0373 §5.4 24-character codes (v4) and lazily code-split 8-word BIP-39 phrases (v6 / RFC 9980 PQC default). Keeps USE_V6_KEYS and USE_PQC_KEYS aligned with the Rust backend and enforces a minimum acceptable entropy floor.
 
 /**
  * Backup-passphrase generator for the XEP-0373 §5 secret-key flow.
@@ -18,10 +18,22 @@
  */
 
 /**
- * Match the Rust-side `USE_V6_KEYS` in openpgp.rs. Controls key
- * version, backup code format, and SKESK encryption mode.
+ * Match the Rust-side `USE_V6_KEYS` and `USE_PQC_KEYS` in openpgp.rs.
+ * Controls newly generated key version, post-quantum hybrid suite
+ * (ML-DSA-65+Ed25519 / ML-KEM-768+X25519), and SKESK AEAD encryption mode.
+ * Existing v4 keys remain fully supported.
  */
-export const USE_V6_KEYS = false
+export const USE_V6_KEYS = true
+export const USE_PQC_KEYS = true
+
+/**
+ * Backup recovery code format for XEP-0373 §5 secret-key backups.
+ * Keep `false` so backups always generate the standard 24-character
+ * `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX` XEP-0373 §5.4 recovery code (~121 bits of
+ * entropy, uniform across all UI languages) even when using v6/PQC keys and
+ * RFC 9580 Argon2id + AES-256-OCB AEAD wrapping.
+ */
+export const USE_BIP39_BACKUP_PASSPHRASE = false
 
 const DEFAULT_WORD_COUNT = 8
 

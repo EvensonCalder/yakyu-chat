@@ -49,6 +49,19 @@ hickory-resolver = "0.26"
 idna = "1"
 tracing = "0.1"
 
+# E2EE / OpenPGP (XEP-0373 "OX") — shared across desktop, iOS, and Android.
+# Sequoia-PGP provides RFC 4880/9580/9980 cert generation, encryption, decryption,
+# and fingerprinting. `crypto-rust` keeps us on a pure-Rust backend rather than
+# requiring system libnettle or OpenSSL.
+sequoia-openpgp = { version = "2.5.0", default-features = false, features = [
+    "crypto-rust",
+    "compression-deflate",
+    "allow-experimental-crypto",
+    "allow-variable-time-crypto",
+] }
+anyhow = "1"
+base64 = "0.23"
+
 # Permission schemas must be identical on every build host. Runtime registration
 # remains limited to the platforms that support native incoming shares.
 tauri-plugin-share-inbox = { path = "plugins/share-inbox" }
@@ -59,23 +72,6 @@ tauri-plugin-widgets = { path = "plugins/widgets" }
 tauri-plugin-background-task = { path = "plugins/background-task" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-# E2EE / OpenPGP (XEP-0373 "OX")
-# Sequoia-PGP provides cert generation, encryption, decryption, and
-# fingerprinting. `crypto-rust` keeps us on a pure-Rust backend
-# rather than requiring system libnettle or OpenSSL.
-sequoia-openpgp = { version = "2.5.0", default-features = false, features = [
-    "crypto-rust",
-    "compression-deflate",
-    # The RustCrypto backend is not yet production-grade and uses some
-    # variable-time operations. Accepting both flags keeps the skeleton
-    # building on desktop and iOS without system libs; a future
-    # hardening pass should switch to crypto-openssl on platforms where
-    # it is available.
-    "allow-experimental-crypto",
-    "allow-variable-time-crypto",
-] }
-anyhow = "1"
-base64 = "0.23"
 # XEP-0448 / XEP-0454 media encryption for the native upload/download paths.
 # Streaming AES-256-GCM uses the exact aes/ctr/ghash/cipher/subtle crates already
 # pulled in by aes-gcm so 200MB+ media streams at constant ~64KB RAM.

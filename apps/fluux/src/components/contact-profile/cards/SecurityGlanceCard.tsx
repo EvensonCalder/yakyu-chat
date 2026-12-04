@@ -1,6 +1,6 @@
 // @scope.file app.components.contact_profile.cards.security_glance_card
-// @hash sha256:b0044f818996c25b
-// @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
+// @hash sha256:471d3b0188f593ac
+// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
 // Summarize a conversation's encryption and trust state as a single clickable profile card (`SecurityGlanceCard`) backed by the pure `getGlance` mapper. Never labels conversations waiting on trust decisions or pending trust data as "not encrypted", and self-nulls when encryption is disabled.
 import { useTranslation } from 'react-i18next'
 import {
@@ -65,14 +65,44 @@ export function SecurityGlanceCard({ state, onOpen }: SecurityGlanceCardProps) {
   const Icon = glance.icon
   const spin = state.kind === 'checking'
 
+  const keyTypePill =
+    state.kind === 'encrypted'
+      ? state.protocolId === 'openpgp' && state.isPostQuantum !== undefined
+        ? {
+            text: `OpenPGP · ${
+              state.isPostQuantum
+                ? t('settings.encryption.pqc.badgePostQuantum')
+                : t('settings.encryption.pqc.badgeClassical')
+            }`,
+            pqc: state.isPostQuantum,
+          }
+        : { text: state.displayName, pqc: null }
+      : null
+
   return (
     <button
       type="button"
       onClick={onOpen}
+      aria-label={glance.label}
       className="w-full flex items-center gap-2 fluux-card fluux-card-row-hover p-4 text-start transition-colors min-h-[44px]"
     >
       <Icon className={`size-5 flex-shrink-0 ${TONE_CLASS[glance.tone]} ${spin ? 'animate-spin' : ''}`} aria-hidden />
-      <span className="text-sm text-fluux-text flex-1 min-w-0">{glance.label}</span>
+      <div className="flex-1 min-w-0 flex items-center gap-2 flex-wrap">
+        <span className="text-sm text-fluux-text">{glance.label}</span>
+        {keyTypePill && (
+          <span
+            className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
+              keyTypePill.pqc === true
+                ? 'bg-fluux-green/15 text-fluux-green'
+                : keyTypePill.pqc === false
+                  ? 'bg-fluux-yellow/15 text-fluux-yellow'
+                  : 'bg-fluux-hover text-fluux-muted'
+            }`}
+          >
+            {keyTypePill.text}
+          </span>
+        )}
+      </div>
       <ChevronRight className="size-4 text-fluux-muted flex-shrink-0 rtl-mirror" aria-hidden />
     </button>
   )

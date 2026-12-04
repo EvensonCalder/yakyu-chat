@@ -1,5 +1,5 @@
 // @scope.file app.components.delete_openpgp_key_dialog
-// @hash sha256:9fa19e9d4db95863
+// @hash sha256:0e38e8f5ad186be0
 // Own the confirmation modal for destroying the local OpenPGP identity key, exposing an opt-in server-backup deletion toggle only when a backup exists and surfacing partial failures inline.
 
 import { useCallback, useState } from 'react'
@@ -8,6 +8,12 @@ import { AlertTriangle, Loader2 } from 'lucide-react'
 import { InfoTooltip } from './ui/InfoTooltip'
 import { ModalOverlay } from './ModalOverlay'
 
+interface ArchivedKeyOption {
+  fingerprint: string
+  isPostQuantum?: boolean
+  primaryAlgorithm?: string
+}
+
 interface DeleteOpenpgpKeyDialogProps {
   /**
    * Fingerprint of the key about to be destroyed — displayed so the user
@@ -15,61 +21,62 @@ interface DeleteOpenpgpKeyDialogProps {
    */
   fingerprint: string
   /**
+   * Archived decrypt-only keys currently stored on this device. When non-empty,
+   * deleting the active primary key deletes ONLY the primary key and promotes
+   * one archived key to primary instead of wiping the account vault.
+   */
+  archivedKeys?: ArchivedKeyOption[]
+  /**
    * Whether a server-side backup currently exists. Controls whether the
-   * "also delete my backup" opt-in checkbox is rendered — if no backup
-   * is published there's nothing to delete, and showing the checkbox
-   * would be confusing.
+   * "also delete my backup" opt-in checkbox is rendered — only shown when
+   * deleting the last remaining key (no archived keys left).
    */
   backupExists: boolean
   /**
    * Called with the user's final choice. `deleteBackup` is true only when
-   * the user explicitly opted in. Parent is expected to run the retract →
-   * local delete sequence and close the dialog on success (or keep it
-   * open on failure so the user can retry).
+   * the user explicitly opted in. When `archivedKeys` is non-empty,
+   * `promoteFingerprint` identifies which archived key will become primary.
    */
-  onConfirm: (options: { deleteBackup: boolean }) => Promise<void>
+  onConfirm: (options: { deleteBackup: boolean; promoteFingerprint?: string }) => Promise<void>
   onCancel: () => void
 }
 
-/**
- * Confirmation dialog for the destructive "Delete my OpenPGP key" flow.
- *
- * Two reasons this is its own component rather than a parametrised
- * ConfirmDialog:
- *
- * 1. It owns an opt-in checkbox whose value must travel with the
- *    confirm click (the plain ConfirmDialog's `onConfirm` is arg-less).
- * 2. The copy explains a three-step consequence (peers stop encrypting,
- *    local key wiped, optional backup removed) that deserves more than
- *    a single-line `message` prop.
- *
- * The dialog stays open while the async flow runs and surfaces any
- * thrown error inline — critical for an operation where a partial
- * failure (e.g. retract succeeded but local delete didn't) leaves the
- * user wanting to retry rather than navigate away.
- */
 export function DeleteOpenpgpKeyDialog({
   fingerprint,
+  archivedKeys = [],
   backupExists,
   onConfirm,
   onCancel,
 }: DeleteOpenpgpKeyDialogProps) {
   const { t } = useTranslation()
 
+  const hasArchived = archivedKeys.length > 0
   const [deleteBackup, setDeleteBackup] = useState(false)
+  const [selectedPromoteFp, setSelectedPromoteFp] = useState<string>(
+    () => archivedKeys[0]?.fingerprint ?? '',
+  )
   const [isRunning, setIsRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const effectivePromoteFp =
+    hasArchived && archivedKeys.some((k) => k.fingerprint === selectedPromoteFp)
+      ? selectedPromoteFp
+      : archivedKeys[0]?.fingerprint
 
   const handleConfirm = useCallback(async () => {
     setIsRunning(true)
     setError(null)
     try {
-      await onConfirm({ deleteBackup })
+      await onConfirm(
+        hasArchived
+          ? { deleteBackup: false, promoteFingerprint: effectivePromoteFp }
+          : { deleteBackup },
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
       setIsRunning(false)
     }
-  }, [onConfirm, deleteBackup])
+  }, [onConfirm, hasArchived, effectivePromoteFp, deleteBackup])
 
   return (
     <ModalOverlay
@@ -88,13 +95,67 @@ export function DeleteOpenpgpKeyDialog({
           <div className="flex gap-2 p-3 mb-4 rounded-lg bg-yellow-500/10 text-xs text-fluux-muted leading-snug">
             <AlertTriangle className="size-4 text-fluux-yellow flex-shrink-0 mt-0.5" />
             <p className="font-medium text-fluux-text">
-              {t('settings.encryption.deleteKeyConfirmMessage', {
-                fingerprint: formatFingerprint(fingerprint),
-              })}
+              {hasArchived
+                ? t('settings.encryption.deleteKeyPromoteMessage', {
+                    fingerprint: formatFingerprint(fingerprint),
+                  })
+                : t('settings.encryption.deleteKeyConfirmMessage', {
+                    fingerprint: formatFingerprint(fingerprint),
+                  })}
             </p>
           </div>
 
-          {backupExists && (
+          {hasArchived && (
+            <div className="mb-4 space-y-2">
+              <p className="text-xs font-medium text-fluux-muted">
+                {t('settings.encryption.deleteKeyPromoteSelectLabel')}
+              </p>
+              <div className="space-y-1.5">
+                {archivedKeys.map((item) => {
+                  const checked = effectivePromoteFp === item.fingerprint
+                  return (
+                    <label
+                      key={item.fingerprint}
+                      className={`flex items-start gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                        checked
+                          ? 'border-fluux-accent bg-fluux-accent/10'
+                          : 'border-fluux-hover bg-fluux-surface hover:bg-fluux-hover/50'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="promote-archived-key"
+                        value={item.fingerprint}
+                        checked={checked}
+                        disabled={isRunning}
+                        onChange={() => setSelectedPromoteFp(item.fingerprint)}
+                        className="mt-0.5 flex-shrink-0 cursor-pointer"
+                      />
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <code className="block text-xs font-mono text-fluux-text break-all">
+                          {formatFingerprint(item.fingerprint)}
+                        </code>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[11px] text-fluux-muted">
+                            {item.isPostQuantum
+                              ? t('settings.encryption.pqc.badgePostQuantum')
+                              : t('settings.encryption.pqc.badgeClassical')}
+                          </span>
+                          {item.primaryAlgorithm && (
+                            <span className="text-[11px] font-mono text-fluux-muted">
+                              · {item.primaryAlgorithm}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {!hasArchived && backupExists && (
             <div className="flex items-center gap-1.5 mb-4">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input

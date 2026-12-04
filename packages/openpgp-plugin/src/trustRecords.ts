@@ -1,5 +1,5 @@
 // @scope.file openpgp.trust_records
-// @hash sha256:3f570f5db9a320b6
+// @hash sha256:9786b32625d18c14
 // @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
 // Own per-contact, per-key trust decisions, certificate rejections, verification-sync cursor, and synced account-held keys inside plugin storage with synchronous in-memory reads and serialized background writes. Derives key standing (blind trust vs held vs trusted/refused) and verified-set update plans from canonical uppercase fingerprints.
 
@@ -61,6 +61,12 @@ export interface TrustRecordsData {
    * that joins later. Left out when there are none.
    */
   accountHolds?: Record<string, string[]>
+  /**
+   * Contact bare JID → ISO timestamp when the contact was first observed with an
+   * approved RFC 9980 post-quantum key. Prevents silent downgrade back to
+   * classical-only ECC/RSA keys unless explicitly cleared by the user.
+   */
+  pqcPeers?: Record<string, string>
 }
 
 /** What one change to the records touched. */
@@ -177,6 +183,13 @@ export function parseTrustRecords(bytes: Uint8Array): TrustRecordsData | null {
   data.setsAdopted = parsed.setsAdopted === true
   const accountHolds = parseKeyLists(parsed.accountHolds)
   if (Object.keys(accountHolds).length > 0) data.accountHolds = accountHolds
+  if (isRecord(parsed.pqcPeers)) {
+    const pqcPeers: Record<string, string> = {}
+    for (const [peer, seenAt] of Object.entries(parsed.pqcPeers)) {
+      if (typeof seenAt === 'string' && seenAt.length > 0) pqcPeers[peer] = seenAt
+    }
+    if (Object.keys(pqcPeers).length > 0) data.pqcPeers = pqcPeers
+  }
   return data
 }
 
@@ -506,6 +519,33 @@ export class TrustRecordStore {
     this.data = data
     this.persist()
     this.emit({ peers: [], decisions: false, verified: false, syncVersion: true, loaded: false })
+  }
+
+  /** Whether this contact has previously been seen with an approved PQC key. */
+  hasPeerPostQuantum(peer: string): boolean {
+    return typeof this.data.pqcPeers?.[peer] === 'string'
+  }
+
+  /** Record that `peer` has an approved RFC 9980 post-quantum key (idempotent). */
+  notePeerPostQuantum(peer: string): void {
+    if (this.hasPeerPostQuantum(peer)) return
+    const next = { ...(this.data.pqcPeers ?? {}), [peer]: new Date().toISOString() }
+    this.data = { ...this.data, pqcPeers: next }
+    this.persist()
+    this.emit({ peers: [peer], decisions: false, verified: false, syncVersion: false, loaded: false })
+  }
+
+  /** Explicitly clear the PQC anti-downgrade pin for `peer`. */
+  clearPeerPostQuantum(peer: string): void {
+    if (!this.hasPeerPostQuantum(peer)) return
+    const next = { ...(this.data.pqcPeers ?? {}) }
+    delete next[peer]
+    const data: TrustRecordsData = { ...this.data }
+    if (Object.keys(next).length > 0) data.pqcPeers = next
+    else delete data.pqcPeers
+    this.data = data
+    this.persist()
+    this.emit({ peers: [peer], decisions: false, verified: false, syncVersion: false, loaded: false })
   }
 
   /**

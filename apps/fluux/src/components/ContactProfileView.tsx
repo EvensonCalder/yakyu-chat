@@ -1,6 +1,7 @@
 // @scope.file app.components.contact_profile_view
-// @hash sha256:a65887cda4f15f90
-// @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
+// @hash sha256:cbde33d39ac618cb
+// @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
+// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
 // @ref default app.utils.status_text sha256:3b2fc0783063177f
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
@@ -13,7 +14,7 @@
 
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Shield, ShieldCheck, ShieldAlert, ShieldOff } from 'lucide-react'
 import { getBareJid, type Contact, type IdentityTrustDecision, type PeerIdentity, type ProfileDetails, useBlocking, useXMPPContext } from '@fluux/sdk'
 import { useBlockingStore, useConnectionStore, useLastActivity } from '@fluux/sdk/react'
 import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS } from '@/constants/ui'
@@ -25,6 +26,7 @@ import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestS
 import { useConversationPlaintextOverrideStore } from '@/stores/conversationPlaintextOverrideStore'
 import { ConfirmDialog } from './ConfirmDialog'
 import { VerifyPeerDialog } from './VerifyPeerDialog'
+import { useSelfContact } from './SelfChatPresence'
 import { ContactActionsMenu } from './contact-profile/ContactActionsMenu'
 import { ContactProfileHero } from './contact-profile/ContactProfileHero'
 import { ContactProfileGrid } from './contact-profile/ContactProfileGrid'
@@ -45,7 +47,35 @@ interface ContactProfileViewProps {
 
 type PendingConfirm = 'remove' | 'block' | 'revokeVerify' | null
 
-export function ContactProfileView({
+export function ContactProfileView(props: ContactProfileViewProps) {
+  const ownJid = useConnectionStore((s) => s.jid)
+  const isSelf = !!ownJid && getBareJid(ownJid) === props.contact.jid
+  if (isSelf) {
+    return <SelfContactProfileView {...props} />
+  }
+  return <ContactProfileViewInner {...props} isSelf={false} />
+}
+
+function SelfContactProfileView(props: ContactProfileViewProps) {
+  const selfContact = useSelfContact(props.contact)
+  const ownProfileDetails = useConnectionStore((s) => s.ownProfileDetails)
+  return (
+    <ContactProfileViewInner
+      {...props}
+      contact={selfContact ?? props.contact}
+      isInRoster={false}
+      isSelf={true}
+      initialDetails={ownProfileDetails}
+    />
+  )
+}
+
+interface ContactProfileViewInnerProps extends ContactProfileViewProps {
+  isSelf: boolean
+  initialDetails?: ProfileDetails | null
+}
+
+function ContactProfileViewInner({
   contact,
   onStartConversation,
   onRemoveContact,
@@ -55,7 +85,9 @@ export function ContactProfileView({
   onFetchProfileDetails,
   onBack,
   isInRoster = true,
-}: ContactProfileViewProps) {
+  isSelf,
+  initialDetails = null,
+}: ContactProfileViewInnerProps) {
   const { t } = useTranslation()
   const connectionStatus = useConnectionStore((s) => s.status)
   const ownJid = useConnectionStore((s) => s.jid)
@@ -73,11 +105,11 @@ export function ContactProfileView({
   // meanwhile the SDK refuses it and the person sees why, rather than the dialog doing nothing.
   const [trustTarget, setTrustTarget] = useState<{ protocolId: string; identityId: string; fingerprint: string } | null>(null)
   const [pepNickname, setPepNickname] = useState<string | null>(null)
-  const [details, setDetails] = useState<ProfileDetails | null>(null)
+  const [details, setDetails] = useState<ProfileDetails | null>(initialDetails)
 
   const { blockJid, unblockJid } = useBlocking()
   const isBlocked = useBlockingStore((s) => s.blockedJids.has(contact.jid))
-  const showPresencePrivacy = isInRoster && !isBlocked && !!ownJid && getBareJid(ownJid) !== contact.jid
+  const showPresencePrivacy = !isSelf && isInRoster && !isBlocked && !!ownJid && getBareJid(ownJid) !== contact.jid
   const { client } = useXMPPContext()
   const encryptionState = useConversationEncryptionState(contact.jid, 'chat')
   const setForcedPlaintext = useConversationPlaintextOverrideStore((s) => s.setForcedPlaintext)
@@ -120,9 +152,9 @@ export function ContactProfileView({
     }
   }
 
-  // Lazily query last activity for offline roster contacts
+  // Lazily query last activity for offline roster contacts (never for self)
   useLastActivity(
-    isInRoster && !forceOffline && contact.presence === 'offline' ? contact.jid : null
+    !isSelf && isInRoster && !forceOffline && contact.presence === 'offline' ? contact.jid : null
   )
 
   const presenceColor = forceOffline ? APP_OFFLINE_PRESENCE_COLOR : PRESENCE_COLORS[contact.presence]
@@ -138,8 +170,8 @@ export function ContactProfileView({
     setShowVerifyDialog(false)
     setTrustTarget(null)
     setPepNickname(null)
-    setDetails(null)
-  }, [contact.jid, contact.name])
+    setDetails(initialDetails)
+  }, [contact.jid, contact.name, initialDetails])
 
   // Proactively refresh this contact's OpenPGP public keys and avatar whenever
   // the user opens their profile while online instead of trusting stale cache.
@@ -283,7 +315,39 @@ export function ContactProfileView({
               <ArrowLeft className="size-5 text-fluux-muted rtl-mirror" />
             </button>
           )}
-          <h2 className="type-view-title text-fluux-text">{t('contacts.contact')}</h2>
+          <h2 className="type-view-title text-fluux-text flex-1 min-w-0 truncate">{t('contacts.contact')}</h2>
+          {encryptionState.kind !== 'disabled' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (connectionStatus === 'online') {
+                  client.e2ee?.refreshPeerKeys?.(contact.jid, { force: true })
+                }
+                setSecurityOpen(true)
+              }}
+              className={`p-1.5 rounded hover:bg-fluux-hover transition-colors tap-target ${
+                encryptionState.kind === 'encrypted' && encryptionState.trust === 'verified'
+                  ? 'text-fluux-encryption'
+                  : encryptionState.kind === 'encrypted'
+                    ? 'text-fluux-encryption/80 hover:text-fluux-encryption'
+                    : encryptionState.kind === 'rejected' || encryptionState.kind === 'blocked'
+                      ? 'text-fluux-yellow'
+                      : 'text-fluux-muted hover:text-fluux-text'
+              }`}
+              title={t('contacts.securityDetailsTitle')}
+              aria-label={t('contacts.securityDetailsTitle')}
+            >
+              {encryptionState.kind === 'encrypted' && encryptionState.trust === 'verified' ? (
+                <ShieldCheck className="size-4" />
+              ) : encryptionState.kind === 'encrypted' ? (
+                <Shield className="size-4" />
+              ) : encryptionState.kind === 'rejected' || encryptionState.kind === 'blocked' || (encryptionState.kind === 'unsupported' && encryptionState.needsDecision) ? (
+                <ShieldAlert className="size-4" />
+              ) : (
+                <ShieldOff className="size-4" />
+              )}
+            </button>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto">
@@ -310,16 +374,18 @@ export function ContactProfileView({
                 }
               }}
               actionsSlot={
-                <ContactActionsMenu
-                  isInRoster={isInRoster}
-                  isBlocked={isBlocked}
-                  canAdd={!isInRoster && !!onAddContact}
-                  onRename={handleStartEdit}
-                  onRemove={() => setPendingConfirm('remove')}
-                  onBlock={() => setPendingConfirm('block')}
-                  onUnblock={() => unblockJid(contact.jid)}
-                  onAdd={() => onAddContact?.()}
-                />
+                isSelf ? undefined : (
+                  <ContactActionsMenu
+                    isInRoster={isInRoster}
+                    isBlocked={isBlocked}
+                    canAdd={!isInRoster && !!onAddContact}
+                    onRename={handleStartEdit}
+                    onRemove={() => setPendingConfirm('remove')}
+                    onBlock={() => setPendingConfirm('block')}
+                    onUnblock={() => unblockJid(contact.jid)}
+                    onAdd={() => onAddContact?.()}
+                  />
+                )
               }
             />
 

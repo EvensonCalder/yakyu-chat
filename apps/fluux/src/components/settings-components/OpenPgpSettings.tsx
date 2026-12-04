@@ -1,13 +1,13 @@
 // @scope.file app.components.settings_components.open_pgp_settings
-// @hash sha256:ff2349d94f61e2db
+// @hash sha256:f49c12f39dc920bf
 // @ref default app.accounts.security_account sha256:46e61f9177009838
 // @ref default app.components.settings_components.open_pgp_backup_status sha256:72d109f8ac50488d
 // @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
 // @ref default app.openpgp.registration sha256:676c4ca8bb18666f
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default openpgp.delete_own_key sha256:155848dba058effd
-// @ref default openpgp.passphrase_format_header sha256:c01742c2ae0ec583
+// @ref default openpgp.delete_own_key sha256:4bfab258895da6c0
+// @ref default openpgp.passphrase_format_header sha256:e9c1efd06945392c
 // @ref default openpgp.secret_key_probe sha256:5d48cebbad7e83f0
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
@@ -20,12 +20,12 @@
 // Orchestrate the full Settings > Encryption > OpenPGP control panel: PEP support probing, toggle-on silent-fork prevention and identity recovery dialogs, web session unlock, server backup inspection/upload/code-check/restore, file import/export, subkey rotation, and confirmed key deletion. Treats failed or unconfirmed backup probes conservatively as possibly present so replacement and rotation warnings are never skipped.
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Copy, Check, Lock, AlertTriangle, Trash2, CloudUpload, CloudDownload, RefreshCw, ChevronDown, ChevronRight, FileDown, FileUp, ShieldCheck } from 'lucide-react'
+import { Lock, AlertTriangle, CloudUpload, CloudDownload, RefreshCw, FileUp, ShieldCheck } from 'lucide-react'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { Toggle } from '@/components/ui/Toggle'
 import { SettingsSection } from '@/components/ui/SettingsSection'
-import { SettingsDisclosure } from '@/components/ui/SettingsDisclosure'
 import { WebOpenPgpUnlockSettings } from './WebOpenPgpUnlockSettings'
+import { OpenPgpPqcControls, type OpenPgpPqcPlugin } from './OpenPgpPqcControls'
 import { useConnection, useXMPPContext, getBareJid, isE2EEPluginError } from '@fluux/sdk'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 import { getSecurityAccount } from '@/accounts/securityAccount'
@@ -164,6 +164,9 @@ export function OpenPgpSettings() {
   const [isCopied, setIsCopied] = useState(false)
   const [isToggling, setIsToggling] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [deleteDialogArchivedKeys, setDeleteDialogArchivedKeys] = useState<
+    Array<{ fingerprint: string; isPostQuantum?: boolean; primaryAlgorithm?: string }>
+  >([])
   const [isDeleting, setIsDeleting] = useState(false)
   const [recoveryNeeded, setRecoveryNeeded] = useState(false)
   const [generationFailed, setGenerationFailed] = useState(false)
@@ -207,10 +210,10 @@ export function OpenPgpSettings() {
     reason?: 'no-local-key' | 'local-key-unrecoverable'
   } | null>(null)
 
-  const [dangerZoneExpanded, setDangerZoneExpanded] = useState(false)
   const [showExportFileDialog, setShowExportFileDialog] = useState(false)
   const [showImportFileDialog, setShowImportFileDialog] = useState(false)
   const [pendingImportFileArmored, setPendingImportFileArmored] = useState<string | null>(null)
+  const [keyVaultRefreshNonce, setKeyVaultRefreshNonce] = useState(0)
   const openWebUnlockDialog = useWebUnlockDialogStore((s) => s.openWebUnlockDialog)
   const [pendingKeyPicker, setPendingKeyPicker] = useState<{
     candidates: KeyBundle[]
@@ -870,14 +873,23 @@ export function OpenPgpSettings() {
   const doRotate = useCallback(
     async (passphrase: string | undefined) => {
       const plugin = client.e2ee?.getPlugin('openpgp') as
-        | { rotateEncryptionKey?: (pp?: string) => Promise<{ fingerprint: string }> }
+        | {
+            rotatePrimaryKey?: (pp?: string) => Promise<{ fingerprint: string }>
+            rotateEncryptionKey?: (pp?: string) => Promise<{ fingerprint: string }>
+          }
         | null
         | undefined
-      if (!plugin?.rotateEncryptionKey) {
+      const rotateFn = plugin?.rotatePrimaryKey
+        ? (pp?: string) => plugin.rotatePrimaryKey!(pp)
+        : plugin?.rotateEncryptionKey
+          ? (pp?: string) => plugin.rotateEncryptionKey!(pp)
+          : null
+      if (!rotateFn) {
         throw new Error(t('settings.encryption.rotatePluginUnavailable'))
       }
+      let rotated: { fingerprint: string } | undefined
       try {
-        await plugin.rotateEncryptionKey(passphrase)
+        rotated = await rotateFn(passphrase)
       } catch (err) {
         if (isE2EEPluginError(err) && err.code === 'backup-publish-failed') {
           console.error('[Fluux] E2EE rotate: backup re-publish failed:', err)
@@ -891,9 +903,22 @@ export function OpenPgpSettings() {
         // whatever the status line claimed before is stale either way.
         setBackupProbeNonce((n) => n + 1)
       }
+      if (rotated?.fingerprint) {
+        setFingerprint(rotated.fingerprint)
+      }
       addToast('success', t('settings.encryption.rotateSuccess'))
+      // When rotation did not already go through the backup passphrase dialog,
+      // prompt the user to save a new recovery code and back up the new key
+      // (plus the archived previous key) right away.
+      if (passphrase === undefined && plugin?.rotatePrimaryKey) {
+        if (backupHoldsOtherKey) {
+          setBackupConfirmVariant('foreign')
+        } else {
+          setShowBackupDialog(true)
+        }
+      }
     },
-    [client, addToast, t],
+    [client, addToast, t, backupHoldsOtherKey],
   )
 
   const handleRotateRequest = useCallback(() => {
@@ -931,16 +956,64 @@ export function OpenPgpSettings() {
     [doRotate],
   )
 
+  const handleDeleteKeyRequest = useCallback(async () => {
+    const plugin = client.e2ee?.getPlugin('openpgp') as
+      | {
+          listDecryptOnlyKeys?: () => Promise<
+            Array<{ fingerprint: string; isPostQuantum?: boolean; primaryAlgorithm?: string }>
+          >
+        }
+      | null
+      | undefined
+    const archived = plugin?.listDecryptOnlyKeys
+      ? await plugin.listDecryptOnlyKeys().catch(() => [])
+      : []
+    setDeleteDialogArchivedKeys(archived)
+    setShowDeleteConfirm(true)
+  }, [client])
+
   const handleDeleteKey = useCallback(
-    async ({ deleteBackup }: { deleteBackup: boolean }) => {
+    async ({
+      deleteBackup,
+      promoteFingerprint,
+    }: {
+      deleteBackup: boolean
+      promoteFingerprint?: string
+    }) => {
       setIsDeleting(true)
       try {
         const plugin = client.e2ee?.getPlugin('openpgp') as
-          | OwnKeyDeletionPlugin
+          | (OwnKeyDeletionPlugin & {
+              deletePrimaryKeyPromotingSecondary?: (
+                promoteFp?: string,
+              ) => Promise<{ deletedFingerprint: string; promotedFingerprint: string }>
+            })
           | null
           | undefined
-        // Withdraws the key from the server, then erases it and unregisters
-        // the plugin; a failed withdrawal throws and keeps the key.
+
+        // Live safety check: if ANY archived decrypt-only key exists, NEVER run
+        // full account wipe (`deleteOwnKey`). Delete ONLY the active primary key
+        // and promote the chosen archived key instead!
+        const liveArchived = plugin?.listDecryptOnlyKeys
+          ? await plugin.listDecryptOnlyKeys().catch(() => [])
+          : []
+        if (liveArchived.length > 0) {
+          if (!plugin?.deletePrimaryKeyPromotingSecondary) {
+            throw new Error(t('settings.encryption.deleteKeyFailed'))
+          }
+          const targetFp = promoteFingerprint ?? liveArchived[0].fingerprint
+          const result = await plugin.deletePrimaryKeyPromotingSecondary(targetFp)
+          setFingerprint(result.promotedFingerprint)
+          setDeleteDialogArchivedKeys([])
+          setShowDeleteConfirm(false)
+          setBackupProbeNonce((n) => n + 1)
+          addToast('success', t('settings.encryption.deleteKeyPromotedSuccess'))
+          setShowBackupDialog(true)
+          return
+        }
+
+        // Last key on this device: withdraw ONLY this key from the server, then
+        // erase local material and unregister the plugin.
         await deleteOwnKey(plugin ?? {}, {
           deleteBackup,
           unregister: () => unregisterE2EEPlugins(client),
@@ -956,6 +1029,7 @@ export function OpenPgpSettings() {
         }
         setOpenpgpEnabled(false)
         setFingerprint(null)
+        setDeleteDialogArchivedKeys([])
         setShowDeleteConfirm(false)
         addToast('success', t('settings.encryption.deleteKeySuccess'))
       } catch (err) {
@@ -1012,9 +1086,45 @@ export function OpenPgpSettings() {
             importKeyFromFile?: (armored: string, pp: string) => Promise<
               { fingerprint: string } | { needsPicker: true; candidates: KeyBundle[]; backupContext: BackupContext }
             >
+            importDecryptOnlyKey?: (
+              armoredOrBackup: string,
+              pp: string,
+            ) => Promise<Array<{ fingerprint: string }>>
           }
         | null
         | undefined
+
+      // Safety rule: if this device ALREADY has an active primary key, file
+      // import defaults to adding the key(s) into the decrypt-only archive
+      // instead of replacing the active primary key. When no primary key exists
+      // yet, importing from file establishes the active primary key.
+      if (fingerprint && plugin?.importDecryptOnlyKey) {
+        try {
+          const added = await plugin.importDecryptOnlyKey(pendingImportFileArmored, passphrase)
+          setShowImportFileDialog(false)
+          setPendingImportFileArmored(null)
+          setKeyVaultRefreshNonce((n) => n + 1)
+          if (added.length > 0) {
+            addToast(
+              'success',
+              t('settings.encryption.decryptOnlyKeys.importSuccess', { count: added.length }),
+            )
+          } else {
+            addToast('info', t('settings.encryption.decryptOnlyKeys.alreadyImported'))
+          }
+          return
+        } catch (err) {
+          const code = (err as { code?: string } | null)?.code
+          if (code === 'unsupported-key-algorithm') {
+            addToast('error', t('settings.encryption.unsupportedKeyAlgorithm'))
+            setShowImportFileDialog(false)
+            setPendingImportFileArmored(null)
+            return
+          }
+          throw err
+        }
+      }
+
       if (!plugin?.importKeyFromFile) {
         throw new Error(t('settings.encryption.backupPluginUnavailable'))
       }
@@ -1034,6 +1144,7 @@ export function OpenPgpSettings() {
         setShowImportFileDialog(false)
         setPendingImportFileArmored(null)
         setBackupProbeNonce((n) => n + 1)
+        setKeyVaultRefreshNonce((n) => n + 1)
         addToast('success', t('settings.encryption.importFileSuccess'))
       } catch (err) {
         const code = (err as { code?: string } | null)?.code
@@ -1046,7 +1157,7 @@ export function OpenPgpSettings() {
         throw err
       }
     },
-    [pendingImportFileArmored, client, addToast, t],
+    [pendingImportFileArmored, fingerprint, client, addToast, t],
   )
 
   return (
@@ -1313,122 +1424,40 @@ export function OpenPgpSettings() {
           </div>
         )}
 
-        {openpgpEnabled && fingerprint && (
-          <SettingsDisclosure title={t('settings.encryption.keyDetails')}>
-            <div className="flex items-start gap-2">
-              <code className="flex-1 text-xs font-mono text-fluux-text whitespace-pre-line leading-relaxed">
-                {formatFingerprintMultiline(fingerprint)}
-              </code>
-              <button
-                type="button"
-                onClick={handleCopyFingerprint}
-                className="p-1.5 text-fluux-muted hover:text-fluux-text rounded hover:bg-fluux-hover transition-colors tap-target"
-                title={t('settings.encryption.copyFingerprint')}
-                aria-label={t('settings.encryption.copyFingerprint')}
-              >
-                {isCopied ? (
-                  <Check className="size-3.5 text-fluux-green" />
-                ) : (
-                  <Copy className="size-3.5" />
-                )}
-              </button>
-            </div>
-          </SettingsDisclosure>
-        )}
-
-        {pluginStatus === 'ready' && (
-          <SettingsDisclosure title={t('settings.encryption.keyManagement')} stayOpen={isRotating}>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => setShowExportFileDialog(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-fluux-hover hover:bg-fluux-active text-fluux-text rounded transition-colors"
-              >
-                <FileDown className="size-3.5" />
-                {t('settings.encryption.exportFileAction')}
-              </button>
-              <button
-                type="button"
-                onClick={() => { void handleImportFileRequest() }}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-fluux-hover hover:bg-fluux-active text-fluux-text rounded transition-colors"
-              >
-                <FileUp className="size-3.5" />
-                {t('settings.encryption.importFileAction')}
-              </button>
-            </div>
-            {/* Rotation — primary fingerprint stays stable so peer trust survives.
-                Not available on web (openpgp.js v6 key rotation is MVP-deferred). */}
-            {platform().supportsKeyRotation && (
-              <div className="space-y-2 pt-2 border-t border-fluux-hover">
-                <div className="flex items-center gap-1.5">
-                  <label className="text-sm font-medium text-fluux-text">
-                    {t('settings.encryption.rotateLabel')}
-                  </label>
-                  <InfoTooltip
-                    label={t('settings.encryption.rotateLabel')}
-                    content={t('settings.encryption.rotateDescription')}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleRotateRequest}
-                  disabled={isRotating}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-fluux-hover hover:bg-fluux-active text-fluux-text rounded transition-colors disabled:opacity-50 disabled:cursor-wait"
-                >
-                  <RefreshCw
-                    className={`size-3.5 ${isRotating ? 'animate-spin' : ''}`}
-                  />
-                  {t('settings.encryption.rotateAction')}
-                </button>
-              </div>
-            )}
-            {!platform().supportsKeyRotation && (
-              <div className="pt-2 border-t border-fluux-hover">
-                <p className="text-xs text-fluux-muted leading-snug">
-                  {t('settings.encryption.rotateNotSupportedWeb')}
-                </p>
-              </div>
-            )}
-
-          </SettingsDisclosure>
-        )}
-
-        {/* Destructive action — only when a key actually exists to delete. */}
-        {pluginStatus === 'ready' && (
-          <div className="pt-2 border-t border-fluux-hover">
+        {/* Import primary key from file: ONLY shown when no active primary key exists yet. */}
+        {openpgpEnabled && !fingerprint && pluginStatus !== 'waiting-online' && pluginStatus !== 'generating' && (
+          <div className="pt-1">
             <button
               type="button"
-              onClick={() => setDangerZoneExpanded((v) => !v)}
-              aria-expanded={dangerZoneExpanded}
-              className="flex items-center gap-1.5 w-full text-left"
+              onClick={() => { void handleImportFileRequest() }}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-fluux-hover hover:bg-fluux-active text-fluux-text rounded transition-colors"
             >
-              {dangerZoneExpanded ? (
-                <ChevronDown className="size-3.5 text-fluux-muted flex-shrink-0" />
-              ) : (
-                <ChevronRight className="size-3.5 text-fluux-muted flex-shrink-0" />
-              )}
-              <span className="text-sm font-medium text-fluux-text">
-                {t('settings.encryption.dangerZone')}
-              </span>
+              <FileUp className="size-3.5" />
+              {t('settings.encryption.importFileAction')}
             </button>
-            {dangerZoneExpanded && (
-              <div className="flex items-center gap-2 mt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteConfirm(true)}
-                  disabled={isDeleting}
-                  className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-fluux-red/10 hover:bg-fluux-red/20 text-fluux-error rounded transition-colors disabled:opacity-50 disabled:cursor-wait"
-                >
-                  <Trash2 className="size-3.5" />
-                  {t('settings.encryption.deleteKey')}
-                </button>
-                <InfoTooltip
-                  label={`${t('settings.encryption.deleteKey')}: ${t('common.showDetails')}`}
-                  content={t('settings.encryption.deleteKeyDescription')}
-                />
-              </div>
-            )}
           </div>
+        )}
+
+        {pluginStatus === 'ready' && fingerprint && (
+          <OpenPgpPqcControls
+            plugin={client.e2ee?.getPlugin('openpgp') as OpenPgpPqcPlugin | null | undefined}
+            fingerprint={fingerprint}
+            refreshNonce={keyVaultRefreshNonce}
+            onCopyFingerprint={() => { void handleCopyFingerprint() }}
+            isFingerprintCopied={isCopied}
+            onExportPrimary={() => setShowExportFileDialog(true)}
+            onRotatePrimary={handleRotateRequest}
+            isRotating={isRotating}
+            supportsRotation={platform().supportsKeyRotation}
+            onDeletePrimary={() => { void handleDeleteKeyRequest() }}
+            isDeletingPrimary={isDeleting}
+            onUpgraded={(newFingerprint) => {
+              setFingerprint(newFingerprint)
+              setBackupProbeNonce((n) => n + 1)
+              setKeyVaultRefreshNonce((n) => n + 1)
+              setShowBackupDialog(true)
+            }}
+          />
         )}
       </div>
       </SettingsSection>
@@ -1436,6 +1465,7 @@ export function OpenPgpSettings() {
       {showDeleteConfirm && fingerprint && (
         <DeleteOpenpgpKeyDialog
           fingerprint={fingerprint}
+          archivedKeys={deleteDialogArchivedKeys}
           backupExists={backupState === 'present' || backupState === 'unknown'}
           onConfirm={handleDeleteKey}
           onCancel={() => {
@@ -1553,23 +1583,35 @@ export function OpenPgpSettings() {
         />
       )}
 
-      {showImportFileDialog && pendingImportFileArmored && (
-        <RestorePassphraseDialog
-          title={t('settings.encryption.importFileDialogTitle')}
-          body={t('settings.encryption.importFileDialogBody')}
-          confirmLabel={t('settings.encryption.importFileAction')}
-          // Foreign keys (GnuPG / OpenKeychain) carry an arbitrary passphrase:
-          // free-text entry with a reveal toggle, no autofill, trimming. A Fluux
-          // backup file (Passphrase-Format: xep0373) gets the masked dashed input.
-          mode="import"
-          isBackupCode={parseArmorPassphraseFormat(pendingImportFileArmored) === 'xep0373'}
-          onConfirm={handleImportFileConfirm}
-          onCancel={() => {
-            setShowImportFileDialog(false)
-            setPendingImportFileArmored(null)
-          }}
-        />
-      )}
+      {showImportFileDialog && pendingImportFileArmored && (() => {
+        const importAsDecryptOnly = Boolean(
+          fingerprint &&
+            (client.e2ee?.getPlugin('openpgp') as { importDecryptOnlyKey?: unknown } | null)
+              ?.importDecryptOnlyKey,
+        )
+        return (
+          <RestorePassphraseDialog
+            hideReplaceWarning={importAsDecryptOnly}
+            title={t('settings.encryption.importFileDialogTitle')}
+            body={
+              importAsDecryptOnly
+                ? t('settings.encryption.decryptOnlyKeys.importDialogBody')
+                : t('settings.encryption.importFileDialogBody')
+            }
+            confirmLabel={t('settings.encryption.importFileAction')}
+            // Foreign keys (GnuPG / OpenKeychain) carry an arbitrary passphrase:
+            // free-text entry with a reveal toggle, no autofill, trimming. A Fluux
+            // backup file (Passphrase-Format: xep0373) gets the masked dashed input.
+            mode="import"
+            isBackupCode={parseArmorPassphraseFormat(pendingImportFileArmored) === 'xep0373'}
+            onConfirm={handleImportFileConfirm}
+            onCancel={() => {
+              setShowImportFileDialog(false)
+              setPendingImportFileArmored(null)
+            }}
+          />
+        )
+      })()}
 
       {pendingKeyPicker && (
         <KeyPickerDialog
@@ -1580,17 +1622,4 @@ export function OpenPgpSettings() {
       )}
     </section>
   )
-}
-
-/**
- * Split a hex fingerprint into groups of 4 across two balanced lines so
- * it's easy to read and fills the available width. Works for any length:
- * 40 chars (v4/RFC 4880, SHA-1) → 10 groups, or 64 chars (v6/RFC 9580,
- * SHA-256) → 16 groups.
- */
-function formatFingerprintMultiline(fp: string): string {
-  const groups = fp.match(/.{1,4}/g)
-  if (!groups || groups.length <= 1) return fp
-  const mid = Math.ceil(groups.length / 2)
-  return `${groups.slice(0, mid).join(' ')}\n${groups.slice(mid).join(' ')}`
 }

@@ -1358,5 +1358,64 @@ describe('RoomHeader', () => {
       expect(screen.queryByText('chat.encryption.rejectedTitle')).not.toBeInTheDocument()
       expect(screen.getByText('rooms.encryptionOpenRoomSettings')).toBeInTheDocument()
     })
+
+    it('omits non-post-quantum badge in group chat popover while still showing OpenPGP', () => {
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{
+            kind: 'encrypted',
+            protocolId: 'openpgp',
+            displayName: 'OpenPGP',
+            trust: 'verified',
+            isPostQuantum: false,
+            memberCount: 2,
+            verifiedMembers: 2,
+          }}
+          onDisableEncryptionClick={vi.fn()}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'chat.encryption.encryptedTo' }))
+      expect(screen.getByText('OpenPGP')).toBeInTheDocument()
+      expect(screen.queryByText(/badgeClassical/)).not.toBeInTheDocument()
+    })
+
+    it('shows post-quantum badge in group chat popover when all members use post-quantum keys', () => {
+      render(
+        <RoomHeader
+          room={createRoom()}
+          showOccupants={false}
+          onToggleOccupants={mockOnToggleOccupants}
+          setRoomNotifyLevel={mockSetRoomNotifyLevel}
+          setRoomAvatar={mockSetRoomAvatar}
+          clearRoomAvatar={mockClearRoomAvatar}
+          submitRoomConfig={mockSubmitRoomConfig}
+          setSubject={mockSetSubject}
+          destroyRoom={mockDestroyRoom}
+          encryptionState={{
+            kind: 'encrypted',
+            protocolId: 'openpgp',
+            displayName: 'OpenPGP',
+            trust: 'verified',
+            isPostQuantum: true,
+            memberCount: 2,
+            verifiedMembers: 2,
+          }}
+          onDisableEncryptionClick={vi.fn()}
+        />
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'chat.encryption.encryptedTo' }))
+      expect(screen.getByText('OpenPGP · settings.encryption.pqc.badgePostQuantum')).toBeInTheDocument()
+    })
   })
 })

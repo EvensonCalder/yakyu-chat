@@ -1,5 +1,5 @@
 // @scope.file ui.message_composer
-// @hash sha256:bddcda607a3c3c12
+// @hash sha256:1f4767026b77541f
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
@@ -9,7 +9,7 @@
 // @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
-// @ref default app.hooks.use_emoji_autocomplete sha256:ca0e1e5d41eab7b9
+// @ref default app.hooks.use_emoji_autocomplete sha256:7c614ea28bc6b441
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.hooks.use_pending_attachment sha256:9102873fcf7ba80a
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
@@ -23,6 +23,11 @@ import { useTranslation } from 'react-i18next'
 import { detectRenderLoop, notifyUserInput } from '@/utils/renderLoopDetector'
 import { Send, Smile, Paperclip, Reply, X, Pencil, Loader2, Image, FileText, Trash2, BarChart3, Plus, Lock, Shield, ShieldCheck, ShieldAlert, Terminal } from 'lucide-react'
 import { useClickOutside, useEmojiAutocomplete } from '@/hooks'
+import {
+  containsClosedShortcodeCandidate,
+  loadEmojiAutocompleteData,
+  resolveClosedShortcodesInText,
+} from '@/hooks/useEmojiAutocomplete'
 import { useFloatingLayerBounds } from '@/hooks/useFloatingLayerBounds'
 import { EmojiAutocompleteMenu } from './composer/EmojiAutocompleteMenu'
 import { usesMobileEnterKey } from './composer/mobileEnter'
@@ -824,6 +829,11 @@ export function MessageComposer({
         outgoingText = outcome
       }
 
+      if (containsClosedShortcodeCandidate(outgoingText)) {
+        const emojiData = await loadEmojiAutocompleteData()
+        outgoingText = resolveClosedShortcodesInText(outgoingText, emojiData)
+      }
+
       if (pausedTimeoutRef.current) {
         clearTimeout(pausedTimeoutRef.current)
         pausedTimeoutRef.current = null
@@ -841,7 +851,7 @@ export function MessageComposer({
       } else if (editingMessage && onSendCorrection) {
         // Pass the kept attachment, or undefined to remove it.
         failureKey = 'chat.failedToEditMessage'
-        const handled = await onSendCorrection(editingMessage.id, withForwardQuote(trimmed, editingMessage.forwardQuote), attachmentToKeep)
+        const handled = await onSendCorrection(editingMessage.id, withForwardQuote(outgoingText, editingMessage.forwardQuote), attachmentToKeep)
         if (handled && ownsSubmittedEdit()) {
           setText('')
           setLaunching(true)

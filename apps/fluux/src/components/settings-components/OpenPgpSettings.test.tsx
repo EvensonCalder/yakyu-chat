@@ -73,7 +73,7 @@ vi.mock('react-i18next', () => ({
 }))
 
 async function openKeyManagement() {
-  fireEvent.click(await screen.findByRole('button', { name: 'settings.encryption.keyManagement' }))
+  await screen.findByText('settings.encryption.primaryKeyTitle')
 }
 
 function toggleButton(): HTMLElement {
@@ -247,14 +247,14 @@ describe('OpenPgpSettings PEP support', () => {
       })
     })
 
-    it('passes an arbitrary passphrase (with "0" and >24 chars) through verbatim', async () => {
+    it('passes an arbitrary passphrase (with "0" and >24 chars) through verbatim when no primary key exists', async () => {
       // An OpenKeychain numeric9x4 backup code: 9 groups of 4 digits, with zeros.
       const externalPassphrase = migrationMeta.openkeychain.passphrase
+      mockGetOwnFingerprint.mockReturnValue(null)
+      Object.assign(mockPlugin!, { isKeyRecoveryNeeded: () => true })
 
       render(<OpenPgpSettings />)
 
-      // The Import-from-file button only renders once the key is "ready".
-      await openKeyManagement()
       const importButton = await screen.findByRole('button', {
         name: 'settings.encryption.importFileAction',
       })
@@ -281,13 +281,14 @@ describe('OpenPgpSettings PEP support', () => {
     })
 
     it('shows the masked backup-code field when the file is a Fluux xep0373 backup', async () => {
+      mockGetOwnFingerprint.mockReturnValue(null)
+      Object.assign(mockPlugin!, { isKeyRecoveryNeeded: () => true })
       mockPickKeyFile.mockResolvedValue(
-        withPassphraseFormatHeader(fixtureFile('sequoia_alice_backup.asc')),
+        withPassphraseFormatHeader(fixtureFile('sequoia_alice_backup.asc'), 'xep0373'),
       )
 
       render(<OpenPgpSettings />)
 
-      await openKeyManagement()
       const importButton = await screen.findByRole('button', {
         name: 'settings.encryption.importFileAction',
       })
@@ -332,28 +333,25 @@ describe('OpenPgpSettings PEP support', () => {
       })
     })
 
-    it('keeps status and backup visible while key details are collapsed', async () => {
+    it('keeps status, backup, and primary key section clearly visible', async () => {
       render(<OpenPgpSettings />)
       await screen.findByText('settings.encryption.backupStatusInSync')
       expect(screen.getByText('settings.encryption.statusReady')).toBeVisible()
-      expect(screen.queryByRole('button', { name: 'settings.encryption.copyFingerprint' })).toBeNull()
-      expect(screen.getByRole('button', { name: 'settings.encryption.backupAction' })).toBeVisible()
-      const details = screen.getByRole('button', { name: 'settings.encryption.keyDetails' })
-      fireEvent.click(details)
+      expect(screen.getByText('settings.encryption.primaryKeyTitle')).toBeVisible()
       expect(screen.getByRole('button', { name: 'settings.encryption.copyFingerprint' })).toBeVisible()
-      expect(details).toHaveAttribute('aria-expanded', 'true')
+      expect(screen.getByRole('button', { name: 'settings.encryption.backupAction' })).toBeVisible()
     })
 
-    it('keeps file transfer optional without hiding security warnings', async () => {
+    it('hides primary file import when a primary key exists while keeping security warnings and export visible', async () => {
       usePlatform('desktop')
       mockPlugin = { ...mockPlugin, isKeychainBacked: () => false }
       render(<OpenPgpSettings />)
       await screen.findByText('settings.encryption.backupStatusInSync')
       expect(screen.getByRole('alert')).toHaveTextContent('settings.encryption.notProtectedAtRest')
       expect(screen.queryByRole('button', { name: 'settings.encryption.importFileAction' })).toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.keyManagement' }))
-      expect(screen.getByRole('button', { name: 'settings.encryption.importFileAction' })).toBeVisible()
-      expect(screen.getByRole('button', { name: 'settings.encryption.exportFileAction' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'settings.encryption.decryptOnlyKeys.exportAction' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'settings.encryption.rotateAction' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'settings.encryption.deleteKeyAction' })).toBeVisible()
       expect(screen.getByRole('alert')).toBeVisible()
     })
 
@@ -644,12 +642,8 @@ describe('OpenPgpSettings PEP support', () => {
     it('offers the delete-the-server-backup option under an inconclusive probe', async () => {
       render(<OpenPgpSettings />)
 
-      // The delete button lives behind the collapsed danger zone.
       fireEvent.click(
-        await screen.findByRole('button', { name: 'settings.encryption.dangerZone' }),
-      )
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'settings.encryption.deleteKey' }),
+        await screen.findByRole('button', { name: 'settings.encryption.deleteKeyAction' }),
       )
 
       expect(
@@ -1230,8 +1224,6 @@ describe('backup identity states', () => {
     await screen.findByText('settings.encryption.backupConflictTitle')
     fireEvent.click(screen.getByRole('button', { name: 'common.cancel' }))
     await waitFor(() => expect(screen.queryByText('settings.encryption.backupConflictTitle')).not.toBeInTheDocument())
-    const disclosure = screen.getByRole('button', { name: 'settings.encryption.keyManagement' })
-    fireEvent.click(disclosure)
     fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.rotateAction' }))
     await screen.findByText('settings.encryption.rotateConfirmMessage')
     fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.rotateConfirmAction' }))
@@ -1288,5 +1280,94 @@ describe('backup identity states', () => {
     await screen.findByText('settings.encryption.backupStatusUnknown')
     expect(screen.getByRole('button', { name: 'settings.encryption.backupStatusRetry' })).toBeInTheDocument()
     expect(screen.queryByText('settings.encryption.backupStatusInSync')).not.toBeInTheDocument()
+  })
+
+  it('deletes ONLY the active primary key and promotes archived key when archived keys exist (never calls deleteIdentity)', async () => {
+    const legacyFp = '1111222233334444555566667777888899990000'
+    const deletePrimaryKeyPromotingSecondary = vi
+      .fn()
+      .mockResolvedValue({ deletedFingerprint: FP, promotedFingerprint: legacyFp })
+    const deleteIdentity = vi.fn()
+    inspect.mockResolvedValue('absent')
+    Object.assign(mockPlugin!, {
+      listDecryptOnlyKeys: vi.fn().mockResolvedValue([
+        { fingerprint: legacyFp, version: 4, primaryAlgorithm: 'EdDSA (legacy)', isPostQuantum: false },
+      ]),
+      deletePrimaryKeyPromotingSecondary,
+      deleteIdentity,
+    })
+
+    render(<OpenPgpSettings />)
+    await screen.findByText('settings.encryption.backupStatusNone')
+    fireEvent.click(await screen.findByRole('button', { name: 'settings.encryption.deleteKeyAction' }))
+
+    await screen.findByText('settings.encryption.deleteKeyPromoteSelectLabel')
+    expect(screen.queryByText('settings.encryption.deleteKeyAlsoBackup')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.deleteKeyConfirmAction' }))
+
+    await waitFor(() => {
+      expect(deletePrimaryKeyPromotingSecondary).toHaveBeenCalledWith(legacyFp)
+      expect(deleteIdentity).not.toHaveBeenCalled()
+    })
+    // Prompts the user to save a new recovery code after switching primary
+    await screen.findByText('settings.encryption.backupDialogTitle')
+  })
+
+  it('rotatePrimaryKey prompts the user to save a new recovery code even when no server backup exists yet', async () => {
+    usePlatform('desktop')
+    const newFp = 'F'.repeat(64)
+    const rotatePrimaryKey = vi.fn().mockResolvedValue({ fingerprint: newFp })
+    inspect.mockResolvedValue('absent')
+    Object.assign(mockPlugin!, { rotatePrimaryKey })
+
+    render(<OpenPgpSettings />)
+    await screen.findByText('settings.encryption.backupStatusNone')
+    fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.rotateAction' }))
+    await screen.findByText('settings.encryption.rotateConfirmMessage')
+    fireEvent.click(screen.getByRole('button', { name: 'settings.encryption.rotateConfirmAction' }))
+
+    await waitFor(() => {
+      expect(rotatePrimaryKey).toHaveBeenCalledWith(undefined)
+    })
+    await screen.findByText('settings.encryption.backupDialogTitle')
+  })
+
+  it('hides primary file import when an active primary key already exists and only allows importing into decrypt-only archive', async () => {
+    const legacyFp = '9999888877776666555544443333222211110000'
+    const pickKeyFile = vi.fn().mockResolvedValue('-----BEGIN PGP MESSAGE-----\nPassphrase-Format: xep0373\n\nfake\n-----END PGP MESSAGE-----')
+    const importDecryptOnlyKey = vi.fn().mockResolvedValue([{ fingerprint: legacyFp }])
+    const importKeyFromFile = vi.fn()
+    inspect.mockResolvedValue('absent')
+    Object.assign(mockPlugin!, {
+      listDecryptOnlyKeys: vi.fn().mockResolvedValue([]),
+      pickKeyFile,
+      importDecryptOnlyKey,
+      importKeyFromFile,
+    })
+
+    render(<OpenPgpSettings />)
+    await screen.findByText('settings.encryption.backupStatusNone')
+    // Primary-level import button is hidden when a primary key already exists
+    expect(screen.queryByRole('button', { name: 'settings.encryption.importFileAction' })).toBeNull()
+
+    // Expand decrypt-only archive to import as secondary
+    fireEvent.click(screen.getByRole('button', { name: /settings\.encryption\.decryptOnlyKeys\.title/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'settings.encryption.decryptOnlyKeys.importAction' }))
+
+    await screen.findByText('settings.encryption.decryptOnlyKeys.importDialogBody')
+    expect(screen.queryByText('settings.encryption.restoreDialogWarning')).not.toBeInTheDocument()
+
+    const input = document.querySelector('input[name="backup-code"]') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ' } })
+    fireEvent.submit(input.closest('form')!)
+
+    await waitFor(() => {
+      expect(importDecryptOnlyKey).toHaveBeenCalledWith(
+        expect.stringContaining('BEGIN PGP MESSAGE'),
+        'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ',
+      )
+      expect(importKeyFromFile).not.toHaveBeenCalled()
+    })
   })
 })

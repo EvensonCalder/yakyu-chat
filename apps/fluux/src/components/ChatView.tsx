@@ -1,12 +1,12 @@
 // @scope.file app.components.chat_view
-// @hash sha256:4280522b511415f3
+// @hash sha256:7b46e8ce51962e02
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
 // @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
-// @ref default app.encryption.conversation_state sha256:b63832ef256bb9b0
+// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
 // @ref default app.hooks.use_conversation_thread sha256:a57c19d59c91d4b5
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_slash_commands sha256:ae7a5468575547c4
@@ -380,11 +380,11 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
               : undefined
           }
           isBlocked={blockedJids.has(activeConversation.id)}
-          onRenameContact={activeConversation.type === 'chat' && contact ? (name) => renameContact(activeConversation.id, name) : undefined}
-          onAddContact={activeConversation.type === 'chat' && !contact ? () => void addContact(activeConversation.id) : undefined}
-          onBlock={activeConversation.type === 'chat' ? () => void blockJid(activeConversation.id) : undefined}
-          onUnblock={activeConversation.type === 'chat' ? () => void unblockJid(activeConversation.id) : undefined}
-          onRemoveContact={activeConversation.type === 'chat' && contact ? () => void removeContact(activeConversation.id) : undefined}
+          onRenameContact={activeConversation.type === 'chat' && contact && activeConversation.id !== myBareJid ? (name) => renameContact(activeConversation.id, name) : undefined}
+          onAddContact={activeConversation.type === 'chat' && !contact && activeConversation.id !== myBareJid ? () => void addContact(activeConversation.id) : undefined}
+          onBlock={activeConversation.type === 'chat' && activeConversation.id !== myBareJid ? () => void blockJid(activeConversation.id) : undefined}
+          onUnblock={activeConversation.type === 'chat' && activeConversation.id !== myBareJid ? () => void unblockJid(activeConversation.id) : undefined}
+          onRemoveContact={activeConversation.type === 'chat' && contact && activeConversation.id !== myBareJid ? () => void removeContact(activeConversation.id) : undefined}
           isArchived={activeConversation.type === 'chat' ? isArchived(activeConversation.id) : undefined}
           onArchive={
             activeConversation.type === 'chat'

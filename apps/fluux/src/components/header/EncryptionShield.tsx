@@ -89,9 +89,9 @@ export function KeyLockedIcon({ fingerprint }: { fingerprint?: string }) {
 }
 
 // @scope app.encryption.shield_popover
-// @hash sha256:b5645116d69b6e01
+// @hash sha256:35072068234eee4d
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref app.encryption.conversation_state sha256:b63832ef256bb9b0 : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
+// @ref app.encryption.conversation_state sha256:780a73fdc8358506 : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
 // @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
@@ -576,7 +576,7 @@ export function EncryptionShield({
     )
   }
 
-  // encrypted — shield/lock icon + popover with verify (DM) or member summary (MUC) + disable.
+  // encrypted — shield/lock icon + popover with key type/algorithm, verify (DM) or member summary (MUC) + disable.
   const verified = state.kind === 'encrypted' && state.trust === 'verified'
   const missingKeyPeers = isGroup && state.kind === 'encrypted' ? (state.missingKeyPeers ?? []) : []
   const hasMissingKeyPeers = missingKeyPeers.length > 0
@@ -584,7 +584,24 @@ export function EncryptionShield({
   const colorClass = verified
     ? trustVisual('verified').colorClass
     : `${trustVisual('trusted').colorClass} hover:text-fluux-text`
-  const hasActions = onVerifyClick || onDisableClick || hasMissingKeyPeers
+
+  const keyTypeBadge =
+    state.kind === 'encrypted'
+      ? state.protocolId === 'openpgp' && state.isPostQuantum !== undefined && (!isGroup || state.isPostQuantum)
+        ? {
+            label: `OpenPGP · ${
+              state.isPostQuantum
+                ? t('settings.encryption.pqc.badgePostQuantum')
+                : t('settings.encryption.pqc.badgeClassical')
+            }`,
+            pqc: state.isPostQuantum,
+          }
+        : {
+            label: state.displayName,
+            pqc: null as boolean | null,
+          }
+      : null
+  const keyAlgorithm = state.kind === 'encrypted' ? state.keyAlgorithm : undefined
 
   const groupSummary = isGroup && state.kind === 'encrypted'
     ? (state.memberCount ?? 0) > 0
@@ -599,6 +616,12 @@ export function EncryptionShield({
   const tooltipContent = state.kind === 'encrypted' ? (
     <div>
       <div>{groupSummary ?? encryptionLabel(t, state, { withNewContact: !isGroup })}</div>
+      {keyTypeBadge && (
+        <div className="text-xs mt-0.5 opacity-90">{keyTypeBadge.label}</div>
+      )}
+      {keyAlgorithm && (
+        <div className="font-mono text-[11px] mt-0.5 opacity-75">{keyAlgorithm}</div>
+      )}
       {hasMissingKeyPeers && (
         <div className="text-xs mt-0.5 text-fluux-yellow">
           {t('rooms.encryptionPartialTooltip', '{{count}} member(s) without OpenPGP cannot read encrypted messages', { count: missingKeyPeers.length })}
@@ -610,16 +633,6 @@ export function EncryptionShield({
     </div>
   ) : null
 
-  if (!hasActions) {
-    return (
-      <Tooltip content={tooltipContent} position="bottom">
-        <div className={`${btnClass} ${colorClass}`} role="status">
-          <Icon className="size-4" />
-        </div>
-      </Tooltip>
-    )
-  }
-
   const ariaLabel = verified
     ? t('chat.encryption.encryptedTo', { name: peerName })
     : t('chat.verifyPeer.chipAriaLabel', { name: peerName })
@@ -630,7 +643,7 @@ export function EncryptionShield({
         <button
           ref={menu.triggerRef}
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={togglePopover}
           className={`relative ${btnClass} ${colorClass} cursor-pointer`}
           aria-label={ariaLabel}
           aria-expanded={open}
@@ -648,28 +661,65 @@ export function EncryptionShield({
         <div
           ref={menu.menuRef}
           style={{ left: menu.position.x, top: menu.position.y }}
-          className={`fixed ${hasMissingKeyPeers ? 'w-72' : 'w-60'} max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden`}
+          className={`fixed ${hasMissingKeyPeers ? 'w-72' : 'w-64'} max-w-[calc(100vw-1rem)] rounded-lg fluux-popover z-50 py-1 overflow-hidden`}
         >
-          {isGroup && (
-            <div className="px-3 py-2 text-xs text-fluux-muted border-b border-[color:var(--fluux-surface-divider)]">
-              <div>{groupSummary ?? (state.kind === 'encrypted' ? encryptionLabel(t, state) : '')}</div>
-              {hasMissingKeyPeers && (
-                <div className="mt-2 pt-2 border-t border-[color:var(--fluux-surface-divider)]">
-                  <div className="flex items-center gap-1.5 text-fluux-yellow font-medium">
-                    <ShieldAlert className="size-3.5 shrink-0" />
-                    <span>{t('rooms.encryptionPartialPopoverTitle', 'Members without OpenPGP ({{count}})', { count: missingKeyPeers.length })}</span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-fluux-muted leading-snug">
-                    {t('rooms.encryptionPartialPopoverDesc', 'Encrypted messages are only sent to members with OpenPGP keys. These members cannot read them:')}
-                  </p>
-                  <ul className="mt-1 space-y-0.5 max-h-28 overflow-y-auto">
-                    {missingKeyPeers.map((peer) => (
-                      <li key={peer} className="font-mono text-[11px] text-fluux-text/80 truncate">{peer}</li>
-                    ))}
-                  </ul>
-                </div>
+          {/* Key type + algorithm + fingerprint / group summary header */}
+          <div className="px-3 py-2 text-xs text-fluux-muted border-b border-[color:var(--fluux-surface-divider)] space-y-1">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {keyTypeBadge && (
+                <span
+                  className={`text-[11px] font-medium px-1.5 py-0.5 rounded-full ${
+                    keyTypeBadge.pqc === true
+                      ? 'bg-fluux-green/15 text-fluux-green'
+                      : keyTypeBadge.pqc === false
+                        ? 'bg-fluux-yellow/15 text-fluux-yellow'
+                        : 'bg-fluux-hover text-fluux-text'
+                  }`}
+                >
+                  {keyTypeBadge.label}
+                </span>
               )}
             </div>
+            {keyAlgorithm && (
+              <div className="font-mono text-[11px] text-fluux-muted break-all">{keyAlgorithm}</div>
+            )}
+            {isGroup ? (
+              <>
+                <div>{groupSummary ?? (state.kind === 'encrypted' ? encryptionLabel(t, state) : '')}</div>
+                {hasMissingKeyPeers && (
+                  <div className="mt-2 pt-2 border-t border-[color:var(--fluux-surface-divider)]">
+                    <div className="flex items-center gap-1.5 text-fluux-yellow font-medium">
+                      <ShieldAlert className="size-3.5 shrink-0" />
+                      <span>{t('rooms.encryptionPartialPopoverTitle', 'Members without OpenPGP ({{count}})', { count: missingKeyPeers.length })}</span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-fluux-muted leading-snug">
+                      {t('rooms.encryptionPartialPopoverDesc', 'Encrypted messages are only sent to members with OpenPGP keys. These members cannot read them:')}
+                    </p>
+                    <ul className="mt-1 space-y-0.5 max-h-28 overflow-y-auto">
+                      {missingKeyPeers.map((peer) => (
+                        <li key={peer} className="font-mono text-[11px] text-fluux-text/80 truncate">{peer}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            ) : (
+              state.kind === 'encrypted' && state.fingerprint && (
+                <code className="block font-mono text-[11px] text-fluux-text/85 break-all leading-snug">
+                  {formatFingerprint(state.fingerprint)}
+                </code>
+              )
+            )}
+          </div>
+          {!isGroup && onReviewKeysClick && (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm text-fluux-text hover:bg-fluux-hover transition-colors"
+              onClick={() => { setOpen(false); onReviewKeysClick() }}
+            >
+              <Shield className="size-4 flex-shrink-0 text-fluux-muted" />
+              {t('contacts.securityDetailsTitle')}
+            </button>
           )}
           {!isGroup && onVerifyClick && (
             <button

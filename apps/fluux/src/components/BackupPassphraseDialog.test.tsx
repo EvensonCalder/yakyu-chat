@@ -23,6 +23,7 @@ const PASSPHRASE = 'alpha bravo charlie delta echo foxtrot golf hotel'
 vi.mock('@fluux/openpgp-plugin', async importOriginal => ({
   ...(await importOriginal<typeof import('@fluux/openpgp-plugin')>()),
   USE_V6_KEYS: true,
+  USE_BIP39_BACKUP_PASSPHRASE: true,
   generateBackupPassphrase: vi.fn(() => Promise.resolve(PASSPHRASE)),
   generateBackupCode: vi.fn(() => 'AAAA-BBBB-CCCC'),
 }))

@@ -1,5 +1,5 @@
 // @scope.file tauri.openpgp_backup
-// @hash sha256:8fbe03bd49b7b681
+// @hash sha256:f3ca716c981d4b7c
 // Encrypt and decrypt Transferable Secret Keys with user passphrases for XEP-0373 PEP secret-key synchronization. Uses RFC 9580 AES-256-OCB with Argon2 SKESK and trims only outer whitespace from passphrases verbatim for cross-client interoperability.
 
 //! Passphrase-based TSK backup for XEP-0373 §5 PEP Secret Key Synchronization.
@@ -85,20 +85,33 @@ pub fn encrypt_tsk_with_passphrase(
     passphrase: &str,
     use_aead: bool,
 ) -> Result<String> {
-    let cert = Cert::from_bytes(tsk_armored.as_bytes()).context("parse TSK to back up")?;
-    if !cert.is_tsk() {
-        return Err(anyhow!(
-            "backup input is a public key, not a TSK — refusing to publish"
-        ));
+    encrypt_tsks_with_passphrase(&[tsk_armored.to_string()], passphrase, use_aead)
+}
+
+/// Encrypt one or more armored TSKs (primary first, followed by any decrypt-only
+/// secondary keys) into a single standard OpenPGP binary TSK stream wrapped under
+/// `passphrase`, suitable for XEP-0373 §5 PEP secret-key synchronization.
+pub fn encrypt_tsks_with_passphrase(
+    tsk_armoreds: &[String],
+    passphrase: &str,
+    use_aead: bool,
+) -> Result<String> {
+    if tsk_armoreds.is_empty() {
+        return Err(anyhow!("no TSK provided for backup"));
     }
 
-    // Binary TSK body. The outer OpenPGP message will armor the final
-    // ciphertext for transport; doubly armoring the payload would only
-    // bloat the PEP item.
     let mut tsk_bytes: Vec<u8> = Vec::new();
-    cert.as_tsk()
-        .serialize(&mut tsk_bytes)
-        .context("serialize TSK to binary")?;
+    for tsk_armored in tsk_armoreds {
+        let cert = Cert::from_bytes(tsk_armored.as_bytes()).context("parse TSK to back up")?;
+        if !cert.is_tsk() {
+            return Err(anyhow!(
+                "backup input is a public key, not a TSK — refusing to publish"
+            ));
+        }
+        cert.as_tsk()
+            .serialize(&mut tsk_bytes)
+            .context("serialize TSK to binary")?;
+    }
 
     let prepared = prepare_passphrase(passphrase);
     if prepared.is_empty() {

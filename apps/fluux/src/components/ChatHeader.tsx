@@ -2,7 +2,7 @@
 // @hash sha256:0916a78a33bb2088
 // @ref default app.components.header.encryption_shield sha256:104e4c7dab6f2c6e
 // @ref default app.components.header.header_overflow sha256:209eab23bdab79b3
-// @ref default app.components.self_chat_presence sha256:975d164067c73378
+// @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
 // @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.menu_selection sha256:2a33de66f5c354ba

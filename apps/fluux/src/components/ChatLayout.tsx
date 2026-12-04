@@ -1,7 +1,7 @@
 // @scope.file app.components.chat_layout
 // @ref default app.components.toast_container sha256:e66cb89544bff10f
 // @ref default app.hooks.use_window_visibility sha256:cdbd67c7a1699163
-// @hash sha256:a0cc1d08fed7243c
+// @hash sha256:2eafa4c7ed5ce349
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.settings_components.encryption_pages sha256:1efc7d1f55f5e506
@@ -393,11 +393,16 @@ function ChatLayoutContent() {
   // Derive selectedContact from React state (selectedContactJid) with URL fallback (activeJid).
   // On mobile, React state and URL can briefly desync during navigation, causing the layout
   // to flash between profile and contact list. Using the URL as a fallback prevents this blink.
+  const ownBareJid = useConnectionStore((s) => (s.jid ? getBareJid(s.jid) : null))
+  const ownNickname = useConnectionStore((s) => s.ownNickname)
+  const ownAvatar = useConnectionStore((s) => s.ownAvatar)
   const effectiveContactJid = selectedContactJid ?? (urlSidebarView === 'contacts' && activeJid ? activeJid : null)
-  // For non-roster users (e.g. room occupants), create a minimal Contact object
+  const isSelectedSelf = !!effectiveContactJid && !!ownBareJid && effectiveContactJid === ownBareJid
+  // For non-roster users (e.g. room occupants or self), create a Contact fallback
   const selectedContact = selectedRosterContact ?? (effectiveContactJid ? {
     jid: effectiveContactJid,
-    name: getLocalPart(effectiveContactJid),
+    name: (isSelectedSelf ? ownNickname : null) || getLocalPart(effectiveContactJid),
+    ...(isSelectedSelf && ownAvatar ? { avatar: ownAvatar } : {}),
     presence: 'offline' as const,
     subscription: 'none' as const,
   } : null)

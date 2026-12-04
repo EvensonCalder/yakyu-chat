@@ -1,9 +1,9 @@
 // @scope.file tauri.openpgp
-// @hash sha256:ef2d38ea34d7b348
+// @hash sha256:c1b59a62006c94a8
 // @ref default tauri.macos_secrets sha256:921780e8124756da
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
-// @ref default tauri.openpgp_backup sha256:8fbe03bd49b7b681
-// @ref default tauri.openpgp_storage sha256:95f928eea8a29ba7
+// @ref default tauri.openpgp_backup sha256:f3ca716c981d4b7c
+// @ref default tauri.openpgp_storage sha256:ea836771b141206a
 // Own native Sequoia-PGP cryptographic operations and Tauri IPC commands for XEP-0373 (OX) signcrypt, key generation, backup import/export, and subkey rotation. Serializes per-account key lifecycle operations in request order over an in-memory cache backed by openpgp_storage.
 
 //! OpenPGP operations for the XEP-0373 (OX) E2EE plugin.
@@ -47,12 +47,13 @@ use crate::keychain_refusal::RefusalState;
 use crate::openpgp_storage::{KeyStorage, PassphraseBacking, PersistedKey};
 
 use openpgp::{
-    cert::{amalgamation::ValidateAmalgamation, Cert, CertBuilder},
-    crypto::SessionKey,
+    cert::{
+        amalgamation::ValidateAmalgamation, Cert, CertBuilder, CertParser, CipherSuite, KeyBuilder,
+    },
+    crypto::{Password, SessionKey},
     packet::{
-        key::{self, Key4, Key6},
         signature::SignatureBuilder,
-        Key, Packet, UserID, PKESK, SKESK,
+        Packet, UserID, PKESK, SKESK,
     },
     parse::{
         stream::{
@@ -65,7 +66,7 @@ use openpgp::{
         stream::{Armorer, Encryptor, LiteralWriter, Message, Recipient, Signer},
         SerializeInto,
     },
-    types::{KeyFlags, SignatureType, SymmetricAlgorithm},
+    types::{KeyFlags, PublicKeyAlgorithm, SignatureType, SymmetricAlgorithm},
     Cert as _Cert, Fingerprint, KeyHandle,
 };
 use std::time::{Duration, SystemTime};
@@ -97,6 +98,14 @@ pub struct KeyBundle {
     /// full certificate, retired ones included. `public_armored` omits retired
     /// encryption subkeys, so the backup identity record reads this instead.
     pub component_fingerprints: Vec<String>,
+    /// OpenPGP primary key packet version (4 = RFC 4880, 6 = RFC 9580).
+    pub version: u8,
+    /// Human-readable primary key algorithm label (e.g. `"ML-DSA-65+Ed25519"`).
+    pub primary_algorithm: String,
+    /// Human-readable labels for active transport-encryption subkeys.
+    pub encryption_algorithms: Vec<String>,
+    /// True iff both primary and at least one active encryption subkey use RFC 9980 PQC.
+    pub is_post_quantum: bool,
 }
 
 /// IPC DTO returned to the webview by every Tauri command that previously
@@ -123,6 +132,10 @@ pub struct PublicKeyInfo {
     /// Primary and every subkey fingerprint of the full certificate, retired
     /// subkeys included (the public armor above omits them).
     pub component_fingerprints: Vec<String>,
+    pub version: u8,
+    pub primary_algorithm: String,
+    pub encryption_algorithms: Vec<String>,
+    pub is_post_quantum: bool,
 }
 
 impl From<&KeyBundle> for PublicKeyInfo {
@@ -133,6 +146,38 @@ impl From<&KeyBundle> for PublicKeyInfo {
             keychain_backed: bundle.keychain_backed,
             created_at: bundle.created_at.clone(),
             component_fingerprints: bundle.component_fingerprints.clone(),
+            version: bundle.version,
+            primary_algorithm: bundle.primary_algorithm.clone(),
+            encryption_algorithms: bundle.encryption_algorithms.clone(),
+            is_post_quantum: bundle.is_post_quantum,
+        }
+    }
+}
+
+/// IPC DTO describing one archived / decrypt-only secondary secret key stored
+/// in the account's local decrypt-only vault (e.g. a legacy v4 key kept to
+/// decrypt historical MAM messages after upgrading to RFC 9980 PQC).
+/// Never exposes secret material across IPC.
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SecondaryKeyInfo {
+    pub fingerprint: String,
+    pub created_at: String,
+    pub version: u8,
+    pub primary_algorithm: String,
+    pub encryption_algorithms: Vec<String>,
+    pub is_post_quantum: bool,
+}
+
+impl From<&KeyBundle> for SecondaryKeyInfo {
+    fn from(bundle: &KeyBundle) -> Self {
+        Self {
+            fingerprint: bundle.fingerprint.clone(),
+            created_at: bundle.created_at.clone(),
+            version: bundle.version,
+            primary_algorithm: bundle.primary_algorithm.clone(),
+            encryption_algorithms: bundle.encryption_algorithms.clone(),
+            is_post_quantum: bundle.is_post_quantum,
         }
     }
 }
@@ -171,6 +216,11 @@ pub struct DecryptOutput {
     /// message whose signing device we simply haven't cached yet
     /// (`"missing-key"`, defer), which the two booleans cannot express.
     pub signature_status: String,
+    /// Fingerprint of the local secret certificate that decrypted this message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decrypted_by_fingerprint: Option<String>,
+    /// True iff the PKESK used to decrypt this message was a post-quantum KEM.
+    pub decrypted_with_pqc: bool,
 }
 
 #[cfg(any(target_os = "ios", test))]
@@ -246,6 +296,10 @@ pub struct OpenpgpState {
     /// should join; absent = no attempt started yet. Cells carrying `Err`
     /// are evicted after observation so the next caller retries.
     entries: Mutex<HashMap<String, Arc<AsyncOnceCell<UnlockOutcome>>>>,
+    /// Per-JID decrypt-only secondary keys (e.g. retired v4 identities kept
+    /// solely to read historical messages). Never used for signing, publishing,
+    /// or encrypting-to-self.
+    secondary_keys: Arc<Mutex<HashMap<String, Vec<KeyBundle>>>>,
     /// Per-JID lifecycle turn; see the type's lifecycle order section.
     lifecycle: AsyncMutex<HashMap<String, Arc<AccountTurn>>>,
     storage: Arc<KeyStorage>,
@@ -277,6 +331,7 @@ impl OpenpgpState {
     pub fn new(base_dir: PathBuf) -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
+            secondary_keys: Arc::new(Mutex::new(HashMap::new())),
             lifecycle: AsyncMutex::default(),
             storage: Arc::new(KeyStorage::new(base_dir)),
             #[cfg(test)]
@@ -291,6 +346,7 @@ impl OpenpgpState {
     pub fn for_testing(base_dir: PathBuf) -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
+            secondary_keys: Arc::new(Mutex::new(HashMap::new())),
             lifecycle: AsyncMutex::default(),
             storage: Arc::new(KeyStorage::for_testing(base_dir)),
             blocking_runs: std::sync::atomic::AtomicUsize::new(0),
@@ -301,6 +357,7 @@ impl OpenpgpState {
     pub fn for_testing_with_storage(storage: KeyStorage) -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
+            secondary_keys: Arc::new(Mutex::new(HashMap::new())),
             lifecycle: AsyncMutex::default(),
             storage: Arc::new(storage),
             blocking_runs: std::sync::atomic::AtomicUsize::new(0),
@@ -337,6 +394,7 @@ impl OpenpgpState {
         let cell = self.cell_for(&account_jid);
 
         let storage = Arc::clone(&self.storage);
+        let secondary_map = Arc::clone(&self.secondary_keys);
         let jid_for_task = account_jid.clone();
         let user_id_for_task = user_id;
         let worker_turn = Arc::clone(&turn);
@@ -349,7 +407,15 @@ impl OpenpgpState {
                 counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 tauri::async_runtime::spawn_blocking(move || {
                     let _turn = worker_turn;
-                    Self::run_blocking(&storage, &jid_for_task, &user_id_for_task)
+                    let bundle = Self::run_blocking(&storage, &jid_for_task, &user_id_for_task)?;
+                    Self::load_secondary_into_cache(
+                        &storage,
+                        &secondary_map,
+                        &jid_for_task,
+                        &bundle.fingerprint,
+                        bundle.keychain_backed,
+                    );
+                    Ok(bundle)
                 })
                 .await
                 .unwrap_or_else(|join_err| {
@@ -452,6 +518,12 @@ impl OpenpgpState {
         sender_public_armored: &[String],
     ) -> Result<DecryptOutput, String> {
         let bundle = self.read_cached_bundle(account_jid, "account")?;
+        let secondary_armored: Vec<String> = {
+            let map = self.secondary_keys.lock().unwrap();
+            map.get(account_jid)
+                .map(|list| list.iter().map(|b| b.secret_armored.clone()).collect())
+                .unwrap_or_default()
+        };
 
         let mut senders: Vec<Cert> = Vec::with_capacity(sender_public_armored.len());
         for armored in sender_public_armored {
@@ -463,14 +535,15 @@ impl OpenpgpState {
             }
         }
 
+        let mut secrets: Vec<&str> = Vec::with_capacity(1 + secondary_armored.len());
+        secrets.push(&bundle.secret_armored);
+        for sec in &secondary_armored {
+            secrets.push(sec.as_str());
+        }
+
         let policy = StandardPolicy::new();
-        decrypt_and_verify(
-            ciphertext.as_bytes(),
-            &bundle.secret_armored,
-            senders,
-            &policy,
-        )
-        .map_err(anyhow_to_string)
+        decrypt_and_verify(ciphertext.as_bytes(), &secrets, senders, &policy)
+            .map_err(anyhow_to_string)
     }
 
     /// Forget the account: drop the cell AND remove every on-disk trace
@@ -485,6 +558,7 @@ impl OpenpgpState {
         tauri::async_runtime::spawn_blocking(move || {
             let _lifecycle = lifecycle;
             state.entries.lock().unwrap().remove(&account_jid);
+            state.secondary_keys.lock().unwrap().remove(&account_jid);
             state.storage.forget(&account_jid).map_err(anyhow_to_string)
         })
         .await
@@ -551,6 +625,13 @@ impl OpenpgpState {
                 .map_err(anyhow_to_string)?
                 .ok_or_else(unavailable)?;
             let bundle = Self::unlocked_bundle(&this.storage, &account_jid, persisted)?;
+            Self::load_secondary_into_cache(
+                &this.storage,
+                &this.secondary_keys,
+                &account_jid,
+                &bundle.fingerprint,
+                bundle.keychain_backed,
+            );
             let cell = Arc::new(AsyncOnceCell::new());
             let _ = cell.set(Ok(bundle.clone()));
             this.entries.lock().unwrap().insert(account_jid, cell);
@@ -573,16 +654,55 @@ impl OpenpgpState {
         passphrase: String,
     ) -> Result<String, String> {
         let bundle = self.read_cached_bundle(&account_jid, "account")?;
+        let mut tsks: Vec<String> = vec![bundle.secret_armored];
+        {
+            let map = self.secondary_keys.lock().unwrap();
+            if let Some(list) = map.get(&account_jid) {
+                for sec in list {
+                    if !sec.fingerprint.eq_ignore_ascii_case(&bundle.fingerprint) {
+                        tsks.push(sec.secret_armored.clone());
+                    }
+                }
+            }
+        }
         tauri::async_runtime::spawn_blocking(move || {
-            crate::openpgp_backup::encrypt_tsk_with_passphrase(
-                &bundle.secret_armored,
-                &passphrase,
-                USE_V6_KEYS,
-            )
-            .map_err(anyhow_to_string)
+            crate::openpgp_backup::encrypt_tsks_with_passphrase(&tsks, &passphrase, USE_V6_KEYS)
+                .map_err(anyhow_to_string)
         })
         .await
         .unwrap_or_else(|join_err| Err(format!("backup encrypt task panicked: {join_err}")))
+    }
+
+    /// Produce a passphrase-encrypted XEP-0373 §5 backup MESSAGE containing
+    /// ONLY the single key matching `fingerprint` (either the active primary
+    /// key or an archived decrypt-only secondary key).
+    pub async fn encrypt_single_key_backup(
+        self: &Arc<Self>,
+        account_jid: String,
+        fingerprint: String,
+        passphrase: String,
+    ) -> Result<String, String> {
+        let target = fingerprint.to_uppercase();
+        let primary = self.read_cached_bundle(&account_jid, "account")?;
+        let secret_armored = if primary.fingerprint.to_uppercase() == target {
+            primary.secret_armored
+        } else {
+            let map = self.secondary_keys.lock().unwrap();
+            map.get(&account_jid)
+                .and_then(|list| {
+                    list.iter()
+                        .find(|sec| sec.fingerprint.to_uppercase() == target)
+                        .map(|sec| sec.secret_armored.clone())
+                })
+                .ok_or_else(|| format!("key not found for fingerprint {fingerprint}"))?
+        };
+        let tsks = vec![secret_armored];
+        tauri::async_runtime::spawn_blocking(move || {
+            crate::openpgp_backup::encrypt_tsks_with_passphrase(&tsks, &passphrase, USE_V6_KEYS)
+                .map_err(anyhow_to_string)
+        })
+        .await
+        .unwrap_or_else(|join_err| Err(format!("single-key backup encrypt task panicked: {join_err}")))
     }
 
     /// Import a backup fetched from the secret-key PEP node.
@@ -591,9 +711,9 @@ impl OpenpgpState {
     /// TSK via [`KeyStorage::save`] (re-wrapped with our per-account at-rest
     /// passphrase), and populates the in-memory cache so subsequent calls
     /// to [`Self::ensure_key`] return the imported bundle without another
-    /// KDF round. Any previously-cached bundle for `account_jid` is
-    /// replaced — callers must only invoke this when the user has
-    /// explicitly chosen to adopt the server's backup.
+    /// KDF round. Any extra TSKs bundled in the same XEP-0373 §5 backup
+    /// stream (e.g. retired v4 keys for history reading) are preserved in
+    /// the account's decrypt-only vault.
     pub async fn import_backup(
         self: &Arc<Self>,
         account_jid: String,
@@ -605,18 +725,68 @@ impl OpenpgpState {
         let this = Arc::clone(self);
         tauri::async_runtime::spawn_blocking(move || {
             let _lifecycle = lifecycle;
-            let tsk_armored =
-                crate::openpgp_backup::decrypt_tsk_with_passphrase(&backup_message, &passphrase)
-                    .map_err(anyhow_to_string)?;
-            let cert = Cert::from_bytes(tsk_armored.as_bytes())
+            let tsks = crate::openpgp_backup::decrypt_all_tsks_with_passphrase(
+                &backup_message,
+                &passphrase,
+            )
+            .map_err(anyhow_to_string)?;
+            let first_armored = tsks
+                .first()
+                .ok_or_else(|| "backup contains no secret key material".to_string())?;
+            let cert = Cert::from_bytes(first_armored.as_bytes())
                 .map_err(|e| format!("parse imported TSK: {e}"))?;
             let cert = ensure_account_user_id(cert, &account_jid).map_err(anyhow_to_string)?;
-            let backing = if without_migration {
-                this.storage.save_fresh(&account_jid, &cert)
-            } else {
-                this.storage.save(&account_jid, &cert)
+            let new_fp = cert.fingerprint().to_hex();
+
+            let (prev_primary, had_existing_secondary) =
+                this.capture_existing_keys_for_import(&account_jid, &new_fp, without_migration);
+            let mut additions: Vec<Cert> = Vec::new();
+            if let Some(prev) = prev_primary {
+                additions.push(prev);
             }
-            .map_err(anyhow_to_string)?;
+            for armored in tsks.iter().skip(1) {
+                if let Ok(extra) = Cert::from_bytes(armored.as_bytes()) {
+                    if !extra.fingerprint().to_hex().eq_ignore_ascii_case(&new_fp) {
+                        additions.push(extra);
+                    }
+                }
+            }
+
+            let backing = if without_migration {
+                let b = this
+                    .storage
+                    .save_fresh(&account_jid, &cert)
+                    .map_err(anyhow_to_string)?;
+                if !additions.is_empty() || had_existing_secondary {
+                    this.merge_and_persist_secondary(&account_jid, &new_fp, b, additions)?;
+                }
+                b
+            } else {
+                // Archive the previous local primary and any backup extras FIRST so an
+                // interrupted restore can never lose decryption of local messages.
+                if !additions.is_empty() || had_existing_secondary {
+                    let existing_backing = this
+                        .read_cached_bundle(&account_jid, "account")
+                        .ok()
+                        .map(|b| {
+                            if b.keychain_backed {
+                                PassphraseBacking::Keychain
+                            } else {
+                                PassphraseBacking::FilesystemFallback
+                            }
+                        })
+                        .unwrap_or(PassphraseBacking::Keychain);
+                    this.merge_and_persist_secondary(
+                        &account_jid,
+                        &new_fp,
+                        existing_backing,
+                        additions,
+                    )?;
+                }
+                this.storage
+                    .save(&account_jid, &cert)
+                    .map_err(anyhow_to_string)?
+            };
             let bundle = bundle_from_cert(&cert, backing).map_err(anyhow_to_string)?;
 
             // Replace any existing cell so the next ensure_key observes
@@ -650,6 +820,7 @@ impl OpenpgpState {
             )
             .map_err(anyhow_to_string)?;
 
+            let policy = StandardPolicy::new();
             let mut infos: Vec<PublicKeyInfo> = Vec::with_capacity(tsks.len());
             for tsk_armored in &tsks {
                 let cert = Cert::from_bytes(tsk_armored.as_bytes())
@@ -663,6 +834,10 @@ impl OpenpgpState {
                     keychain_backed: false,
                     created_at,
                     component_fingerprints: component_fingerprints(&cert),
+                    version: cert.primary_key().key().version(),
+                    primary_algorithm: algo_label(cert.primary_key().key().pk_algo()),
+                    encryption_algorithms: cert_encryption_algorithms(&cert, &policy),
+                    is_post_quantum: cert_is_post_quantum(&cert, &policy),
                 });
             }
             Ok(infos)
@@ -708,12 +883,57 @@ impl OpenpgpState {
             let cert = Cert::from_bytes(tsk_armored.as_bytes())
                 .map_err(|e| format!("parse selected TSK: {e}"))?;
             let cert = ensure_account_user_id(cert, &account_jid).map_err(anyhow_to_string)?;
-            let backing = if without_migration {
-                this.storage.save_fresh(&account_jid, &cert)
-            } else {
-                this.storage.save(&account_jid, &cert)
+            let new_fp = cert.fingerprint().to_hex();
+
+            let (prev_primary, had_existing_secondary) =
+                this.capture_existing_keys_for_import(&account_jid, &new_fp, without_migration);
+            let mut additions: Vec<Cert> = Vec::new();
+            if let Some(prev) = prev_primary {
+                additions.push(prev);
             }
-            .map_err(anyhow_to_string)?;
+            for armored in &tsks {
+                if let Ok(extra) = Cert::from_bytes(armored.as_bytes()) {
+                    if !extra.fingerprint().to_hex().eq_ignore_ascii_case(&new_fp) {
+                        additions.push(extra);
+                    }
+                }
+            }
+
+            let backing = if without_migration {
+                let b = this
+                    .storage
+                    .save_fresh(&account_jid, &cert)
+                    .map_err(anyhow_to_string)?;
+                if !additions.is_empty() || had_existing_secondary {
+                    this.merge_and_persist_secondary(&account_jid, &new_fp, b, additions)?;
+                }
+                b
+            } else {
+                // Archive the previous local primary and any backup extras FIRST so an
+                // interrupted restore can never lose decryption of local messages.
+                if !additions.is_empty() || had_existing_secondary {
+                    let existing_backing = this
+                        .read_cached_bundle(&account_jid, "account")
+                        .ok()
+                        .map(|b| {
+                            if b.keychain_backed {
+                                PassphraseBacking::Keychain
+                            } else {
+                                PassphraseBacking::FilesystemFallback
+                            }
+                        })
+                        .unwrap_or(PassphraseBacking::Keychain);
+                    this.merge_and_persist_secondary(
+                        &account_jid,
+                        &new_fp,
+                        existing_backing,
+                        additions,
+                    )?;
+                }
+                this.storage
+                    .save(&account_jid, &cert)
+                    .map_err(anyhow_to_string)?
+            };
             let bundle = bundle_from_cert(&cert, backing).map_err(anyhow_to_string)?;
 
             let mut entries = this.entries.lock().unwrap();
@@ -771,6 +991,400 @@ impl OpenpgpState {
         })
         .await
         .unwrap_or_else(|join_err| Err(format!("rotation task panicked: {join_err}")))
+    }
+
+    /// List all archived / decrypt-only secondary keys currently cached for
+    /// `account_jid`. Never returns secret material.
+    pub fn list_decrypt_only_keys(&self, account_jid: &str) -> Result<Vec<SecondaryKeyInfo>, String> {
+        let _ = self.read_cached_bundle(account_jid, "account")?;
+        let map = self.secondary_keys.lock().unwrap();
+        let list = map
+            .get(account_jid)
+            .map(|items| items.iter().map(SecondaryKeyInfo::from).collect())
+            .unwrap_or_default();
+        Ok(list)
+    }
+
+    /// Import one or more decrypt-only secondary secret keys (either a raw
+    /// `PGP PRIVATE KEY BLOCK` — encrypted or unencrypted — or a passphrase-
+    /// encrypted `PGP MESSAGE` backup). Never alters the active primary key;
+    /// skips duplicates and any key matching the active primary fingerprint.
+    /// Returns metadata for the newly added keys.
+    pub async fn import_decrypt_only_keys(
+        self: &Arc<Self>,
+        account_jid: String,
+        armored_or_backup: String,
+        passphrase: String,
+    ) -> Result<Vec<SecondaryKeyInfo>, String> {
+        let lifecycle = self.change_turn(&account_jid).await;
+        let primary = self.read_cached_bundle(&account_jid, "account")?;
+        let this = Arc::clone(self);
+        tauri::async_runtime::spawn_blocking(move || {
+            let _lifecycle = lifecycle;
+            let parsed = parse_tsks_from_input(&armored_or_backup, &passphrase)
+                .map_err(anyhow_to_string)?;
+            let backing = if primary.keychain_backed {
+                PassphraseBacking::Keychain
+            } else {
+                PassphraseBacking::FilesystemFallback
+            };
+            let existing_fps: std::collections::HashSet<String> = {
+                let map = this.secondary_keys.lock().unwrap();
+                map.get(&account_jid)
+                    .map(|list| list.iter().map(|b| b.fingerprint.to_uppercase()).collect())
+                    .unwrap_or_default()
+            };
+            let mut newly_added_certs: Vec<Cert> = Vec::new();
+            let mut newly_added_infos: Vec<SecondaryKeyInfo> = Vec::new();
+            let mut seen_new = std::collections::HashSet::new();
+            for cert in parsed {
+                let fp = cert.fingerprint().to_hex().to_uppercase();
+                if fp == primary.fingerprint.to_uppercase()
+                    || existing_fps.contains(&fp)
+                    || !seen_new.insert(fp)
+                {
+                    continue;
+                }
+                let bundle = bundle_from_cert(&cert, backing).map_err(anyhow_to_string)?;
+                newly_added_infos.push(SecondaryKeyInfo::from(&bundle));
+                newly_added_certs.push(cert);
+            }
+            if newly_added_certs.is_empty() {
+                return Ok(Vec::new());
+            }
+            this.merge_and_persist_secondary(
+                &account_jid,
+                &primary.fingerprint,
+                backing,
+                newly_added_certs,
+            )?;
+            Ok(newly_added_infos)
+        })
+        .await
+        .unwrap_or_else(|join_err| Err(format!("secondary key import task panicked: {join_err}")))
+    }
+
+    /// Remove a single decrypt-only secondary key by fingerprint. Never
+    /// affects the active primary key.
+    pub async fn remove_decrypt_only_key(
+        self: &Arc<Self>,
+        account_jid: String,
+        fingerprint: String,
+    ) -> Result<(), String> {
+        let lifecycle = self.change_turn(&account_jid).await;
+        let _ = self.read_cached_bundle(&account_jid, "account")?;
+        let this = Arc::clone(self);
+        tauri::async_runtime::spawn_blocking(move || {
+            let _lifecycle = lifecycle;
+            let target = fingerprint.to_uppercase();
+            let remaining: Vec<KeyBundle> = {
+                let map = this.secondary_keys.lock().unwrap();
+                let Some(existing) = map.get(&account_jid) else {
+                    return Ok(());
+                };
+                let filtered: Vec<KeyBundle> = existing
+                    .iter()
+                    .filter(|b| b.fingerprint.to_uppercase() != target)
+                    .cloned()
+                    .collect();
+                if filtered.len() == existing.len() {
+                    return Ok(());
+                }
+                filtered
+            };
+            let certs: Vec<Cert> = remaining
+                .iter()
+                .map(|b| {
+                    Cert::from_bytes(b.secret_armored.as_bytes())
+                        .map_err(|e| format!("parse cached secondary TSK: {e}"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            this.storage
+                .save_secondary(&account_jid, &certs)
+                .map_err(anyhow_to_string)?;
+            this.secondary_keys
+                .lock()
+                .unwrap()
+                .insert(account_jid, remaining);
+            Ok(())
+        })
+        .await
+        .unwrap_or_else(|join_err| Err(format!("secondary key removal task panicked: {join_err}")))
+    }
+
+    /// Upgrade a classical (e.g. v4) primary key to a fresh RFC 9580 v6 +
+    /// RFC 9980 post-quantum (`ML-DSA-65+Ed25519` + `ML-KEM-768+X25519`)
+    /// primary key. The previous primary key is persisted into the decrypt-only
+    /// secondary vault BEFORE the new primary overwrites disk storage so
+    /// historical messages remain readable even if the upgrade is interrupted.
+    ///
+    /// Idempotent: when the primary key is already post-quantum, returns it
+    /// unchanged.
+    pub async fn upgrade_to_pqc(
+        self: &Arc<Self>,
+        account_jid: String,
+        user_id: String,
+    ) -> Result<KeyBundle, String> {
+        let lifecycle = self.change_turn(&account_jid).await;
+        let current = self.read_cached_bundle(&account_jid, "account")?;
+        if current.is_post_quantum {
+            return Ok(current);
+        }
+        let this = Arc::clone(self);
+        tauri::async_runtime::spawn_blocking(move || {
+            let _lifecycle = lifecycle;
+            let old_cert = Cert::from_bytes(current.secret_armored.as_bytes())
+                .map_err(|e| format!("parse current cert for PQC upgrade: {e}"))?;
+            let new_cert = generate_pqc_cert(&user_id).map_err(anyhow_to_string)?;
+            let new_fp = new_cert.fingerprint().to_hex();
+
+            let backing_before = if current.keychain_backed {
+                PassphraseBacking::Keychain
+            } else {
+                PassphraseBacking::FilesystemFallback
+            };
+            // Persist the old primary into the decrypt-only vault FIRST so a
+            // crash mid-upgrade never loses the ability to read old history.
+            this.merge_and_persist_secondary(
+                &account_jid,
+                &new_fp,
+                backing_before,
+                vec![old_cert],
+            )?;
+
+            let backing = this
+                .storage
+                .save(&account_jid, &new_cert)
+                .map_err(anyhow_to_string)?;
+            let new_bundle = bundle_from_cert(&new_cert, backing).map_err(anyhow_to_string)?;
+
+            let mut entries = this.entries.lock().unwrap();
+            let cell = Arc::new(AsyncOnceCell::new());
+            let _ = cell.set(Ok(new_bundle.clone()));
+            entries.insert(account_jid, cell);
+
+            Ok(new_bundle)
+        })
+        .await
+        .unwrap_or_else(|join_err| Err(format!("PQC upgrade task panicked: {join_err}")))
+    }
+
+    /// Promote an archived decrypt-only secondary key (identified by
+    /// `fingerprint`) to become the account's active primary key, demoting the
+    /// previous primary into the decrypt-only secondary vault FIRST so no key
+    /// material is ever lost on an interrupted swap.
+    pub async fn promote_decrypt_only_key(
+        self: &Arc<Self>,
+        account_jid: String,
+        fingerprint: String,
+    ) -> Result<KeyBundle, String> {
+        let lifecycle = self.change_turn(&account_jid).await;
+        let current = self.read_cached_bundle(&account_jid, "account")?;
+        let target = fingerprint.to_uppercase();
+        if current.fingerprint.to_uppercase() == target {
+            return Ok(current);
+        }
+        let this = Arc::clone(self);
+        tauri::async_runtime::spawn_blocking(move || {
+            let _lifecycle = lifecycle;
+            let (promoted_bundle, remaining_secondary): (KeyBundle, Vec<KeyBundle>) = {
+                let map = this.secondary_keys.lock().unwrap();
+                let list = map.get(&account_jid).cloned().unwrap_or_default();
+                let mut found: Option<KeyBundle> = None;
+                let mut rest = Vec::with_capacity(list.len());
+                for item in list {
+                    if found.is_none() && item.fingerprint.to_uppercase() == target {
+                        found = Some(item);
+                    } else {
+                        rest.push(item);
+                    }
+                }
+                let found = found.ok_or_else(|| {
+                    format!("decrypt-only key not found for fingerprint {fingerprint}")
+                })?;
+                (found, rest)
+            };
+
+            let old_primary_cert = Cert::from_bytes(current.secret_armored.as_bytes())
+                .map_err(|e| format!("parse current primary cert: {e}"))?;
+            let promoted_cert = Cert::from_bytes(promoted_bundle.secret_armored.as_bytes())
+                .map_err(|e| format!("parse promoted secondary cert: {e}"))?;
+            let promoted_cert =
+                ensure_account_user_id(promoted_cert, &account_jid).map_err(anyhow_to_string)?;
+
+            let mut next_secondary_certs: Vec<Cert> =
+                Vec::with_capacity(remaining_secondary.len() + 1);
+            let mut next_secondary_bundles: Vec<KeyBundle> =
+                Vec::with_capacity(remaining_secondary.len() + 1);
+            for item in remaining_secondary {
+                if let Ok(c) = Cert::from_bytes(item.secret_armored.as_bytes()) {
+                    next_secondary_certs.push(c);
+                    next_secondary_bundles.push(item);
+                }
+            }
+            next_secondary_certs.push(old_primary_cert);
+            next_secondary_bundles.push(current);
+
+            this.storage
+                .save_secondary(&account_jid, &next_secondary_certs)
+                .map_err(anyhow_to_string)?;
+
+            let backing = this
+                .storage
+                .save(&account_jid, &promoted_cert)
+                .map_err(anyhow_to_string)?;
+            let new_primary =
+                bundle_from_cert(&promoted_cert, backing).map_err(anyhow_to_string)?;
+
+            this.secondary_keys
+                .lock()
+                .unwrap()
+                .insert(account_jid.clone(), next_secondary_bundles);
+
+            let mut entries = this.entries.lock().unwrap();
+            let cell = Arc::new(AsyncOnceCell::new());
+            let _ = cell.set(Ok(new_primary.clone()));
+            entries.insert(account_jid, cell);
+
+            Ok(new_primary)
+        })
+        .await
+        .unwrap_or_else(|join_err| Err(format!("promote secondary key task panicked: {join_err}")))
+    }
+
+    /// Delete ONLY the currently active primary key and promote the specified
+    /// archived decrypt-only key (`promote_fingerprint`) to become the new
+    /// active primary key. Never deletes or overwrites any other archived key
+    /// or the account's OS keychain passphrase.
+    pub async fn delete_primary_key_promoting_secondary(
+        self: &Arc<Self>,
+        account_jid: String,
+        promote_fingerprint: String,
+    ) -> Result<KeyBundle, String> {
+        let lifecycle = self.change_turn(&account_jid).await;
+        let current = self.read_cached_bundle(&account_jid, "account")?;
+        let target = promote_fingerprint.to_uppercase();
+        if current.fingerprint.to_uppercase() == target {
+            return Err("cannot promote the primary key that is being deleted".to_string());
+        }
+        let this = Arc::clone(self);
+        tauri::async_runtime::spawn_blocking(move || {
+            let _lifecycle = lifecycle;
+            let (promoted_bundle, remaining_secondary): (KeyBundle, Vec<KeyBundle>) = {
+                let map = this.secondary_keys.lock().unwrap();
+                let list = map.get(&account_jid).cloned().unwrap_or_default();
+                let mut found: Option<KeyBundle> = None;
+                let mut rest = Vec::with_capacity(list.len());
+                for item in list {
+                    if found.is_none() && item.fingerprint.to_uppercase() == target {
+                        found = Some(item);
+                    } else {
+                        rest.push(item);
+                    }
+                }
+                let found = found.ok_or_else(|| {
+                    format!("decrypt-only key not found for fingerprint {promote_fingerprint}")
+                })?;
+                (found, rest)
+            };
+
+            let promoted_cert = Cert::from_bytes(promoted_bundle.secret_armored.as_bytes())
+                .map_err(|e| format!("parse promoted secondary cert: {e}"))?;
+            let promoted_cert =
+                ensure_account_user_id(promoted_cert, &account_jid).map_err(anyhow_to_string)?;
+
+            let mut next_secondary_certs: Vec<Cert> =
+                Vec::with_capacity(remaining_secondary.len());
+            let mut next_secondary_bundles: Vec<KeyBundle> =
+                Vec::with_capacity(remaining_secondary.len());
+            for item in remaining_secondary {
+                if let Ok(c) = Cert::from_bytes(item.secret_armored.as_bytes()) {
+                    next_secondary_certs.push(c);
+                    next_secondary_bundles.push(item);
+                }
+            }
+
+            // Write the promoted key as the new primary FIRST (keeps the
+            // account's keychain passphrase intact so all remaining archived
+            // keys stay unlockable), then rewrite the secondary vault without
+            // the promoted key (and without the deleted old primary).
+            let backing = this
+                .storage
+                .save(&account_jid, &promoted_cert)
+                .map_err(anyhow_to_string)?;
+            this.storage
+                .save_secondary(&account_jid, &next_secondary_certs)
+                .map_err(anyhow_to_string)?;
+
+            let new_primary =
+                bundle_from_cert(&promoted_cert, backing).map_err(anyhow_to_string)?;
+
+            this.secondary_keys
+                .lock()
+                .unwrap()
+                .insert(account_jid.clone(), next_secondary_bundles);
+
+            let mut entries = this.entries.lock().unwrap();
+            let cell = Arc::new(AsyncOnceCell::new());
+            let _ = cell.set(Ok(new_primary.clone()));
+            entries.insert(account_jid, cell);
+
+            Ok(new_primary)
+        })
+        .await
+        .unwrap_or_else(|join_err| {
+            Err(format!("delete primary key task panicked: {join_err}"))
+        })
+    }
+
+    /// Full primary key rotation: archive the currently active primary key into
+    /// the local decrypt-only secondary vault FIRST (preserving all previously
+    /// archived keys so historical messages remain decryptable), then generate
+    /// and persist a fresh RFC 9580 v6 + RFC 9980 post-quantum primary key.
+    pub async fn rotate_primary_key(
+        self: &Arc<Self>,
+        account_jid: String,
+        user_id: String,
+    ) -> Result<KeyBundle, String> {
+        let lifecycle = self.change_turn(&account_jid).await;
+        let current = self.read_cached_bundle(&account_jid, "account")?;
+        let this = Arc::clone(self);
+        tauri::async_runtime::spawn_blocking(move || {
+            let _lifecycle = lifecycle;
+            let old_cert = Cert::from_bytes(current.secret_armored.as_bytes())
+                .map_err(|e| format!("parse current cert for rotation: {e}"))?;
+            let new_cert = generate_cert(&user_id).map_err(anyhow_to_string)?;
+            let new_fp = new_cert.fingerprint().to_hex();
+
+            let backing_before = if current.keychain_backed {
+                PassphraseBacking::Keychain
+            } else {
+                PassphraseBacking::FilesystemFallback
+            };
+            // Persist the previous primary into the decrypt-only vault FIRST so
+            // an interrupted rotation never loses decryption of past messages.
+            this.merge_and_persist_secondary(
+                &account_jid,
+                &new_fp,
+                backing_before,
+                vec![old_cert],
+            )?;
+
+            let backing = this
+                .storage
+                .save(&account_jid, &new_cert)
+                .map_err(anyhow_to_string)?;
+            let new_bundle = bundle_from_cert(&new_cert, backing).map_err(anyhow_to_string)?;
+
+            let mut entries = this.entries.lock().unwrap();
+            let cell = Arc::new(AsyncOnceCell::new());
+            let _ = cell.set(Ok(new_bundle.clone()));
+            entries.insert(account_jid, cell);
+
+            Ok(new_bundle)
+        })
+        .await
+        .unwrap_or_else(|join_err| Err(format!("primary key rotation task panicked: {join_err}")))
     }
 
     #[cfg(target_os = "ios")]
@@ -884,6 +1498,152 @@ impl OpenpgpState {
         bundle_from_cert(&persisted.cert, persisted.backing).map_err(anyhow_to_string)
     }
 
+    fn load_secondary_into_cache(
+        storage: &KeyStorage,
+        secondary_map: &Mutex<HashMap<String, Vec<KeyBundle>>>,
+        jid: &str,
+        primary_fp: &str,
+        keychain_backed: bool,
+    ) {
+        let backing = if keychain_backed {
+            PassphraseBacking::Keychain
+        } else {
+            PassphraseBacking::FilesystemFallback
+        };
+        let loaded = match storage.load_secondary(jid) {
+            Ok(certs) => certs,
+            Err(err) => {
+                tracing::warn!("openpgp: failed to load decrypt-only keys for {jid}: {err:#}");
+                return;
+            }
+        };
+        let mut bundles: Vec<KeyBundle> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        seen.insert(primary_fp.to_uppercase());
+        for cert in loaded {
+            let fp = cert.fingerprint().to_hex().to_uppercase();
+            if !seen.insert(fp) {
+                continue;
+            }
+            match bundle_from_cert(&cert, backing) {
+                Ok(b) => bundles.push(b),
+                Err(err) => {
+                    tracing::warn!("openpgp: skipping malformed secondary key for {jid}: {err:#}");
+                }
+            }
+        }
+        secondary_map.lock().unwrap().insert(jid.to_string(), bundles);
+    }
+
+    /// Snapshot any unlocked local primary key (whose fingerprint differs from
+    /// `new_primary_fp`) and ensure any already-persisted secondary keys are
+    /// loaded into memory before a backup restore overwrites the primary key
+    /// file. Never prompts the keychain when `without_migration` is true.
+    fn capture_existing_keys_for_import(
+        &self,
+        account_jid: &str,
+        new_primary_fp: &str,
+        without_migration: bool,
+    ) -> (Option<Cert>, bool) {
+        let cached_primary = self.read_cached_bundle(account_jid, "account").ok();
+        let prev_primary_cert: Option<Cert> = if let Some(bundle) = cached_primary {
+            if !bundle.fingerprint.eq_ignore_ascii_case(new_primary_fp) {
+                Cert::from_bytes(bundle.secret_armored.as_bytes()).ok()
+            } else {
+                None
+            }
+        } else if !without_migration {
+            self.storage
+                .load(account_jid)
+                .ok()
+                .flatten()
+                .and_then(|loaded| {
+                    if !loaded
+                        .cert
+                        .fingerprint()
+                        .to_hex()
+                        .eq_ignore_ascii_case(new_primary_fp)
+                    {
+                        Some(loaded.cert)
+                    } else {
+                        None
+                    }
+                })
+        } else {
+            None
+        };
+
+        let mut had_existing_secondary = {
+            let map = self.secondary_keys.lock().unwrap();
+            map.get(account_jid).map(|v| !v.is_empty()).unwrap_or(false)
+        };
+        if !had_existing_secondary && !without_migration {
+            if let Ok(disk_secondary) = self.storage.load_secondary(account_jid) {
+                if !disk_secondary.is_empty() {
+                    let bundles: Vec<KeyBundle> = disk_secondary
+                        .iter()
+                        .filter_map(|c| bundle_from_cert(c, PassphraseBacking::Keychain).ok())
+                        .collect();
+                    if !bundles.is_empty() {
+                        had_existing_secondary = true;
+                        self.secondary_keys
+                            .lock()
+                            .unwrap()
+                            .insert(account_jid.to_string(), bundles);
+                    }
+                }
+            }
+        }
+
+        (prev_primary_cert, had_existing_secondary)
+    }
+
+    fn merge_and_persist_secondary(
+        &self,
+        account_jid: &str,
+        primary_fp: &str,
+        backing: PassphraseBacking,
+        additions: Vec<Cert>,
+    ) -> Result<(), String> {
+        let existing_bundles: Vec<KeyBundle> = {
+            let map = self.secondary_keys.lock().unwrap();
+            map.get(account_jid).cloned().unwrap_or_default()
+        };
+        let mut merged_bundles: Vec<KeyBundle> = Vec::new();
+        let mut merged_certs: Vec<Cert> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        seen.insert(primary_fp.to_uppercase());
+
+        for bundle in existing_bundles {
+            let fp = bundle.fingerprint.to_uppercase();
+            if !seen.insert(fp) {
+                continue;
+            }
+            if let Ok(cert) = Cert::from_bytes(bundle.secret_armored.as_bytes()) {
+                merged_certs.push(cert);
+                merged_bundles.push(bundle);
+            }
+        }
+        for cert in additions {
+            let fp = cert.fingerprint().to_hex().to_uppercase();
+            if !seen.insert(fp) {
+                continue;
+            }
+            let bundle = bundle_from_cert(&cert, backing).map_err(anyhow_to_string)?;
+            merged_certs.push(cert);
+            merged_bundles.push(bundle);
+        }
+
+        self.storage
+            .save_secondary(account_jid, &merged_certs)
+            .map_err(anyhow_to_string)?;
+        self.secondary_keys
+            .lock()
+            .unwrap()
+            .insert(account_jid.to_string(), merged_bundles);
+        Ok(())
+    }
+
     /// Test helper — number of times the blocking KDF path executed
     /// for this state. Used by the concurrency test to prove that
     /// simultaneous `ensure_key` calls for the same JID coalesce.
@@ -957,6 +1717,71 @@ pub struct CertValidation {
     /// check compares these instead of raw bytes to tell "same key, different
     /// bytes" apart from "a different key was published".
     pub subkey_fingerprints: Vec<String>,
+    pub version: u8,
+    pub primary_algorithm: String,
+    pub encryption_algorithms: Vec<String>,
+    pub is_post_quantum: bool,
+}
+
+fn is_pqc_algorithm(algo: PublicKeyAlgorithm) -> bool {
+    matches!(
+        algo,
+        PublicKeyAlgorithm::MLDSA65_Ed25519
+            | PublicKeyAlgorithm::MLDSA87_Ed448
+            | PublicKeyAlgorithm::MLKEM768_X25519
+            | PublicKeyAlgorithm::MLKEM1024_X448
+            | PublicKeyAlgorithm::SLHDSA128s
+            | PublicKeyAlgorithm::SLHDSA128f
+            | PublicKeyAlgorithm::SLHDSA256s
+    )
+}
+
+fn algo_label(algo: PublicKeyAlgorithm) -> String {
+    match algo {
+        PublicKeyAlgorithm::MLDSA65_Ed25519 => "ML-DSA-65+Ed25519".to_string(),
+        PublicKeyAlgorithm::MLDSA87_Ed448 => "ML-DSA-87+Ed448".to_string(),
+        PublicKeyAlgorithm::MLKEM768_X25519 => "ML-KEM-768+X25519".to_string(),
+        PublicKeyAlgorithm::MLKEM1024_X448 => "ML-KEM-1024+X448".to_string(),
+        PublicKeyAlgorithm::SLHDSA128s => "SLH-DSA-128s".to_string(),
+        PublicKeyAlgorithm::SLHDSA128f => "SLH-DSA-128f".to_string(),
+        PublicKeyAlgorithm::SLHDSA256s => "SLH-DSA-256s".to_string(),
+        PublicKeyAlgorithm::Ed25519 => "Ed25519".to_string(),
+        PublicKeyAlgorithm::X25519 => "X25519".to_string(),
+        PublicKeyAlgorithm::Ed448 => "Ed448".to_string(),
+        PublicKeyAlgorithm::X448 => "X448".to_string(),
+        PublicKeyAlgorithm::EdDSA => "EdDSA (legacy)".to_string(),
+        PublicKeyAlgorithm::ECDH => "ECDH (legacy)".to_string(),
+        PublicKeyAlgorithm::ECDSA => "ECDSA".to_string(),
+        #[allow(deprecated)]
+        PublicKeyAlgorithm::RSAEncryptSign
+        | PublicKeyAlgorithm::RSAEncrypt
+        | PublicKeyAlgorithm::RSASign => "RSA".to_string(),
+        other => format!("{other}"),
+    }
+}
+
+fn cert_encryption_algorithms(cert: &Cert, policy: &StandardPolicy) -> Vec<String> {
+    cert.keys()
+        .with_policy(policy, None)
+        .supported()
+        .alive()
+        .revoked(false)
+        .for_transport_encryption()
+        .map(|ka| algo_label(ka.key().pk_algo()))
+        .collect()
+}
+
+fn cert_is_post_quantum(cert: &Cert, policy: &StandardPolicy) -> bool {
+    let primary_pqc = is_pqc_algorithm(cert.primary_key().key().pk_algo());
+    let has_pqc_enc = cert
+        .keys()
+        .with_policy(policy, None)
+        .supported()
+        .alive()
+        .revoked(false)
+        .for_transport_encryption()
+        .any(|ka| is_pqc_algorithm(ka.key().pk_algo()));
+    primary_pqc && has_pqc_enc
 }
 
 /// Validate a PGP public key and return its structural metrics.
@@ -976,14 +1801,8 @@ pub fn validate_cert(public_armored: &str) -> Result<CertValidation> {
     let cert = Cert::from_bytes(public_armored.as_bytes())
         .context("not a recognizable OpenPGP public key")?;
 
-    let encryption_subkey_count = cert
-        .keys()
-        .with_policy(&policy, None)
-        .supported()
-        .alive()
-        .revoked(false)
-        .for_transport_encryption()
-        .count() as u32;
+    let encryption_algorithms = cert_encryption_algorithms(&cert, &policy);
+    let encryption_subkey_count = encryption_algorithms.len() as u32;
 
     let user_ids: Vec<String> = cert
         .userids()
@@ -1005,6 +1824,10 @@ pub fn validate_cert(public_armored: &str) -> Result<CertValidation> {
         has_encryption_subkey: encryption_subkey_count > 0,
         user_ids,
         subkey_fingerprints,
+        version: cert.primary_key().key().version(),
+        primary_algorithm: algo_label(cert.primary_key().key().pk_algo()),
+        encryption_algorithms,
+        is_post_quantum: cert_is_post_quantum(&cert, &policy),
     })
 }
 
@@ -1134,6 +1957,18 @@ pub async fn openpgp_backup_encrypt(
         .await
 }
 
+#[tauri::command]
+pub async fn openpgp_backup_encrypt_single_key(
+    account_jid: String,
+    fingerprint: String,
+    passphrase: String,
+    state: State<'_, Arc<OpenpgpState>>,
+) -> Result<String, String> {
+    Arc::clone(&state)
+        .encrypt_single_key_backup(account_jid, fingerprint, passphrase)
+        .await
+}
+
 /// Import a backup published on `urn:xmpp:openpgp:0:secret-key`: decrypts
 /// with `passphrase`, persists the recovered TSK locally (wrapped with
 /// our at-rest Argon2id passphrase), and returns the [`PublicKeyInfo`]
@@ -1213,60 +2048,191 @@ pub async fn openpgp_rotate_encryption_subkey(
         .map(|bundle| PublicKeyInfo::from(&bundle))
 }
 
+#[tauri::command]
+pub fn openpgp_list_decrypt_only_keys(
+    account_jid: String,
+    state: State<'_, Arc<OpenpgpState>>,
+) -> Result<Vec<SecondaryKeyInfo>, String> {
+    state.list_decrypt_only_keys(&account_jid)
+}
+
+#[tauri::command]
+pub async fn openpgp_import_decrypt_only_keys(
+    account_jid: String,
+    armored_or_backup: String,
+    passphrase: String,
+    state: State<'_, Arc<OpenpgpState>>,
+) -> Result<Vec<SecondaryKeyInfo>, String> {
+    Arc::clone(&state)
+        .import_decrypt_only_keys(account_jid, armored_or_backup, passphrase)
+        .await
+}
+
+#[tauri::command]
+pub async fn openpgp_remove_decrypt_only_key(
+    account_jid: String,
+    fingerprint: String,
+    state: State<'_, Arc<OpenpgpState>>,
+) -> Result<(), String> {
+    Arc::clone(&state)
+        .remove_decrypt_only_key(account_jid, fingerprint)
+        .await
+}
+
+#[tauri::command]
+pub async fn openpgp_upgrade_to_pqc(
+    account_jid: String,
+    user_id: String,
+    state: State<'_, Arc<OpenpgpState>>,
+) -> Result<PublicKeyInfo, String> {
+    Arc::clone(&state)
+        .upgrade_to_pqc(account_jid, user_id)
+        .await
+        .map(|bundle| PublicKeyInfo::from(&bundle))
+}
+
+#[tauri::command]
+pub async fn openpgp_promote_decrypt_only_key(
+    account_jid: String,
+    fingerprint: String,
+    state: State<'_, Arc<OpenpgpState>>,
+) -> Result<PublicKeyInfo, String> {
+    Arc::clone(&state)
+        .promote_decrypt_only_key(account_jid, fingerprint)
+        .await
+        .map(|bundle| PublicKeyInfo::from(&bundle))
+}
+
+#[tauri::command]
+pub async fn openpgp_delete_primary_key_promoting_secondary(
+    account_jid: String,
+    promote_fingerprint: String,
+    state: State<'_, Arc<OpenpgpState>>,
+) -> Result<PublicKeyInfo, String> {
+    Arc::clone(&state)
+        .delete_primary_key_promoting_secondary(account_jid, promote_fingerprint)
+        .await
+        .map(|bundle| PublicKeyInfo::from(&bundle))
+}
+
+#[tauri::command]
+pub async fn openpgp_rotate_primary_key(
+    account_jid: String,
+    user_id: String,
+    state: State<'_, Arc<OpenpgpState>>,
+) -> Result<PublicKeyInfo, String> {
+    Arc::clone(&state)
+        .rotate_primary_key(account_jid, user_id)
+        .await
+        .map(|bundle| PublicKeyInfo::from(&bundle))
+}
+
 // ---------------------------------------------------------------------------
 // Sequoia-backed primitives
 // ---------------------------------------------------------------------------
 
 /// Switch to `true` to generate RFC 9580 v6 keys (64-char SHA-256
-/// fingerprints, Argon2id at rest). Set to `false` for RFC 4880 v4 keys
-/// (40-char SHA-1 fingerprints, classic S2K) which interoperate with
-/// Gajim and other current XEP-0373 implementations.
-const USE_V6_KEYS: bool = false;
+/// fingerprints, Argon2id at rest). Existing v4 keys on disk load
+/// transparently without forced wipes.
+const USE_V6_KEYS: bool = true;
 
-/// Generate a fresh general-purpose cert for `user_id`. Kept separate
-/// from [`bundle_from_cert`] so [`OpenpgpState::ensure_key`] can reuse
-/// the serialization path for certs loaded from disk.
-///
-/// The key version is controlled by [`USE_V6_KEYS`]:
-/// - `true`  → RFC 9580 profile (v6 keys, Argon2id S2K + AEAD at rest)
-/// - `false` → RFC 4880 profile (v4 keys, classic S2K, broad interop)
-///
-/// The on-disk storage handles both versions transparently.
-///
-/// # Key structure
-///
-/// Sequoia's `general_purpose()` builder produces three packets:
-///
-/// - **Primary key** `[C]` — certification only. Its fingerprint is the
-///   identity fingerprint peers verify; it never rotates.
-/// - **Signing subkey** `[S]` — used to sign outgoing signcrypt messages.
-///   A verifier's `ka.cert().fingerprint()` still resolves to the primary,
-///   so trust comparison stays stable across subkey rotations.
-/// - **Encryption subkey** `[E]` — the rotatable one. See
-///   [`rotate_encryption_subkey`]: on rotation we add a fresh `[E]` and
-///   expire every currently-alive `[E]` so `.alive()` recipient selection
-///   picks only the new one while retained subkeys stay decryption-capable
-///   for historical MAM replay.
+/// When `USE_V6_KEYS` is true, generate RFC 9980 hybrid post-quantum keys
+/// (`ML-DSA-65+Ed25519` primary/signing + `ML-KEM-768+X25519` encryption).
+const USE_PQC_KEYS: bool = true;
+
 fn generate_cert(user_id: &str) -> Result<Cert> {
-    let profile = if USE_V6_KEYS {
-        openpgp::Profile::RFC9580
+    let (profile, cipher_suite) = if USE_V6_KEYS {
+        if USE_PQC_KEYS {
+            (openpgp::Profile::RFC9580, CipherSuite::MLDSA65_Ed25519)
+        } else {
+            (openpgp::Profile::RFC9580, CipherSuite::Cv25519)
+        }
     } else {
-        openpgp::Profile::RFC4880
+        (openpgp::Profile::RFC4880, CipherSuite::Cv25519)
     };
     let (cert, _revocation) = CertBuilder::general_purpose(Some(user_id))
         .set_profile(profile)
         .context("select OpenPGP key profile")?
-        // `general_purpose()` silently applies a three-year validity period.
-        // Gajim's XEP-0373 §5 restore refuses outright any secret key whose
-        // primary carries an expiration ("Imported key has expiration date"),
-        // which made every key we generated permanently unimportable there.
-        // Retiring a key is an explicit act here — revocation, or the
-        // encryption-subkey rotation below — not a silent clock.
-        // See [`strip_key_expiration`] for the matching heal of older keys.
+        .set_cipher_suite(cipher_suite)
         .set_validity_period(None)
         .generate()
         .context("generate OpenPGP cert")?;
     Ok(cert)
+}
+
+fn generate_pqc_cert(user_id: &str) -> Result<Cert> {
+    let (cert, _revocation) = CertBuilder::general_purpose(Some(user_id))
+        .set_profile(openpgp::Profile::RFC9580)
+        .context("select RFC 9580 OpenPGP profile")?
+        .set_cipher_suite(CipherSuite::MLDSA65_Ed25519)
+        .set_validity_period(None)
+        .generate()
+        .context("generate RFC 9980 PQC cert")?;
+    Ok(cert)
+}
+
+fn unlock_tsk_if_encrypted(cert: Cert, passphrase: &str) -> Result<Cert> {
+    let needs_unlock = cert
+        .keys()
+        .secret()
+        .any(|ka| ka.key().secret().is_encrypted());
+    if !needs_unlock {
+        return Ok(cert);
+    }
+    let password = Password::from(passphrase);
+    let mut packets: Vec<Packet> = Vec::new();
+    for packet in cert.into_tsk().into_packets() {
+        match packet {
+            Packet::SecretKey(key) if key.secret().is_encrypted() => {
+                let dec = key
+                    .decrypt_secret(&password)
+                    .context("decrypt primary secret key (wrong passphrase)")?;
+                packets.push(Packet::SecretKey(dec));
+            }
+            Packet::SecretSubkey(key) if key.secret().is_encrypted() => {
+                let dec = key
+                    .decrypt_secret(&password)
+                    .context("decrypt secret subkey (wrong passphrase)")?;
+                packets.push(Packet::SecretSubkey(dec));
+            }
+            other => packets.push(other),
+        }
+    }
+    Cert::from_packets(packets.into_iter()).context("rebuild unlocked TSK")
+}
+
+fn parse_tsks_from_input(armored_or_backup: &str, passphrase: &str) -> Result<Vec<Cert>> {
+    let trimmed = armored_or_backup.trim();
+    if trimmed.contains("BEGIN PGP MESSAGE") {
+        let tsks =
+            crate::openpgp_backup::decrypt_all_tsks_with_passphrase(trimmed, passphrase)?;
+        let mut certs = Vec::with_capacity(tsks.len());
+        for tsk_armored in tsks {
+            let cert = Cert::from_bytes(tsk_armored.as_bytes()).context("parse TSK from backup")?;
+            let cert = unlock_tsk_if_encrypted(cert, passphrase)?;
+            if cert.is_tsk() {
+                certs.push(cert);
+            }
+        }
+        if certs.is_empty() {
+            return Err(anyhow!("backup contains no secret keys"));
+        }
+        return Ok(certs);
+    }
+
+    let mut certs = Vec::new();
+    for item in CertParser::from_bytes(trimmed.as_bytes()).context("parse OpenPGP private key")? {
+        let cert = item.context("parse OpenPGP certificate packet")?;
+        if !cert.is_tsk() {
+            continue;
+        }
+        let unlocked = unlock_tsk_if_encrypted(cert, passphrase)?;
+        certs.push(unlocked);
+    }
+    if certs.is_empty() {
+        return Err(anyhow!("input contains no OpenPGP secret keys"));
+    }
+    Ok(certs)
 }
 
 /// Clear the key expiration that blocks a cross-client restore, returning
@@ -1504,31 +2470,35 @@ fn rotate_encryption_subkey(cert: Cert) -> Result<Cert> {
         rotation_packets.push(expired_binding.into());
     }
 
-    let new_subkey: Key<_, key::SubordinateRole> = if USE_V6_KEYS {
-        Key6::generate_x25519()
-            .context("generate new v6 X25519 encryption subkey")?
-            .into()
+    let (cert_with_expired, _) = if rotation_packets.is_empty() {
+        (cert, false)
     } else {
-        Key4::generate_x25519()
-            .context("generate new v4 X25519 encryption subkey")?
-            .into()
+        cert.insert_packets(rotation_packets)
+            .context("apply retired encryption subkey bindings")?
     };
 
-    let new_builder = SignatureBuilder::new(SignatureType::SubkeyBinding)
-        .set_signature_creation_time(now)
-        .context("set new-binding creation time")?
-        .set_key_flags(KeyFlags::empty().set_transport_encryption())
-        .context("set new-binding key flags")?;
-    let new_binding = new_subkey
-        .bind(&mut primary_signer, &cert, new_builder)
-        .context("sign new encryption subkey binding")?;
+    // Preserve the primary certificate's algorithm tier:
+    // - MLDSA65_Ed25519 -> MLKEM768_X25519
+    // - MLDSA87_Ed448   -> MLKEM1024_X448
+    // - Classical v6/v4 -> Cv25519 (matching cert version automatically via KeyBuilder)
+    let suite = match cert_with_expired.primary_key().key().pk_algo() {
+        PublicKeyAlgorithm::MLDSA65_Ed25519 => CipherSuite::MLDSA65_Ed25519,
+        PublicKeyAlgorithm::MLDSA87_Ed448 => CipherSuite::MLDSA87_Ed448,
+        _ => CipherSuite::Cv25519,
+    };
 
-    rotation_packets.push(Packet::from(new_subkey));
-    rotation_packets.push(new_binding.into());
-
-    let (rotated, _) = cert
-        .insert_packets(rotation_packets)
-        .context("merge rotated subkey into cert")?;
+    let vc = cert_with_expired
+        .with_policy(&policy, now)
+        .context("validate cert for subkey rotation")?;
+    let rotated = KeyBuilder::new(KeyFlags::empty().set_transport_encryption())
+        .set_cipher_suite(suite)
+        .set_creation_time(now)
+        .subkey(vc)
+        .context("generate new encryption subkey")?
+        .set_key_expiration_time(None)
+        .context("clear expiration on rotated subkey")?
+        .attach_cert()
+        .context("attach rotated encryption subkey to cert")?;
     Ok(rotated)
 }
 
@@ -1542,6 +2512,7 @@ fn rotate_encryption_subkey(cert: Cert) -> Result<Cert> {
 /// senders encrypt only to the current rotation. The *secret* armor
 /// keeps every subkey so historical messages stay decryptable locally.
 fn bundle_from_cert(cert: &Cert, backing: PassphraseBacking) -> Result<KeyBundle> {
+    let policy = StandardPolicy::new();
     let public_armored = armored_string(&published_cert(cert), KeyExport::Public)?;
     let secret_armored = armored_string(cert, KeyExport::Secret)?;
     Ok(KeyBundle {
@@ -1551,6 +2522,10 @@ fn bundle_from_cert(cert: &Cert, backing: PassphraseBacking) -> Result<KeyBundle
         keychain_backed: backing == PassphraseBacking::Keychain,
         created_at: key_creation_time(cert)?,
         component_fingerprints: component_fingerprints(cert),
+        version: cert.primary_key().key().version(),
+        primary_algorithm: algo_label(cert.primary_key().key().pk_algo()),
+        encryption_algorithms: cert_encryption_algorithms(cert, &policy),
+        is_post_quantum: cert_is_post_quantum(cert, &policy),
     })
 }
 
@@ -1709,12 +2684,19 @@ fn encrypt_and_sign(
 
 fn decrypt_and_verify(
     ciphertext: &[u8],
-    secret_armored: &str,
+    secret_armoreds: &[&str],
     senders: Vec<Cert>,
     policy: &StandardPolicy,
 ) -> Result<DecryptOutput> {
-    let secret_cert =
-        Cert::from_bytes(secret_armored.as_bytes()).context("parse own secret key")?;
+    let mut secret_certs: Vec<Cert> = Vec::with_capacity(secret_armoreds.len());
+    for (idx, armored) in secret_armoreds.iter().enumerate() {
+        let cert = Cert::from_bytes(armored.as_bytes())
+            .with_context(|| format!("parse secret key #{idx}"))?;
+        secret_certs.push(cert);
+    }
+    if secret_certs.is_empty() {
+        return Err(anyhow!("no secret key available for decryption"));
+    }
 
     // Shared state set by the helper during stream reading.
     let verified_fingerprint: Arc<Mutex<Option<Fingerprint>>> = Arc::new(Mutex::new(None));
@@ -1722,14 +2704,16 @@ fn decrypt_and_verify(
     // Precise classification, refined as signatures are inspected. Starts at
     // "none" (no signature) and is upgraded by [`check`].
     let signature_status: Arc<Mutex<&'static str>> = Arc::new(Mutex::new("none"));
+    let decrypted_by: Arc<Mutex<Option<(Fingerprint, bool)>>> = Arc::new(Mutex::new(None));
 
     let helper = DecryptHelper {
-        secret: &secret_cert,
+        secrets: &secret_certs,
         senders,
         policy,
         verified_fingerprint: verified_fingerprint.clone(),
         signature_present: signature_present.clone(),
         signature_status: signature_status.clone(),
+        decrypted_by: decrypted_by.clone(),
     };
 
     let mut decryptor = DecryptorBuilder::from_bytes(ciphertext)
@@ -1748,6 +2732,10 @@ fn decrypt_and_verify(
     let status = *signature_status
         .lock()
         .map_err(|e| anyhow!("signature status state poisoned: {e}"))?;
+    let dec_info = decrypted_by
+        .lock()
+        .map_err(|e| anyhow!("decryptor state poisoned: {e}"))?
+        .clone();
 
     Ok(DecryptOutput {
         // Only a VERIFIED signature yields a fingerprint — and it is the
@@ -1758,11 +2746,14 @@ fn decrypt_and_verify(
         plaintext,
         signature_present: status != "none",
         signature_status: status.to_string(),
+        decrypted_by_fingerprint: dec_info.as_ref().map(|(fp, _)| fp.to_hex()),
+        decrypted_with_pqc: dec_info.map(|(_, pqc)| pqc).unwrap_or(false),
     })
 }
 
 struct DecryptHelper<'a> {
-    secret: &'a Cert,
+    /// Local secret keys: primary first, followed by any decrypt-only secondary keys.
+    secrets: &'a [Cert],
     /// Every candidate signer cert supplied by the caller (the peer's
     /// announced keyset, possibly with our own for encrypt-to-self replay).
     /// Any one of them verifying a signature is enough.
@@ -1780,6 +2771,8 @@ struct DecryptHelper<'a> {
     /// Precise classification set by [`check`]: `"verified"`, `"bad"`,
     /// `"missing-key"`, or the initial `"none"`.
     signature_status: Arc<Mutex<&'static str>>,
+    /// Which local certificate (and whether via a PQC KEM subkey) decrypted the message.
+    decrypted_by: Arc<Mutex<Option<(Fingerprint, bool)>>>,
 }
 
 impl VerificationHelper for DecryptHelper<'_> {
@@ -1847,42 +2840,71 @@ impl DecryptionHelper for DecryptHelper<'_> {
         sym_algo: Option<SymmetricAlgorithm>,
         decrypt: &mut dyn FnMut(Option<SymmetricAlgorithm>, &SessionKey) -> bool,
     ) -> openpgp::Result<Option<Cert>> {
-        // First pass: try currently-valid encryption subkeys (common case).
-        for ka in self
-            .secret
+        let Some(primary) = self.secrets.first() else {
+            return Ok(None);
+        };
+
+        // First pass: try currently-valid encryption subkeys of the primary key (common case).
+        for ka in primary
             .keys()
             .with_policy(self.policy, None)
             .for_transport_encryption()
             .secret()
         {
+            let algo = ka.key().pk_algo();
             let mut pair = ka.key().clone().into_keypair()?;
             for pkesk in pkesks {
                 if pkesk
                     .decrypt(&mut pair, sym_algo)
-                    .map(|(algo, sk)| decrypt(algo, &sk))
+                    .map(|(a, sk)| decrypt(a, &sk))
                     .unwrap_or(false)
                 {
-                    return Ok(Some(self.secret.clone()));
+                    if let Ok(mut slot) = self.decrypted_by.lock() {
+                        *slot = Some((primary.fingerprint(), is_pqc_algorithm(algo)));
+                    }
+                    return Ok(Some(primary.clone()));
                 }
             }
         }
 
-        // Second pass: try ALL secret subkeys regardless of policy/expiry.
-        // Historical MAM messages carry PKESK packets targeted at the
-        // encryption subkey that was current at send time. After subkey
-        // rotation the retired subkey is expired but its secret material
-        // is still in the local cert — we must try it. Also covers
-        // cross-implementation edge cases where the sender's library
-        // targeted a subkey that our policy filter doesn't surface.
-        for key in self.secret.keys().secret() {
-            let mut pair = key.key().clone().into_keypair()?;
-            for pkesk in pkesks {
-                if pkesk
-                    .decrypt(&mut pair, sym_algo)
-                    .map(|(algo, sk)| decrypt(algo, &sk))
-                    .unwrap_or(false)
-                {
-                    return Ok(Some(self.secret.clone()));
+        // Second pass: try ALL secret subkeys of the primary key regardless of
+        // policy/expiry (covers retired rotated subkeys for MAM history).
+        for key in primary.keys().secret() {
+            let algo = key.key().pk_algo();
+            if let Ok(mut pair) = key.key().clone().into_keypair() {
+                for pkesk in pkesks {
+                    if pkesk
+                        .decrypt(&mut pair, sym_algo)
+                        .map(|(a, sk)| decrypt(a, &sk))
+                        .unwrap_or(false)
+                    {
+                        if let Ok(mut slot) = self.decrypted_by.lock() {
+                            *slot = Some((primary.fingerprint(), is_pqc_algorithm(algo)));
+                        }
+                        return Ok(Some(primary.clone()));
+                    }
+                }
+            }
+        }
+
+        // Third pass: try decrypt-only secondary keys (archived v4/legacy
+        // identities kept solely to read historical messages).
+        for secondary in self.secrets.iter().skip(1) {
+            for key in secondary.keys().secret() {
+                let algo = key.key().pk_algo();
+                if let Ok(mut pair) = key.key().clone().into_keypair() {
+                    for pkesk in pkesks {
+                        if pkesk
+                            .decrypt(&mut pair, sym_algo)
+                            .map(|(a, sk)| decrypt(a, &sk))
+                            .unwrap_or(false)
+                        {
+                            if let Ok(mut slot) = self.decrypted_by.lock() {
+                                *slot = Some((secondary.fingerprint(), is_pqc_algorithm(algo)));
+                            }
+                            return Ok(Some(secondary.clone()));
+                        }
+                    }
                 }
             }
         }
@@ -2164,7 +3186,7 @@ mod tests {
         .unwrap();
         let out = decrypt_and_verify(
             ct.as_bytes(),
-            &bob.secret_armored,
+            &[bob.secret_armored.as_str()],
             vec![published_cert(
                 &Cert::from_bytes(alice.public_armored.as_bytes()).unwrap(),
             )],
@@ -2194,7 +3216,7 @@ mod tests {
         .unwrap();
         let out = decrypt_and_verify(
             ct.as_bytes(),
-            &bob.secret_armored,
+            &[bob.secret_armored.as_str()],
             vec![published_cert(
                 &Cert::from_bytes(alice.public_armored.as_bytes()).unwrap(),
             )],
@@ -2225,7 +3247,7 @@ mod tests {
             let secret = armored_string(recipient, KeyExport::Secret).unwrap();
             let out = decrypt_and_verify(
                 ct.as_bytes(),
-                &secret,
+                &[secret.as_str()],
                 vec![published_cert(&signer)],
                 &policy,
             )
@@ -2251,7 +3273,7 @@ mod tests {
         // Sender list contains the real signer among decoys, in any order.
         let out = decrypt_and_verify(
             ct.as_bytes(),
-            &recipient_secret,
+            &[recipient_secret.as_str()],
             vec![published_cert(&decoy), published_cert(&signer)],
             &policy,
         )
@@ -2280,7 +3302,7 @@ mod tests {
 
         let out = decrypt_and_verify(
             ct.as_bytes(),
-            &recipient_secret,
+            &[recipient_secret.as_str()],
             vec![published_cert(&decoy)],
             &policy,
         )
@@ -2316,7 +3338,7 @@ mod tests {
         .unwrap();
         let out = decrypt_and_verify(
             ct.as_bytes(),
-            &recipient_secret,
+            &[recipient_secret.as_str()],
             vec![published_cert(&signer)],
             &policy,
         )
@@ -4417,5 +5439,430 @@ mod tests {
             validation.encryption_subkey_count, 0,
             "a sign-only cert must have zero encryption subkeys"
         );
+    }
+
+    fn generate_v4_cert(user_id: &str) -> Cert {
+        let (cert, _) = CertBuilder::general_purpose(Some(user_id))
+            .set_profile(openpgp::Profile::RFC4880)
+            .unwrap()
+            .set_cipher_suite(CipherSuite::Cv25519)
+            .set_validity_period(None)
+            .generate()
+            .unwrap();
+        cert
+    }
+
+    #[tokio::test]
+    async fn decrypt_only_secondary_vault_persists_decrypts_and_backs_up() {
+        let dir = fresh_tmp_dir();
+        let state = Arc::new(OpenpgpState::for_testing(dir.clone()));
+        let primary = state
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert!(primary.is_post_quantum);
+        assert_eq!(primary.version, 6);
+
+        let bob = state
+            .ensure_key("bob@example.com".into(), "xmpp:bob@example.com".into())
+            .await
+            .unwrap();
+
+        let legacy1 = generate_v4_cert("xmpp:alice@example.com");
+        let legacy2 = generate_v4_cert("xmpp:alice@example.com");
+        let legacy1_pub = armored_string(&published_cert(&legacy1), KeyExport::Public).unwrap();
+        let legacy2_pub = armored_string(&published_cert(&legacy2), KeyExport::Public).unwrap();
+        let legacy1_sec = armored_string(&legacy1, KeyExport::Secret).unwrap();
+        let legacy2_sec = armored_string(&legacy2, KeyExport::Secret).unwrap();
+
+        // Bob sends historical messages encrypted to legacy1 and legacy2, and a fresh PQC message to primary.
+        let ct_legacy1 = state
+            .encrypt("bob@example.com", &[legacy1_pub], "msg for v4 key 1")
+            .unwrap();
+        let ct_legacy2 = state
+            .encrypt("bob@example.com", &[legacy2_pub], "msg for v4 key 2")
+            .unwrap();
+        let ct_primary = state
+            .encrypt("bob@example.com", &[primary.public_armored.clone()], "msg for v6 pqc")
+            .unwrap();
+
+        // Before importing, legacy messages cannot be decrypted.
+        assert!(state
+            .decrypt("alice@example.com", &ct_legacy1, &[bob.public_armored.clone()])
+            .is_err());
+
+        // Import legacy1 and legacy2 into decrypt-only vault.
+        let added1 = state
+            .import_decrypt_only_keys("alice@example.com".into(), legacy1_sec, String::new())
+            .await
+            .unwrap();
+        assert_eq!(added1.len(), 1);
+        assert_eq!(added1[0].fingerprint, legacy1.fingerprint().to_hex());
+        assert_eq!(added1[0].version, 4);
+        assert!(!added1[0].is_post_quantum);
+
+        let added2 = state
+            .import_decrypt_only_keys("alice@example.com".into(), legacy2_sec, String::new())
+            .await
+            .unwrap();
+        assert_eq!(added2.len(), 1);
+        assert_eq!(state.list_decrypt_only_keys("alice@example.com").unwrap().len(), 2);
+
+        // Primary key must be untouched, and all 3 messages must decrypt cleanly.
+        let d_primary = state
+            .decrypt("alice@example.com", &ct_primary, &[bob.public_armored.clone()])
+            .unwrap();
+        assert_eq!(d_primary.plaintext, "msg for v6 pqc");
+        assert!(d_primary.decrypted_with_pqc);
+        assert_eq!(d_primary.decrypted_by_fingerprint.as_deref(), Some(primary.fingerprint.as_str()));
+
+        let d1 = state
+            .decrypt("alice@example.com", &ct_legacy1, &[bob.public_armored.clone()])
+            .unwrap();
+        assert_eq!(d1.plaintext, "msg for v4 key 1");
+        assert!(!d1.decrypted_with_pqc);
+        assert_eq!(d1.decrypted_by_fingerprint.as_deref(), Some(legacy1.fingerprint().to_hex().as_str()));
+
+        let d2 = state
+            .decrypt("alice@example.com", &ct_legacy2, &[bob.public_armored.clone()])
+            .unwrap();
+        assert_eq!(d2.plaintext, "msg for v4 key 2");
+
+        // Multi-key backup bundles [primary, legacy1, legacy2] and restores cleanly on a fresh device.
+        let backup = state
+            .encrypt_backup("alice@example.com".into(), "sync-pass-123".into())
+            .await
+            .unwrap();
+        let fresh_device = Arc::new(OpenpgpState::for_testing(fresh_tmp_dir()));
+        let restored = fresh_device
+            .import_backup("alice@example.com".into(), backup, "sync-pass-123".into(), false)
+            .await
+            .unwrap();
+        assert_eq!(restored.fingerprint, primary.fingerprint);
+        assert_eq!(fresh_device.list_decrypt_only_keys("alice@example.com").unwrap().len(), 2);
+        assert_eq!(
+            fresh_device
+                .decrypt("alice@example.com", &ct_legacy2, &[bob.public_armored.clone()])
+                .unwrap()
+                .plaintext,
+            "msg for v4 key 2"
+        );
+
+        // Removing legacy1 persists across state reload, while legacy2 remains readable.
+        state
+            .remove_decrypt_only_key("alice@example.com".into(), legacy1.fingerprint().to_hex())
+            .await
+            .unwrap();
+        drop(state);
+
+        let reloaded = Arc::new(OpenpgpState::for_testing(dir));
+        let _ = reloaded
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        let remaining = reloaded.list_decrypt_only_keys("alice@example.com").unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].fingerprint, legacy2.fingerprint().to_hex());
+        assert!(reloaded
+            .decrypt("alice@example.com", &ct_legacy1, &[bob.public_armored.clone()])
+            .is_err());
+        assert_eq!(
+            reloaded
+                .decrypt("alice@example.com", &ct_legacy2, &[bob.public_armored.clone()])
+                .unwrap()
+                .plaintext,
+            "msg for v4 key 2"
+        );
+    }
+
+    #[tokio::test]
+    async fn upgrade_v4_primary_to_pqc_demotes_v4_to_decrypt_only_vault() {
+        let dir = fresh_tmp_dir();
+        let storage = KeyStorage::for_testing(dir.clone());
+        let v4_cert = generate_v4_cert("xmpp:alice@example.com");
+        let v4_fp = v4_cert.fingerprint().to_hex();
+        let v4_pub = armored_string(&published_cert(&v4_cert), KeyExport::Public).unwrap();
+        storage.save("alice@example.com", &v4_cert).unwrap();
+
+        let state = Arc::new(OpenpgpState::for_testing(dir.clone()));
+        let loaded = state
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_eq!(loaded.fingerprint, v4_fp);
+        assert_eq!(loaded.version, 4);
+        assert!(!loaded.is_post_quantum);
+
+        let bob = state
+            .ensure_key("bob@example.com".into(), "xmpp:bob@example.com".into())
+            .await
+            .unwrap();
+        let old_ct = state
+            .encrypt("bob@example.com", &[v4_pub], "before upgrade")
+            .unwrap();
+
+        // Upgrade Alice's primary key to RFC 9980 PQC.
+        let upgraded = state
+            .upgrade_to_pqc("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_ne!(upgraded.fingerprint, v4_fp);
+        assert_eq!(upgraded.version, 6);
+        assert!(upgraded.is_post_quantum);
+        assert_eq!(upgraded.primary_algorithm, "ML-DSA-65+Ed25519");
+
+        // Idempotent second call keeps the exact same PQC primary key.
+        let upgraded_again = state
+            .upgrade_to_pqc("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_eq!(upgraded_again.fingerprint, upgraded.fingerprint);
+
+        // Old v4 key is now in the decrypt-only vault and old history still decrypts.
+        let vault = state.list_decrypt_only_keys("alice@example.com").unwrap();
+        assert_eq!(vault.len(), 1);
+        assert_eq!(vault[0].fingerprint, v4_fp);
+
+        let old_plain = state
+            .decrypt("alice@example.com", &old_ct, &[bob.public_armored.clone()])
+            .unwrap();
+        assert_eq!(old_plain.plaintext, "before upgrade");
+        assert!(!old_plain.decrypted_with_pqc);
+
+        // New messages encrypted to Alice's upgraded PQC public key decrypt with PQC.
+        let new_ct = state
+            .encrypt("bob@example.com", &[upgraded.public_armored.clone()], "after upgrade")
+            .unwrap();
+        let new_plain = state
+            .decrypt("alice@example.com", &new_ct, &[bob.public_armored.clone()])
+            .unwrap();
+        assert_eq!(new_plain.plaintext, "after upgrade");
+        assert!(new_plain.decrypted_with_pqc);
+
+        // Survives full restart from disk.
+        drop(state);
+        let reloaded = Arc::new(OpenpgpState::for_testing(dir));
+        let reloaded_primary = reloaded
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_eq!(reloaded_primary.fingerprint, upgraded.fingerprint);
+        assert!(reloaded_primary.is_post_quantum);
+        assert_eq!(reloaded.list_decrypt_only_keys("alice@example.com").unwrap().len(), 1);
+        assert_eq!(
+            reloaded
+                .decrypt("alice@example.com", &old_ct, &[bob.public_armored.clone()])
+                .unwrap()
+                .plaintext,
+            "before upgrade"
+        );
+
+        // Promoting the archived v4 key back to primary moves the PQC key into the vault
+        // and keeps both new and old messages readable.
+        let switched_back = reloaded
+            .promote_decrypt_only_key("alice@example.com".into(), v4_fp.clone())
+            .await
+            .unwrap();
+        assert_eq!(switched_back.fingerprint, v4_fp);
+        let vault_after = reloaded.list_decrypt_only_keys("alice@example.com").unwrap();
+        assert_eq!(vault_after.len(), 1);
+        assert_eq!(vault_after[0].fingerprint, upgraded.fingerprint);
+        assert_eq!(
+            reloaded
+                .decrypt("alice@example.com", &new_ct, &[bob.public_armored])
+                .unwrap()
+                .plaintext,
+            "after upgrade"
+        );
+    }
+
+    #[tokio::test]
+    async fn rotate_primary_key_archives_old_and_targeted_delete_only_removes_specified_primary() {
+        let dir = fresh_tmp_dir();
+        let state = Arc::new(OpenpgpState::for_testing(dir.clone()));
+
+        let bob = state
+            .ensure_key("bob@example.com".into(), "xmpp:bob@example.com".into())
+            .await
+            .unwrap();
+        let alice_k1 = state
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        let ct1 = state
+            .encrypt("bob@example.com", &[alice_k1.public_armored.clone()], "msg-for-k1")
+            .unwrap();
+
+        // Rotate primary key: k1 moves to decrypt-only vault, fresh k2 becomes primary.
+        let alice_k2 = state
+            .rotate_primary_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_ne!(alice_k2.fingerprint, alice_k1.fingerprint);
+        assert!(alice_k2.is_post_quantum);
+        let vault_after_r1 = state.list_decrypt_only_keys("alice@example.com").unwrap();
+        assert_eq!(vault_after_r1.len(), 1);
+        assert_eq!(vault_after_r1[0].fingerprint, alice_k1.fingerprint);
+
+        let ct2 = state
+            .encrypt("bob@example.com", &[alice_k2.public_armored.clone()], "msg-for-k2")
+            .unwrap();
+        assert_eq!(
+            state
+                .decrypt("alice@example.com", &ct1, &[bob.public_armored.clone()])
+                .unwrap()
+                .plaintext,
+            "msg-for-k1"
+        );
+        assert_eq!(
+            state
+                .decrypt("alice@example.com", &ct2, &[bob.public_armored.clone()])
+                .unwrap()
+                .plaintext,
+            "msg-for-k2"
+        );
+
+        // Rotate again: now primary = k3, archive = [k1, k2].
+        let alice_k3 = state
+            .rotate_primary_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_ne!(alice_k3.fingerprint, alice_k2.fingerprint);
+        let ct3 = state
+            .encrypt("bob@example.com", &[alice_k3.public_armored.clone()], "msg-for-k3")
+            .unwrap();
+        assert_eq!(state.list_decrypt_only_keys("alice@example.com").unwrap().len(), 2);
+
+        // Delete ONLY current primary (k3), promoting k1: k2 must remain untouched in archive!
+        let promoted = state
+            .delete_primary_key_promoting_secondary(
+                "alice@example.com".into(),
+                alice_k1.fingerprint.clone(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(promoted.fingerprint, alice_k1.fingerprint);
+
+        let vault_after_del = state.list_decrypt_only_keys("alice@example.com").unwrap();
+        assert_eq!(vault_after_del.len(), 1);
+        assert_eq!(vault_after_del[0].fingerprint, alice_k2.fingerprint);
+
+        // k1 and k2 messages remain readable; deleted k3 message is no longer decryptable.
+        assert_eq!(
+            state
+                .decrypt("alice@example.com", &ct1, &[bob.public_armored.clone()])
+                .unwrap()
+                .plaintext,
+            "msg-for-k1"
+        );
+        assert_eq!(
+            state
+                .decrypt("alice@example.com", &ct2, &[bob.public_armored.clone()])
+                .unwrap()
+                .plaintext,
+            "msg-for-k2"
+        );
+        assert!(
+            state
+                .decrypt("alice@example.com", &ct3, &[bob.public_armored.clone()])
+                .is_err(),
+            "deleted primary key k3 must no longer decrypt messages"
+        );
+
+        // Survives full restart from disk with k1 primary and k2 archived.
+        drop(state);
+        let reloaded = Arc::new(OpenpgpState::for_testing(dir));
+        let reloaded_primary = reloaded
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_eq!(reloaded_primary.fingerprint, alice_k1.fingerprint);
+        let reloaded_vault = reloaded.list_decrypt_only_keys("alice@example.com").unwrap();
+        assert_eq!(reloaded_vault.len(), 1);
+        assert_eq!(reloaded_vault[0].fingerprint, alice_k2.fingerprint);
+        assert_eq!(
+            reloaded
+                .decrypt("alice@example.com", &ct2, &[bob.public_armored])
+                .unwrap()
+                .plaintext,
+            "msg-for-k2"
+        );
+    }
+
+    #[tokio::test]
+    async fn restore_archives_distinct_local_primary_and_single_key_export_isolates_key() {
+        let dir_a = fresh_tmp_dir();
+        let state_a = Arc::new(OpenpgpState::for_testing(dir_a));
+        let server_key = state_a
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        let server_backup = state_a
+            .encrypt_backup("alice@example.com".into(), "SERVER-PASS-1234".into())
+            .await
+            .unwrap();
+
+        let dir_b = fresh_tmp_dir();
+        let state_b = Arc::new(OpenpgpState::for_testing(dir_b.clone()));
+        let bob = state_b
+            .ensure_key("bob@example.com".into(), "xmpp:bob@example.com".into())
+            .await
+            .unwrap();
+        let local_key = state_b
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_ne!(local_key.fingerprint, server_key.fingerprint);
+        let local_ct = state_b
+            .encrypt("bob@example.com", &[local_key.public_armored.clone()], "local-before-restore")
+            .unwrap();
+
+        // Restoring a different key from server backup must auto-archive local_key into decrypt-only!
+        let restored = state_b
+            .import_backup_selected(
+                "alice@example.com".into(),
+                server_backup,
+                "SERVER-PASS-1234".into(),
+                server_key.fingerprint.clone(),
+                false,
+            )
+            .await
+            .unwrap();
+        assert_eq!(restored.fingerprint, server_key.fingerprint);
+        let vault = state_b.list_decrypt_only_keys("alice@example.com").unwrap();
+        assert_eq!(vault.len(), 1);
+        assert_eq!(vault[0].fingerprint, local_key.fingerprint);
+
+        // Messages encrypted to the previous local key still decrypt seamlessly after restart!
+        drop(state_b);
+        let reloaded = Arc::new(OpenpgpState::for_testing(dir_b));
+        let reloaded_primary = reloaded
+            .ensure_key("alice@example.com".into(), "xmpp:alice@example.com".into())
+            .await
+            .unwrap();
+        assert_eq!(reloaded_primary.fingerprint, server_key.fingerprint);
+        assert_eq!(
+            reloaded
+                .decrypt("alice@example.com", &local_ct, &[bob.public_armored])
+                .unwrap()
+                .plaintext,
+            "local-before-restore"
+        );
+
+        // Single-key export of the archived local key exports ONLY that single key (not the primary)!
+        let exported_single = reloaded
+            .encrypt_single_key_backup(
+                "alice@example.com".into(),
+                local_key.fingerprint.clone(),
+                "SINGLE-EXPORT-PASS".into(),
+            )
+            .await
+            .unwrap();
+        let parsed = reloaded
+            .import_backup_all(exported_single, "SINGLE-EXPORT-PASS".into())
+            .await
+            .unwrap();
+        assert_eq!(parsed.len(), 1);
+        assert_eq!(parsed[0].fingerprint, local_key.fingerprint);
     }
 }

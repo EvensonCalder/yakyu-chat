@@ -1,5 +1,5 @@
 // @scope.file openpgp.passphrase_format_header
-// @hash sha256:c01742c2ae0ec583
+// @hash sha256:e9c1efd06945392c
 // Read and inject the OpenKeychain-compatible Passphrase-Format ASCII-armor header on exported backup MESSAGE files so the importer can select the right passphrase input mask. Applied only to file exports since PEP/server backups dearmor to Base64.
 
 /**
@@ -11,7 +11,7 @@
  * The header is added only to the *file* export — never to the PEP/server
  * backup, which dearmors to Base64 and would strip it anyway.
  */
-import { USE_V6_KEYS } from './passphraseGenerator'
+import { USE_BIP39_BACKUP_PASSPHRASE } from './passphraseGenerator'
 
 /** Passphrase families Fluux itself generates (see passphraseGenerator). */
 export type PassphraseFormat = 'xep0373' | 'bip39'
@@ -19,9 +19,9 @@ export type PassphraseFormat = 'xep0373' | 'bip39'
 const HEADER_KEY = 'Passphrase-Format'
 const MESSAGE_HEADER = '-----BEGIN PGP MESSAGE-----'
 
-/** The format Fluux generates for backups, fixed by the key-version mode. */
+/** The format Fluux generates for backups. */
 export function currentPassphraseFormat(): PassphraseFormat {
-  return USE_V6_KEYS ? 'bip39' : 'xep0373'
+  return USE_BIP39_BACKUP_PASSPHRASE ? 'bip39' : 'xep0373'
 }
 
 /**

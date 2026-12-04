@@ -5,6 +5,28 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.25] - 2026-12-04
+
+### Added
+
+- Default newly generated OpenPGP identities to hybrid post-quantum keys (`ML-DSA-65+Ed25519` signing + `ML-KEM-768+X25519` encryption) across desktop, iOS, Android, and Web/PWA via unified Sequoia-PGP (native Rust + WebAssembly).
+- Add OpenPGP key upgrade and primary key rotation flows that archive the current key into a local decrypt-only secondary vault before generating a fresh primary key so historical messages remain readable.
+- Support promoting any archived decrypt-only key (including legacy keys) back to primary, exporting any individual primary or archived key to a passphrase-protected file, importing legacy private keys (defaulting to decrypt-only once a primary key exists), and bundling all keys into XEP-0373 §5 multi-key server backups.
+- Add a server published public keys manager in OpenPGP settings to inspect fingerprints advertised on `urn:xmpp:openpgp:0:public-keys` and delete stale keys from old devices.
+- Prefer post-quantum keys when encrypting to contacts who advertise them and guard against silent post-quantum downgrades while preserving full interoperability with non-post-quantum OpenPGP peers.
+- Show encryption key types on conversation shields and contact security views, and allow clicking group member shields and contact profile shields to inspect encryption details and manage trust verification.
+- Include your own account in the Contacts list with live online presence and connected devices (current session and other logged-in sessions) in your profile view.
+
+### Changed
+
+- Reorganize OpenPGP settings around a dedicated Primary Key card (with export, rotate, and delete actions), archived decrypt-only keys, and server backup controls, replacing the legacy key details, transfer, and danger zone disclosures.
+
+### Fixed
+
+- Scope OpenPGP key deletion strictly to the targeted key (promoting a selected archived key when available and preserving other devices' published server keys), and archive any distinct local primary key as decrypt-only before restoring a different key from server backup.
+- Allow `:shortcode:` emoji autocomplete and closed shortcode conversion (on typing, pasting, and sending) without requiring a preceding space while keeping colon triggers required and protecting timestamps, URLs, code blocks, and escaped colons.
+- Fix inline emoji vertical alignment so standard and large custom emojis sit slightly higher along the text baseline instead of sinking below text, and add subtle horizontal spacing around custom emojis in messages.
+
 ## [0.19.0-yakyu.24] - 2026-12-03
 
 ### Added

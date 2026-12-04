@@ -35,6 +35,19 @@ jobs:
               jq -e --arg scope "$scope" '.scope.id == $scope and .hash_valid'
           done
 
+      - name: Setup Rust WASM toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/sequoia-wasm
+          key: yakyu-ci-sequoia-wasm
+
+      - name: Install wasm-bindgen-cli
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
@@ -46,6 +59,7 @@ jobs:
 
       - name: Build internal packages and Web app
         run: |
+          npm run build -w @fluux/sequoia-wasm
           npm run build -w @fluux/omemo
           npm run build
 

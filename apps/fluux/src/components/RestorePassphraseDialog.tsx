@@ -1,11 +1,11 @@
 // @scope.file app.components.restore_passphrase_dialog
-// @hash sha256:32c438452a8ea065
+// @hash sha256:700a4bfb8d4afca8
 // @ref default app.components.backup_recovery_error sha256:a97bdab540b175c8
 // Modal for entering a passphrase or masked XEP-0373 backup code (XXXX-XXXX-...) to restore an OpenPGP secret-key backup from the server or import a foreign key file. Separates masked-code input formatting (preserving cursor across dashes and Backspace) from import mode (reveal toggle, disabled autofill, trimming) while keeping wrong-passphrase errors inline for retry.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Eye, EyeOff, Loader2 } from 'lucide-react'
-import { USE_V6_KEYS } from '@fluux/openpgp-plugin'
+import { USE_BIP39_BACKUP_PASSPHRASE } from '@fluux/openpgp-plugin'
 import { BackupRecoveryFailure } from './BackupRecoveryFailure'
 import { backupRecoveryError } from './backupRecoveryError'
 import { ModalOverlay } from './ModalOverlay'
@@ -90,7 +90,7 @@ export function RestorePassphraseDialog({
   title,
   body,
   confirmLabel,
-  isBackupCode = !USE_V6_KEYS,
+  isBackupCode = !USE_BIP39_BACKUP_PASSPHRASE,
   mode = 'restore',
   hideReplaceWarning = false,
 }: RestorePassphraseDialogProps) {
@@ -161,9 +161,9 @@ export function RestorePassphraseDialog({
     setIsRestoring(true)
     setError(null)
     try {
-      // Import passphrases are often pasted/transcribed codes — trim stray
-      // whitespace so the verbatim raw-key path doesn't fail on it.
-      await onConfirm(mode === 'import' ? passphrase.trim() : passphrase)
+      // Trim stray surrounding whitespace on pasted/transcribed backup codes
+      // and passphrases (matches `prepareBackupPassphrase`).
+      await onConfirm(passphrase.trim())
       // Parent is expected to close the dialog on success; we stay
       // mounted and spinner-disabled so a successful-but-slow path
       // doesn't let the user mash the button.
