@@ -1,5 +1,5 @@
 // @scope.file ui.message_bubble
-// @hash sha256:8004d814f0e9a02b
+// @hash sha256:4524ba91a3e4e0cd
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.avatar sha256:b14db9e53632207b
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
@@ -25,7 +25,7 @@
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default app.utils.message_styles sha256:165a3ad24766ae72
 // @ref default app.utils.room_message_link sha256:c5623a252000fcc2
-// @ref default app.utils.thumbnail sha256:61d5462ff99a033a
+// @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.utils.forward_origin sha256:313a572e69778592
 // @ref default sdk.utils.message_preview sha256:14e4e7fbc4e84b22
@@ -1210,6 +1210,7 @@ function TrustBadge({ securityContext, displayTrust }: {
   displayTrust: NonNullable<BaseMessage['securityContext']>['trust'] | undefined
 }) {
   const { t } = useTranslation()
+  const isOuterSignature = securityContext.notes?.includes(OUTER_SIGNATURE_NOTE) === true
   return (
     <Tooltip content={formatSecurityTooltip(t, { ...securityContext, trust: displayTrust ?? securityContext.trust })} position="top" triggerMode="click">
       <span
@@ -1219,7 +1220,7 @@ function TrustBadge({ securityContext, displayTrust }: {
             : displayTrust === 'rejected'
             ? 'rejected'
             : displayTrust === 'untrusted'
-            ? 'decryptFailed'
+            ? (isOuterSignature ? 'untrusted' : 'decryptFailed')
             : 'trusted'
         ).colorClass}`}
         aria-label={t('chat.encryptedAriaLabel', {
@@ -1239,6 +1240,9 @@ function TrustBadge({ securityContext, displayTrust }: {
   )
 }
 
+const OUTER_SIGNATURE_NOTE =
+  'Signature placed outside encryption layer — sender not authenticated'
+
 /**
  * Build the tooltip shown on hover of the per-message lock indicator.
  * Base line is protocol + trust; plugin-supplied `notes` are appended on
@@ -1251,6 +1255,7 @@ const ENCRYPTION_NOTE_KEYS: Record<string, string> = {
   'Signature did not verify against sender key': 'chat.encryption.tooltip.notes.signatureDidNotVerifyAgainstSenderKey',
   'Sender key not cached — signature not checked': 'chat.encryption.tooltip.notes.senderKeyNotCached',
   'Signature verified but signer is not in the eligible key set': 'chat.encryption.tooltip.notes.signerNotEligible',
+  [OUTER_SIGNATURE_NOTE]: 'chat.encryption.tooltip.notes.outerSignature',
   'Re-verification failed': 'chat.encryption.tooltip.notes.reverificationFailed',
   'session could not be established': 'chat.encryption.tooltip.notes.sessionFailed',
   "sent with an identity key that is no longer the device's current one": 'chat.encryption.tooltip.notes.staleIdentityKey',

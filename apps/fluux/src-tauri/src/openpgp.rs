@@ -1,9 +1,9 @@
 // @scope.file tauri.openpgp
-// @hash sha256:d6393ce07beb0707
+// @hash sha256:b921a49646043251
 // @ref default tauri.macos_secrets sha256:921780e8124756da
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
-// @ref default tauri.openpgp_backup sha256:f3ca716c981d4b7c
-// @ref default tauri.openpgp_storage sha256:ea836771b141206a
+// @ref default tauri.openpgp_backup sha256:f964e8780789858e
+// @ref default tauri.openpgp_storage sha256:0bb72763acc103f6
 // Own native Sequoia-PGP cryptographic operations and Tauri IPC commands for XEP-0373 (OX) signcrypt, key generation, backup import/export, and subkey rotation. Serializes per-account key lifecycle operations in request order over an in-memory cache backed by openpgp_storage.
 
 //! OpenPGP operations for the XEP-0373 (OX) E2EE plugin.
@@ -36,7 +36,8 @@ use anyhow::{anyhow, Context, Result};
 use sequoia_openpgp as openpgp;
 use serde::Serialize;
 use std::collections::HashMap;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -71,6 +72,75 @@ use openpgp::{
 };
 use std::time::{Duration, SystemTime};
 
+/// Upper bound on decrypted message plaintext size (8 MiB).
+/// Generous enough for any XEP-0373 signcrypt stanza while defending against
+/// OpenPGP compressed-data decompression bombs exhausting process memory.
+const MAX_MESSAGE_PLAINTEXT_BYTES: u64 = 8 * 1024 * 1024;
+
+/// Clock-skew tolerance (+1 hour) applied when verifying message signatures,
+/// matching the Web WASM backend's `clockSkewMs = 3_600_000` so native and
+/// Web clients agree identically on future-dated signatures.
+const SIGNATURE_CLOCK_SKEW_TOLERANCE_SECS: u64 = 3600;
+
+/// Heap-allocated string whose underlying buffer is overwritten with zeros
+/// using volatile writes + a compiler fence when dropped. `Debug` is redacted
+/// so cached secret-key armor never leaks into logs or panic messages.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ZeroizingString(String);
+
+impl ZeroizingString {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<String> for ZeroizingString {
+    fn from(s: String) -> Self {
+        Self(s)
+    }
+}
+
+impl Deref for ZeroizingString {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl AsRef<str> for ZeroizingString {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl AsRef<[u8]> for ZeroizingString {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+impl std::fmt::Debug for ZeroizingString {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("\"<redacted>\"")
+    }
+}
+
+impl Drop for ZeroizingString {
+    fn drop(&mut self) {
+        // SAFETY: We own the String's underlying Vec<u8> and clear it right
+        // after overwriting every byte, so UTF-8 invariants remain intact.
+        unsafe {
+            let vec = self.0.as_mut_vec();
+            for b in vec.iter_mut() {
+                std::ptr::write_volatile(b, 0);
+            }
+            std::sync::atomic::compiler_fence(Ordering::SeqCst);
+            vec.clear();
+        }
+    }
+}
+
 /// Internal-to-Rust bundle. Holds the secret-key material that crypto
 /// operations need; **never** crosses the IPC boundary. The Tauri command
 /// shims project to [`PublicKeyInfo`] before serializing to the webview.
@@ -86,8 +156,9 @@ pub struct KeyBundle {
     pub fingerprint: String,
     /// ASCII-armored public key block, suitable for publishing to a PEP node.
     pub public_armored: String,
-    /// ASCII-armored secret key block. Stays inside the Rust process.
-    pub secret_armored: String,
+    /// ASCII-armored secret key block. Stays inside the Rust process and is
+    /// zeroized on drop (e.g. account forget, key rotation, or shutdown).
+    pub secret_armored: ZeroizingString,
     /// `true` when the per-account passphrase is stored in the OS
     /// keychain; `false` when we fell through to a 0600-permissioned
     /// file.
@@ -203,19 +274,23 @@ pub struct DecryptOutput {
     /// (stash for later re-verification when the sender's PEP key arrives).
     pub signature_present: bool,
     /// Precise signature classification, one of:
-    /// - `"verified"`: a supplied sender cert verified the signature.
-    /// - `"bad"`: we hold the signer's cert but the signature is invalid
+    /// - `"verified"`: a supplied sender cert verified a signature **inside**
+    ///   the encryption layer (Sign-then-Encrypt).
+    /// - `"bad"`: we hold the signer's cert but the inner signature is invalid
     ///   (forgery/expired/malformed) — a permanent failure.
-    /// - `"missing-key"`: the message is signed but no supplied cert is the
-    ///   signer (an uncached device) — the plugin must refresh the sender's
-    ///   keyset and re-verify, NOT reject.
+    /// - `"missing-key"`: the message carries an inner signature but no
+    ///   supplied cert is the signer (an uncached device) — the plugin must
+    ///   refresh the sender's keyset and re-verify, NOT reject.
+    /// - `"outer-signature"`: a signature was placed *outside* the encryption
+    ///   layer (Encrypt-then-Sign) with no inner signature; never authenticates
+    ///   the sender and must surface as untrusted with a warning.
     /// - `"none"`: the message carried no signature.
-    ///
-    /// This is stricter than `signature_verified`/`signature_present`: it
-    /// lets the plugin distinguish a real forgery (`"bad"`, drop) from a
-    /// message whose signing device we simply haven't cached yet
-    /// (`"missing-key"`, defer), which the two booleans cannot express.
     pub signature_status: String,
+    /// True iff signature verification failed specifically because the
+    /// signature's creation time is still in the future beyond the +1h
+    /// clock-skew window (parity with Web WASM).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature_not_yet_valid: Option<bool>,
     /// Fingerprint of the local secret certificate that decrypted this message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub decrypted_by_fingerprint: Option<String>,
@@ -518,7 +593,7 @@ impl OpenpgpState {
         sender_public_armored: &[String],
     ) -> Result<DecryptOutput, String> {
         let bundle = self.read_cached_bundle(account_jid, "account")?;
-        let secondary_armored: Vec<String> = {
+        let secondary_armored: Vec<ZeroizingString> = {
             let map = self.secondary_keys.lock().unwrap();
             map.get(account_jid)
                 .map(|list| list.iter().map(|b| b.secret_armored.clone()).collect())
@@ -654,7 +729,7 @@ impl OpenpgpState {
         passphrase: String,
     ) -> Result<String, String> {
         let bundle = self.read_cached_bundle(&account_jid, "account")?;
-        let mut tsks: Vec<String> = vec![bundle.secret_armored];
+        let mut tsks: Vec<ZeroizingString> = vec![bundle.secret_armored];
         {
             let map = self.secondary_keys.lock().unwrap();
             if let Some(list) = map.get(&account_jid) {
@@ -2514,7 +2589,7 @@ fn rotate_encryption_subkey(cert: Cert) -> Result<Cert> {
 fn bundle_from_cert(cert: &Cert, backing: PassphraseBacking) -> Result<KeyBundle> {
     let policy = StandardPolicy::new();
     let public_armored = armored_string(&published_cert(cert), KeyExport::Public)?;
-    let secret_armored = armored_string(cert, KeyExport::Secret)?;
+    let secret_armored = ZeroizingString::from(armored_string(cert, KeyExport::Secret)?);
     Ok(KeyBundle {
         fingerprint: cert.fingerprint().to_hex(),
         public_armored,
@@ -2682,11 +2757,83 @@ fn encrypt_and_sign(
     String::from_utf8(sink).context("armored ciphertext is not UTF-8")
 }
 
+#[allow(deprecated)]
+fn is_encryption_capable_algo(algo: PublicKeyAlgorithm) -> bool {
+    matches!(
+        algo,
+        PublicKeyAlgorithm::RSAEncryptSign
+            | PublicKeyAlgorithm::RSAEncrypt
+            | PublicKeyAlgorithm::ElGamalEncrypt
+            | PublicKeyAlgorithm::ElGamalEncryptSign
+            | PublicKeyAlgorithm::ECDH
+            | PublicKeyAlgorithm::X25519
+            | PublicKeyAlgorithm::X448
+            | PublicKeyAlgorithm::MLKEM768_X25519
+            | PublicKeyAlgorithm::MLKEM1024_X448
+    )
+}
+
+fn key_allows_encryption<P, R, R2>(
+    ka: &openpgp::cert::amalgamation::key::KeyAmalgamation<'_, P, R, R2>,
+) -> bool
+where
+    P: openpgp::packet::key::KeyParts,
+    R: openpgp::packet::key::KeyRole,
+{
+    if !is_encryption_capable_algo(ka.key().pk_algo()) {
+        return false;
+    }
+    if let Some(flags) = ka.self_signatures().next().and_then(|sig| sig.key_flags()) {
+        return flags.for_transport_encryption() || flags.for_storage_encryption();
+    }
+    true
+}
+
+fn key_handle_is_wildcard(kh: &KeyHandle) -> bool {
+    matches!(kh, KeyHandle::KeyID(id) if id.is_wildcard())
+}
+
+fn pkesk_is_wildcard(pkesk: &PKESK) -> bool {
+    match pkesk.recipient() {
+        None => true,
+        Some(kh) => key_handle_is_wildcard(&kh),
+    }
+}
+
+fn pkesk_matches_key<P, R>(pkesk: &PKESK, key: &openpgp::packet::Key<P, R>) -> bool
+where
+    P: openpgp::packet::key::KeyParts,
+    R: openpgp::packet::key::KeyRole,
+{
+    match pkesk.recipient() {
+        Some(recipient) if !key_handle_is_wildcard(&recipient) => {
+            recipient.aliases(key.key_handle())
+        }
+        _ => false,
+    }
+}
+
 fn decrypt_and_verify(
     ciphertext: &[u8],
     secret_armoreds: &[&str],
     senders: Vec<Cert>,
     policy: &StandardPolicy,
+) -> Result<DecryptOutput> {
+    decrypt_and_verify_with_limit(
+        ciphertext,
+        secret_armoreds,
+        senders,
+        policy,
+        MAX_MESSAGE_PLAINTEXT_BYTES,
+    )
+}
+
+fn decrypt_and_verify_with_limit(
+    ciphertext: &[u8],
+    secret_armoreds: &[&str],
+    senders: Vec<Cert>,
+    policy: &StandardPolicy,
+    max_plaintext_bytes: u64,
 ) -> Result<DecryptOutput> {
     let mut secret_certs: Vec<Cert> = Vec::with_capacity(secret_armoreds.len());
     for (idx, armored) in secret_armoreds.iter().enumerate() {
@@ -2698,31 +2845,42 @@ fn decrypt_and_verify(
         return Err(anyhow!("no secret key available for decryption"));
     }
 
+    let verify_time = SystemTime::now() + Duration::from_secs(SIGNATURE_CLOCK_SKEW_TOLERANCE_SECS);
+
     // Shared state set by the helper during stream reading.
     let verified_fingerprint: Arc<Mutex<Option<Fingerprint>>> = Arc::new(Mutex::new(None));
     let signature_present: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
     // Precise classification, refined as signatures are inspected. Starts at
     // "none" (no signature) and is upgraded by [`check`].
     let signature_status: Arc<Mutex<&'static str>> = Arc::new(Mutex::new("none"));
+    let signature_not_yet_valid: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
     let decrypted_by: Arc<Mutex<Option<(Fingerprint, bool)>>> = Arc::new(Mutex::new(None));
 
     let helper = DecryptHelper {
         secrets: &secret_certs,
         senders,
         policy,
+        verify_time,
         verified_fingerprint: verified_fingerprint.clone(),
         signature_present: signature_present.clone(),
         signature_status: signature_status.clone(),
+        signature_not_yet_valid: signature_not_yet_valid.clone(),
         decrypted_by: decrypted_by.clone(),
     };
 
-    let mut decryptor = DecryptorBuilder::from_bytes(ciphertext)
+    let decryptor = DecryptorBuilder::from_bytes(ciphertext)
         .context("parse ciphertext")?
-        .with_policy(policy, None, helper)
+        .with_policy(policy, verify_time, helper)
         .context("open decryptor")?;
 
     let mut plaintext = Vec::new();
-    std::io::copy(&mut decryptor, &mut plaintext).context("read decrypted stream")?;
+    let mut limited = decryptor.take(max_plaintext_bytes.saturating_add(1));
+    std::io::copy(&mut limited, &mut plaintext).context("read decrypted stream")?;
+    if plaintext.len() as u64 > max_plaintext_bytes {
+        return Err(anyhow!(
+            "decrypted message exceeds maximum allowed size ({max_plaintext_bytes} bytes)"
+        ));
+    }
     let plaintext = String::from_utf8(plaintext).context("decrypted payload is not UTF-8")?;
 
     let signer = verified_fingerprint
@@ -2732,20 +2890,24 @@ fn decrypt_and_verify(
     let status = *signature_status
         .lock()
         .map_err(|e| anyhow!("signature status state poisoned: {e}"))?;
+    let not_yet_valid = *signature_not_yet_valid
+        .lock()
+        .map_err(|e| anyhow!("signature skew state poisoned: {e}"))?;
     let dec_info = decrypted_by
         .lock()
         .map_err(|e| anyhow!("decryptor state poisoned: {e}"))?
         .clone();
 
     Ok(DecryptOutput {
-        // Only a VERIFIED signature yields a fingerprint — and it is the
+        // Only a VERIFIED inner signature yields a fingerprint — and it is the
         // signing key's cert PRIMARY fingerprint, which is what trust
-        // comparison expects. 'missing-key'/'bad'/'none' → None.
+        // comparison expects. 'missing-key'/'bad'/'outer-signature'/'none' → None.
         signature_verified: status == "verified",
         signer_fingerprint: signer.map(|fp| fp.to_hex()),
         plaintext,
         signature_present: status != "none",
         signature_status: status.to_string(),
+        signature_not_yet_valid: if not_yet_valid { Some(true) } else { None },
         decrypted_by_fingerprint: dec_info.as_ref().map(|(fp, _)| fp.to_hex()),
         decrypted_with_pqc: dec_info.map(|(_, pqc)| pqc).unwrap_or(false),
     })
@@ -2759,18 +2921,20 @@ struct DecryptHelper<'a> {
     /// Any one of them verifying a signature is enough.
     senders: Vec<Cert>,
     policy: &'a StandardPolicy<'a>,
-    /// Set by [`check`] when at least one signature validates against a
+    verify_time: SystemTime,
+    /// Set by [`check`] when at least one inner signature validates against a
     /// supplied sender. Observed by the outer function after the stream is
     /// drained.
     verified_fingerprint: Arc<Mutex<Option<Fingerprint>>>,
     /// Set to true by [`check`] when any signature result is observed —
-    /// verified or not, keyed or not. The outer function uses this to
-    /// distinguish an unsigned message from a signed one whose verification
-    /// was deferred pending a cert.
+    /// verified or not, keyed or not.
     signature_present: Arc<Mutex<bool>>,
     /// Precise classification set by [`check`]: `"verified"`, `"bad"`,
-    /// `"missing-key"`, or the initial `"none"`.
+    /// `"missing-key"`, `"outer-signature"`, or the initial `"none"`.
     signature_status: Arc<Mutex<&'static str>>,
+    /// Set to true when an inner signature failed specifically because its
+    /// creation timestamp is beyond the +1h clock-skew window.
+    signature_not_yet_valid: Arc<Mutex<bool>>,
     /// Which local certificate (and whether via a PQC KEM subkey) decrypted the message.
     decrypted_by: Arc<Mutex<Option<(Fingerprint, bool)>>>,
 }
@@ -2786,47 +2950,77 @@ impl VerificationHelper for DecryptHelper<'_> {
 
     fn check(&mut self, structure: MessageStructure) -> openpgp::Result<()> {
         use openpgp::parse::stream::VerificationError;
-        // Walk the structure classifying each signature. Decryption still
-        // succeeds regardless — we report the state through
-        // `signature_status`/`verified_fingerprint` rather than aborting,
-        // because the UI wants to render an "untrusted"/"missing-key" lock
-        // rather than drop the message entirely.
+        // Walk outermost-to-innermost layers. Only signatures placed INSIDE
+        // `MessageLayer::Encryption` (Sign-then-Encrypt) authenticate the
+        // sender. An outer signature (Encrypt-then-Sign) can be stripped or
+        // re-wrapped by a MITM over an unsigned ciphertext, so it is NEVER
+        // accepted as `verified`; instead we report `"outer-signature"` when
+        // no inner signature is present so the UI shows a red danger warning.
+        let mut saw_encryption = false;
+        let mut saw_inner_sig = false;
+        let mut saw_outer_sig = false;
+
         for layer in structure.iter() {
-            if let MessageLayer::SignatureGroup { results } = layer {
-                for result in results {
-                    // Any result (Ok OR Err) means a signature packet was
-                    // observed.
-                    if let Ok(mut slot) = self.signature_present.lock() {
-                        *slot = true;
+            match layer {
+                MessageLayer::Encryption { .. } => {
+                    saw_encryption = true;
+                }
+                MessageLayer::SignatureGroup { results } => {
+                    if !saw_encryption {
+                        if !results.is_empty() {
+                            saw_outer_sig = true;
+                        }
+                        continue;
                     }
-                    match result {
-                        Ok(verification) => {
-                            let fp = verification.ka.cert().fingerprint();
-                            if let Ok(mut slot) = self.verified_fingerprint.lock() {
-                                *slot = Some(fp);
-                            }
-                            *self.signature_status.lock().unwrap() = "verified";
-                            return Ok(());
+                    for result in results {
+                        saw_inner_sig = true;
+                        if let Ok(mut slot) = self.signature_present.lock() {
+                            *slot = true;
                         }
-                        Err(VerificationError::MissingKey { .. }) => {
-                            // We hold no cert for this signer (an uncached
-                            // device). Do not downgrade a prior 'bad' to
-                            // 'missing-key'.
-                            let mut s = self.signature_status.lock().unwrap();
-                            if *s == "none" {
-                                *s = "missing-key";
+                        match result {
+                            Ok(verification) => {
+                                let fp = verification.ka.cert().fingerprint();
+                                if let Ok(mut slot) = self.verified_fingerprint.lock() {
+                                    *slot = Some(fp);
+                                }
+                                *self.signature_status.lock().unwrap() = "verified";
+                                *self.signature_not_yet_valid.lock().unwrap() = false;
+                                return Ok(());
                             }
-                        }
-                        Err(_) => {
-                            // BadSignature / BadKey / MalformedSignature /
-                            // UnboundKey / UnknownSignature: we hold the
-                            // signer's cert but the signature is invalid → a
-                            // forgery (or an expired/malformed signature).
-                            *self.signature_status.lock().unwrap() = "bad";
+                            Err(VerificationError::MissingKey { .. }) => {
+                                // We hold no cert for this signer (an uncached
+                                // device). Do not downgrade a prior 'bad' to
+                                // 'missing-key'.
+                                let mut s = self.signature_status.lock().unwrap();
+                                if *s == "none" {
+                                    *s = "missing-key";
+                                }
+                            }
+                            Err(err) => {
+                                let msg = format!("{err:#}").to_lowercase();
+                                if msg.contains("not live")
+                                    || msg.contains("in the future")
+                                    || msg.contains("not yet valid")
+                                {
+                                    *self.signature_not_yet_valid.lock().unwrap() = true;
+                                }
+                                // BadSignature / BadKey / MalformedSignature /
+                                // UnboundKey / UnknownSignature: we hold the
+                                // signer's cert but the signature is invalid.
+                                *self.signature_status.lock().unwrap() = "bad";
+                            }
                         }
                     }
                 }
+                MessageLayer::Compression { .. } => {}
             }
+        }
+
+        if saw_encryption && !saw_inner_sig && saw_outer_sig {
+            if let Ok(mut slot) = self.signature_present.lock() {
+                *slot = true;
+            }
+            *self.signature_status.lock().unwrap() = "outer-signature";
         }
         Ok(())
     }
@@ -2840,69 +3034,103 @@ impl DecryptionHelper for DecryptHelper<'_> {
         sym_algo: Option<SymmetricAlgorithm>,
         decrypt: &mut dyn FnMut(Option<SymmetricAlgorithm>, &SessionKey) -> bool,
     ) -> openpgp::Result<Option<Cert>> {
-        let Some(primary) = self.secrets.first() else {
+        if self.secrets.is_empty() {
             return Ok(None);
-        };
+        }
 
-        // First pass: try currently-valid encryption subkeys of the primary key (common case).
-        for ka in primary
-            .keys()
-            .with_policy(self.policy, None)
-            .for_transport_encryption()
-            .secret()
-        {
-            let algo = ka.key().pk_algo();
-            let mut pair = ka.key().clone().into_keypair()?;
-            for pkesk in pkesks {
+        let try_pkesk = |cert: &Cert,
+                         key: &openpgp::packet::Key<
+            openpgp::packet::key::SecretParts,
+            openpgp::packet::key::UnspecifiedRole,
+        >,
+                         pkesk: &PKESK,
+                         decrypt: &mut dyn FnMut(Option<SymmetricAlgorithm>, &SessionKey) -> bool,
+                         decrypted_by: &Arc<Mutex<Option<(Fingerprint, bool)>>>|
+         -> bool {
+            let algo = key.pk_algo();
+            if let Ok(mut pair) = key.clone().into_keypair() {
                 if pkesk
                     .decrypt(&mut pair, sym_algo)
                     .map(|(a, sk)| decrypt(a, &sk))
                     .unwrap_or(false)
                 {
-                    if let Ok(mut slot) = self.decrypted_by.lock() {
-                        *slot = Some((primary.fingerprint(), is_pqc_algorithm(algo)));
+                    if let Ok(mut slot) = decrypted_by.lock() {
+                        *slot = Some((cert.fingerprint(), is_pqc_algorithm(algo)));
                     }
-                    return Ok(Some(primary.clone()));
+                    return true;
                 }
             }
-        }
+            false
+        };
 
-        // Second pass: try ALL secret subkeys of the primary key regardless of
-        // policy/expiry (covers retired rotated subkeys for MAM history).
-        for key in primary.keys().secret() {
-            let algo = key.key().pk_algo();
-            if let Ok(mut pair) = key.key().clone().into_keypair() {
+        // Pass 1 (targeted): policy-valid transport-encryption subkeys whose
+        // KeyHandle explicitly matches a non-wildcard PKESK recipient.
+        for cert in self.secrets {
+            for ka in cert
+                .keys()
+                .with_policy(self.policy, self.verify_time)
+                .for_transport_encryption()
+                .secret()
+            {
                 for pkesk in pkesks {
-                    if pkesk
-                        .decrypt(&mut pair, sym_algo)
-                        .map(|(a, sk)| decrypt(a, &sk))
-                        .unwrap_or(false)
+                    if pkesk_matches_key(pkesk, ka.key())
+                        && try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by)
                     {
-                        if let Ok(mut slot) = self.decrypted_by.lock() {
-                            *slot = Some((primary.fingerprint(), is_pqc_algorithm(algo)));
-                        }
-                        return Ok(Some(primary.clone()));
+                        return Ok(Some(cert.clone()));
                     }
                 }
             }
         }
 
-        // Third pass: try decrypt-only secondary keys (archived v4/legacy
-        // identities kept solely to read historical messages).
-        for secondary in self.secrets.iter().skip(1) {
-            for key in secondary.keys().secret() {
-                let algo = key.key().pk_algo();
-                if let Ok(mut pair) = key.key().clone().into_keypair() {
-                    for pkesk in pkesks {
-                        if pkesk
-                            .decrypt(&mut pair, sym_algo)
-                            .map(|(a, sk)| decrypt(a, &sk))
-                            .unwrap_or(false)
-                        {
-                            if let Ok(mut slot) = self.decrypted_by.lock() {
-                                *slot = Some((secondary.fingerprint(), is_pqc_algorithm(algo)));
-                            }
-                            return Ok(Some(secondary.clone()));
+        // Pass 2 (targeted historical): encryption-capable secret keys
+        // regardless of expiry/rotation (covers retired subkeys and archived
+        // secondary keys for MAM history) matching a non-wildcard PKESK.
+        // Signing-only keys are excluded to prevent cross-purpose key misuse.
+        for cert in self.secrets {
+            for ka in cert.keys().secret() {
+                if !key_allows_encryption(&ka) {
+                    continue;
+                }
+                for pkesk in pkesks {
+                    if pkesk_matches_key(pkesk, ka.key())
+                        && try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by)
+                    {
+                        return Ok(Some(cert.clone()));
+                    }
+                }
+            }
+        }
+
+        // Pass 3 (wildcard/anonymous PKESK fallback): only when the message
+        // carries a wildcard/anonymous PKESK (e.g. `--throw-keyids` or RFC 9580
+        // anonymous PKESK) do we trial-decrypt across encryption-capable keys.
+        let wildcard_pkesks: Vec<&PKESK> = pkesks
+            .iter()
+            .filter(|pkesk| pkesk_is_wildcard(pkesk))
+            .collect();
+        if !wildcard_pkesks.is_empty() {
+            for cert in self.secrets {
+                for ka in cert
+                    .keys()
+                    .with_policy(self.policy, self.verify_time)
+                    .for_transport_encryption()
+                    .secret()
+                {
+                    for pkesk in &wildcard_pkesks {
+                        if try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by) {
+                            return Ok(Some(cert.clone()));
+                        }
+                    }
+                }
+            }
+            for cert in self.secrets {
+                for ka in cert.keys().secret() {
+                    if !key_allows_encryption(&ka) {
+                        continue;
+                    }
+                    for pkesk in &wildcard_pkesks {
+                        if try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by) {
+                            return Ok(Some(cert.clone()));
                         }
                     }
                 }
@@ -5954,5 +6182,209 @@ mod tests {
                 "legacy-history"
             );
         }
+    }
+
+    #[test]
+    fn outer_signature_is_classified_as_outer_signature_and_never_verified() {
+        let (_state, alice, bob) = setup_two_accounts();
+        let policy = StandardPolicy::new();
+        let alice_cert = Cert::from_bytes(alice.secret_armored.as_bytes()).unwrap();
+        let bob_cert = Cert::from_bytes(bob.public_armored.as_bytes()).unwrap();
+
+        // Build a malicious Encrypt-then-Sign OpenPGP message:
+        // outer layer = Signature(alice), inner layer = Encryption(bob, Literal("spoofed")).
+        let mut inner_encrypted = Vec::new();
+        {
+            let recipients: Vec<Recipient> = bob_cert
+                .keys()
+                .with_policy(&policy, None)
+                .supported()
+                .alive()
+                .revoked(false)
+                .for_transport_encryption()
+                .map(Recipient::from)
+                .collect();
+            let msg = Message::new(&mut inner_encrypted);
+            let msg = Encryptor::for_recipients(msg, recipients).build().unwrap();
+            let mut literal = LiteralWriter::new(msg).build().unwrap();
+            literal.write_all(b"forged-outer-signed-body").unwrap();
+            literal.finalize().unwrap();
+        }
+        let mut outer_signed = Vec::new();
+        {
+            let signer_kp = alice_cert
+                .keys()
+                .with_policy(&policy, None)
+                .supported()
+                .alive()
+                .revoked(false)
+                .for_signing()
+                .secret()
+                .next()
+                .unwrap()
+                .key()
+                .clone()
+                .into_keypair()
+                .unwrap();
+            let msg = Message::new(&mut outer_signed);
+            let msg = Armorer::new(msg).build().unwrap();
+            let mut signer = Signer::new(msg, signer_kp).unwrap().build().unwrap();
+            signer.write_all(&inner_encrypted).unwrap();
+            signer.finalize().unwrap();
+        }
+
+        let out = decrypt_and_verify(
+            &outer_signed,
+            &[bob.secret_armored.as_str()],
+            vec![published_cert(&alice_cert)],
+            &policy,
+        )
+        .unwrap();
+        assert_eq!(out.plaintext, "forged-outer-signed-body");
+        assert_eq!(out.signature_status, "outer-signature");
+        assert!(!out.signature_verified);
+        assert!(out.signer_fingerprint.is_none());
+        assert!(out.signature_present);
+    }
+
+    #[test]
+    fn rejects_oversized_decrypted_plaintext() {
+        assert_eq!(MAX_MESSAGE_PLAINTEXT_BYTES, 8 * 1024 * 1024);
+        let (_state, alice, bob) = setup_two_accounts();
+        let ct = encrypt_and_sign(
+            &[bob.public_armored.clone()],
+            &alice.secret_armored,
+            &"A".repeat(256),
+        )
+        .unwrap();
+        let err = decrypt_and_verify_with_limit(
+            ct.as_bytes(),
+            &[bob.secret_armored.as_str()],
+            vec![published_cert(
+                &Cert::from_bytes(alice.public_armored.as_bytes()).unwrap(),
+            )],
+            &StandardPolicy::new(),
+            128,
+        )
+        .expect_err("plaintext above limit must be rejected");
+        assert!(
+            format!("{err:#}").contains("exceeds maximum allowed size"),
+            "unexpected error: {err:#}"
+        );
+    }
+
+    #[test]
+    fn native_clock_skew_parity_matches_web_one_hour_window() {
+        let (_state, alice, bob) = setup_two_accounts();
+        let alice_pub = published_cert(&Cert::from_bytes(alice.public_armored.as_bytes()).unwrap());
+        let policy = StandardPolicy::new();
+
+        // +45 minutes: within 1h skew tolerance -> verified (matches Web WASM).
+        let ct_within = sign_encrypt_at(
+            &bob.public_armored,
+            &alice.secret_armored,
+            "within-hour",
+            SystemTime::now() + Duration::from_secs(45 * 60),
+            None,
+        )
+        .unwrap();
+        let out_within = decrypt_and_verify(
+            ct_within.as_bytes(),
+            &[bob.secret_armored.as_str()],
+            vec![alice_pub.clone()],
+            &policy,
+        )
+        .unwrap();
+        assert!(out_within.signature_verified);
+        assert_eq!(out_within.signature_status, "verified");
+        assert_eq!(out_within.signature_not_yet_valid, None);
+
+        // +2 hours: beyond 1h skew tolerance -> bad + signature_not_yet_valid = Some(true).
+        let ct_future = sign_encrypt_at(
+            &bob.public_armored,
+            &alice.secret_armored,
+            "beyond-hour",
+            SystemTime::now() + Duration::from_secs(2 * 3600),
+            None,
+        )
+        .unwrap();
+        let out_future = decrypt_and_verify(
+            ct_future.as_bytes(),
+            &[bob.secret_armored.as_str()],
+            vec![alice_pub],
+            &policy,
+        )
+        .unwrap();
+        assert!(!out_future.signature_verified);
+        assert_eq!(out_future.signature_status, "bad");
+        assert_eq!(out_future.signature_not_yet_valid, Some(true));
+    }
+
+    #[test]
+    fn wildcard_pkesk_decrypts_and_signing_keys_are_excluded_from_encryption() {
+        let (_state, alice, bob) = setup_two_accounts();
+        let policy = StandardPolicy::new();
+        let bob_cert = Cert::from_bytes(bob.secret_armored.as_bytes()).unwrap();
+        let alice_cert = Cert::from_bytes(alice.secret_armored.as_bytes()).unwrap();
+
+        // Primary key (ML-DSA / Ed25519) must NEVER be considered encryption-capable.
+        assert!(!key_allows_encryption(&bob_cert.primary_key()));
+
+        // Encrypt to Bob using a wildcard/anonymous Recipient (KeyID::wildcard).
+        let enc_ka = bob_cert
+            .keys()
+            .with_policy(&policy, None)
+            .supported()
+            .alive()
+            .revoked(false)
+            .for_transport_encryption()
+            .next()
+            .unwrap();
+        let anon_recipient = Recipient::new(None, None, enc_ka.key());
+        let signer_kp = alice_cert
+            .keys()
+            .with_policy(&policy, None)
+            .supported()
+            .alive()
+            .revoked(false)
+            .for_signing()
+            .secret()
+            .next()
+            .unwrap()
+            .key()
+            .clone()
+            .into_keypair()
+            .unwrap();
+
+        let mut sink = Vec::new();
+        {
+            let msg = Message::new(&mut sink);
+            let msg = Armorer::new(msg).build().unwrap();
+            let msg = Encryptor::for_recipients(msg, vec![anon_recipient])
+                .build()
+                .unwrap();
+            let msg = Signer::new(msg, signer_kp).unwrap().build().unwrap();
+            let mut literal = LiteralWriter::new(msg).build().unwrap();
+            literal.write_all(b"anonymous-recipient-msg").unwrap();
+            literal.finalize().unwrap();
+        }
+
+        let out = decrypt_and_verify(
+            &sink,
+            &[bob.secret_armored.as_str()],
+            vec![published_cert(&alice_cert)],
+            &policy,
+        )
+        .unwrap();
+        assert_eq!(out.plaintext, "anonymous-recipient-msg");
+        assert!(out.signature_verified);
+    }
+
+    #[test]
+    fn zeroizing_string_redacts_debug_output() {
+        let secret = ZeroizingString::from("super-secret-tsk-material".to_string());
+        assert_eq!(secret.as_str(), "super-secret-tsk-material");
+        assert!(!format!("{secret:?}").contains("super-secret"));
+        assert_eq!(format!("{secret:?}"), "\"<redacted>\"");
     }
 }

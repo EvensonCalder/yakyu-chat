@@ -231,6 +231,42 @@ describe('fetchVerificationSets — node state', () => {
       kind: 'snapshot', sets: {}, version: 2, held: { 'bob@example.com': [BOB_FP_2] },
     })
   })
+
+  it('round-trips pqcPeers including explicit clearance and omits it for legacy snapshots', async () => {
+    const { ctx, setNode } = makeCtx()
+    // 1. Snapshot carrying PQC pins.
+    await publishVerificationSets(
+      ctx,
+      passthroughEncrypt,
+      OWN_PUBLIC,
+      { 'bob@example.com': [BOB_FP] },
+      3,
+      {},
+      { 'bob@example.com': '2026-10-01T00:00:00.000Z' },
+    )
+    expect(await fetchVerificationSets(ctx, decryptSignedBy(OWN_FP), OWN_JID, OWN_PUBLIC, OWN_FP)).toEqual({
+      kind: 'snapshot',
+      sets: { 'bob@example.com': [BOB_FP] },
+      version: 3,
+      pqcPeers: { 'bob@example.com': '2026-10-01T00:00:00.000Z' },
+    })
+
+    // 2. Explicit clearance publishes `{}` so another device clears its pin on higher version.
+    await publishVerificationSets(ctx, passthroughEncrypt, OWN_PUBLIC, { 'bob@example.com': [BOB_FP] }, 4, {}, {})
+    expect(await fetchVerificationSets(ctx, decryptSignedBy(OWN_FP), OWN_JID, OWN_PUBLIC, OWN_FP)).toEqual({
+      kind: 'snapshot',
+      sets: { 'bob@example.com': [BOB_FP] },
+      version: 4,
+      pqcPeers: {},
+    })
+
+    // 3. Legacy snapshot from an older client without `pqcPeers` decodes with `pqcPeers: undefined`.
+    setNode(VERIFICATION_SETS_NODE, itemOn(VERIFICATION_SETS_NODE, 'legacy'))
+    const legacy = JSON.stringify({ v: 1, ts: 1000, version: 5, verified: { 'bob@example.com': [BOB_FP] }, held: {} })
+    const read = await fetchVerificationSets(ctx, selfSignedDecrypt(legacy), OWN_JID, OWN_PUBLIC, OWN_FP)
+    expect(read).toEqual({ kind: 'snapshot', sets: { 'bob@example.com': [BOB_FP] }, version: 5 })
+    expect('pqcPeers' in read).toBe(false)
+  })
 })
 
 // ---------------------------------------------------------------------------

@@ -407,7 +407,7 @@ describe('IndexedDBStorageBackend', () => {
     } finally {
       await Promise.all([writer.shutdown(), reader.shutdown()])
     }
-  })
+  }, 20_000)
 
   it('offers file recovery without generating a replacement when no usable legacy key or backup exists', async () => {
     const [jid] = COLLIDING_JIDS

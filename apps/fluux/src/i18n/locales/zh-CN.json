@@ -894,7 +894,8 @@
                     "reverificationFailed": "重新验证失败",
                     "sessionFailed": "无法建立加密会话",
                     "staleIdentityKey": "发送所使用的身份密钥已不是该设备当前的密钥",
-                    "roomMissingRealJid": "该群聊未提供发件人的真实 JID"
+                    "roomMissingRealJid": "该群聊未提供发件人的真实 JID",
+                    "outerSignature": "签名位于加密层之外，无法确认发件人身份"
                 }
             },
             "couldNotDecryptKeyUnavailable": "使用本设备没有的密钥加密",

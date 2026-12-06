@@ -1,5 +1,5 @@
 // @scope.file openpgp.types
-// @hash sha256:f48d44423128ad8c
+// @hash sha256:e9a5e09cbf2029c7
 // Define backend-neutral OpenPGP data transfer types (KeyBundle, BackupContext, RestoreResult, DecryptOutput, CertValidation, KeychainRetryState) shared across OpenPGPPluginBase, platform subclasses, and UI screens without exposing secret key material.
 
 /** Shared OpenPGP plugin types, used by the base class, both plugins and the screens. */
@@ -94,6 +94,15 @@ export type RestoreResult =
       backupContext: BackupContext
     }
 
+/**
+ * Security-context note emitted when an OpenPGP message carries a signature
+ * placed OUTSIDE the encryption layer (Encrypt-then-Sign) with no inner
+ * signature. Shared with the app UI so it can render a red danger shield and
+ * localized warning without duplicating the literal string.
+ */
+export const OUTER_SIGNATURE_NOTE =
+  'Signature placed outside encryption layer — sender not authenticated'
+
 /** Decryption result returned by the crypto backend. */
 export interface DecryptOutput {
   plaintext: string
@@ -105,20 +114,18 @@ export interface DecryptOutput {
    * `DecryptOutput::signature_status` (serde → `signatureStatus`):
    *
    * - `'none'`     — the message carried no signature at all.
-   * - `'verified'` — a signature verified against one of the supplied sender
-   *   keys; {@link signerFingerprint} names its primary certificate.
-   * - `'bad'`      — a supplied sender key matched the signature's issuer but
-   *   the signature itself did not verify (tamper / genuine failure).
-   * - `'missing-key'` — the message was signed, but none of the supplied
-   *   sender keys is the issuer, so verification could not be attempted. The
-   *   caller may refetch the sender's announced keyset and retry.
-   *
-   * `signatureVerified === (signatureStatus === 'verified')` and
-   * `signaturePresent === (signatureStatus !== 'none')`; the discrete field
-   * lets callers distinguish a genuinely bad signature from a merely
-   * unavailable signing key without re-deriving it from the booleans.
+   * - `'verified'` — an inner signature verified against one of the supplied
+   *   sender keys; {@link signerFingerprint} names its primary certificate.
+   * - `'bad'`      — a supplied sender key matched the inner signature's issuer
+   *   but the signature itself did not verify (tamper / genuine failure).
+   * - `'missing-key'` — the message carries an inner signature, but none of the
+   *   supplied sender keys is the issuer, so verification could not be
+   *   attempted. The caller may refetch the sender's announced keyset and retry.
+   * - `'outer-signature'` — a signature appeared OUTSIDE the encryption layer
+   *   (Encrypt-then-Sign) with no inner signature. Never authenticates the
+   *   sender; surfaced as `untrusted` with {@link OUTER_SIGNATURE_NOTE}.
    */
-  signatureStatus: 'none' | 'verified' | 'bad' | 'missing-key'
+  signatureStatus: 'none' | 'verified' | 'bad' | 'missing-key' | 'outer-signature'
   /**
    * Set when signature verification failed specifically because the
    * signature's creation time is ahead of the verifier's clock (beyond the

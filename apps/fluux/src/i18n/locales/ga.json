@@ -900,7 +900,8 @@
                     "reverificationFailed": "Re-verification failed",
                     "sessionFailed": "Session could not be established",
                     "staleIdentityKey": "Sent with an identity key that is no longer the device's current one",
-                    "roomMissingRealJid": "The room did not establish the sender’s real JID"
+                    "roomMissingRealJid": "The room did not establish the sender’s real JID",
+                    "outerSignature": "Síniú curtha lasmuigh den chiseal criptithe — níl an seoltóir fíordheimhnithe"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Criptithe le heochair nach bhfuil ag an ngléas seo",

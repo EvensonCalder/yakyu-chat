@@ -1,5 +1,5 @@
 // @scope.file openpgp.trust_records
-// @hash sha256:9786b32625d18c14
+// @hash sha256:168ee87fe0dac444
 // @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
 // Own per-contact, per-key trust decisions, certificate rejections, verification-sync cursor, and synced account-held keys inside plugin storage with synchronous in-memory reads and serialized background writes. Derives key standing (blind trust vs held vs trusted/refused) and verified-set update plans from canonical uppercase fingerprints.
 
@@ -78,10 +78,15 @@ export interface TrustRecordsChange {
   /** The verified keys of some contact changed: they sync across devices. */
   verified: boolean
   /**
-   * The sync state changed: its version, the set adoption or the keys held on
-   * the account's devices. The trust-state seal covers all three.
+   * The sync state changed: its version, the set adoption, account-held keys,
+   * or PQC downgrade pins. The trust-state seal covers all of them.
    */
   syncVersion: boolean
+  /**
+   * A contact's PQC downgrade pin was added or explicitly cleared: syncs across
+   * devices alongside verified sets on `urn:xmpp:fluux:verifications:1`.
+   */
+  pqcPins?: boolean
   /**
    * Every record was replaced at once: read from storage, replaced by the
    * migration, or forgotten at sign-out. Nobody decided anything, so nothing
@@ -183,14 +188,23 @@ export function parseTrustRecords(bytes: Uint8Array): TrustRecordsData | null {
   data.setsAdopted = parsed.setsAdopted === true
   const accountHolds = parseKeyLists(parsed.accountHolds)
   if (Object.keys(accountHolds).length > 0) data.accountHolds = accountHolds
-  if (isRecord(parsed.pqcPeers)) {
-    const pqcPeers: Record<string, string> = {}
-    for (const [peer, seenAt] of Object.entries(parsed.pqcPeers)) {
-      if (typeof seenAt === 'string' && seenAt.length > 0) pqcPeers[peer] = seenAt
-    }
-    if (Object.keys(pqcPeers).length > 0) data.pqcPeers = pqcPeers
-  }
+  const pqcPeers = parsePqcPeers(parsed.pqcPeers)
+  if (Object.keys(pqcPeers).length > 0) data.pqcPeers = pqcPeers
   return data
+}
+
+/**
+ * Read a contact → ISO timestamp PQC anti-downgrade pin map from untrusted
+ * data: sorted peer keys, non-empty string timestamps only.
+ */
+export function parsePqcPeers(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!isRecord(value)) return out
+  for (const peer of Object.keys(value).sort()) {
+    const seenAt = value[peer]
+    if (typeof seenAt === 'string' && seenAt.length > 0) out[peer] = seenAt
+  }
+  return out
 }
 
 /**
@@ -521,6 +535,11 @@ export class TrustRecordStore {
     this.emit({ peers: [], decisions: false, verified: false, syncVersion: true, loaded: false })
   }
 
+  /** Every contact pinned to post-quantum encryption, in canonical sorted form. */
+  pqcPeers(): Record<string, string> {
+    return parsePqcPeers(this.data.pqcPeers ?? {})
+  }
+
   /** Whether this contact has previously been seen with an approved PQC key. */
   hasPeerPostQuantum(peer: string): boolean {
     return typeof this.data.pqcPeers?.[peer] === 'string'
@@ -529,10 +548,10 @@ export class TrustRecordStore {
   /** Record that `peer` has an approved RFC 9980 post-quantum key (idempotent). */
   notePeerPostQuantum(peer: string): void {
     if (this.hasPeerPostQuantum(peer)) return
-    const next = { ...(this.data.pqcPeers ?? {}), [peer]: new Date().toISOString() }
+    const next = parsePqcPeers({ ...(this.data.pqcPeers ?? {}), [peer]: new Date().toISOString() })
     this.data = { ...this.data, pqcPeers: next }
     this.persist()
-    this.emit({ peers: [peer], decisions: false, verified: false, syncVersion: false, loaded: false })
+    this.emit({ peers: [peer], decisions: false, verified: false, syncVersion: true, pqcPins: true, loaded: false })
   }
 
   /** Explicitly clear the PQC anti-downgrade pin for `peer`. */
@@ -540,12 +559,47 @@ export class TrustRecordStore {
     if (!this.hasPeerPostQuantum(peer)) return
     const next = { ...(this.data.pqcPeers ?? {}) }
     delete next[peer]
+    const normalized = parsePqcPeers(next)
+    const data: TrustRecordsData = { ...this.data }
+    if (Object.keys(normalized).length > 0) data.pqcPeers = normalized
+    else delete data.pqcPeers
+    this.data = data
+    this.persist()
+    this.emit({ peers: [peer], decisions: false, verified: false, syncVersion: true, pqcPins: true, loaded: false })
+  }
+
+  /** Replace the PQC pin map (used when applying a newer synced snapshot). */
+  setPqcPeers(pins: Readonly<Record<string, string>>): void {
+    const next = parsePqcPeers(pins)
+    const prev = this.pqcPeers()
+    if (JSON.stringify(next) === JSON.stringify(prev)) return
+    const changedPeers = [...new Set([...Object.keys(prev), ...Object.keys(next)])].filter(
+      (peer) => prev[peer] !== next[peer],
+    )
     const data: TrustRecordsData = { ...this.data }
     if (Object.keys(next).length > 0) data.pqcPeers = next
     else delete data.pqcPeers
     this.data = data
     this.persist()
-    this.emit({ peers: [peer], decisions: false, verified: false, syncVersion: false, loaded: false })
+    this.emit({ peers: changedPeers, decisions: false, verified: false, syncVersion: true, loaded: false })
+  }
+
+  /** Monotonically merge PQC pins from an equal-version snapshot (never drops local pins). */
+  mergePqcPeers(pins: Readonly<Record<string, string>>): void {
+    const incoming = parsePqcPeers(pins)
+    const prev = this.pqcPeers()
+    const merged: Record<string, string> = { ...prev }
+    const addedPeers: string[] = []
+    for (const [peer, seenAt] of Object.entries(incoming)) {
+      if (!(peer in merged)) {
+        merged[peer] = seenAt
+        addedPeers.push(peer)
+      }
+    }
+    if (addedPeers.length === 0) return
+    this.data = { ...this.data, pqcPeers: parsePqcPeers(merged) }
+    this.persist()
+    this.emit({ peers: addedPeers, decisions: false, verified: false, syncVersion: true, loaded: false })
   }
 
   /**

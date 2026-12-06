@@ -902,7 +902,8 @@
                     "reverificationFailed": "Re-verification failed",
                     "sessionFailed": "Session could not be established",
                     "staleIdentityKey": "Sent with an identity key that is no longer the device's current one",
-                    "roomMissingRealJid": "The room did not establish the sender’s real JID"
+                    "roomMissingRealJid": "The room did not establish the sender’s real JID",
+                    "outerSignature": "Il-firma tqiegħdet barra mis-saff tal-kriptaġġ — min bagħat mhuwiex awtentikat"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Ikkriptat b'ċavetta li dan l-apparat ma għandux",

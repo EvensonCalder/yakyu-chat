@@ -2,7 +2,7 @@
 // @hash sha256:fdf095e414f04688
 // @ref default tauri.android.keyboard_insets sha256:092b83ee9783117f
 // @ref default tauri.native_storage sha256:25787ad873c49d8f
-// @ref default tauri.openpgp sha256:d6393ce07beb0707
+// @ref default tauri.openpgp sha256:b921a49646043251
 // @ref default tauri.tls sha256:27f3858b518fc252
 // @ref default tauri.xmpp_proxy.mod sha256:c7217bb1028e07a5
 // Mobile Tauri entry point for iOS and Android, wiring the shared native XMPP proxy, TLS provider, Sequoia-PGP OpenPGP backend, and mobile-safe plugins. On iOS it also initializes keychain-backed storage and prewarms the remembered account's key at launch; on Android it registers the native keyboard-insets plugin and app-sandboxed OpenPGP storage.

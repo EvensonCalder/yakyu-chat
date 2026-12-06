@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_proxied_url
-// @hash sha256:082822619e26343f
+// @hash sha256:4fdf92bc887a3133
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
 // Resolves media element URLs through the native Tauri filesystem cache or web Cache API with RFC 3986 path-segment sanitization for WKWebView/AVFoundation compatibility. Surfaces confirmed retrieval errors while falling back to direct sanitized URLs on CORS or cache failures.
@@ -73,15 +73,23 @@ export function sanitizeMediaUrl(url: string): string {
  * @param originalUrl - The URL to use
  * @param enabled - Whether to return the URL (useful for conditional loading)
  */
+function isInlineOrBlobUrl(url: string): boolean {
+  return url.startsWith('data:') || url.startsWith('blob:')
+}
+
 export function useProxiedUrl(originalUrl: string | undefined, enabled: boolean = true): ProxiedUrlState {
   // Check if web Cache API is available (not in all test environments)
   const hasWebCache = !platform().nativeMediaCache && typeof caches !== 'undefined'
 
   // Synchronous initialization: use sanitized URL immediately when no async
-  // cache is involved (web without Cache API). Otherwise start as loading.
+  // cache is involved (web without Cache API) or for inline data:/blob: URIs
+  // (such as XEP-0264 base64 thumbnails). Otherwise start as loading.
   const [state, setState] = useState<ProxiedUrlState>(() => {
     if (!originalUrl || !enabled) {
       return { url: null, isLoading: false, error: null, isDirectFallback: false }
+    }
+    if (isInlineOrBlobUrl(originalUrl)) {
+      return { url: originalUrl, isLoading: false, error: null, isDirectFallback: false }
     }
     if (!platform().nativeMediaCache && !hasWebCache) {
       // No async cache available — use direct URL
@@ -100,6 +108,14 @@ export function useProxiedUrl(originalUrl: string | undefined, enabled: boolean 
   useEffect(() => {
     if (!originalUrl || !enabled) {
       setState({ url: null, isLoading: false, error: null, isDirectFallback: false })
+      return
+    }
+    if (isInlineOrBlobUrl(originalUrl)) {
+      setState((prev) =>
+        prev.url === originalUrl && !prev.isLoading && prev.error === null && !prev.isDirectFallback
+          ? prev
+          : { url: originalUrl, isLoading: false, error: null, isDirectFallback: false },
+      )
       return
     }
 

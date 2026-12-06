@@ -894,7 +894,8 @@
                     "reverificationFailed": "재검증에 실패했습니다",
                     "sessionFailed": "암호화 세션을 설정할 수 없습니다",
                     "staleIdentityKey": "기기의 현재 신원 키가 아닌 이전 키로 전송되었습니다",
-                    "roomMissingRealJid": "이 방에서 발신자의 실제 JID를 확인하지 못했습니다"
+                    "roomMissingRealJid": "이 방에서 발신자의 실제 JID를 확인하지 못했습니다",
+                    "outerSignature": "서명이 암호화 계층 밖에 위치해 있습니다 — 발신자 신원이 인증되지 않았습니다"
                 }
             },
             "couldNotDecryptKeyUnavailable": "이 기기에 없는 키로 암호화됨",

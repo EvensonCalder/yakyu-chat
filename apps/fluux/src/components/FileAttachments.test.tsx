@@ -231,6 +231,28 @@ describe('FileAttachments', () => {
       const video = document.querySelector('video')!
       expect(video).toHaveAttribute('poster', 'blob:http://localhost/https%3A%2F%2Fexample.com%2Fposter.jpg')
       expect(video.getAttribute('src')).not.toContain('#t=')
+      expect(video).toHaveAttribute('preload', 'metadata')
+    })
+
+    it('uses preload="auto" for locally cached videos without a poster and preload="metadata" for remote URLs', () => {
+      useAttachmentUrlSpy.mockReturnValue({
+        url: 'asset://localhost/media/cached-clip.mp4',
+        isLoading: false,
+        error: null,
+        isDirectFallback: false,
+      })
+      const { unmount } = render(<VideoAttachment attachment={videoAttachment} />)
+      expect(document.querySelector('video')).toHaveAttribute('preload', 'auto')
+      unmount()
+
+      useAttachmentUrlSpy.mockReturnValue({
+        url: 'https://example.com/remote-clip.mp4',
+        isLoading: false,
+        error: null,
+        isDirectFallback: true,
+      })
+      render(<VideoAttachment attachment={videoAttachment} />)
+      expect(document.querySelector('video')).toHaveAttribute('preload', 'metadata')
     })
 
     it('should show loading state', () => {

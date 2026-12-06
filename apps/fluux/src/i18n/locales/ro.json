@@ -898,7 +898,8 @@
                     "reverificationFailed": "Re-verification failed",
                     "sessionFailed": "Session could not be established",
                     "staleIdentityKey": "Sent with an identity key that is no longer the device's current one",
-                    "roomMissingRealJid": "The room did not establish the sender’s real JID"
+                    "roomMissingRealJid": "The room did not establish the sender’s real JID",
+                    "outerSignature": "Semnătura este plasată în afara stratului de criptare — expeditorul nu este autentificat"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Criptat cu o cheie pe care acest dispozitiv nu o are",

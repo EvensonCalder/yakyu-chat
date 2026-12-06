@@ -4,7 +4,7 @@
 // @ref default app.media.opfs_stream sha256:0c05b9c92e553a46
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.tauri_upload sha256:bed8432a06e80da1
-// @ref default app.utils.thumbnail sha256:61d5462ff99a033a
+// @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
 // @ref default sdk.core.modules.media_encryption sha256:5b6607d393d385be
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f

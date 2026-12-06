@@ -1,6 +1,9 @@
 // @scope.file sequoia_wasm.js_bridge
-// @hash sha256:51db82308aa43ed9
-// Lazy-initialized TypeScript wrapper around the compiled Sequoia-PGP WebAssembly module, transparently supporting Vite browser asset loading and Node.js/Vitest filesystem loading.
+// @hash sha256:3413a7d7b6f176a4
+// @ref default sequoia_wasm.kdf_worker sha256:f9ebf3d5e30062fe
+// Lazy-initialized TypeScript wrapper around the compiled Sequoia-PGP WebAssembly module, transparently supporting Vite browser asset loading, off-main-thread Web Worker KDF execution with automatic fallback, and Node.js/Vitest filesystem loading.
+
+import type { SequoiaWorkerOp, SequoiaWorkerRequest, SequoiaWorkerResponse } from './worker'
 
 export type SequoiaKeyProfile =
   | 'v4-cv25519'
@@ -39,7 +42,7 @@ export interface WasmDecryptOutput {
   signatureVerified: boolean
   signerFingerprint: string | null
   signaturePresent: boolean
-  signatureStatus: 'verified' | 'missing-key' | 'bad' | 'none'
+  signatureStatus: 'verified' | 'missing-key' | 'bad' | 'outer-signature' | 'none'
   signatureNotYetValid?: boolean
   decryptedByFingerprint?: string
   decryptedWithPqc: boolean
@@ -64,6 +67,105 @@ interface RawSequoiaWasm {
 
 let cachedModule: Promise<RawSequoiaWasm> | null = null
 
+const isNodeRuntime =
+  typeof process !== 'undefined' && typeof process.versions?.node === 'string'
+
+interface PendingWorkerCall {
+  resolve: (value: string) => void
+  reject: (reason: unknown) => void
+}
+
+class WorkerUnavailableError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'WorkerUnavailableError'
+  }
+}
+
+let kdfWorker: Worker | null = null
+let kdfWorkerFailed = false
+let nextWorkerCallId = 1
+const pendingWorkerCalls = new Map<number, PendingWorkerCall>()
+
+function failAllWorkerCalls(reason: Error): void {
+  kdfWorkerFailed = true
+  if (kdfWorker) {
+    try {
+      kdfWorker.terminate()
+    } catch {
+      // Ignore termination errors.
+    }
+    kdfWorker = null
+  }
+  for (const [, pending] of pendingWorkerCalls) {
+    pending.reject(reason)
+  }
+  pendingWorkerCalls.clear()
+}
+
+function getKdfWorker(): Worker | null {
+  if (isNodeRuntime || kdfWorkerFailed) return null
+  if (typeof Worker !== 'function') return null
+  if (kdfWorker) return kdfWorker
+  try {
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+    worker.onmessage = (event: MessageEvent<SequoiaWorkerResponse>) => {
+      const msg = event.data
+      const pending = pendingWorkerCalls.get(msg.id)
+      if (!pending) return
+      pendingWorkerCalls.delete(msg.id)
+      if (msg.ok) {
+        pending.resolve(msg.result)
+      } else {
+        pending.reject(new Error(msg.error))
+      }
+    }
+    worker.onerror = (event) => {
+      failAllWorkerCalls(
+        new WorkerUnavailableError(event.message || 'Sequoia WASM KDF worker failed'),
+      )
+    }
+    worker.onmessageerror = () => {
+      failAllWorkerCalls(new WorkerUnavailableError('Sequoia WASM KDF worker message error'))
+    }
+    kdfWorker = worker
+    return worker
+  } catch {
+    kdfWorkerFailed = true
+    return null
+  }
+}
+
+async function runInWorkerOrFallback(
+  op: SequoiaWorkerOp,
+  args: unknown[],
+  fallback: (mod: RawSequoiaWasm) => string,
+): Promise<string> {
+  const worker = getKdfWorker()
+  if (worker) {
+    try {
+      return await new Promise<string>((resolve, reject) => {
+        const id = nextWorkerCallId++
+        pendingWorkerCalls.set(id, { resolve, reject })
+        const request: SequoiaWorkerRequest = { id, op, args }
+        try {
+          worker.postMessage(request)
+        } catch (err) {
+          pendingWorkerCalls.delete(id)
+          reject(new WorkerUnavailableError(err instanceof Error ? err.message : String(err)))
+        }
+      })
+    } catch (err) {
+      if (!(err instanceof WorkerUnavailableError)) {
+        throw err
+      }
+      // Worker init/crash failed — transparently fall back to main-thread WASM.
+    }
+  }
+  const mod = await loadWasm()
+  return fallback(mod)
+}
+
 async function loadWasm(): Promise<RawSequoiaWasm> {
   if (cachedModule) return cachedModule
   cachedModule = (async () => {
@@ -72,10 +174,7 @@ async function loadWasm(): Promise<RawSequoiaWasm> {
     // @ts-ignore generated at build time by `npm run build:wasm`
     const mod = (await import('../dist/wasm/sequoia_wasm.js')) as unknown as RawSequoiaWasm
 
-    const isNode =
-      typeof process !== 'undefined' && typeof process.versions?.node === 'string'
-
-    if (isNode) {
+    if (isNodeRuntime) {
       const wasmUrl = new URL('../dist/wasm/sequoia_wasm_bg.wasm', import.meta.url)
       const fsModuleName = 'node:fs/promises'
       const { readFile } = (await import(/* @vite-ignore */ fsModuleName)) as typeof import('node:fs/promises')
@@ -97,8 +196,12 @@ async function loadWasm(): Promise<RawSequoiaWasm> {
 }
 
 export async function generateKey(userId: string, profile: SequoiaKeyProfile): Promise<WasmKeyBundle> {
-  const mod = await loadWasm()
-  return JSON.parse(mod.generate_key(userId, profile)) as WasmKeyBundle
+  const json = await runInWorkerOrFallback(
+    'generate_key',
+    [userId, profile],
+    (mod) => mod.generate_key(userId, profile),
+  )
+  return JSON.parse(json) as WasmKeyBundle
 }
 
 export async function encryptAndSign(
@@ -161,13 +264,20 @@ export async function inspectKeyFingerprint(armored: string): Promise<string> {
 }
 
 export async function lockSecretKey(secretArmored: string, passphrase: string): Promise<string> {
-  const mod = await loadWasm()
-  return mod.lock_secret_key(secretArmored, passphrase)
+  return runInWorkerOrFallback(
+    'lock_secret_key',
+    [secretArmored, passphrase],
+    (mod) => mod.lock_secret_key(secretArmored, passphrase),
+  )
 }
 
 export async function unlockSecretKey(lockedArmored: string, passphrase: string): Promise<WasmKeyBundle> {
-  const mod = await loadWasm()
-  return JSON.parse(mod.unlock_secret_key(lockedArmored, passphrase)) as WasmKeyBundle
+  const json = await runInWorkerOrFallback(
+    'unlock_secret_key',
+    [lockedArmored, passphrase],
+    (mod) => mod.unlock_secret_key(lockedArmored, passphrase),
+  )
+  return JSON.parse(json) as WasmKeyBundle
 }
 
 export async function ensureAccountUserIdAndClearExpiry(
@@ -181,8 +291,12 @@ export async function ensureAccountUserIdAndClearExpiry(
 }
 
 export async function rotateEncryptionSubkey(secretArmored: string): Promise<WasmKeyBundle> {
-  const mod = await loadWasm()
-  return JSON.parse(mod.rotate_encryption_subkey(secretArmored)) as WasmKeyBundle
+  const json = await runInWorkerOrFallback(
+    'rotate_encryption_subkey',
+    [secretArmored],
+    (mod) => mod.rotate_encryption_subkey(secretArmored),
+  )
+  return JSON.parse(json) as WasmKeyBundle
 }
 
 export async function backupEncrypt(
@@ -190,14 +304,22 @@ export async function backupEncrypt(
   passphrase: string,
   useAead: boolean,
 ): Promise<string> {
-  const mod = await loadWasm()
-  return mod.backup_encrypt(JSON.stringify(secretArmoreds), passphrase, useAead)
+  const payload = JSON.stringify(secretArmoreds)
+  return runInWorkerOrFallback(
+    'backup_encrypt',
+    [payload, passphrase, useAead],
+    (mod) => mod.backup_encrypt(payload, passphrase, useAead),
+  )
 }
 
 export async function backupDecryptAll(
   armored: string,
   passphrase: string,
 ): Promise<WasmKeyBundle[]> {
-  const mod = await loadWasm()
-  return JSON.parse(mod.backup_decrypt_all(armored, passphrase)) as WasmKeyBundle[]
+  const json = await runInWorkerOrFallback(
+    'backup_decrypt_all',
+    [armored, passphrase],
+    (mod) => mod.backup_decrypt_all(armored, passphrase),
+  )
+  return JSON.parse(json) as WasmKeyBundle[]
 }

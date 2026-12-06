@@ -10,7 +10,7 @@
 // @ref default openpgp.save_cached_lease sha256:aed3a8166e9048e4
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
-// @ref default sequoia_wasm.js_bridge sha256:51db82308aa43ed9
+// @ref default sequoia_wasm.js_bridge sha256:3413a7d7b6f176a4
 // Browser OpenPGP plugin subclass of OpenPGPPluginBase backed by lazily loaded Sequoia-PGP WebAssembly (`@fluux/sequoia-wasm`), giving Web/PWA full RFC 4880, RFC 9580 v6, and RFC 9980 post-quantum parity with native desktop and mobile apps. Keys are stored encrypted in IndexedDB under a session passphrase, with full backward compatibility for existing OpenPGP.js-encrypted keys and backups.
 
 /**

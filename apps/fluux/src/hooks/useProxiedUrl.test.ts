@@ -317,6 +317,29 @@ describe('useProxiedUrl', () => {
 
     // No error thrown means cancellation works
   })
+
+  it('returns data: and blob: URIs directly without invoking native or web cache fetches', () => {
+    usePlatform('desktop')
+    const dataUri = 'data:image/jpeg;base64,/9j/4AAQSkZJRg=='
+    const { result: dataResult } = renderHook(() => useProxiedUrl(dataUri))
+    expect(dataResult.current).toEqual({
+      url: dataUri,
+      isLoading: false,
+      error: null,
+      isDirectFallback: false,
+    })
+    expect(mockResolveMediaUrl).not.toHaveBeenCalled()
+
+    const blobUri = 'blob:https://chat.yakyu.me/thumb-1'
+    const { result: blobResult } = renderHook(() => useProxiedUrl(blobUri))
+    expect(blobResult.current).toEqual({
+      url: blobUri,
+      isLoading: false,
+      error: null,
+      isDirectFallback: false,
+    })
+    expect(mockResolveMediaUrl).not.toHaveBeenCalled()
+  })
 })
 
 describe('clearProxiedUrlCache', () => {

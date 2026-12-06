@@ -239,6 +239,49 @@ describe('verifyTrustStateSeal: holds saved since the seal', () => {
     records.setDecision(PEER, OTHER_FP, null)
     expect(await verify()).toEqual({ status: 'compromised', details: ['trust decisions differ'] })
   })
+
+  it('detects out-of-band tampering of PQC anti-downgrade pins', async () => {
+    records.notePeerPostQuantum(PEER)
+    await seal()
+    expect(await verify()).toEqual({ status: 'sealed' })
+
+    // Attacker edits storage behind the plugin's back to strip the PQC pin.
+    records.clearPeerPostQuantum(PEER)
+    expect(await verify()).toEqual({
+      status: 'compromised',
+      details: ['PQC downgrade pins differ'],
+    })
+  })
+
+  it('detects seal deletion even when only PQC pins exist (no trust decisions)', async () => {
+    records.notePeerPostQuantum(PEER)
+    await seal()
+    await storage.delete(TRUST_SEAL_STORAGE_KEY)
+    expect(await verify()).toEqual({
+      status: 'compromised',
+      details: ['Trust state seal was removed but trust records contain data'],
+    })
+  })
+
+  it('backward-compatibly accepts legacy v2 seals written without pqcPeers and upgrades smoothly', async () => {
+    records.setDecision(PEER, PEER_FP, 'verified')
+    const legacySealPayload = JSON.stringify({
+      v: 2,
+      sealedAt: '2026-01-01T00:00:00.000Z',
+      decisions: records.decisions(),
+      syncVersion: records.syncVersion(),
+      setsAdopted: records.setsAdopted(),
+      accountHolds: records.accountHolds(),
+    })
+    await storage.put(TRUST_SEAL_STORAGE_KEY, new TextEncoder().encode(legacySealPayload))
+
+    // Without local pqcPeers: cleanly sealed (no false compromised warning).
+    expect(await verify()).toEqual({ status: 'sealed' })
+
+    // With local pqcPeers present from before sealing: pending-seal (transparently re-seals, never compromised).
+    records.notePeerPostQuantum(PEER)
+    expect(await verify()).toEqual({ status: 'pending-seal' })
+  })
 })
 
 describe('canonicalJson', () => {

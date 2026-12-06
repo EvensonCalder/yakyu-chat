@@ -27,7 +27,9 @@ vi.mock('react-i18next', () => ({
     t: (key: string, opts?: Record<string, unknown>) =>
       key === 'chat.encryptedAriaLabel' && opts
         ? `Encrypted with ${opts.protocol}, trust ${opts.trust}`
-        : key,
+        : key === 'chat.encryption.tooltip.notes.outerSignature'
+          ? 'Localized outer signature warning'
+          : key,
     i18n: { language: 'en' },
   }),
 }))
@@ -1562,5 +1564,48 @@ describe('MessageBubble media attachments stay outside CollapsibleContent', () =
       expect(collapsible.contains(video)).toBe(false)
     }
     expect(screen.queryByText('chat.showMore')).not.toBeInTheDocument()
+  })
+})
+
+describe('MessageBubble OpenPGP outer-signature red danger shield', () => {
+  it('renders a red danger shield and localized outerSignature warning for outer-signature messages while keeping uncached-key untrusted yellow', () => {
+    const outerSigMsg = createTestMessage({
+      id: 'outer-sig-1',
+      body: 'Suspicious outer-signed message',
+      securityContext: {
+        protocolId: 'openpgp',
+        trust: 'untrusted',
+        notes: ['Signature placed outside encryption layer — sender not authenticated'],
+      },
+    })
+
+    const { container: redContainer } = render(
+      <MessageBubble {...createDefaultProps({ message: outerSigMsg })} />,
+    )
+    const redBadge = redContainer.querySelector('[aria-label="Encrypted with openpgp, trust untrusted"]')
+    expect(redBadge).toBeTruthy()
+    expect(redBadge?.className).toContain('text-fluux-error')
+    expect(redBadge?.className).not.toContain('text-fluux-yellow')
+
+    // Click badge to reveal tooltip and confirm the localized outerSignature note is shown.
+    fireEvent.click(redBadge!)
+    expect(screen.getByText(/Localized outer signature warning/)).toBeInTheDocument()
+
+    const uncachedMsg = createTestMessage({
+      id: 'uncached-key-1',
+      body: 'Normal uncached key message',
+      securityContext: {
+        protocolId: 'openpgp',
+        trust: 'untrusted',
+        notes: ['Sender key not cached — signature not checked'],
+      },
+    })
+    const { container: yellowContainer } = render(
+      <MessageBubble {...createDefaultProps({ message: uncachedMsg })} />,
+    )
+    const yellowBadge = yellowContainer.querySelector('[aria-label="Encrypted with openpgp, trust untrusted"]')
+    expect(yellowBadge).toBeTruthy()
+    expect(yellowBadge?.className).toContain('text-fluux-yellow')
+    expect(yellowBadge?.className).not.toContain('text-fluux-error')
   })
 })

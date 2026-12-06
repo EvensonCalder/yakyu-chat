@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:ffecc6db104a24d2
+// @hash sha256:0ef2b11e6ab80123
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,27 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.27',
+    date: '2026-12-06',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Harden native and WebAssembly OpenPGP decryption with payload size bounds (8 MiB messages, 32 MiB backups), strict Sign-then-Encrypt layer checks with a red warning shield for outer signatures across all 34 locales, and KeyHandle-first encryption-subkey matching.',
+          'Reject unsigned or forged signcrypt ciphertexts before XML parsing, bound archived timestamps lacking <delay/>, and align native +1h signature clock-skew handling with Web.',
+          'Seal and sync post-quantum anti-downgrade pins across devices with full backward compatibility for existing seals and older clients.',
+          'Run WebAssembly OpenPGP key derivation (Argon2id 32 MiB t=3 for v6 keys/backups and stronger SHA-256 S2K for v4) in a dedicated Web Worker, create Unix key temp files with 0600 permissions, and zeroize native cached secret material on drop.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Fix black video first-frame previews across macOS/iOS WKWebView, Safari, Web, and desktop by capturing non-black poster frames, self-healing black cached thumbnails, and preventing video remounts on play.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.26',
     date: '2026-12-05',

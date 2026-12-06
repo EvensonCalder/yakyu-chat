@@ -1,7 +1,7 @@
 // @scope.file tauri.macos_secrets
 // @hash sha256:921780e8124756da
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
-// @ref default tauri.openpgp_storage sha256:ea836771b141206a
+// @ref default tauri.openpgp_storage sha256:0bb72763acc103f6
 // Consolidate macOS keychain secrets into a single cached bundle item so per-item ACL prompts are shared across desktop consumers. Tracks session-scoped access refusals, coordinates staged fresh-start restores, and notifies an optional startup access observer.
 
 //! macOS keychain access lists belong to items, not services. Share one cached

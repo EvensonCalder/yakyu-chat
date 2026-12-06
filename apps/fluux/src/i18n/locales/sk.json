@@ -899,7 +899,8 @@
                     "reverificationFailed": "Re-verification failed",
                     "sessionFailed": "Session could not be established",
                     "staleIdentityKey": "Sent with an identity key that is no longer the device's current one",
-                    "roomMissingRealJid": "The room did not establish the sender’s real JID"
+                    "roomMissingRealJid": "The room did not establish the sender’s real JID",
+                    "outerSignature": "Podpis je umiestnený mimo šifrovacej vrstvy — odosielateľ nie je overený"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Zašifrované kľúčom, ktorý toto zariadenie nemá",

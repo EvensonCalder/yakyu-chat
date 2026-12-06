@@ -1,5 +1,5 @@
 // @scope.file tauri.openpgp_storage
-// @hash sha256:ea836771b141206a
+// @hash sha256:0bb72763acc103f6
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
 // @ref default tauri.macos_secrets sha256:921780e8124756da
 // Persist per-account OpenPGP TSKs on disk protected by Argon2id + AES-256-OCB under a random passphrase stored in the OS keychain. Disables the 0600 cleartext passphrase fallback on macOS so keychain failures surface as hard errors rather than silent at-rest downgrades.
@@ -1433,6 +1433,22 @@ fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
     let mut tmp = path.as_os_str().to_os_string();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
+    #[cfg(unix)]
+    let mut file = {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)
+            .with_context(|| format!("write {}", tmp.display()))?;
+        // Also tighten permissions in case a stale `.tmp` existed with looser mode.
+        file.set_permissions(fs::Permissions::from_mode(0o600))
+            .with_context(|| format!("chmod 0600 {}", tmp.display()))?;
+        file
+    };
+    #[cfg(not(unix))]
     let mut file =
         fs::File::create(&tmp).with_context(|| format!("write {}", tmp.display()))?;
     file.write_all(data)
@@ -3218,4 +3234,21 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_creates_0600_file_even_if_stale_tmp_was_world_readable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = fresh_tmp_dir();
+        let target = dir.join("secret.key");
+        let tmp = dir.join("secret.key.tmp");
+        fs::write(&tmp, b"stale").unwrap();
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644)).unwrap();
+
+        atomic_write(&target, b"confidential-material").unwrap();
+
+        let mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "atomic_write must produce a 0600 file");
+        assert!(!tmp.exists(), ".tmp must be renamed away");
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

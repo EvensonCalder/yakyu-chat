@@ -897,7 +897,8 @@
                     "reverificationFailed": "La revérification a échoué",
                     "sessionFailed": "Impossible d'établir la session",
                     "staleIdentityKey": "Envoyé avec une clé d'identité qui n'est plus la clé actuelle de l'appareil",
-                    "roomMissingRealJid": "Le salon n'a pas établi le JID réel de l'expéditeur"
+                    "roomMissingRealJid": "Le salon n'a pas établi le JID réel de l'expéditeur",
+                    "outerSignature": "Signature placée hors de la couche de chiffrement — expéditeur non authentifié"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Chiffré avec une clé que cet appareil ne possède pas",

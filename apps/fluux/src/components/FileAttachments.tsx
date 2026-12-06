@@ -1,8 +1,9 @@
 // @scope.file ui.file_attachments
-// @hash sha256:83b0e0351676c6d5
+// @hash sha256:c118664faedc7b29
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.reduced_motion sha256:9bd89b3cd55d5c8a
 // @ref default ui.static_image_frame sha256:834e11c52f1c82ad
+// @ref default ui.video_first_frame sha256:9eedce42b05a8df5
 // @ref default ui.media_display_size sha256:cf2d4d283f716f4d
 // @ref default ui.deferred_media_placeholder sha256:99e9274264c30c4e
 // @ref default ui.unplayable_media_card sha256:457f3cd618d6a0a7
@@ -12,9 +13,9 @@
 // @ref default app.utils.download sha256:d88b71355bcb55ad
 // @ref default app.utils.media_support sha256:7f82314839e23829
 // @ref default app.utils.save_action sha256:7a4e114e3afdee5a
-// @ref default app.utils.thumbnail sha256:61d5462ff99a033a
+// @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
 // Render inline attachments within stable preview bounds. Only active, visible inline GIFs can fetch and animate, and manual playback stays independent of inline visibility.
-import { useState, memo } from 'react'
+import { useEffect, useRef, useState, memo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Music, Film, FileText, Archive, File, BookOpen, Loader2, ImageOff, FileX, Play, Image as ImageIcon } from 'lucide-react'
 import { Tooltip } from './Tooltip'
@@ -29,6 +30,7 @@ import { useInlineGifActivity } from '@/hooks/useInlineGifActivity'
 import { useContextMenu } from '@/hooks/useContextMenu'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { useStaticFrameState } from '@/utils/staticImageFrame'
+import { isLocalMediaUrl, useIsBlankPoster, useVideoFirstFrame } from '@/utils/videoFirstFrame'
 import { computeMediaDisplayBox, IMAGE_DISPLAY_BOUNDS, VIDEO_DISPLAY_BOUNDS } from '@/utils/mediaDisplaySize'
 import { isPdfMimeType, isDocumentMimeType, isArchiveMimeType, isEbookMimeType, getFileTypeLabel, isRenderableImageMime } from '@/utils/thumbnail'
 import { downloadAttachment } from '@/utils/download'
@@ -379,6 +381,7 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
   const [loadFailure, setLoadFailure] = useState<MediaLoadFailure | null>(
     () => mediaFailureCache.get(attachment.url) ?? null,
   )
+  const hasPlayedRef = useRef(false)
 
   // Media-autoload gating: defer fetch unless policy allows or user tapped
   const { shouldLoad, approve } = useDeferredMedia(attachment.url, isOwnMessage)
@@ -396,6 +399,31 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
     attachment.thumbnail?.encryption,
     isVideo && shouldLoad && !!attachment.thumbnail?.uri,
   )
+
+  const hasThumbnail = Boolean(attachment.thumbnail?.uri)
+  const rawPosterUrl = hasThumbnail ? proxiedPosterUrl : null
+  const isPosterBlank = useIsBlankPoster(isVideo ? rawPosterUrl : null)
+  const hasUsableThumbnail = Boolean((rawPosterUrl && !isPosterBlank) || (hasThumbnail && isPosterLoading))
+  const extractedPosterUrl = useVideoFirstFrame(
+    proxiedVideoUrl,
+    Boolean(isVideo && shouldLoad && proxiedVideoUrl && !isLoading && error === null && !hasUsableThumbnail),
+  )
+  // Monotonically latch the first extracted poster only if playback has not
+  // started yet, and keep it latched after Play so starting playback never
+  // changes the `<video>` key or interrupts the active stream.
+  const [lockedExtractedPoster, setLockedExtractedPoster] = useState<string | null>(() => extractedPosterUrl)
+  useEffect(() => {
+    if (!extractedPosterUrl) {
+      if (!hasPlayedRef.current) setLockedExtractedPoster(null)
+      return
+    }
+    if (!hasPlayedRef.current) {
+      setLockedExtractedPoster(extractedPosterUrl)
+    }
+  }, [extractedPosterUrl])
+  useEffect(() => {
+    hasPlayedRef.current = false
+  }, [proxiedVideoUrl])
 
   // Early return after hooks
   if (!isVideo) {
@@ -507,18 +535,27 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
     )
   }
 
-  // Without a poster image, WebKit/Safari with preload="metadata" paints a
-  // black frame until playback starts. Appending the W3C media fragment
-  // #t=0.001 (plus playsInline and a guarded loadedmetadata nudge) asks the
-  // engine to decode and paint frame 0 without switching to preload="auto".
-  // Keep src stable while a thumbnail poster is still resolving so the video
-  // element does not reload mid-flight when the poster arrives.
-  const hasThumbnail = Boolean(attachment.thumbnail?.uri)
-  const effectivePosterUrl = hasThumbnail ? proxiedPosterUrl : null
-  const expectPoster = Boolean(effectivePosterUrl || (hasThumbnail && isPosterLoading))
-  const videoSrc = !expectPoster && !proxiedVideoUrl.includes('#')
+  // Without a usable poster image, WebKit/Safari/WKWebView with
+  // preload="metadata" paints a solid black box until playback starts.
+  // 1) Extract a real JPEG first-frame poster client-side (also self-healing
+  //    previously uploaded solid-black thumbnails).
+  // 2) Before playback starts, switching into a dedicated poster-backed mount
+  //    (without `#t=0.001`) ensures WKWebView paints the JPEG poster even when
+  //    extraction finishes after the initial `<video>` element mounted; once
+  //    playback has started (`hasPlayed`), never remount or alter `src`.
+  // 3) For locally cached files (`asset://`, `blob:`, etc.) with no poster yet,
+  //    use `preload="auto"` — zero extra network traffic and immediate frame
+  //    decoding while extraction runs (or if canvas readback is unavailable).
+  // 4) Keep `#t=0.001` (and a guarded loadedmetadata seek nudge) as fallback
+  //    for CORS-restricted remote URLs where canvas readback is blocked.
+  const appliedExtractedPoster = lockedExtractedPoster
+  const effectivePosterUrl = (!isPosterBlank && rawPosterUrl) || appliedExtractedPoster || null
+  const usePosterMode = Boolean(hasUsableThumbnail || appliedExtractedPoster)
+  const videoSrc = !usePosterMode && !proxiedVideoUrl.includes('#')
     ? `${proxiedVideoUrl}#t=0.001`
     : proxiedVideoUrl
+  const preloadMode = !usePosterMode && isLocalMediaUrl(proxiedVideoUrl) ? 'auto' : 'metadata'
+  const videoMountKey = appliedExtractedPoster ? 'extracted-poster' : 'default'
 
   return (
     <div className="pt-2" style={{ maxWidth: `${maxWidthPx}px` }}>
@@ -530,27 +567,31 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
             ResizeObserver scroll-correction feedback loop. */}
         <div className="relative w-full" style={containerStyle}>
           <video
+            key={videoMountKey}
             src={videoSrc}
             controls
             playsInline
-            preload="metadata"
+            preload={preloadMode}
             poster={effectivePosterUrl || undefined}
             className="absolute inset-0 h-full w-full object-contain"
             tabIndex={-1}
+            onPlay={() => { hasPlayedRef.current = true }}
             // No scroll-notify on metadata load: the box is height-locked (see above), so the load
             // never shifts layout — poking the scroll layer would only run a spurious re-anchor that
             // drifts the reading position (the same creep the ImageAttachment onLoad gate prevents).
             onLoadedMetadata={(event) => {
-              if (expectPoster) return
+              if (usePosterMode) return
               const video = event.currentTarget
               if (
                 video.readyState < 2 &&
-                video.currentTime === 0 &&
+                video.currentTime <= 0.001 &&
                 Number.isFinite(video.duration) &&
                 video.duration > 0
               ) {
                 try {
-                  video.currentTime = Math.min(0.001, video.duration / 2)
+                  video.currentTime = video.currentTime === 0
+                    ? Math.min(0.001, video.duration / 2)
+                    : Math.min(0.05, video.duration / 2)
                 } catch {
                   // Ignore engines that forbid seeking before HAVE_CURRENT_DATA.
                 }

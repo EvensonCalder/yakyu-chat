@@ -1,7 +1,7 @@
 // @scope.file app.hooks.use_attachment_url
 // @hash sha256:62ed325ff4ca74af
 // @ref default app.hooks.use_decrypted_media_url sha256:10587f79d4bb7150
-// @ref default app.hooks.use_proxied_url sha256:082822619e26343f
+// @ref default app.hooks.use_proxied_url sha256:4fdf92bc887a3133
 // Unified attachment URL resolver that dispatches to useDecryptedMediaUrl for encrypted attachments and useProxiedUrl for unencrypted ones so media renderers share a single src path.
 // Always invokes both hooks unconditionally while disabling the inactive branch to avoid spurious fetches.
 import { useProxiedUrl } from './useProxiedUrl'

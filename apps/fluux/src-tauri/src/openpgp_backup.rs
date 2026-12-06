@@ -1,5 +1,5 @@
 // @scope.file tauri.openpgp_backup
-// @hash sha256:f3ca716c981d4b7c
+// @hash sha256:f964e8780789858e
 // Encrypt and decrypt Transferable Secret Keys with user passphrases for XEP-0373 PEP secret-key synchronization. Uses RFC 9580 AES-256-OCB with Argon2 SKESK and trims only outer whitespace from passphrases verbatim for cross-client interoperability.
 
 //! Passphrase-based TSK backup for XEP-0373 §5 PEP Secret Key Synchronization.
@@ -45,7 +45,44 @@ use openpgp::{
     types::{AEADAlgorithm, SymmetricAlgorithm},
     KeyHandle,
 };
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
+use std::ops::Deref;
+
+/// Upper bound on decrypted XEP-0373 secret-key backup payload size (32 MiB).
+/// Generous enough for dozens of PQC/classical certificates with photo UIDs,
+/// while bounding decompression-bomb memory usage on untrusted PEP payloads.
+pub(crate) const MAX_BACKUP_PLAINTEXT_BYTES: u64 = 32 * 1024 * 1024;
+
+/// Byte buffer whose contents are overwritten with zeros on drop so serialized
+/// unencrypted TSK material does not linger in freed heap memory.
+struct ZeroizingBytes(Vec<u8>);
+
+impl Deref for ZeroizingBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsRef<[u8]> for ZeroizingBytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Drop for ZeroizingBytes {
+    fn drop(&mut self) {
+        for b in self.0.iter_mut() {
+            // SAFETY: `b` is a valid mutable reference to an owned byte.
+            unsafe {
+                std::ptr::write_volatile(b, 0);
+            }
+        }
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        self.0.clear();
+    }
+}
 
 /// Prepare a backup passphrase for the SKESK S2K: use it **verbatim**,
 /// minus surrounding whitespace.
@@ -91,8 +128,8 @@ pub fn encrypt_tsk_with_passphrase(
 /// Encrypt one or more armored TSKs (primary first, followed by any decrypt-only
 /// secondary keys) into a single standard OpenPGP binary TSK stream wrapped under
 /// `passphrase`, suitable for XEP-0373 §5 PEP secret-key synchronization.
-pub fn encrypt_tsks_with_passphrase(
-    tsk_armoreds: &[String],
+pub fn encrypt_tsks_with_passphrase<S: AsRef<str>>(
+    tsk_armoreds: &[S],
     passphrase: &str,
     use_aead: bool,
 ) -> Result<String> {
@@ -100,16 +137,17 @@ pub fn encrypt_tsks_with_passphrase(
         return Err(anyhow!("no TSK provided for backup"));
     }
 
-    let mut tsk_bytes: Vec<u8> = Vec::new();
+    let mut tsk_bytes = ZeroizingBytes(Vec::new());
     for tsk_armored in tsk_armoreds {
-        let cert = Cert::from_bytes(tsk_armored.as_bytes()).context("parse TSK to back up")?;
+        let cert =
+            Cert::from_bytes(tsk_armored.as_ref().as_bytes()).context("parse TSK to back up")?;
         if !cert.is_tsk() {
             return Err(anyhow!(
                 "backup input is a public key, not a TSK — refusing to publish"
             ));
         }
         cert.as_tsk()
-            .serialize(&mut tsk_bytes)
+            .serialize(&mut tsk_bytes.0)
             .context("serialize TSK to binary")?;
     }
 
@@ -198,19 +236,43 @@ pub fn decrypt_all_tsks_with_passphrase(
     Ok(tsks)
 }
 
-fn decrypt_backup(message_armored: &str, passphrase: &str, policy: &dyn Policy) -> Result<Vec<u8>> {
+fn decrypt_backup(
+    message_armored: &str,
+    passphrase: &str,
+    policy: &dyn Policy,
+) -> Result<ZeroizingBytes> {
+    decrypt_backup_with_limit(
+        message_armored,
+        passphrase,
+        policy,
+        MAX_BACKUP_PLAINTEXT_BYTES,
+    )
+}
+
+fn decrypt_backup_with_limit(
+    message_armored: &str,
+    passphrase: &str,
+    policy: &dyn Policy,
+    max_bytes: u64,
+) -> Result<ZeroizingBytes> {
     let password = Password::from(prepare_passphrase(passphrase));
     let helper = BackupHelper {
         password: &password,
         policy,
     };
-    let mut decryptor = DecryptorBuilder::from_bytes(message_armored.as_bytes())
+    let decryptor = DecryptorBuilder::from_bytes(message_armored.as_bytes())
         .context("parse backup ciphertext")?
         .with_policy(policy, None, helper)
         .context("open backup decryptor (wrong passphrase?)")?;
 
-    let mut tsk_bytes = Vec::new();
-    std::io::copy(&mut decryptor, &mut tsk_bytes).context("read decrypted backup")?;
+    let mut tsk_bytes = ZeroizingBytes(Vec::new());
+    let mut limited = decryptor.take(max_bytes.saturating_add(1));
+    std::io::copy(&mut limited, &mut tsk_bytes.0).context("read decrypted backup")?;
+    if tsk_bytes.0.len() as u64 > max_bytes {
+        return Err(anyhow!(
+            "decrypted backup exceeds maximum allowed size ({max_bytes} bytes)"
+        ));
+    }
     Ok(tsk_bytes)
 }
 
@@ -536,5 +598,19 @@ mod tests {
             .to_hex()
             .to_lowercase();
         assert_eq!(fp, "82973553e2708df2928c1118089050309406e77f");
+    }
+
+    #[test]
+    fn rejects_oversized_backup_payload() {
+        assert_eq!(MAX_BACKUP_PLAINTEXT_BYTES, 32 * 1024 * 1024);
+        let tsk = fresh_tsk();
+        let backup = encrypt_tsk_with_passphrase(&tsk, "bound-check", true).unwrap();
+        let err = decrypt_backup_with_limit(&backup, "bound-check", &StandardPolicy::new(), 64)
+            .err()
+            .expect("payload larger than limit must be rejected");
+        assert!(
+            format!("{err:#}").contains("exceeds maximum allowed size"),
+            "unexpected error: {err:#}"
+        );
     }
 }

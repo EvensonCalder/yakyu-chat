@@ -1,7 +1,7 @@
 import { defineConfig } from 'tsup'
 
 export default defineConfig({
-  entry: ['js/index.ts'],
+  entry: ['js/index.ts', 'js/worker.ts'],
   format: ['esm'],
   dts: true,
   clean: false,

@@ -896,7 +896,8 @@
                     "reverificationFailed": "Erneute Verifizierung fehlgeschlagen",
                     "sessionFailed": "Sitzung konnte nicht hergestellt werden",
                     "staleIdentityKey": "Mit einem Identitätsschlüssel gesendet, der nicht mehr aktuell ist",
-                    "roomMissingRealJid": "Der Raum hat die echte JID des Absenders nicht bestätigt"
+                    "roomMissingRealJid": "Der Raum hat die echte JID des Absenders nicht bestätigt",
+                    "outerSignature": "Signatur liegt außerhalb der Verschlüsselungsschicht — Absender nicht authentifiziert"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Mit einem Schlüssel verschlüsselt, den dieses Gerät nicht hat",

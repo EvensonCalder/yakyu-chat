@@ -5,6 +5,22 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.27] - 2026-12-06
+
+### Security
+
+- Enforce generous decrypted payload bounds (8 MiB for messages, 32 MiB for secret-key backups) in both native Sequoia-PGP and WebAssembly engines to defend against decompression bombs.
+- Verify OpenPGP packet layer ordering so signatures placed outside the encryption layer (Encrypt-then-Sign) are never marked verified; surface them as `untrusted` with a red warning shield and localized tooltip across all 34 languages.
+- Reject unsigned or invalidly signed signcrypt ciphertexts before running the XML parser, and bound `<time/>` on archived messages without `<delay/>` to reject future-dated or pre-2000 timestamps.
+- Match PKESK recipient KeyHandles first and exclude signing-only keys from fallback decryption passes across native and WebAssembly backends (preserving anonymous/wildcard PKESK support).
+- Include post-quantum anti-downgrade pins (`pqcPeers`) in the local trust-state integrity seal and cross-device verification sync with seamless upgrade from legacy seals and older clients.
+- Offload WebAssembly OpenPGP KDF operations (upgraded to Argon2id 32 MiB `t=3` for v6 keys/backups and 8 MiB iterated SHA-256 for legacy v4 keys) to a dedicated Web Worker with automatic main-thread fallback and full backward compatibility for existing keys, Passkey unlock, and backups.
+- Create native OpenPGP atomic-write temporary files with `0600` permissions on Unix, zeroize cached secret key material on drop/forget, and align native signature clock-skew tolerance (+1 hour + `signatureNotYetValid`) with Web.
+
+### Fixed
+
+- Fix black video first-frame previews on macOS/iOS WKWebView, Safari, Web, and desktop by reliably capturing and latching non-black poster frames, self-healing cached black thumbnails, passing `data:`/`blob:` URIs directly through the attachment proxy, and avoiding `<video>` remounts when playback begins.
+
 ## [0.19.0-yakyu.26] - 2026-12-05
 
 ### Improved

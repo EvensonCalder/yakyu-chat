@@ -1,7 +1,7 @@
 // @scope.file openpgp.trust_state_integrity
-// @hash sha256:588da1fa074f7e23
+// @hash sha256:a3fcf9ca7d61b330
 // @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
-// @ref default openpgp.trust_records sha256:9786b32625d18c14
+// @ref default openpgp.trust_records sha256:168ee87fe0dac444
 // Maintain an encrypt-and-sign-to-self integrity seal over local trust decisions and verification-sync metadata in plugin storage to detect out-of-band tampering. Reports a mismatched or missing post-write seal as compromised so the app can alert the user and require explicit resealing.
 
 /**
@@ -26,7 +26,7 @@
 
 import type { PluginStorage } from '@fluux/sdk'
 import { fingerprintsEqual } from './fingerprintCompare'
-import { parseKeyLists } from './trustRecords'
+import { parseKeyLists, parsePqcPeers } from './trustRecords'
 import type { KeyDecision, TrustStateVerdict } from './trustTypes'
 import type { DecryptFn, EncryptFn } from './verificationSync'
 
@@ -43,6 +43,12 @@ interface TrustStateSealPayload {
   setsAdopted: boolean
   /** Absent from a seal written before held keys were synced: none then. */
   accountHolds?: Record<string, string[]>
+  /**
+   * Absent from a seal written before PQC anti-downgrade pins were sealed.
+   * Legacy `v: 2` seals without this field stay accepted and transparently
+   * upgrade on the next seal write without false `compromised` alerts.
+   */
+  pqcPeers?: Record<string, string>
 }
 
 /**
@@ -55,6 +61,8 @@ export interface TrustStateReading {
   setsAdopted(): boolean
   /** The keys held on the account's devices, in the form `parseKeyLists` gives. */
   accountHolds(): Record<string, string[]>
+  /** Contacts pinned to post-quantum encryption, in the form `parsePqcPeers` gives. */
+  pqcPeers?(): Record<string, string>
 }
 
 /** A copy of what the seal covers, as the records hold it now. */
@@ -63,11 +71,13 @@ export function copyTrustState(records: TrustStateReading): TrustStateReading {
   const syncVersion = records.syncVersion()
   const setsAdopted = records.setsAdopted()
   const accountHolds = canonicalJson(records.accountHolds())
+  const pqcPeers = canonicalJson(parsePqcPeers(records.pqcPeers?.()))
   return {
     decisions: () => JSON.parse(decisions) as Record<string, Record<string, KeyDecision>>,
     syncVersion: () => syncVersion,
     setsAdopted: () => setsAdopted,
     accountHolds: () => JSON.parse(accountHolds) as Record<string, string[]>,
+    pqcPeers: () => JSON.parse(pqcPeers) as Record<string, string>,
   }
 }
 
@@ -77,7 +87,8 @@ export function sameTrustState(a: TrustStateReading, b: TrustStateReading): bool
     canonicalJson(a.decisions()) === canonicalJson(b.decisions()) &&
     a.syncVersion() === b.syncVersion() &&
     a.setsAdopted() === b.setsAdopted() &&
-    canonicalJson(a.accountHolds()) === canonicalJson(b.accountHolds())
+    canonicalJson(a.accountHolds()) === canonicalJson(b.accountHolds()) &&
+    canonicalJson(parsePqcPeers(a.pqcPeers?.())) === canonicalJson(parsePqcPeers(b.pqcPeers?.()))
   )
 }
 
@@ -115,6 +126,7 @@ export async function sealTrustState(
     syncVersion: records.syncVersion(),
     setsAdopted: records.setsAdopted(),
     accountHolds: records.accountHolds(),
+    pqcPeers: parsePqcPeers(records.pqcPeers?.()),
   }
   const armored = await encryptFn(JSON.stringify(payload), ownPublicArmored)
   await storage.put(TRUST_SEAL_STORAGE_KEY, encodeText(armored))
@@ -156,7 +168,8 @@ export async function verifyTrustStateSeal(
   ownFingerprint: string,
   isKeyUnavailable: (err: unknown) => boolean = () => false,
 ): Promise<TrustStateVerdict> {
-  const empty = Object.keys(records.decisions()).length === 0
+  const localPqcPeers = parsePqcPeers(records.pqcPeers?.())
+  const empty = Object.keys(records.decisions()).length === 0 && Object.keys(localPqcPeers).length === 0
   const sealArmored = decodeText(await storage.get(TRUST_SEAL_STORAGE_KEY))
 
   if (!sealArmored) {
@@ -206,6 +219,15 @@ export async function verifyTrustStateSeal(
   if (canonicalJson(parseKeyLists(payload.accountHolds)) !== canonicalJson(records.accountHolds())) {
     details.push('keys held on the account\'s devices differ')
   }
+  const legacySealWithoutPqcPeers = payload.pqcPeers === undefined
+  if (!legacySealWithoutPqcPeers) {
+    if (canonicalJson(parsePqcPeers(payload.pqcPeers)) !== canonicalJson(localPqcPeers)) {
+      details.push('PQC downgrade pins differ')
+    }
+  }
   if (details.length > 0) return { status: 'compromised', details }
-  return canonicalJson(sealedDecisions) === canonicalJson(decisions) ? { status: 'sealed' } : { status: 'pending-seal' }
+  const needsUpgradeSeal =
+    canonicalJson(sealedDecisions) !== canonicalJson(decisions) ||
+    (legacySealWithoutPqcPeers && Object.keys(localPqcPeers).length > 0)
+  return needsUpgradeSeal ? { status: 'pending-seal' } : { status: 'sealed' }
 }

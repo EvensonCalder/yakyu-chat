@@ -1,5 +1,5 @@
 // @scope.file openpgp.open_pgpplugin_base
-// @hash sha256:aba9d873162ec8d6
+// @hash sha256:172e99bdfc403341
 // @ref default openpgp.backup_identity sha256:902778b3655d1b98
 // @ref default openpgp.backup_marker sha256:3333d5919e876178
 // @ref default openpgp.backup_passphrase sha256:64cbb7babb895a2d
@@ -11,9 +11,9 @@
 // @ref default openpgp.passphrase_format_header sha256:e9c1efd06945392c
 // @ref default openpgp.peer_cert_cache sha256:d224c52c99308104
 // @ref default openpgp.secret_key_probe sha256:5d48cebbad7e83f0
-// @ref default openpgp.trust_records sha256:9786b32625d18c14
-// @ref default openpgp.trust_state_integrity sha256:588da1fa074f7e23
-// @ref default openpgp.verification_sync sha256:57554a1ab1e20d31
+// @ref default openpgp.trust_records sha256:168ee87fe0dac444
+// @ref default openpgp.trust_state_integrity sha256:a3fcf9ca7d61b330
+// @ref default openpgp.verification_sync sha256:35a19c966213dce9
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // @ref default sdk.core.e2ee.payload_envelope sha256:3ccd7d3d55a40f2b
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -161,6 +161,7 @@ import {
   SecretKeyBackupProbeError,
 } from './secretKeyProbe'
 import {
+  OUTER_SIGNATURE_NOTE,
   type BackupProbeResult,
   type BackupRecoveryMode,
   type CertValidation,
@@ -320,6 +321,13 @@ interface PendingVerification {
 const SIGNATURE_BUFFER_SIZE = 50
 const SIGNATURE_BUFFER_TTL_MS = 10 * 60 * 1000
 const SIGNCRYPT_CLOCK_SKEW_MS = 7 * 24 * 60 * 60 * 1000
+/**
+ * Lower bound for archived signcrypt `<time/>` when the server omitted a
+ * `<delay/>` stamp (2000-01-01T00:00:00Z, 16 years before XEP-0373 existed).
+ * Prevents epoch-zero / year-0001 timestamp spoofing while never rejecting
+ * any legitimate historical XMPP message.
+ */
+const MIN_SIGNCRYPT_EPOCH_MS = Date.UTC(2000, 0, 1)
 const PROBE_NEGATIVE_TTL_SECONDS = 300
 const PROBE_TRANSIENT_TTL_SECONDS = 30
 
@@ -1236,7 +1244,9 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
    */
   private onTrustRecordsChanged(change: TrustRecordsChange): void {
     if (change.loaded) return
-    const publish = (change.verified || (change.decisions && this.hasUnsharedHolds())) && this._syncingFromRemoteCount === 0
+    const publish =
+      (change.verified || change.pqcPins === true || (change.decisions && this.hasUnsharedHolds())) &&
+      this._syncingFromRemoteCount === 0
     if (!this.trustStateAccepted()) {
       if (publish) this._verifiedChangedBeforeAccepted = true
       return
@@ -2770,9 +2780,15 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
         for (const peer of Object.keys(remote.sets)) {
           if (!before.has(peer)) this.approveUnrecordedActiveKeys(peer)
         }
+        if (remote.pqcPeers !== undefined) {
+          this.trustRecords.setPqcPeers(remote.pqcPeers)
+        }
         this.trustRecords.setSyncVersion(remote.version)
       } else {
         holdListed()
+        if (remote.pqcPeers !== undefined) {
+          this.trustRecords.mergePqcPeers(remote.pqcPeers)
+        }
       }
       // A key verified now needs no hold on any device.
       this.trustRecords.setAccountHolds(
@@ -2853,6 +2869,7 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     if (!current()) return
     const sets = this.trustRecords.verifiedSets()
     const held = this.accountHoldsToPublish(sets)
+    const pqcPeers = this.trustRecords.pqcPeers()
     await publishVerificationSets(
       ctx,
       (plaintext, recipientKey) => this.encryptToRecipients(ctx.account.jid, [recipientKey], plaintext),
@@ -2860,6 +2877,7 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
       sets,
       nextVersion,
       held,
+      pqcPeers,
     )
     if (!current()) return
     this.trustRecords.adoptSets()
@@ -4459,7 +4477,7 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
   }
 
   // @scope openpgp.verify_signcrypt
-  // @hash sha256:1aa8fd9f0cdd1e32
+  // @hash sha256:8f29dd29b90b9390
   // @implements spec.stanza_encryption sha256:675e698ae3feca9f
   // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
   // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -4519,58 +4537,12 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
       throw this.toPluginError('decrypt', err)
     }
 
-    const envelope = this.unwrapOrRethrow(output.plaintext)
-    // XEP-0373 §3.1 reflection defence. Received messages: the envelope
-    // `<to/>` MUST name us — otherwise an attacker has reflected someone
-    // else's ciphertext back at us. Self-outgoing carbons / MAM-replays:
-    // we sent the message TO the conversation peer, so `<to/>` names the
-    // peer; checking for our own JID would always fail. Invert the check
-    // — addressees must contain the peer we opened the conversation with.
-    const expectedAddressee = context?.roomJid ?? (isSelfOutgoing ? peer : ownBareJid)
-    if (!envelope.addressees.some((addr: string) => getBareJid(addr) === expectedAddressee)) {
-      throw new E2EEPluginError(
-        'permanent',
-        'envelope-reflection',
-        `${this.pluginName()}: signcrypt <to/> does not address ${expectedAddressee}`,
-      )
-    }
-    // Timestamp skew check — three modes:
-    //
-    // 1. Live messages: validate <time/> against now() ± 7 days.
-    // 2. MAM archive (fromArchive + archiveTimestamp): validate <time/>
-    //    against the <delay/> stamp ± 7 days. The message is old but
-    //    the envelope timestamp should be consistent with when the
-    //    server recorded it.
-    // 3. Retry (fromRetry): skip — the timestamp was already validated
-    //    on original live delivery; only the signature is pending.
-    if (context?.fromRetry) {
-      // Already validated on first delivery — skip.
-    } else if (context?.fromArchive && context.archiveTimestamp) {
-      const skew = Math.abs(envelope.timestamp.getTime() - context.archiveTimestamp.getTime())
-      if (skew > SIGNCRYPT_CLOCK_SKEW_MS) {
-        throw new E2EEPluginError(
-          'permanent',
-          'envelope-stale',
-          `${this.pluginName()}: signcrypt <time/> is ${Math.round(skew / 1000)}s off the archive <delay/> (±7-day tolerance)`,
-        )
-      }
-    } else if (!context?.fromArchive) {
-      const skew = Math.abs(envelope.timestamp.getTime() - this.now())
-      if (skew > SIGNCRYPT_CLOCK_SKEW_MS) {
-        throw new E2EEPluginError(
-          'permanent',
-          'envelope-stale',
-          `${this.pluginName()}: signcrypt <time/> is ${Math.round(skew / 1000)}s outside the ±7-day skew window`,
-        )
-      }
-    }
-
-    // XEP-0373 signcrypt mandate + verifier-set classification. Branch on the
-    // discrete `signatureStatus` so a genuine forgery (a cert we hold IS the
-    // issuer but the signature is invalid → permanent) is kept distinct from an
-    // uncached signing device (the issuer is not in our verifier set → defer).
+    // XEP-0373 signcrypt mandate: reject unsigned (`none`) or forged (`bad`)
+    // ciphertexts BEFORE invoking the XML parser on `output.plaintext` so
+    // unauthenticated attacker-controlled bytes never reach the XML parser.
+    // `missing-key` and `outer-signature` proceed through envelope checks and
+    // surface as untrusted (with an explicit red warning for `outer-signature`).
     if (output.signatureStatus === 'none') {
-      // Signcrypt requires a signature — none present is a malformed message.
       throw new E2EEPluginError(
         'permanent',
         'signature-missing',
@@ -4596,6 +4568,63 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
         `${this.pluginName()}: signcrypt signature did not verify against available sender key`,
       )
     }
+
+    const envelope = this.unwrapOrRethrow(output.plaintext)
+    // XEP-0373 §3.1 reflection defence. Received messages: the envelope
+    // `<to/>` MUST name us — otherwise an attacker has reflected someone
+    // else's ciphertext back at us. Self-outgoing carbons / MAM-replays:
+    // we sent the message TO the conversation peer, so `<to/>` names the
+    // peer; checking for our own JID would always fail. Invert the check
+    // — addressees must contain the peer we opened the conversation with.
+    const expectedAddressee = context?.roomJid ?? (isSelfOutgoing ? peer : ownBareJid)
+    if (!envelope.addressees.some((addr: string) => getBareJid(addr) === expectedAddressee)) {
+      throw new E2EEPluginError(
+        'permanent',
+        'envelope-reflection',
+        `${this.pluginName()}: signcrypt <to/> does not address ${expectedAddressee}`,
+      )
+    }
+    // Timestamp skew check — four modes:
+    //
+    // 1. Retry (fromRetry): skip — the timestamp was already validated
+    //    on original live delivery; only the signature is pending.
+    // 2. MAM archive with `<delay/>` (fromArchive + archiveTimestamp): validate
+    //    `<time/>` against the `<delay/>` stamp ± 7 days.
+    // 3. MAM archive without `<delay/>` (fromArchive, no archiveTimestamp):
+    //    still reject future timestamps beyond `now() + 7 days` and pre-2000
+    //    implausible timestamps.
+    // 4. Live messages: validate `<time/>` against `now()` ± 7 days.
+    if (context?.fromRetry) {
+      // Already validated on first delivery — skip.
+    } else if (context?.fromArchive && context.archiveTimestamp) {
+      const skew = Math.abs(envelope.timestamp.getTime() - context.archiveTimestamp.getTime())
+      if (skew > SIGNCRYPT_CLOCK_SKEW_MS) {
+        throw new E2EEPluginError(
+          'permanent',
+          'envelope-stale',
+          `${this.pluginName()}: signcrypt <time/> is ${Math.round(skew / 1000)}s off the archive <delay/> (±7-day tolerance)`,
+        )
+      }
+    } else if (context?.fromArchive) {
+      const ts = envelope.timestamp.getTime()
+      if (ts > this.now() + SIGNCRYPT_CLOCK_SKEW_MS || ts < MIN_SIGNCRYPT_EPOCH_MS) {
+        throw new E2EEPluginError(
+          'permanent',
+          'envelope-stale',
+          `${this.pluginName()}: archived signcrypt <time/> (${envelope.timestamp.toISOString()}) is outside acceptable bounds`,
+        )
+      }
+    } else {
+      const skew = Math.abs(envelope.timestamp.getTime() - this.now())
+      if (skew > SIGNCRYPT_CLOCK_SKEW_MS) {
+        throw new E2EEPluginError(
+          'permanent',
+          'envelope-stale',
+          `${this.pluginName()}: signcrypt <time/> is ${Math.round(skew / 1000)}s outside the ±7-day skew window`,
+        )
+      }
+    }
+
     if (output.signatureStatus === 'missing-key') {
       if (context?.roomJid) {
         throw new E2EEPluginError('transient', 'peer-key-missing', 'The room sender’s signing key is unavailable')
@@ -5046,6 +5075,13 @@ export abstract class OpenPGPPluginBase implements E2EEPlugin {
     output: DecryptOutput,
     eligibilityTime?: Date,
   ): SecurityContext {
+    if (output.signatureStatus === 'outer-signature') {
+      return {
+        protocolId: OPENPGP_DESCRIPTOR.id,
+        trust: 'untrusted',
+        notes: [OUTER_SIGNATURE_NOTE],
+      }
+    }
     // Fingerprints eligible to grant trust for THIS message: the active
     // partition always, plus any inactive cert eligible at `eligibilityTime`
     // (archive/deferred). A live message (`eligibilityTime` undefined) ⇒ active

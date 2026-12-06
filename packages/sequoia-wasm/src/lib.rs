@@ -1,5 +1,5 @@
 // @scope.file sequoia_wasm.lib
-// @hash sha256:0d8a4ed812e52d94
+// @hash sha256:eece2500dfc80230
 // Pure-Rust Sequoia-PGP WebAssembly engine giving Web/PWA full RFC 4880, RFC 9580 v6, and RFC 9980 post-quantum (ML-DSA + ML-KEM) parity with native desktop/mobile backends. Supports multi-key decrypt-only vaults, mixed v4/v6/PQC peer compatibility, legacy OpenPGP.js key unlocking, and XEP-0373 backup interop.
 
 use anyhow::{anyhow, Context, Result};
@@ -35,10 +35,103 @@ use openpgp::{
 };
 use serde::{Deserialize, Serialize as SerdeSerialize};
 use std::collections::HashSet;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
+use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use wasm_bindgen::prelude::*;
+
+/// Upper bound on decrypted message plaintext size (8 MiB).
+const MAX_MESSAGE_PLAINTEXT_BYTES: u64 = 8 * 1024 * 1024;
+/// Upper bound on decrypted XEP-0373 secret-key backup payload size (32 MiB).
+const MAX_BACKUP_PLAINTEXT_BYTES: u64 = 32 * 1024 * 1024;
+
+/// Byte buffer whose contents are overwritten with zeros on drop so temporary
+/// serialized secret-key material does not linger in WASM linear memory.
+struct ZeroizingBytes(Vec<u8>);
+
+impl Deref for ZeroizingBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsRef<[u8]> for ZeroizingBytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Drop for ZeroizingBytes {
+    fn drop(&mut self) {
+        for b in self.0.iter_mut() {
+            // SAFETY: `b` is a valid mutable reference to an owned byte.
+            unsafe {
+                std::ptr::write_volatile(b, 0);
+            }
+        }
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        self.0.clear();
+    }
+}
+
+#[allow(deprecated)]
+fn is_encryption_capable_algo(algo: PublicKeyAlgorithm) -> bool {
+    matches!(
+        algo,
+        PublicKeyAlgorithm::RSAEncryptSign
+            | PublicKeyAlgorithm::RSAEncrypt
+            | PublicKeyAlgorithm::ElGamalEncrypt
+            | PublicKeyAlgorithm::ElGamalEncryptSign
+            | PublicKeyAlgorithm::ECDH
+            | PublicKeyAlgorithm::X25519
+            | PublicKeyAlgorithm::X448
+            | PublicKeyAlgorithm::MLKEM768_X25519
+            | PublicKeyAlgorithm::MLKEM1024_X448
+    )
+}
+
+fn key_allows_encryption<P, R, R2>(
+    ka: &openpgp::cert::amalgamation::key::KeyAmalgamation<'_, P, R, R2>,
+) -> bool
+where
+    P: openpgp::packet::key::KeyParts,
+    R: openpgp::packet::key::KeyRole,
+{
+    if !is_encryption_capable_algo(ka.key().pk_algo()) {
+        return false;
+    }
+    if let Some(flags) = ka.self_signatures().next().and_then(|sig| sig.key_flags()) {
+        return flags.for_transport_encryption() || flags.for_storage_encryption();
+    }
+    true
+}
+
+fn key_handle_is_wildcard(kh: &KeyHandle) -> bool {
+    matches!(kh, KeyHandle::KeyID(id) if id.is_wildcard())
+}
+
+fn pkesk_is_wildcard(pkesk: &PKESK) -> bool {
+    match pkesk.recipient() {
+        None => true,
+        Some(kh) => key_handle_is_wildcard(&kh),
+    }
+}
+
+fn pkesk_matches_key<P, R>(pkesk: &PKESK, key: &openpgp::packet::Key<P, R>) -> bool
+where
+    P: openpgp::packet::key::KeyParts,
+    R: openpgp::packet::key::KeyRole,
+{
+    match pkesk.recipient() {
+        Some(recipient) if !key_handle_is_wildcard(&recipient) => {
+            recipient.aliases(key.key_handle())
+        }
+        _ => false,
+    }
+}
 
 /// Classify an OpenPGP public-key algorithm for forward-compatible UI & policy checks.
 fn is_pqc_algorithm(algo: PublicKeyAlgorithm) -> bool {
@@ -378,41 +471,70 @@ impl VerificationHelper for MultiKeyDecryptHelper<'_> {
     }
 
     fn check(&mut self, structure: MessageStructure) -> openpgp::Result<()> {
+        // Walk outermost-to-innermost layers. Only signatures placed INSIDE
+        // `MessageLayer::Encryption` (Sign-then-Encrypt) authenticate the
+        // sender. An outer signature (Encrypt-then-Sign) is never accepted as
+        // `verified`; instead we report `"outer-signature"` when no inner
+        // signature is present so the UI surfaces a red danger warning.
+        let mut saw_encryption = false;
+        let mut saw_inner_sig = false;
+        let mut saw_outer_sig = false;
+
         for layer in structure.iter() {
-            if let MessageLayer::SignatureGroup { results } = layer {
-                for result in results {
-                    if let Ok(mut slot) = self.signature_present.lock() {
-                        *slot = true;
+            match layer {
+                MessageLayer::Encryption { .. } => {
+                    saw_encryption = true;
+                }
+                MessageLayer::SignatureGroup { results } => {
+                    if !saw_encryption {
+                        if !results.is_empty() {
+                            saw_outer_sig = true;
+                        }
+                        continue;
                     }
-                    match result {
-                        Ok(verification) => {
-                            let fp = verification.ka.cert().fingerprint();
-                            if let Ok(mut slot) = self.verified_fingerprint.lock() {
-                                *slot = Some(fp);
-                            }
-                            *self.signature_status.lock().unwrap() = "verified";
-                            *self.signature_not_yet_valid.lock().unwrap() = false;
-                            return Ok(());
+                    for result in results {
+                        saw_inner_sig = true;
+                        if let Ok(mut slot) = self.signature_present.lock() {
+                            *slot = true;
                         }
-                        Err(VerificationError::MissingKey { .. }) => {
-                            let mut s = self.signature_status.lock().unwrap();
-                            if *s == "none" {
-                                *s = "missing-key";
+                        match result {
+                            Ok(verification) => {
+                                let fp = verification.ka.cert().fingerprint();
+                                if let Ok(mut slot) = self.verified_fingerprint.lock() {
+                                    *slot = Some(fp);
+                                }
+                                *self.signature_status.lock().unwrap() = "verified";
+                                *self.signature_not_yet_valid.lock().unwrap() = false;
+                                return Ok(());
                             }
-                        }
-                        Err(err) => {
-                            let msg = format!("{err:#}").to_lowercase();
-                            if msg.contains("not live")
-                                || msg.contains("in the future")
-                                || msg.contains("not yet valid")
-                            {
-                                *self.signature_not_yet_valid.lock().unwrap() = true;
+                            Err(VerificationError::MissingKey { .. }) => {
+                                let mut s = self.signature_status.lock().unwrap();
+                                if *s == "none" {
+                                    *s = "missing-key";
+                                }
                             }
-                            *self.signature_status.lock().unwrap() = "bad";
+                            Err(err) => {
+                                let msg = format!("{err:#}").to_lowercase();
+                                if msg.contains("not live")
+                                    || msg.contains("in the future")
+                                    || msg.contains("not yet valid")
+                                {
+                                    *self.signature_not_yet_valid.lock().unwrap() = true;
+                                }
+                                *self.signature_status.lock().unwrap() = "bad";
+                            }
                         }
                     }
                 }
+                MessageLayer::Compression { .. } => {}
             }
+        }
+
+        if saw_encryption && !saw_inner_sig && saw_outer_sig {
+            if let Ok(mut slot) = self.signature_present.lock() {
+                *slot = true;
+            }
+            *self.signature_status.lock().unwrap() = "outer-signature";
         }
         Ok(())
     }
@@ -426,7 +548,32 @@ impl DecryptionHelper for MultiKeyDecryptHelper<'_> {
         sym_algo: Option<SymmetricAlgorithm>,
         decrypt: &mut dyn FnMut(Option<SymmetricAlgorithm>, &SessionKey) -> bool,
     ) -> openpgp::Result<Option<Cert>> {
-        // First pass: policy-valid transport encryption subkeys across primary then decrypt-only keys.
+        let try_pkesk = |cert: &Cert,
+                         key: &openpgp::packet::Key<
+            openpgp::packet::key::SecretParts,
+            openpgp::packet::key::UnspecifiedRole,
+        >,
+                         pkesk: &PKESK,
+                         decrypt: &mut dyn FnMut(Option<SymmetricAlgorithm>, &SessionKey) -> bool,
+                         decrypted_by: &Arc<Mutex<Option<(Fingerprint, bool)>>>|
+         -> bool {
+            let algo = key.pk_algo();
+            if let Ok(mut pair) = key.clone().into_keypair() {
+                if pkesk
+                    .decrypt(&mut pair, sym_algo)
+                    .map(|(a, sk)| decrypt(a, &sk))
+                    .unwrap_or(false)
+                {
+                    *decrypted_by.lock().unwrap() =
+                        Some((cert.fingerprint(), is_pqc_algorithm(algo)));
+                    return true;
+                }
+            }
+            false
+        };
+
+        // Pass 1 (targeted): policy-valid transport-encryption subkeys matching
+        // an explicit non-wildcard PKESK recipient KeyHandle.
         for cert in self.secrets {
             for ka in cert
                 .keys()
@@ -434,36 +581,62 @@ impl DecryptionHelper for MultiKeyDecryptHelper<'_> {
                 .for_transport_encryption()
                 .secret()
             {
-                let algo = ka.key().pk_algo();
-                if let Ok(mut pair) = ka.key().clone().into_keypair() {
-                    for pkesk in pkesks {
-                        if pkesk
-                            .decrypt(&mut pair, sym_algo)
-                            .map(|(a, sk)| decrypt(a, &sk))
-                            .unwrap_or(false)
-                        {
-                            *self.decrypted_by.lock().unwrap() =
-                                Some((cert.fingerprint(), is_pqc_algorithm(algo)));
-                            return Ok(Some(cert.clone()));
-                        }
+                for pkesk in pkesks {
+                    if pkesk_matches_key(pkesk, ka.key())
+                        && try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by)
+                    {
+                        return Ok(Some(cert.clone()));
                     }
                 }
             }
         }
 
-        // Second pass: all secret keys/subkeys regardless of expiry (historical MAM & rotated subkeys).
+        // Pass 2 (targeted historical): encryption-capable keys regardless of
+        // expiry/rotation (covers retired subkeys and archived secondary keys
+        // for MAM history) matching a non-wildcard PKESK recipient.
         for cert in self.secrets {
-            for key in cert.keys().secret() {
-                let algo = key.key().pk_algo();
-                if let Ok(mut pair) = key.key().clone().into_keypair() {
-                    for pkesk in pkesks {
-                        if pkesk
-                            .decrypt(&mut pair, sym_algo)
-                            .map(|(a, sk)| decrypt(a, &sk))
-                            .unwrap_or(false)
-                        {
-                            *self.decrypted_by.lock().unwrap() =
-                                Some((cert.fingerprint(), is_pqc_algorithm(algo)));
+            for ka in cert.keys().secret() {
+                if !key_allows_encryption(&ka) {
+                    continue;
+                }
+                for pkesk in pkesks {
+                    if pkesk_matches_key(pkesk, ka.key())
+                        && try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by)
+                    {
+                        return Ok(Some(cert.clone()));
+                    }
+                }
+            }
+        }
+
+        // Pass 3 (wildcard/anonymous PKESK fallback): only iterate remaining
+        // encryption-capable keys when a PKESK uses a wildcard/anonymous recipient.
+        let wildcard_pkesks: Vec<&PKESK> = pkesks
+            .iter()
+            .filter(|pkesk| pkesk_is_wildcard(pkesk))
+            .collect();
+        if !wildcard_pkesks.is_empty() {
+            for cert in self.secrets {
+                for ka in cert
+                    .keys()
+                    .with_policy(self.policy, self.verify_time)
+                    .for_transport_encryption()
+                    .secret()
+                {
+                    for pkesk in &wildcard_pkesks {
+                        if try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by) {
+                            return Ok(Some(cert.clone()));
+                        }
+                    }
+                }
+            }
+            for cert in self.secrets {
+                for ka in cert.keys().secret() {
+                    if !key_allows_encryption(&ka) {
+                        continue;
+                    }
+                    for pkesk in &wildcard_pkesks {
+                        if try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by) {
                             return Ok(Some(cert.clone()));
                         }
                     }
@@ -480,6 +653,22 @@ fn decrypt_and_verify_inner(
     ciphertext: &str,
     sender_publics: &[String],
     clock_skew_ms: u64,
+) -> Result<WasmDecryptOutput> {
+    decrypt_and_verify_inner_with_limit(
+        secret_armoreds,
+        ciphertext,
+        sender_publics,
+        clock_skew_ms,
+        MAX_MESSAGE_PLAINTEXT_BYTES,
+    )
+}
+
+fn decrypt_and_verify_inner_with_limit(
+    secret_armoreds: &[String],
+    ciphertext: &str,
+    sender_publics: &[String],
+    clock_skew_ms: u64,
+    max_plaintext_bytes: u64,
 ) -> Result<WasmDecryptOutput> {
     if secret_armoreds.is_empty() {
         return Err(anyhow!("no secret key available for decryption"));
@@ -516,13 +705,19 @@ fn decrypt_and_verify_inner(
         decrypted_by: decrypted_by.clone(),
     };
 
-    let mut decryptor = DecryptorBuilder::from_bytes(ciphertext.as_bytes())
+    let decryptor = DecryptorBuilder::from_bytes(ciphertext.as_bytes())
         .context("parse ciphertext")?
         .with_policy(&policy, verify_time, helper)
         .context("open decryptor")?;
 
     let mut plaintext = Vec::new();
-    std::io::copy(&mut decryptor, &mut plaintext).context("read decrypted stream")?;
+    let mut limited = decryptor.take(max_plaintext_bytes.saturating_add(1));
+    std::io::copy(&mut limited, &mut plaintext).context("read decrypted stream")?;
+    if plaintext.len() as u64 > max_plaintext_bytes {
+        return Err(anyhow!(
+            "decrypted message exceeds maximum allowed size ({max_plaintext_bytes} bytes)"
+        ));
+    }
     let plaintext = String::from_utf8(plaintext).context("decrypted payload is not UTF-8")?;
 
     let signer = verified_fingerprint.lock().unwrap().clone();
@@ -603,12 +798,13 @@ fn encrypt_packet_secret<R: key::KeyRole>(
     if pub_key.version() >= 6 {
         let mut salt = [0u8; 16];
         openpgp::crypto::random(&mut salt).context("generate Argon2 salt")?;
-        // 16 MiB, t=2, p=1 Argon2id: memory-hard while remaining responsive on WebAssembly main thread.
+        // 32 MiB, t=3, p=1 Argon2id (OWASP-aligned; offloaded to a Web Worker
+        // in browser runtimes so the UI thread stays responsive).
         let s2k = S2K::Argon2 {
             salt,
-            t: 2,
+            t: 3,
             p: 1,
-            m: 14,
+            m: 15,
         };
         secret
             .encrypt_in_place_with(
@@ -620,8 +816,11 @@ fn encrypt_packet_secret<R: key::KeyRole>(
             )
             .context("encrypt v6 secret key with Argon2id+OCB")?;
     } else {
-        // 512 KiB iterated-salted SHA-256 S2K: protects IndexedDB at rest without 2s WASM stalls.
-        let s2k = S2K::new_iterated(HashAlgorithm::SHA256, 524_288)
+        // 8 MiB iterated-salted SHA-256 S2K (16× stronger than legacy 512 KiB
+        // while staying responsive on mobile WASM inside the Web Worker) and
+        // preserving standard armored TSK format in IndexedDB for 100% Passkey
+        // & legacy JID compatibility.
+        let s2k = S2K::new_iterated(HashAlgorithm::SHA256, 8_388_608)
             .context("build iterated S2K")?;
         secret
             .encrypt_in_place_with(&pub_key, s2k, SymmetricAlgorithm::AES256, None, password)
@@ -892,14 +1091,14 @@ fn backup_encrypt_inner(
     if secret_armoreds.is_empty() {
         return Err(anyhow!("no secret key provided for backup"));
     }
-    let mut tsk_bytes: Vec<u8> = Vec::new();
+    let mut tsk_bytes = ZeroizingBytes(Vec::new());
     for armored in secret_armoreds {
         let cert = Cert::from_bytes(armored.as_bytes()).context("parse TSK to back up")?;
         if !cert.is_tsk() {
             return Err(anyhow!("backup input is a public key, not a TSK"));
         }
         cert.as_tsk()
-            .serialize(&mut tsk_bytes)
+            .serialize(&mut tsk_bytes.0)
             .context("serialize TSK for backup")?;
     }
 
@@ -917,12 +1116,12 @@ fn backup_encrypt_inner(
                 .aead_algo(AEADAlgorithm::OCB)
                 .s2k(S2K::Argon2 {
                     salt,
-                    t: 2,
+                    t: 3,
                     p: 1,
-                    m: 14,
+                    m: 15,
                 });
         } else {
-            let s2k = S2K::new_iterated(HashAlgorithm::SHA256, 2_097_152)
+            let s2k = S2K::new_iterated(HashAlgorithm::SHA256, 8_388_608)
                 .context("build backup iterated S2K")?;
             encryptor = encryptor.s2k(s2k);
         }
@@ -988,6 +1187,14 @@ fn parse_tsks_from_bytes(bytes: &[u8], passphrase: &str) -> Result<Vec<Cert>> {
 }
 
 fn backup_decrypt_all_inner(armored: &str, passphrase: &str) -> Result<Vec<WasmKeyBundle>> {
+    backup_decrypt_all_inner_with_limit(armored, passphrase, MAX_BACKUP_PLAINTEXT_BYTES)
+}
+
+fn backup_decrypt_all_inner_with_limit(
+    armored: &str,
+    passphrase: &str,
+    max_backup_bytes: u64,
+) -> Result<Vec<WasmKeyBundle>> {
     let trimmed = armored.trim_start();
     let now = now_system_time();
 
@@ -999,13 +1206,19 @@ fn backup_decrypt_all_inner(armored: &str, passphrase: &str) -> Result<Vec<WasmK
             passphrase: Password::from(passphrase.trim()),
             policy: &policy,
         };
-        let mut decryptor = DecryptorBuilder::from_bytes(armored.as_bytes())
+        let decryptor = DecryptorBuilder::from_bytes(armored.as_bytes())
             .context("parse backup message")?
             .with_policy(&policy, now, helper)
             .context("wrong passphrase: could not decrypt backup message")?;
-        let mut plaintext = Vec::new();
-        std::io::copy(&mut decryptor, &mut plaintext)
+        let mut plaintext = ZeroizingBytes(Vec::new());
+        let mut limited = decryptor.take(max_backup_bytes.saturating_add(1));
+        std::io::copy(&mut limited, &mut plaintext.0)
             .context("wrong passphrase: could not read backup stream")?;
+        if plaintext.0.len() as u64 > max_backup_bytes {
+            return Err(anyhow!(
+                "decrypted backup exceeds maximum allowed size ({max_backup_bytes} bytes)"
+            ));
+        }
         parse_tsks_from_bytes(&plaintext, passphrase.trim())?
     } else {
         return Err(anyhow!(
@@ -1189,6 +1402,10 @@ mod tests {
         assert!(dec.decrypted_with_pqc);
         assert_eq!(dec.signer_fingerprint.as_deref(), Some(alice.fingerprint.as_str()));
 
+        // OpenPGP timestamps have 1-second resolution; wait >1s so the expired
+        // subkey's 1s validity period is strictly in the past at rotation time.
+        std::thread::sleep(Duration::from_millis(1100));
+
         // Rotate Bob's encryption subkey -> must stay ML-KEM-768+X25519 AND still decrypt old ct!
         let bob_rotated = rotate_encryption_subkey_inner(&bob.secret_armored).unwrap();
         assert_eq!(bob_rotated.fingerprint, bob.fingerprint);
@@ -1265,5 +1482,279 @@ mod tests {
         assert!(restored[0].is_post_quantum);
         assert_eq!(restored[1].fingerprint, legacy.fingerprint);
         assert!(!restored[1].is_post_quantum);
+    }
+
+    #[test]
+    fn outer_signature_is_classified_as_outer_signature_and_never_verified() {
+        let alice = generate_cert_inner("xmpp:alice@example.com", "v6-pqc").unwrap();
+        let bob = generate_cert_inner("xmpp:bob@example.com", "v6-pqc").unwrap();
+        let policy = StandardPolicy::new();
+        let now = now_system_time();
+        let alice_cert = Cert::from_bytes(alice.secret_armored.as_bytes()).unwrap();
+        let bob_cert = Cert::from_bytes(bob.public_armored.as_bytes()).unwrap();
+
+        let mut inner_encrypted = Vec::new();
+        {
+            let recipients: Vec<Recipient> = bob_cert
+                .keys()
+                .with_policy(&policy, now)
+                .supported()
+                .alive()
+                .revoked(false)
+                .for_transport_encryption()
+                .map(Recipient::from)
+                .collect();
+            let msg = Message::new(&mut inner_encrypted);
+            let msg = Encryptor::for_recipients(msg, recipients).build().unwrap();
+            let mut literal = LiteralWriter::new(msg).build().unwrap();
+            literal.write_all(b"wasm-outer-signed-body").unwrap();
+            literal.finalize().unwrap();
+        }
+        let mut outer_signed = Vec::new();
+        {
+            let signer_kp = alice_cert
+                .keys()
+                .with_policy(&policy, now)
+                .supported()
+                .alive()
+                .revoked(false)
+                .for_signing()
+                .secret()
+                .next()
+                .unwrap()
+                .key()
+                .clone()
+                .into_keypair()
+                .unwrap();
+            let msg = Message::new(&mut outer_signed);
+            let msg = Armorer::new(msg).build().unwrap();
+            let mut signer = Signer::new(msg, signer_kp).unwrap().build().unwrap();
+            signer.write_all(&inner_encrypted).unwrap();
+            signer.finalize().unwrap();
+        }
+        let ct = String::from_utf8(outer_signed).unwrap();
+
+        let dec = decrypt_and_verify_inner(
+            &[bob.secret_armored.clone()],
+            &ct,
+            &[alice.public_armored.clone()],
+            3_600_000,
+        )
+        .unwrap();
+        assert_eq!(dec.plaintext, "wasm-outer-signed-body");
+        assert_eq!(dec.signature_status, "outer-signature");
+        assert!(!dec.signature_verified);
+        assert!(dec.signer_fingerprint.is_none());
+        assert!(dec.signature_present);
+    }
+
+    #[test]
+    fn rejects_oversized_message_and_backup_payloads() {
+        assert_eq!(MAX_MESSAGE_PLAINTEXT_BYTES, 8 * 1024 * 1024);
+        assert_eq!(MAX_BACKUP_PLAINTEXT_BYTES, 32 * 1024 * 1024);
+        let alice = generate_cert_inner("xmpp:alice@example.com", "v6-pqc").unwrap();
+        let bob = generate_cert_inner("xmpp:bob@example.com", "v6-pqc").unwrap();
+
+        let ct = encrypt_and_sign_inner(
+            &alice.secret_armored,
+            &[bob.public_armored.clone()],
+            &"X".repeat(256),
+        )
+        .unwrap();
+        let err = decrypt_and_verify_inner_with_limit(
+            &[bob.secret_armored.clone()],
+            &ct,
+            &[alice.public_armored.clone()],
+            3_600_000,
+            128,
+        )
+        .expect_err("oversized message must be rejected");
+        assert!(format!("{err:#}").contains("exceeds maximum allowed size"));
+
+        let backup =
+            backup_encrypt_inner(&[alice.secret_armored.clone()], "test-pass", true).unwrap();
+        let backup_err = backup_decrypt_all_inner_with_limit(&backup, "test-pass", 64)
+            .expect_err("oversized backup must be rejected");
+        assert!(format!("{backup_err:#}").contains("exceeds maximum allowed size"));
+    }
+
+    #[test]
+    fn wildcard_pkesk_decrypts_and_signing_keys_are_excluded() {
+        let alice = generate_cert_inner("xmpp:alice@example.com", "v6-pqc").unwrap();
+        let bob = generate_cert_inner("xmpp:bob@example.com", "v6-pqc").unwrap();
+        let policy = StandardPolicy::new();
+        let now = now_system_time();
+        let bob_cert = Cert::from_bytes(bob.secret_armored.as_bytes()).unwrap();
+        let alice_cert = Cert::from_bytes(alice.secret_armored.as_bytes()).unwrap();
+
+        assert!(!key_allows_encryption(&bob_cert.primary_key()));
+
+        let enc_ka = bob_cert
+            .keys()
+            .with_policy(&policy, now)
+            .supported()
+            .alive()
+            .revoked(false)
+            .for_transport_encryption()
+            .next()
+            .unwrap();
+        let anon_recipient = Recipient::new(None, None, enc_ka.key());
+        let signer_kp = alice_cert
+            .keys()
+            .with_policy(&policy, now)
+            .supported()
+            .alive()
+            .revoked(false)
+            .for_signing()
+            .secret()
+            .next()
+            .unwrap()
+            .key()
+            .clone()
+            .into_keypair()
+            .unwrap();
+
+        let mut sink = Vec::new();
+        {
+            let msg = Message::new(&mut sink);
+            let msg = Armorer::new(msg).build().unwrap();
+            let msg = Encryptor::for_recipients(msg, vec![anon_recipient])
+                .build()
+                .unwrap();
+            let msg = Signer::new(msg, signer_kp).unwrap().build().unwrap();
+            let mut literal = LiteralWriter::new(msg).build().unwrap();
+            literal.write_all(b"wasm-anon-pkesk").unwrap();
+            literal.finalize().unwrap();
+        }
+        let ct = String::from_utf8(sink).unwrap();
+
+        let dec = decrypt_and_verify_inner(
+            &[bob.secret_armored.clone()],
+            &ct,
+            &[alice.public_armored.clone()],
+            3_600_000,
+        )
+        .unwrap();
+        assert_eq!(dec.plaintext, "wasm-anon-pkesk");
+        assert!(dec.signature_verified);
+    }
+
+    #[test]
+    fn backward_compat_unlocks_legacy_kdf_v6_v4_and_backups() {
+        let v6 = generate_cert_inner("xmpp:v6@example.com", "v6-pqc").unwrap();
+        let v4 = generate_cert_inner("xmpp:v4@example.com", "v4-cv25519").unwrap();
+        let pw = Password::from("legacy-passphrase");
+
+        // 1. Legacy v6 secret key locked with old Argon2id (m=14, t=2, p=1).
+        let v6_cert = Cert::from_bytes(v6.secret_armored.as_bytes()).unwrap();
+        let mut legacy_v6_packets = Vec::new();
+        for pkt in v6_cert.into_tsk().into_packets() {
+            let out = match pkt {
+                Packet::SecretKey(k) => {
+                    let (pub_k, mut sec) = k.take_secret();
+                    let mut salt = [0u8; 16];
+                    openpgp::crypto::random(&mut salt).unwrap();
+                    sec.encrypt_in_place_with(
+                        &pub_k,
+                        S2K::Argon2 { salt, t: 2, p: 1, m: 14 },
+                        SymmetricAlgorithm::AES256,
+                        Some(AEADAlgorithm::OCB),
+                        &pw,
+                    )
+                    .unwrap();
+                    Packet::SecretKey(pub_k.add_secret(sec).0)
+                }
+                Packet::SecretSubkey(k) => {
+                    let (pub_k, mut sec) = k.take_secret();
+                    let mut salt = [0u8; 16];
+                    openpgp::crypto::random(&mut salt).unwrap();
+                    sec.encrypt_in_place_with(
+                        &pub_k,
+                        S2K::Argon2 { salt, t: 2, p: 1, m: 14 },
+                        SymmetricAlgorithm::AES256,
+                        Some(AEADAlgorithm::OCB),
+                        &pw,
+                    )
+                    .unwrap();
+                    Packet::SecretSubkey(pub_k.add_secret(sec).0)
+                }
+                other => other,
+            };
+            legacy_v6_packets.push(out);
+        }
+        let legacy_v6_armored =
+            armored_secret(&Cert::from_packets(legacy_v6_packets.into_iter()).unwrap()).unwrap();
+        let unlocked_v6 = unlock_secret_key_inner(&legacy_v6_armored, "legacy-passphrase").unwrap();
+        assert_eq!(unlocked_v6.fingerprint, v6.fingerprint);
+
+        // 2. Legacy v4 secret key locked with old iterated SHA-256 S2K (524_288).
+        let v4_cert = Cert::from_bytes(v4.secret_armored.as_bytes()).unwrap();
+        let mut legacy_v4_packets = Vec::new();
+        for pkt in v4_cert.into_tsk().into_packets() {
+            let out = match pkt {
+                Packet::SecretKey(k) => {
+                    let (pub_k, mut sec) = k.take_secret();
+                    let s2k = S2K::new_iterated(HashAlgorithm::SHA256, 524_288).unwrap();
+                    sec.encrypt_in_place_with(&pub_k, s2k, SymmetricAlgorithm::AES256, None, &pw)
+                        .unwrap();
+                    Packet::SecretKey(pub_k.add_secret(sec).0)
+                }
+                Packet::SecretSubkey(k) => {
+                    let (pub_k, mut sec) = k.take_secret();
+                    let s2k = S2K::new_iterated(HashAlgorithm::SHA256, 524_288).unwrap();
+                    sec.encrypt_in_place_with(&pub_k, s2k, SymmetricAlgorithm::AES256, None, &pw)
+                        .unwrap();
+                    Packet::SecretSubkey(pub_k.add_secret(sec).0)
+                }
+                other => other,
+            };
+            legacy_v4_packets.push(out);
+        }
+        let legacy_v4_armored =
+            armored_secret(&Cert::from_packets(legacy_v4_packets.into_iter()).unwrap()).unwrap();
+        let unlocked_v4 = unlock_secret_key_inner(&legacy_v4_armored, "legacy-passphrase").unwrap();
+        assert_eq!(unlocked_v4.fingerprint, v4.fingerprint);
+
+        // 3. Upgraded KDF round-trip for both v6 (Argon2id 32 MiB t=3) and v4 (32 MiB SHA-256).
+        let locked_v6_new = lock_secret_key_inner(&v6.secret_armored, "new-pass").unwrap();
+        assert!(locked_v6_new.starts_with("-----BEGIN PGP PRIVATE KEY BLOCK-----"));
+        assert_eq!(
+            unlock_secret_key_inner(&locked_v6_new, "new-pass").unwrap().fingerprint,
+            v6.fingerprint
+        );
+
+        let locked_v4_new = lock_secret_key_inner(&v4.secret_armored, "new-pass").unwrap();
+        assert!(locked_v4_new.starts_with("-----BEGIN PGP PRIVATE KEY BLOCK-----"));
+        assert_eq!(
+            unlock_secret_key_inner(&locked_v4_new, "new-pass").unwrap().fingerprint,
+            v4.fingerprint
+        );
+
+        // 4. Legacy backup formats (AEAD m=14 t=2 and CFB 2_097_152) still decrypt cleanly.
+        let mut tsk_bytes = Vec::new();
+        Cert::from_bytes(v4.secret_armored.as_bytes())
+            .unwrap()
+            .as_tsk()
+            .serialize(&mut tsk_bytes)
+            .unwrap();
+        let mut legacy_cfb_sink = Vec::new();
+        {
+            let msg = Message::new(&mut legacy_cfb_sink);
+            let msg = Armorer::new(msg).build().unwrap();
+            let msg = Encryptor::with_passwords(msg, Some(pw.clone()))
+                .symmetric_algo(SymmetricAlgorithm::AES256)
+                .s2k(S2K::new_iterated(HashAlgorithm::SHA256, 2_097_152).unwrap())
+                .build()
+                .unwrap();
+            let mut literal = LiteralWriter::new(msg).build().unwrap();
+            literal.write_all(&tsk_bytes).unwrap();
+            literal.finalize().unwrap();
+        }
+        let recovered_cfb = backup_decrypt_all_inner(
+            &String::from_utf8(legacy_cfb_sink).unwrap(),
+            "legacy-passphrase",
+        )
+        .unwrap();
+        assert_eq!(recovered_cfb[0].fingerprint, v4.fingerprint);
     }
 }

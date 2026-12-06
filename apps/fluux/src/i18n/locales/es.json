@@ -898,7 +898,8 @@
                     "reverificationFailed": "Error al volver a verificar",
                     "sessionFailed": "No se pudo establecer la sesión",
                     "staleIdentityKey": "Enviado con una clave de identidad que ya no es la actual del dispositivo",
-                    "roomMissingRealJid": "La sala no estableció el JID real del remitente"
+                    "roomMissingRealJid": "La sala no estableció el JID real del remitente",
+                    "outerSignature": "Firma colocada fuera de la capa de cifrado — remitente no autenticado"
                 }
             },
             "couldNotDecryptKeyUnavailable": "Cifrado con una clave que este dispositivo no tiene",

@@ -1,7 +1,7 @@
 // @scope.file openpgp.verification_sync
-// @hash sha256:57554a1ab1e20d31
+// @hash sha256:35a19c966213dce9
 // @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
-// @ref default openpgp.trust_records sha256:9786b32625d18c14
+// @ref default openpgp.trust_records sha256:168ee87fe0dac444
 // Synchronize verified peer keys and account-held keys across devices via a private PEP node sign+encrypted to the account's own OpenPGP key behind backend-agnostic EncryptFn/DecryptFn callbacks. Enforces own-key signature verification and strictly monotonic version numbers to prevent server forgery or trust-rollback replays.
 
 /**
@@ -69,7 +69,7 @@ import type { PluginContext, XMLElementData } from '@fluux/sdk'
 // The PEP node id is a raw protocol name, so it comes from the escape hatch.
 import { NS_FLUUX_VERIFICATIONS, NS_FLUUX_VERIFICATION_SETS } from '@fluux/sdk/xmpp'
 import { fingerprintsEqual } from './fingerprintCompare'
-import { parseKeyLists } from './trustRecords'
+import { parseKeyLists, parsePqcPeers } from './trustRecords'
 
 /** Encrypt `plaintext` to `recipientPublicArmored`. Returns armored ciphertext. */
 export type EncryptFn = (
@@ -106,6 +106,12 @@ export interface VerificationSetsSnapshot {
   version: number
   /** The keys held on the account's devices, by contact; absent from the older node. */
   held?: Record<string, string[]>
+  /**
+   * Contacts pinned to post-quantum encryption, by contact bare JID → ISO
+   * timestamp. Undefined when read from an older client's snapshot or the
+   * legacy v0 node, so receivers never wipe local PQC pins on upgrade.
+   */
+  pqcPeers?: Record<string, string>
 }
 
 /** What a read of the set node found. */
@@ -120,6 +126,7 @@ interface VerificationSetsPayload {
   version: number
   verified: Record<string, string[]>
   held: Record<string, string[]>
+  pqcPeers?: Record<string, string>
 }
 
 // ---------------------------------------------------------------------------
@@ -224,14 +231,17 @@ export async function publishVerificationSets(
   sets: Record<string, string[]>,
   version: number,
   held: Record<string, string[]> = {},
+  pqcPeers?: Record<string, string>,
 ): Promise<void> {
-  const json = JSON.stringify({
+  const payload: VerificationSetsPayload = {
     v: 1,
     ts: Date.now(),
     version,
     verified: sets,
     held,
-  } satisfies VerificationSetsPayload)
+    ...(pqcPeers !== undefined ? { pqcPeers: parsePqcPeers(pqcPeers) } : {}),
+  }
+  const json = JSON.stringify(payload)
 
   const armored = await encryptFn(json, ownPublicArmored)
 
@@ -273,9 +283,17 @@ export async function fetchVerificationSets(
     const fps = list.filter((fp): fp is string => typeof fp === 'string' && fp.length > 0)
     if (fps.length > 0) sets[jid] = fps
   }
-  // A snapshot of an earlier build of this format has no held keys.
+  // A snapshot of an earlier build of this format has no held keys or pqcPeers.
   const held = parseKeyLists(obj.held)
-  return { kind: 'snapshot', sets, version: obj.version, ...(Object.keys(held).length > 0 ? { held } : {}) }
+  const hasPqcPeers = Object.prototype.hasOwnProperty.call(obj, 'pqcPeers') && obj.pqcPeers !== undefined
+  const pqcPeers = hasPqcPeers ? parsePqcPeers(obj.pqcPeers) : undefined
+  return {
+    kind: 'snapshot',
+    sets,
+    version: obj.version,
+    ...(Object.keys(held).length > 0 ? { held } : {}),
+    ...(pqcPeers !== undefined ? { pqcPeers } : {}),
+  }
 }
 
 /**

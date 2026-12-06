@@ -1,6 +1,9 @@
 // @scope.file app.utils.thumbnail
-// @hash sha256:61d5462ff99a033a
+// @hash sha256:44ad91d90d829a9a
+// @ref default ui.video_first_frame sha256:9eedce42b05a8df5
 // Classify file MIME types (with extension fallbacks and non-renderable format guards such as DjVu), extract image/video/audio dimensions and durations, and generate bounded JPEG thumbnails for XEP-0264 media previews.
+
+import { captureVideoFrameCanvas } from './videoFirstFrame'
 
 /**
  * Thumbnail and preview generation utilities for file uploads.
@@ -303,57 +306,14 @@ export async function generateVideoThumbnail(file: File): Promise<ThumbnailResul
     return null
   }
 
-  return new Promise((resolve) => {
-    const video = document.createElement('video')
-    const url = URL.createObjectURL(file)
-
-    video.preload = 'metadata'
-    video.muted = true
-    video.playsInline = true
-
-    video.onloadedmetadata = () => {
-      // Seek to 1 second or 10% of duration, whichever is smaller
-      const seekTime = Math.min(1, video.duration * 0.1)
-      video.currentTime = seekTime
-    }
-
-    video.onseeked = () => {
-      // Calculate thumbnail dimensions maintaining aspect ratio
-      let width = video.videoWidth
-      let height = video.videoHeight
-
-      if (width > height) {
-        if (width > THUMBNAIL_MAX_SIZE) {
-          height = Math.round((height * THUMBNAIL_MAX_SIZE) / width)
-          width = THUMBNAIL_MAX_SIZE
-        }
-      } else {
-        if (height > THUMBNAIL_MAX_SIZE) {
-          width = Math.round((width * THUMBNAIL_MAX_SIZE) / height)
-          height = THUMBNAIL_MAX_SIZE
-        }
-      }
-
-      // Create canvas and draw video frame
-      const canvas = document.createElement('canvas')
-      canvas.width = width
-      canvas.height = height
-
-      const ctx = canvas.getContext('2d')
-      if (!ctx) {
-        URL.revokeObjectURL(url)
-        resolve(null)
-        return
-      }
-
-      ctx.imageSmoothingEnabled = true
-      ctx.imageSmoothingQuality = 'high'
-      ctx.drawImage(video, 0, 0, width, height)
-
-      // Convert to JPEG blob
+  const url = URL.createObjectURL(file)
+  try {
+    const captured = await captureVideoFrameCanvas(url, THUMBNAIL_MAX_SIZE)
+    if (!captured) return null
+    const { canvas, width, height } = captured
+    return await new Promise<ThumbnailResult | null>((resolve) => {
       canvas.toBlob(
         (blob) => {
-          URL.revokeObjectURL(url)
           if (blob) {
             resolve({
               blob,
@@ -366,17 +326,12 @@ export async function generateVideoThumbnail(file: File): Promise<ThumbnailResul
           }
         },
         'image/jpeg',
-        THUMBNAIL_QUALITY
+        THUMBNAIL_QUALITY,
       )
-    }
-
-    video.onerror = () => {
-      URL.revokeObjectURL(url)
-      resolve(null)
-    }
-
-    video.src = url
-  })
+    })
+  } finally {
+    URL.revokeObjectURL(url)
+  }
 }
 
 /**
