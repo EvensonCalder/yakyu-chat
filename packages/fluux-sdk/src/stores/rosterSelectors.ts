@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.roster_selectors
-// @hash sha256:b2c6423adead5f12
+// @hash sha256:1aaf5ab3b3161f80
 // Provides granular Zustand selectors over rosterStore (contact lists, per-JID lookups, presence counts, resources) backed by stable empty collection constants to minimize React re-renders.
 
 /**
@@ -146,7 +146,7 @@ export const rosterSelectors = {
    * Get avatar URL for a specific contact.
    */
   avatarFor: (jid: string) => (state: RosterState): string | undefined => {
-    return state.contacts.get(jid)?.avatar
+    return state.contacts.get(jid)?.avatar ?? state.nonRosterAvatars?.get(jid)
   },
 
   /**

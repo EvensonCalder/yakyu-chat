@@ -1,14 +1,14 @@
 // @scope.file app.accounts.foreground
-// @hash sha256:2d7a251beb9fea20
+// @hash sha256:6e12caa50c7cca67
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.registry sha256:8d7489e7becd7f74 : Bind React and navigation to the selected runtime.
-// @ref app.openpgp.registration sha256:676c4ca8bb18666f : Register plugins for background and foreground clients.
+// @ref app.accounts.registry sha256:72d779929f480381 : Bind React and navigation to the selected runtime.
+// @ref app.openpgp.registration sha256:328d7e3c5e3c9d40 : Register plugins for background and foreground clients.
 // @ref sdk.e2ee.manager sha256:15de94aa550e19ae : Read the selected account's trust view.
 // @ref default app.accounts.account_hash_history sha256:d0a68bce5f599f7e
 // @ref default app.accounts.security_account sha256:46e61f9177009838
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default app.hooks.use_appearance_sync sha256:5f48232d0ef1f039
-// @ref default app.hooks.use_desktop_notifications sha256:0f64050e8c3174e4
+// @ref default app.hooks.use_desktop_notifications sha256:c1446194acc5e6b1
 // @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.use_web_push sha256:e1826164566a8479
@@ -17,6 +17,8 @@
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default fluux.core_bridge.index sha256:82905eb84141989b
+// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
 // Change the foreground presentation without replacing background clients.
 
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -38,6 +40,7 @@ import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'
 import { clearQueuedDeepLinks, ensureDeepLinkRouter } from '@/utils/deepLinkRouter'
 import { setOpenPGPTrustView, type OpenPGPTrustView } from '@/e2ee/openpgpTrustView'
 import { registerE2EEPlugins } from '@/e2ee/registerPlugins'
+import { isCoreBridgeClientAdapter, isTauriRuntime } from '@/core-bridge'
 import { rehydratePlaintextOverrides } from '@/stores/conversationPlaintextOverrideStore'
 import { rehydrateEncryptionSettings } from '@/stores/encryptionSettingsStore'
 import { ROUTER_USE_TRANSITIONS } from '@/config/routerTransitions'
@@ -61,16 +64,16 @@ function AccountNavigation({ registry, runtime }: { registry: AccountRuntimeRegi
   return null
 }
 
-function BackgroundNotifications() {
-  useDesktopNotifications(true)
+function BackgroundNotifications({ skipDesktopNotifications }: { skipDesktopNotifications: boolean }) {
+  useDesktopNotifications(true, skipDesktopNotifications)
   useNativePush(true)
   useWebPush()
   return null
 }
 
-function AccountNotifications({ background }: { background: boolean }) {
+function AccountNotifications({ background, skipDesktopNotifications }: { background: boolean; skipDesktopNotifications: boolean }) {
   useEventsDesktopNotifications()
-  return background ? <BackgroundNotifications /> : null
+  return background ? <BackgroundNotifications skipDesktopNotifications={skipDesktopNotifications} /> : null
 }
 
 function AccountAppearanceSync() {
@@ -164,7 +167,10 @@ export function AccountRuntimeRoot({ registry, children }: { registry: AccountRu
       <MemoryRouter>
         {accounts.map((runtime) => (
           <XMPPAccountProvider key={runtime.id} client={runtime.client}>
-            <AccountNotifications background={runtime !== active} />
+            <AccountNotifications
+              background={runtime !== active}
+              skipDesktopNotifications={isTauriRuntime() && isCoreBridgeClientAdapter(runtime.client)}
+            />
           </XMPPAccountProvider>
         ))}
       </MemoryRouter>

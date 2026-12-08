@@ -1,0 +1,92 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/yakyu-openpgp",
+    "crates/yakyu-xmpp",
+    "crates/yakyu-store",
+    "crates/yakyu-core",
+    "crates/yakyu-core-wasm",
+    "crates/yakyu-cli",
+]
+exclude = [
+    "apps/fluux/src-tauri",
+    "apps/fluux/src-tauri/nse-openpgp",
+    "packages/sequoia-wasm",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[workspace.dependencies]
+anyhow = "1"
+async-trait = "0.1"
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde", "wasmbind"] }
+futures = "0.3"
+hex = "0.4"
+hmac = "0.12"
+minidom = "0.19"
+pbkdf2 = { version = "0.12", features = ["hmac", "sha1", "sha2"] }
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+thiserror = "2"
+tracing = "0.1"
+uuid = { version = "1", features = ["v4", "serde", "js"] }
+aes-gcm = "0.10"
+sequoia-openpgp = { version = "2.5.0", default-features = false, features = [
+    "crypto-rust",
+    "compression-deflate",
+    "allow-experimental-crypto",
+    "allow-variable-time-crypto",
+] }
+
+# Native-only dependencies
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "signal"] }
+tokio-rustls = "0.26"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+webpki-roots = "0.26"
+rusqlite = { version = "0.32", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+hickory-resolver = "0.24"
+dirs = "5"
+clap = { version = "4", features = ["derive", "env"] }
+ratatui = "0.29"
+crossterm = "0.28"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# WASM-only dependencies
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "WebSocket",
+    "MessageEvent",
+    "CloseEvent",
+    "ErrorEvent",
+    "BinaryType",
+    "IdbFactory",
+    "IdbOpenDbRequest",
+    "IdbDatabase",
+    "IdbTransaction",
+    "IdbTransactionMode",
+    "IdbObjectStore",
+    "IdbRequest",
+    "Window",
+    "WorkerGlobalScope",
+] }
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "debuginfo"

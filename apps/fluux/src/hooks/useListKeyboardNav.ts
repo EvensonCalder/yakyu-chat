@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_list_keyboard_nav
-// @hash sha256:a1923d1f1df1fe2d
+// @hash sha256:a4581dbaf88372b2
 // @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // Implements reusable Arrow/Alt+Arrow/Enter keyboard navigation, optional boundary bounce, external activeItemId sync, and cached stable per-item hover handlers for scrollable lists.
 // Scrolls imperatively only on keyboard moves or genuine activeItemId changes (never on bare list reorders) and filters stationary-cursor mouse events triggered by scrolling.
@@ -279,6 +279,9 @@ export function useListKeyboardNav<T>({
       if (isInInput && !isOurSearchInput) return
 
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        // Yield modified global shortcuts (e.g. Option+Cmd+Up/Down conversation switching,
+        // Cmd/Ctrl+Up/Down message scroll) and already-handled keydowns.
+        if (e.defaultPrevented || e.metaKey || e.ctrlKey) return
         // Determine if we should handle Alt+arrows:
         // - If altKeyItems is provided: Alt navigates the smaller list
         // - If activateOnAltNav is true: Alt navigates and activates (even without altKeyItems)

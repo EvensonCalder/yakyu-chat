@@ -1,0 +1,31 @@
+[package]
+name = "yakyu-openpgp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Unified Sequoia-PGP (RFC 4880 / 9580 / 9980 PQC), XEP-0373 signcrypt, XEP-0454 media crypto, and trust-state seal engine for Native and WASM."
+
+[dependencies]
+aes-gcm = { workspace = true }
+anyhow = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+hex = { workspace = true }
+minidom = { workspace = true }
+rand = { workspace = true }
+sequoia-openpgp = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+unicode-normalization = "0.1"
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+js-sys = { workspace = true }
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[dev-dependencies]
+tempfile = "3"

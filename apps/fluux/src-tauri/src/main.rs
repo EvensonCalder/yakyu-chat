@@ -1,15 +1,16 @@
 // @scope.file tauri.main
-// @hash sha256:2797c4beade573f7
+// @hash sha256:8fe701a954187e62
+// @ref default tauri.core_host sha256:a3b57f77646fd629
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
 // @ref default tauri.identity_migration sha256:2545745a9425b059
 // @ref default tauri.linux_deep_link sha256:8df09b1f0adc1c4e
 // @ref default tauri.linux_tray sha256:36d0575ac84925db
-// @ref default tauri.macos_secrets sha256:921780e8124756da
+// @ref default tauri.macos_secrets sha256:e7eb835415b6c5f2
 // @ref default tauri.mcp.bridge sha256:fe6765a0119b5473
 // @ref default tauri.mcp.server sha256:bfc427fed3b34b9e
-// @ref default tauri.notifications.mod sha256:a6f2cdb2dcce934e
+// @ref default tauri.notifications.mod sha256:6f36ff2ef3b22a13
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
-// @ref default tauri.openpgp sha256:b921a49646043251
+// @ref default tauri.openpgp sha256:78b3f22157ad2c6f
 // @ref default tauri.startup_recovery.lab sha256:d46f128f186e9acb
 // @ref default tauri.startup_recovery.macos sha256:d5b52529980714d8
 // @ref default tauri.tls sha256:27f3858b518fc252
@@ -245,6 +246,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 use tauri_plugin_opener::OpenerExt;
 
+mod core_host;
 mod download;
 mod streaming_gcm;
 mod identity_migration;
@@ -758,6 +760,9 @@ async fn delete_credentials(force: Option<bool>, jid: Option<String>) -> Result<
 /// Exit the app (called by frontend after graceful disconnect)
 #[tauri::command]
 fn exit_app(app: tauri::AppHandle) {
+    if let Some(host) = app.try_state::<Arc<core_host::YakyuCoreHost>>() {
+        host.begin_shutdown();
+    }
     app.exit(0);
 }
 
@@ -908,8 +913,6 @@ mod macos {
     use serde::Serialize;
     use std::ptr::NonNull;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::{Arc, Mutex};
-    use tauri::WebviewWindow;
 
     // CoreGraphics FFI: detects whether the main display is actually awake.
     //
@@ -946,12 +949,12 @@ mod macos {
         display_active: bool,
     }
 
-    // Store the window reference for the observer callback
-    static WINDOW: std::sync::OnceLock<Arc<Mutex<Option<WebviewWindow>>>> =
-        std::sync::OnceLock::new();
-
-    // Store the app handle for emitting events from activation observer
+    // Store the app handle for emitting events and restoring the active main window
     static APP_HANDLE: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+
+    // Shared shutdown flag so Cmd+Tab / activation never recreates the window during quit.
+    static SHUTDOWN_STARTED: std::sync::OnceLock<std::sync::Arc<std::sync::atomic::AtomicBool>> =
+        std::sync::OnceLock::new();
 
     // Store pending wake timestamp (epoch seconds, 0 = no pending wake)
     // When system wakes while app is in background, JS can't process the event.
@@ -978,16 +981,17 @@ mod macos {
         Box::leak(Box::new(activity));
     }
 
-    pub fn setup_activation_observer(window: WebviewWindow, app_handle: tauri::AppHandle) {
+    pub fn setup_activation_observer(
+        app_handle: tauri::AppHandle,
+        shutdown_started: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) {
+        use std::sync::Arc;
         use std::time::{SystemTime, UNIX_EPOCH};
-        use tauri::Emitter;
+        use tauri::{Emitter, Manager};
 
-        // Store window reference
-        let window_holder = WINDOW.get_or_init(|| Arc::new(Mutex::new(None)));
-        *window_holder.lock().unwrap() = Some(window);
-
-        // Store app handle for emitting events
+        // Store app handle & shutdown flag for emitting events and restoring the active main window
         let _ = APP_HANDLE.set(app_handle);
+        let _ = SHUTDOWN_STARTED.set(shutdown_started);
 
         unsafe {
             let center = NSNotificationCenter::defaultCenter();
@@ -999,13 +1003,36 @@ mod macos {
                 None,
                 None,
                 &RcBlock::new(|_notification: NonNull<NSNotification>| {
-                    // When app becomes active, show the window if it exists
-                    if let Some(window_holder) = WINDOW.get() {
-                        if let Ok(guard) = window_holder.lock() {
-                            if let Some(ref win) = *guard {
-                                let _ = win.show();
-                                let _ = win.set_focus();
+                    // When app becomes active (Cmd+Tab, Spotlight, or Dock click), show the live
+                    // main window if it is truly alive — or route through `ensure_main_window`
+                    // when `Destroying`, `Destroyed`, or `Recreating` (and shutdown has not started).
+                    if let Some(handle) = APP_HANDLE.get() {
+                        let shutdown_started = SHUTDOWN_STARTED
+                            .get()
+                            .is_some_and(|flag| flag.load(Ordering::Relaxed))
+                            || handle
+                                .try_state::<Arc<crate::core_host::YakyuCoreHost>>()
+                                .is_some_and(|host| host.is_shutting_down());
+                        if shutdown_started {
+                            return;
+                        }
+                        if let Some(host) =
+                            handle.try_state::<Arc<crate::core_host::YakyuCoreHost>>()
+                        {
+                            host.cancel_idle_destroy();
+                            if host.is_webview_alive() {
+                                if let Some(win) = handle.get_webview_window("main") {
+                                    let _ = win.show();
+                                    let _ = win.set_focus();
+                                } else {
+                                    let _ = crate::core_host::ensure_main_window(handle);
+                                }
+                            } else {
+                                let _ = crate::core_host::ensure_main_window(handle);
                             }
+                        } else if let Some(win) = handle.get_webview_window("main") {
+                            let _ = win.show();
+                            let _ = win.set_focus();
                         }
                     }
 
@@ -1023,6 +1050,11 @@ mod macos {
                             // Emit wake event with the duration the app was "asleep"
                             // (time from actual wake to now when app becomes active)
                             let _ = handle.emit("system-did-wake-deferred", sleep_duration_secs);
+                            if let Some(host) =
+                                handle.try_state::<Arc<crate::core_host::YakyuCoreHost>>()
+                            {
+                                host.nudge_reconnect("macos-did-become-active-after-wake");
+                            }
                         }
                     }
                 }),
@@ -1038,8 +1070,9 @@ mod macos {
     /// WebView throttling. We store the wake timestamp so that when the app becomes
     /// active, we can emit a deferred wake event with the actual sleep duration.
     pub fn setup_sleep_observer(app_handle: tauri::AppHandle) {
+        use std::sync::Arc;
         use std::time::{SystemTime, UNIX_EPOCH};
-        use tauri::Emitter;
+        use tauri::{Emitter, Manager};
 
         unsafe {
             // NSWorkspace notifications use the shared workspace's notification center
@@ -1082,6 +1115,16 @@ mod macos {
                     // on the notification-center dispatch thread; it's a
                     // read-only CG call and doesn't block.
                     let display_active = is_display_active();
+
+                    // Immediately wake yakyu-core's reconnect/keepalive loop on user-driven wake
+                    // so backoff timers cancel and dead sockets recover without waiting.
+                    if display_active {
+                        if let Some(host) =
+                            wake_handle.try_state::<Arc<crate::core_host::YakyuCoreHost>>()
+                        {
+                            host.nudge_reconnect("macos-did-wake");
+                        }
+                    }
 
                     // Also emit immediately - if app is in foreground, JS will handle it
                     // and the pending wake will be cleared when activation fires
@@ -1306,12 +1349,40 @@ fn begin_graceful_shutdown(
     keepalive_running: &Arc<AtomicBool>,
     graceful_shutdown_started: &Arc<AtomicBool>,
 ) {
+    if graceful_shutdown_started.swap(true, Ordering::SeqCst) {
+        return;
+    }
     keepalive_running.store(false, Ordering::Relaxed);
-    graceful_shutdown_started.store(true, Ordering::Relaxed);
-    let _ = app.emit("graceful-shutdown", ());
+
+    if let Some(host) = app.try_state::<Arc<core_host::YakyuCoreHost>>() {
+        host.begin_shutdown();
+    }
+
+    let webview_alive = app
+        .try_state::<Arc<core_host::YakyuCoreHost>>()
+        .map(|host| host.is_webview_alive())
+        .unwrap_or(true);
+    if let Some(host) = app.try_state::<Arc<core_host::YakyuCoreHost>>() {
+        let host_clone = Arc::clone(host.inner());
+        let handle_for_core = app.clone();
+        tauri::async_runtime::spawn(async move {
+            host_clone.disconnect_all().await;
+            if !webview_alive {
+                host_clone.clear_idle_destroy_exit_pending();
+                handle_for_core.exit(0);
+            }
+        });
+    }
+    if webview_alive {
+        let _ = app.emit("graceful-shutdown", ());
+    }
+
     let handle = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(2));
+        if let Some(host) = handle.try_state::<Arc<core_host::YakyuCoreHost>>() {
+            host.clear_idle_destroy_exit_pending();
+        }
         handle.exit(0);
     });
 }
@@ -1359,7 +1430,13 @@ fn print_startup_diagnostics() {
 fn communication_for_build(identifier: &str, enabled: bool) -> bool {
     cfg!(target_os = "macos")
         && enabled
-        && matches!(identifier, "net.processone.fluux" | "net.processone.fluux.dev")
+        && matches!(
+            identifier,
+            "me.yakyu.chat"
+                | "me.yakyu.chat.dev"
+                | "net.processone.fluux"
+                | "net.processone.fluux.dev"
+        )
 }
 
 fn communication_available(identifier: &str) -> bool {
@@ -1597,11 +1674,25 @@ fn main() {
         // window: unminimize, then show (Linux closes to the system tray, so the
         // window may be hidden), re-clamp it on-screen, and focus it.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.show();
+            if app
+                .try_state::<Arc<core_host::YakyuCoreHost>>()
+                .is_some_and(|host| host.is_shutting_down())
+            {
+                return;
+            }
+            #[cfg(target_os = "windows")]
+            if app.get_webview_window("main").is_none() {
+                // Offload WebView2 creation off Win32 WndProc so COM initialization cannot deadlock.
+                let app_handle = app.clone();
+                std::thread::spawn(move || {
+                    if let Ok(window) = core_host::ensure_main_window(&app_handle) {
+                        ensure_window_visible(&window);
+                    }
+                });
+                return;
+            }
+            if let Ok(window) = core_host::ensure_main_window(app) {
                 ensure_window_visible(&window);
-                let _ = window.set_focus();
             }
         }))
         .plugin(tauri_plugin_shell::init())
@@ -1707,7 +1798,11 @@ fn main() {
             #[cfg(target_os = "macos")]
             startup_recovery::macos::startup_shell_ready,
             #[cfg(target_os = "macos")]
-            startup_recovery::macos::startup_cleanup_complete
+            startup_recovery::macos::startup_cleanup_complete,
+            core_host::yakyu_core_dispatch,
+            core_host::yakyu_core_snapshot,
+            core_host::yakyu_core_webview_ready,
+            core_host::yakyu_core_idle_status
         ])
         .on_page_load(move |webview, payload| {
             #[cfg(target_os = "macos")]
@@ -1829,14 +1924,25 @@ fn main() {
                     std::env::temp_dir().join("fluux-openpgp-ephemeral")
                 }
             };
+            let core_data_dir = openpgp_data_dir.join("yakyu-core");
             // Wrap in Arc so the async `openpgp_ensure_key` command and
             // the detached prewarm task can each hold an owned reference
             // across thread boundaries without borrowing the Tauri
             // `State<'_>`. (Tauri's State guard is tied to the command's
             // stack frame — we can't move it into a `'static` task.)
-            let openpgp_state = Arc::new(openpgp::OpenpgpState::new(openpgp_data_dir));
+            let openpgp_state = Arc::new(openpgp::OpenpgpState::new(openpgp_data_dir.clone()));
             app.manage(Arc::clone(&openpgp_state));
             app.manage(Arc::new(mcp::bridge::PendingRequests::new()));
+
+            // Resident pure-Rust multi-account `yakyu-core` runtime host + desktop 30s idle
+            // WebView destruction lifecycle controller, sharing the production `<app_data>/openpgp`
+            // key vault & OS keychain for zero-migration key continuity.
+            let core_host_state = Arc::new(core_host::YakyuCoreHost::new(
+                core_data_dir,
+                openpgp_data_dir,
+            ));
+            app.manage(Arc::clone(&core_host_state));
+            core_host_state.start_background_tasks(app.handle().clone());
 
             // Boot-time prewarm: if `last_user` is stashed in the keychain
             // AND we have an encrypted TSK on disk for that JID, start the
@@ -2023,37 +2129,48 @@ fn main() {
 
                 let main_window = app.get_webview_window("main").unwrap();
 
-                // Explicitly (re)assert the window title so macOS system surfaces
-                // that sample the live NSWindow title — notably Control Center's
-                // media / Now Playing control shown while playing a voice note or
-                // video — never fall back to wry's built-in "Tauri App" default.
-                // `hiddenTitle: true` (tauri.macos.conf.json) keeps this out of our
-                // custom AppBar titlebar, so it is invisible in-app while correcting
-                // the name shown in the system media controls.
-                let _ = main_window.set_title("Yakyu Chat");
+                let core_host_for_macos = Arc::clone(&core_host_state);
+                let app_handle_for_macos = app.handle().clone();
+                let attach_macos_window = Arc::new(move |window: &tauri::WebviewWindow| {
+                    // Explicitly (re)assert the window title so macOS system surfaces
+                    // that sample the live NSWindow title — notably Control Center's
+                    // media / Now Playing control shown while playing a voice note or
+                    // video — never fall back to wry's built-in "Tauri App" default.
+                    let _ = window.set_title("Yakyu Chat");
 
-                // NOTE: the macOS traffic lights are positioned by the decorum
-                // plugin's own `on_window_ready` hook at its FIXED inset (dot
-                // centre ~20px from the window top), kept in place across resize
-                // by a native delegate. We intentionally do NOT call
-                // set_traffic_lights_inset / create_overlay_titlebar: decorum
-                // hardcodes the inset and overrides any per-call value, and
-                // create_overlay_titlebar injects its own titlebar HTML that
-                // clashes with our AppBar. Instead the AppBar height (h-10 /
-                // 40px, see components/AppBar.tsx) is chosen so that fixed dot
-                // centre lands in the middle of the bar.
-
-                let window = main_window.clone();
-                let app_handle = app.handle().clone();
-                main_window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        // Save window state before hiding (since we're preventing actual close)
-                        let _ = app_handle.save_window_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN);
-                        let _ = window.hide();
-                    }
+                    let win_clone = window.clone();
+                    let app_handle = app_handle_for_macos.clone();
+                    let host = Arc::clone(&core_host_for_macos);
+                    window.on_window_event(move |event| match event {
+                        WindowEvent::CloseRequested { api, .. } => {
+                            api.prevent_close();
+                            // Save window state before hiding (since we're preventing actual close)
+                            let _ = app_handle.save_window_state(
+                                StateFlags::SIZE
+                                    | StateFlags::POSITION
+                                    | StateFlags::MAXIMIZED
+                                    | StateFlags::FULLSCREEN,
+                            );
+                            let _ = win_clone.hide();
+                            // Arm the 30-second idle WebView destruction timer while yakyu-core stays resident.
+                            host.schedule_idle_destroy(&app_handle);
+                        }
+                        WindowEvent::Destroyed => {
+                            host.on_window_destroyed(&app_handle);
+                        }
+                        _ => {}
+                    });
                 });
-                macos::setup_activation_observer(main_window.clone(), app.handle().clone());
+
+                attach_macos_window(&main_window);
+                {
+                    let hook = Arc::clone(&attach_macos_window);
+                    core_host_state.set_window_created_hook(move |win| hook(win));
+                }
+                macos::setup_activation_observer(
+                    app.handle().clone(),
+                    _graceful_shutdown_flag_for_setup.clone(),
+                );
                 macos::setup_sleep_observer(app.handle().clone());
             }
 
@@ -2109,82 +2226,97 @@ fn main() {
                         let graceful_shutdown_flag = _graceful_shutdown_flag_for_setup.clone();
                         let last_window_state = last_window_state.clone();
                         let window_hidden_to_tray = window_hidden_to_tray.clone();
+                        let core_host_for_menu = Arc::clone(&core_host_state);
                         move |app, event| match event.id.as_ref() {
                             "show" => {
-                                if let Some(window) = app.get_webview_window("main") {
-                                    let was_hidden_to_tray =
-                                        window_hidden_to_tray.load(Ordering::Relaxed);
-                                    if !was_hidden_to_tray {
-                                        // Already visible — just focus.
-                                        let _ = window.set_focus();
-                                        return;
-                                    }
+                                if graceful_shutdown_flag.load(Ordering::Relaxed)
+                                    || core_host_for_menu.is_shutting_down()
+                                {
+                                    return;
+                                }
+                                core_host_for_menu.cancel_idle_destroy();
+                                if core_host_for_menu.is_webview_alive() {
+                                    if let Some(window) = app.get_webview_window("main") {
+                                        let was_hidden_to_tray =
+                                            window_hidden_to_tray.load(Ordering::Relaxed);
+                                        if !was_hidden_to_tray {
+                                            // Already visible — just focus.
+                                            let _ = window.set_focus();
+                                            return;
+                                        }
 
-                                    let saved_state =
-                                        last_window_state.lock().ok().and_then(|state| *state);
+                                        let saved_state =
+                                            last_window_state.lock().ok().and_then(|state| *state);
 
-                                    let _ = window.show();
-                                    if window.is_minimized().unwrap_or(false) {
-                                        let _ = window.unminimize();
-                                    }
+                                        let _ = window.show();
+                                        if window.is_minimized().unwrap_or(false) {
+                                            let _ = window.unminimize();
+                                        }
 
-                                    // Workaround for tao CSD bug (tauri#11856): after a
-                                    // hide→show cycle the client-side decoration hit-test
-                                    // regions are stale, making titlebar buttons and
-                                    // webview clicks unresponsive.  A brief maximize
-                                    // toggle forces GTK to recalculate decorations while
-                                    // respecting the work area (top bar, dock).
-                                    let was_maximized =
-                                        saved_state.is_some_and(|(_, _, m, _)| m);
-                                    let was_fullscreen =
-                                        saved_state.is_some_and(|(_, _, _, fs)| fs);
-                                    if !was_maximized && !was_fullscreen {
-                                        let _ = window.maximize();
-                                    }
+                                        // Workaround for tao CSD bug (tauri#11856): after a
+                                        // hide→show cycle the client-side decoration hit-test
+                                        // regions are stale, making titlebar buttons and
+                                        // webview clicks unresponsive.  A brief maximize
+                                        // toggle forces GTK to recalculate decorations while
+                                        // respecting the work area (top bar, dock).
+                                        let was_maximized =
+                                            saved_state.is_some_and(|(_, _, m, _)| m);
+                                        let was_fullscreen =
+                                            saved_state.is_some_and(|(_, _, _, fs)| fs);
+                                        if !was_maximized && !was_fullscreen {
+                                            let _ = window.maximize();
+                                        }
 
-                                    window_hidden_to_tray.store(false, Ordering::Relaxed);
+                                        window_hidden_to_tray.store(false, Ordering::Relaxed);
 
-                                    let handle = app.clone();
-                                    std::thread::spawn(move || {
-                                        std::thread::sleep(
-                                            std::time::Duration::from_millis(80),
-                                        );
-                                        if let Some(window) = handle.get_webview_window("main") {
-                                            // Restore the saved window state.
-                                            if let Some((x, y, maximized, fullscreen)) =
-                                                saved_state
+                                        let handle = app.clone();
+                                        std::thread::spawn(move || {
+                                            std::thread::sleep(
+                                                std::time::Duration::from_millis(80),
+                                            );
+                                            if let Some(window) = handle.get_webview_window("main")
                                             {
-                                                if fullscreen {
-                                                    let _ = window.set_fullscreen(true);
-                                                } else if maximized {
-                                                    // Already maximized, nothing to undo.
+                                                // Restore the saved window state.
+                                                if let Some((x, y, maximized, fullscreen)) =
+                                                    saved_state
+                                                {
+                                                    if fullscreen {
+                                                        let _ = window.set_fullscreen(true);
+                                                    } else if maximized {
+                                                        // Already maximized, nothing to undo.
+                                                    } else {
+                                                        let _ = window.unmaximize();
+                                                        // Restore position if GNOME reset it.
+                                                        let should_restore =
+                                                            match window.outer_position() {
+                                                                Ok(cur) => {
+                                                                    cur.x == 0
+                                                                        && cur.y == 0
+                                                                        && (x != 0 || y != 0)
+                                                                }
+                                                                Err(_) => true,
+                                                            };
+                                                        if should_restore {
+                                                            let _ = window.set_position(
+                                                                tauri::PhysicalPosition::new(x, y),
+                                                            );
+                                                        }
+                                                    }
                                                 } else {
                                                     let _ = window.unmaximize();
-                                                    // Restore position if GNOME reset it.
-                                                    let should_restore =
-                                                        match window.outer_position() {
-                                                            Ok(cur) => {
-                                                                cur.x == 0
-                                                                    && cur.y == 0
-                                                                    && (x != 0 || y != 0)
-                                                            }
-                                                            Err(_) => true,
-                                                        };
-                                                    if should_restore {
-                                                        let _ = window.set_position(
-                                                            tauri::PhysicalPosition::new(x, y),
-                                                        );
-                                                    }
                                                 }
-                                            } else {
-                                                let _ = window.unmaximize();
-                                            }
 
-                                            let _ = window.set_focus();
-                                            let _ = window.emit("tray-restore-focus", ());
-                                        }
-                                    });
+                                                let _ = window.set_focus();
+                                                let _ = window.emit("tray-restore-focus", ());
+                                            }
+                                        });
+                                        return;
+                                    }
                                 }
+                                // WebView is Destroying, Destroyed, or Recreating — route via
+                                // `ensure_main_window` so `Destroying` latches `reopen_requested`.
+                                window_hidden_to_tray.store(false, Ordering::Relaxed);
+                                let _ = core_host::ensure_main_window(app);
                             }
                             "quit" => {
                                 begin_graceful_shutdown(
@@ -2198,6 +2330,7 @@ fn main() {
                     })
                     .on_tray_icon_event({
                         let window_hidden_to_tray = window_hidden_to_tray.clone();
+                        let core_host_for_tray = Arc::clone(&core_host_state);
                         move |tray, event| {
                             if let TrayIconEvent::Click {
                                 button: MouseButton::Left,
@@ -2205,36 +2338,47 @@ fn main() {
                                 ..
                             } = event
                             {
-                                if let Some(window) = tray.app_handle().get_webview_window("main")
-                                {
-                                    let was_hidden_to_tray =
-                                        window_hidden_to_tray.load(Ordering::Relaxed);
-                                    if !was_hidden_to_tray {
-                                        let _ = window.set_focus();
+                                if core_host_for_tray.is_shutting_down() {
+                                    return;
+                                }
+                                core_host_for_tray.cancel_idle_destroy();
+                                if core_host_for_tray.is_webview_alive() {
+                                    if let Some(window) =
+                                        tray.app_handle().get_webview_window("main")
+                                    {
+                                        let was_hidden_to_tray =
+                                            window_hidden_to_tray.load(Ordering::Relaxed);
+                                        if !was_hidden_to_tray {
+                                            let _ = window.set_focus();
+                                            return;
+                                        }
+
+                                        let _ = window.show();
+                                        if window.is_minimized().unwrap_or(false) {
+                                            let _ = window.unminimize();
+                                        }
+
+                                        // CSD workaround — see menu "show" handler comment.
+                                        let _ = window.maximize();
+                                        window_hidden_to_tray.store(false, Ordering::Relaxed);
+
+                                        let handle = tray.app_handle().clone();
+                                        std::thread::spawn(move || {
+                                            std::thread::sleep(
+                                                std::time::Duration::from_millis(80),
+                                            );
+                                            if let Some(window) = handle.get_webview_window("main")
+                                            {
+                                                let _ = window.unmaximize();
+                                                let _ = window.set_focus();
+                                                let _ = window.emit("tray-restore-focus", ());
+                                            }
+                                        });
                                         return;
                                     }
-
-                                    let _ = window.show();
-                                    if window.is_minimized().unwrap_or(false) {
-                                        let _ = window.unminimize();
-                                    }
-
-                                    // CSD workaround — see menu "show" handler comment.
-                                    let _ = window.maximize();
-                                    window_hidden_to_tray.store(false, Ordering::Relaxed);
-
-                                    let handle = tray.app_handle().clone();
-                                    std::thread::spawn(move || {
-                                        std::thread::sleep(
-                                            std::time::Duration::from_millis(80),
-                                        );
-                                        if let Some(window) = handle.get_webview_window("main") {
-                                            let _ = window.unmaximize();
-                                            let _ = window.set_focus();
-                                            let _ = window.emit("tray-restore-focus", ());
-                                        }
-                                    });
                                 }
+                                window_hidden_to_tray.store(false, Ordering::Relaxed);
+                                let _ = core_host::ensure_main_window(tray.app_handle());
                             }
                         }
                     })
@@ -2249,60 +2393,81 @@ fn main() {
                 // Keep the icon alive for the app's lifetime when it built.
                 let _tray = tray.ok();
 
-                let window = main_window.clone();
                 let last_window_state_for_close = last_window_state.clone();
                 let window_hidden_to_tray_for_close = window_hidden_to_tray.clone();
                 let keepalive_flag_for_close = keepalive_flag_for_setup.clone();
                 let graceful_shutdown_flag_for_close = _graceful_shutdown_flag_for_setup.clone();
                 let app_handle_for_close = app.handle().clone();
-                main_window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
+                let core_host_for_linux_close = Arc::clone(&core_host_state);
+                let attach_linux_close = Arc::new(move |win: &tauri::WebviewWindow, apply_proxy: bool| {
+                    if apply_proxy {
+                        apply_loopback_proxy_bypass(win);
+                    }
+                    let window = win.clone();
+                    let last_window_state_for_close = last_window_state_for_close.clone();
+                    let window_hidden_to_tray_for_close = window_hidden_to_tray_for_close.clone();
+                    let keepalive_flag_for_close = keepalive_flag_for_close.clone();
+                    let graceful_shutdown_flag_for_close = graceful_shutdown_flag_for_close.clone();
+                    let app_handle_for_close = app_handle_for_close.clone();
+                    let host = Arc::clone(&core_host_for_linux_close);
+                    win.on_window_event(move |event| {
+                        if let WindowEvent::CloseRequested { api, .. } = event {
+                            api.prevent_close();
 
-                        // Only hide to tray when an icon will actually be shown
-                        // (and can restore the window). Otherwise quit, so the
-                        // window can never be stranded with no way back.
-                        let keep_in_tray = app_handle_for_close
-                            .state::<window_behavior::WindowBehavior>()
-                            .keep_in_tray();
-                        let host_registered = app_handle_for_close
-                            .state::<linux_tray::TrayHostProbe>()
-                            .registered();
-                        if !linux_tray::should_hide_to_tray(
-                            keep_in_tray,
-                            tray_built,
-                            host_registered,
-                        ) {
-                            tracing::info!(
+                            // Only hide to tray when an icon will actually be shown
+                            // (and can restore the window). Otherwise quit, so the
+                            // window can never be stranded with no way back.
+                            let keep_in_tray = app_handle_for_close
+                                .state::<window_behavior::WindowBehavior>()
+                                .keep_in_tray();
+                            let host_registered = app_handle_for_close
+                                .state::<linux_tray::TrayHostProbe>()
+                                .registered();
+                            if !linux_tray::should_hide_to_tray(
                                 keep_in_tray,
                                 tray_built,
                                 host_registered,
-                                "Linux: tray disabled or unavailable — X-close quitting"
-                            );
-                            begin_graceful_shutdown(
-                                &app_handle_for_close,
-                                &keepalive_flag_for_close,
-                                &graceful_shutdown_flag_for_close,
-                            );
-                            return;
-                        }
-
-                        if let Ok(position) = window.outer_position() {
-                            let maximized = window.is_maximized().unwrap_or(false);
-                            let fullscreen = window.is_fullscreen().unwrap_or(false);
-                            if let Ok(mut state) = last_window_state_for_close.lock() {
-                                *state = Some((
-                                    position.x,
-                                    position.y,
-                                    maximized,
-                                    fullscreen,
-                                ));
+                            ) {
+                                tracing::info!(
+                                    keep_in_tray,
+                                    tray_built,
+                                    host_registered,
+                                    "Linux: tray disabled or unavailable — X-close quitting"
+                                );
+                                begin_graceful_shutdown(
+                                    &app_handle_for_close,
+                                    &keepalive_flag_for_close,
+                                    &graceful_shutdown_flag_for_close,
+                                );
+                                return;
                             }
+
+                            if let Ok(position) = window.outer_position() {
+                                let maximized = window.is_maximized().unwrap_or(false);
+                                let fullscreen = window.is_fullscreen().unwrap_or(false);
+                                if let Ok(mut state) = last_window_state_for_close.lock() {
+                                    *state = Some((
+                                        position.x,
+                                        position.y,
+                                        maximized,
+                                        fullscreen,
+                                    ));
+                                }
+                            }
+                            window_hidden_to_tray_for_close.store(true, Ordering::Relaxed);
+                            let _ = window.hide();
+                            host.schedule_idle_destroy(&app_handle_for_close);
+                        } else if matches!(event, WindowEvent::Destroyed) {
+                            host.on_window_destroyed(&app_handle_for_close);
                         }
-                        window_hidden_to_tray_for_close.store(true, Ordering::Relaxed);
-                        let _ = window.hide();
-                    }
+                    });
                 });
+
+                attach_linux_close(&main_window, false);
+                {
+                    let hook = Arc::clone(&attach_linux_close);
+                    core_host_state.set_window_created_hook(move |win| hook(win, true));
+                }
             }
 
             // Windows: Hide to system tray when close button is clicked
@@ -2326,23 +2491,40 @@ fn main() {
                         let graceful_shutdown_flag = _graceful_shutdown_flag_for_setup.clone();
                         let log_dir_for_tray = log_dir.clone();
                         let window_hidden_to_tray = window_hidden_to_tray.clone();
+                        let core_host_for_win_menu = Arc::clone(&core_host_state);
                         move |app, event| match event.id.as_ref() {
                             "show" => {
-                                if let Some(window) = app.get_webview_window("main") {
-                                    let already_visible = window.is_visible().unwrap_or(false);
-                                    let is_minimized = window.is_minimized().unwrap_or(false);
-                                    if already_visible && !is_minimized {
+                                if graceful_shutdown_flag.load(Ordering::Relaxed)
+                                    || core_host_for_win_menu.is_shutting_down()
+                                {
+                                    return;
+                                }
+                                core_host_for_win_menu.cancel_idle_destroy();
+                                if core_host_for_win_menu.is_webview_alive() {
+                                    if let Some(window) = app.get_webview_window("main") {
+                                        let already_visible = window.is_visible().unwrap_or(false);
+                                        let is_minimized = window.is_minimized().unwrap_or(false);
+                                        if already_visible && !is_minimized {
+                                            let _ = window.set_focus();
+                                            return;
+                                        }
+
+                                        let _ = window.show();
+                                        if is_minimized {
+                                            let _ = window.unminimize();
+                                        }
+                                        window_hidden_to_tray.store(false, Ordering::Relaxed);
                                         let _ = window.set_focus();
                                         return;
                                     }
-
-                                    let _ = window.show();
-                                    if is_minimized {
-                                        let _ = window.unminimize();
-                                    }
-                                    window_hidden_to_tray.store(false, Ordering::Relaxed);
-                                    let _ = window.set_focus();
                                 }
+                                window_hidden_to_tray.store(false, Ordering::Relaxed);
+                                // WebView2 creation must not run synchronously on the Win32
+                                // main event-loop thread (deadlocks WebView2 COM initialization).
+                                let app_handle = app.clone();
+                                std::thread::spawn(move || {
+                                    let _ = core_host::ensure_main_window(&app_handle);
+                                });
                             }
                             "show_logs" => {
                                 let _ = app.opener().reveal_item_in_dir(&log_dir_for_tray);
@@ -2359,6 +2541,7 @@ fn main() {
                     })
                     .on_tray_icon_event({
                         let window_hidden_to_tray = window_hidden_to_tray.clone();
+                        let core_host_for_win_tray = Arc::clone(&core_host_state);
                         move |tray, event| {
                             // Show window on left-click (single or double)
                             if let TrayIconEvent::Click {
@@ -2367,23 +2550,37 @@ fn main() {
                                 ..
                             } = event
                             {
-                                if let Some(window) =
-                                    tray.app_handle().get_webview_window("main")
-                                {
-                                    let already_visible = window.is_visible().unwrap_or(false);
-                                    let is_minimized = window.is_minimized().unwrap_or(false);
-                                    if already_visible && !is_minimized {
+                                if core_host_for_win_tray.is_shutting_down() {
+                                    return;
+                                }
+                                core_host_for_win_tray.cancel_idle_destroy();
+                                if core_host_for_win_tray.is_webview_alive() {
+                                    if let Some(window) =
+                                        tray.app_handle().get_webview_window("main")
+                                    {
+                                        let already_visible = window.is_visible().unwrap_or(false);
+                                        let is_minimized = window.is_minimized().unwrap_or(false);
+                                        if already_visible && !is_minimized {
+                                            let _ = window.set_focus();
+                                            return;
+                                        }
+
+                                        let _ = window.show();
+                                        if is_minimized {
+                                            let _ = window.unminimize();
+                                        }
+                                        window_hidden_to_tray.store(false, Ordering::Relaxed);
                                         let _ = window.set_focus();
                                         return;
                                     }
-
-                                    let _ = window.show();
-                                    if is_minimized {
-                                        let _ = window.unminimize();
-                                    }
-                                    window_hidden_to_tray.store(false, Ordering::Relaxed);
-                                    let _ = window.set_focus();
                                 }
+                                window_hidden_to_tray.store(false, Ordering::Relaxed);
+                                // WebView2 creation must not run synchronously on the Win32
+                                // main event-loop thread (deadlocks WebView2 COM initialization).
+                                let app_handle = tray.app_handle().clone();
+                                std::thread::spawn(move || {
+                                    let _ = core_host::ensure_main_window(&app_handle);
+                                });
                             }
                         }
                     })
@@ -2391,58 +2588,82 @@ fn main() {
 
                 // Hide to tray when close button is clicked
                 let main_window = app.get_webview_window("main").unwrap();
-                let window = main_window.clone();
-                let app_handle = app.handle().clone();
+                let app_handle_for_win = app.handle().clone();
                 let window_hidden_to_tray_for_events = window_hidden_to_tray.clone();
-                main_window.on_window_event(move |event| match event {
-                    WindowEvent::CloseRequested { api, .. } => {
-                        let behavior = app_handle.state::<window_behavior::WindowBehavior>();
-                        let tray_available = app_handle.tray_by_id(MAIN_TRAY_ID).is_some();
-                        if window_behavior::close_action(
-                            behavior.keep_in_tray(),
-                            tray_available,
-                        ) == window_behavior::CloseAction::HideToTray
-                        {
-                            api.prevent_close();
-                            let _ = app_handle.save_window_state(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN);
-                            window_hidden_to_tray_for_events.store(true, Ordering::Relaxed);
-                            let _ = window.hide();
+                let core_host_for_win_events = Arc::clone(&core_host_state);
+                let attach_windows_events = Arc::new(move |win: &tauri::WebviewWindow| {
+                    let window = win.clone();
+                    let app_handle = app_handle_for_win.clone();
+                    let window_hidden_to_tray_for_events = window_hidden_to_tray_for_events.clone();
+                    let host = Arc::clone(&core_host_for_win_events);
+                    win.on_window_event(move |event| match event {
+                        WindowEvent::CloseRequested { api, .. } => {
+                            let behavior = app_handle.state::<window_behavior::WindowBehavior>();
+                            let tray_available = app_handle.tray_by_id(MAIN_TRAY_ID).is_some();
+                            if window_behavior::close_action(
+                                behavior.keep_in_tray(),
+                                tray_available,
+                            ) == window_behavior::CloseAction::HideToTray
+                            {
+                                api.prevent_close();
+                                let _ = app_handle.save_window_state(
+                                    StateFlags::SIZE
+                                        | StateFlags::POSITION
+                                        | StateFlags::MAXIMIZED
+                                        | StateFlags::FULLSCREEN,
+                                );
+                                window_hidden_to_tray_for_events.store(true, Ordering::Relaxed);
+                                let _ = window.hide();
+                                host.schedule_idle_destroy(&app_handle);
+                            }
                         }
-                    }
-                    WindowEvent::Resized(_) => {
-                        let behavior = app_handle.state::<window_behavior::WindowBehavior>();
-                        let tray_available = app_handle.tray_by_id(MAIN_TRAY_ID).is_some();
-                        if window_behavior::should_hide_on_minimize(
-                            behavior.keep_in_tray(),
-                            tray_available,
-                            window.is_minimized().unwrap_or(false),
-                            window_hidden_to_tray_for_events.load(Ordering::Relaxed),
-                        ) {
-                            window_hidden_to_tray_for_events.store(true, Ordering::Relaxed);
-                            // Show desktop minimizes without WM_SYSCOMMAND, so tao
-                            // has not recorded the window as minimized. Hiding then
-                            // rewrites its style without WS_MINIMIZE and the window
-                            // comes back as a sliver (#1820). minimize() records it.
-                            let _ = window.minimize();
-                            let _ = window.hide();
+                        WindowEvent::Resized(_) => {
+                            let behavior = app_handle.state::<window_behavior::WindowBehavior>();
+                            let tray_available = app_handle.tray_by_id(MAIN_TRAY_ID).is_some();
+                            if window_behavior::should_hide_on_minimize(
+                                behavior.keep_in_tray(),
+                                tray_available,
+                                window.is_minimized().unwrap_or(false),
+                                window_hidden_to_tray_for_events.load(Ordering::Relaxed),
+                            ) {
+                                window_hidden_to_tray_for_events.store(true, Ordering::Relaxed);
+                                // Show desktop minimizes without WM_SYSCOMMAND, so tao
+                                // has not recorded the window as minimized. Hiding then
+                                // rewrites its style without WS_MINIMIZE and the window
+                                // comes back as a sliver (#1820). minimize() records it.
+                                let _ = window.minimize();
+                                let _ = window.hide();
+                                host.schedule_idle_destroy(&app_handle);
+                            }
                         }
-                    }
-                    // WebView2 can report focus changes caused by a focus request.
-                    // Requesting webview focus again here can sustain a loop (#1418).
-                    WindowEvent::Focused(true) => {
-                        window_hidden_to_tray_for_events.store(false, Ordering::Relaxed);
-                        let _ = window.request_user_attention(None);
-                    }
-                    _ => {}
+                        // WebView2 can report focus changes caused by a focus request.
+                        // Requesting webview focus again here can sustain a loop (#1418).
+                        WindowEvent::Focused(true) => {
+                            window_hidden_to_tray_for_events.store(false, Ordering::Relaxed);
+                            host.cancel_idle_destroy();
+                            let _ = window.request_user_attention(None);
+                        }
+                        WindowEvent::Destroyed => {
+                            host.on_window_destroyed(&app_handle);
+                        }
+                        _ => {}
+                    });
                 });
+                attach_windows_events(&main_window);
+                {
+                    let hook = Arc::clone(&attach_windows_events);
+                    core_host_state.set_window_created_hook(move |win| hook(win));
+                }
             }
 
             // Start XMPP keepalive timer (30 seconds)
             // This runs in Rust and is immune to WKWebView JS timer throttling
             // which can suspend timers when the app is on another virtual desktop.
-            // Uses an AtomicBool flag to stop cleanly on app exit (prevents 100% CPU).
-            if let Some(window) = app.get_webview_window("main") {
+            // Looks up the main window dynamically so it survives 30s idle WebView
+            // destruction and recreation cleanly.
+            {
                 let running = keepalive_flag_for_setup.clone();
+                let app_handle = app.handle().clone();
                 std::thread::spawn(move || {
                     // Measure real wall-clock elapsed per iteration so a sleep
                     // the machine slept through (the `sleep()` call returns
@@ -2465,7 +2686,16 @@ fn main() {
                             SLEEP_GAP_MARGIN,
                             keepalive_display_active,
                         );
-                        let _ = window.emit("xmpp-keepalive", payload);
+                        if payload.slept_ms > 0 && payload.display_active {
+                            if let Some(host) =
+                                app_handle.try_state::<Arc<core_host::YakyuCoreHost>>()
+                            {
+                                host.nudge_reconnect("keepalive-sleep-gap");
+                            }
+                        }
+                        if let Some(window) = app_handle.get_webview_window("main") {
+                            let _ = window.emit("xmpp-keepalive", payload);
+                        }
                         wait = next;
                     }
                 });
@@ -2477,20 +2707,33 @@ fn main() {
         .expect("error while building tauri application");
 
     app.run(move |_app_handle, _event| {
-        // Handle clicking dock icon to show window again (macOS only)
+        // Handle clicking dock icon to show (or recreate after 30s idle destruction) the main window (macOS only)
         #[cfg(target_os = "macos")]
         if let RunEvent::Reopen { .. } = &_event {
-            if let Some(window) = _app_handle.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.set_focus();
+            if !graceful_shutdown_flag_for_run.load(Ordering::Relaxed) {
+                let _ = core_host::ensure_main_window(_app_handle);
             }
         }
-        // Handle app termination: request graceful shutdown (all platforms)
-        if let RunEvent::ExitRequested { api, .. } = &_event {
+        // Handle app termination: preserve resident process on intentional idle WebView destruction,
+        // and request graceful shutdown on real user/OS quit (all platforms)
+        if let RunEvent::ExitRequested { api, code, .. } = &_event {
+            if code.is_none()
+                && _app_handle
+                    .try_state::<Arc<core_host::YakyuCoreHost>>()
+                    .is_some_and(|host| host.consume_idle_destroy_exit())
+            {
+                // Desktop WebView was intentionally destroyed after 30s idle; keep yakyu-core alive.
+                api.prevent_exit();
+                return;
+            }
+
             // First exit request: trigger graceful shutdown and delay exit.
             // Subsequent request: allow exit to proceed.
-            if graceful_shutdown_flag_for_run.swap(true, Ordering::Relaxed) {
+            if graceful_shutdown_flag_for_run.swap(true, Ordering::SeqCst) {
                 return;
+            }
+            if let Some(host) = _app_handle.try_state::<Arc<core_host::YakyuCoreHost>>() {
+                host.begin_shutdown();
             }
 
             // Stop the keepalive thread to prevent 100% CPU on exit
@@ -2505,9 +2748,25 @@ fn main() {
                         | StateFlags::FULLSCREEN,
                 );
             }
-            // Emit event to frontend for graceful disconnect
-            let _ = _app_handle.emit("graceful-shutdown", ());
-            // Prevent immediate exit - frontend will call exit_app after disconnect
+            let webview_alive = _app_handle
+                .try_state::<Arc<core_host::YakyuCoreHost>>()
+                .map(|host| host.is_webview_alive())
+                .unwrap_or(true);
+            if let Some(host) = _app_handle.try_state::<Arc<core_host::YakyuCoreHost>>() {
+                let host_clone = Arc::clone(host.inner());
+                let handle_for_core = _app_handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    host_clone.disconnect_all().await;
+                    if !webview_alive {
+                        handle_for_core.exit(0);
+                    }
+                });
+            }
+            // Emit event to frontend for graceful disconnect when a WebView is present
+            if webview_alive {
+                let _ = _app_handle.emit("graceful-shutdown", ());
+            }
+            // Prevent immediate exit - frontend (or headless core disconnect) will call exit_app
             api.prevent_exit();
             // Set a fallback timer to force exit after 2 seconds
             let handle = _app_handle.clone();

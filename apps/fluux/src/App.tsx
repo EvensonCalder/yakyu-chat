@@ -1,10 +1,10 @@
 // @scope.file app.app
-// @hash sha256:ab95220e113386d7
+// @hash sha256:46b5a4e8ce9a4328
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.e2ee.silent_restore sha256:ba7e12f373e194ee
 // @ref default app.effects.system_notification_effect sha256:cdb5e55591d270fd
 // @ref default app.hooks.use_account_scope_rehydration sha256:4ccd31ed167efe48
-// @ref default app.hooks.use_e2_eeplugin_registration sha256:748ac9b474928794
+// @ref default app.hooks.use_e2_eeplugin_registration sha256:bfe315df0c1a011d
 // @ref default app.hooks.use_external_link_handler sha256:3f3c21760b2a70a0
 // @ref default app.hooks.use_finish_sends_in_background sha256:834e126372113add
 // @ref default app.hooks.use_forget_wrap_on_account_change sha256:b1934505525c16a7
@@ -13,7 +13,7 @@
 // @ref default app.hooks.use_mcp_bridge sha256:acce84c68ad96817
 // @ref default app.hooks.use_native_context_menu_suppression sha256:32acf24b8cf057b5
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.hooks.use_platform_state sha256:6e379e5fb3f8e2e0
+// @ref default app.hooks.use_platform_state sha256:65c5611bef3aecad
 // @ref default app.hooks.use_session_persistence sha256:255662a8e07aa5ab
 // @ref default app.hooks.use_tab_coordination sha256:4a6bf47f63b42ffb
 // @ref default app.hooks.use_tauri_close_handler sha256:242849134a1b8fd6
@@ -25,7 +25,7 @@
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default app.utils.avatar_recovery sha256:5bfdb2a2af2804fd
-// @ref default app.utils.clear_local_data sha256:e6c30b4602d033e8
+// @ref default app.utils.clear_local_data sha256:c38581824bc3fec1
 // @ref default app.utils.memory_probe sha256:66748419c6f2b169
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
@@ -424,7 +424,10 @@ function App() {
     // Try the opt-in 24h cache first so the user skips re-entry; fall back
     // to the interactive dialog on miss or any failure (e.g. rotated key).
     if (!isCurrentManager(manager)) return
-    if (platform().keyNeedsSessionPassphrase && isKeyLocked(accountJid)) {
+    if (
+      platform().keyNeedsSessionPassphrase &&
+      (isKeyLocked(accountJid) || manager.selfSealState?.() === 'locked')
+    ) {
       if (registry) {
         openWebUnlockDialog()
         return
@@ -523,17 +526,17 @@ function App() {
     [isCurrentManager, pendingImportFile, t, addToast],
   )
 
-  const handleIdentityReplaceIdentity = useCallback(async () => {
+  const handleIdentityReplaceIdentity = useCallback(async (passphrase?: string) => {
     const manager = pendingIdentityChoice?.manager
     if (!manager || !isCurrentManager(manager)) throw new Error(t('settings.encryption.recoveryAccountChanged'))
     const plugin = manager.getPlugin('openpgp') as
-      | { retireAndGenerateIdentity?: () => Promise<unknown> }
+      | { retireAndGenerateIdentity?: (passphrase?: string) => Promise<unknown> }
       | null
       | undefined
     if (!plugin?.retireAndGenerateIdentity) {
       throw new Error(t('settings.encryption.backupPluginUnavailable'))
     }
-    await plugin.retireAndGenerateIdentity()
+    await plugin.retireAndGenerateIdentity(passphrase)
     if (!isCurrentManager(manager)) return
     setPendingIdentityChoice(null)
     addToast('success', t('settings.encryption.restoreSuccess'))
@@ -677,6 +680,10 @@ function App() {
           onRestoreFromServer={handleIdentityRestoreFromServer}
           onImportFromFile={handleIdentityImportFromFile}
           onReplaceIdentity={handleIdentityReplaceIdentity}
+          needsNewPassphrase={Boolean(
+            platform().keyNeedsSessionPassphrase &&
+              isKeyLocked(pendingIdentityChoice.manager.getAccountJid()),
+          )}
           onCancel={() => setPendingIdentityChoice(null)}
           advanced={pendingIdentityChoice.reason === 'local-key-unrecoverable' ? ({ onBusyChange }) => (
             <KeychainRetryOffer

@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.room_store
-// @hash sha256:20ce62d4d5ef6533
+// @hash sha256:0281ca5f86ba1c65
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
@@ -36,10 +36,10 @@
 // @ref default sdk.stores.shared.throttled_storage sha256:b8f6991e588cd19e
 // @ref default sdk.stores.typing_timeout sha256:289ea0a9da1a118a
 // @ref default sdk.utils.marker_debug sha256:47527430ada39271
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
+// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Owns MUC room entities, metadata, runtime occupant/affiliation state, resident message windows, typing timeouts, and manual account-scoped persistence for gaps, coverage, drafts, retractions, and read state. Enforces room stanza-ID authority, XEP-0425 moderation/retraction authorization, occupant flushing, and subscriber error containment.
 
@@ -1256,6 +1256,11 @@ export interface RoomState {
    *   only the snapshot restore arrives with history already in hand.
    */
   addRoom: (room: Room, resident?: RoomMessage[]) => void
+  /** Atomic multi-room hydration batch (rooms, resident messages, drafts, bookmark removals, bookmarksLoaded) in ONE Zustand state update. */
+  batchUpsertRooms: (
+    entries: Array<{ room: Room; resident?: RoomMessage[]; draft?: string | null }>,
+    options?: { removeBookmarks?: string[]; markBookmarksLoaded?: boolean },
+  ) => void
   updateRoom: (roomJid: string, update: Partial<Room>) => void
   removeRoom: (roomJid: string) => void
   setRoomJoined: (roomJid: string, joined: boolean) => void
@@ -1746,6 +1751,7 @@ function createRoomState(
   const { connection: connectionStore, ignore: ignoreStore, saved, typing, findLastNonIgnoredMessage } = scope
   const getPersistenceJid = () => roomPersistenceJid(scope)
   const operationScope = (accountScope: string | null) => scope.owned ? { kind: 'room' as const, accountScope } : 'room' as const
+  const nonResidentRoomUpdateTail = new Map<string, Promise<void>>()
   let activationToken = 0
   let cachedJoinedRooms: Room[] = EMPTY_ROOM_ARRAY
   let cachedJoinedRoomsSource: Map<string, Room> | null = null
@@ -1879,6 +1885,221 @@ function createRoomState(
         roomRuntime: newRuntime,
         messages: newMessages,
         ...(!room.joined && { mamQueryStates: clearEmptyRoomArchiveProof(state.mamQueryStates, room.jid) }),
+      }
+    })
+  },
+
+  batchUpsertRooms: (entries, options) => {
+    set((state) => {
+      const newRooms = new Map(state.rooms)
+      const newEntities = new Map(state.roomEntities)
+      const newMeta = new Map(state.roomMeta)
+      const newRuntime = new Map(state.roomRuntime)
+      const newMessages = new Map(state.messages)
+      let newDrafts: Map<string, string> | undefined
+      let newOrdinaryDrafts: Set<string> | undefined
+      let newMamStates = state.mamQueryStates
+      let mamStatesChanged = false
+
+      for (const { room, resident = [], draft } of entries) {
+        const entity: RoomEntity = {
+          jid: room.jid,
+          name: room.name,
+          nickname: room.nickname,
+          joined: room.joined,
+          isJoining: room.isJoining,
+          subject: room.subject,
+          avatar: room.avatar,
+          avatarHash: room.avatarHash,
+          avatarFromPresence: room.avatarFromPresence,
+          isBookmarked: room.isBookmarked,
+          autojoin: room.autojoin,
+          password: room.password,
+          bookmarkNick: room.bookmarkNick,
+          bookmarkExtensions: room.bookmarkExtensions,
+          isQuickChat: room.isQuickChat,
+          supportsMAM: room.supportsMAM,
+          supportsReactions: room.supportsReactions,
+          supportsHats: room.supportsHats,
+          supportsModeration: room.supportsModeration,
+          isIrcGateway: room.isIrcGateway,
+          isNonAnonymous: room.isNonAnonymous,
+          isPrivate: room.isPrivate,
+          isMembersOnly: room.isMembersOnly,
+          muted: room.muted,
+        }
+        const existingMeta = newMeta.get(room.jid)
+        const restoredReadState = lifecycle.restoredReadState(room.jid)
+        const existingMsgs = state.messages.get(room.jid) ?? []
+        let mergedMessages: RoomMessage[]
+        if (resident.length === 0) {
+          mergedMessages = existingMsgs
+        } else if (existingMsgs.length === 0) {
+          mergedMessages = resident
+        } else {
+          const incomingIds = new Set<string>()
+          const incomingStanzaIds = new Set<string>()
+          const incomingOriginIds = new Set<string>()
+          for (const m of resident) {
+            incomingIds.add(m.id)
+            if (m.stanzaId) incomingStanzaIds.add(m.stanzaId)
+            if (m.originId) incomingOriginIds.add(m.originId)
+          }
+          const preservedOlder = existingMsgs.filter(
+            m =>
+              !incomingIds.has(m.id) &&
+              !(m.stanzaId && incomingStanzaIds.has(m.stanzaId)) &&
+              !(m.originId && incomingOriginIds.has(m.originId)),
+          )
+          mergedMessages =
+            preservedOlder.length === 0
+              ? resident
+              : [...preservedOlder, ...resident].sort(
+                  (a, b) => a.timestamp.getTime() - b.timestamp.getTime() || a.id.localeCompare(b.id),
+                )
+        }
+        const occupantIdToNick = room.occupantIdToNick ?? (() => {
+          const index = new Map<string, string>()
+          for (const occupant of room.occupants?.values() ?? []) {
+            if (occupant.occupantId) index.set(occupant.occupantId, occupant.nick)
+          }
+          return index.size > 0 ? index : undefined
+        })()
+        const resolvedLastMessage =
+          mergedMessages.length > 0
+            ? (findLastNonIgnoredMessage(mergedMessages, room.jid, room.nickToJidCache) ?? room.lastMessage)
+            : (room.lastMessage ?? existingMeta?.lastMessage)
+        const meta: RoomMetadata = {
+          unreadCount: room.unreadCount,
+          mentionsCount: room.mentionsCount,
+          typingUsers: room.typingUsers,
+          notifyAll: room.notifyAll,
+          notifyAllPersistent: room.notifyAllPersistent,
+          notifyOff: room.notifyOff,
+          notifyOffPersistent: room.notifyOffPersistent,
+          ...resolveRoomReadPosition(existingMeta, room, restoredReadState),
+          historyFloor: existingMeta?.historyFloor ?? restoredReadState?.historyFloor ?? new Date(),
+          lastMessage: resolvedLastMessage,
+          lastInteractedAt: room.lastInteractedAt,
+        }
+        const existingRuntime = newRuntime.get(room.jid)
+        const runtime: RoomRuntime = {
+          occupants: room.occupants,
+          nickToJidCache: room.nickToJidCache,
+          occupantIdToJidCache: room.occupantIdToJidCache,
+          occupantIdToNick,
+          nickToAvatarCache: room.nickToAvatarCache ?? existingRuntime?.nickToAvatarCache,
+          occupantIdToAvatarCache: room.occupantIdToAvatarCache ?? existingRuntime?.occupantIdToAvatarCache,
+          affiliatedMembers: room.affiliatedMembers ?? existingRuntime?.affiliatedMembers,
+          selfOccupant: room.selfOccupant,
+        }
+        newRooms.set(room.jid, {
+          ...room,
+          ...(occupantIdToNick && { occupantIdToNick }),
+          ...(runtime.affiliatedMembers && { affiliatedMembers: runtime.affiliatedMembers }),
+          lastMessage: resolvedLastMessage,
+          readPointer: meta.readPointer,
+          historyFloor: meta.historyFloor,
+        })
+        newEntities.set(room.jid, entity)
+        newMeta.set(room.jid, meta)
+        newRuntime.set(room.jid, runtime)
+        if (mergedMessages.length > 0 || !state.messages.has(room.jid)) {
+          newMessages.set(room.jid, mergedMessages)
+        }
+        if (!room.joined) {
+          const nextMam = clearEmptyRoomArchiveProof(newMamStates, room.jid)
+          if (nextMam !== newMamStates) {
+            newMamStates = nextMam
+            mamStatesChanged = true
+          }
+        }
+        if (draft) {
+          const prevDraft = (newDrafts ?? state.drafts).get(room.jid)
+          if (prevDraft !== draft) {
+            if (!newDrafts) newDrafts = new Map(state.drafts)
+            newDrafts.set(room.jid, draft)
+            if ((newOrdinaryDrafts ?? state.ordinaryDrafts).has(room.jid)) {
+              if (!newOrdinaryDrafts) newOrdinaryDrafts = new Set(state.ordinaryDrafts)
+              newOrdinaryDrafts.delete(room.jid)
+            }
+          }
+        } else if (draft === null) {
+          if ((newDrafts ?? state.drafts).has(room.jid)) {
+            if (!newDrafts) newDrafts = new Map(state.drafts)
+            newDrafts.delete(room.jid)
+          }
+          if ((newOrdinaryDrafts ?? state.ordinaryDrafts).has(room.jid)) {
+            if (!newOrdinaryDrafts) newOrdinaryDrafts = new Set(state.ordinaryDrafts)
+            newOrdinaryDrafts.delete(room.jid)
+          }
+        }
+      }
+
+      if (options?.removeBookmarks) {
+        for (const roomJid of options.removeBookmarks) {
+          const existing = newRooms.get(roomJid)
+          if (!existing) continue
+          if (existing.joined) {
+            newRooms.set(roomJid, {
+              ...existing,
+              isBookmarked: false,
+              autojoin: undefined,
+              password: undefined,
+              bookmarkNick: undefined,
+              bookmarkExtensions: [],
+              notifyAllPersistent: undefined,
+              notifyOffPersistent: undefined,
+            })
+            const existingEntity = newEntities.get(roomJid)
+            if (existingEntity) {
+              newEntities.set(roomJid, {
+                ...existingEntity,
+                isBookmarked: false,
+                autojoin: undefined,
+                password: undefined,
+                bookmarkNick: undefined,
+                bookmarkExtensions: [],
+              })
+            }
+            const existingMeta = newMeta.get(roomJid)
+            if (existingMeta) {
+              newMeta.set(roomJid, {
+                ...existingMeta,
+                notifyAllPersistent: undefined,
+                notifyOffPersistent: undefined,
+              })
+            }
+          } else {
+            newRooms.delete(roomJid)
+            newEntities.delete(roomJid)
+            newMeta.delete(roomJid)
+            newRuntime.delete(roomJid)
+          }
+        }
+      }
+
+      if (entries.length > 0) {
+        lifecycle.persistReadState(newMeta)
+      }
+      if (newDrafts || newOrdinaryDrafts) {
+        saveDraftsToStorage(
+          newDrafts ?? state.drafts,
+          newOrdinaryDrafts ?? state.ordinaryDrafts,
+          getPersistenceJid(),
+        )
+      }
+
+      return {
+        rooms: newRooms,
+        roomEntities: newEntities,
+        roomMeta: newMeta,
+        roomRuntime: newRuntime,
+        messages: newMessages,
+        ...(newDrafts ? { drafts: newDrafts } : {}),
+        ...(newOrdinaryDrafts ? { ordinaryDrafts: newOrdinaryDrafts } : {}),
+        ...(mamStatesChanged ? { mamQueryStates: newMamStates } : {}),
+        ...(options?.markBookmarksLoaded ? { bookmarksLoaded: true } : {}),
       }
     })
   },
@@ -2843,9 +3064,9 @@ function createRoomState(
   // @ref default sdk.stores.shared.correction_handoff sha256:4b32fdc8530f58ab
   // @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
   // @ref default sdk.stores.shared.message_update_handoff sha256:1bee4a72d4f537d7
-  // @ref default sdk.utils.message_cache sha256:4b2314673b853059
+  // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
   // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-  // @ref default sdk.utils.search_index sha256:582351bb4a9248c5
+  // @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
   // Serialize recovery with hydration and keep the timeline, preview and unread state consistent.
   settleEncryptedReaction: async (placeholder, reaction) => {
     const { roomJid } = placeholder
@@ -3071,6 +3292,58 @@ function createRoomState(
       if (targetIdx === -1 && correctionActor) {
         if (resolveMessageReference(resident, messageId, 'archive-first')?.authoritative) return state
         persistCorrection(updates)
+        return state
+      }
+      if (targetIdx === -1) {
+        const jid = getPersistenceJid()
+        if (jid !== undefined) {
+          const storage = captureAccountStorage()
+          const isCurrent = captureRoomCacheRead(roomJid)
+          const pendingUpdates = updates
+          const reindex = pendingUpdates.body !== undefined
+          const queueKey = `${storage.jid ?? ''}\0${roomJid}`
+          const prev = nonResidentRoomUpdateTail.get(queueKey) ?? Promise.resolve()
+          const next = prev.catch(() => {}).then(async () => {
+            if (!isCurrent()) return
+            const cached =
+              await messageCache.getMessage('room', roomJid, messageId, undefined, undefined, ...roomCacheArgs(scope, storage.jid)) ??
+              await messageCache.getMessageByReference('room', roomJid, messageId, undefined, undefined, ...roomCacheArgs(scope, storage.jid))
+            if (!cached || !isCurrent()) return
+            if (pendingUpdates.isRetracted) {
+              await persistRoomRetraction(scope, storage.jid, roomJid, cached, pendingUpdates)
+            } else {
+              await messageCache.updateMessage(
+                'room',
+                roomJid,
+                cached.id,
+                { ...pendingUpdates, ...(contentRecovery && { contentRecovery }) },
+                cached.from,
+                storage.jid,
+                cached,
+              )
+            }
+            if (!isCurrent()) return
+            const refreshed = await messageCache.getMessage('room', roomJid, cached.id, undefined, undefined, ...roomCacheArgs(scope, storage.jid))
+            if (refreshed && isCurrent()) {
+              applyResidentUpdate(refreshed, pendingUpdates, storage.jid)
+              if (reindex) await searchIndex.updateMessage(refreshed, storage.jid)
+            }
+          }).catch(error => logWarn(`Failed to persist non-resident room message update: ${String(error)}`))
+            .finally(() => {
+              if (nonResidentRoomUpdateTail.get(queueKey) === next) nonResidentRoomUpdateTail.delete(queueKey)
+            })
+          nonResidentRoomUpdateTail.set(queueKey, next)
+        }
+        const preview = state.roomMeta.get(roomJid)?.lastMessage ?? existing.lastMessage
+        if (preview && (preview.id === messageId || preview.stanzaId === messageId || preview.originId === messageId)) {
+          const applicable = resolveCorrectionUpdates(preview, {
+            ...updates,
+            ...(updates.isEdited && { originalBody: preview.originalBody ?? preview.body }),
+          }, getAccountJid())
+          if (applicable) {
+            return commitRoomUpdate(lifecycle, state, roomJid, { lastMessage: { ...preview, ...applicable } }) ?? state
+          }
+        }
         return state
       }
       if (targetIdx !== -1) {

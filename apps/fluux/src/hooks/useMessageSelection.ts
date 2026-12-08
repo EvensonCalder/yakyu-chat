@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_message_selection
-// @hash sha256:2ff7cd5b940b1372
+// @hash sha256:7ee92c91475fbba3
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
@@ -165,10 +165,11 @@ export function useMessageSelection<T extends MessageLike>(
       return
     }
 
-    // Only handle plain ArrowUp/Down (no Alt modifier)
-    // Alt+Arrow is reserved for sidebar navigation
+    // Only handle plain ArrowUp/Down (no modifier keys).
+    // Modified arrows (Alt+Arrow, Option+Cmd+Arrow, Cmd/Ctrl+Arrow) belong to
+    // sidebar navigation and scroll shortcuts.
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-    if (e.altKey) return // Let Alt+Arrow pass through to sidebar
+    if (e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
     if (messages.length === 0) {
       if (e.key === 'ArrowUp' && loadOlderHistory()) {
         e.preventDefault()

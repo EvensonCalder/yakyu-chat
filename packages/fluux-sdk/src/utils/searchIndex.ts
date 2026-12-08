@@ -1,11 +1,11 @@
 // @scope.file sdk.utils.search_index
-// @hash sha256:582351bb4a9248c5
+// @hash sha256:23f1b0fe31bdcf55
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.utils.chat_identity_observer sha256:b0a4bdc8ee8d2a9b
 // @ref default sdk.utils.idb_connection sha256:ba47f2044ac1870f
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.retracted_identities sha256:795fc87b95ad4571
 // @ref default sdk.utils.search_filters sha256:1a88747b4b2dbf92
@@ -1963,18 +1963,49 @@ export interface RebuildProgress {
 }
 
 /**
+ * Optional external batch source for `rebuildSearchIndex` (used by `yakyu-core`
+ * where persisted history lives in Rust SQLite / IndexedDB rather than the
+ * legacy JS `messageCache`).
+ */
+export interface RebuildSearchIndexOptions {
+  iterateBatches?: (
+    onBatch: (batch: (Message | RoomMessage)[], totalHint?: number) => Promise<void>,
+  ) => Promise<void>
+  scopeJid?: string | null
+}
+
+/**
  * Rebuild the search index from scratch.
  *
- * Clears all indexed data and re-indexes every message from messageCache.
+ * Clears all indexed data and re-indexes every message from either a supplied
+ * external batch iterator (e.g., Rust `yakyu-core`) or the legacy `messageCache`.
  * Intended for the "Rebuild search index" button in settings.
  *
  * @param onProgress - Optional callback invoked after each batch with progress info.
+ * @param options - Optional external batch iterator and explicit account scope.
  * @returns The total number of messages indexed.
  */
 export async function rebuildSearchIndex(
-  onProgress?: (progress: RebuildProgress) => void
+  onProgress?: (progress: RebuildProgress) => void,
+  options?: RebuildSearchIndexOptions,
 ): Promise<number> {
   if (!isIndexedDBAvailable()) return 0
+
+  if (options?.iterateBatches) {
+    const scopeJid = options.scopeJid !== undefined ? options.scopeJid : getStorageScopeJid()
+    return maintainIndex(scopeJid, async () => {
+      await clearIndexData(scopeJid)
+      let indexed = 0
+      await options.iterateBatches!(async (batch, totalHint) => {
+        if (batch.length === 0) return
+        await indexMessages(batch, { fromCache: true }, scopeJid)
+        indexed += batch.length
+        onProgress?.({ indexed, total: Math.max(totalHint ?? indexed, indexed) })
+      })
+      await markBackfillComplete(scopeJid)
+      return indexed
+    })
+  }
 
   const scope = captureStorageScope()
   return maintainIndex(scope.jid, async () => {

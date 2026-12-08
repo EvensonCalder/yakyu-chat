@@ -251,4 +251,59 @@ describe('useE2EEPluginRegistration', () => {
     act(ready)
     expect(manager.register).not.toHaveBeenCalled()
   })
+
+  it('waits until the manager acquires a non-empty account JID before invoking onRegistered (CoreBridge draft adapter)', async () => {
+    let accountJid = ''
+    const manager = makeManager()
+    manager.getAccountJid = () => accountJid
+    const { client, connected } = makeClient(manager)
+    const onRegistered = vi.fn(async () => {})
+
+    renderHook(() => useE2EEPluginRegistration(client, onRegistered))
+    await act(async () => {})
+    expect(manager.register).not.toHaveBeenCalled()
+    expect(onRegistered).not.toHaveBeenCalled()
+
+    // Same manager instance becomes account-bound upon login
+    accountJid = 'alice@example.com'
+    act(() => connected('alice@example.com/desktop'))
+    await waitFor(() => expect(onRegistered).toHaveBeenCalledExactlyOnceWith(manager))
+  })
+
+  it('defers registration for an offline CoreBridgeClientAdapter until it connects (P0-1)', async () => {
+    let connectedFlag = false
+    const ensureNativeIdentity = vi.fn(async () => {})
+    const fakePlugin = {
+      getTrustState: vi.fn(),
+      getOwnKeyConflict: vi.fn(),
+      getKeyDecisions: vi.fn(),
+      subscribeTrustView: vi.fn(() => () => {}),
+    }
+    const manager = Object.assign(makeManager(), {
+      openpgpPlugin: fakePlugin,
+      getPlugin: (id: string) => (id === 'openpgp' ? fakePlugin : null),
+      ensureNativeIdentity,
+      setForcedPlaintext: vi.fn(),
+      selfSealState: () => 'ready' as const,
+    })
+    const { client, ready, connected } = makeClient(manager)
+    Object.assign(client, {
+      isCoreBridgeAdapter: true as const,
+      isConnected: () => connectedFlag,
+    })
+    const onRegistered = vi.fn(async () => {})
+
+    renderHook(() => useE2EEPluginRegistration(client, onRegistered))
+    await act(async () => {})
+    expect(ensureNativeIdentity).not.toHaveBeenCalled()
+    expect(onRegistered).not.toHaveBeenCalled()
+
+    // Once Rust Core connects and emits e2ee:manager-ready / connection:authenticated, registration runs
+    connectedFlag = true
+    act(() => {
+      connected('alice@example.com/desktop')
+      ready()
+    })
+    await waitFor(() => expect(onRegistered).toHaveBeenCalledExactlyOnceWith(manager))
+  })
 })

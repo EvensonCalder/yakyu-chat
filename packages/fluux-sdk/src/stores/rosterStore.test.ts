@@ -486,5 +486,20 @@ describe('rosterStore', () => {
       expect(result1.length).toBe(0)
       expect(result1).toBe(result2)
     })
+
+    it('matches mixed-case bare JID presence updates against lowercase roster entries while preserving case-sensitive resources', () => {
+      rosterStore.getState().setContacts([
+        createContact('bob@example.com', 'Bob', 'offline'),
+      ])
+
+      rosterStore.getState().updatePresence('Bob@Example.COM/DeskTop', 'away', 10, 'In a meeting')
+      const updated = rosterStore.getState().getContact('bob@example.com')
+      expect(updated?.presence).toBe('away')
+      expect(updated?.statusMessage).toBe('In a meeting')
+      expect(updated?.resources?.has('DeskTop')).toBe(true)
+
+      rosterStore.getState().removePresence('BOB@EXAMPLE.COM/DeskTop')
+      expect(rosterStore.getState().getContact('bob@example.com')?.presence).toBe('offline')
+    })
   })
 })

@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.messaging_utils
-// @hash sha256:d047c69da927190a
+// @hash sha256:308752f2816702c5
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.modules.aesgcm_uri sha256:7b231ceee6f40c8c
@@ -52,6 +52,18 @@ import { fromCodePointOffset } from '../../utils/xep0426'
 import { parseRoomMessageLink } from '../../utils/roomMessageLink'
 import { logWarn } from '../logger'
 
+function isSafeHttpUrl(url: string | undefined | null): boolean {
+  if (typeof url !== 'string') return false
+  const trimmed = url.trim()
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
 /**
  * Parse XEP-0422 apply-to fastening with OGP metadata for link previews.
  * Returns LinkPreview if valid OGP metadata is found, null otherwise.
@@ -95,14 +107,15 @@ export function parseOgpFastening(applyToEl: Element): LinkPreview | null {
     }
   }
 
-  // URL is required
-  if (!url) return null
+  // URL is required and must be a safe http(s) URL (never javascript:, data:, file:, etc.)
+  if (!url || !isSafeHttpUrl(url)) return null
+  const safeImage = image && isSafeHttpUrl(image) ? image.trim() : undefined
 
   return {
-    url,
+    url: url.trim(),
     ...(title && { title }),
     ...(description && { description }),
-    ...(image && { image }),
+    ...(safeImage && { image: safeImage }),
     ...(siteName && { siteName }),
   }
 }

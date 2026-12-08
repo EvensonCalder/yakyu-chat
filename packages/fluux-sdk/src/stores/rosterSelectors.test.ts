@@ -9,6 +9,7 @@ import type { Contact, ResourcePresence } from '../core/types'
 function createMockState(overrides: Partial<RosterState> = {}): RosterState {
   return {
     contacts: new Map(),
+    nonRosterAvatars: new Map(),
     isLoaded: false,
     accountJid: null,
     // Actions are not needed for selector tests
@@ -27,6 +28,7 @@ function createMockState(overrides: Partial<RosterState> = {}): RosterState {
     removeContact: () => {},
     hasContact: () => false,
     getContact: () => undefined,
+    getAvatar: () => undefined,
     getOfflineContacts: () => [],
     resetAllPresence: () => {},
     reset: () => {},

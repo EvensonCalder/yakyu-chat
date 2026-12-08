@@ -1,6 +1,7 @@
 // @scope.file tauri.macos_secrets.cleanup
-// @hash sha256:234d636f65dbe265
+// @hash sha256:614d3587501940f4
 // @ref default native.keychain.cleanup sha256:b4b261046db21889
+// @ref.ignore yakyu_core.error : OSStatus error.code name collision
 // Retire legacy individual macOS keychain items only after verifying they match owned entries in the combined bundle. Snapshots native references before exact-reference deletion and retains restored, conflicting, or inaccessible items without overwriting current secrets.
 
 //! Retire only verified duplicates. Never import an old value over a current

@@ -1302,5 +1302,30 @@ describe('useListKeyboardNav', () => {
 
       expect(scrollSpy).toHaveBeenCalled()
     })
+
+    it('yields Option+Command+ArrowUp/Down and Ctrl+ArrowUp/Down to global shortcuts without double-stepping', () => {
+      const { result } = renderHook(() => {
+        const listRef = useRef<HTMLDivElement>(null)
+        return useListKeyboardNav({
+          items: mockItems,
+          onSelect: mockOnSelect,
+          listRef,
+          getItemId: (item: TestItem) => item.id,
+          activateOnAltNav: true,
+        })
+      })
+      expect(result.current.selectedIndex).toBe(-1)
+
+      const optCmdDown = new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, metaKey: true, cancelable: true })
+      const ctrlDown = new KeyboardEvent('keydown', { key: 'ArrowDown', ctrlKey: true, cancelable: true })
+      act(() => {
+        window.dispatchEvent(optCmdDown)
+        window.dispatchEvent(ctrlDown)
+      })
+      expect(optCmdDown.defaultPrevented).toBe(false)
+      expect(ctrlDown.defaultPrevented).toBe(false)
+      expect(result.current.selectedIndex).toBe(-1)
+      expect(mockOnSelect).not.toHaveBeenCalled()
+    })
   })
 })

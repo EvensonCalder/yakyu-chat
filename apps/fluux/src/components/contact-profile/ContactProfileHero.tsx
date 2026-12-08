@@ -1,5 +1,6 @@
 // @scope.file app.components.contact_profile.contact_profile_hero
-// @hash sha256:fb76e4df8beaefb6
+// @hash sha256:308e9971660661c5
+// @ref default app.utils.presence sha256:1118c128667d40b4
 // Display a contact's identity header with enlargable avatar lightbox, presence indicator, inline roster-name editing, and primary start-conversation CTA. Inline rename commits on Enter or blur, cancels on Escape, and is restricted to contacts already in the roster.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +10,7 @@ import { Avatar } from '../Avatar'
 import { AvatarLightbox } from '../AvatarLightbox'
 import { Tooltip } from '../Tooltip'
 import { TextInput } from '../ui/TextInput'
+import { getObservableContactPresence } from '@/utils/presence'
 
 interface ContactProfileHeroProps {
   contact: Contact
@@ -85,7 +87,7 @@ export function ContactProfileHero({
               name={contact.name}
               avatarUrl={contact.avatar}
               size="lg"
-              presence={forceOffline ? 'offline' : contact.presence}
+              presence={isInRoster ? getObservableContactPresence(contact, forceOffline) : undefined}
               presenceBorderColor="border-fluux-chat"
               forceOffline={forceOffline}
             />

@@ -2,7 +2,7 @@
 // @hash sha256:b140fe6739a4cc96
 // @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
-// @ref default app.utils.message_styles sha256:165a3ad24766ae72
+// @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.utils.open_in_browser sha256:b572e50b3d682716
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // Portaled desktop right-click menu combining quick reactions, pointer-target context actions (live selection copy with WebKit range restoration, link actions, image actions), and MessageActionRows. Traps focus across shadow-DOM emoji picker inputs, prevents mousedown from clearing selection, and preserves Shift+right-click native menus.

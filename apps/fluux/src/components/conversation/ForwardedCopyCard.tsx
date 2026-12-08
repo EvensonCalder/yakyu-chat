@@ -5,7 +5,7 @@
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
-// @ref default app.utils.message_styles sha256:165a3ad24766ae72
+// @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d

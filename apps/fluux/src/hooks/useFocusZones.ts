@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_focus_zones
-// @hash sha256:c5b996cafbb01def
+// @hash sha256:6b13e984fb8c067c
 // Cycles keyboard focus across top-level layout zones (sidebar list, conversation actions/main content/visible date pills, composer, and account row) on Tab/Shift+Tab and directs stray ArrowUp/ArrowDown presses to the sidebar.
 // Yields to open modals, non-composer text inputs, and the XMPP console log.
 import { isDatePillVisible } from '@/components/conversation/datePillFocus'
@@ -104,8 +104,9 @@ export function useFocusZones(refs: FocusZoneRefs, enabled: boolean = true) {
       const isInModal = activeElement?.closest('[data-modal="true"], .fixed.z-50')
       if (isInModal) return
 
-      // Handle arrow keys when outside focus zones - focus sidebar
+      // Handle plain arrow keys when outside focus zones - focus sidebar
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
         const currentZone = getCurrentZone()
         if (!currentZone) {
           // Don't steal arrow keys from text editing contexts outside zones

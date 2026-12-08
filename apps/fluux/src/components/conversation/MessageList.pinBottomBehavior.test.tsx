@@ -362,27 +362,28 @@ describe('MessageList — live-edge executor cost control', () => {
   // The complementary case — a pin that DOES move scrollTop still forces the repaint — is the
   // canonical send-stick test in MessageList.pinBottomRepaint.test.tsx.
 
-  // Issue #918: the typing indicator floats OVER the list rather than living in the scroll content,
-  // so toggling it changes no scroll height on its own — the inline height churn was what "fought"
-  // an upward scroll while another participant was typing. The footer's reserved clearance for the
-  // pill DOES grow while genuinely at the bottom (a gentle nudge, same mechanism as a reaction
-  // growing the last row) — see the next test for the invariant that still matters: a reader
-  // scrolled up must never be yanked back down.
-  it('gently nudges to reveal the footer clearance when typing starts at the bottom, not when it stops', () => {
-    const { rerender, handleRef } = renderPinned()
+  // The typing indicator lives in a permanent constant-height (`h-5`) band outside the
+  // scrollport, so starting or stopping typing causes zero layout shift and zero scroll nudges.
+  it('causes zero scroll nudges when typing starts or stops at the bottom (constant-height typing band)', () => {
+    const { container, rerender, handleRef } = renderPinned()
     flush(30) // quiesce any residual pin activity
     expect(rafQueue.length).toBe(0)
     const baseline = scrollToEndCalls.count
 
-    // Typing starts while genuinely at the bottom → nudges once to reveal the grown footer.
+    const band = () => container.querySelector('[data-typing-band]')
+    expect(band()?.className).toContain('h-5')
+
+    // Typing starts while at the bottom → constant-height band needs zero scroll nudge.
     rerender(<MessageList messages={makeMessages(50)} conversationId="conv-pin-behavior" handleRef={handleRef} typingUsers={['alice']} {...props} />)
     flush(5)
-    expect(scrollToEndCalls.count).toBe(baseline + 1)
+    expect(scrollToEndCalls.count).toBe(baseline)
+    expect(band()?.className).toContain('h-5')
 
-    // Typing stops → the footer shrinks; the browser clamps scrollTop on its own, no extra nudge.
+    // Typing stops → still zero scroll nudge and constant height.
     rerender(<MessageList messages={makeMessages(50)} conversationId="conv-pin-behavior" handleRef={handleRef} typingUsers={[]} {...props} />)
     flush(5)
-    expect(scrollToEndCalls.count).toBe(baseline + 1)
+    expect(scrollToEndCalls.count).toBe(baseline)
+    expect(band()?.className).toContain('h-5')
   })
 
   // The scroll-to-bottom FAB must stay hidden while the entry pin loop is settling at the bottom.

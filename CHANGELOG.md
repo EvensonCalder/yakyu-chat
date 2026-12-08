@@ -5,6 +5,23 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.28] - 2026-12-08
+
+### Added
+
+- Unify Desktop (Tauri), Web/PWA (WASM Web Worker), and the new native `yakyu` CLI/TUI on the shared Rust `yakyu-core` engine with XEP-0198 Stream Management cold-start resumption, local SQLite/IndexedDB persistence, and post-quantum OpenPGP (ML-DSA-65 + ML-KEM-768).
+- Ship `yakyu` interactive TUI & CLI release binaries (macOS arm64, Linux x64, Windows x64) with Kitty / iTerm2 / Lanczos3 half-block inline image previews, encrypted history export, and `--password-stdin` support.
+
+### Improved
+
+- Unify the flush desktop layout across all themes, remove the bottom message-list fade overlay, replace the typing banner with a slim constant-height (`h-5`) strip with zero layout shift, and smooth out the scroll-to-bottom FAB animation.
+- Accelerate cold startup and multi-account connection recovery via pipelined bootstrap, 24h cached server capabilities, and non-blocking per-account background dialing.
+
+### Fixed
+
+- Hide misleading gray offline status dots for non-roster or unsubscribed (`none`/`from`) 1:1 contacts and strip empty nested `>` blockquote bars in multi-level replies.
+- Fix `Option+Command+ArrowUp/ArrowDown` leaking into message-list scrolling and double-stepping sidebar navigation hooks.
+
 ## [0.19.0-yakyu.27] - 2026-12-06
 
 ### Security

@@ -1,11 +1,11 @@
 // @scope.file app.components.sidebar
 // @hash sha256:89d59599d3e924a8
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
-// @ref default app.accounts.registry sha256:8d7489e7becd7f74
+// @ref default app.accounts.registry sha256:72d779929f480381
 // @ref default app.accounts.use_account_switcher sha256:df520fe5a4434874
 // @ref default app.hooks.use_hinge_posture sha256:366ce2a7954a91f3
 // @ref default app.stores.app_update_store sha256:d3bfd8c88dc14aef
-// @ref default app.utils.perform_logout sha256:81b3eb3282df0b5b
+// @ref default app.utils.perform_logout sha256:7ae8e35f190cc2a3
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7

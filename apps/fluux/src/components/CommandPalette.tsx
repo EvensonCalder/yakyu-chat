@@ -1,8 +1,9 @@
 // @scope.file app.components.command_palette
-// @hash sha256:e6d219a095714309
+// @hash sha256:a857b62052eb48c3
 // @ref default app.stores.advanced_mode_store sha256:7295a402d7f969bb
 // @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
+// @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // @ref default app.utils.suggestion_match_rank sha256:00e69cae75adc841
@@ -37,6 +38,7 @@ import {
 } from 'lucide-react'
 import { useChat, useRoom, useRoster, getLocalPart, useSDKStores, roomActivityTone } from '@fluux/sdk'
 import { formatLocalizedPreview } from '@/utils/messagePreviewText'
+import { getObservableContactPresence } from '@/utils/presence'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { useChatStore, useConnectionStore, useRoomStore } from '@fluux/sdk/react'
 import type { PresenceStatus, RoomActivityTone } from '@fluux/sdk'
@@ -372,7 +374,7 @@ function CommandPaletteContent({
         avatarUrl: contact?.avatar,
         action: () => selectConversation(conv.id),
         keywords: [getLocalPart(conv.id), 'message', 'chat'],
-        presence: contact?.presence ?? 'offline',
+        presence: getObservableContactPresence(contact),
       })
     }
 
@@ -403,7 +405,7 @@ function CommandPaletteContent({
           }
         },
         keywords: [getLocalPart(contact.jid), 'contact', 'roster'],
-        presence: contact.presence,
+        presence: getObservableContactPresence(contact),
       })
     }
 

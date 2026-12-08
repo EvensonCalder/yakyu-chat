@@ -8,7 +8,7 @@
 // @ref default sdk.stores.shared.correction_handoff sha256:4b32fdc8530f58ab
 // @ref default sdk.stores.shared.message_update_handoff sha256:1bee4a72d4f537d7
 // @ref default sdk.stores.shared.resident_window sha256:5b36158ee3ae8efd
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // Page and recenter the currently owned conversation window using archive row order.
 
 import * as messageCache from '../../utils/messageCache'

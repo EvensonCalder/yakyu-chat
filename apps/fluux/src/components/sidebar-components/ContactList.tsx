@@ -1,8 +1,9 @@
 // @scope.file app.components.sidebar_components.contact_list
-// @hash sha256:e2088d56b3e71632
+// @hash sha256:008ae872fb7d5aaa
 // @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
 // @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
+// @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.status_text sha256:3b2fc0783063177f
 // @ref default sdk.accounts.admin_permissions sha256:32f441794f1aaf49
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -27,6 +28,7 @@ import { Tooltip } from '../Tooltip'
 import { useSidebarZone, ContactTooltipContent } from './types'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { getTranslatedStatusText } from '@/utils/statusText'
+import { getObservableContactPresence } from '@/utils/presence'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
 import { MessageCircle, Trash2, Pencil, Server, Users, Search } from 'lucide-react'
 import { TextInput } from '../ui/TextInput'
@@ -473,7 +475,7 @@ const ContactItem = memo(function ContactItem({
             name={contact.name}
             avatarUrl={contact.avatar}
             size={avatarSize}
-            presence={forceOffline ? 'offline' : contact.presence}
+            presence={getObservableContactPresence(contact, forceOffline)}
             forceOffline={forceOffline}
           />
 
@@ -485,6 +487,8 @@ const ContactItem = memo(function ContactItem({
               <p className="truncate text-xs opacity-75">{t('presence.offline')}</p>
             ) : contact.statusMessage ? (
               <p className="truncate text-xs opacity-75">{contact.statusMessage}</p>
+            ) : getObservableContactPresence(contact) === undefined ? (
+              <p className="truncate text-xs opacity-75">{contact.jid}</p>
             ) : (
               <p className="truncate text-xs opacity-75">{getTranslatedStatusText(contact, t)}</p>
             )}

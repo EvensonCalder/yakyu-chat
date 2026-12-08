@@ -125,7 +125,7 @@ export { useLastActivity } from './hooks/useLastActivity'
 export { useSearch } from './hooks/useSearch'
 export type { SearchResult, SearchResultContext, SearchFilterType, InPrefixSuggestion } from './hooks/useSearch'
 export { rebuildSearchIndex, clearSearchIndex, parseSearchQuery } from './utils/searchIndex'
-export type { RebuildProgress, ParsedQuery } from './utils/searchIndex'
+export type { RebuildProgress, RebuildSearchIndexOptions, ParsedQuery } from './utils/searchIndex'
 export { buildScopedStorageKey, getStorageScopeJid } from './utils/storageScope'
 export { getRoomModerationId, roomStanzaIdsMergeable } from './utils/roomStanzaId'
 

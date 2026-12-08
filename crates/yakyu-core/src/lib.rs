@@ -1,0 +1,76 @@
+// @scope.file yakyu_core.lib
+// @hash sha256:9525944224642a3d
+// @implements spec.yakyu_core sha256:e199bb86b9114170
+// @ref default yakyu_core.error sha256:2fd96c7c81a24b24
+// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
+// @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
+// @ref default yakyu_core.session sha256:342438c3ffed1fb5
+// @ref default yakyu_core.runtime sha256:107e098f32a3178b
+// @ref default yakyu_core.export sha256:12ac4ec819bcd865
+// Crate root for `yakyu-core`, re-exporting the unified multi-account XMPP + post-quantum OpenPGP client runtime, bridge protocol, pluggable E2EE layer, session driver, and native-only CLI plaintext history exporter.
+
+pub mod e2ee;
+pub mod error;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod export;
+pub mod protocol;
+pub mod runtime;
+pub mod session;
+
+use chrono::{DateTime, Utc};
+
+pub use e2ee::{
+    DecryptedPayload, DecryptMessageRequest, E2eeProvider, E2eeProviderStatus, EncryptedPayload,
+    EncryptMessageRequest, OpenPgpProvider, RestoreBackupResult, VerificationSyncOutcome,
+};
+pub use error::{CoreError, CoreResult};
+#[cfg(not(target_arch = "wasm32"))]
+pub use export::{
+    export_messages_to_file, export_messages_to_file_with_fetcher, export_messages_to_string,
+    export_messages_to_string_with_fetcher, sanitize_attachment_filename, AttachmentFetcher,
+    ExportFilter, ExportFormat, ExportSummary, ExportedAttachment, ReqwestAttachmentFetcher,
+    DEFAULT_MAX_ATTACHMENT_BYTES,
+};
+pub use protocol::{
+    AccountConfig, AccountSnapshot, AccountTransportMode, BackupDestination, BackupSource,
+    ConnectionStatus, ContactResourcePresence, ConversationSummary, CoreCommand, CoreEvent,
+    MucInvitationRecord, MucOccupant, NotificationPayload, OpenPgpAccountStatus,
+    OwnKeyConflictInfo, PeerKeySummary, SavedMessageItem, TrustAction, UiSnapshot,
+    UploadFileResult,
+};
+pub use runtime::YakyuRuntime;
+pub use session::{
+    build_account_snapshot_from_store, get_cached_avatars_from_store, prepare_upload_payload,
+    AccountSession, AccountSnapshotMeta, EventBus, EventSubscription, PreparedUploadPayload,
+    SequencedEventSubscription, KV_NS_AVATAR_CACHE,
+};
+#[cfg(not(target_arch = "wasm32"))]
+pub use session::complete_native_upload_put;
+pub use yakyu_store::ConversationKind;
+#[cfg(not(target_arch = "wasm32"))]
+pub use yakyu_xmpp::transport_native::{NativeTcpTransport, NativeTransportConfig};
+
+/// Portable UTC wall clock safe on both Native and `wasm32-unknown-unknown`.
+pub(crate) fn now_utc() -> DateTime<Utc> {
+    DateTime::<Utc>::from(yakyu_openpgp::now_system_time())
+}
+
+/// Portable Unix epoch milliseconds safe on both Native and `wasm32-unknown-unknown`.
+pub(crate) fn now_ms() -> i64 {
+    now_utc().timestamp_millis()
+}
+
+/// Canonical lowercase bare JID (`local@domain` or `domain`) stripped of resource and whitespace.
+pub fn canonical_bare_jid(jid: &str) -> String {
+    jid.split('/')
+        .next()
+        .unwrap_or(jid)
+        .trim()
+        .to_ascii_lowercase()
+}
+
+/// Convert a validated XML attribute name into `minidom::rxml::NcName`.
+#[inline]
+pub(crate) fn nc(name: &str) -> minidom::rxml::NcName {
+    minidom::rxml::NcName::try_from(name).expect("valid XML NcName")
+}

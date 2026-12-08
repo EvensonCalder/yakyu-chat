@@ -2,7 +2,7 @@
 // @hash sha256:b8766c2fe9c82cbd
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
-// @ref default app.utils.presence sha256:56887234f0eae275
+// @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.hooks.use_contact_time sha256:dfc0a2efc2a8d72b
 // @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3

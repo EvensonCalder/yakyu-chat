@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.chat_store
-// @hash sha256:a665ebc2ab020432
+// @hash sha256:e8bf9400fa3e9364
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
@@ -32,9 +32,9 @@
 // @ref default sdk.stores.shared.unread_log sha256:a7275c10953f6c97
 // @ref default sdk.stores.typing_timeout sha256:289ea0a9da1a118a
 // @ref default sdk.utils.marker_debug sha256:47527430ada39271
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
+// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // @ref default sdk.utils.xmpp_error sha256:8486836859964020
 // Owns 1:1 conversation state, resident message sliding windows, drafts, MAM query/gap/coverage metadata, typing timeouts, and local persistence for an account. Delegates read-position transitions, archive merges, and map fan-out to shared store primitives while enforcing account-scoped isolation and message identity reconciliation.
@@ -1071,6 +1071,7 @@ function createChatRuntime(store: () => StoreApi<ChatState>, storage: ChatStorag
   let ingressSequence = 0
   /** Marks in progress. A retry or a server error on the row can cancel its mark. */
   const queuedDeliveryMarks = new Map<string, object>()
+  const nonResidentUpdateTail = new Map<string, Promise<void>>()
   let cacheEpoch = 0
   let activationToken = 0
 
@@ -1121,6 +1122,7 @@ function createChatRuntime(store: () => StoreApi<ChatState>, storage: ChatStorag
     readTracker,
     archiveMerge,
     queuedDeliveryMarks,
+    nonResidentUpdateTail,
     typing,
     ingress,
     beginActivation: () => ++activationToken,
@@ -1137,6 +1139,7 @@ function createChatRuntime(store: () => StoreApi<ChatState>, storage: ChatStorag
       clearIngress()
       typing.clearAllTypingTimeouts()
       queuedDeliveryMarks.clear()
+      nonResidentUpdateTail.clear()
       resetArchiveSaves()
       entityEpochs.clear()
       activationToken++
@@ -1905,7 +1908,7 @@ export function createChatStore(owner: {
 }) {
   const storage = createChatStorage(owner.storage)
   const runtime = createChatRuntime((): StoreApi<ChatState> => store, storage, owner.connection)
-  const { archiveMerge: chatArchiveMerge, captureCacheRead: captureChatCacheRead, queuedDeliveryMarks, readTracker: chatReadTracker } = runtime
+  const { archiveMerge: chatArchiveMerge, captureCacheRead: captureChatCacheRead, queuedDeliveryMarks, nonResidentUpdateTail, readTracker: chatReadTracker } = runtime
   const { setTypingTimeout, clearTypingTimeout, clearAllTypingTimeouts } = runtime.typing
   let lastStorageKey: string | undefined
   const flushOwnedPersistence = () => {
@@ -2640,7 +2643,11 @@ export function createChatStore(owner: {
             if (correctionActor) {
               persistCorrection(updates)
             } else if (typeof selectedTarget !== 'string' && isCurrent()) {
-              void messageCache.getMessage('chat', conversationId, selectedTarget.id, selectedTarget, ...cacheArgs).then(async target => {
+              const queueKey = `${scope.jid ?? ''}\0${conversationId}`
+              const prev = nonResidentUpdateTail.get(queueKey) ?? Promise.resolve()
+              const next = prev.catch(() => {}).then(async () => {
+                if (!isCurrent()) return
+                const target = await messageCache.getMessage('chat', conversationId, selectedTarget.id, selectedTarget, ...cacheArgs)
                 if (!target || !isCurrent()) return
                 if ('deliveryError' in updates) queuedDeliveryMarks.delete(deliveryMarkKey(scope.jid, conversationId, target.id))
                 if (updates.isRetracted) await persistRetraction(conversationId, target, updates, scope.jid)
@@ -2652,6 +2659,10 @@ export function createChatStore(owner: {
                   if (updates.body !== undefined) await searchIndex.updateMessage(updated, scope.jid)
                 }
               }).catch(error => logWarn(`Failed to persist message update: ${String(error)}`))
+                .finally(() => {
+                  if (nonResidentUpdateTail.get(queueKey) === next) nonResidentUpdateTail.delete(queueKey)
+                })
+              nonResidentUpdateTail.set(queueKey, next)
             }
             return state
           }

@@ -3,7 +3,7 @@
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
 // @ref default sdk.stores.shared.read_state sha256:07019065de235461
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Evaluates whether an observed message is safe and unread for notification display and resolves its latest copy across resident stores, previews, and IndexedDB cache under storage-scope guards without triggering history replay.

@@ -285,13 +285,13 @@
   --fluux-private-hover: hsla(270, 75%, 66%, 0.22);
 
   /* @scope.begin app.ui.font_stacks */
-  /* @hash sha256:fec24fee8b1e78b0 */
+  /* @hash sha256:c322fe4c3143f6c8 */
   /* @ref app.ui.emoji_font sha256:995e0ad245965257 : Use the bundled emoji fallback across text stacks. */
   /* Keep the primary text faces ahead of the emoji face in the global typography tokens. */
   --fluux-font-emoji: 'Yakyu Emoji';
-  --fluux-font-ui: 'Inter', var(--fluux-font-emoji), system-ui, sans-serif;
-  --fluux-font-display: 'Inter Display', 'Inter', var(--fluux-font-emoji), system-ui, sans-serif;
-  --fluux-font-mono: 'JetBrains Mono', var(--fluux-font-emoji), ui-monospace, monospace;
+  --fluux-font-ui: 'Inter', var(--fluux-font-emoji), -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --fluux-font-display: 'Inter Display', 'Inter', var(--fluux-font-emoji), -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --fluux-font-mono: "SF Mono", 'JetBrains Mono', var(--fluux-font-emoji), ui-monospace, Menlo, Consolas, monospace;
   /* @scope.end app.ui.font_stacks */
 
   /* Radius */
@@ -1020,7 +1020,7 @@ select:-webkit-autofill:focus {
 /* Sidebar list rows. Horizontal padding stays a utility (px-2); the density-
  * varying vertical padding + gap live here so a [data-density] flip needs no
  * row re-render. Comfortable is the default. */
-.sidebar-row { padding-block: 8px; column-gap: 12px; }
+.sidebar-row { padding-block: 6px; column-gap: 12px; border-radius: 8px; }
 [data-density="compact"] .sidebar-row { padding-block: 4px; column-gap: 8px; }
 
 /* Give narrow rows their preview line back before times crowd out drafts or typing. */
@@ -1087,11 +1087,11 @@ select:-webkit-autofill:focus {
 /* Rail background: 14% black overlay composited over the sidebar color so the
    rail is always visually deeper than the sidebar, regardless of theme or mode. */
 .icon-rail {
-  width: 56px;
+  width: 54px;
   background: linear-gradient(var(--fluux-rail-overlay), var(--fluux-rail-overlay)), var(--fluux-sidebar-bg);
   border-inline-end: 1px solid var(--fluux-surface-divider);
 }
-.icon-rail-btn { width: 40px; height: 40px; }
+.icon-rail-btn { width: 40px; height: 40px; border-radius: 10px; }
 .icon-rail-btn svg { width: 20px; height: 20px; }
 /* Status/count badges use a border as a "cutout" ring so they read as detached
    from the icon. That ring must match the surface behind the badge — and rail
@@ -1141,27 +1141,73 @@ select:-webkit-autofill:focus {
   --fluux-sidebar-base: var(--fluux-sidebar-bg);
   --fluux-frame-bg: color-mix(in srgb, #000 var(--fluux-chrome-shade), var(--fluux-sidebar-bg));
 }
-/* Inset content panel. From md up, the rail, sidebar and app bar form one
-   chrome frame and the main pane floats inside it as a rounded card. The frame
-   colour is the sidebar surface, so the gap reads as chrome, not as a seam. Its
-   own border replaces the sidebar divider, which would otherwise double up
-   across the gap. Below md the single-pane layout stays edge to edge. */
+/* Flush minimalist desktop pane grid across all themes (promoted from Paper):
+   eliminate the extra floating content-panel card margins/corners so the sidebar
+   footer, icon rail, and chat composer share one crisp symmetric baseline with
+   zero awkward overhang regardless of active theme. */
 @media (min-width: 768px) {
-  /* The frame re-points the sidebar token rather than painting an overlay, so
-     everything derived from it (rail overlay, badge and presence cutout rings)
-     stays matched to the surface it sits on. The panel restores the theme tone
-     for views inside it that paint the sidebar colour. */
   .chrome-shell { --fluux-sidebar-bg: var(--fluux-frame-bg); }
   .chrome-shell .content-panel { --fluux-sidebar-bg: var(--fluux-sidebar-base); }
-  .chrome-frame { background: var(--fluux-sidebar-bg); }
-  .chrome-frame .chrome-sidebar { border-inline-end-color: transparent; }
+  .chrome-frame {
+    background: var(--fluux-sidebar-bg);
+    border-top: 1px solid var(--fluux-surface-divider);
+  }
+  .chrome-frame .chrome-sidebar {
+    border-inline-end: 1px solid var(--fluux-surface-divider);
+  }
   .content-panel {
-    margin-inline-end: 8px;
-    margin-block-end: 8px;
-    border: 1px solid var(--fluux-panel-border);
-    border-radius: var(--fluux-radius-l);
-    box-shadow: var(--fluux-shadow-panel);
+    margin-inline-end: 0;
+    margin-block-end: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
     overflow: hidden;
+  }
+}
+
+/* Shared typography & structural polish across all themes (promoted from Paper):
+   crisp font smoothing, aligned tabular timestamps, subtle message-toolbar popover
+   shadow, and symmetric desktop pointer bottom baselines across rail, sidebar, and composer. */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+.message-row {
+  border-radius: 6px;
+}
+
+.message-row time,
+[class*="timestamp"] {
+  font-variant-numeric: tabular-nums;
+}
+
+.reply-quote-card {
+  border-radius: 6px;
+}
+
+[data-message-toolbar] > .fluux-popover {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.24);
+}
+
+:root.light [data-message-toolbar] > .fluux-popover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Desktop pointer bottom symmetry: 12px top & 12px bottom around the 48px
+   account card, 12px bottom under the 48px composer card, and 16px under the
+   40px rail settings icon so all three align cleanly on one centerline. */
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  .content-panel .composer-form.pb-safe {
+    padding-bottom: calc(12px + var(--fluux-composer-safe-area-bottom, var(--fluux-safe-area-bottom)));
+  }
+  .sidebar-account-footer.pb-safe-2 {
+    padding-top: 12px;
+    padding-bottom: calc(12px + var(--fluux-safe-area-bottom));
+  }
+  .icon-rail.pb-safe-3 {
+    padding-bottom: calc(16px + var(--fluux-safe-area-bottom));
   }
 }
 
@@ -1566,27 +1612,7 @@ html, body {
   border-start-end-radius: calc(var(--fluux-radius-xl) - 1px);
 }
 
-/* Bottom edge of the message list: messages dissolve into the chat surface as
- * they approach the composer instead of being cut at a hard line. It is sticky
- * at the scroller's bottom, and its negative margin cancels its height, so it
- * never changes the scroll height the live-edge logic reads. At the newest
- * message it lies over the footer's spacing and the blank line-box space under
- * the last line's descenders, not over glyphs. Out of scroll anchoring, so the
- * browser never picks it as the node to hold still. It is a sibling of the
- * scroll content rather than an overlay outside the scroller: the typing band
- * sits between the scroller and the composer, and must not be covered. */
-.message-scroll-fade {
-  position: sticky;
-  bottom: 0;
-  height: 1rem;
-  margin-top: -1rem;
-  /* spans the scroller's px-4 padding, edge to edge */
-  margin-inline: -1rem;
-  pointer-events: none;
-  overflow-anchor: none;
-  background: linear-gradient(to bottom, transparent, var(--fluux-chat-bg));
-}
-/* Top edge of the message list: the mirror of .message-scroll-fade, so text scrolling up dissolves
+/* Top edge of the message list: text scrolling up dissolves
  * under the conversation header instead of being sliced. Same zero net height and anchoring
  * exclusion. It precedes the rows in the DOM, and the virtualized rows are positioned, so it needs
  * a z-index to paint above them; it stays below the row's own raised layers (hover toolbars).
@@ -2173,18 +2199,11 @@ input.notification-volume-slider::-moz-range-thumb {
   }
 }
 
-/* Scroll-to-bottom FAB spring enter */
+/* Scroll-to-bottom FAB smooth enter (monotonic ease, zero overshoot wobble) */
 @keyframes fab-spring-in {
   0% {
     opacity: 0;
-    transform: translateY(16px) scale(0.6);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-4px) scale(1.08);
-  }
-  75% {
-    transform: translateY(2px) scale(0.97);
+    transform: translateY(8px) scale(0.92);
   }
   100% {
     opacity: 1;
@@ -2192,19 +2211,15 @@ input.notification-volume-slider::-moz-range-thumb {
   }
 }
 
-/* Scroll-to-bottom FAB spring exit */
+/* Scroll-to-bottom FAB smooth exit */
 @keyframes fab-spring-out {
   0% {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
-  30% {
-    opacity: 1;
-    transform: translateY(-3px) scale(1.05);
-  }
   100% {
     opacity: 0;
-    transform: translateY(12px) scale(0.6);
+    transform: translateY(8px) scale(0.92);
     pointer-events: none;
   }
 }
@@ -2324,7 +2339,7 @@ header.aurora-horizon .tap-target svg {
 
 /* @scope.begin app.ui.inactive_decorative_motion */
 /* @hash sha256:0a86570ba1e8651f */
-/* @ref app.hooks.use_window_visibility sha256:cdbd67c7a1699163 : Read the authenticated window foreground state without React updates. */
+/* @ref app.hooks.use_window_visibility sha256:dd7dfb344cb9659b : Read the authenticated window foreground state without React updates. */
 /* Suspend repeating progress and typing motion while the chat window is inactive. */
 [data-window-inactive] :is(.typing-dot, .animate-spin, .animate-pulse, .animate-bounce) {
   animation-play-state: paused;

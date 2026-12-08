@@ -1,9 +1,9 @@
 // @scope.file app.utils.perform_logout
-// @hash sha256:81b3eb3282df0b5b
+// @hash sha256:7ae8e35f190cc2a3
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
-// @ref default app.utils.clear_local_data sha256:e6c30b4602d033e8
+// @ref default app.utils.clear_local_data sha256:c38581824bc3fec1
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
@@ -27,7 +27,7 @@ const LOGOUT_KEYCHAIN_TIMEOUT_MS = 2500
 
 export interface PerformLogoutDeps {
   /** Disconnect the live client. Resolves once the server round-trip settles. */
-  disconnect: (options?: { invalidateFastToken?: boolean }) => Promise<void>
+  disconnect: (options?: { invalidateFastToken?: boolean; purgeData?: boolean }) => Promise<void>
   /** Push module belonging to the account being logged out. */
   push?: PushRegistrar
   stopWebPush?: () => Promise<void>
@@ -74,7 +74,10 @@ export async function performLogout({ disconnect, push, stopWebPush, jid, should
   // 2. Always attempt disconnect first. Request FAST token invalidation
   //    (XEP-0484 §6) so the server drops any stored token instead of leaving
   //    it usable until expiry.
-  const disconnected = disconnect({ invalidateFastToken: true })
+  const disconnected = disconnect({
+    invalidateFastToken: true,
+    ...(shouldCleanLocalData ? { purgeData: true } : {}),
+  })
     .then(() => 'done' as const)
     .catch(() => 'error' as const)
   if (scopedJid) clearAutoReconnectCredentials(scopedJid)

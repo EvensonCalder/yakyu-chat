@@ -3,7 +3,10 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { StorageSettings } from './StorageSettings'
 
 const mockRebuildSearchIndex = vi.fn()
-vi.mock('@fluux/sdk', () => ({ rebuildSearchIndex: (...args: unknown[]) => mockRebuildSearchIndex(...args) }))
+vi.mock('@fluux/sdk', () => ({
+  getStorageScopeJid: () => 'alice@example.com',
+  rebuildSearchIndex: (...args: unknown[]) => mockRebuildSearchIndex(...args),
+}))
 
 // Mock mediaCache
 const mockGetMediaCacheSize = vi.fn()
@@ -203,5 +206,73 @@ describe('StorageSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'settings.storage.troubleshooting' }))
     fireEvent.click(screen.getByRole('button', { name: 'settings.storage.openLogs' }))
     await waitFor(() => expect(mockInvoke).toHaveBeenCalledWith('open_logs_folder'))
+  })
+
+  it('rebuilds search index from yakyu-core loadMessages when CoreBridge is active', async () => {
+    const { setCoreBridgeSingleton, resetCoreBridgeSingleton, setRustCoreEnabledForTesting } = await import('@/core-bridge')
+    setRustCoreEnabledForTesting(true)
+    const dispatch = vi.fn(async (cmd: { type: string; conversation_jid?: string }) => {
+      if (cmd.type === 'loadMessages' && cmd.conversation_jid === 'bob@example.com') {
+        return [
+          {
+            id: 'm1',
+            account_jid: 'alice@example.com',
+            conversation_jid: 'bob@example.com',
+            sender_jid: 'bob@example.com',
+            outgoing: false,
+            body: 'Hello from SQLite',
+            timestamp_ms: 1700000001000,
+            retracted: false,
+            attachments: [],
+            reactions: [],
+            delivery_state: 'delivered',
+          },
+        ]
+      }
+      return []
+    })
+    setCoreBridgeSingleton({
+      init: vi.fn(),
+      getSnapshot: vi.fn().mockResolvedValue({
+        generatedAtMs: Date.now(),
+        unreadTotal: 0,
+        accounts: [
+          {
+            accountJid: 'alice@example.com',
+            status: { state: 'connected' },
+            conversations: [{ jid: 'bob@example.com', kind: 'chat' }],
+          },
+        ],
+      }),
+      dispatch,
+      subscribe: vi.fn(() => () => {}),
+      dispose: vi.fn(),
+    } as never)
+
+    const receivedBatches: unknown[][] = []
+    mockRebuildSearchIndex.mockImplementation(async (_onProgress, opts?: { iterateBatches?: (onBatch: (b: unknown[]) => Promise<void>) => Promise<void> }) => {
+      await opts?.iterateBatches?.(async (batch) => {
+        receivedBatches.push(batch)
+      })
+      return receivedBatches.reduce((sum, b) => sum + b.length, 0)
+    })
+
+    try {
+      render(<StorageSettings />)
+      await screen.findByText('0 B')
+      fireEvent.click(screen.getByRole('button', { name: 'settings.storage.troubleshooting' }))
+      fireEvent.click(screen.getByRole('button', { name: 'settings.storage.rebuildIndex' }))
+      expect(await screen.findByText('settings.storage.indexRebuilt')).toBeVisible()
+      expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'loadMessages',
+        account_jid: 'alice@example.com',
+        conversation_jid: 'bob@example.com',
+      }))
+      expect(receivedBatches).toHaveLength(1)
+      expect(receivedBatches[0]).toHaveLength(1)
+    } finally {
+      resetCoreBridgeSingleton()
+      setRustCoreEnabledForTesting(null)
+    }
   })
 })

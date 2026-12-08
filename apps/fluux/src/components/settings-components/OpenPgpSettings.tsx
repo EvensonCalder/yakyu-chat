@@ -1,10 +1,10 @@
 // @scope.file app.components.settings_components.open_pgp_settings
-// @hash sha256:fb5b036143167893
+// @hash sha256:b950d0fb1b5f3c7f
 // @ref default app.accounts.security_account sha256:46e61f9177009838
 // @ref default app.components.settings_components.open_pgp_backup_status sha256:72d109f8ac50488d
 // @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
-// @ref default app.openpgp.registration sha256:676c4ca8bb18666f
+// @ref default app.openpgp.registration sha256:328d7e3c5e3c9d40
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.delete_own_key sha256:4bfab258895da6c0
 // @ref default openpgp.passphrase_format_header sha256:e9c1efd06945392c
@@ -17,6 +17,7 @@
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
 // Orchestrate the full Settings > Encryption > OpenPGP control panel: PEP support probing, toggle-on silent-fork prevention and identity recovery dialogs, web session unlock, server backup inspection/upload/code-check/restore, file import/export, subkey rotation, and confirmed key deletion. Treats failed or unconfirmed backup probes conservatively as possibly present so replacement and rotation warnings are never skipped.
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,6 +31,7 @@ import { useConnection, useXMPPContext, getBareJid, isE2EEPluginError } from '@f
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 import { getSecurityAccount } from '@/accounts/securityAccount'
 import { registerE2EEPlugins, unregisterE2EEPlugins } from '@/e2ee/registerPlugins'
+import { isCoreBridgeClientAdapter } from '@/core-bridge/adapter/CoreBridgeClientAdapter'
 import {
   deleteOwnKey,
   type OwnKeyDeletionPlugin,
@@ -449,9 +451,9 @@ export function OpenPgpSettings() {
     setIsToggling(true)
     try {
       if (!next) {
-        // Turning OFF — unchanged behaviour.
+        // Turning OFF — unchanged behaviour (CoreBridge adapters also unregister offline).
         setOpenpgpEnabled(false)
-        if (online) await unregisterE2EEPlugins(client)
+        if (online || isCoreBridgeClientAdapter(client)) await unregisterE2EEPlugins(client)
         setFingerprint(null)
         return
       }
@@ -662,15 +664,15 @@ export function OpenPgpSettings() {
     setShowImportFileDialog(true)
   }, [client])
 
-  const handleIdentityChoiceReplace = useCallback(async () => {
+  const handleIdentityChoiceReplace = useCallback(async (passphrase?: string) => {
     const plugin = client.e2ee?.getPlugin('openpgp') as
-      | { retireAndGenerateIdentity?: () => Promise<{ fingerprint: string }> }
+      | { retireAndGenerateIdentity?: (passphrase?: string) => Promise<{ fingerprint: string }> }
       | null
       | undefined
     if (!plugin?.retireAndGenerateIdentity) {
       throw new Error(t('settings.encryption.backupPluginUnavailable'))
     }
-    const result = await plugin.retireAndGenerateIdentity()
+    const result = await plugin.retireAndGenerateIdentity(passphrase)
     syncKeyVaultAfterChange(result.fingerprint)
     setPendingIdentityChoice(null)
     addToast('success', t('settings.encryption.restoreSuccess'))
@@ -681,7 +683,8 @@ export function OpenPgpSettings() {
     // them in a half-registered state where the plugin sits idle.
     setPendingIdentityChoice(null)
     setOpenpgpEnabled(false)
-  }, [setOpenpgpEnabled])
+    void unregisterE2EEPlugins(client)
+  }, [client, setOpenpgpEnabled])
 
   const handleCopyFingerprint = useCallback(async () => {
     if (!fingerprint) return
@@ -1570,6 +1573,10 @@ export function OpenPgpSettings() {
           onRestoreFromServer={handleIdentityChoiceRestore}
           onImportFromFile={handleIdentityChoiceImportFile}
           onReplaceIdentity={handleIdentityChoiceReplace}
+          needsNewPassphrase={Boolean(
+            platform().keyNeedsSessionPassphrase &&
+              isKeyLocked(client.e2ee?.getAccountJid()),
+          )}
           onCancel={handleIdentityChoiceCancel}
           advanced={pendingIdentityChoice.reason === 'local-key-unrecoverable' ? ({ onBusyChange }) => (
             <KeychainRetryOffer

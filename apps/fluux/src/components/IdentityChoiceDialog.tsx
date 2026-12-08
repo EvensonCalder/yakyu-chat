@@ -1,5 +1,5 @@
 // @scope.file app.components.identity_choice_dialog
-// @hash sha256:578293af7f57f999
+// @hash sha256:3ad67f6bd0965b4b
 // @ref default app.components.backup_recovery_error sha256:a97bdab540b175c8
 // Gate OpenPGP initialization when server identity material exists without a usable local key, forcing an explicit restore, file import, or replace decision and never silently generating a new key on cancel.
 
@@ -48,7 +48,9 @@ interface IdentityChoiceDialogProps {
   /** Triggers the platform file picker + import with the user-supplied passphrase. */
   onImportFromFile: () => Promise<void>
   /** Retracts the published identity and generates a fresh key. */
-  onReplaceIdentity: () => Promise<void>
+  onReplaceIdentity: (passphrase?: string) => Promise<void>
+  /** When true (Web/PWA with no active session passphrase), collect a new passphrase before replacing identity. */
+  needsNewPassphrase?: boolean
   /** Closes the dialog without doing anything. Caller decides what to roll back. */
   onCancel: () => void
   /**
@@ -89,6 +91,7 @@ export function IdentityChoiceDialog({
   onRestoreFromServer,
   onImportFromFile,
   onReplaceIdentity,
+  needsNewPassphrase = false,
   onCancel,
   advanced,
 }: IdentityChoiceDialogProps) {
@@ -101,6 +104,8 @@ export function IdentityChoiceDialog({
 
   const [phase, setPhase] = useState<Phase>('choose')
   const [passphrase, setPassphrase] = useState('')
+  const [newPassphrase, setNewPassphrase] = useState('')
+  const [confirmNewPassphrase, setConfirmNewPassphrase] = useState('')
   const [showPassphrase, setShowPassphrase] = useState(false)
   const [error, setError] = useState<unknown>(null)
   // Fetching and unlocking the backup takes seconds (Argon2id); a second
@@ -129,6 +134,8 @@ export function IdentityChoiceDialog({
     if (phase === 'restoring' || phase === 'confirm-replace') {
       setPhase('choose')
       setPassphrase('')
+      setNewPassphrase('')
+      setConfirmNewPassphrase('')
       setShowPassphrase(false)
       setError(null)
     } else if (phase === 'choose') {
@@ -173,10 +180,33 @@ export function IdentityChoiceDialog({
 
   const handleStartReplace = useCallback(() => {
     setPhase('confirm-replace')
+    setNewPassphrase('')
+    setConfirmNewPassphrase('')
+    setShowPassphrase(false)
     setError(null)
   }, [])
 
   const handleConfirmReplace = useCallback(async () => {
+    if (needsNewPassphrase) {
+      const trimmed = newPassphrase.trim()
+      if (trimmed.length < 8) {
+        setError(new Error(t('settings.encryption.unlockPassphraseTooShort')))
+        return
+      }
+      if (newPassphrase !== confirmNewPassphrase) {
+        setError(new Error(t('settings.encryption.unlockPassphraseMismatch')))
+        return
+      }
+      setPhase('replacing')
+      setError(null)
+      try {
+        await onReplaceIdentity(trimmed)
+      } catch (err) {
+        setError(err)
+        setPhase('confirm-replace')
+      }
+      return
+    }
     setPhase('replacing')
     setError(null)
     try {
@@ -185,7 +215,7 @@ export function IdentityChoiceDialog({
       setError(err)
       setPhase('confirm-replace')
     }
-  }, [onReplaceIdentity])
+  }, [needsNewPassphrase, newPassphrase, confirmNewPassphrase, onReplaceIdentity, t])
 
   const isBusy = isRestoring || phase === 'importing' || phase === 'replacing' || advancedBusy
 
@@ -287,12 +317,64 @@ export function IdentityChoiceDialog({
           )}
 
           {phase === 'confirm-replace' && (
-            <div className="flex gap-2 p-3 mb-4 rounded-lg bg-yellow-500/10 text-xs text-fluux-muted leading-snug">
-              <AlertTriangle className="size-4 text-fluux-yellow flex-shrink-0 mt-0.5" />
-              <p className="font-medium text-fluux-text">
-                {t('settings.encryption.identityChoice.replaceWarning')}
-              </p>
-            </div>
+            <>
+              <div className="flex gap-2 p-3 mb-4 rounded-lg bg-yellow-500/10 text-xs text-fluux-muted leading-snug">
+                <AlertTriangle className="size-4 text-fluux-yellow flex-shrink-0 mt-0.5" />
+                <p className="font-medium text-fluux-text">
+                  {t('settings.encryption.identityChoice.replaceWarning')}
+                </p>
+              </div>
+              {needsNewPassphrase && (
+                <div className="mb-4 space-y-3">
+                  <div>
+                    <label className="block text-sm text-fluux-text mb-1">
+                      {t('settings.encryption.restorePassphraseLabel')}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showPassphrase ? 'text' : 'password'}
+                        value={newPassphrase}
+                        onChange={(e) => {
+                          setNewPassphrase(e.target.value)
+                          if (error) setError(null)
+                        }}
+                        placeholder={t('settings.encryption.restorePassphrasePlaceholder')}
+                        className="w-full px-3 py-2 pe-10 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text"
+                      />
+                      <button
+                        type="button"
+                        tabIndex={-1}
+                        onClick={() => setShowPassphrase((v) => !v)}
+                        className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-fluux-muted hover:text-fluux-text transition-colors"
+                        aria-label={showPassphrase ? t('login.hidePassword') : t('login.showPassword')}
+                      >
+                        {showPassphrase ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm text-fluux-text mb-1">
+                      {t('settings.encryption.confirmPassphraseLabel')}
+                    </label>
+                    <input
+                      type={showPassphrase ? 'text' : 'password'}
+                      value={confirmNewPassphrase}
+                      onChange={(e) => {
+                        setConfirmNewPassphrase(e.target.value)
+                        if (error) setError(null)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && newPassphrase.trim() && confirmNewPassphrase.trim()) {
+                          void handleConfirmReplace()
+                        }
+                      }}
+                      placeholder={t('settings.encryption.restorePassphrasePlaceholder')}
+                      className="w-full px-3 py-2 rounded-lg bg-fluux-bg border border-fluux-hover text-fluux-text"
+                    />
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           {(phase === 'importing' || phase === 'replacing') && (
@@ -353,6 +435,8 @@ export function IdentityChoiceDialog({
               type="button"
               onClick={() => {
                 setPhase('choose')
+                setNewPassphrase('')
+                setConfirmNewPassphrase('')
                 setError(null)
               }}
               className="px-4 py-2 text-sm text-fluux-text bg-fluux-hover hover:bg-fluux-active rounded-lg transition-colors"
@@ -362,7 +446,8 @@ export function IdentityChoiceDialog({
             <button
               type="button"
               onClick={handleConfirmReplace}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm text-white bg-fluux-red hover:bg-fluux-red/90 rounded-lg transition-colors"
+              disabled={needsNewPassphrase && (!newPassphrase.trim() || !confirmNewPassphrase.trim())}
+              className="flex items-center gap-1.5 px-4 py-2 text-sm text-white bg-fluux-red hover:bg-fluux-red/90 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {t('settings.encryption.identityChoice.replaceConfirmAction')}
             </button>

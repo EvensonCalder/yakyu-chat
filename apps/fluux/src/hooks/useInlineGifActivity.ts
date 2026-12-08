@@ -1,7 +1,7 @@
 // @scope.file app.hooks.use_inline_gif_activity
 // @hash sha256:f234b3ee13bdae7b
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
-// @ref default app.hooks.use_window_visibility sha256:cdbd67c7a1699163
+// @ref default app.hooks.use_window_visibility sha256:dd7dfb344cb9659b
 // Observe inline GIF previews with one intersection observer and one set of foreground listeners. Use the observer's intersection state, including edge contact, to start previews in a focused, visible window.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isWindowForeground } from './useWindowVisibility'

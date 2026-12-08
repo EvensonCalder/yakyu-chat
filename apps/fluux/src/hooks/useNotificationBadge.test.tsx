@@ -11,7 +11,12 @@ const mockState = {
   activeConversationId: null as string | null,
   roomsWithUnreadCount: 0,
   pendingCount: 0,
+  mockAccountRuntime: null as { runtime: { client: unknown } } | null,
 }
+
+vi.mock('@/accounts/AccountRuntimeContext', () => ({
+  useAccountRuntime: () => mockState.mockAccountRuntime,
+}))
 
 // Mock the notification debug utility
 vi.mock('@/utils/notificationDebug', () => ({
@@ -213,6 +218,28 @@ describe('useNotificationBadge', () => {
       await vi.waitFor(() => {
         expect(mockSetBadgeCount).toHaveBeenCalledWith(undefined)
       })
+    })
+
+    it('skips setTauriBadge when running on Tauri with CoreBridgeClientAdapter so Rust Core owns the Dock badge', async () => {
+      setMockConversations([{ id: 'a', unreadCount: 4 }])
+      mockState.mockAccountRuntime = {
+        runtime: { client: { isCoreBridgeAdapter: true } },
+      }
+      const win = window as unknown as Record<string, unknown>
+      const prevInternals = win.__TAURI_INTERNALS__
+      win.__TAURI_INTERNALS__ = {}
+      try {
+        renderHook(() => useNotificationBadge())
+        await new Promise(resolve => setTimeout(resolve, 20))
+        expect(mockSetBadgeCount).not.toHaveBeenCalled()
+      } finally {
+        mockState.mockAccountRuntime = null
+        if (prevInternals === undefined) {
+          delete win.__TAURI_INTERNALS__
+        } else {
+          win.__TAURI_INTERNALS__ = prevInternals
+        }
+      }
     })
   })
 

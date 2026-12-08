@@ -8,7 +8,7 @@
 // @ref default sdk.core.moderation sha256:67c63df868917600
 // @ref default sdk.core.modules.attachment_elements sha256:a8e657519ea92be8
 // @ref default sdk.core.modules.correction_receipts sha256:d2ed1c0d2e26c2cd
-// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33

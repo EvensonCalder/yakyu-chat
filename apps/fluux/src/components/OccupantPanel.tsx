@@ -4,7 +4,7 @@
 // @ref default app.ui.bottom_safe_area sha256:29539b3d51229270
 // @ref default app.utils.contrast_color sha256:b5a48c948b45bb0a
 // @ref default app.utils.occupant_grouping sha256:d9ed1135931bd209
-// @ref default app.utils.presence sha256:56887234f0eae275
+// @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.sender_color sha256:e92ba6e7aee04035
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5

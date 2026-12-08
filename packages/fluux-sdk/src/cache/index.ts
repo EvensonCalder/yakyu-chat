@@ -19,6 +19,7 @@ export {
   // Message operations: each takes the archive kind ('chat' | 'room') first
   saveMessage,
   saveMessages,
+  saveMessagesForScope,
   getMessage,
   getMessageByStanzaId,
   getMessages,

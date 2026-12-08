@@ -3,7 +3,7 @@
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
 // @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.utils.saved_seal_hint sha256:1cd506b5c17a1546

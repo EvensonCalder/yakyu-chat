@@ -106,3 +106,7 @@ apps/fluux/src-tauri/macos/.build/
 
 # Machine-local Dev communication authorization; production profile is committed.
 apps/fluux/src-tauri/macos/*.dev.provisionprofile
+
+# Generated WebAssembly bindings
+packages/sequoia-wasm/pkg/
+apps/fluux/src/core-bridge/pkg/

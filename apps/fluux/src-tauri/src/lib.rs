@@ -1,8 +1,9 @@
 // @scope.file tauri.lib
-// @hash sha256:fdf095e414f04688
+// @hash sha256:55ad51a181c4fbf8
+// @ref default tauri.core_host sha256:a3b57f77646fd629
 // @ref default tauri.android.keyboard_insets sha256:092b83ee9783117f
 // @ref default tauri.native_storage sha256:25787ad873c49d8f
-// @ref default tauri.openpgp sha256:b921a49646043251
+// @ref default tauri.openpgp sha256:78b3f22157ad2c6f
 // @ref default tauri.tls sha256:27f3858b518fc252
 // @ref default tauri.xmpp_proxy.mod sha256:c7217bb1028e07a5
 // Mobile Tauri entry point for iOS and Android, wiring the shared native XMPP proxy, TLS provider, Sequoia-PGP OpenPGP backend, and mobile-safe plugins. On iOS it also initializes keychain-backed storage and prewarms the remembered account's key at launch; on Android it registers the native keyboard-insets plugin and app-sandboxed OpenPGP storage.
@@ -10,6 +11,7 @@
 //! Mobile host with the shared native XMPP proxy and mobile-safe plugins.
 #![cfg(any(target_os = "ios", target_os = "android"))]
 
+mod core_host;
 #[cfg(target_os = "ios")]
 mod credential_account;
 #[cfg(target_os = "ios")]
@@ -115,6 +117,25 @@ fn setup_native_storage(app: &mut tauri::App) {
     }
 }
 
+/// Initialize the unified pure-Rust `yakyu-core` runtime host for mobile sessions,
+/// sharing the existing `<app_data>/openpgp` key vault & OS keychain for zero-migration continuity.
+fn setup_core_host(app: &mut tauri::App) {
+    use std::sync::Arc;
+    use tauri::Manager;
+
+    let app_data_dir = match app.path().app_data_dir() {
+        Ok(dir) => dir,
+        Err(e) => {
+            tracing::warn!("yakyu-core: could not resolve app data dir ({e}); using ephemeral temp storage");
+            std::env::temp_dir().join("fluux-openpgp-ephemeral")
+        }
+    };
+    let core_data_dir = app_data_dir.join("yakyu-core");
+    let host = Arc::new(core_host::YakyuCoreHost::new(core_data_dir, app_data_dir));
+    host.start_background_tasks(app.handle().clone());
+    app.manage(host);
+}
+
 #[tauri::mobile_entry_point]
 pub fn run() {
     tls::init_crypto_provider();
@@ -125,6 +146,7 @@ pub fn run() {
         .plugin(keyboard_insets())
         .setup(|app| {
             setup_openpgp(app);
+            setup_core_host(app);
             Ok(())
         });
     #[cfg(target_os = "ios")]
@@ -140,6 +162,7 @@ pub fn run() {
         .setup(|app| {
             setup_native_storage(app);
             setup_openpgp(app);
+            setup_core_host(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -184,7 +207,11 @@ pub fn run() {
             upload::upload_file_from_path,
             download::download_file,
             download::download_file_to_path,
-            link_preview::fetch_url_metadata
+            link_preview::fetch_url_metadata,
+            core_host::yakyu_core_dispatch,
+            core_host::yakyu_core_snapshot,
+            core_host::yakyu_core_webview_ready,
+            core_host::yakyu_core_idle_status
         ]);
     #[cfg(target_os = "android")]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -213,7 +240,11 @@ pub fn run() {
         openpgp::openpgp_upgrade_to_pqc,
         openpgp::openpgp_promote_decrypt_only_key,
         openpgp::openpgp_delete_primary_key_promoting_secondary,
-        openpgp::openpgp_rotate_primary_key
+        openpgp::openpgp_rotate_primary_key,
+        core_host::yakyu_core_dispatch,
+        core_host::yakyu_core_snapshot,
+        core_host::yakyu_core_webview_ready,
+        core_host::yakyu_core_idle_status
     ]);
     builder
         .plugin(tauri_plugin_notification::init())

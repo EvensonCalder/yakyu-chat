@@ -1,11 +1,12 @@
 {
   "name": "@xmpp/fluux",
-  "version": "0.19.0-yakyu.27",
+  "version": "0.19.0-yakyu.28",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:core-wasm": "../../scripts/build-yakyu-core-wasm.sh",
     "preview": "vite preview",
     "test": "vitest",
     "test:run": "vitest run --passWithNoTests",

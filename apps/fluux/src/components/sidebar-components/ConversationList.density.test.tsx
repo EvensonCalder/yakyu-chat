@@ -114,9 +114,9 @@ describe('ConversationItem presence', () => {
     expect(screen.getByTestId('avatar')).toHaveAttribute('data-presence', expected)
   })
 
-  it('does not display the account’s own presence for another conversation without a roster entry', () => {
+  it('omits presence indicator for another conversation without a roster entry', () => {
     renderItem(makeConversation())
-    expect(screen.getByTestId('avatar')).toHaveAttribute('data-presence', 'offline')
+    expect(screen.getByTestId('avatar')).not.toHaveAttribute('data-presence')
   })
 })
 

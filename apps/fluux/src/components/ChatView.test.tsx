@@ -334,9 +334,13 @@ vi.mock('@/utils/statusText', () => ({
   getTranslatedStatusText: () => 'Online',
 }))
 
-vi.mock('@/utils/presence', () => ({
-  getTranslatedShowText: () => 'Online',
-}))
+vi.mock('@/utils/presence', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/presence')>()
+  return {
+    ...actual,
+    getTranslatedShowText: () => 'Online',
+  }
+})
 
 vi.mock('@/utils/dateFormat', () => ({
   formatDateHeader: () => 'Today',

@@ -1,11 +1,12 @@
 // @scope.file app.components.chat_header
-// @hash sha256:0916a78a33bb2088
+// @hash sha256:cec6939ff3d29590
 // @ref default app.components.header.encryption_shield sha256:104e4c7dab6f2c6e
 // @ref default app.components.header.header_overflow sha256:209eab23bdab79b3
 // @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
 // @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.menu_selection sha256:2a33de66f5c354ba
+// @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.status_text sha256:3b2fc0783063177f
 // @ref default sdk.hooks.use_contact_time sha256:dfc0a2efc2a8d72b
 // @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3
@@ -34,6 +35,7 @@ import { RenameContactModal } from './RenameContactModal'
 import { ChatHeaderContactMenu } from './header/ChatHeaderContactMenu'
 import { selectionAtButtonDown, selectionForMenu } from '@/utils/menuSelection'
 import { getTranslatedStatusText } from '@/utils/statusText'
+import { getObservableContactPresence } from '@/utils/presence'
 import { Tooltip } from './Tooltip'
 import { ConnectionStepSlot } from './ConnectionStep'
 import { UpdateStatus } from './UpdateStatus'
@@ -242,7 +244,7 @@ export function ChatHeader({
           name={name}
           avatarUrl={contact?.avatar}
           size="header"
-          presence={fullContact?.presence ?? 'offline'}
+          presence={getObservableContactPresence(fullContact)}
           presenceBorderColor="border-fluux-bg"
         />
       )}
@@ -255,7 +257,11 @@ export function ChatHeader({
         {!isGroupChat && (
           <div className="flex items-center gap-1.5">
             <p className="text-xs text-fluux-muted truncate">
-              {isSelfChat ? <SelfChatStatus /> : fullContact ? getTranslatedStatusText(fullContact, t) : jid}
+              {isSelfChat
+                ? <SelfChatStatus />
+                : fullContact && getObservableContactPresence(fullContact) !== undefined
+                  ? getTranslatedStatusText(fullContact, t)
+                  : jid}
             </p>
             {contactTime && (
               <Tooltip content={t('presence.localTime')} position="bottom" className="hidden @[400px]:inline-flex items-center">

@@ -154,6 +154,29 @@ describe('ChatHeader', () => {
       expect(screen.getByText('Working from home')).toBeInTheDocument()
     })
 
+    it('omits presence indicator for non-roster and unsubscribed contacts', () => {
+      const { rerender } = render(
+        <ChatHeader
+          name="stranger@example.com"
+          type="chat"
+          jid="stranger@example.com"
+        />
+      )
+      expect(screen.getByTestId('avatar')).not.toHaveAttribute('data-presence')
+
+      const unsub = setupContact({ jid: 'unsub@example.com', presence: 'offline', subscription: 'none' })
+      rerender(
+        <ChatHeader
+          name="Unsub User"
+          type="chat"
+          contact={unsub}
+          jid="unsub@example.com"
+        />
+      )
+      expect(screen.getByTestId('avatar')).not.toHaveAttribute('data-presence')
+      expect(screen.getByText('unsub@example.com')).toBeInTheDocument()
+    })
+
     it('shows JID when no contact provided', () => {
       render(
         <ChatHeader
@@ -171,7 +194,7 @@ describe('ChatHeader', () => {
       expect(statusElement).toBeInTheDocument()
     })
 
-    it('shows offline presence when no contact', () => {
+    it('omits presence when no contact is in the roster', () => {
       render(
         <ChatHeader
           name="Unknown"
@@ -181,7 +204,7 @@ describe('ChatHeader', () => {
       )
 
       const avatar = screen.getByTestId('avatar')
-      expect(avatar).toHaveAttribute('data-presence', 'offline')
+      expect(avatar).not.toHaveAttribute('data-presence')
     })
   })
 

@@ -8,7 +8,7 @@
 // @ref default app.utils.room_join_error sha256:060f3fb72bbef2f0
 // @ref default app.utils.shortcut_conversation sha256:474513dfe82d79c4
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
 // @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d

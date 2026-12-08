@@ -1,7 +1,7 @@
 // @scope.file app.components.conversation.message_action_sheet
 // @hash sha256:b5c016e427f15e3c
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
-// @ref default app.utils.message_styles sha256:165a3ad24766ae72
+// @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // Touch-oriented message action sheet built on TouchMenu offering quick reactions, lazy emoji picker and multi-link copy subviews, message preview, and MessageActionRows while resetting submenu state on close.
 /** Touch actions and quick reactions anchored to the selected message. */

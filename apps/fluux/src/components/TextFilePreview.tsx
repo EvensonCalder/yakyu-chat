@@ -1,5 +1,5 @@
 // @scope.file app.components.text_file_preview
-// @hash sha256:28c8873c68bade45
+// @hash sha256:30af5f3b244df147
 // @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
 // @ref default app.utils.download sha256:d88b71355bcb55ad
 // @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
@@ -96,6 +96,7 @@ export function TextFilePreview({ attachment, isOwnMessage }: TextFilePreviewPro
         <Download className="size-4 text-fluux-muted opacity-0 group-hover/file:opacity-100 transition-opacity flex-shrink-0" />
           </>
         )
+        const safeHref = /^https?:\/\//i.test(attachment.url.trim()) ? attachment.url.trim() : null
         return attachment.encryption ? (
           <button
             type="button"
@@ -104,15 +105,19 @@ export function TextFilePreview({ attachment, isOwnMessage }: TextFilePreviewPro
           >
             {info}
           </button>
-        ) : (
+        ) : safeHref ? (
           <a
-            href={attachment.url}
+            href={safeHref}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-3 p-3 rounded-b-lg bg-fluux-hover/60 hover:bg-fluux-bg/60 border border-fluux-border transition-colors group/file"
           >
             {info}
           </a>
+        ) : (
+          <div className="flex items-center gap-3 p-3 rounded-b-lg bg-fluux-hover/60 border border-fluux-border group/file">
+            {info}
+          </div>
         )
       })()}
     </div>

@@ -1,5 +1,5 @@
 // @scope.file app.components.sidebar_components.conversation_list
-// @hash sha256:e9cec64553ed52c6
+// @hash sha256:5b6699443e372045
 // @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
 // @ref default app.components.sidebar_components.sidebar_list_menu sha256:78ceea605bf95a2f
 // @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
@@ -9,6 +9,7 @@
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default app.utils.navigation_history sha256:a07eba32c3a6d9e4
+// @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.room_counts sha256:54edbe678ea12bda
 // @ref default sdk.core.e2ee.decryption_activity sha256:01741dc0078e86f6
@@ -41,6 +42,7 @@ import { useSidebarZone, ContactTooltipContent } from './types'
 import { formatConversationTime } from '@/utils/dateFormat'
 import { useDayChange } from '@/hooks/useDayChange'
 import { formatRoomMemberCount, getRoomMemberCounts } from '@/utils/roomCounts'
+import { getObservableContactPresence } from '@/utils/presence'
 import { AvatarUnreadBadge } from './AvatarUnreadBadge'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { useConversationFileDrop } from '@/hooks/useConversationFileDrop'
@@ -385,7 +387,7 @@ export const ConversationItem = memo(function ConversationItem({
               name={conversation.name}
               avatarUrl={contact?.avatar}
               size={avatarSize}
-              presence={contact?.presence ?? 'offline'}
+              presence={getObservableContactPresence(contact)}
               forceOffline={forceOffline}
               overlay={isTyping && !isActive ? <TypingIndicator /> : undefined}
             />

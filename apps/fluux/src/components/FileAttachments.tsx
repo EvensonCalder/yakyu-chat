@@ -1,5 +1,5 @@
 // @scope.file ui.file_attachments
-// @hash sha256:c118664faedc7b29
+// @hash sha256:c8fe65bbfcab5e06
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.reduced_motion sha256:9bd89b3cd55d5c8a
 // @ref default ui.static_image_frame sha256:834e11c52f1c82ad
@@ -64,6 +64,29 @@ interface AttachmentProps {
   onLoad?: () => void
   /** When true (the local user's own message), bypass media-autoload deferral. */
   isOwnMessage?: boolean
+}
+
+function isSafeHttpUrl(url: string | undefined | null): boolean {
+  if (typeof url !== 'string') return false
+  const trimmed = url.trim()
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+function isSafeMediaSrc(url: string | undefined | null): boolean {
+  if (typeof url !== 'string') return false
+  const trimmed = url.trim()
+  if (!trimmed) return false
+  if (/^(?:blob|asset|tauri):/i.test(trimmed)) return true
+  if (/^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(trimmed)) {
+    return true
+  }
+  return isSafeHttpUrl(trimmed)
 }
 
 function isGifMimeType(mediaType?: string): boolean {
@@ -263,6 +286,16 @@ function ImageAttachmentPreview({
         </button>
       )
     }
+    if (!isSafeHttpUrl(attachment.url)) {
+      return (
+        <div
+          className="block mt-2 rounded-lg group/file"
+          style={{ width: `${maxWidthPx}px`, maxWidth: '100%' }}
+        >
+          {inner}
+        </div>
+      )
+    }
     return (
       <a
         href={attachment.url}
@@ -277,7 +310,8 @@ function ImageAttachmentPreview({
     )
   }
 
-  const showImage = displaySrc && !previewFailed && !loadingPreview
+  const safeDisplaySrc = isSafeMediaSrc(displaySrc) ? displaySrc : null
+  const showImage = Boolean(safeDisplaySrc) && !previewFailed && !loadingPreview
   const showGifPlay = isGif && (reducedMotion || gifPaused)
 
   return (
@@ -310,7 +344,7 @@ function ImageAttachmentPreview({
           className={showImage ? undefined : 'rounded-lg bg-fluux-hover/60 flex items-center justify-center'}
         >
           {showImage ? <img
-            src={displaySrc}
+            src={safeDisplaySrc!}
             alt={attachment.name || t('chat.imageAttachment')}
             width={displayBox.widthPx}
             height={displayBox.heightPx}
@@ -355,7 +389,7 @@ function ImageAttachmentPreview({
         filename={attachment.name}
         menu={imageMenu}
       />
-      {lightboxOpen && (
+      {lightboxOpen && (isSafeHttpUrl(attachment.url) || Boolean(attachment.encryption)) && (
         <ImageLightbox
           src={attachment.url}
           placeholderSrc={displaySrc ?? undefined}
@@ -810,7 +844,16 @@ export function FileAttachmentCard({ attachment }: AttachmentProps) {
     )
   }
 
-  // Plaintext: keep the anchor so in-browser preview (target=_blank) still works.
+  // Plaintext: keep the anchor only for safe http(s) URLs (prevents React 19 javascript: DoS).
+  if (!isSafeHttpUrl(attachment.url)) {
+    return (
+      <div className={cardClass}>
+        {iconWrap}
+        {info}
+      </div>
+    )
+  }
+
   return (
     <a
       href={attachment.url}

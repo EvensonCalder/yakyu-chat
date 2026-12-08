@@ -1,12 +1,12 @@
 // @scope.file app.components.chat_layout
 // @ref default app.components.toast_container sha256:e66cb89544bff10f
-// @ref default app.hooks.use_window_visibility sha256:cdbd67c7a1699163
+// @ref default app.hooks.use_window_visibility sha256:dd7dfb344cb9659b
 // @hash sha256:2eafa4c7ed5ce349
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.settings_components.encryption_pages sha256:1efc7d1f55f5e506
 // @ref default app.hooks.use_deep_link sha256:b5c03a23a96e355f
-// @ref default app.hooks.use_desktop_notifications sha256:0f64050e8c3174e4
+// @ref default app.hooks.use_desktop_notifications sha256:c1446194acc5e6b1
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_easter_egg_notifications sha256:2366e4ebb167889b
 // @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
@@ -14,7 +14,7 @@
 // @ref default app.hooks.use_ios_pane_navigation sha256:75051265fd0a0fcf
 // @ref default app.hooks.use_keyboard_shortcuts sha256:80f5c9c68285ab20
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.hooks.use_notification_badge sha256:157cbfeced8c3466
+// @ref default app.hooks.use_notification_badge sha256:c847a5a4e5fbc26d
 // @ref default app.hooks.use_push_sender_names sha256:db4f3a1740b126a8
 // @ref default app.hooks.use_reaction_notifications sha256:90d83b30c572b7dd
 // @ref default app.hooks.use_saved_opener sha256:1ceb944ae984ffa6

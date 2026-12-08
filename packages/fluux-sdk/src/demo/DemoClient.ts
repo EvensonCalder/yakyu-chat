@@ -1,7 +1,7 @@
 // @scope.file sdk.demo.demo_client
 // @hash sha256:c5512dad4bdddbba
 // @ref default sdk.core.default_store_bindings sha256:7bd0be6d9a335f6a
-// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
 // @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
 // @ref default sdk.core.presence_reader sha256:8c5edf9158da0175

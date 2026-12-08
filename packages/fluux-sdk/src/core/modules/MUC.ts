@@ -7,7 +7,7 @@
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.modules.attachment_elements sha256:a8e657519ea92be8
 // @ref default sdk.core.modules.mam sha256:cf16e0ce617f736f
-// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
 // @ref default sdk.core.modules.mucvoice sha256:cf4230d1940e33fc
 // @ref default sdk.core.nick sha256:08637632fa60e1ac
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b

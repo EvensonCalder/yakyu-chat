@@ -1,7 +1,7 @@
 // @scope.file app.components.conversation.room_message_link_preview
 // @hash sha256:35daae17109063d4
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
-// @ref default app.utils.message_styles sha256:165a3ad24766ae72
+// @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a

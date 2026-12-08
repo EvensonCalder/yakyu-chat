@@ -1,7 +1,8 @@
 // @scope.file tauri.openpgp_storage
-// @hash sha256:0bb72763acc103f6
+// @hash sha256:65918b8d6c4d4204
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
-// @ref default tauri.macos_secrets sha256:921780e8124756da
+// @ref default tauri.macos_secrets sha256:e7eb835415b6c5f2
+// @ref.ignore yakyu_openpgp.storage : legacy tauri.openpgp_storage method name parity
 // Persist per-account OpenPGP TSKs on disk protected by Argon2id + AES-256-OCB under a random passphrase stored in the OS keychain. Disables the 0600 cleartext passphrase fallback on macOS so keychain failures surface as hard errors rather than silent at-rest downgrades.
 
 //! On-disk + OS-keychain persistence for OpenPGP key material.
@@ -664,32 +665,81 @@ impl KeyStorage {
     }
 
     /// Load all persisted decrypt-only secondary (archived/legacy) secret keys
-    /// for `jid`, decrypting them with the same per-account passphrase as the
-    /// primary key. Returns an empty `Vec` when no secondary vault exists.
+    /// for `jid`, decrypting them with the account's stored passphrase (with
+    /// macOS recovery-copy and legacy keychain fallbacks). Splits concatenated
+    /// ASCII-armored blocks so secondary keys #2..N are never dropped, and
+    /// fails closed when a secondary vault file exists without an unlocking
+    /// passphrase.
     pub fn load_secondary(&self, jid: &str) -> Result<Vec<Cert>> {
         let path = self.secondary_key_file_path(jid)?;
         if !path.exists() {
             return Ok(Vec::new());
         }
         let raw = fs::read(&path).with_context(|| format!("read {}", path.display()))?;
-        let Some((passphrase, _)) = self.read_passphrase(jid)? else {
-            return Ok(Vec::new());
-        };
-        let password = Password::from(passphrase);
+        let stored = self.read_passphrase(jid)?;
+        let mut candidates: Vec<Password> = Vec::new();
+        if let Some((passphrase, _)) = stored.as_ref() {
+            candidates.push(Password::from(passphrase.clone()));
+        }
+        match self.read_recovery_passphrases(jid) {
+            Ok(recovery_list) => {
+                for passphrase in recovery_list {
+                    candidates.push(Password::from(passphrase));
+                }
+            }
+            Err(error) => {
+                tracing::warn!("OpenPGP secondary recovery-copy lookup failed: {error:#}");
+            }
+        }
+        match self.read_legacy_passphrase(jid) {
+            Ok(Some(legacy)) => candidates.push(Password::from(legacy)),
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!("OpenPGP secondary legacy lookup failed: {error:#}");
+            }
+        }
+        if candidates.is_empty() {
+            return Err(anyhow!(
+                "passphrase for account '{jid}' is not in the keychain or on disk — secondary key vault cannot be decrypted"
+            ));
+        }
+
         let mut unlocked = Vec::new();
-        for item in CertParser::from_bytes(&raw).context("parse secondary TSK vault")? {
-            if let Ok(cert) = item {
-                if cert.is_tsk() {
-                    match decrypt_cert_secrets(cert, &password) {
-                        Ok(dec) => unlocked.push(dec),
-                        Err(err) => {
-                            tracing::warn!(
-                                "openpgp: skipping undecryptable secondary key for {jid}: {err:#}"
-                            );
+        let mut tsk_count = 0usize;
+        for chunk in split_armored_blocks_or_raw(&raw) {
+            for item in CertParser::from_bytes(chunk).context("parse secondary TSK vault")? {
+                if let Ok(cert) = item {
+                    if !cert.is_tsk() {
+                        continue;
+                    }
+                    tsk_count += 1;
+                    let mut decrypted = None;
+                    let mut last_err = None;
+                    for password in &candidates {
+                        match decrypt_cert_secrets(cert.clone(), password) {
+                            Ok(dec) => {
+                                decrypted = Some(dec);
+                                break;
+                            }
+                            Err(err) => {
+                                last_err = Some(err);
+                            }
                         }
+                    }
+                    if let Some(dec) = decrypted {
+                        unlocked.push(dec);
+                    } else if let Some(err) = last_err {
+                        tracing::warn!(
+                            "openpgp: skipping undecryptable secondary key for {jid}: {err:#}"
+                        );
                     }
                 }
             }
+        }
+        if stored.is_none() && tsk_count > 0 && unlocked.is_empty() {
+            return Err(anyhow!(
+                "passphrase for account '{jid}' is missing and no recovery/legacy passphrase unlocked the secondary key vault"
+            ));
         }
         Ok(unlocked)
     }
@@ -1428,35 +1478,92 @@ fn sanitize_jid(jid: &str) -> String {
 /// The data reaches the disk before the rename, and the rename before the
 /// caller goes on, so a transaction step that depends on this file (a promoted
 /// secret, a removed backup) never outlives a power loss that loses the file.
+/// Split a concatenated ASCII-armored OpenPGP vault file into individual blocks
+/// so `CertParser` (which stops at the first `END PGP` armor footer) parses every
+/// persisted secondary key instead of dropping keys #2..N.
+fn split_armored_blocks_or_raw(bytes: &[u8]) -> Vec<&[u8]> {
+    const MARKER: &str = "-----BEGIN PGP ";
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        let starts: Vec<usize> = text.match_indices(MARKER).map(|(idx, _)| idx).collect();
+        if starts.len() > 1 {
+            let mut slices = Vec::with_capacity(starts.len());
+            for (i, &start) in starts.iter().enumerate() {
+                let end = starts.get(i + 1).copied().unwrap_or(text.len());
+                let chunk = text[start..end].trim();
+                if !chunk.is_empty() {
+                    slices.push(chunk.as_bytes());
+                }
+            }
+            if !slices.is_empty() {
+                return slices;
+            }
+        }
+    }
+    vec![bytes]
+}
+
 fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
+    #[cfg(test)]
+    if FAIL_NEXT_ATOMIC_WRITE.with(|flag| flag.replace(false)) {
+        return Err(anyhow!("simulated atomic_write failure for {}", path.display()));
+    }
     use std::io::Write;
-    let mut tmp = path.as_os_str().to_os_string();
-    tmp.push(".tmp");
-    let tmp = PathBuf::from(tmp);
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    let pid = std::process::id();
+    let (tmp, mut file) = {
+        let mut attempt = 0u32;
+        loop {
+            let seq = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let mut rand_bytes = [0u8; 8];
+            let _ = sequoia_openpgp::crypto::random(&mut rand_bytes);
+            let nonce = u64::from_le_bytes(rand_bytes);
+            let mut tmp_os = path.as_os_str().to_os_string();
+            tmp_os.push(format!(".{pid}.{seq}.{nonce:016x}.tmp"));
+            let candidate = PathBuf::from(tmp_os);
+
+            let mut opts = fs::OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600);
+            }
+            match opts.open(&candidate) {
+                Ok(file) => break (candidate, file),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && attempt < 8 => {
+                    attempt += 1;
+                    continue;
+                }
+                Err(e) => {
+                    return Err(anyhow!(e).context(format!("write {}", candidate.display())));
+                }
+            }
+        }
+    };
+
     #[cfg(unix)]
-    let mut file = {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)
-            .with_context(|| format!("write {}", tmp.display()))?;
-        // Also tighten permissions in case a stale `.tmp` existed with looser mode.
+    {
+        use std::os::unix::fs::PermissionsExt;
         file.set_permissions(fs::Permissions::from_mode(0o600))
             .with_context(|| format!("chmod 0600 {}", tmp.display()))?;
-        file
-    };
-    #[cfg(not(unix))]
-    let mut file =
-        fs::File::create(&tmp).with_context(|| format!("write {}", tmp.display()))?;
-    file.write_all(data)
+    }
+    if let Err(err) = file
+        .write_all(data)
         .and_then(|()| file.sync_all())
-        .with_context(|| format!("write {}", tmp.display()))?;
+        .with_context(|| format!("write {}", tmp.display()))
+    {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
     note_durability("file-sync");
-    fs::rename(&tmp, path)
-        .with_context(|| format!("rename {} -> {}", tmp.display(), path.display()))?;
+    if let Err(err) = fs::rename(&tmp, path)
+        .with_context(|| format!("rename {} -> {}", tmp.display(), path.display()))
+    {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
+    }
     note_durability("rename");
     sync_parent(path)
 }
@@ -1544,6 +1651,7 @@ fn saved_key_state(
 #[cfg(test)]
 thread_local! {
     static DURABILITY: std::cell::RefCell<Vec<&'static str>> = const { std::cell::RefCell::new(Vec::new()) };
+    static FAIL_NEXT_ATOMIC_WRITE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 fn note_durability(_step: &'static str) {
     #[cfg(test)]
@@ -1753,22 +1861,15 @@ mod tests {
             .unwrap();
         let pass_before = fs::read(&pass_path).unwrap();
 
-        // Sabotage the next TSK write: `atomic_write` writes "<path>.tmp"
-        // first, so making that path a directory forces the write to fail
-        // before the real key file is ever touched.
-        let key_path = storage.key_file_path("alice@example.com").unwrap();
-        let mut tmp = key_path.as_os_str().to_os_string();
-        tmp.push(".tmp");
-        let tmp = PathBuf::from(tmp);
-        fs::create_dir(&tmp).unwrap();
+        // Sabotage the next TSK write: `atomic_write` uses a unique per-call
+        // temp filename, so inject a deterministic thread-local write failure
+        // before the real key file is touched.
+        FAIL_NEXT_ATOMIC_WRITE.with(|flag| flag.set(true));
 
         // Attempt a re-save (e.g. a subkey rotation) — it must fail.
         let rotated = generate_cert("alice@example.com");
         let result = storage.save("alice@example.com", &rotated);
         assert!(result.is_err(), "the sabotaged re-save must fail");
-
-        // Remove the saboteur so it can't interfere with the load below.
-        fs::remove_dir(&tmp).unwrap();
 
         // The passphrase store must be byte-for-byte unchanged: a failed
         // re-save may not have rotated or scrubbed the working passphrase.
@@ -3240,15 +3341,83 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = fresh_tmp_dir();
         let target = dir.join("secret.key");
-        let tmp = dir.join("secret.key.tmp");
-        fs::write(&tmp, b"stale").unwrap();
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644)).unwrap();
+        let stale_tmp = dir.join("secret.key.tmp");
+        fs::write(&stale_tmp, b"stale").unwrap();
+        fs::set_permissions(&stale_tmp, fs::Permissions::from_mode(0o644)).unwrap();
 
         atomic_write(&target, b"confidential-material").unwrap();
 
         let mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o600, "atomic_write must produce a 0600 file");
-        assert!(!tmp.exists(), ".tmp must be renamed away");
+        assert_eq!(fs::read(&target).unwrap(), b"confidential-material");
+        // Unique nonce tempfiles must never reuse the stale fixed `.tmp` path, nor leave any
+        // new nonce tempfiles behind after rename.
+        let leftover_nonces: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("secret.key.") && name != "secret.key.tmp")
+            .collect();
+        assert!(
+            leftover_nonces.is_empty(),
+            "no nonce tempfiles should remain after atomic_write: {leftover_nonces:?}"
+        );
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn secondary_vault_persists_and_reloads_three_concatenated_keys_across_profiles() {
+        let dir = fresh_tmp_dir();
+        let jid = "multi-secondary@example.com";
+        let storage = KeyStorage::for_testing(dir.clone());
+
+        let k1 = yakyu_openpgp::generate_key(
+            "xmpp:multi-secondary@example.com",
+            yakyu_openpgp::KeyProfile::V6Pqc,
+        )
+        .unwrap();
+        let k2 = yakyu_openpgp::generate_key(
+            "xmpp:multi-secondary@example.com",
+            yakyu_openpgp::KeyProfile::V4Cv25519,
+        )
+        .unwrap();
+        let k3 = yakyu_openpgp::generate_key(
+            "xmpp:multi-secondary@example.com",
+            yakyu_openpgp::KeyProfile::V6Pqc,
+        )
+        .unwrap();
+
+        let c1 = Cert::from_bytes(k1.secret_armored.as_bytes()).unwrap();
+        let c2 = Cert::from_bytes(k2.secret_armored.as_bytes()).unwrap();
+        let c3 = Cert::from_bytes(k3.secret_armored.as_bytes()).unwrap();
+
+        storage
+            .save_secondary(jid, &[c1.clone(), c2.clone(), c3.clone()])
+            .unwrap();
+
+        let reloaded = storage.load_secondary(jid).unwrap();
+        let reloaded_fps: Vec<String> = reloaded
+            .iter()
+            .map(|c| c.fingerprint().to_hex())
+            .collect();
+        assert_eq!(
+            reloaded_fps,
+            vec![
+                k1.fingerprint.to_uppercase(),
+                k2.fingerprint.to_uppercase(),
+                k3.fingerprint.to_uppercase(),
+            ],
+            "all 3 concatenated secondary keys (v6 PQC + v4 + v6) must survive reload"
+        );
+
+        // Missing passphrase with an existing secondary vault must fail closed (never Ok(vec![])).
+        let pass_file = dir.join("openpgp").join("multi-secondary@example.com.pass");
+        fs::remove_file(&pass_file).unwrap();
+        assert!(
+            storage.load_secondary(jid).is_err(),
+            "missing passphrase for existing secondary vault must fail closed"
+        );
+
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.use_message_list_scroll
-// @hash sha256:a45c8a73d61c5caa
+// @hash sha256:fc25b69a110d4051
 // @ref default app.components.conversation.arrival_baseline sha256:35d6d31e318615f1
 // @ref default app.components.conversation.commit_plan sha256:438891d413bbaa69
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
@@ -2565,17 +2565,21 @@ export function useMessageListScroll({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (isEmojiPickerInput(e)) return
+      if (e.defaultPrevented || isEmojiPickerInput(e)) return
       const target = e.target as HTMLElement
       if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
 
-      const mod = navigator.platform.includes('Mac') ? e.metaKey : e.ctrlKey
+      const isMac = navigator.platform.includes('Mac')
+      const plainHomeEnd = !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+      const modArrowOnly = isMac
+        ? e.metaKey && !e.altKey && !e.ctrlKey && !e.shiftKey
+        : e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey
 
-      if (e.key === 'End' || (mod && e.key === 'ArrowDown')) {
+      if ((plainHomeEnd && e.key === 'End') || (modArrowOnly && e.key === 'ArrowDown')) {
         e.preventDefault()
         scrollToBottom()
       }
-      if (e.key === 'Home' || (mod && e.key === 'ArrowUp')) {
+      if ((plainHomeEnd && e.key === 'Home') || (modArrowOnly && e.key === 'ArrowUp')) {
         e.preventDefault()
         scrollToTop()
       }

@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_platform_state
-// @hash sha256:6e379e5fb3f8e2e0
+// @hash sha256:65c5611bef3aecad
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
@@ -11,6 +11,7 @@
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
 // Coordinates OS idle detection, sleep/wake/keepalive reconnects, WKWebView long-sleep reload with post-reload cooldown, proxy-close diagnostics, and XState presence sync across web and Tauri. Distinguishes real sleep (>= 3 min) and active-display wakes from macOS DarkWake/PowerNap and background timer throttling.
 
 import { useEffect, useRef, useState, useCallback } from 'react'
@@ -22,6 +23,7 @@ import { platform } from '@/platform'
 import type { ReconnectIntent } from '../utils/reconnectIntent'
 import { getReconnectIntent } from '@/utils/reconnectIntent'
 import { startWakeGracePeriod, startSyncGracePeriod } from '../utils/renderLoopDetector'
+import { isCoreBridgeClientAdapter } from '@/core-bridge/adapter/CoreBridgeClientAdapter'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -408,6 +410,9 @@ export function usePlatformState() {
    */
   const maybeReloadOnLongWake = useCallback(
     (durationMs: number | undefined, source: string): boolean => {
+      // Rust Core owns resident connections across sleep/wake and 30s idle WebView recreation;
+      // skip legacy JS-proxy WRY reload workarounds when running on CoreBridgeClientAdapter.
+      if (isCoreBridgeClientAdapter(live.current.client)) return false
       if (!shouldReloadWebviewOnWake(durationMs, platform().webviewStallsAfterSleep)) return false
       const secs = Math.round((durationMs ?? 0) / 1000)
       console.log(`[PlatformState] Wake from sleep (${source}, ${secs}s), reloading webview to restore rendering`)
@@ -812,6 +817,8 @@ export function usePlatformState() {
 
   useEffect(() => {
     if (!platform().hasNativeConnectionKeepalive) return
+    // Rust yakyu-core manages native TCP/TLS keepalive & reconnection directly without xmpp-proxy.
+    if (isCoreBridgeClientAdapter(client)) return
 
     let unlistenKeepalive: UnlistenFn | undefined
     let unlistenProxyClosed: UnlistenFn | undefined
@@ -879,7 +886,7 @@ export function usePlatformState() {
       unlistenKeepalive?.()
       unlistenProxyClosed?.()
     }
-  }, [getClients, shouldHandleWake])
+  }, [client, getClients, shouldHandleWake])
 
   // ── Effect 6: Presence machine sync with connection status ────────────────
 

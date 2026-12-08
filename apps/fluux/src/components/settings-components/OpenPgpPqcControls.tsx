@@ -22,6 +22,7 @@ export interface OpenPgpPqcPlugin {
     isPostQuantum?: boolean
   } | null
   upgradeToPostQuantum?: () => Promise<{ fingerprint: string }>
+  getCachedDecryptOnlyKeys?: () => SecondaryKeyInfo[]
   listDecryptOnlyKeys?: () => Promise<SecondaryKeyInfo[]>
   importDecryptOnlyKey?: (
     armoredOrBackup: string,
@@ -92,7 +93,9 @@ export function OpenPgpPqcControls({
   const [showUpgradeConfirm, setShowUpgradeConfirm] = useState(false)
   const [isUpgrading, setIsUpgrading] = useState(false)
 
-  const [secondaryKeys, setSecondaryKeys] = useState<SecondaryKeyInfo[]>([])
+  const [secondaryKeys, setSecondaryKeys] = useState<SecondaryKeyInfo[]>(
+    () => plugin?.getCachedDecryptOnlyKeys?.() ?? [],
+  )
   const [pendingRemoveSecondary, setPendingRemoveSecondary] = useState<string | null>(null)
   const [isRemovingSecondary, setIsRemovingSecondary] = useState(false)
   const [pendingPromoteFp, setPendingPromoteFp] = useState<string | null>(null)

@@ -1,6 +1,7 @@
 // @scope.file tauri.notifications.macos
-// @hash sha256:9006ab45e6f3afce
+// @hash sha256:43b18ce75e09c823
 // @ref default tauri.notifications.backend sha256:99082b555f9d9b40
+// @ref.ignore yakyu_core.error : NSError error.code name collision
 // Implement macOS native notifications, permission queries, dismissal, and communication-notification lifecycle over UNUserNotificationCenter. Guards against unbundled launches lacking a bundle identifier so dev binaries degrade cleanly instead of aborting across ObjC FFI.
 
 //! macOS native notifications via `UNUserNotificationCenter`.

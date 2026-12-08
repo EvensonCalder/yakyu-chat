@@ -1,5 +1,5 @@
 // @scope.file app.utils.presence
-// @hash sha256:56887234f0eae275
+// @hash sha256:1118c128667d40b4
 // Map XMPP PresenceShow states and forced-offline overrides to UI indicator color classes and localized presence labels for app views.
 
 /**
@@ -9,8 +9,28 @@
  * Generic presence utilities are in @fluux/sdk (getPresenceFromShow, etc.)
  */
 
-import type { PresenceShow } from '@fluux/sdk'
+import type { Contact, PresenceShow, PresenceStatus } from '@fluux/sdk'
 import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS } from '../constants/ui'
+
+/**
+ * Resolve the observable 1:1 presence status for a contact avatar/header.
+ * Per RFC 6121, 1:1 presence is only delivered when the contact is in our roster
+ * with `to` or `both` subscription (or when a peer has sent directed presence).
+ * Non-roster peers and `none`/`from` contacts return `undefined` so the UI omits
+ * a misleading gray "offline" dot.
+ */
+export function getObservableContactPresence(
+  contact: Pick<Contact, 'presence' | 'subscription'> | null | undefined,
+  forceOffline = false,
+): PresenceStatus | undefined {
+  if (!contact) return undefined
+  const canSeePresence =
+    contact.subscription === 'to' ||
+    contact.subscription === 'both' ||
+    contact.presence !== 'offline'
+  if (!canSeePresence) return undefined
+  return forceOffline ? 'offline' : contact.presence
+}
 
 /**
  * Map PresenceShow to shared presence indicator classes.

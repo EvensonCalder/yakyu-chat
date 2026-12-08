@@ -515,3 +515,51 @@ describe('IdentityChoiceDialog drawn over shortcut help opened after it', () => 
     expect(closeHelp).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('IdentityChoiceDialog needsNewPassphrase on Web/PWA replace flow (P1-1)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('collects and validates a new passphrase (min 8 chars + match) before invoking onReplaceIdentity', async () => {
+    const onReplaceIdentity = vi.fn(async (_passphrase?: string) => {})
+    render(
+      <IdentityChoiceDialog
+        {...baseProps}
+        needsNewPassphrase
+        onReplaceIdentity={onReplaceIdentity}
+      />,
+    )
+
+    fireEvent.click(
+      screen.getByText('settings.encryption.identityChoice.replaceTitle').closest('button')!,
+    )
+
+    const confirmBtn = screen
+      .getByText('settings.encryption.identityChoice.replaceConfirmAction')
+      .closest('button')!
+    expect(confirmBtn).toBeDisabled()
+
+    const inputs = screen.getAllByPlaceholderText('settings.encryption.restorePassphrasePlaceholder')
+    expect(inputs).toHaveLength(2)
+
+    // Too short (< 8 chars)
+    fireEvent.change(inputs[0], { target: { value: 'short' } })
+    fireEvent.change(inputs[1], { target: { value: 'short' } })
+    fireEvent.click(confirmBtn)
+    expect(screen.getByText('settings.encryption.unlockPassphraseTooShort')).toBeInTheDocument()
+    expect(onReplaceIdentity).not.toHaveBeenCalled()
+
+    // Mismatch
+    fireEvent.change(inputs[0], { target: { value: 'strong-pass-123' } })
+    fireEvent.change(inputs[1], { target: { value: 'different-pass-123' } })
+    fireEvent.click(confirmBtn)
+    expect(screen.getByText('settings.encryption.unlockPassphraseMismatch')).toBeInTheDocument()
+    expect(onReplaceIdentity).not.toHaveBeenCalled()
+
+    // Valid matching passphrase
+    fireEvent.change(inputs[1], { target: { value: 'strong-pass-123' } })
+    fireEvent.click(confirmBtn)
+    expect(onReplaceIdentity).toHaveBeenCalledExactlyOnceWith('strong-pass-123')
+  })
+})

@@ -1,5 +1,5 @@
 // @scope.file ui.message_bubble
-// @hash sha256:4524ba91a3e4e0cd
+// @hash sha256:62eaf89d3c87c2e6
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.avatar sha256:b14db9e53632207b
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
@@ -23,7 +23,7 @@
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
 // @ref default app.utils.menu_selection sha256:2a33de66f5c354ba
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
-// @ref default app.utils.message_styles sha256:165a3ad24766ae72
+// @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.utils.room_message_link sha256:c5623a252000fcc2
 // @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -1312,9 +1312,14 @@ export function buildReplyContext<T extends BaseMessage>(
   const fallbackId = message.replyTo.to
   const senderName = getSenderName(originalMessage, fallbackId)
   const senderColor = getSenderColor(originalMessage, fallbackId, isDarkMode)
-  // Use formatMessagePreview for consistent display (handles attachments, styling, etc.)
-  const body = (originalMessage?.isRetracted && message.replyTo.fallbackBody)
-    || (originalMessage ? formatMessagePreview(originalMessage) : message.replyTo.fallbackBody)
+  // Use formatMessagePreview with `dropQuotes: true` so replying to a message that itself
+  // contains a `> ` quote shows that message's own body text (falling back to the quote only
+  // when the message is quote-only), rather than a nested vertical bar clipping the body out.
+  const fallbackPreview = message.replyTo.fallbackBody
+    ? formatMessagePreview({ body: message.replyTo.fallbackBody }, { dropQuotes: true })
+    : undefined
+  const body = (originalMessage?.isRetracted && fallbackPreview)
+    || (originalMessage ? formatMessagePreview(originalMessage, { dropQuotes: true }) : fallbackPreview)
     || 'Original message not found'
   const { avatarUrl, avatarIdentifier } = getAvatarInfo(originalMessage, fallbackId)
 

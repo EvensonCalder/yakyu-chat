@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_desktop_notifications
-// @hash sha256:0f64050e8c3174e4
+// @hash sha256:c1446194acc5e6b1
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.accounts.apns_tap_route sha256:6d80a4c83ed4bcd7
 // @ref default app.hooks.notification_coalescer sha256:c49044307b7a03ff
@@ -29,6 +29,8 @@
 // @ref default sdk.stores.settled_read_events sha256:070acda61f1454ca
 // @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
 // @ref default sdk.utils.notification_message sha256:ba609246f9096aa1
+// @ref default fluux.core_bridge.index sha256:82905eb84141989b
+// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
 // Coordinates incoming chat and room notifications across OS native backends, mobile push/action plugins, web Notification API, and foreground in-app banners, including post-reconnect coalescing and read-sync dismissal.
 // Revalidates session generation, DND status, foreground visibility, and message identity across async avatar/platform steps so stale or retracted notifications never surface.
 import { useEffect, useRef } from 'react'
@@ -65,6 +67,7 @@ import { useToastStore, type RoomBanner } from '@/stores/toastStore'
 import { useSettingsStore } from '@/stores/settingsStore'
 import { iosHaptic } from '@/platform/ios/haptics'
 import { platform } from '@/platform'
+import { isCoreBridgeClientAdapter, isTauriRuntime } from '@/core-bridge'
 
 /** Duration of the post-reconnect window during which offline-delivery
  *  notifications are coalesced to one per conversation. */
@@ -84,8 +87,12 @@ const IN_APP_BANNER_MS = 5000
  * - iOS: the push plugin retains both local and remote taps
  * - Falls back to web Notification API for non-Tauri environments
  */
-export function useDesktopNotifications(background = false): void {
-  const registry = useAccountRuntime()?.registry
+export function useDesktopNotifications(background = false, suppressNativeDesktopPosting = false): void {
+  const accountRuntime = useAccountRuntime()
+  const registry = accountRuntime?.registry
+  const rustCoreHandlesNativeDesktop =
+    suppressNativeDesktopPosting ||
+    (!background && isTauriRuntime() && isCoreBridgeClientAdapter(accountRuntime?.runtime?.client))
   const stores = useSDKStores()
   const chatStore = registry ? stores.chat : standaloneChat
   const connectionStore = registry ? stores.connection : standaloneConnection
@@ -184,6 +191,19 @@ export function useDesktopNotifications(background = false): void {
       if (p.accountId && getAccountId() !== getBareJid(p.accountId)) {
         const target = resolveNotificationTarget({ from: p.navTarget, type: p.navType })
         if (registry && target) {
+          if (p.messageId) {
+            const targetAccountBare = getBareJid(p.accountId)
+            const targetRuntime = registry.getSnapshot().accounts.find(
+              (runtime) => runtime.jid === targetAccountBare,
+            )
+            if (targetRuntime) {
+              if (target.navType === 'room') {
+                targetRuntime.client.sdkStores.room.getState().setTargetMessageId(p.messageId)
+              } else if (target.navType === 'conversation') {
+                targetRuntime.client.sdkStores.chat.getState().setTargetMessageId(p.messageId)
+              }
+            }
+          }
           registry.navigate(p.accountId, target.hashPath.slice(1))
           return
         }
@@ -239,7 +259,7 @@ export function useDesktopNotifications(background = false): void {
       // @hash sha256:6d80a4c83ed4bcd7
       // @implements spec.account_runtime sha256:e1dcaf1748eefa02
       // @ref app.accounts.apns_recipient sha256:e901dabe6134db1d : Distinguish missing legacy ownership from malformed ownership.
-      // @ref app.accounts.registry sha256:8d7489e7becd7f74 : Route only to the runtime that owns the notification recipient.
+      // @ref app.accounts.registry sha256:72d779929f480381 : Route only to the runtime that owns the notification recipient.
       // @ref.ignore sdk.connection.sm_session : getState here reads the recipient's room store.
       // @ref default app.utils.native_notification sha256:395520af320ae6d7
       // @ref default app.utils.notification_navigation sha256:c4e532a55a743711
@@ -383,6 +403,12 @@ export function useDesktopNotifications(background = false): void {
       showInAppBanner(notification, arrival, accountId, target)
       return true
     }
+    // On Tauri desktop running Rust Core, `src-tauri/src/core_host.rs` already posts
+    // native OS notifications from the resident core (including when WebView is destroyed).
+    // Short-circuit before avatar temp-file I/O and async focus re-checks.
+    if (platform().shell === 'desktop' && rustCoreHandlesNativeDesktop) {
+      return true
+    }
     if (!getNotificationPermissionGranted()) {
       notificationDebug.desktopNotification({ title: notification.title, body: '(permission not granted)',
         ...(target.kind === 'chat' ? { conversationId: target.entity.id } : { roomJid: target.entity.jid }) })
@@ -421,6 +447,9 @@ export function useDesktopNotifications(background = false): void {
       ...(target.kind === 'chat' ? { conversationId: navTarget } : { roomJid: navTarget }) })
     if (desktop) {
       if (!mobile) {
+        // On Tauri desktop running Rust Core, `src-tauri/src/core_host.rs` already posts
+        // native OS notifications from the resident core (including when WebView is destroyed).
+        if (rustCoreHandlesNativeDesktop) return true
         const communication = communicationMetadata(target)
         const systemTitle = systemMessageNotificationTitle(target, title, platform().os)
         await postNativeDesktopNotification({ title: systemTitle, body, navType, navTarget, messageId, accountId,

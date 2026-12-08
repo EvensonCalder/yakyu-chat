@@ -1,10 +1,12 @@
 // @scope.file app.hooks.use_notification_badge
-// @hash sha256:157cbfeced8c3466
+// @hash sha256:c847a5a4e5fbc26d
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.app_badge sha256:f8fe60f65303097a
 // @ref default app.utils.push_badge sha256:256777c6b49fb7b2
 // @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
+// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
+// @ref default fluux.core_bridge.index sha256:82905eb84141989b
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
@@ -20,6 +22,7 @@ import { setWebAppBadge } from '@/utils/appBadge'
 import { pushBadgeState, sharePushBadge } from '@/utils/pushBadge'
 import { DESKTOP_WIDGET_HEARTBEAT_MS, startUnreadWidgetPublisher } from '@/utils/unreadWidget'
 import { platform } from '@/platform'
+import { isCoreBridgeClientAdapter, isTauriRuntime } from '@/core-bridge'
 
 // Set Tauri dock/taskbar badge
 async function setTauriBadge(count: number): Promise<void> {
@@ -133,7 +136,11 @@ class FaviconBadge {
  */
 export function useNotificationBadge(): void {
   const stores = useSDKStores()
-  const ownedStores = useAccountRuntime() ? stores : undefined
+  const accountRuntime = useAccountRuntime()
+  const ownedStores = accountRuntime ? stores : undefined
+  const activeClient = accountRuntime?.runtime?.client
+  const rustCoreOwnsDesktopBadge =
+    isTauriRuntime() && isCoreBridgeClientAdapter(activeClient)
   const { chat: chatStore, room: roomStore } = stores
   const { pendingCount: eventsPendingCount } = useEvents()
   const roomsWithUnreadCount = useRoomStore((s) => s.roomsWithUnreadCount())
@@ -187,7 +194,11 @@ export function useNotificationBadge(): void {
     })
 
     if (platform().hasNativeAppBadge) {
-      void setTauriBadge(totalCount)
+      // On Tauri desktop running Rust Core, `src-tauri/src/core_host.rs` is the
+      // single multi-account OS badge authority; skip single-account frontend writes.
+      if (!rustCoreOwnsDesktopBadge) {
+        void setTauriBadge(totalCount)
+      }
     } else if (platform().publishesUnreadWidget) {
       // The store publisher sends badge membership and widget rows from the same snapshot,
       // including same-total membership changes and the end of wake catch-up.
@@ -203,5 +214,5 @@ export function useNotificationBadge(): void {
       // Installed-PWA icon badge (Badging API): exact count while the app runs.
       void setWebAppBadge(totalCount)
     }
-  }, [stores, chatStore, roomStore, conversationsUnreadCount, eventsPendingCount, roomsWithUnreadCount])
+  }, [stores, chatStore, roomStore, conversationsUnreadCount, eventsPendingCount, roomsWithUnreadCount, rustCoreOwnsDesktopBadge])
 }

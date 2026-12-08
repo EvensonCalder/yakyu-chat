@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.fab_animation_class
-// @hash sha256:4fedb8a53db52794
+// @hash sha256:f1470e37373761b2
 // Computes the scroll-to-bottom FAB's CSS animation classes, withholding the spring-out exit animation until hasBeenVisible is true so fresh conversation opens at the bottom never flash on frame 0.
 /**
  * Compute the animation/visibility class for the scroll-to-bottom FAB.
@@ -16,10 +16,10 @@
  */
 export function fabAnimationClass(fabVisible: boolean, hasBeenVisible: boolean): string {
   if (fabVisible) {
-    return 'animate-[fab-spring-in_0.4s_var(--fluux-ease-spring)_forwards]'
+    return 'animate-[fab-spring-in_0.18s_var(--fluux-ease-emphasized)_forwards]'
   }
   if (hasBeenVisible) {
-    return 'animate-[fab-spring-out_0.25s_ease-in_forwards] pointer-events-none'
+    return 'animate-[fab-spring-out_0.15s_ease-in_forwards] pointer-events-none'
   }
   return 'opacity-0 pointer-events-none'
 }

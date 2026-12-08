@@ -1,5 +1,6 @@
 // @scope.file tauri.xmpp_proxy.framing
-// @hash sha256:8191f1caa622fef2
+// @hash sha256:4ce9d101e6b5b34e
+// @ref.ignore yakyu_xmpp.transport : String::push_str name collision
 // Translate bidirectionally between RFC 7395 WebSocket framing (<open/>, <close/>) and traditional XMPP TCP streams, and extract complete stanzas from incremental TCP byte buffers. Preserves the client stream from attribute required by ejabberd SASL2/FAST negotiation.
 
 //! XMPP XML framing: stanza extraction and RFC 7395 translation.

@@ -1,5 +1,5 @@
 // @scope.file app_pkg.vite_config
-// @hash sha256:29d0a9d158a552e9
+// @hash sha256:4ceb6c1d1242e86e
 // @ref default app.anomaly.gate sha256:2ee313976c5d8146
 // Vite build configuration wiring React Compiler, LightningCSS (preserving native `:dir()`), PWA `injectManifest` exclusions, source-aliased monorepo SDK/E2EE packages, SCRAM-SHA-1 polyfills, and manual vendor chunk splitting.
 // Supports `FLUUX_E2E_BUILD=1` bundled demo builds while stripping demo assets and auditing anomaly gates in production.
@@ -206,6 +206,11 @@ export default defineConfig(({ mode }) => ({
   },
   optimizeDeps: {
     exclude: ['@fluux/sdk', '@fluux/openpgp-plugin', '@fluux/omemo-plugin', '@fluux/sequoia-wasm'], // Don't pre-bundle local SDK so changes are picked up
+  },
+  worker: {
+    // Module worker output is required so `src/core-bridge/worker.ts` can code-split
+    // `import.meta.glob('./pkg/yakyu_core_wasm.js')` when `yakyu-core-wasm` is bundled.
+    format: 'es',
   },
   build: {
     modulePreload: false,

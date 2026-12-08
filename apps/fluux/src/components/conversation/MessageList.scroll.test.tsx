@@ -404,8 +404,9 @@ describe('MessageList scroll behavior', () => {
           />
         )
 
-        // At the live edge, the typing edge re-pins.
-        expect(scrollSpy).toHaveBeenCalledWith(600)
+        // Constant-height typing band outside the scrollport causes zero scroll writes when typing toggles.
+        expect(scrollSpy).not.toHaveBeenCalled()
+        expect(document.querySelector('[data-typing-band]')?.className).toContain('h-5')
       }
     })
 
@@ -2556,6 +2557,64 @@ describe('MessageList scroll behavior', () => {
       } finally {
         nowSpy.mockRestore()
         warnSpy.mockRestore()
+      }
+    })
+  })
+
+  describe('Keyboard scroll modifier isolation', () => {
+    it('ignores Option+Command+ArrowUp/ArrowDown so sidebar navigation never scrolls the message list', () => {
+      const originalPlatform = Object.getOwnPropertyDescriptor(navigator, 'platform')
+      Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
+      try {
+        const messages = createTestMessages(20)
+        render(
+          <MessageList
+            messages={messages}
+            conversationId="conv-kbd-mod"
+            clearFirstNewMessageId={vi.fn()}
+            renderMessage={(msg) => <div key={msg.id}>{msg.body}</div>}
+          />
+        )
+
+        const scrollContainer = document.querySelector('[data-message-list]') as HTMLElement
+        expect(scrollContainer).toBeTruthy()
+        let scrollTopVal = 500
+        Object.defineProperty(scrollContainer, 'scrollHeight', { value: 2000, configurable: true })
+        Object.defineProperty(scrollContainer, 'clientHeight', { value: 500, configurable: true })
+        Object.defineProperty(scrollContainer, 'scrollTop', {
+          get: () => scrollTopVal,
+          set: (v: number) => { scrollTopVal = v },
+          configurable: true,
+        })
+        const scrollToSpy = vi.fn((opts?: ScrollToOptions | number) => {
+          if (typeof opts === 'object' && opts && typeof opts.top === 'number') {
+            scrollTopVal = opts.top
+          }
+        })
+        scrollContainer.scrollTo = scrollToSpy as unknown as typeof scrollContainer.scrollTo
+
+        // Option+Command+ArrowUp and Option+Command+ArrowDown must NOT jump the message list.
+        const optCmdUp = new KeyboardEvent('keydown', { key: 'ArrowUp', metaKey: true, altKey: true, cancelable: true })
+        const optCmdDown = new KeyboardEvent('keydown', { key: 'ArrowDown', metaKey: true, altKey: true, cancelable: true })
+        act(() => {
+          window.dispatchEvent(optCmdUp)
+          window.dispatchEvent(optCmdDown)
+        })
+        expect(optCmdUp.defaultPrevented).toBe(false)
+        expect(optCmdDown.defaultPrevented).toBe(false)
+        expect(scrollTopVal).toBe(500)
+        expect(scrollToSpy).not.toHaveBeenCalled()
+
+        // Plain Command+ArrowUp (without Option) still jumps to top.
+        const cmdUp = new KeyboardEvent('keydown', { key: 'ArrowUp', metaKey: true, altKey: false, cancelable: true })
+        act(() => {
+          window.dispatchEvent(cmdUp)
+        })
+        expect(cmdUp.defaultPrevented).toBe(true)
+      } finally {
+        if (originalPlatform) {
+          Object.defineProperty(navigator, 'platform', originalPlatform)
+        }
       }
     })
   })

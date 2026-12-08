@@ -7,7 +7,7 @@
 // @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
-// @ref default app.utils.openpgp_prewarm sha256:fde45e1ee78bd5fb
+// @ref default app.utils.openpgp_prewarm sha256:6fd6e050054c1cac
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default app.utils.sign_in_accepted sha256:40a878958699434f
 // @ref default app.utils.startup_connection_options sha256:edc51ba31319cf85

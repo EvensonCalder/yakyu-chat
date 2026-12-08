@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.roster_store
-// @hash sha256:1e870b4030053d68
+// @hash sha256:00d8f739bb12b968
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.stores.shared.contain_subscriber_errors sha256:53db3bbd32761ccc
@@ -73,6 +73,8 @@ const EMPTY_CONTACT_ENTRIES: string[] = []
 interface RosterState {
   /** Published UI snapshot; SDK presence ingress is coalesced for up to 16 ms. */
   contacts: Map<string, Contact>
+  /** Cached avatar URLs for non-roster 1:1 peers (promoted automatically if added to roster). */
+  nonRosterAvatars: Map<string, string>
   isLoaded: boolean
   accountJid: string | null
 
@@ -101,6 +103,8 @@ interface RosterState {
   hasContact: (jid: string) => boolean
   /** Includes pending SDK presence so protocol callbacks observe wire-order aggregation. */
   getContact: (jid: string) => Contact | undefined
+  /** Resolve avatar URL for either a roster contact or a cached non-roster 1:1 peer. */
+  getAvatar: (jid: string) => string | undefined
   getOfflineContacts: () => Contact[]
   resetAllPresence: () => void
   reset: () => void
@@ -224,42 +228,85 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
     cancelPresence()
     set({ contacts })
   }
+  const resolveContactKey = (fullJid: string): string => {
+    const raw = getBareJid(fullJid)
+    const stateContacts = get().contacts
+    if (pending.has(raw) || stateContacts.has(raw)) return raw
+    const lower = raw.toLowerCase()
+    if (pending.has(lower) || stateContacts.has(lower)) return lower
+    return raw
+  }
   const queue = (fullJid: string, update: (contact: Contact) => Contact) => {
-    const jid = getBareJid(fullJid)
+    const jid = resolveContactKey(fullJid)
     const existing = pending.get(jid) ?? get().contacts.get(jid)
     if (!existing) return
     pending.set(jid, update(existing))
     timer ??= setTimeout(flushPresence, 16)
   }
   const writeAvatar = (jid: string, avatar: string | null, avatarHash?: string) => {
-    const existing = get().contacts.get(jid)
-    if (!existing) return
-    const contacts = new Map(get().contacts)
-    contacts.set(jid, withAvatar(existing, avatar, avatarHash))
-    set({ contacts })
+    const cleanJid = getBareJid(jid)
+    const existing = get().contacts.get(cleanJid)
+    if (existing) {
+      const contacts = new Map(get().contacts)
+      contacts.set(cleanJid, withAvatar(existing, avatar, avatarHash))
+      if (get().nonRosterAvatars.has(cleanJid)) {
+        const nonRosterAvatars = new Map(get().nonRosterAvatars)
+        nonRosterAvatars.delete(cleanJid)
+        set({ contacts, nonRosterAvatars })
+      } else {
+        set({ contacts })
+      }
+      return
+    }
+    const prev = get().nonRosterAvatars.get(cleanJid)
+    const nextVal = avatar ?? undefined
+    if (prev === nextVal) return
+    const nonRosterAvatars = new Map(get().nonRosterAvatars)
+    if (nextVal) nonRosterAvatars.set(cleanJid, nextVal)
+    else nonRosterAvatars.delete(cleanJid)
+    set({ nonRosterAvatars })
   }
   let sidebarSource: Map<string, Contact> | undefined
   let sidebarEntries = EMPTY_CONTACT_ENTRIES
 
   return {
     contacts: new Map(),
+    nonRosterAvatars: new Map(),
     isLoaded: false,
     accountJid: null,
 
     setContacts: (contacts, accountJid = get().accountJid) => {
       cancelPresence()
+      const currentNonRoster = get().nonRosterAvatars
+      let nextNonRoster = currentNonRoster
       const map = new Map<string, Contact>()
       contacts.forEach(c => {
         const colors = calculateContactColors(c.jid)
-        map.set(c.jid, { ...c, ...colors })
+        const promotedAvatar = !c.avatar ? nextNonRoster.get(c.jid) : undefined
+        if (promotedAvatar !== undefined || nextNonRoster.has(c.jid)) {
+          if (nextNonRoster === currentNonRoster) {
+            nextNonRoster = new Map(currentNonRoster)
+          }
+          nextNonRoster.delete(c.jid)
+        }
+        map.set(c.jid, {
+          ...c,
+          ...(promotedAvatar ? { avatar: promotedAvatar } : {}),
+          ...colors,
+        })
       })
-      set({ contacts: map, isLoaded: true, accountJid })
+      set({
+        contacts: map,
+        ...(nextNonRoster !== currentNonRoster ? { nonRosterAvatars: nextNonRoster } : {}),
+        isLoaded: true,
+        accountJid,
+      })
     },
 
     switchAccount: (accountJid) => {
       if (get().accountJid === accountJid) return
       cancelPresence()
-      set({ contacts: new Map(), isLoaded: false, accountJid })
+      set({ contacts: new Map(), nonRosterAvatars: new Map(), isLoaded: false, accountJid })
     },
 
     addOrUpdateContact: (contact) => {
@@ -267,15 +314,35 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
       set((state) => {
         const newContacts = new Map(state.contacts)
         const existing = newContacts.get(contact.jid)
+        let nextNonRoster = state.nonRosterAvatars
+        const promotedAvatar = !contact.avatar && !existing?.avatar
+          ? nextNonRoster.get(contact.jid)
+          : undefined
+        if (nextNonRoster.has(contact.jid)) {
+          nextNonRoster = new Map(nextNonRoster)
+          nextNonRoster.delete(contact.jid)
+        }
         if (existing) {
           // Preserve presence state and colors when updating
-          newContacts.set(contact.jid, { ...existing, ...contact, presence: existing.presence })
+          newContacts.set(contact.jid, {
+            ...existing,
+            ...contact,
+            ...(promotedAvatar ? { avatar: promotedAvatar } : {}),
+            presence: existing.presence,
+          })
         } else {
           // Calculate colors for new contacts
           const colors = calculateContactColors(contact.jid)
-          newContacts.set(contact.jid, { ...contact, ...colors })
+          newContacts.set(contact.jid, {
+            ...contact,
+            ...(promotedAvatar ? { avatar: promotedAvatar } : {}),
+            ...colors,
+          })
         }
-        return { contacts: newContacts }
+        return {
+          contacts: newContacts,
+          ...(nextNonRoster !== state.nonRosterAvatars ? { nonRosterAvatars: nextNonRoster } : {}),
+        }
       })
     },
 
@@ -293,7 +360,7 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
 
     updatePresence: (...args) => {
       flushPresence()
-      const jid = getBareJid(args[0])
+      const jid = resolveContactKey(args[0])
       const existing = get().contacts.get(jid)
       if (!existing) return
       const contacts = new Map(get().contacts)
@@ -303,7 +370,7 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
 
     removePresence: (fullJid) => {
       flushPresence()
-      const jid = getBareJid(fullJid)
+      const jid = resolveContactKey(fullJid)
       const existing = get().contacts.get(jid)
       if (!existing) return
       const contacts = new Map(get().contacts)
@@ -359,6 +426,11 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
 
     getContact: (jid) => pending.get(jid) ?? get().contacts.get(jid),
 
+    getAvatar: (jid) => {
+      const clean = getBareJid(jid)
+      return (pending.get(clean) ?? get().contacts.get(clean))?.avatar ?? get().nonRosterAvatars.get(clean)
+    },
+
     getOfflineContacts: () => {
       const result = Array.from(get().contacts.values())
         .filter(c => c.presence === 'offline')
@@ -385,7 +457,7 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
 
     reset: () => {
       cancelPresence()
-      set({ contacts: new Map(), isLoaded: false, accountJid: null })
+      set({ contacts: new Map(), nonRosterAvatars: new Map(), isLoaded: false, accountJid: null })
     },
 
     onlineContacts: () => {

@@ -1,13 +1,14 @@
 // @scope.file app.hooks.use_window_visibility
-// @hash sha256:cdbd67c7a1699163
+// @hash sha256:dd7dfb344cb9659b
 // @ref default app.stores.current_day_store sha256:4c16a763ef4a2f48
 // @ref default app.utils.dismiss_notification sha256:8f26189cd9864d28
 // @ref default app.utils.viewport_at_bottom sha256:ea51c80c74409da9
+// @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Tracks true foreground visibility for the connection store and decorative animations without React state re-renders. Refreshes day labels and dismisses OS notifications on return, gating markAsRead on the viewport position.
 
 import { useLayoutEffect } from 'react'
-import { useSDKStores } from '@fluux/sdk'
+import { getBareJid, useSDKStores } from '@fluux/sdk'
 import { dismissNotification } from '@/utils/dismissNotification'
 import { refreshCurrentDay } from '@/stores/currentDayStore'
 import { isViewportAtBottom } from '@/utils/viewportAtBottom'
@@ -30,7 +31,7 @@ export function isWindowForeground(): boolean {
  * to avoid causing re-renders.
  */
 export function useWindowVisibility(): void {
-  const { chat: chatStore, room: roomStore, connection: connectionStore } = useSDKStores()
+  const { chat: chatStore, room: roomStore, connection: connectionStore, captureAccountScope } = useSDKStores()
   useLayoutEffect(() => {
     const handleFocusChange = () => {
       // Coming back to the window may be the first render opportunity since the day
@@ -61,13 +62,20 @@ export function useWindowVisibility(): void {
       // The notification dismissal stays unconditional — the user IS at the app now,
       // so the OS-level alert has served its purpose either way.
       if (!wasFocused && isFocused) {
+        const rawAccountJid = captureAccountScope?.().jid ?? connectionStore.getState().jid ?? null
+        const accountId = rawAccountJid ? getBareJid(rawAccountJid) : null
+        const dismissOpts = accountId ? { accountId } : undefined
         const activeConversationId = chatStore.getState().activeConversationId
         if (activeConversationId) {
           const atEdge = isViewportAtBottom('conversation', activeConversationId)
           if (atEdge) {
             chatStore.getState().markAsRead(activeConversationId)
           }
-          void dismissNotification('conversation', activeConversationId)
+          if (dismissOpts) {
+            void dismissNotification('conversation', activeConversationId, dismissOpts)
+          } else {
+            void dismissNotification('conversation', activeConversationId)
+          }
         }
         const activeRoomJid = roomStore.getState().activeRoomJid
         if (activeRoomJid) {
@@ -75,7 +83,11 @@ export function useWindowVisibility(): void {
           if (atEdge) {
             roomStore.getState().markAsRead(activeRoomJid)
           }
-          void dismissNotification('room', activeRoomJid)
+          if (dismissOpts) {
+            void dismissNotification('room', activeRoomJid, dismissOpts)
+          } else {
+            void dismissNotification('room', activeRoomJid)
+          }
         }
       }
     }
@@ -97,5 +109,5 @@ export function useWindowVisibility(): void {
       document.documentElement.removeAttribute('data-window-inactive')
       connectionStore.getState().setWindowVisible(false)
     }
-  }, [chatStore, roomStore, connectionStore])
+  }, [chatStore, roomStore, connectionStore, captureAccountScope])
 }

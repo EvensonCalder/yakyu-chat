@@ -61,6 +61,11 @@ sequoia-openpgp = { version = "2.5.0", default-features = false, features = [
 ] }
 anyhow = "1"
 base64 = "0.23"
+# Unified pure-Rust multi-account XMPP + post-quantum OpenPGP core runtime.
+yakyu-core = { path = "../../../crates/yakyu-core" }
+yakyu-openpgp = { path = "../../../crates/yakyu-openpgp" }
+yakyu-store = { path = "../../../crates/yakyu-store" }
+async-trait = "0.1"
 
 # Permission schemas must be identical on every build host. Runtime registration
 # remains limited to the platforms that support native incoming shares.
@@ -123,7 +128,6 @@ tauri-plugin-process = "2"
 # (components/AppBar.tsx). set_traffic_lights_inset re-applies across resize and
 # fullscreen transitions, which a hand-rolled objc2 reposition would not.
 tauri-plugin-decorum = "1"
-async-trait = "0.1"
 axum = "0.8"
 uuid = { version = "1", features = ["v4"] }
 
@@ -206,7 +210,7 @@ security-framework-sys = "2"
 core-foundation = "0.10"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSBundle", "NSNotification", "NSString", "NSThread", "NSProcessInfo", "NSDictionary", "NSArray", "NSError", "NSURL"] }
-objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSDockTile", "NSResponder", "NSWorkspace", "NSRunningApplication"] }
 objc2-user-notifications = { version = "0.3", features = ["UNUserNotificationCenter", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotification", "UNNotificationTrigger", "UNNotificationAttachment", "UNNotificationSettings", "UNError", "block2"] }
 block2 = "0.6"
 

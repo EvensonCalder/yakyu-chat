@@ -1,0 +1,2111 @@
+// @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
+// @hash sha256:82e36f875cbc163e
+// @implements spec.yakyu_bridge sha256:8dadc3ea30434117
+// @ref default fluux.core_bridge.types sha256:8c7bc85f7f9bfd22
+// @ref default fluux.core_bridge.hydrate sha256:3bda136f660e3029
+// @ref default sdk.stores.sdk_stores sha256:85d7e607ae7f8e65
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
+// Pure projection functions translating `yakyu-core` `AccountSnapshot` payloads and incremental `CoreEvent`s into vanilla Zustand `SDKStores` so existing React components render seamlessly on top of the Rust core without rewriting UI views.
+
+import type {
+  ConnectionStatus as SdkConnectionStatus,
+  Contact,
+  Conversation,
+  FileAttachment,
+  FileEncryption,
+  ForwardedCopy,
+  Hat,
+  LinkPreview,
+  MentionReference,
+  Message as SdkMessage,
+  MessageReference,
+  MessageSecurityContext,
+  PollClosedData,
+  PollData,
+  PresenceShow,
+  ReadPointer,
+  Room,
+  RoomAffiliation,
+  RoomMessage as SdkRoomMessage,
+  RoomOccupant,
+  RoomRole,
+  SavedMessage,
+} from '@fluux/sdk'
+import type { XMPPClient } from '@fluux/sdk/core'
+import { deleteMessage, isMessageCacheAvailable, saveMessagesForScope } from '@fluux/sdk/cache'
+import { OUTER_SIGNATURE_NOTE as OPENPGP_UI_OUTER_SIGNATURE_NOTE } from '@fluux/openpgp-plugin'
+
+export type SDKStores = XMPPClient['sdkStores']
+import { OUTER_SIGNATURE_NOTE as CORE_OUTER_SIGNATURE_NOTE } from '../hydrate'
+import type {
+  AccountSnapshot,
+  AttachmentRecord,
+  ConnectionStatus as CoreConnectionStatus,
+  ConversationSummary,
+  CoreEvent,
+  ForwardedCopyRecord,
+  LinkPreviewRecord,
+  MessageExtras,
+  MessageRecord,
+  MessageReferenceRecord,
+  MessageSecurity,
+  MucBookmarkRecord,
+  MucOccupant,
+  ReactionRecord,
+  RosterEntry,
+  SavedMessageItem,
+} from '../types'
+
+const GLOBAL_IGNORE_SCOPE = '*'
+const VALID_PRESENCE_SHOWS = new Set<PresenceShow>(['chat', 'away', 'xa', 'dnd'])
+
+function normalizePresenceShow(show?: string | null): PresenceShow | undefined {
+  if (!show) return undefined
+  return VALID_PRESENCE_SHOWS.has(show as PresenceShow) ? (show as PresenceShow) : undefined
+}
+
+function parseOptionalDate(iso?: string | null): Date | undefined {
+  if (!iso) return undefined
+  const ms = Date.parse(iso)
+  return Number.isFinite(ms) ? new Date(ms) : undefined
+}
+
+function jidResource(jid: string): string | null {
+  const idx = jid.indexOf('/')
+  if (idx < 0 || idx + 1 >= jid.length) return null
+  return jid.slice(idx + 1)
+}
+
+function evictRoomFromChatStore(stores: SDKStores, roomJid: string): void {
+  const clean = bareJid(roomJid)
+  const chatState = stores.chat.getState()
+  if (!chatState.hasConversation(clean)) return
+  if (typeof chatState.deleteConversation === 'function') {
+    chatState.deleteConversation(clean)
+  } else {
+    stores.chat.setState(state => {
+      if (!state.conversations.has(clean)) return state
+      const nextEntities = new Map(state.conversationEntities)
+      const nextConvs = new Map(state.conversations)
+      const nextMeta = new Map(state.conversationMeta)
+      const nextMessages = new Map(state.messages)
+      const nextArchived = new Set(state.archivedConversations)
+      const nextDrafts = new Map(state.drafts)
+      nextEntities.delete(clean)
+      nextConvs.delete(clean)
+      nextMeta.delete(clean)
+      nextMessages.delete(clean)
+      nextArchived.delete(clean)
+      nextDrafts.delete(clean)
+      return {
+        conversationEntities: nextEntities,
+        conversations: nextConvs,
+        conversationMeta: nextMeta,
+        messages: nextMessages,
+        archivedConversations: nextArchived,
+        drafts: nextDrafts,
+      }
+    })
+  }
+}
+
+function bareJid(jid: string): string {
+  const idx = jid.indexOf('/')
+  return (idx >= 0 ? jid.slice(0, idx) : jid).trim().toLowerCase()
+}
+
+function jidLocalOrBare(jid: string): string {
+  const bare = bareJid(jid)
+  const at = bare.indexOf('@')
+  return at > 0 ? bare.slice(0, at) : bare
+}
+
+function jidDomain(jid: string): string {
+  const bare = bareJid(jid)
+  const at = bare.indexOf('@')
+  return at >= 0 ? bare.slice(at + 1) : bare
+}
+
+function hexToBytes(hex: string): Uint8Array | null {
+  if (hex.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hex)) return null
+  const out = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  }
+  return out
+}
+
+function parseAesGcmFragment(aesgcmUrl: string): { httpsUrl: string; encryption?: FileEncryption } {
+  if (!/^aesgcm:\/\//i.test(aesgcmUrl)) {
+    return { httpsUrl: aesgcmUrl }
+  }
+  const hashIdx = aesgcmUrl.indexOf('#')
+  const base = (hashIdx >= 0 ? aesgcmUrl.slice(0, hashIdx) : aesgcmUrl).replace(/^aesgcm:\/\//i, 'https://')
+  if (hashIdx < 0) {
+    return { httpsUrl: base }
+  }
+  const fragment = aesgcmUrl.slice(hashIdx + 1)
+  // XEP-0454: 12-byte IV (24 hex) + 32-byte key (64 hex) = 88 hex chars (or legacy 16-byte IV = 96 hex chars).
+  if (fragment.length === 88 || fragment.length === 96) {
+    const ivHexLen = fragment.length - 64
+    const iv = hexToBytes(fragment.slice(0, ivHexLen))
+    const key = hexToBytes(fragment.slice(ivHexLen))
+    if (iv && key) {
+      return {
+        httpsUrl: base,
+        encryption: { cipher: 'aes-256-gcm', iv, key },
+      }
+    }
+  }
+  return { httpsUrl: base }
+}
+
+/** Map `yakyu-core` tagged `ConnectionStatus` into SDK `connectionStore` status + optional error detail. */
+export function mapCoreConnectionStatus(status: CoreConnectionStatus): {
+  status: SdkConnectionStatus
+  error: string | null
+} {
+  switch (status.state) {
+    case 'connected':
+      return { status: 'online', error: null }
+    case 'connecting':
+      return { status: 'connecting', error: null }
+    case 'reconnecting':
+      return { status: 'reconnecting', error: null }
+    case 'disconnected':
+      return { status: 'disconnected', error: null }
+    case 'error':
+      return { status: 'error', error: status.detail }
+  }
+}
+
+/** Map `yakyu-core` `MessageSecurity` into SDK `MessageSecurityContext`, preserving PQC, failureReason & outer-signature UI markers. */
+export function mapMessageSecurity(security: MessageSecurity | null): MessageSecurityContext | undefined {
+  if (!security || security.trust === 'plaintext') return undefined
+
+  const notes: string[] = []
+  for (const rawNote of security.notes) {
+    if (rawNote === CORE_OUTER_SIGNATURE_NOTE) {
+      if (!notes.includes(OPENPGP_UI_OUTER_SIGNATURE_NOTE)) {
+        notes.push(OPENPGP_UI_OUTER_SIGNATURE_NOTE)
+      }
+    } else if (!notes.includes(rawNote)) {
+      notes.push(rawNote)
+    }
+  }
+  if (security.decrypted_with_pqc && !notes.includes('post-quantum')) {
+    notes.push('post-quantum')
+  }
+
+  const availability = mapContentAvailability(security)
+  const failureReason = availability?.state === 'failed' ? availability.reason : undefined
+
+  return {
+    protocolId: security.protocol_id,
+    trust: security.trust,
+    ...(security.fingerprint ? { fingerprint: security.fingerprint } : {}),
+    ...(failureReason ? { failureReason } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
+  }
+}
+
+/** Map `yakyu-core` `MessageSecurity` to SDK `contentAvailability` so saved messages & previews reflect decrypted/failed status. */
+export function mapContentAvailability(
+  security: MessageSecurity | null,
+): SdkMessage['contentAvailability'] {
+  if (!security || security.trust === 'plaintext') return undefined
+  if (
+    security.trust === 'verified' ||
+    security.trust === 'tofu' ||
+    security.trust === 'introduced'
+  ) {
+    return { state: 'ready' }
+  }
+  if (security.trust === 'untrusted') {
+    return { state: 'verification' }
+  }
+  const joinedNotes = security.notes.join(' ').toLowerCase()
+  if (
+    joinedNotes.includes('signature') ||
+    joinedNotes.includes('unsigned') ||
+    joinedNotes.includes('spoof') ||
+    joinedNotes.includes('forged') ||
+    joinedNotes.includes('reflection') ||
+    joinedNotes.includes('stale')
+  ) {
+    return { state: 'failed', reason: 'signature-invalid' }
+  }
+  if (
+    joinedNotes.includes('no key') ||
+    joinedNotes.includes('missing') ||
+    joinedNotes.includes('locked') ||
+    joinedNotes.includes('decrypt')
+  ) {
+    return { state: 'failed', reason: 'key-unavailable' }
+  }
+  return { state: 'failed', reason: 'unreadable' }
+}
+
+function deriveEncryptedPayload(
+  record: MessageRecord,
+  contentAvailability: SdkMessage['contentAvailability'],
+): string | undefined {
+  if (contentAvailability?.state !== 'failed') return undefined
+  return record.raw_xml?.trim() || '<openpgp xmlns="urn:xmpp:openpgp:0"/>'
+}
+
+const SAFE_HTTP_URL_RE = /^https?:\/\//i
+const SAFE_THUMBNAIL_DATA_URI_RE =
+  /^data:image\/(?:png|jpeg|jpg|gif|webp|avif);base64,[A-Za-z0-9+/=\s]+$/i
+
+export function isSafeHttpUrl(url: string | undefined | null): boolean {
+  if (typeof url !== 'string') return false
+  const trimmed = url.trim()
+  if (!trimmed || !SAFE_HTTP_URL_RE.test(trimmed)) return false
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+  } catch {
+    return false
+  }
+}
+
+export function isSafeThumbnailUri(uri: string | undefined | null): boolean {
+  if (typeof uri !== 'string') return false
+  const trimmed = uri.trim()
+  if (!trimmed) return false
+  return isSafeHttpUrl(trimmed) || SAFE_THUMBNAIL_DATA_URI_RE.test(trimmed)
+}
+
+/** Map `yakyu-core` `AttachmentRecord` to SDK `FileAttachment` with optional XEP-0454 AES-GCM params (including encrypted thumbnails). Rejects unsafe non-http(s) URL schemes. */
+export function mapAttachmentRecord(att: AttachmentRecord): FileAttachment | undefined {
+  const aesSource = att.aesgcm_url || att.url
+  const parsed = parseAesGcmFragment(aesSource)
+  const url = (parsed.httpsUrl || att.url || '').trim()
+  if (!isSafeHttpUrl(url)) {
+    return undefined
+  }
+  const encryption = parsed.encryption
+
+  let thumbnail: FileAttachment['thumbnail']
+  if (att.thumbnail_url) {
+    const parsedThumb = parseAesGcmFragment(att.thumbnail_url)
+    const thumbUri = (parsedThumb.httpsUrl || att.thumbnail_url || '').trim()
+    if (isSafeThumbnailUri(thumbUri)) {
+      thumbnail = {
+        uri: thumbUri,
+        mediaType: att.thumbnail_media_type ?? 'image/jpeg',
+        width: att.thumbnail_width ?? att.width ?? 0,
+        height: att.thumbnail_height ?? att.height ?? 0,
+        ...(parsedThumb.encryption ? { encryption: parsedThumb.encryption } : {}),
+      }
+    }
+  }
+
+  const duration =
+    att.duration_ms !== null && att.duration_ms !== undefined
+      ? att.duration_ms / 1000
+      : undefined
+
+  return {
+    url,
+    ...(att.name ? { name: att.name } : {}),
+    ...(att.size !== null ? { size: att.size } : {}),
+    ...(att.media_type ? { mediaType: att.media_type } : {}),
+    ...(att.width !== null ? { width: att.width } : {}),
+    ...(att.height !== null ? { height: att.height } : {}),
+    ...(duration !== undefined ? { duration } : {}),
+    ...(thumbnail ? { thumbnail } : {}),
+    ...(encryption ? { encryption } : {}),
+  }
+}
+
+function mapLinkPreviewRecord(lp: LinkPreviewRecord): LinkPreview | undefined {
+  const url = lp.url?.trim() ?? ''
+  if (!isSafeHttpUrl(url)) return undefined
+  const safeImage = lp.image && isSafeHttpUrl(lp.image) ? lp.image.trim() : undefined
+  return {
+    url,
+    ...(lp.title ? { title: lp.title } : {}),
+    ...(lp.description ? { description: lp.description } : {}),
+    ...(safeImage ? { image: safeImage } : {}),
+    ...(lp.siteName ? { siteName: lp.siteName } : {}),
+  }
+}
+
+function mapForwardedCopyRecord(fwd: ForwardedCopyRecord): ForwardedCopy {
+  const parsedTs = fwd.stamp ? Date.parse(fwd.stamp) : Number.NaN
+  const msgType = fwd.msgType === 'chat' || fwd.msgType === 'groupchat' ? fwd.msgType : undefined
+  return {
+    author: fwd.author || (fwd.from ? jidLocalOrBare(fwd.from) : ''),
+    ...(fwd.from ? { from: fwd.from } : {}),
+    text: fwd.text,
+    ...(Number.isFinite(parsedTs) ? { timestamp: parsedTs } : {}),
+    ...(fwd.fromEncrypted ? { fromEncrypted: true as const } : {}),
+    ...(msgType ? { type: msgType } : {}),
+    ...(fwd.originId ? { id: fwd.originId } : {}),
+    ...(fwd.stanzaId ? { stanzaId: fwd.stanzaId } : {}),
+    ...(fwd.stanzaIdBy ? { stanzaIdBy: fwd.stanzaIdBy } : {}),
+  }
+}
+
+function mapMessageReferences(
+  refs?: readonly MessageReferenceRecord[],
+): MessageReference[] | undefined {
+  if (!refs || refs.length === 0) return undefined
+  const out: MessageReference[] = []
+  for (const r of refs) {
+    if (!r.uri) continue
+    if (r.type === 'mention' && typeof r.begin === 'number' && typeof r.end === 'number') {
+      out.push({ type: 'mention', uri: r.uri, begin: r.begin, end: r.end })
+    } else {
+      out.push({
+        type: 'data',
+        uri: r.uri,
+        ...(typeof r.begin === 'number' ? { begin: r.begin } : {}),
+        ...(typeof r.end === 'number' ? { end: r.end } : {}),
+      })
+    }
+  }
+  return out.length > 0 ? out : undefined
+}
+
+function mapCommonExtras(extras?: MessageExtras | null): {
+  originalBody?: string
+  isModerated?: boolean
+  moderatedBy?: string
+  moderationReason?: string
+  pollClosedAt?: Date
+  linkPreview?: LinkPreview
+  forwarded?: ForwardedCopy
+  references?: MessageReference[]
+  noStyling?: boolean
+} {
+  if (!extras) return {}
+  const references = mapMessageReferences(extras.references)
+  const linkPreview = extras.linkPreview ? mapLinkPreviewRecord(extras.linkPreview) : undefined
+  return {
+    ...(extras.originalBody !== undefined ? { originalBody: extras.originalBody } : {}),
+    ...(extras.isModerated ? { isModerated: true } : {}),
+    ...(extras.moderatedBy ? { moderatedBy: extras.moderatedBy } : {}),
+    ...(extras.moderationReason ? { moderationReason: extras.moderationReason } : {}),
+    ...(typeof extras.pollClosedAtMs === 'number'
+      ? { pollClosedAt: new Date(extras.pollClosedAtMs) }
+      : {}),
+    ...(linkPreview ? { linkPreview } : {}),
+    ...(extras.forwarded ? { forwarded: mapForwardedCopyRecord(extras.forwarded) } : {}),
+    ...(references ? { references } : {}),
+    ...(extras.noStyling ? { noStyling: true } : {}),
+  }
+}
+
+/** Map a `yakyu-core` `SavedMessageItem` into an SDK `SavedMessage` entry for `sdkStores.saved`. */
+export function mapSavedMessageItem(
+  item: SavedMessageItem,
+  accountJid: string,
+  stores: SDKStores,
+): SavedMessage {
+  const ownBare = bareJid(accountJid)
+  const fromBare = bareJid(item.from)
+  const toBare = item.to ? bareJid(item.to) : ''
+  const isRoom =
+    item.msgType === 'groupchat' ||
+    (item.msgType !== 'chat' &&
+      (stores.room.getState().rooms.has(fromBare) ||
+        (toBare !== '' && stores.room.getState().rooms.has(toBare))))
+  const conversationJid = isRoom
+    ? (stores.room.getState().rooms.has(fromBare) ? fromBare : (toBare || fromBare))
+    : fromBare === ownBare && toBare
+      ? toBare
+      : fromBare
+  const parsedStamp = Date.parse(item.stamp)
+  const savedAt = Number.isFinite(parsedStamp) ? parsedStamp : Date.now()
+  const sentAt =
+    typeof item.sentAtMs === 'number' && Number.isFinite(item.sentAtMs) ? item.sentAtMs : savedAt
+  return {
+    id: item.itemId,
+    conversationJid,
+    type: isRoom ? 'groupchat' : 'chat',
+    from: item.from,
+    ...(item.to ? { to: item.to } : {}),
+    text: item.body,
+    ...(item.encrypted ? { encrypted: true as const } : {}),
+    savedAt,
+    sentAt,
+    ...(item.messageId ? { messageId: item.messageId } : {}),
+    ...(item.stanzaId ? { stanzaId: item.stanzaId } : {}),
+    ...(item.originId ? { originId: item.originId } : {}),
+    ...(item.occupantId ? { occupantId: item.occupantId } : {}),
+    ...(item.unverified ? { unverified: true as const } : {}),
+  }
+}
+
+/** Group XEP-0444 reaction rows into the SDK's `Record<emoji, sender[]>` map. */
+export function mapReactionRecords(
+  reactions: readonly ReactionRecord[],
+  occupantIdToNick?: ReadonlyMap<string, string>,
+): Record<string, string[]> | undefined {
+  if (reactions.length === 0) return undefined
+  const grouped: Record<string, string[]> = {}
+  for (const r of reactions) {
+    const resolvedSender = occupantIdToNick?.get(r.sender) ?? r.sender
+    const list = grouped[r.emoji] ?? []
+    if (!list.includes(resolvedSender)) {
+      list.push(resolvedSender)
+    }
+    grouped[r.emoji] = list
+  }
+  return grouped
+}
+
+/** Map a persisted `MessageRecord` into an SDK 1:1 `Message`. */
+export function mapChatMessageRecord(record: MessageRecord): SdkMessage {
+  const securityContext = mapMessageSecurity(record.security)
+  const contentAvailability = mapContentAvailability(record.security)
+  const encryptedPayload = deriveEncryptedPayload(record, contentAvailability)
+  const reactions = mapReactionRecords(record.reactions)
+  const attachment = record.attachments.map(mapAttachmentRecord).find((a): a is FileAttachment => a !== undefined)
+  const extras = record.extras ?? undefined
+  const mappedExtras = mapCommonExtras(extras)
+  return {
+    type: 'chat',
+    id: record.id,
+    conversationId: bareJid(record.conversation_jid),
+    stanzaId: record.stanza_id ?? undefined,
+    originId: record.origin_id ?? undefined,
+    ...(extras?.correctionStanzaIds && extras.correctionStanzaIds.length > 0
+      ? { stanzaIdAliases: extras.correctionStanzaIds }
+      : {}),
+    from: record.sender_jid,
+    body: record.body,
+    timestamp: new Date(record.timestamp_ms),
+    isOutgoing: record.outgoing,
+    ...(record.edited_at_ms !== null ? { isEdited: true } : {}),
+    ...(record.retracted ? { isRetracted: true, retractedAt: new Date(record.edited_at_ms ?? record.timestamp_ms) } : {}),
+    ...(record.reply_to_id
+      ? {
+          replyTo: {
+            id: record.reply_to_id,
+            ...(record.reply_to_sender ? { to: record.reply_to_sender } : {}),
+            ...(extras?.replyToFallbackBody ? { fallbackBody: extras.replyToFallbackBody } : {}),
+          },
+        }
+      : {}),
+    ...mappedExtras,
+    ...(attachment ? { attachment } : {}),
+    ...(reactions ? { reactions } : {}),
+    ...(securityContext ? { securityContext } : {}),
+    ...(contentAvailability ? { contentAvailability } : {}),
+    ...(encryptedPayload ? { encryptedPayload } : {}),
+    ...(record.delivery_state === 'failed'
+      ? {
+          deliveryError: {
+            condition: 'undefined-condition',
+            type: 'cancel',
+            text: 'Message delivery failed',
+          },
+        }
+      : {}),
+  }
+}
+
+interface ParsedRawRoomExtensions {
+  isPrivate: boolean
+  whisperTargetNick?: string
+  poll?: PollData
+  pollClosed?: PollClosedData
+}
+
+const NS_MUC_USER = 'http://jabber.org/protocol/muc#user'
+const NS_FLUUX_POLL = 'urn:fluux:poll:0'
+const NS_CARBONS = 'urn:xmpp:carbons:2'
+const NS_FORWARD = 'urn:xmpp:forward:0'
+const NS_OPENPGP = 'urn:xmpp:openpgp:0'
+
+function unwrapCarbonMessageElement(root: Element): Element {
+  const children = Array.from(root.children)
+  const carbonWrapper = children.find(
+    el => (el.localName === 'sent' || el.localName === 'received') && el.namespaceURI === NS_CARBONS,
+  )
+  if (!carbonWrapper) return root
+  const forwarded = Array.from(carbonWrapper.children).find(
+    el => el.localName === 'forwarded' && el.namespaceURI === NS_FORWARD,
+  )
+  if (!forwarded) return root
+  const innerMsg = Array.from(forwarded.children).find(el => el.localName === 'message')
+  return innerMsg ?? root
+}
+
+function parseRawRoomExtensions(
+  rawXml: string | null | undefined,
+  creatorFallback?: string,
+  assumeRoomContext = false,
+  isEncrypted = false,
+): ParsedRawRoomExtensions {
+  if (!rawXml || typeof DOMParser === 'undefined') {
+    return { isPrivate: false }
+  }
+  // Fast-path short-circuit: avoid synchronous DOMParser XML parsing on 99% of ordinary messages.
+  if (
+    !rawXml.includes('poll') &&
+    !rawXml.includes('muc#user') &&
+    !rawXml.includes("type='chat'") &&
+    !rawXml.includes('type="chat"')
+  ) {
+    return { isPrivate: false }
+  }
+  try {
+    const doc = new DOMParser().parseFromString(rawXml, 'application/xml')
+    if (doc.querySelector('parsererror')) {
+      return { isPrivate: false }
+    }
+    const outerRoot = doc.documentElement
+    if (!outerRoot || outerRoot.localName !== 'message') {
+      return { isPrivate: false }
+    }
+    const root = unwrapCarbonMessageElement(outerRoot)
+    const msgType = root.getAttribute('type') ?? 'chat'
+    const children = Array.from(root.children)
+    const hasMucUser = children.some(
+      el => el.localName === 'x' && el.namespaceURI === NS_MUC_USER,
+    )
+    const hasOuterEncrypted = children.some(
+      el =>
+        (el.localName === 'openpgp' && el.namespaceURI === NS_OPENPGP) ||
+        el.localName === 'encrypted',
+    )
+    const isPrivate = msgType === 'chat' && (assumeRoomContext || hasMucUser)
+    let whisperTargetNick: string | undefined
+    if (isPrivate) {
+      const toAttr = root.getAttribute('to') ?? ''
+      const toSlash = toAttr.indexOf('/')
+      if (toSlash >= 0 && toSlash + 1 < toAttr.length) {
+        whisperTargetNick = toAttr.slice(toSlash + 1)
+      }
+    }
+
+    // Security: NEVER parse unauthenticated outer `<poll>` / `<poll-closed>` siblings on
+    // encrypted OX or OMEMO stanzas — `yakyu-core` explicitly strips all outer cleartext extensions
+    // before decryption, while persisting the raw outer stanza in `raw_xml` for re-decryption.
+    if (isEncrypted || hasOuterEncrypted) {
+      return { isPrivate, whisperTargetNick }
+    }
+
+    let poll: PollData | undefined
+    const pollEl = children.find(
+      el => el.localName === 'poll' && el.namespaceURI === NS_FLUUX_POLL,
+    )
+    if (pollEl) {
+      const pollChildren = Array.from(pollEl.children)
+      const title =
+        pollChildren.find(el => el.localName === 'title')?.textContent?.trim() ?? ''
+      const description =
+        pollChildren.find(el => el.localName === 'description')?.textContent?.trim() || undefined
+      const options = pollChildren
+        .filter(el => el.localName === 'option')
+        .map(el => ({
+          emoji: el.getAttribute('emoji') ?? '',
+          label: el.textContent ?? '',
+        }))
+        .filter(o => o.emoji.length > 0)
+      const allowMultipleAttr = pollEl.getAttribute('allow-multiple')
+      const hideResultsAttr = pollEl.getAttribute('hide-results')
+      const deadline = pollEl.getAttribute('deadline')?.trim() || undefined
+      poll = {
+        title,
+        ...(description ? { description } : {}),
+        options,
+        settings: {
+          allowMultiple: allowMultipleAttr === 'true' || allowMultipleAttr === '1',
+          hideResultsBeforeVote: hideResultsAttr === 'true' || hideResultsAttr === '1',
+        },
+        ...(deadline ? { deadline } : {}),
+        ...(creatorFallback ? { creatorId: creatorFallback } : {}),
+      }
+    }
+
+    let pollClosed: PollClosedData | undefined
+    const closedEl = children.find(
+      el => el.localName === 'poll-closed' && el.namespaceURI === NS_FLUUX_POLL,
+    )
+    if (closedEl) {
+      const pollMessageId = closedEl.getAttribute('message-id')?.trim() ?? ''
+      if (pollMessageId) {
+        const closedChildren = Array.from(closedEl.children)
+        const title =
+          closedChildren.find(el => el.localName === 'title')?.textContent?.trim() ?? ''
+        const description =
+          closedChildren.find(el => el.localName === 'description')?.textContent?.trim() ||
+          undefined
+        const results = closedChildren
+          .filter(el => el.localName === 'tally')
+          .map(el => {
+            const votersAttr = el.getAttribute('voters')?.trim()
+            const voters = votersAttr
+              ? votersAttr
+                  .split(',')
+                  .map(v => v.trim())
+                  .filter(Boolean)
+              : undefined
+            return {
+              emoji: el.getAttribute('emoji') ?? '',
+              label: el.getAttribute('label') ?? '',
+              count: Number.parseInt(el.getAttribute('count') ?? '0', 10) || 0,
+              ...(voters && voters.length > 0 ? { voters } : {}),
+            }
+          })
+          .filter(r => r.emoji.length > 0)
+        pollClosed = {
+          title,
+          ...(description ? { description } : {}),
+          pollMessageId,
+          results,
+        }
+      }
+    }
+
+    return { isPrivate, whisperTargetNick, poll, pollClosed }
+  } catch {
+    return { isPrivate: false }
+  }
+}
+
+/** Map a persisted `MessageRecord` into an SDK MUC `RoomMessage`. */
+export function mapRoomMessageRecord(record: MessageRecord): SdkRoomMessage {
+  return mapRoomMessageRecordWithOwnNick(record)
+}
+
+/** Map a persisted `MessageRecord` into an SDK MUC `RoomMessage`, using `ownNick` for outgoing whispers and `occupantIdToNick` for reaction resolution. */
+export function mapRoomMessageRecordWithOwnNick(
+  record: MessageRecord,
+  ownNick?: string,
+  occupantIdToNick?: ReadonlyMap<string, string>,
+): SdkRoomMessage {
+  const securityContext = mapMessageSecurity(record.security)
+  const contentAvailability = mapContentAvailability(record.security)
+  const encryptedPayload = deriveEncryptedPayload(record, contentAvailability)
+  const reactions = mapReactionRecords(record.reactions, occupantIdToNick)
+  const attachment = record.attachments.map(mapAttachmentRecord).find((a): a is FileAttachment => a !== undefined)
+  const slashIdx = record.sender_jid.indexOf('/')
+  const nickFromJid = slashIdx >= 0 ? record.sender_jid.slice(slashIdx + 1) : jidLocalOrBare(record.sender_jid)
+  const rawNick = record.sender_nick ?? nickFromJid
+  const isEncryptedRecord = Boolean(record.security && record.security.trust !== 'plaintext')
+  const extras = record.extras ?? undefined
+  const mappedExtras = mapCommonExtras(extras)
+  const ext = parseRawRoomExtensions(
+    record.raw_xml,
+    record.occupant_id ?? rawNick,
+    true,
+    isEncryptedRecord,
+  )
+  const isPrivate = Boolean(extras?.isPrivate || ext.isPrivate)
+  const whisperTargetNick = extras?.whisperTargetNick ?? ext.whisperTargetNick
+  const whisperWith = isPrivate
+    ? (record.outgoing ? (whisperTargetNick ?? rawNick) : rawNick)
+    : undefined
+  const nick = isPrivate && record.outgoing ? (ownNick || rawNick) : rawNick
+  const mentions = mappedExtras.references?.filter(
+    (r): r is MentionReference => r.type === 'mention',
+  )
+
+  return {
+    type: 'groupchat',
+    id: record.id,
+    roomJid: bareJid(record.conversation_jid),
+    nick,
+    occupantId: record.occupant_id ?? undefined,
+    stanzaId: isPrivate ? undefined : (record.stanza_id ?? undefined),
+    originId: record.origin_id ?? undefined,
+    from: record.sender_jid,
+    body: record.body,
+    timestamp: new Date(record.timestamp_ms),
+    isOutgoing: record.outgoing,
+    ...(isPrivate
+      ? {
+          isPrivate: true,
+          whisperWith,
+          ...(record.occupant_id ? { whisperWithOccupantId: record.occupant_id } : {}),
+        }
+      : {}),
+    ...(extras?.isMention ? { isMention: true } : {}),
+    ...(extras?.isMentionAll ? { isMentionAll: true } : {}),
+    ...(mentions && mentions.length > 0 ? { mentions } : {}),
+    ...(ext.poll ? { poll: ext.poll } : {}),
+    ...(ext.pollClosed ? { pollClosed: ext.pollClosed } : {}),
+    ...(record.edited_at_ms !== null ? { isEdited: true } : {}),
+    ...(record.retracted ? { isRetracted: true, retractedAt: new Date(record.edited_at_ms ?? record.timestamp_ms) } : {}),
+    ...(record.reply_to_id
+      ? {
+          replyTo: {
+            id: record.reply_to_id,
+            ...(record.reply_to_sender ? { to: record.reply_to_sender } : {}),
+            ...(extras?.replyToFallbackBody ? { fallbackBody: extras.replyToFallbackBody } : {}),
+          },
+        }
+      : {}),
+    ...mappedExtras,
+    ...(attachment ? { attachment } : {}),
+    ...(reactions ? { reactions } : {}),
+    ...(securityContext ? { securityContext } : {}),
+    ...(contentAvailability ? { contentAvailability } : {}),
+    ...(encryptedPayload ? { encryptedPayload } : {}),
+    ...(record.delivery_state === 'failed'
+      ? {
+          deliveryError: {
+            condition: 'undefined-condition',
+            type: 'cancel',
+            text: 'Message delivery failed',
+          },
+        }
+      : {}),
+  }
+}
+
+/** Map a `yakyu-core` `MucOccupant` into an SDK `RoomOccupant`. */
+export function mapMucOccupant(occ: MucOccupant, existing?: RoomOccupant): RoomOccupant {
+  const hats: Hat[] | undefined =
+    occ.hats.length > 0
+      ? occ.hats.map(h => {
+          const parsedHue = h.hue !== null ? Number(h.hue) : Number.NaN
+          return {
+            uri: h.uri,
+            title: h.title,
+            ...(Number.isFinite(parsedHue) ? { hue: parsedHue } : {}),
+          }
+        })
+      : undefined
+  const show = normalizePresenceShow(occ.show)
+  const avatarHash = occ.avatarHash ?? existing?.avatarHash
+  const avatar =
+    existing?.avatar && (!occ.avatarHash || occ.avatarHash === existing.avatarHash)
+      ? existing.avatar
+      : undefined
+
+  return {
+    nick: occ.nick,
+    ...(occ.realJid ? { jid: occ.realJid } : {}),
+    affiliation: (occ.affiliation ?? 'none') as RoomAffiliation,
+    role: (occ.role ?? 'participant') as RoomRole,
+    ...(show ? { show } : {}),
+    ...(occ.status ? { status: occ.status } : {}),
+    ...(avatar ? { avatar } : {}),
+    ...(avatarHash ? { avatarHash } : {}),
+    ...(occ.occupantId ? { occupantId: occ.occupantId } : {}),
+    ...(hats ? { hats } : {}),
+  } as RoomOccupant
+}
+
+/** Map a `yakyu-core` `RosterEntry` into an SDK `Contact`, optionally preserving live presence from `existing`. */
+export function mapRosterEntry(
+  entry: RosterEntry,
+  existing?: Contact,
+  preservePresence = true,
+): Contact {
+  const jid = bareJid(entry.jid)
+  return {
+    jid,
+    name: entry.name?.trim() || existing?.name || jidLocalOrBare(jid),
+    presence: preservePresence ? (existing?.presence ?? 'offline') : 'offline',
+    statusMessage: preservePresence ? existing?.statusMessage : undefined,
+    presenceError: preservePresence ? existing?.presenceError : undefined,
+    avatar: existing?.avatar,
+    avatarHash: entry.avatar_hash ?? existing?.avatarHash,
+    subscription: entry.subscription,
+    groups: entry.groups.length > 0 ? [...entry.groups] : existing?.groups,
+    lastInteraction: preservePresence ? existing?.lastInteraction : undefined,
+    lastSeen: existing?.lastSeen,
+    resources: preservePresence ? existing?.resources : undefined,
+  }
+}
+
+function mergeChatMessagesNonTruncating(
+  existing: readonly SdkMessage[],
+  incoming: readonly SdkMessage[],
+): SdkMessage[] {
+  if (incoming.length === 0) return existing.slice()
+  if (existing.length === 0) return incoming.slice()
+  const incomingIds = new Set<string>()
+  const incomingStanzaIds = new Set<string>()
+  const incomingOriginIds = new Set<string>()
+  for (const m of incoming) {
+    incomingIds.add(m.id)
+    if (m.stanzaId) incomingStanzaIds.add(m.stanzaId)
+    if (m.originId) incomingOriginIds.add(m.originId)
+  }
+  const preservedOlder = existing.filter(
+    m =>
+      !incomingIds.has(m.id) &&
+      !(m.stanzaId && incomingStanzaIds.has(m.stanzaId)) &&
+      !(m.originId && incomingOriginIds.has(m.originId)),
+  )
+  if (preservedOlder.length === 0) return incoming.slice()
+  return [...preservedOlder, ...incoming].sort(
+    (a, b) => a.timestamp.getTime() - b.timestamp.getTime() || a.id.localeCompare(b.id),
+  )
+}
+
+function buildSynthesizedChatPreview(conv: ConversationSummary, latestMsg?: SdkMessage): SdkMessage | undefined {
+  if (latestMsg) return latestMsg
+  if (!conv.last_message_preview && !conv.last_message_at) return undefined
+  return {
+    type: 'chat',
+    id: conv.last_message_id ?? `preview-${conv.jid}`,
+    conversationId: bareJid(conv.jid),
+    stanzaId: undefined,
+    originId: undefined,
+    from: bareJid(conv.jid),
+    body: conv.last_message_preview ?? '',
+    timestamp: new Date(conv.last_message_at ?? Date.now()),
+    isOutgoing: false,
+  }
+}
+
+function buildSynthesizedRoomPreview(conv: ConversationSummary, latestMsg?: SdkRoomMessage): SdkRoomMessage | undefined {
+  if (latestMsg) return latestMsg
+  if (!conv.last_message_preview && !conv.last_message_at) return undefined
+  return {
+    type: 'groupchat',
+    id: conv.last_message_id ?? `preview-${conv.jid}`,
+    roomJid: bareJid(conv.jid),
+    nick: '',
+    occupantId: undefined,
+    stanzaId: undefined,
+    originId: undefined,
+    from: bareJid(conv.jid),
+    body: conv.last_message_preview ?? '',
+    timestamp: new Date(conv.last_message_at ?? Date.now()),
+    isOutgoing: false,
+  }
+}
+
+interface BuildRoomSnapshotOptions {
+  joinedNick?: string
+  hasAuthoritativeJoinedMucs?: boolean
+  isJoining?: boolean
+  hasOccupantsSnapshot?: boolean
+}
+
+function buildRoomFromSummaryAndBookmark(
+  accountJid: string,
+  roomJid: string,
+  summary: ConversationSummary | undefined,
+  bookmark: MucBookmarkRecord | undefined,
+  occupants: readonly MucOccupant[],
+  residentMessages: readonly SdkRoomMessage[],
+  existingRoom: Room | undefined,
+  opts?: BuildRoomSnapshotOptions,
+): Room {
+  const occupantMap = new Map<string, RoomOccupant>()
+  const nickToJidCache = new Map<string, string>(existingRoom?.nickToJidCache)
+  const occupantIdToJidCache = new Map<string, string>(existingRoom?.occupantIdToJidCache)
+  const occupantIdToNick = new Map<string, string>(existingRoom?.occupantIdToNick)
+
+  for (const occ of occupants) {
+    if (!occ.online) continue
+    const mapped = mapMucOccupant(occ, existingRoom?.occupants.get(occ.nick))
+    occupantMap.set(mapped.nick, mapped)
+    if (mapped.jid) {
+      nickToJidCache.set(mapped.nick, bareJid(mapped.jid))
+      if (mapped.occupantId) occupantIdToJidCache.set(mapped.occupantId, bareJid(mapped.jid))
+    }
+    if (mapped.occupantId) {
+      occupantIdToNick.set(mapped.occupantId, mapped.nick)
+    }
+  }
+
+  const joined = opts?.hasAuthoritativeJoinedMucs
+    ? opts.joinedNick !== undefined
+    : occupantMap.size > 0 || (summary?.occupantCount ?? 0) > 0 || existingRoom?.joined === true
+
+  if (!opts?.hasOccupantsSnapshot && joined && existingRoom && existingRoom.occupants.size > 0) {
+    for (const [occNick, occ] of existingRoom.occupants) {
+      if (!occupantMap.has(occNick)) {
+        occupantMap.set(occNick, occ)
+      }
+    }
+  }
+
+  const isJoining = !joined && Boolean(opts?.isJoining)
+
+  const latestMsg = residentMessages.length > 0 ? residentMessages[residentMessages.length - 1] : undefined
+  const lastMessage = summary
+    ? buildSynthesizedRoomPreview(summary, latestMsg)
+    : (latestMsg ?? existingRoom?.lastMessage)
+
+  const notifyLevel = summary?.notifyLevel ?? bookmark?.notify_level ?? undefined
+  const notifyAllPersistent =
+    notifyLevel !== undefined
+      ? notifyLevel === 'all'
+      : summary || bookmark
+        ? false
+        : existingRoom?.notifyAllPersistent
+  const notifyOffPersistent =
+    notifyLevel !== undefined
+      ? notifyLevel === 'off' || notifyLevel === 'none'
+      : summary || bookmark
+        ? false
+        : existingRoom?.notifyOffPersistent
+
+  const nickname =
+    opts?.joinedNick || bookmark?.nick || existingRoom?.nickname || jidLocalOrBare(accountJid)
+  const selfOccupant = occupantMap.get(nickname) ?? existingRoom?.selfOccupant
+
+  return {
+    jid: roomJid,
+    name: summary?.name || bookmark?.name || existingRoom?.name || jidLocalOrBare(roomJid),
+    nickname,
+    joined,
+    isJoining,
+    subject: summary?.subject ?? existingRoom?.subject,
+    avatar: existingRoom?.avatar,
+    avatarHash: summary?.avatar_hash ?? existingRoom?.avatarHash,
+    avatarFromPresence: existingRoom?.avatarFromPresence,
+    isBookmarked: Boolean(bookmark),
+    autojoin: bookmark ? bookmark.autojoin : undefined,
+    password: bookmark ? (bookmark.password ?? undefined) : undefined,
+    bookmarkNick: bookmark ? (bookmark.nick ?? undefined) : undefined,
+    bookmarkExtensions: existingRoom?.bookmarkExtensions,
+    isQuickChat: existingRoom?.isQuickChat,
+    supportsMAM: existingRoom?.supportsMAM,
+    supportsReactions: existingRoom?.supportsReactions,
+    supportsHats: existingRoom?.supportsHats,
+    supportsModeration: existingRoom?.supportsModeration,
+    isIrcGateway: existingRoom?.isIrcGateway,
+    isNonAnonymous: existingRoom?.isNonAnonymous,
+    isPrivate: existingRoom?.isPrivate,
+    isMembersOnly: existingRoom?.isMembersOnly,
+    muted: summary?.muted ?? existingRoom?.muted,
+    unreadCount: summary?.unread_count ?? existingRoom?.unreadCount ?? 0,
+    mentionsCount: summary?.mention_count ?? existingRoom?.mentionsCount ?? 0,
+    typingUsers: existingRoom?.typingUsers ?? new Set<string>(),
+    notifyAllPersistent,
+    notifyOffPersistent,
+    lastMessage,
+    lastInteractedAt: lastMessage?.timestamp ?? existingRoom?.lastInteractedAt,
+    occupants: occupantMap,
+    nickToJidCache,
+    occupantIdToJidCache,
+    occupantIdToNick,
+    nickToAvatarCache: existingRoom?.nickToAvatarCache,
+    occupantIdToAvatarCache: existingRoom?.occupantIdToAvatarCache,
+    selfOccupant,
+    affiliatedMembers: existingRoom?.affiliatedMembers,
+  }
+}
+
+function setIgnoredUsersOnStore(stores: SDKStores, jids: readonly string[]): void {
+  const ignoreState = stores.ignore.getState()
+  const mapped = jids.map(jid => {
+    const clean = bareJid(jid)
+    return {
+      identifier: clean,
+      displayName: jidLocalOrBare(clean),
+      jid: clean,
+    }
+  })
+  ignoreState.setIgnoredForRoom(GLOBAL_IGNORE_SCOPE, mapped)
+  // Also mirror into any known rooms so room-level selectors see account-wide ignores.
+  for (const roomJid of stores.room.getState().rooms.keys()) {
+    ignoreState.setIgnoredForRoom(roomJid, mapped)
+  }
+}
+
+/**
+ * Project a complete `AccountSnapshot` into the target per-account `SDKStores`.
+ * Safe to invoke repeatedly during initial boot and after Tauri 30s-idle WebView recreation.
+ */
+export function projectSnapshotToSdkStores(
+  snapshot: AccountSnapshot,
+  stores: SDKStores,
+  hasPendingDraft?: (convJid: string) => boolean,
+): void {
+  const accountJid = bareJid(snapshot.accountJid)
+
+  // 1. Connection & server capabilities
+  const conn = stores.connection.getState()
+  const mappedStatus = mapCoreConnectionStatus(snapshot.status)
+  conn.setStatus(mappedStatus.status)
+  conn.setError(mappedStatus.error)
+  conn.setJid(snapshot.boundJid ?? accountJid)
+  if (snapshot.ownNickname !== undefined) {
+    conn.setOwnNickname(snapshot.ownNickname)
+  }
+  if (snapshot.ownAvatarHash !== undefined && conn.ownAvatarHash !== snapshot.ownAvatarHash) {
+    conn.setOwnAvatar(conn.ownAvatar, snapshot.ownAvatarHash)
+  }
+  if (snapshot.serverFeatures && snapshot.serverFeatures.length > 0) {
+    const domain = jidDomain(accountJid)
+    conn.setServerInfo({
+      domain,
+      identities: [{ category: 'server', type: 'im', name: domain }],
+      features: [...snapshot.serverFeatures],
+    })
+    const hasFulltext = snapshot.serverFeatures.some(f => f.includes('mam') && f.includes('fulltext'))
+    if (hasFulltext) {
+      conn.setMAMFulltextSearch(true)
+    }
+  }
+  if (snapshot.uploadServiceJid) {
+    conn.setHttpUploadService({
+      jid: snapshot.uploadServiceJid,
+      ...(snapshot.uploadMaxFileSize !== undefined ? { maxFileSize: snapshot.uploadMaxFileSize } : {}),
+      ...(snapshot.uploadSupportsRetention ? { supportsRetention: true } : {}),
+    })
+  }
+  if (snapshot.mucServiceJid) {
+    stores.admin.getState().setMucServiceJid(snapshot.mucServiceJid)
+  }
+  if (snapshot.ownResources !== undefined) {
+    conn.clearOwnResources()
+    const ownBoundResource = snapshot.boundJid ? jidResource(snapshot.boundJid) : null
+    for (const res of snapshot.ownResources) {
+      if (!res.resource || res.resource === ownBoundResource) continue
+      if (res.presenceType === 'available') {
+        conn.updateOwnResource(
+          res.resource,
+          res.show ?? null,
+          res.priority ?? 0,
+          res.status,
+          parseOptionalDate(res.lastInteraction),
+        )
+      }
+    }
+  }
+
+  // 2. Roster + live per-resource presence hydration
+  // Clear prior presence/resources whenever disconnected OR snapshot carries authoritative `contactPresences`
+  // so contacts/devices that went offline while detached never remain stuck "online".
+  const rosterState = stores.roster.getState()
+  const existingContacts = rosterState.contacts
+  const preservePriorPresence =
+    snapshot.status.state !== 'disconnected' && snapshot.contactPresences === undefined
+  const contacts: Contact[] = snapshot.roster.map(entry =>
+    mapRosterEntry(entry, existingContacts.get(bareJid(entry.jid)), preservePriorPresence),
+  )
+  rosterState.setContacts(contacts, accountJid)
+  if (snapshot.status.state === 'disconnected') {
+    rosterState.resetAllPresence()
+  } else if (snapshot.contactPresences) {
+    const freshRoster = stores.roster.getState()
+    for (const [contactJid, resources] of Object.entries(snapshot.contactPresences)) {
+      const bareContact = bareJid(contactJid)
+      if (!bareContact || bareContact === accountJid) continue
+      for (const res of resources) {
+        const fullJid = res.resource ? `${bareContact}/${res.resource}` : bareContact
+        if (res.presenceType === 'available') {
+          freshRoster.updatePresence(
+            fullJid,
+            res.show ?? null,
+            res.priority ?? 0,
+            res.status,
+            parseOptionalDate(res.lastInteraction),
+          )
+        } else if (res.presenceType === 'unavailable') {
+          freshRoster.removePresence(fullJid)
+        } else if (res.presenceType === 'error') {
+          freshRoster.setPresenceError(bareContact, res.status || 'Presence error')
+        }
+      }
+    }
+  }
+
+  // 3. Blocking
+  stores.blocking.getState().setBlocklist(snapshot.blockedJids.map(bareJid))
+
+  // 4. Conversations (1:1 chat vs MUC room) + recent messages + bookmarks
+  const bookmarksByRoom = new Map<string, MucBookmarkRecord>()
+  for (const bm of snapshot.bookmarks) {
+    bookmarksByRoom.set(bareJid(bm.room_jid), bm)
+  }
+
+  const hasAuthoritativeJoinedMucs = snapshot.joinedMucs !== undefined
+  const joinedMucsNormalized = new Map<string, string>()
+  if (snapshot.joinedMucs) {
+    for (const [rawRoomJid, nick] of Object.entries(snapshot.joinedMucs)) {
+      joinedMucsNormalized.set(bareJid(rawRoomJid), nick)
+    }
+  }
+  const joiningMucsSet = new Set<string>(
+    (snapshot.joiningMucs ?? []).map(bareJid),
+  )
+  const occupantsByRoomNormalized = new Map<string, MucOccupant[]>()
+  if (snapshot.occupantsByRoom) {
+    for (const [rawRoomJid, occs] of Object.entries(snapshot.occupantsByRoom)) {
+      occupantsByRoomNormalized.set(bareJid(rawRoomJid), occs)
+    }
+  }
+  const readMarkersNormalized = new Map<string, string>()
+  if (snapshot.readMarkers) {
+    for (const [rawConvJid, stanzaId] of Object.entries(snapshot.readMarkers)) {
+      if (stanzaId) {
+        readMarkersNormalized.set(bareJid(rawConvJid), stanzaId)
+      }
+    }
+  }
+
+  const chatSummaries: ConversationSummary[] = []
+  const roomSummaries = new Map<string, ConversationSummary>()
+  for (const conv of snapshot.conversations) {
+    const convJid = bareJid(conv.jid)
+    if (
+      conv.kind === 'groupchat' ||
+      bookmarksByRoom.has(convJid) ||
+      joinedMucsNormalized.has(convJid) ||
+      joiningMucsSet.has(convJid)
+    ) {
+      roomSummaries.set(convJid, conv)
+    } else {
+      chatSummaries.push(conv)
+    }
+  }
+
+  const allRoomJids = new Set<string>([
+    ...roomSummaries.keys(),
+    ...bookmarksByRoom.keys(),
+    ...joinedMucsNormalized.keys(),
+    ...joiningMucsSet.keys(),
+  ])
+
+  // Evict any misclassified MUC rooms that may have leaked into `stores.chat`.
+  for (const roomJid of allRoomJids) {
+    evictRoomFromChatStore(stores, roomJid)
+  }
+
+  // 4a. 1:1 chats — batch entities, metadata, compat conversations, messages, archived flags,
+  // and drafts in ONE atomic `stores.chat.setState` update instead of O(C^2) Map clones.
+  if (chatSummaries.length > 0) {
+    const rosterState = stores.roster.getState()
+    const chatState = stores.chat.getState()
+    const nextEntities = new Map(chatState.conversationEntities)
+    const nextConvs = new Map(chatState.conversations)
+    const nextMeta = new Map(chatState.conversationMeta)
+    const nextMessages = new Map(chatState.messages)
+    const nextArchived = new Set(chatState.archivedConversations)
+    const nextDrafts = new Map(chatState.drafts)
+    let messagesChanged = false
+    let archivedChanged = false
+    let draftsChanged = false
+    const allChatSnapshotMsgs: SdkMessage[] = []
+
+    for (const conv of chatSummaries) {
+      const convJid = bareJid(conv.jid)
+      const rawMsgs = snapshot.recentMessages[conv.jid] ?? snapshot.recentMessages[convJid] ?? []
+      const mappedMsgs = rawMsgs
+        .slice()
+        .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
+        .map(mapChatMessageRecord)
+      const latestMsg = mappedMsgs.length > 0 ? mappedMsgs[mappedMsgs.length - 1] : undefined
+      const contactName = rosterState.getContact(convJid)?.name
+      const prevEntity = nextEntities.get(convJid)
+      const prevConv = nextConvs.get(convJid)
+      const prevMeta = nextMeta.get(convJid)
+      const lastMessage = buildSynthesizedChatPreview(conv, latestMsg)
+      let readPointer: ReadPointer | undefined = prevMeta?.readPointer ?? prevConv?.readPointer
+      const markerStanzaId = readMarkersNormalized.get(convJid)
+      if (markerStanzaId) {
+        const markerMsg = mappedMsgs.find(
+          m => m.stanzaId === markerStanzaId || m.id === markerStanzaId,
+        )
+        const prevArchiveId =
+          readPointer?.identity.state === 'addressable' ? readPointer.identity.archiveId : undefined
+        if (!readPointer || prevArchiveId !== markerStanzaId) {
+          if (markerMsg) {
+            readPointer = {
+              order: {
+                role: 'exact',
+                timestamp: markerMsg.timestamp.getTime(),
+                tiebreak: { kind: 'chat', id: markerMsg.id },
+              },
+              identity: {
+                state: 'addressable',
+                messageId: markerMsg.id,
+                archiveId: markerStanzaId,
+              },
+            }
+          } else {
+            readPointer = {
+              order: {
+                role: 'floor',
+                timestamp: latestMsg?.timestamp.getTime() ?? conv.last_message_at ?? Date.now(),
+              },
+              identity: {
+                state: 'addressable',
+                messageId: markerStanzaId,
+                archiveId: markerStanzaId,
+              },
+            }
+          }
+        }
+      }
+      const entity = {
+        id: convJid,
+        name: conv.name || contactName || prevEntity?.name || prevConv?.name || jidLocalOrBare(convJid),
+        type: 'chat' as const,
+      }
+      const mergedMeta = {
+        ...(prevMeta ?? {}),
+        unreadCount: conv.unread_count,
+        lastMessage,
+        readPointer,
+        historyFloor: prevMeta?.historyFloor ?? prevConv?.historyFloor ?? new Date(),
+        ...(conv.archived
+          ? { archivedAt: prevMeta?.archivedAt ?? new Date() }
+          : { archivedAt: undefined }),
+      }
+      const baseConv = {
+        ...(prevConv ?? {}),
+        ...entity,
+        ...mergedMeta,
+        pinned: conv.pinned,
+        muted: conv.muted,
+      } as unknown as Conversation
+
+      nextEntities.set(convJid, entity)
+      nextMeta.set(convJid, mergedMeta)
+      nextConvs.set(convJid, baseConv)
+
+      if (mappedMsgs.length > 0) {
+        const existingMsgs = nextMessages.get(convJid) ?? []
+        nextMessages.set(convJid, mergeChatMessagesNonTruncating(existingMsgs, mappedMsgs))
+        messagesChanged = true
+        allChatSnapshotMsgs.push(...mappedMsgs)
+      }
+
+      if (conv.archived) {
+        if (!nextArchived.has(convJid)) {
+          nextArchived.add(convJid)
+          archivedChanged = true
+        }
+      } else if (nextArchived.delete(convJid)) {
+        archivedChanged = true
+      }
+
+      if (!hasPendingDraft?.(convJid)) {
+        if (conv.draft_text) {
+          if (nextDrafts.get(convJid) !== conv.draft_text) {
+            nextDrafts.set(convJid, conv.draft_text)
+            draftsChanged = true
+          }
+        } else if (nextDrafts.delete(convJid)) {
+          draftsChanged = true
+        }
+      }
+    }
+
+    stores.chat.setState({
+      conversationEntities: nextEntities,
+      conversations: nextConvs,
+      conversationMeta: nextMeta,
+      ...(messagesChanged ? { messages: nextMessages } : {}),
+      ...(archivedChanged ? { archivedConversations: nextArchived } : {}),
+      ...(draftsChanged ? { drafts: nextDrafts } : {}),
+    })
+    if (
+      allChatSnapshotMsgs.length > 0 &&
+      typeof isMessageCacheAvailable === 'function' &&
+      isMessageCacheAvailable() &&
+      typeof saveMessagesForScope === 'function'
+    ) {
+      // Forward-compatibility & dual-storage convergence: heal any stale pre-import
+      // `key-unavailable` / legacy rows in IndexedDB `messageCache` with authoritative
+      // decrypted rows from Rust SQLite so switching away and returning via
+      // `activateConversation()` never resurrects old undecryptable placeholders.
+      void saveMessagesForScope('chat', accountJid, allChatSnapshotMsgs).catch(() => {})
+    }
+  }
+
+  // 4b. MUC rooms (union of groupchat summaries + bookmarks + live joined/joining rooms) — batch in ONE atomic Zustand update.
+  const roomState = stores.room.getState()
+  const roomEntries: Array<{ room: Room; resident: SdkRoomMessage[]; draft?: string | null }> = []
+  for (const roomJid of allRoomJids) {
+    const summary = roomSummaries.get(roomJid)
+    const bookmark = bookmarksByRoom.get(roomJid)
+    const rawMsgs =
+      (summary ? snapshot.recentMessages[summary.jid] : undefined) ??
+      snapshot.recentMessages[roomJid] ??
+      []
+    const existingRoom = roomState.getRoom(roomJid)
+    const joinedNick = joinedMucsNormalized.get(roomJid)
+    const ownNick =
+      joinedNick || bookmark?.nick || existingRoom?.nickname || jidLocalOrBare(accountJid)
+    const hasOccupantsSnapshot = occupantsByRoomNormalized.has(roomJid)
+    const occupants = occupantsByRoomNormalized.get(roomJid) ?? []
+    const occIdToNick = new Map<string, string>(existingRoom?.occupantIdToNick ?? [])
+    for (const occ of occupants) {
+      if (occ.occupantId) occIdToNick.set(occ.occupantId, occ.nick)
+    }
+    const mappedMsgs = rawMsgs
+      .slice()
+      .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
+      .map(m => mapRoomMessageRecordWithOwnNick(m, ownNick, occIdToNick))
+    const room = buildRoomFromSummaryAndBookmark(
+      accountJid,
+      roomJid,
+      summary,
+      bookmark,
+      occupants,
+      mappedMsgs,
+      existingRoom,
+      {
+        joinedNick,
+        hasAuthoritativeJoinedMucs,
+        isJoining: joiningMucsSet.has(roomJid),
+        hasOccupantsSnapshot,
+      },
+    )
+    roomEntries.push({
+      room,
+      resident: mappedMsgs,
+      draft: hasPendingDraft?.(roomJid)
+        ? undefined
+        : summary
+          ? (summary.draft_text ?? null)
+          : undefined,
+    })
+  }
+  const removedBookmarks: string[] = []
+  for (const [roomJid, existing] of roomState.rooms.entries()) {
+    if (existing.isBookmarked && !bookmarksByRoom.has(bareJid(roomJid))) {
+      removedBookmarks.push(roomJid)
+    }
+  }
+  const shouldMarkLoaded = snapshot.bookmarks.length > 0 || allRoomJids.size > 0
+  if (roomEntries.length > 0 || removedBookmarks.length > 0 || shouldMarkLoaded) {
+    roomState.batchUpsertRooms(roomEntries, {
+      removeBookmarks: removedBookmarks,
+      markBookmarksLoaded: shouldMarkLoaded,
+    })
+  }
+  const allRoomSnapshotMsgs = roomEntries.flatMap(entry => entry.resident)
+  if (
+    allRoomSnapshotMsgs.length > 0 &&
+    typeof isMessageCacheAvailable === 'function' &&
+    isMessageCacheAvailable() &&
+    typeof saveMessagesForScope === 'function'
+  ) {
+    void saveMessagesForScope('room', accountJid, allRoomSnapshotMsgs).catch(() => {})
+  }
+  if (readMarkersNormalized.size > 0) {
+    const freshRoomState = stores.room.getState()
+    if (typeof freshRoomState.applyRemoteDisplayed === 'function') {
+      for (const roomJid of allRoomJids) {
+        const markerStanzaId = readMarkersNormalized.get(roomJid)
+        if (markerStanzaId) {
+          freshRoomState.applyRemoteDisplayed(roomJid, markerStanzaId)
+        }
+      }
+    }
+  }
+
+  // 5. Pending subscriptions & MUC invitations
+  const eventsState = stores.events.getState()
+  for (const from of snapshot.pendingSubscriptions ?? []) {
+    eventsState.addSubscriptionRequest(bareJid(from))
+  }
+  for (const inv of snapshot.pendingInvitations ?? []) {
+    eventsState.addMucInvitation(
+      bareJid(inv.roomJid),
+      bareJid(inv.from),
+      inv.reason,
+      inv.password,
+      false,
+    )
+  }
+
+  // 6. Ignored users
+  if (snapshot.ignoredUsers) {
+    setIgnoredUsersOnStore(stores, snapshot.ignoredUsers)
+  }
+}
+
+function isGroupchatMessage(record: MessageRecord, stores: SDKStores): boolean {
+  const convJid = bareJid(record.conversation_jid)
+  if (stores.room.getState().rooms.has(convJid)) return true
+  if (stores.chat.getState().hasConversation(convJid)) return false
+  if (record.occupant_id !== null || record.sender_nick !== null) return true
+  return false
+}
+
+/**
+ * R43 P0-1 guard: prevent spoofed MUC events from hijacking an existing 1:1 chat peer into a room,
+ * while still allowing genuine MUC rooms on the discovered `mucServiceJid` (or already in `stores.room`)
+ * to evict any stale `stores.chat` entry.
+ */
+function isSpoofedMucFor1to1Chat(roomJid: string, stores: SDKStores): boolean {
+  if (stores.room.getState().rooms.has(roomJid)) return false
+  if (!stores.chat.getState().hasConversation(roomJid)) return false
+  const mucService = stores.admin.getState().mucServiceJid?.trim().toLowerCase()
+  if (mucService && jidDomain(roomJid) === mucService) return false
+  return true
+}
+
+/**
+ * Apply one incremental `CoreEvent` to an account's `SDKStores`.
+ * Events belonging to other accounts are ignored cleanly.
+ */
+export function applyEventToSdkStores(
+  event: CoreEvent,
+  stores: SDKStores,
+  accountJid: string,
+  hasPendingDraft?: (convJid: string) => boolean,
+): void {
+  const targetAccount = bareJid(accountJid)
+
+  if (event.type === 'snapshotReady') {
+    const matching = event.snapshot.accounts.find(a => bareJid(a.accountJid) === targetAccount)
+    if (matching) {
+      projectSnapshotToSdkStores(matching, stores, hasPendingDraft)
+    }
+    return
+  }
+
+  if (event.type === 'notification') {
+    // Handled by OS/notification listeners; message state comes via `messageReceived`.
+    return
+  }
+
+  if (event.type === 'error') {
+    if (event.account_jid && bareJid(event.account_jid) !== targetAccount) return
+    stores.console.getState().addEvent(`[${event.code}] ${event.message}`, 'error')
+    if (event.code.startsWith('muc_presence_')) {
+      const match = event.message.match(
+        /MUC (?:error in|nick-conflict retry failed to send for) ([^:\s]+@[^:\s]+)/i,
+      )
+      if (match) {
+        const roomJid = bareJid(match[1])
+        const roomState = stores.room.getState()
+        if (roomState.getRoom(roomJid)) {
+          roomState.updateRoom(roomJid, { isJoining: false })
+        }
+      }
+    }
+    return
+  }
+
+  if (bareJid(event.account_jid) !== targetAccount) {
+    return
+  }
+
+  switch (event.type) {
+    case 'connectionChanged': {
+      const conn = stores.connection.getState()
+      const mapped = mapCoreConnectionStatus(event.status)
+      conn.setStatus(mapped.status)
+      conn.setError(mapped.error)
+      if (event.bound_jid) {
+        conn.setJid(event.bound_jid)
+      }
+      if (event.status.state === 'disconnected') {
+        stores.roster.getState().resetAllPresence()
+        conn.clearOwnResources()
+        const roomState = stores.room.getState()
+        for (const [roomJid, room] of roomState.rooms) {
+          if (room.joined || room.isJoining || room.occupants.size > 0) {
+            roomState.updateRoom(roomJid, {
+              joined: false,
+              isJoining: false,
+              occupants: new Map(),
+            })
+          }
+        }
+      }
+      break
+    }
+
+    case 'messageReceived':
+    case 'messageSent': {
+      const msg = event.message
+      const isLiveArrival =
+        event.type === 'messageReceived' && !msg.outgoing && event.from_archive !== true
+      if (isGroupchatMessage(msg, stores)) {
+        const roomJid = bareJid(msg.conversation_jid)
+        const roomState = stores.room.getState()
+        if (!roomState.getRoom(roomJid)) {
+          roomState.addRoom(
+            buildRoomFromSummaryAndBookmark(targetAccount, roomJid, undefined, undefined, [], [], undefined),
+          )
+        }
+        const existingRoom = roomState.getRoom(roomJid)
+        const ownNick = existingRoom?.nickname
+        const mapped = mapRoomMessageRecordWithOwnNick(msg, ownNick, existingRoom?.occupantIdToNick)
+        roomState.addMessage(roomJid, mapped, {
+          isLiveArrival,
+          incrementUnread: isLiveArrival,
+          ...(mapped.isPrivate && isLiveArrival ? { incrementMentions: true } : {}),
+        })
+      } else {
+        const convJid = bareJid(msg.conversation_jid)
+        const chatState = stores.chat.getState()
+        const mapped = mapChatMessageRecord(msg)
+        if (!chatState.hasConversation(convJid)) {
+          const contactName = stores.roster.getState().getContact(convJid)?.name
+          chatState.addConversation({
+            id: convJid,
+            name: contactName || jidLocalOrBare(convJid),
+            type: 'chat',
+            unreadCount: 0,
+            lastMessage: mapped,
+          })
+        }
+        chatState.addMessage(mapped, { isLiveArrival })
+      }
+      break
+    }
+
+    case 'messageUpdated': {
+      const msg = event.message
+      const convJid = bareJid(event.conversation_jid)
+      if (isGroupchatMessage(msg, stores)) {
+        const existingRoom = stores.room.getState().getRoom(convJid)
+        const mapped = mapRoomMessageRecordWithOwnNick(
+          msg,
+          existingRoom?.nickname,
+          existingRoom?.occupantIdToNick,
+        )
+        stores.room.getState().updateMessage(convJid, mapped.id, {
+          body: mapped.body,
+          from: mapped.from,
+          nick: mapped.nick,
+          occupantId: mapped.occupantId,
+          isEdited: mapped.isEdited,
+          originalBody: mapped.originalBody,
+          isRetracted: mapped.isRetracted,
+          retractedAt: mapped.retractedAt,
+          isModerated: mapped.isModerated,
+          moderatedBy: mapped.moderatedBy,
+          moderationReason: mapped.moderationReason,
+          pollClosedAt: mapped.pollClosedAt,
+          linkPreview: mapped.linkPreview,
+          forwarded: mapped.forwarded,
+          references: mapped.references,
+          noStyling: mapped.noStyling,
+          isMention: mapped.isMention,
+          isMentionAll: mapped.isMentionAll,
+          mentions: mapped.mentions,
+          replyTo: mapped.replyTo,
+          reactions: mapped.reactions,
+          securityContext: mapped.securityContext,
+          contentAvailability: mapped.contentAvailability,
+          encryptedPayload: mapped.encryptedPayload,
+          attachment: mapped.attachment,
+          stanzaId: mapped.stanzaId,
+          deliveryError: mapped.deliveryError,
+        })
+      } else {
+        const mapped = mapChatMessageRecord(msg)
+        // Pass the full `mapped` target object (not bare `mapped.id` string) so
+        // `chatStore.updateMessage` also updates `lastMessage` preview and IndexedDB
+        // `messageCache` when the conversation is currently deactivated/non-resident
+        // (e.g. while the user is in Settings importing/unlocking an OpenPGP key).
+        stores.chat.getState().updateMessage(convJid, mapped, {
+          body: mapped.body,
+          isEdited: mapped.isEdited,
+          originalBody: mapped.originalBody,
+          isRetracted: mapped.isRetracted,
+          retractedAt: mapped.retractedAt,
+          isModerated: mapped.isModerated,
+          moderatedBy: mapped.moderatedBy,
+          moderationReason: mapped.moderationReason,
+          pollClosedAt: mapped.pollClosedAt,
+          linkPreview: mapped.linkPreview,
+          forwarded: mapped.forwarded,
+          references: mapped.references,
+          noStyling: mapped.noStyling,
+          stanzaIdAliases: mapped.stanzaIdAliases,
+          replyTo: mapped.replyTo,
+          reactions: mapped.reactions,
+          securityContext: mapped.securityContext,
+          contentAvailability: mapped.contentAvailability,
+          encryptedPayload: mapped.encryptedPayload,
+          attachment: mapped.attachment,
+          stanzaId: mapped.stanzaId,
+          deliveryError: mapped.deliveryError,
+        })
+      }
+      break
+    }
+
+    case 'messageDeleted': {
+      const convJid = bareJid(event.conversation_jid)
+      const roomState = stores.room.getState()
+      const canTouchCache =
+        typeof isMessageCacheAvailable === 'function' &&
+        isMessageCacheAvailable() &&
+        typeof deleteMessage === 'function'
+      if (roomState.rooms.has(convJid)) {
+        stores.room.setState(state => {
+          const prevList = state.messages.get(convJid)
+          const filtered = prevList ? prevList.filter(m => m.id !== event.message_id) : undefined
+          const listChanged = Boolean(prevList && filtered && filtered.length !== prevList.length)
+          const existingRoom = state.rooms.get(convJid)
+          const existingMeta = state.roomMeta.get(convJid)
+          const previewHit =
+            existingRoom?.lastMessage?.id === event.message_id ||
+            existingMeta?.lastMessage?.id === event.message_id
+          if (!listChanged && !previewHit) return state
+          const nextMessages = listChanged && filtered ? new Map(state.messages).set(convJid, filtered) : state.messages
+          const nextLast = filtered && filtered.length > 0 ? filtered[filtered.length - 1] : undefined
+          const patch: Partial<typeof state> = {}
+          if (listChanged) patch.messages = nextMessages
+          if (previewHit) {
+            if (existingRoom) {
+              patch.rooms = new Map(state.rooms).set(convJid, { ...existingRoom, lastMessage: nextLast })
+            }
+            if (existingMeta) {
+              patch.roomMeta = new Map(state.roomMeta).set(convJid, { ...existingMeta, lastMessage: nextLast })
+            }
+          }
+          return patch
+        })
+        if (canTouchCache) {
+          void deleteMessage('room', convJid, event.message_id, undefined, undefined, targetAccount).catch(() => {})
+        }
+      } else if (stores.chat.getState().hasConversation(convJid)) {
+        stores.chat.getState().removeMessage(convJid, event.message_id)
+        if (canTouchCache) {
+          void deleteMessage('chat', convJid, event.message_id, undefined, targetAccount).catch(() => {})
+        }
+      }
+      break
+    }
+
+    case 'chatStateReceived': {
+      const convJid = bareJid(event.conversation_jid)
+      const isTyping = event.state === 'composing'
+      if (stores.room.getState().rooms.has(convJid)) {
+        const slashIdx = event.sender_jid.indexOf('/')
+        const nick = slashIdx >= 0 ? event.sender_jid.slice(slashIdx + 1) : jidLocalOrBare(event.sender_jid)
+        stores.room.getState().setTyping(convJid, nick, isTyping)
+      } else {
+        stores.chat.getState().setTyping(convJid, bareJid(event.sender_jid), isTyping)
+      }
+      break
+    }
+
+    case 'receiptReceived': {
+      const convJid = bareJid(event.conversation_jid)
+      if (stores.room.getState().rooms.has(convJid)) {
+        stores.room.getState().updateMessage(convJid, event.message_id, {
+          deliveryError: undefined,
+        })
+      } else {
+        stores.chat.getState().updateMessage(convJid, event.message_id, {
+          deliveryError: undefined,
+        })
+      }
+      break
+    }
+
+    case 'readMarkerUpdated': {
+      const convJid = bareJid(event.marker.conversation_jid)
+      const stanzaId = event.marker.last_read_stanza_id
+      if (!stanzaId) break
+      const roomState = stores.room.getState()
+      if (roomState.rooms.has(convJid)) {
+        if (typeof roomState.applyRemoteDisplayed === 'function') {
+          roomState.applyRemoteDisplayed(convJid, stanzaId)
+        } else {
+          roomState.markAsRead(convJid)
+        }
+      } else if (stores.chat.getState().hasConversation(convJid)) {
+        const chatState = stores.chat.getState()
+        if (typeof chatState.applyRemoteDisplayed === 'function') {
+          chatState.applyRemoteDisplayed(convJid, stanzaId)
+        } else {
+          chatState.markAsRead(convJid)
+        }
+      }
+      break
+    }
+
+    case 'conversationUpdated': {
+      const conv = event.conversation
+      const convJid = bareJid(conv.jid)
+      const windowVisible = stores.connection.getState().windowVisible
+      if (conv.kind === 'groupchat' || stores.room.getState().rooms.has(convJid)) {
+        evictRoomFromChatStore(stores, convJid)
+        const roomState = stores.room.getState()
+        const existing = roomState.getRoom(convJid)
+        const suppressActiveUnread =
+          windowVisible &&
+          roomState.activeRoomJid === convJid &&
+          (existing?.unreadCount ?? 0) === 0 &&
+          conv.unread_count > 0
+        if (!existing) {
+          roomState.addRoom(
+            buildRoomFromSummaryAndBookmark(targetAccount, convJid, conv, undefined, [], [], undefined),
+          )
+        } else {
+          const residentMsgs = stores.room.getState().messages.get(convJid) ?? []
+          const residentLatest =
+            conv.last_message_id !== null
+              ? residentMsgs.find(m => m.id === conv.last_message_id)
+              : undefined
+          const nextLastMessage =
+            conv.last_message_id === null
+              ? undefined
+              : buildSynthesizedRoomPreview(conv, residentLatest)
+          roomState.updateRoom(convJid, {
+            ...(conv.name ? { name: conv.name } : {}),
+            ...(conv.subject !== undefined ? { subject: conv.subject } : {}),
+            ...(conv.notifyLevel !== undefined
+              ? {
+                  notifyAllPersistent: conv.notifyLevel === 'all',
+                  notifyOffPersistent: conv.notifyLevel === 'off' || conv.notifyLevel === 'none',
+                }
+              : {}),
+            unreadCount: suppressActiveUnread ? 0 : conv.unread_count,
+            mentionsCount: suppressActiveUnread ? 0 : conv.mention_count,
+            muted: conv.muted,
+            lastMessage: nextLastMessage,
+          })
+        }
+        if (!hasPendingDraft?.(convJid)) {
+          if (conv.draft_text !== null) {
+            roomState.setDraft(convJid, conv.draft_text)
+          } else if (roomState.drafts.has(convJid)) {
+            roomState.clearDraft(convJid)
+          }
+        }
+      } else {
+        const chatState = stores.chat.getState()
+        if (!chatState.hasConversation(convJid)) {
+          chatState.addConversation({
+            id: convJid,
+            name: conv.name || jidLocalOrBare(convJid),
+            type: 'chat',
+            unreadCount: conv.unread_count,
+            lastMessage: buildSynthesizedChatPreview(conv),
+          })
+        } else {
+          if (conv.name) chatState.updateConversationName(convJid, conv.name)
+          stores.chat.setState(state => {
+            const prevMeta = state.conversationMeta.get(convJid)
+            const prevConv = state.conversations.get(convJid)
+            if (!prevConv) return state
+            const suppressActiveUnread =
+              windowVisible &&
+              state.activeConversationId === convJid &&
+              (prevConv.unreadCount ?? 0) === 0 &&
+              conv.unread_count > 0
+            const nextUnread = suppressActiveUnread ? 0 : conv.unread_count
+            const residentLatest =
+              conv.last_message_id !== null
+                ? chatState.getMessage(convJid, conv.last_message_id)
+                : undefined
+            const nextLastMessage =
+              conv.last_message_id === null
+                ? undefined
+                : buildSynthesizedChatPreview(conv, residentLatest)
+            const nextMeta = new Map(state.conversationMeta)
+            nextMeta.set(convJid, {
+              ...(prevMeta ?? {}),
+              unreadCount: nextUnread,
+              lastMessage: nextLastMessage,
+            })
+            const nextConvs = new Map(state.conversations)
+            nextConvs.set(convJid, {
+              ...prevConv,
+              unreadCount: nextUnread,
+              lastMessage: nextLastMessage,
+              pinned: conv.pinned,
+              muted: conv.muted,
+            } as Conversation)
+            return { conversationMeta: nextMeta, conversations: nextConvs }
+          })
+        }
+        if (conv.archived) chatState.archiveConversation(convJid)
+        else if (stores.chat.getState().isArchived(convJid)) chatState.unarchiveConversation(convJid)
+        if (!hasPendingDraft?.(convJid)) {
+          if (conv.draft_text !== null) {
+            chatState.setDraft(convJid, conv.draft_text)
+          } else if (chatState.drafts.has(convJid)) {
+            chatState.clearDraft(convJid)
+          }
+        }
+      }
+      break
+    }
+
+    case 'rosterUpdated': {
+      const rosterState = stores.roster.getState()
+      const existing = rosterState.contacts
+      const mapped = event.roster.map(entry =>
+        mapRosterEntry(entry, existing.get(bareJid(entry.jid))),
+      )
+      rosterState.setContacts(mapped, targetAccount)
+      break
+    }
+
+    case 'presenceUpdated': {
+      const fromBare = bareJid(event.from)
+      const priority = event.priority ?? 0
+      const lastInteraction = parseOptionalDate(event.idle_since)
+
+      // Route own sibling resources (`alice@example.com/mobile`) to connectionStore.ownResources.
+      if (fromBare === targetAccount) {
+        const res = jidResource(event.from)
+        const ownBound = stores.connection.getState().jid
+        const ownRes = ownBound ? jidResource(ownBound) : null
+        if (res && res !== ownRes) {
+          if (event.presence_type === 'unavailable') {
+            stores.connection.getState().removeOwnResource(res)
+          } else if (event.presence_type === 'available') {
+            stores.connection
+              .getState()
+              .updateOwnResource(res, event.show ?? null, priority, event.status, lastInteraction)
+          }
+        }
+        break
+      }
+
+      const fromRes = jidResource(event.from)
+      const canonicalFrom = fromRes ? `${fromBare}/${fromRes}` : fromBare
+      const rosterState = stores.roster.getState()
+      if (event.presence_type === 'unavailable') {
+        rosterState.removePresence(canonicalFrom)
+      } else if (event.presence_type === 'available') {
+        rosterState.updatePresence(
+          canonicalFrom,
+          event.show ?? null,
+          priority,
+          event.status,
+          lastInteraction,
+        )
+      } else if (event.presence_type === 'error') {
+        rosterState.setPresenceError(fromBare, event.status || 'Presence error')
+      } else if (event.presence_type === 'subscribe') {
+        stores.events.getState().addSubscriptionRequest(fromBare)
+      }
+      break
+    }
+
+    case 'mucJoining': {
+      const roomJid = bareJid(event.room_jid)
+      if (isSpoofedMucFor1to1Chat(roomJid, stores)) {
+        break
+      }
+      evictRoomFromChatStore(stores, roomJid)
+      const roomState = stores.room.getState()
+      const existing = roomState.getRoom(roomJid)
+      if (!existing) {
+        roomState.addRoom({
+          ...buildRoomFromSummaryAndBookmark(targetAccount, roomJid, undefined, undefined, [], [], undefined),
+          nickname: event.nick || jidLocalOrBare(targetAccount),
+          joined: false,
+          isJoining: true,
+        })
+      } else {
+        roomState.updateRoom(roomJid, {
+          isJoining: true,
+          ...(event.nick ? { nickname: event.nick } : {}),
+        })
+      }
+      break
+    }
+
+    case 'mucJoined': {
+      const roomJid = bareJid(event.room_jid)
+      if (isSpoofedMucFor1to1Chat(roomJid, stores)) {
+        break
+      }
+      evictRoomFromChatStore(stores, roomJid)
+      const roomState = stores.room.getState()
+      const existing = roomState.getRoom(roomJid)
+      if (!existing) {
+        roomState.addRoom({
+          ...buildRoomFromSummaryAndBookmark(targetAccount, roomJid, undefined, undefined, [], [], undefined),
+          nickname: event.nick,
+          joined: true,
+          isJoining: false,
+        })
+      } else {
+        const selfOccupant = existing.occupants.get(event.nick) ?? existing.selfOccupant
+        roomState.updateRoom(roomJid, {
+          joined: true,
+          isJoining: false,
+          nickname: event.nick,
+          ...(selfOccupant ? { selfOccupant } : {}),
+        })
+      }
+      break
+    }
+
+    case 'mucOccupantUpdated': {
+      const roomJid = bareJid(event.occupant.roomJid)
+      if (isSpoofedMucFor1to1Chat(roomJid, stores)) {
+        break
+      }
+      evictRoomFromChatStore(stores, roomJid)
+      const roomState = stores.room.getState()
+      if (!roomState.getRoom(roomJid)) {
+        roomState.addRoom(
+          buildRoomFromSummaryAndBookmark(targetAccount, roomJid, undefined, undefined, [], [], undefined),
+        )
+      }
+      if (event.occupant.online) {
+        const existingOcc = roomState.getRoom(roomJid)?.occupants.get(event.occupant.nick)
+        const mappedOcc = mapMucOccupant(event.occupant, existingOcc)
+        roomState.addOccupant(roomJid, mappedOcc)
+        const room = roomState.getRoom(roomJid)
+        if (room && mappedOcc.nick === room.nickname) {
+          roomState.updateRoom(roomJid, { selfOccupant: mappedOcc })
+        }
+      } else {
+        roomState.removeOccupant(roomJid, event.occupant.nick)
+      }
+      break
+    }
+
+    case 'mucModerated': {
+      const roomJid = bareJid(event.room_jid)
+      const roomState = stores.room.getState()
+      const existingMsg =
+        roomState.getMessage(roomJid, event.target_id) ??
+        (roomState.messages.get(roomJid) ?? []).find(
+          m =>
+            m.id === event.target_id ||
+            m.stanzaId === event.target_id ||
+            m.originId === event.target_id,
+        )
+      void roomState.updateMessage(
+        roomJid,
+        existingMsg?.id ?? event.target_id,
+        {
+          isRetracted: true,
+          isModerated: true,
+          moderatedBy: event.moderated_by,
+          moderationReason: event.reason,
+          body: '',
+        },
+        event.target_id,
+        existingMsg,
+      )
+      break
+    }
+
+    case 'mucSubjectChanged': {
+      const roomJid = bareJid(event.room_jid)
+      if (isSpoofedMucFor1to1Chat(roomJid, stores)) {
+        break
+      }
+      evictRoomFromChatStore(stores, roomJid)
+      const roomState = stores.room.getState()
+      if (!roomState.getRoom(roomJid)) {
+        roomState.addRoom({
+          ...buildRoomFromSummaryAndBookmark(targetAccount, roomJid, undefined, undefined, [], [], undefined),
+          subject: event.subject,
+        })
+      } else {
+        roomState.updateRoom(roomJid, { subject: event.subject })
+      }
+      break
+    }
+
+    case 'mucLeft': {
+      const roomJid = bareJid(event.room_jid)
+      const roomState = stores.room.getState()
+      if (roomState.getRoom(roomJid)) {
+        roomState.updateRoom(roomJid, {
+          joined: false,
+          isJoining: false,
+          occupants: new Map(),
+        })
+      }
+      break
+    }
+
+    case 'bookmarksUpdated': {
+      const roomState = stores.room.getState()
+      const activeBookmarkJids = new Set(event.bookmarks.map(bm => bareJid(bm.room_jid)))
+      for (const bm of event.bookmarks) {
+        const roomJid = bareJid(bm.room_jid)
+        evictRoomFromChatStore(stores, roomJid)
+        const existing = roomState.getRoom(roomJid)
+        if (!existing) {
+          roomState.addRoom(
+            buildRoomFromSummaryAndBookmark(targetAccount, roomJid, undefined, bm, [], [], undefined),
+          )
+        } else {
+          const rawLevel = bm.notify_level?.trim().toLowerCase()
+          const normalizedNotifyLevel: 'all' | 'mentions' | 'none' | undefined =
+            rawLevel === 'all'
+              ? 'all'
+              : rawLevel === 'off' || rawLevel === 'none'
+                ? 'none'
+                : rawLevel === 'mentions'
+                  ? 'mentions'
+                  : undefined
+          roomState.setBookmark(roomJid, {
+            name: bm.name || existing.name,
+            nick: bm.nick || existing.nickname,
+            bookmarkNick: bm.nick ?? undefined,
+            autojoin: bm.autojoin,
+            password: bm.password ?? undefined,
+            notifyLevel: normalizedNotifyLevel,
+          })
+        }
+      }
+      for (const [roomJid, existing] of [...stores.room.getState().rooms.entries()]) {
+        if (existing.isBookmarked && !activeBookmarkJids.has(bareJid(roomJid))) {
+          roomState.removeBookmark(roomJid)
+        }
+      }
+      roomState.markBookmarksLoaded()
+      break
+    }
+
+    case 'blockingUpdated': {
+      stores.blocking.getState().setBlocklist(event.blocked_jids.map(bareJid))
+      break
+    }
+
+    case 'subscriptionRequested': {
+      stores.events.getState().addSubscriptionRequest(bareJid(event.from))
+      break
+    }
+
+    case 'mucInvitationReceived': {
+      const inv = event.invitation
+      stores.events.getState().addMucInvitation(
+        bareJid(inv.roomJid),
+        bareJid(inv.from),
+        inv.reason,
+        inv.password,
+        false,
+      )
+      break
+    }
+
+    case 'ignoredUsersUpdated': {
+      setIgnoredUsersOnStore(stores, event.jids)
+      break
+    }
+
+    case 'savedMessagesUpdated': {
+      const upserts = (event.upserts ?? []).map(item =>
+        mapSavedMessageItem(item, targetAccount, stores),
+      )
+      const removedIds = event.removed_ids ?? []
+      if (upserts.length > 0 || removedIds.length > 0) {
+        stores.saved.getState().applyNotify({ upserts, removedIds })
+      }
+      break
+    }
+
+    case 'rawStanza': {
+      const dir =
+        event.direction === 'in' || event.direction === 'incoming'
+          ? 'incoming'
+          : 'outgoing'
+      stores.console.getState().addPacket(dir, event.xml)
+      break
+    }
+
+    case 'openPgpStatusChanged':
+    case 'peerKeysUpdated':
+    case 'trustStateChanged':
+      // Handled by CoreBridgeE2EEAdapter.
+      break
+  }
+}

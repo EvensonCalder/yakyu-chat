@@ -1,5 +1,5 @@
 // @scope.file app.utils.message_styles
-// @hash sha256:165a3ad24766ae72
+// @hash sha256:838bbef76bacc96c
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.code_highlight sha256:28862638f468a7cd
@@ -560,18 +560,21 @@ function CodeBlock({ code, language, keyProp, wrapIdentity, blockIndex }: { code
   )
 }
 
+const MAX_BLOCKQUOTE_DEPTH = 4
+const MAX_PREVIEW_QUOTE_DEPTH = 2
+
 /**
  * Check if a line is a blockquote (starts with > )
  */
-function isBlockquote(line: string): { isQuote: boolean; depth: number; content: string } {
+function isBlockquote(line: string, maxDepth = MAX_BLOCKQUOTE_DEPTH): { isQuote: boolean; depth: number; content: string } {
   // Quote depth is the number of leading ">" markers, whether written
   // contiguously (">>") or spaced ("> >"). The trailing space before the
   // content is optional. This keeps deeper levels from leaking a literal ">"
-  // into the rendered text.
+  // into the rendered text while clamping runaway/infinite nesting depth.
   const match = line.match(/^((?:>[ \t]?)+)(.*)$/)
   if (match) {
-    const depth = (match[1].match(/>/g) || []).length
-    return { isQuote: true, depth, content: match[2] }
+    const rawDepth = (match[1].match(/>/g) || []).length
+    return { isQuote: true, depth: Math.min(rawDepth, maxDepth), content: match[2] }
   }
   return { isQuote: false, depth: 0, content: line }
 }
@@ -597,37 +600,57 @@ function renderQuoteTree(
   renderLine: (content: string, idx: number, offset: number) => React.ReactNode,
   decorateOutermost: boolean
 ): React.ReactNode {
+  // Trim leading and trailing empty quote lines (e.g. bare `>` or `> >`) so
+  // quote blocks with only whitespace never spawn stray vertical bars.
+  let start = 0
+  let end = entries.length
+  while (start < end && entries[start].content.trim() === '') start++
+  while (end > start && entries[end - 1].content.trim() === '') end--
+  if (start >= end) return null
+
+  const trimmed = entries.slice(start, end)
   const children: React.ReactNode[] = []
   let i = 0
 
-  while (i < entries.length) {
-    const entry = entries[i]
+  while (i < trimmed.length) {
+    const entry = trimmed[i]
     if (entry.depth <= currentDepth) {
       // Render this line at the current depth.
       // Add <br/> between consecutive same-depth lines.
-      if (children.length > 0 && i > 0 && entries[i - 1].depth <= currentDepth) {
-        children.push(<br key={`br-${baseIdx + i}`} />)
+      if (children.length > 0 && i > 0 && trimmed[i - 1].depth <= currentDepth) {
+        children.push(<br key={`br-${baseIdx + start + i}`} />)
       }
       children.push(
-        <React.Fragment key={`line-${baseIdx + i}`}>
-          {renderLine(entry.content, baseIdx + i, entry.offset)}
+        <React.Fragment key={`line-${baseIdx + start + i}`}>
+          {renderLine(entry.content, baseIdx + start + i, entry.offset)}
         </React.Fragment>
       )
       i++
     } else {
       // Collect consecutive deeper lines and render as a nested blockquote.
       const nestedStart = i
-      while (i < entries.length && entries[i].depth > currentDepth) {
+      while (i < trimmed.length && trimmed[i].depth > currentDepth) {
         i++
       }
-      children.push(renderQuoteTree(entries.slice(nestedStart, i), currentDepth + 1, baseIdx + nestedStart, renderLine, decorateOutermost))
+      const nested = renderQuoteTree(
+        trimmed.slice(nestedStart, i),
+        currentDepth + 1,
+        baseIdx + start + nestedStart,
+        renderLine,
+        decorateOutermost,
+      )
+      if (nested !== null) {
+        children.push(nested)
+      }
     }
   }
+
+  if (children.length === 0) return null
 
   const isDecorated = decorateOutermost && currentDepth === 1
   return (
     <blockquote
-      key={`quote-${baseIdx}`}
+      key={`quote-${baseIdx + start}`}
       className={isDecorated ? 'blockquote-decorated text-fluux-muted' : 'blockquote-nested text-fluux-muted'}
     >
       {children}
@@ -649,23 +672,34 @@ export function renderQuotePreview(text: string): React.ReactNode {
   const result: React.ReactNode[] = []
   let quoteBuffer: QuoteEntry[] = []
   let key = 0
+  let lastWasBlockquote = false
 
   const flush = () => {
     if (quoteBuffer.length > 0) {
-      result.push(renderQuoteTree(quoteBuffer, 1, key, (content) => renderEmojiText(content), false))
+      const rendered = renderQuoteTree(quoteBuffer, 1, key, (content) => renderEmojiText(content), false)
+      if (rendered !== null) {
+        result.push(rendered)
+        lastWasBlockquote = true
+      }
       key += quoteBuffer.length + 1
       quoteBuffer = []
     }
   }
 
   for (const line of lines) {
-    const quote = isBlockquote(line)
+    const quote = isBlockquote(line, MAX_PREVIEW_QUOTE_DEPTH)
     if (quote.isQuote) {
       quoteBuffer.push({ depth: quote.depth, content: quote.content, offset: 0 })
     } else {
+      const hadQuoteBuffer = quoteBuffer.length > 0
       flush()
-      if (result.length > 0) result.push(<br key={`pbr-${key}`} />)
+      // Blockquotes are block-level elements: never inject an extra <br/> or empty blank line
+      // right after a blockquote (or stripped bare `>` prefix), which otherwise creates a tall
+      // empty gap inside compact reply-quote cards and clips the actual body text behind `max-h-16`.
+      if ((lastWasBlockquote || hadQuoteBuffer) && line.trim() === '') continue
+      if (result.length > 0 && !lastWasBlockquote) result.push(<br key={`pbr-${key}`} />)
       result.push(<React.Fragment key={`pt-${key++}`}>{renderEmojiText(line)}</React.Fragment>)
+      lastWasBlockquote = false
     }
   }
   flush()
@@ -848,18 +882,21 @@ function renderTextBlock(
   let olBuffer: { items: { number: number; content: string; offset: number }[] } | null = null
   let index = startIndex
   let currentOffset = textOffset
+  let lastWasBlockquote = false
 
   const flushQuote = () => {
     if (quoteBuffer && quoteBuffer.length > 0) {
-      result.push(
-        renderQuoteTree(
-          quoteBuffer,
-          1,
-          index,
-          (content, idx, offset) => renderInline(content, idx, mentionRanges, offset, isDarkMode, disableMentionFallback, resolveMentionColor),
-          true
-        )
+      const rendered = renderQuoteTree(
+        quoteBuffer,
+        1,
+        index,
+        (content, idx, offset) => renderInline(content, idx, mentionRanges, offset, isDarkMode, disableMentionFallback, resolveMentionColor),
+        true
       )
+      if (rendered !== null) {
+        result.push(rendered)
+        lastWasBlockquote = true
+      }
       index += quoteBuffer.length
       quoteBuffer = null
     }
@@ -938,6 +975,7 @@ function renderTextBlock(
       // Flush other buffers before starting/continuing unordered list
       flushQuote()
       flushOrderedList()
+      lastWasBlockquote = false
 
       if (!ulBuffer) {
         ulBuffer = { lines: [], lineOffsets: [] }
@@ -955,6 +993,7 @@ function renderTextBlock(
       // Flush other buffers before starting/continuing ordered list
       flushQuote()
       flushUnorderedList()
+      lastWasBlockquote = false
 
       if (!olBuffer) {
         olBuffer = { items: [] }
@@ -973,6 +1012,7 @@ function renderTextBlock(
     const headingCheck = isHeading(line)
     if (headingCheck.isHeading) {
       flushAllBuffers()
+      lastWasBlockquote = false
 
       const level = headingCheck.level
       const prefixLength = line.length - headingCheck.content.length
@@ -992,7 +1032,17 @@ function renderTextBlock(
     }
 
     // Regular line - flush all buffers first
+    const hadQuoteBuffer = Boolean(quoteBuffer && quoteBuffer.length > 0)
     flushAllBuffers()
+
+    // Suppress a single empty separator line immediately after a blockquote (or stripped bare `>`
+    // prefix) so `> quote\n\nReply` and `>\n\nReply` never emit a stray leading `<br/>` gap.
+    if ((lastWasBlockquote || hadQuoteBuffer) && line.trim() === '') {
+      lastWasBlockquote = false
+      currentOffset += line.length + 1
+      continue
+    }
+    lastWasBlockquote = false
 
     if (line || i < lines.length - 1) {
       result.push(

@@ -3,7 +3,7 @@
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.stores.shared.pending_retractions sha256:39e1126f8a35ff42
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Reconciles detached room message snapshots (e.g., search or saved items) against live roomStore residents, pending retractions, and IndexedDB cache using identity-tier matching while monotonically retaining retraction and moderation metadata.

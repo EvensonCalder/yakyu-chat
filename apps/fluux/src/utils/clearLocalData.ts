@@ -1,5 +1,5 @@
 // @scope.file app.utils.clear_local_data
-// @hash sha256:e6c30b4602d033e8
+// @hash sha256:c38581824bc3fec1
 // @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.pending_attachment_drafts sha256:f8f05a734aa1de2b
@@ -17,8 +17,9 @@
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
-// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
+// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
+// @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
 // Orchestrates account-scoped and full local-data wipes across SDK stores, caches, web passkeys, OpenPGP state, push registrations, keychain credentials, and browser storage while preserving app-wide UI preferences.
 import {
   chatStore,
@@ -50,6 +51,62 @@ import { clearNotifiedEventMemory } from '@/utils/notifiedEventMemory'
 import { clearChatStatePreferences } from '@/accounts/chatStatePreference'
 import { clearRoomOpenPgpPreferences } from '@/accounts/roomOpenPgpPreference'
 import { clearAccountEncryptionState } from '@/stores/encryptionSettingsStore'
+import { getActiveCoreBridge, getCoreBridge, isRustCoreEnabled } from '@/core-bridge/runtimeSingleton'
+
+const CORE_PURGE_TIMEOUT_MS = 2000
+const CORE_TRUST_MIGRATED_PREFIX = 'yakyu-core-trust-migrated:'
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+async function purgeRustCoreAccounts(options: {
+  accountJid?: string | null
+  allAccounts?: boolean
+}): Promise<void> {
+  const bridge = getActiveCoreBridge() ?? (isRustCoreEnabled() ? getCoreBridge() : null)
+  if (!bridge) return
+
+  await withTimeout(bridge.init().catch(() => {}), CORE_PURGE_TIMEOUT_MS)
+
+  const targets = new Set<string>()
+  if (options.accountJid) {
+    targets.add(getBareJid(options.accountJid).trim().toLowerCase())
+  }
+
+  if (options.allAccounts) {
+    const snap = await withTimeout(bridge.getSnapshot().catch(() => null), CORE_PURGE_TIMEOUT_MS)
+    for (const acc of snap?.accounts ?? []) {
+      targets.add(getBareJid(acc.accountJid).trim().toLowerCase())
+    }
+  }
+
+  if (targets.size === 0) return
+
+  await withTimeout(
+    Promise.allSettled(
+      [...targets].map((jid) =>
+        bridge.dispatch({
+          type: 'removeAccount',
+          account_jid: jid,
+          purge_data: true,
+          preserve_openpgp_keys: true,
+        }),
+      ),
+    ),
+    CORE_PURGE_TIMEOUT_MS,
+  )
+}
 
 const SCOPED_E2EE_LOCAL_STORAGE_BASES = [
   'fluux-e2ee-openpgp-enabled',
@@ -97,7 +154,7 @@ interface ClearLocalDataOptions {
 }
 
 // @scope app.accounts.erasure
-// @hash sha256:5534da31ebbeb1f6
+// @hash sha256:3a546ce07c4f6a61
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.openpgp.passkeys sha256:4c662008c8874073 : Revoke the erased account's browser enrollment.
 // @ref default app.privacy.erase_chat_state_preferences sha256:c5373b8c41df6178
@@ -107,12 +164,12 @@ interface ClearLocalDataOptions {
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
-// @ref default sdk.stores.chat_store sha256:a665ebc2ab020432
+// @ref default sdk.stores.chat_store sha256:e8bf9400fa3e9364
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
-// @ref default sdk.stores.room_store sha256:20ce62d4d5ef6533
+// @ref default sdk.stores.room_store sha256:0281ca5f86ba1c65
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
-// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
+// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
 // Remove the retired account's session, store, message, read-marker, passkey, cached-passphrase, E2EE settings/overrides/trust-store, chat-state, and room-OpenPGP data from explicit storage namespaces while preserving its OpenPGP private key storage.
 export async function clearAccountLocalData(jid: string): Promise<void> {
   const bareJid = getBareJid(jid)
@@ -137,6 +194,7 @@ export async function clearAccountLocalData(jid: string): Promise<void> {
     clearChatStatePreferences(bareJid),
     clearRoomOpenPgpPreferences(bareJid),
     typeof indexedDB === 'undefined' ? undefined : removeWebPasskey(bareJid),
+    purgeRustCoreAccounts({ accountJid: bareJid }),
   ])
   if (readMarkers.status === 'rejected' || !readMarkers.value || others.some((result) => result.status === 'rejected')) {
     console.warn('[Fluux] Could not clear all account-local data')
@@ -241,6 +299,9 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
       const removePasskeys = allAccounts ? removeAllWebPasskeys() : scopedJid ? removeWebPasskey(scopedJid) : null
       await removePasskeys?.catch((error) => console.warn('[Fluux] Could not remove OpenPGP passkey registrations', error))
     }
+
+    // 7. Purge persisted Rust Core SQLite / WASM IndexedDB account stores (preserving OpenPGP keys).
+    await purgeRustCoreAccounts({ accountJid: scopedJid, allAccounts }).catch(() => {})
     console.log('[Fluux] clearLocalData: complete')
   } finally {
     // 7. Reset URL to clear any stale conversation/room JID from the hash.
@@ -267,6 +328,7 @@ function clearE2EELocalStorage(jid?: string): void {
       for (const base of SCOPED_E2EE_LOCAL_STORAGE_BASES) {
         localStorage.removeItem(buildScopedStorageKey(base, bareJid))
       }
+      localStorage.removeItem(`${CORE_TRUST_MIGRATED_PREFIX}${bareJid.trim().toLowerCase()}`)
       const storePrefix = `${E2EE_PLUGIN_STORE_PREFIX}${bareJid}:`
       const keysToRemove: string[] = []
       for (let i = 0; i < localStorage.length; i++) {
@@ -281,6 +343,7 @@ function clearE2EELocalStorage(jid?: string): void {
         if (!key) continue
         if (
           key.startsWith(E2EE_PLUGIN_STORE_PREFIX) ||
+          key.startsWith(CORE_TRUST_MIGRATED_PREFIX) ||
           SCOPED_E2EE_LOCAL_STORAGE_BASES.some((base) => key === base || key.startsWith(`${base}:`))
         ) {
           keysToRemove.push(key)

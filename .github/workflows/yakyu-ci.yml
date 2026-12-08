@@ -15,8 +15,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  rust-core:
+    name: Rust Workspace Tests & Core WASM
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Rust toolchain (host + wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+          key: yakyu-ci-rust-core
+
+      - name: Install wasm-bindgen-cli
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+
+      - name: Run Rust workspace unit tests & clippy
+        env:
+          RUST_MIN_STACK: 8388608
+        run: |
+          cargo test --workspace
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Build yakyu-core-wasm web bundle
+        run: bash scripts/build-yakyu-core-wasm.sh
+
+      - name: Upload yakyu-core-wasm pkg artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: yakyu-core-wasm-pkg-${{ github.sha }}
+          path: apps/fluux/src/core-bridge/pkg
+          if-no-files-found: error
+          retention-days: 1
+
   verify:
     name: Build, Typecheck & Unit Tests
+    needs: rust-core
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -30,7 +71,7 @@ jobs:
             --git https://github.com/EvensonCalder/meta-lang.git \
             --rev 363a3b5ed5e94670940026c60d07fb6ade0148cd
           mela check --strict
-          for scope in spec.connection spec.account_runtime spec.openpgp_unlock spec.mobile_composer spec.media_attachments; do
+          for scope in spec.connection spec.account_runtime spec.openpgp_unlock spec.mobile_composer spec.media_attachments spec.yakyu_core spec.yakyu_openpgp spec.yakyu_xmpp spec.yakyu_store spec.yakyu_bridge; do
             mela inspect --format json "$scope" |
               jq -e --arg scope "$scope" '.scope.id == $scope and .hash_valid'
           done
@@ -56,6 +97,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Download yakyu-core-wasm pkg artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: yakyu-core-wasm-pkg-${{ github.sha }}
+          path: apps/fluux/src/core-bridge/pkg
 
       - name: Build internal packages and Web app
         run: |

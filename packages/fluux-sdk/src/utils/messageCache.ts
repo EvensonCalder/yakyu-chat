@@ -1,5 +1,5 @@
 // @scope.file sdk.utils.message_cache
-// @hash sha256:4b2314673b853059
+// @hash sha256:ed33eca78c922179
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
@@ -1198,9 +1198,10 @@ async function findChatRowsByIdentity(
  */
 function decryptionRank(msg: {
   encryptedPayload?: string
+  contentAvailability?: { state: string }
   unsupportedEncryption?: unknown
 }): number {
-  if (msg.encryptedPayload) return 1
+  if (msg.encryptedPayload || msg.contentAvailability?.state === 'failed') return 1
   if (msg.unsupportedEncryption) return 0
   return 2
 }
@@ -3051,7 +3052,7 @@ export async function areRetractedInCache(
 async function chatDeleteMessage(
   conversationId: string,
   id: string,
-  from: string,
+  from?: string,
   scopeJid: string | null = getStorageScopeJid(),
   selected?: ChatRowSelector
 ): Promise<void> {

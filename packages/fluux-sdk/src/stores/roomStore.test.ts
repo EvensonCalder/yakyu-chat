@@ -7568,5 +7568,52 @@ describe('roomStore parity drift regressions', () => {
         ])
       )
     })
+
+    it('batchUpsertRooms updates ordinaryDrafts and persists set/replaced/cleared drafts across switchAccount', () => {
+      localStorageMock.clear()
+      const accountA = 'alice@example.com'
+      const accountB = 'bob@example.com'
+      const draftRoom = 'drafts@conference.example.com'
+
+      setStorageScopeJid(accountA)
+      roomStore.getState().switchAccount(accountA)
+      roomStore.getState().addRoom(createRoom(draftRoom))
+      // Seed an ordinary (public) draft first so we verify batchUpsertRooms clears ordinaryDrafts on change/null.
+      roomStore.getState().setDraft(draftRoom, 'initial ordinary draft', { ordinary: true })
+      expect(roomStore.getState().ordinaryDrafts.has(draftRoom)).toBe(true)
+
+      // 1. Replace draft via batchUpsertRooms -> updates draft, drops ordinaryDrafts flag, persists to localStorage!
+      roomStore.getState().batchUpsertRooms([
+        { room: createRoom(draftRoom), draft: 'replaced snapshot draft' },
+      ])
+      expect(roomStore.getState().drafts.get(draftRoom)).toBe('replaced snapshot draft')
+      expect(roomStore.getState().ordinaryDrafts.has(draftRoom)).toBe(false)
+
+      // Switch away and back -> replaced draft MUST persist from localStorage without ordinaryDrafts flag!
+      setStorageScopeJid(accountB)
+      roomStore.getState().switchAccount(accountB)
+      setStorageScopeJid(accountA)
+      roomStore.getState().switchAccount(accountA)
+      expect(roomStore.getState().drafts.get(draftRoom)).toBe('replaced snapshot draft')
+      expect(roomStore.getState().ordinaryDrafts.has(draftRoom)).toBe(false)
+
+      // 2. Clear draft via batchUpsertRooms (`draft: null`) -> removes from drafts, ordinaryDrafts, AND localStorage!
+      roomStore.getState().setDraft(draftRoom, 'ordinary again', { ordinary: true })
+      expect(roomStore.getState().ordinaryDrafts.has(draftRoom)).toBe(true)
+
+      roomStore.getState().batchUpsertRooms([
+        { room: createRoom(draftRoom), draft: null },
+      ])
+      expect(roomStore.getState().drafts.has(draftRoom)).toBe(false)
+      expect(roomStore.getState().ordinaryDrafts.has(draftRoom)).toBe(false)
+
+      // Switch away and back -> cleared draft MUST NOT resurrect from stale localStorage!
+      setStorageScopeJid(accountB)
+      roomStore.getState().switchAccount(accountB)
+      setStorageScopeJid(accountA)
+      roomStore.getState().switchAccount(accountA)
+      expect(roomStore.getState().drafts.has(draftRoom)).toBe(false)
+      expect(roomStore.getState().ordinaryDrafts.has(draftRoom)).toBe(false)
+    })
   })
 })

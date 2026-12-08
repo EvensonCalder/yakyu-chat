@@ -1,5 +1,5 @@
 // @scope.file app.openpgp.registration
-// @hash sha256:676c4ca8bb18666f
+// @hash sha256:328d7e3c5e3c9d40
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref sdk.e2ee.manager sha256:15de94aa550e19ae : Reserve and publish the plugin on the owning manager.
@@ -17,6 +17,8 @@
 // @ref default openpgp.sequoia_pgp_plugin sha256:6d8e4208e112653f
 // @ref default openpgp.web_open_pgpplugin sha256:4419f414c75a4881
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
+// @ref default fluux.core_bridge.adapter.e2ee sha256:3fa5d14d705c2b25
 // Publish the plugin, its per-account registration state, and its local key state to the owning account.
 
 /**
@@ -41,6 +43,7 @@ import { classifyBoundaryError, isKeyLocked, OPENPGP_DESCRIPTOR, SequoiaPgpPlugi
 import { createAppDesktopHost } from './appDesktopHost'
 import { setOpenPGPTrustView, type OpenPGPTrustView } from './openpgpTrustView'
 import { tryCachedUnlock, type LookupUnlockPlugin } from './silentRestore'
+import { isCoreBridgeClientAdapter } from '@/core-bridge/adapter/CoreBridgeClientAdapter'
 
 /**
  * Plugin ids {@link registerE2EEPlugins} can register, declared to the SDK up
@@ -67,6 +70,42 @@ const pendingRegistrations = new WeakMap<
 >()
 
 export function registerE2EEPlugins(client: XMPPClient): Promise<void> {
+  if (isCoreBridgeClientAdapter(client)) {
+    const adapter = client.e2ee
+    const account = getSecurityAccount() === undefined ? undefined : adapter.getAccountJid()
+    if (!isOpenpgpEnabled(account)) {
+      adapter.unregisterPlugin?.('openpgp')
+      if (account === undefined || getSecurityAccount() === account) setOpenPGPTrustView(null)
+      useEncryptionSettingsStore.getState().notifyPluginUnregistered(account)
+      return Promise.resolve()
+    }
+    if (!client.isConnected()) return Promise.resolve()
+    adapter.registerPlugin?.()
+    if (account === undefined || getSecurityAccount() === account) {
+      setOpenPGPTrustView(adapter.openpgpPlugin, adapter)
+    }
+    useEncryptionSettingsStore.getState().notifyPluginRegistered(account)
+    const plaintextJids = account === undefined
+      ? useConversationPlaintextOverrideStore.getState().plaintextJids
+      : getAccountPlaintextOverrides(account)
+    for (const jid of Object.keys(plaintextJids)) {
+      adapter.setForcedPlaintext({ kind: 'direct', peer: jid }, true)
+    }
+    if (!platform().keyNeedsSessionPassphrase) {
+      return adapter.ensureNativeIdentity()
+    }
+    const unlockAccount = account ?? (adapter.getAccountJid() || undefined)
+    if (
+      unlockAccount &&
+      (isKeyLocked(unlockAccount) || adapter.selfSealState() === 'locked')
+    ) {
+      return tryCachedUnlock(unlockAccount, () =>
+        client.e2ee === adapter ? adapter.openpgpPlugin : null,
+      ).then(() => undefined)
+    }
+    return Promise.resolve()
+  }
+
   const manager = client.e2ee
   const account = getSecurityAccount() === undefined ? undefined : manager?.getAccountJid()
   if (!isOpenpgpEnabled(account)) return Promise.resolve()
@@ -191,6 +230,13 @@ async function registerPluginsOnManager(
 }
 
 export async function unregisterE2EEPlugins(client: XMPPClient): Promise<void> {
+  if (isCoreBridgeClientAdapter(client)) {
+    const account = getSecurityAccount() === undefined ? undefined : client.e2ee.getAccountJid()
+    client.e2ee.unregisterPlugin?.('openpgp')
+    if (account === undefined || getSecurityAccount() === account) setOpenPGPTrustView(null)
+    useEncryptionSettingsStore.getState().notifyPluginUnregistered(account)
+    return
+  }
   const manager = client.e2ee
   if (!manager) return
   const pending = pendingRegistrations.get(manager)

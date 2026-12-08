@@ -1304,8 +1304,8 @@ export class XMPPClient {
   // @ref default sdk.core.jid sha256:c00739073e04c890
   // @ref default sdk.core.modules.connection sha256:848f6406b6fc410c
   // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
-  // @ref default sdk.utils.message_cache sha256:4b2314673b853059
-  // @ref default sdk.utils.search_index sha256:582351bb4a9248c5
+  // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
+  // @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
   // Scope startup data to the connecting account and restore its avatar without delaying transport.
   /**
    * Connect to an XMPP server.

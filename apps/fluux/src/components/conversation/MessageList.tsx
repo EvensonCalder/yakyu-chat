@@ -1,8 +1,8 @@
 // @scope.file app.components.conversation.message_list
-// @hash sha256:5405b809b630366b
+// @hash sha256:be6b66a93e8317d9
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
-// @ref default app.components.conversation.fab_animation_class sha256:4fedb8a53db52794
+// @ref default app.components.conversation.fab_animation_class sha256:f1470e37373761b2
 // @ref default app.components.conversation.fab_visibility sha256:abeb7fcb9a5df35a
 // @ref default app.components.conversation.gap_marker_positions sha256:f07a390169835d76
 // @ref default app.components.conversation.get_top_visible_date sha256:74d6399f0c34c921
@@ -16,7 +16,7 @@
 // @ref default app.components.conversation.tanstack_message_virtualizer sha256:25e7d1ec0bb26fed
 // @ref default app.components.conversation.use_arrival_jump sha256:138d06d328269677
 // @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
-// @ref default app.components.conversation.use_message_list_scroll sha256:a45c8a73d61c5caa
+// @ref default app.components.conversation.use_message_list_scroll sha256:fc25b69a110d4051
 // @ref default app.components.conversation.use_row_metrics sha256:a7800c8e9445c3b6
 // @ref default app.components.conversation.use_static_context_landing sha256:8370193ac502576b
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
@@ -618,7 +618,9 @@ export function MessageList<T extends BaseMessage>({
     windowAtLiveEdge,
     isHistoryComplete,
     rowGrowthSignature,
-    hasTypingIndicator: typingUsers.length > 0,
+    // The typing indicator occupies a permanent constant-height reserved band (`h-8`)
+    // below the scrollport, so toggling it never changes scrollport height or scrollTop.
+    hasTypingIndicator: false,
     typingBandRef,
     lastMessageIsOutgoing: lastMessage?.isOutgoing ?? false,
     lastMessageId,
@@ -863,14 +865,14 @@ export function MessageList<T extends BaseMessage>({
         )
       }
       case 'footer':
-        // Typing indicator is NOT rendered here — it lives in a band BELOW the scrollport (see the
-        // typing band after the scroller). Breathing room only; it stays a fixed pb-2 whether or not
+        // Typing indicator is NOT rendered here — it lives in a slim band BELOW the scrollport (see the
+        // typing band after the scroller). Breathing room only; it stays a fixed pb-0.5 whether or not
         // anyone is typing, so the footer row's measured height never changes and can never re-pin
         // the list (the reason #918 moved the indicator out of the scroll content in the first place).
         return (
           <div data-row-kind="footer">
             {extraContent}
-            <div className="pb-2" />
+            <div className="pb-0.5" />
           </div>
         )
     }
@@ -1050,11 +1052,9 @@ export function MessageList<T extends BaseMessage>({
 
           {/* Bottom breathing room. The typing indicator lives in its own band below the scrollport
               (see after the scroller), so this stays constant — see the footer render case above. */}
-          <div className="pb-2" />
+          <div className="pb-0.5" />
         </div>
         ))}
-
-        {hasContent && <div aria-hidden="true" data-scroll-fade className="message-scroll-fade" />}
       </div>
 
       {/* Floating date pill: shown while the reader is away from the newest messages. It yields
@@ -1078,39 +1078,28 @@ export function MessageList<T extends BaseMessage>({
         onJump={scrollToMarker}
       />
 
-      {/* Typing indicator — a band BELOW the scrollport, not inside the scroll content and not an
-          overlay on top of it.
-
-          Out of the scroll content because toggling it there changes scrollHeight, which re-pinned
-          the viewport and fought an upward scroll (issue #918); it also has to stay visible whether
-          the reader is at the bottom or up in history.
-
-          Out of the overlay position it had after #918 because an overlay pinned to the VIEWPORT
-          bottom cannot be cleared by padding reserved in the CONTENT: the two only line up when the
-          scroller sits at its exact bottom, and every other offset slides the last message down under
-          a pill that does not move. The reserved band was 48px against a 30px pill, so a 20px offset
-          — a small trackpad nudge, or the residual left after the composer grows to two lines —
-          already clipped the last line. As real layout the band cannot be scrolled into: the
-          scrollport simply ends above it.
-
-          At the live edge, the scroll footer's pb-2 and the last row's bottom padding add space
-          above the pill, so most of the band's padding goes below it, toward the composer card.
-          In history the footer scrolls below the fold, leaving only pt-0.5 and the bottom fade
-          between the clipped messages and the pill. Sizing the band from the pill lets crowded
-          rooms or wordier locales wrap to two lines (issue #1151) without a fixed band height.
-          Longer labels are clipped so the band cannot take more space from the message area.
-          max-w keeps it clear of the bottom-end FAB, which still floats at its own bottom-4 and so
-          does not move when the band appears. */}
-      <div ref={typingBandRef} data-typing-band className={typingUsers.length > 0 ? "shrink-0 px-4 pt-0.5 pb-3.5 pointer-events-none" : "shrink-0"}>
-        {typingUsers.length > 0 && (
-          <div
-            data-typing-pill
-            className="inline-block max-w-[calc(100%-4rem)] rounded-full bg-fluux-float border border-fluux-border shadow-lg px-3 py-1.5 animate-toast-in"
-          >
-            <TypingIndicator typingUsers={typingUsers} formatUser={formatTypingUser} variant="compact" maxLines={2} />
-          </div>
-        )}
-      </div>
+      {/* Typing indicator — a permanent slim constant-height (`h-5`) band BELOW the scrollport.
+          Reserving a fixed 20px single-line slot guarantees 0px scrollport resize and 0px message
+          jump whenever participants start or stop typing, while keeping the gap above the composer
+          compact. Gated off in staticMode so static preview cards do not get a dead footer bar. */}
+      {!staticMode && (
+        <div ref={typingBandRef} data-typing-band className="shrink-0 h-5 px-4 flex items-center overflow-hidden pointer-events-none">
+          {typingUsers.length > 0 && (
+            <div
+              data-typing-pill
+              className="inline-flex items-center max-w-[calc(100%-4rem)] rounded-full bg-fluux-float/80 border border-fluux-border/50 px-2 animate-toast-in"
+            >
+              <TypingIndicator
+                typingUsers={typingUsers}
+                formatUser={formatTypingUser}
+                variant="compact"
+                maxLines={1}
+                className="text-[11px] leading-4 gap-1"
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Scroll to bottom FAB with spring animation */}
       <div
@@ -1124,7 +1113,7 @@ export function MessageList<T extends BaseMessage>({
             type="button"
             onClick={handleJumpToBottom}
             data-fab="scroll-to-bottom"
-            className="size-10 rounded-full bg-fluux-float border border-fluux-border shadow-lg flex items-center justify-center text-fluux-muted hover:text-fluux-text hover:bg-fluux-float-hover transition-colors duration-200 hover:scale-105 active:scale-95"
+            className="size-10 rounded-full bg-fluux-float border border-fluux-border shadow-lg flex items-center justify-center text-fluux-muted hover:text-fluux-text hover:bg-fluux-float-hover transition-colors duration-150 active:scale-95"
             aria-label={t('chat.scrollToBottom')}
             tabIndex={fabVisible ? 0 : -1}
           >

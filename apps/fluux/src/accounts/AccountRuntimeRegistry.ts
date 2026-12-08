@@ -1,7 +1,7 @@
 // @scope.file app.accounts.registry
-// @hash sha256:8d7489e7becd7f74
+// @hash sha256:72d779929f480381
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.erasure sha256:5534da31ebbeb1f6 : Erase explicit account data after retiring its client.
+// @ref app.accounts.erasure sha256:3a546ce07c4f6a61 : Erase explicit account data after retiring its client.
 // @ref app.startup.reconnect_intent sha256:d547a1307eaefe1d : Record explicit sign-out before asynchronous cleanup.
 // @ref app.webpush.logout sha256:3ad92ca5ef4b90af : Revoke only the account's server-side Web Push registration.
 // @ref app.accounts.tab_claims sha256:91c16a434674daaf : Coordinate one browser owner per JID, not one account per tab.
@@ -15,15 +15,17 @@
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
-// @ref default app.utils.clear_local_data sha256:e6c30b4602d033e8
+// @ref default app.utils.clear_local_data sha256:c38581824bc3fec1
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
-// @ref default app.utils.perform_logout sha256:81b3eb3282df0b5b
+// @ref default app.utils.perform_logout sha256:7ae8e35f190cc2a3
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default app.utils.sign_in_accepted sha256:40a878958699434f
 // @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
+// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
 // Bind connection lifetimes to accounts rather than the foreground view.
 
 import {
@@ -46,6 +48,13 @@ import { getSession, saveAccountSession, setActiveSessionJid } from '@/utils/ses
 import { onSignInAccepted } from '@/utils/signInAccepted'
 import { createTauriProxyAdapter } from '@/utils/tauriProxyAdapter'
 import { getResource } from '@/utils/xmppResource'
+import {
+  CoreBridgeClientAdapter,
+  getCoreBridge,
+  initCoreBridge,
+  isCoreBridgeClientAdapter,
+  isRustCoreEnabled,
+} from '@/core-bridge'
 import { accountJid, readAccountDirectory, writeAccountDirectory, type SavedAccount } from './accountDirectoryStorage'
 import { AccountTabClaims } from './AccountTabClaims'
 import { sendsChatStates } from './chatStatePreference'
@@ -65,16 +74,26 @@ export interface AccountRuntime {
 type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => boolean) => XMPPClient
 
 // @scope app.encryption.account_room_policy
-// @hash sha256:86a58ee4fbf9fdba
+// @hash sha256:50077e9edbe19c5e
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.privacy.chat_state_preference sha256:788e3bff3d951f96
 // @ref default app.accounts.native_proxy sha256:344a2c3b9fa42ac3
 // @ref default app.platform.capabilities sha256:be039ee13749e108
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
+// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
+// @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // Wire each account's XMPPClient with its own native proxy owner, chat-state preference, room OpenPGP policy, and E2EE/SM configuration.
 function createClient(account: { jid?: string }, shouldAutoReconnect: () => boolean): XMPPClient {
+  if (isRustCoreEnabled()) {
+    return new CoreBridgeClientAdapter({
+      bridge: getCoreBridge(),
+      accountJid: account.jid,
+      shouldAutoReconnect,
+      shouldSendChatStates: sendsChatStates,
+    }).asXmppClient()
+  }
   return new XMPPClient({
     account,
     debug: import.meta.env.DEV,
@@ -158,6 +177,11 @@ export class AccountRuntimeRegistry {
     }
     this.active = (directory.activeJid && this.accounts.get(directory.activeJid)) ||
       this.accounts.values().next().value || (this.draft = this.create())
+    // Hold `<LoginScreen />` until Rust Core's resident `UiSnapshot` has been checked
+    // so 30s-idle WebView recreation with `remember: false` never flashes the login form.
+    if (isRustCoreEnabled() && !this.active.startupPending) {
+      this.active.startupPending = true
+    }
     this.snapshot = this.readSnapshot()
     this.persistForeground()
   }
@@ -269,16 +293,180 @@ export class AccountRuntimeRegistry {
   start(lang: string): void {
     if (this.started) return
     this.started = true
+    if (isRustCoreEnabled()) {
+      const pending = [...this.pendingRestores]
+      this.pendingRestores.clear()
+      void this.hydrateResidentCoreAccounts(pending, lang)
+      return
+    }
     for (const runtime of this.pendingRestores) void this.restore(runtime, lang)
     this.pendingRestores.clear()
   }
 
-  private async restore(runtime: AccountRuntime, lang: string): Promise<void> {
+  /**
+   * When `yakyu-core-wasm` is unavailable and `initCoreBridge()` falls back to the
+   * legacy JS engine, recreate any non-connected `CoreBridgeClientAdapter` runtimes
+   * on the legacy `XMPPClient` path so sign-in and restore are never stranded on a
+   * broken WASM bridge.
+   */
+  private recreateNonConnectedBridgeClientsOnLegacy(): Map<AccountRuntime, AccountRuntime> {
+    const replaced = new Map<AccountRuntime, AccountRuntime>()
+    const swap = (oldRuntime: AccountRuntime): AccountRuntime => {
+      const existing = replaced.get(oldRuntime)
+      if (existing) return existing
+      if (!isCoreBridgeClientAdapter(oldRuntime.client) || oldRuntime.client.isConnected()) {
+        return oldRuntime
+      }
+      const fresh = this.create(oldRuntime.account)
+      fresh.startupPending = oldRuntime.startupPending
+      fresh.navigation = oldRuntime.navigation
+      replaced.set(oldRuntime, fresh)
+      this.retired.add(oldRuntime)
+      try {
+        oldRuntime.client.destroy()
+      } catch {
+        // ignore teardown errors
+      }
+      return fresh
+    }
+
+    for (const [jid, runtime] of [...this.accounts.entries()]) {
+      const next = swap(runtime)
+      if (next !== runtime) this.accounts.set(jid, next)
+    }
+    if (this.draft) {
+      this.draft = swap(this.draft)
+    }
+    if (this.returnTo) {
+      this.returnTo = swap(this.returnTo)
+    }
+    this.active = swap(this.active)
+
+    if (replaced.size > 0) {
+      this.persistForeground()
+      this.publish()
+    }
+    return replaced
+  }
+
+  /**
+   * Initialize the shared `CoreBridge` and immediately hydrate any resident Rust-core accounts
+   * (such as after Tauri 30s-idle WebView recreation, including `remember: false` sessions)
+   * without re-authenticating them, recreate legacy clients if WASM fell back, and then
+   * restore any remaining saved accounts that are not yet connected in the core.
+   */
+  private async hydrateResidentCoreAccounts(pending: AccountRuntime[], lang: string): Promise<void> {
+    const hydratedJids = new Set<string>()
+    let effectivePending = pending
+    let changed = false
+
+    // Start fetching keychain credentials in parallel with CoreBridge initialization so
+    // cold startup never stalls serially on bridge boot -> keychain IPC -> local store open.
+    const prefetchedCredentials = new Map<
+      string,
+      Promise<Awaited<ReturnType<typeof getCredentials>>>
+    >()
+    for (const runtime of pending) {
+      const account = runtime.account
+      if (!account) continue
+      const { jid, remember } = account
+      if (!getSession(jid)?.password && remember && hasSavedCredentials(jid)) {
+        prefetchedCredentials.set(jid, getCredentials(jid).catch(() => null))
+      }
+    }
+
+    try {
+      const snapshot = await initCoreBridge()
+      if (!snapshot && !isRustCoreEnabled()) {
+        const replaced = this.recreateNonConnectedBridgeClientsOnLegacy()
+        if (replaced.size > 0) {
+          effectivePending = pending.map(r => replaced.get(r) ?? r)
+        }
+      } else if (snapshot && !this.wipingStorage && !isShuttingDown()) {
+        for (const accSnap of snapshot.accounts) {
+          const bare = accountJid(accSnap.accountJid)
+          let runtime = this.accounts.get(bare)
+          if (!runtime && accSnap.status.state !== 'disconnected') {
+            const saved: SavedAccount = {
+              jid: bare,
+              server: getDomain(bare),
+              remember: false,
+              resource: accSnap.boundJid?.split('/')[1],
+            }
+            runtime = this.create(saved)
+            this.accounts.set(bare, runtime)
+            if (this.active === this.draft) {
+              const previousDraft = this.draft
+              this.draft = undefined
+              this.active = runtime
+              if (previousDraft) {
+                this.retired.add(previousDraft)
+                try {
+                  previousDraft.client.destroy()
+                } catch {
+                  // ignore
+                }
+              }
+            }
+            changed = true
+          }
+          if (runtime && isCoreBridgeClientAdapter(runtime.client)) {
+            runtime.client.hydrateFromSnapshot(accSnap)
+            if (
+              accSnap.status.state === 'connected' ||
+              accSnap.status.state === 'connecting' ||
+              accSnap.status.state === 'reconnecting'
+            ) {
+              hydratedJids.add(bare)
+              if (runtime.startupPending) {
+                runtime.startupPending = false
+                changed = true
+              }
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('[Accounts] CoreBridge snapshot hydration failed:', error)
+    }
+
+    // Clear startupPending on any runtime not awaiting a saved-credential restore
+    // (such as cold boot with no resident accounts or `remember: false` not live in core).
+    const toRestore = effectivePending.filter((runtime) => {
+      const jid = runtime.account?.jid
+      return !(jid && hydratedJids.has(accountJid(jid)))
+    })
+    const restoringSet = new Set(toRestore)
+    for (const runtime of this.runtimes()) {
+      if (runtime.startupPending && !restoringSet.has(runtime)) {
+        runtime.startupPending = false
+        changed = true
+      }
+    }
+
+    if (changed) {
+      this.persistForeground()
+      this.publish()
+    }
+
+    for (const runtime of toRestore) {
+      const jid = runtime.account?.jid
+      void this.restore(runtime, lang, jid ? prefetchedCredentials.get(jid) : undefined)
+    }
+  }
+
+  private async restore(
+    runtime: AccountRuntime,
+    lang: string,
+    prefetchedCredentials?: Promise<Awaited<ReturnType<typeof getCredentials>>>,
+  ): Promise<void> {
     const account = runtime.account!
     const { jid, remember } = account
     let stopStatus: (() => void) | undefined
+    let stopLocalHydrated: (() => void) | undefined
     const finish = () => {
       stopStatus?.()
+      stopLocalHydrated?.()
       if (!runtime.startupPending) return
       runtime.startupPending = false
       this.publish()
@@ -286,7 +474,7 @@ export class AccountRuntimeRegistry {
     try {
       const session = getSession(jid)
       const credentials = !session?.password && remember && hasSavedCredentials(jid)
-        ? await getCredentials(jid)
+        ? await (prefetchedCredentials ?? getCredentials(jid))
         : null
       if (runtime.loggingOut || this.retired.has(runtime) || isShuttingDown() || getReconnectIntent(jid) === 'logged-out') return
       const password = session?.password || credentials?.password
@@ -302,6 +490,14 @@ export class AccountRuntimeRegistry {
       stopStatus = runtime.client.sdkStores.connection.subscribe((state) => state.status, (status) => {
         if (status === 'online' || status === 'disconnected' || status === 'error') finish()
       })
+      if (isCoreBridgeClientAdapter(runtime.client)) {
+        // Clear startupPending immediately once local SQLite/IndexedDB snapshot is hydrated
+        // inside `connect()` so Frame 1 renders cached chats, rooms, roster, and avatars
+        // BEFORE TCP/TLS/WebSocket finishes connecting.
+        stopLocalHydrated = runtime.client.onLocalSnapshotHydrated(() => {
+          finish()
+        })
+      }
       await this.connect(runtime, options, false)
     } catch (error) {
       console.warn('[Accounts] Startup sign-in failed:', error)
@@ -382,9 +578,19 @@ export class AccountRuntimeRegistry {
         deleteFastToken(jid)
         if (platform().nativeKeychain) void deleteCredentials({ jid })
       }
-      store.getState().setStatus('connecting')
+      // For Rust Core auto-restore, hold `status` at `'disconnected'` until `addAccount` +
+      // local SQLite/IndexedDB snapshot hydration finishes so App.tsx never flashes an empty
+      // `<ChatLayout />` ahead of cached chats, rooms, roster, and avatars.
+      const deferConnectingStatus = !manual && isCoreBridgeClientAdapter(client)
+      if (!deferConnectingStatus) {
+        store.getState().setStatus('connecting')
+      }
       store.getState().setError(null)
-      await client.connect(options)
+      await (
+        client.connect as (
+          opts: ConnectOptions & { deferConnectingStatus?: boolean },
+        ) => Promise<void>
+      )(deferConnectingStatus ? { ...options, deferConnectingStatus: true } : options)
     } catch (error) {
       stopSaving()
       if (!(error instanceof ConnectionCancelledError) && !this.retired.has(runtime) && !runtime.loggingOut) {
@@ -426,8 +632,21 @@ export class AccountRuntimeRegistry {
     if (this.returnTo === runtime) this.returnTo = undefined
     let disconnected: Promise<void> | undefined
     const cleanup = performLogout({
-      disconnect: (options) => (disconnected = runtime.client.disconnect(options)), jid, push: runtime.client.push,
-      stopWebPush: () => endWebPushSession(runtime.client), shouldCleanLocalData: false, accountScoped: true,
+      disconnect: (options) =>
+        (disconnected = (
+          runtime.client.disconnect as (opts?: {
+            invalidateFastToken?: boolean
+            purgeData?: boolean
+          }) => Promise<void>
+        )({
+          ...options,
+          ...(cleanLocalData ? { purgeData: true } : {}),
+        })),
+      jid,
+      push: runtime.client.push,
+      stopWebPush: () => endWebPushSession(runtime.client),
+      shouldCleanLocalData: false,
+      accountScoped: true,
     })
     if (this.active === runtime) {
       this.activate(this.accounts.values().next().value ?? (this.draft ??= this.create()))
@@ -496,7 +715,16 @@ export class AccountRuntimeRegistry {
       try {
         if (jid) await Promise.all([endPushSession(client.push, jid), endWebPushSession(client)])
       } finally {
-        try { await client.disconnect({ invalidateFastToken: true }) } finally { client.destroy() }
+        try {
+          await (
+            client.disconnect as (options?: {
+              invalidateFastToken?: boolean
+              purgeData?: boolean
+            }) => Promise<void>
+          )({ invalidateFastToken: true, purgeData: true })
+        } finally {
+          client.destroy()
+        }
       }
     }))
     try {

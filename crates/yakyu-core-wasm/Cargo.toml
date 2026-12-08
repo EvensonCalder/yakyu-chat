@@ -1,0 +1,32 @@
+[package]
+name = "yakyu-core-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WebAssembly Web Worker bridge exposing yakyu-core via the unified CoreBridge protocol for Web/PWA."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+async-trait = { workspace = true }
+base64 = { workspace = true }
+futures = { workspace = true }
+hex = { workspace = true }
+js-sys = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+yakyu-core = { path = "../yakyu-core" }
+yakyu-openpgp = { path = "../yakyu-openpgp" }
+yakyu-store = { path = "../yakyu-store" }
+yakyu-xmpp = { path = "../yakyu-xmpp" }
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom_02 = { package = "getrandom", version = "0.2", features = ["js"] }
+getrandom_03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
+getrandom_04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+tokio = { workspace = true }

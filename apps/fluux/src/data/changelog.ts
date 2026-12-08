@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:0ef2b11e6ab80123
+// @hash sha256:01af15e2a2f9ef70
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,33 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.28',
+    date: '2026-12-08',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Unify Desktop, Web/PWA, and native CLI/TUI on the shared Rust `yakyu-core` engine with XEP-0198 Stream Management cold-start resumption, local SQLite/IndexedDB persistence, and post-quantum OpenPGP (ML-DSA-65 + ML-KEM-768).',
+          'Ship the interactive `yakyu` terminal client (TUI & CLI) with Kitty / iTerm2 / half-block inline image previews, encrypted history export, and full multi-account XMPP + OpenPGP workflows.',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Unify the flush desktop layout across all themes, remove the bottom message-list fade overlay, replace the typing banner with a slim constant-height strip, and smooth out the scroll-to-bottom button animation.',
+          'Accelerate cold startup and multi-account connection recovery via pipelined bootstrap, cached server capabilities, and non-blocking background dialing.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Hide misleading offline status dots for non-roster or unsubscribed 1:1 peers and clean up nested reply quote bars.',
+          'Isolate Option+Command+Up/Down sidebar conversation switching from message-list scrolling so keyboard navigation does not double-step.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.27',
     date: '2026-12-06',

@@ -108,9 +108,37 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  build-yakyu-core-wasm:
+    name: Build yakyu-core WASM
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+          key: yakyu-release-core-wasm
+      - name: Install wasm-bindgen-cli
+        run: cargo install --locked wasm-bindgen-cli --version 0.2.130
+      - name: Build yakyu-core-wasm web bundle
+        run: bash scripts/build-yakyu-core-wasm.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yakyu-core-wasm-pkg
+          path: apps/fluux/src/core-bridge/pkg
+          if-no-files-found: error
+          overwrite: true
+
   build-web:
     name: Build Web/PWA (.zip)
-    needs: [prepare, build-sequoia-wasm]
+    needs: [prepare, build-sequoia-wasm, build-yakyu-core-wasm]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -124,6 +152,10 @@ jobs:
         with:
           name: sequoia-wasm-dist
           path: packages/sequoia-wasm/dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: yakyu-core-wasm-pkg
+          path: apps/fluux/src/core-bridge/pkg
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -148,7 +180,7 @@ jobs:
 
   build-windows:
     name: Build Windows (x64)
-    needs: [prepare, build-sequoia-wasm]
+    needs: [prepare, build-sequoia-wasm, build-yakyu-core-wasm]
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -162,6 +194,10 @@ jobs:
         with:
           name: sequoia-wasm-dist
           path: packages/sequoia-wasm/dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: yakyu-core-wasm-pkg
+          path: apps/fluux/src/core-bridge/pkg
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -196,7 +232,7 @@ jobs:
 
   build-linux:
     name: Build Linux (x86_64)
-    needs: [prepare, build-sequoia-wasm]
+    needs: [prepare, build-sequoia-wasm, build-yakyu-core-wasm]
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     env:
@@ -210,6 +246,10 @@ jobs:
         with:
           name: sequoia-wasm-dist
           path: packages/sequoia-wasm/dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: yakyu-core-wasm-pkg
+          path: apps/fluux/src/core-bridge/pkg
       - name: Install Linux Tauri dependencies
         run: |
           sudo apt-get update
@@ -258,7 +298,7 @@ jobs:
 
   build-android:
     name: Build Android APK (arm64)
-    needs: [prepare, build-sequoia-wasm]
+    needs: [prepare, build-sequoia-wasm, build-yakyu-core-wasm]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -272,6 +312,10 @@ jobs:
         with:
           name: sequoia-wasm-dist
           path: packages/sequoia-wasm/dist
+      - uses: actions/download-artifact@v7
+        with:
+          name: yakyu-core-wasm-pkg
+          path: apps/fluux/src/core-bridge/pkg
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -311,9 +355,72 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  build-cli:
+    name: Build yakyu CLI/TUI (${{ matrix.label }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            archive_name: yakyu-cli-linux-x64.tar.gz
+            archive_format: tar.gz
+            binary_name: yakyu
+            artifact_key: linux-x64
+          # macOS arm64 CLI/TUI (`yakyu-cli-macos-arm64.tar.gz`) is built locally
+          # alongside the macOS .dmg and uploaded via `gh release upload`.
+          - label: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive_name: yakyu-cli-windows-x64.zip
+            archive_format: zip
+            binary_name: yakyu.exe
+            artifact_key: windows-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: .
+          key: yakyu-release-cli-${{ matrix.artifact_key }}
+      - name: Build yakyu CLI/TUI binary
+        shell: bash
+        run: cargo build --release --target "${{ matrix.target }}" -p yakyu-cli
+      - name: Package CLI/TUI tarball
+        if: matrix.archive_format == 'tar.gz'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifacts cli-staging
+          cp "target/${{ matrix.target }}/release/${{ matrix.binary_name }}" "cli-staging/${{ matrix.binary_name }}"
+          chmod +x "cli-staging/${{ matrix.binary_name }}"
+          tar -czf "release-artifacts/${{ matrix.archive_name }}" -C cli-staging "${{ matrix.binary_name }}"
+      - name: Package CLI/TUI zip
+        if: matrix.archive_format == 'zip'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-artifacts, cli-staging | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/${{ matrix.binary_name }}" "cli-staging/${{ matrix.binary_name }}"
+          Compress-Archive -Path "cli-staging/${{ matrix.binary_name }}" -DestinationPath "release-artifacts/${{ matrix.archive_name }}" -Force
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yakyu-cli-${{ matrix.artifact_key }}
+          path: release-artifacts/${{ matrix.archive_name }}
+          if-no-files-found: error
+          overwrite: true
+
   publish:
     name: Publish complete GitHub Release
-    needs: [prepare, build-web, build-windows, build-linux, build-android]
+    needs: [prepare, build-web, build-windows, build-linux, build-android, build-cli]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -345,3 +452,31 @@ jobs:
           RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
           RELEASE_TAG_OBJECT: ${{ needs.prepare.outputs.tag-object }}
         run: bash .github/scripts/publish-release.sh "$RUNNER_TEMP/yakyu-release-artifacts" release-source
+      - name: Download CLI/TUI release binaries
+        uses: actions/download-artifact@v7
+        with:
+          path: ${{ runner.temp }}/yakyu-cli-artifacts
+          pattern: yakyu-cli-*
+          merge-multiple: true
+      - name: Verify and upload CLI/TUI release binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_COMMIT: ${{ needs.prepare.outputs.commit }}
+          RELEASE_TAG_OBJECT: ${{ needs.prepare.outputs.tag-object }}
+        run: |
+          set -euo pipefail
+          cli_dir="$RUNNER_TEMP/yakyu-cli-artifacts"
+          cli_assets=(
+            "$cli_dir/yakyu-cli-linux-x64.tar.gz"
+            "$cli_dir/yakyu-cli-windows-x64.zip"
+          )
+          for asset in "${cli_assets[@]}"; do
+            if [[ ! -f "$asset" || ! -s "$asset" || -L "$asset" ]]; then
+              echo "::error::Missing or invalid CLI release asset: $asset" >&2
+              exit 1
+            fi
+          done
+          bash .github/scripts/verify-release-tag.sh "$RELEASE_TAG" "$RELEASE_COMMIT" "$RELEASE_TAG_OBJECT" > /dev/null
+          gh release upload "$RELEASE_TAG" "${cli_assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber

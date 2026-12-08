@@ -1,6 +1,6 @@
 // @scope.file app.components.sidebar_components.types
 // @hash sha256:d7a76f1a67339076
-// @ref default app.utils.presence sha256:56887234f0eae275
+// @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.status_text sha256:3b2fc0783063177f
 // @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3
 // Define shared sidebar view identifiers, route mappings, focus-zone context, consistent header icon button styling, and rich contact/device tooltip renderers used across sidebar lists.

@@ -1,6 +1,6 @@
 // @scope.file app.main
 // @hash sha256:a3c837eea6ca7e8a
-// @ref default app.accounts.registry sha256:8d7489e7becd7f74
+// @ref default app.accounts.registry sha256:72d779929f480381
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
 // @ref default app.utils.focus_rings sha256:cb2f7c4c5af9f8b7

@@ -15,6 +15,7 @@ target/
 apps/fluux/src-tauri/gen/
 apps/fluux/src-tauri/icons/
 apps/fluux/src-tauri/installer/
+apps/fluux/src/core-bridge/pkg/
 apps/fluux/public/
 apps/fluux/src/i18n/locales/
 apps/fluux/src/components/emoji/atlas/

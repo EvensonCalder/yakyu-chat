@@ -1,16 +1,27 @@
 // @scope.file app.components.settings_components.storage_settings
-// @hash sha256:b57df0d2cd29caa0
+// @hash sha256:b3555d8cf1df0935
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
-// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
+// @ref default fluux.core_bridge.index sha256:82905eb84141989b
+// @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:82e36f875cbc163e
+// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+// @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Display and clear the native media cache size, and expose a troubleshooting disclosure for full-text search index rebuilding with live progress and opening the native logs folder on supported platforms.
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2, Loader2, Check, Search, FolderOpen } from 'lucide-react'
 import { formatBytes } from '@/hooks'
 import { getMediaCacheSize, clearMediaCache } from '@/utils/mediaCache'
-import { rebuildSearchIndex } from '@fluux/sdk'
-import type { RebuildProgress } from '@fluux/sdk'
+import { getStorageScopeJid, rebuildSearchIndex } from '@fluux/sdk'
+import type { Message, RebuildProgress, RoomMessage } from '@fluux/sdk'
+import {
+  getActiveCoreBridge,
+  isRustCoreEnabled,
+  mapChatMessageRecord,
+  mapRoomMessageRecord,
+  type MessageRecord,
+} from '@/core-bridge'
 import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { SettingsDisclosure } from '@/components/ui/SettingsDisclosure'
@@ -51,7 +62,65 @@ export function StorageSettings() {
     setRebuilt(false)
     setProgress(null)
     try {
-      const count = await rebuildSearchIndex((p) => setProgress(p))
+      const bridge = isRustCoreEnabled() ? getActiveCoreBridge() : null
+      let count: number
+      if (bridge) {
+        const scopedJid = typeof getStorageScopeJid === 'function' ? getStorageScopeJid() : null
+        const snapshot = await bridge.getSnapshot(scopedJid ?? undefined)
+        const activeAccount =
+          (scopedJid
+            ? snapshot.accounts.find((a) => a.accountJid.toLowerCase() === scopedJid.toLowerCase())
+            : undefined) ?? snapshot.accounts[0]
+        if (activeAccount && activeAccount.conversations.length > 0) {
+          const accountJid = activeAccount.accountJid
+          const conversations = activeAccount.conversations
+          count = await rebuildSearchIndex((p) => setProgress(p), {
+            scopeJid: accountJid,
+            iterateBatches: async (onBatch) => {
+              const PAGE_SIZE = 200
+              const MAX_PAGES_PER_CONV = 250
+              for (const conv of conversations) {
+                const seenIds = new Set<string>()
+                let beforeTs: number | undefined
+                for (let pageIdx = 0; pageIdx < MAX_PAGES_PER_CONV; pageIdx++) {
+                  const rows = await bridge.dispatch<MessageRecord[]>({
+                    type: 'loadMessages',
+                    account_jid: accountJid,
+                    conversation_jid: conv.jid,
+                    before_timestamp_ms: beforeTs,
+                    limit: PAGE_SIZE,
+                  })
+                  if (!Array.isArray(rows) || rows.length === 0) break
+                  const fresh: (Message | RoomMessage)[] = []
+                  let oldestTs = Number.POSITIVE_INFINITY
+                  for (const rec of rows) {
+                    if (rec.timestamp_ms < oldestTs) oldestTs = rec.timestamp_ms
+                    if (seenIds.has(rec.id)) continue
+                    seenIds.add(rec.id)
+                    fresh.push(
+                      conv.kind === 'groupchat'
+                        ? mapRoomMessageRecord(rec)
+                        : mapChatMessageRecord(rec),
+                    )
+                  }
+                  if (fresh.length === 0) break
+                  await onBatch(fresh)
+                  if (rows.length < PAGE_SIZE || !Number.isFinite(oldestTs)) break
+                  if (beforeTs !== undefined && oldestTs >= beforeTs) break
+                  beforeTs = oldestTs
+                }
+              }
+            },
+          })
+        } else {
+          count = await rebuildSearchIndex((p) => setProgress(p), {
+            scopeJid: activeAccount?.accountJid,
+            iterateBatches: async () => {},
+          })
+        }
+      } else {
+        count = await rebuildSearchIndex((p) => setProgress(p))
+      }
       setRebuilt(count)
       setTimeout(() => setRebuilt(false), 5000)
     } catch (error) {

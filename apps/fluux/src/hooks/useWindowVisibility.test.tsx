@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   windowVisible: false,
   activeConversationId: null as string | null,
   activeRoomJid: null as string | null,
+  accountJid: null as string | null,
 }))
 const { setWindowVisible, markConvRead, markRoomRead, dismissNotification } = vi.hoisted(() => ({
   setWindowVisible: vi.fn(),
@@ -16,9 +17,10 @@ const { setWindowVisible, markConvRead, markRoomRead, dismissNotification } = vi
 vi.mock('@fluux/sdk', () => ({
   getBareJid: (jid: string) => jid.split('/')[0],
   useSDKStores: () => ({
-    connection: { getState: () => ({ jid: null, windowVisible: state.windowVisible, setWindowVisible }) },
+    connection: { getState: () => ({ jid: state.accountJid, windowVisible: state.windowVisible, setWindowVisible }) },
     chat: { getState: () => ({ activeConversationId: state.activeConversationId, markAsRead: markConvRead }) },
     room: { getState: () => ({ activeRoomJid: state.activeRoomJid, markAsRead: markRoomRead }) },
+    captureAccountScope: () => ({ jid: state.accountJid }),
   }),
 }))
 vi.mock('@/utils/dismissNotification', () => ({ dismissNotification }))
@@ -36,6 +38,7 @@ describe('useWindowVisibility', () => {
     state.windowVisible = false
     state.activeConversationId = null
     state.activeRoomJid = null
+    state.accountJid = null
     vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     _resetViewportRegistryForTesting()
   })
@@ -56,6 +59,15 @@ describe('useWindowVisibility', () => {
     state.activeConversationId = CONV
     renderHook(() => useWindowVisibility())
     expect(dismissNotification).toHaveBeenCalledWith('conversation', CONV)
+  })
+
+  it('passes bare accountId to dismissNotification when an account scope is bound', () => {
+    state.accountJid = 'me@example.com/desktop'
+    state.activeConversationId = CONV
+    state.activeRoomJid = ROOM
+    renderHook(() => useWindowVisibility())
+    expect(dismissNotification).toHaveBeenCalledWith('conversation', CONV, { accountId: 'me@example.com' })
+    expect(dismissNotification).toHaveBeenCalledWith('room', ROOM, { accountId: 'me@example.com' })
   })
 
   it('dismisses the active room notification on focus regain', () => {

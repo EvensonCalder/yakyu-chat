@@ -1,0 +1,34 @@
+[package]
+name = "yakyu-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Multi-account XMPP + post-quantum OpenPGP client runtime shared across Tauri, Web/PWA WASM, and CLI/TUI."
+
+[dependencies]
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+futures = { workspace = true }
+minidom = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+yakyu-openpgp = { path = "../yakyu-openpgp" }
+yakyu-store = { path = "../yakyu-store" }
+yakyu-xmpp = { path = "../yakyu-xmpp" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { workspace = true }
+tokio = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = { workspace = true }
+
+[dev-dependencies]
+sequoia-openpgp = { workspace = true }
+tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync"] }

@@ -1379,6 +1379,28 @@ describe('buildReplyContext', () => {
       avatarIdentifier: 'bob@example.com',
     })
   })
+
+  it('shows the referenced message own body (not nested > quote bars) when replying to a message with a quote', () => {
+    const originalWithQuote = createTestMessage({
+      id: 'quoted-msg-1',
+      body: '> earlier quote\n\nMy real reply body',
+      from: 'bob@example.com',
+    })
+    const replyToQuoted = createTestMessage({
+      id: 'reply-2',
+      body: 'Replying to Bob',
+      replyTo: { id: 'quoted-msg-1', to: 'bob@example.com' },
+    })
+
+    const result = buildReplyContext(
+      replyToQuoted,
+      originalWithQuote,
+      () => 'Bob',
+      () => 'rgb(100, 100, 100)',
+      () => ({ avatarIdentifier: 'bob@example.com' }),
+    )
+    expect(result?.body).toBe('My real reply body')
+  })
 })
 
 describe('Own messages', () => {

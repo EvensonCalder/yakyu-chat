@@ -1,5 +1,5 @@
 // @scope.file app.components.link_preview_card
-// @hash sha256:c8421c8b2d8671a5
+// @hash sha256:e7afc0b135c4e0ae
 // @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
 // Render an OpenGraph link preview card with deferred media approval and a single delayed image retry to recover from transient rate-limited OG image loads without shifting scroll layout.
 
@@ -68,10 +68,29 @@ export function LinkPreviewCard({ preview, isOwnMessage }: LinkPreviewCardProps)
     }, IMAGE_RETRY_DELAY_MS)
   }
 
+  // Defense-in-depth: strictly allow only http(s) URLs so untrusted payloads
+  // can never trigger a React 19 javascript: render crash or unsafe navigation.
+  const isSafeHttpUrl = (raw?: string | null): raw is string => {
+    if (typeof raw !== 'string') return false
+    const trimmed = raw.trim()
+    if (!trimmed || !/^https?:\/\//i.test(trimmed)) return false
+    try {
+      const parsed = new URL(trimmed)
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+    } catch {
+      return false
+    }
+  }
+  if (!isSafeHttpUrl(preview.url)) {
+    return null
+  }
+  const safeUrl = preview.url.trim()
+  const safeImage = isSafeHttpUrl(preview.image) ? preview.image.trim() : null
+
   // Extract domain from URL for display
   let domain: string
   try {
-    const url = new URL(preview.url)
+    const url = new URL(safeUrl)
     domain = url.hostname.replace(/^www\./, '')
   } catch {
     domain = preview.siteName || ''
@@ -79,19 +98,19 @@ export function LinkPreviewCard({ preview, isOwnMessage }: LinkPreviewCardProps)
 
   return (
     <a
-      href={preview.url}
+      href={safeUrl}
       target="_blank"
       rel="noopener noreferrer"
       className="block mt-2 max-w-md border border-fluux-border rounded-lg overflow-hidden bg-fluux-bg/60 hover:bg-fluux-hover/60 transition-colors"
     >
       {/* Image preview - retried once on error, hidden entirely when it keeps failing */}
-      {preview.image && showImage && imagePhase !== 'gone' && (
+      {safeImage && showImage && imagePhase !== 'gone' && (
         <div className="aspect-video bg-fluux-bg/80 overflow-hidden">
           {imagePhase === 'showing' && (
             <img
               // A fresh element per attempt makes the browser re-request the same URL
               key={attempt}
-              src={preview.image}
+              src={safeImage}
               alt=""
               className="w-full h-full object-cover"
               loading="lazy"
@@ -100,7 +119,7 @@ export function LinkPreviewCard({ preview, isOwnMessage }: LinkPreviewCardProps)
           )}
         </div>
       )}
-      {preview.image && !showImage && (
+      {safeImage && !showImage && (
         <div
           role="button"
           tabIndex={0}

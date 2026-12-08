@@ -8,10 +8,10 @@
 // @ref default sdk.core.e2ee.decryption_activity sha256:01741dc0078e86f6
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
-// @ref default sdk.core.modules.messaging_utils sha256:d047c69da927190a
+// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // Resume stored ciphertext within its owning account and conversation generation, settling recovered direct and cached/resident room messages, signals (reactions, retractions, corrections, fastenings), and bodiless rejections, while guarding deferred peer trust upgrades against coalescing races and untrusted keys.
 
 import { beginDecryptionActivity } from './decryptionActivity'

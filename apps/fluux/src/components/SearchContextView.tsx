@@ -16,7 +16,7 @@
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // Read-only message context viewer for search results (SearchContextView) plus shared SearchContextMessageList, chatSearchContextRowId, and mergeContextMessages helpers reused by SavedPane and StrangerRequestPreviewView. Loads surrounding history from IndexedDB cache (falling back to server MAM when sparse), deduplicates logical messages across sources, and cancels stale loads across account or result changes.
 import { searchResultMessageIdentity } from '@/utils/searchResultIdentity'
 import { isSpamModerated } from '@/utils/spamModeration'

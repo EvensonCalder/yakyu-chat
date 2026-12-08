@@ -1197,6 +1197,22 @@ describe('renderQuotePreview', () => {
     expect(container.querySelector('blockquote')).toBeFalsy()
     expect(container.textContent).toBe('just a normal reply')
   })
+
+  it('does not insert stray <br> blank lines after a blockquote before body text', () => {
+    const container = renderPreview('> quoted line\n\nactual reply text')
+    expect(container.querySelector('blockquote')?.textContent).toBe('quoted line')
+    expect(container.querySelectorAll('br').length).toBe(0)
+    expect(container.textContent).toContain('actual reply text')
+  })
+
+  it('clamps deeply/infinitely nested quote markers to bounded depth without overflowing', () => {
+    const deep = `${'> '.repeat(60)}deeply nested text`
+    const container = renderPreview(deep)
+    const quotes = container.querySelectorAll('blockquote')
+    expect(quotes.length).toBeLessThanOrEqual(2)
+    expect(container.textContent).toContain('deeply nested text')
+    expect(container.textContent).not.toContain('>')
+  })
 })
 
 describe('preview / renderer parity for code spans', () => {
@@ -1365,5 +1381,58 @@ describe('code block wrap and the live edge', () => {
     fireEvent.click(screen.getAllByTitle('chat.unwrapLines')[1])
     expect(run).toHaveBeenCalledTimes(2)
     expect(useWrappedCodeBlocksStore.getState().isWrapped(wrapKey('k9'), 0)).toBe(false)
+  })
+})
+
+describe('empty quote trimming and post-blockquote separator suppression', () => {
+  it('omits empty blockquotes for bare `>` in both renderStyledMessage and renderQuotePreview', () => {
+    const styled = render(<div>{renderStyledMessage('>')}</div>)
+    expect(styled.container.querySelectorAll('blockquote')).toHaveLength(0)
+
+    const preview = render(<div>{renderQuotePreview('>')}</div>)
+    expect(preview.container.querySelectorAll('blockquote')).toHaveLength(0)
+  })
+
+  it('strips leading empty nested `> >` markers before quoted text in both renderers', () => {
+    const input = '> > \n> hello'
+
+    const styled = render(<div>{renderStyledMessage(input)}</div>)
+    const styledQuotes = [...styled.container.querySelectorAll('blockquote')]
+    expect(styledQuotes).toHaveLength(1)
+    expect(styledQuotes[0].textContent).toBe('hello')
+    expect(styledQuotes.filter(bq => (bq.textContent ?? '').trim() === '')).toHaveLength(0)
+
+    const preview = render(<div>{renderQuotePreview(input)}</div>)
+    const previewQuotes = [...preview.container.querySelectorAll('blockquote')]
+    expect(previewQuotes).toHaveLength(1)
+    expect(previewQuotes[0].textContent).toBe('hello')
+  })
+
+  it('drops bare `> ` prefix and its blank separator without leaving stray <br> gaps', () => {
+    const input = '> \n\nActual reply'
+
+    const styled = render(<div>{renderStyledMessage(input)}</div>)
+    expect(styled.container.querySelectorAll('blockquote')).toHaveLength(0)
+    expect(styled.container.querySelectorAll('br')).toHaveLength(0)
+    expect(styled.container.textContent).toBe('Actual reply')
+
+    const preview = render(<div>{renderQuotePreview(input)}</div>)
+    expect(preview.container.querySelectorAll('blockquote')).toHaveLength(0)
+    expect(preview.container.querySelectorAll('br')).toHaveLength(0)
+    expect(preview.container.textContent).toBe('Actual reply')
+  })
+
+  it('suppresses the blank separator line right after a blockquote in both renderers', () => {
+    const input = '> quote\n\nReply'
+
+    const styled = render(<div>{renderStyledMessage(input)}</div>)
+    expect(styled.container.querySelectorAll('blockquote')).toHaveLength(1)
+    expect(styled.container.querySelectorAll('br')).toHaveLength(0)
+    expect(styled.container.textContent).toBe('quoteReply')
+
+    const preview = render(<div>{renderQuotePreview(input)}</div>)
+    expect(preview.container.querySelectorAll('blockquote')).toHaveLength(1)
+    expect(preview.container.querySelectorAll('br')).toHaveLength(0)
+    expect(preview.container.textContent).toBe('quoteReply')
   })
 })

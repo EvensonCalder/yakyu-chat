@@ -3,11 +3,11 @@
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.stores.shared.pending_retractions sha256:39e1126f8a35ff42
-// @ref default sdk.utils.message_cache sha256:4b2314673b853059
+// @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.room_message_snapshots sha256:3b3b6cbebc2e9799
 // @ref default sdk.utils.search_filters sha256:1a88747b4b2dbf92
-// @ref default sdk.utils.search_index sha256:582351bb4a9248c5
+// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
 // @ref default sdk.utils.search_utils sha256:308f05be83930543
 // Manages ephemeral full-text search state combining debounced local index queries with on-demand server MAM archive searches, filter-token parsing (in:/from:), context loading, and result deduplication. Reconciles cached retractions and room message snapshots across account-scoped store sources.
 
