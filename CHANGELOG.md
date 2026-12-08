@@ -5,6 +5,12 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.30] - 2026-12-08
+
+### Fixed
+
+- Use valid Fluux theme accent tokens (`text-fluux-brand-on-tint` / `bg-fluux-brand/15`) for the active desktop always-on-top pin button so the pinned highlight renders properly across all themes.
+
 ## [0.19.0-yakyu.29] - 2026-12-08
 
 ### Added

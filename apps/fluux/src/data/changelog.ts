@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:f4e1802c77a46128
+// @hash sha256:02cc31e3aa281eb5
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,18 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.30',
+    date: '2026-12-08',
+    sections: [
+      {
+        type: 'fixed',
+        items: [
+          'Fix active highlight styling on the desktop always-on-top pin button so pinned state renders with the proper theme accent tint across all themes.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.29',
     date: '2026-12-08',
