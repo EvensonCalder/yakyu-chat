@@ -67,7 +67,7 @@ function WindowTitle() {
  * webview ignores the drag region.
  */
 // @scope app.window.titlebar_drag_zoom
-// @hash sha256:e214ccd44da79a1a
+// @hash sha256:ee63860ab3da2af3
 // @implements spec.desktop_window_chrome sha256:ee300e449ef92272
 // @ref default app.hooks.use_fullscreen sha256:f6c9e3788aead560
 // @ref default app.hooks.use_has_hover sha256:0f08b8fd6b885efb
@@ -224,7 +224,7 @@ export const AppBar = memo(function AppBar() {
       title={pinLabel}
       className={
         isPinned
-          ? 'flex items-center justify-center size-7 rounded-md text-fluux-accent bg-fluux-accent/15 hover:bg-fluux-accent/25 transition-colors'
+          ? 'flex items-center justify-center size-7 rounded-md text-fluux-brand-on-tint bg-fluux-brand/15 hover:bg-fluux-brand/25 transition-colors'
           : iconButton
       }
     >
