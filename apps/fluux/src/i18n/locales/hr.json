@@ -1950,7 +1950,9 @@
     "windowControls": {
         "minimize": "Minimiziraj",
         "maximize": "Maksimiziraj",
-        "restore": "Vrati"
+        "restore": "Vrati",
+        "pin": "Prikvači prozor na vrh",
+        "unpin": "Otkvači prozor s vrha"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Prikazano ime na popisu soba i u zaglavlju.",

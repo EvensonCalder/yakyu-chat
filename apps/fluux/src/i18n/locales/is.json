@@ -1948,7 +1948,9 @@
     "windowControls": {
         "minimize": "Lágmarka",
         "maximize": "Hámarka",
-        "restore": "Endurheimta"
+        "restore": "Endurheimta",
+        "pin": "Festa glugga efst",
+        "unpin": "Losa glugga ofan af"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Birtingarnafnið sem birtist í herbergjalista og haus.",

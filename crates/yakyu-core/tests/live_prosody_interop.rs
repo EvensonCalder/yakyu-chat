@@ -240,6 +240,7 @@ async fn clean_disconnect(rt: &mut YakyuRuntime, jid: &str) {
     let _ = rt
         .dispatch(CoreCommand::Disconnect {
             account_jid: jid.into(),
+            invalidate_fast_token: false,
         })
         .await;
 }

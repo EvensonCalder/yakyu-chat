@@ -1952,7 +1952,9 @@
     "windowControls": {
         "minimize": "Minimitza",
         "maximize": "Maximitza",
-        "restore": "Restaura"
+        "restore": "Restaura",
+        "pin": "Fixa la finestra a dalt",
+        "unpin": "Desfixa la finestra de dalt"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "El nom visible que es mostra a la llista de sales i a la capçalera.",

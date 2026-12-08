@@ -1,8 +1,8 @@
 // @scope.file fluux.core_bridge.worker
 // @hash sha256:5d08a1720503c29a
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:8c7bc85f7f9bfd22
-// @ref default yakyu_core_wasm.lib sha256:cd4f9d91b427afcd
+// @ref default fluux.core_bridge.types sha256:451de549786872be
+// @ref default yakyu_core_wasm.lib sha256:2c8896f4874da7f1
 // Dedicated Web Worker entrypoint for Web/PWA hosting `yakyu-core-wasm` (`YakyuCoreWasm`), serving correlated RPC requests (`init`, `addAccount`, `connectAccount`, `dispatch`, `snapshot`, `readLegacyKeySlot`) and streaming every `CoreEvent` back to the main thread. Intentionally omits plaintext history export.
 
 /// <reference lib="webworker" />

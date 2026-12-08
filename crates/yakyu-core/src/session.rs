@@ -1,24 +1,26 @@
 // @scope.file yakyu_core.session
-// @hash sha256:342438c3ffed1fb5
+// @hash sha256:9323469aadc2ea7e
 // @implements spec.yakyu_core sha256:e199bb86b9114170
+// @implements spec.connection sha256:695901b5840f8b1c
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
+// @ref default yakyu_core.protocol sha256:91d00b966b34099e
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
 // @ref default yakyu_store.traits sha256:fa499829691f5920
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_xmpp.client sha256:b32c635eacff5e11
-// @ref default yakyu_xmpp.stanza.iq sha256:570ae6af2ca602eb
+// @ref default yakyu_xmpp.client sha256:8b64b68d5d023fad
+// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.stanza.mam sha256:dd1a7f31684132a3
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.stanza.muc sha256:c8ee2f0eb25dd17b
+// @ref default yakyu_xmpp.stanza.muc sha256:8aacd61ebbc2707c
 // @ref default yakyu_xmpp.stanza.pep sha256:9bc4c5374d7f2abf
 // @ref default yakyu_openpgp.media sha256:392698f391659f30
 // @ref default yakyu_xmpp.sm sha256:855bf3fcf3a9bf53
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // @ref default yakyu_xmpp.transport_native sha256:a29ab43b8ff10a8b
+// @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
 // @ref.ignore tauri.openpgp : OpenPgpProvider::rotate_encryption_subkey name collision with legacy Tauri command
 // @ref default yakyu_core.lib sha256:9525944224642a3d
 // @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
@@ -38,7 +40,8 @@ use serde_json::{json, Value};
 use yakyu_openpgp::{
     base64_decode_openpgp_block, decrypt_and_verify, encrypt_and_sign, fingerprints_equal,
     format_aesgcm_url, is_aesgcm_uri, parse_aesgcm_url, to_xep0373_fingerprint, AesgcmFragment,
-    OpenPgpBlockKind, SignatureStatus, SigncryptValidationContext, VERIFICATION_SETS_NODE,
+    OpenPgpBlockKind, SignatureStatus, SigncryptValidationContext, LEGACY_VERIFICATIONS_NODE,
+    VERIFICATION_SETS_NODE,
 };
 use yakyu_store::{
     AccountRecord, AccountStore, AttachmentRecord, ConversationKind, ConversationRecord,
@@ -56,11 +59,11 @@ use yakyu_xmpp::stanza::iq::{
     build_disco_info_result_iq, build_disco_items_get_iq, build_entity_time_get_iq,
     build_last_activity_iq, build_presence, build_roster_get_iq, build_roster_remove_iq,
     build_roster_set_iq, build_service_unavailable_iq_error, build_subscription_presence,
-    build_unblock_iq, build_upload_slot_request_iq, build_vcard4_element, calculate_caps_hash,
-    parse_blocklist_iq, parse_disco_info, parse_disco_items, parse_entity_time,
-    parse_last_activity, parse_roster_iq, parse_upload_slot_response, parse_vcard4_element,
-    BlockingPush, DiscoIdentity, DiscoInfo, PresenceShow, PresenceType, RosterItem,
-    SubscriptionState, VCard4,
+    build_unblock_iq, build_upload_slot_request_iq, build_vcard4_element, build_vcard_temp_get_iq,
+    build_vcard_temp_set_iq, calculate_caps_hash, parse_blocklist_iq, parse_disco_info,
+    parse_disco_items, parse_entity_time, parse_last_activity, parse_roster_iq,
+    parse_upload_slot_response, parse_vcard4_element, parse_vcard_temp_element, BlockingPush,
+    DiscoIdentity, DiscoInfo, PresenceShow, PresenceType, RosterItem, SubscriptionState, VCard4,
 };
 use yakyu_xmpp::stanza::mam::{
     build_mam_prefs_get_iq, build_mam_prefs_set_iq, build_mam_query_iq, parse_mam_fin,
@@ -81,8 +84,8 @@ use yakyu_xmpp::stanza::muc::{
     build_muc_destroy_iq, build_muc_join_presence, build_muc_leave_presence,
     build_muc_mediated_invite_message, build_muc_nick_change_presence, build_muc_role_set_iq,
     build_muc_subject_message, parse_bookmark_item, parse_moderation_signal,
-    parse_moderation_tombstone, parse_muc_admin_items, parse_muc_invitation, Bookmark,
-    MucAffiliation, MucJoinOptions, MucRole,
+    parse_moderation_tombstone, parse_muc_admin_items, parse_muc_invitation,
+    parse_muc_voice_request, Bookmark, MucAffiliation, MucJoinOptions, MucRole,
 };
 use yakyu_xmpp::stanza::pep::{
     build_avatar_data, build_avatar_metadata, build_ignored_users_element, build_mds_displayed,
@@ -120,6 +123,8 @@ const KV_IGNORED_USERS_JSON: &str = "ignored-users";
 const KV_NS_AUTH: &str = "auth";
 const KV_FAST_TOKEN_JSON: &str = "fast_token";
 const KV_USER_AGENT_ID: &str = "user_agent_id";
+/// Budget (ms) for best-effort XEP-0484 §6 server-side FAST token invalidation on logout.
+pub const FAST_TOKEN_INVALIDATION_TIMEOUT_MS: u64 = 5_000;
 const KV_NS_CONV_PREFS: &str = "conversation-prefs";
 const KV_CONV_NOTIFY_PREFIX: &str = "notify:";
 const KV_CONV_PLAINTEXT_PREFIX: &str = "plaintext:";
@@ -293,6 +298,7 @@ pub struct AccountSession {
     muc_join_passwords: BTreeMap<String, String>,
     bookmark_foreign_extensions: BTreeMap<String, Vec<String>>,
     bg_bootstrap_queue: VecDeque<BgBootstrapTask>,
+    fast_invalidation_transport: Mutex<Option<Box<dyn XmppTransport>>>,
 }
 
 impl AccountSession {
@@ -343,6 +349,15 @@ impl AccountSession {
             muc_join_passwords: BTreeMap::new(),
             bookmark_foreign_extensions: BTreeMap::new(),
             bg_bootstrap_queue: VecDeque::new(),
+            fast_invalidation_transport: Mutex::new(None),
+        }
+    }
+
+    /// Stage a one-shot custom transport for XEP-0484 §6 server-side FAST token invalidation
+    /// (used by deterministic tests and custom transport hosts).
+    pub fn set_fast_invalidation_transport(&self, transport: Box<dyn XmppTransport>) {
+        if let Ok(mut guard) = self.fast_invalidation_transport.lock() {
+            *guard = Some(transport);
         }
     }
 
@@ -550,6 +565,149 @@ impl AccountSession {
         Ok(())
     }
 
+    /// Read any persisted (or legacy-configured) XEP-0484 FAST token and its bound `user_agent_id`,
+    /// then IMMEDIATELY delete `KV_FAST_TOKEN_JSON` from local storage and clear in-memory config
+    /// fields so local logout state is always clean even if server-side invalidation fails.
+    pub async fn take_and_clear_fast_token(
+        &mut self,
+    ) -> CoreResult<Option<(FastToken, Option<String>)>> {
+        let mut token = self.load_persisted_fast_token().await?;
+        if token.is_none() {
+            if let Some(ref raw) = self.config.fast_token {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty() {
+                    token = Some(FastToken {
+                        token: trimmed.to_owned(),
+                        expiry: self.config.fast_token_expiry.clone(),
+                    });
+                }
+            }
+        }
+        let user_agent_id = match self.store.get_kv(KV_NS_AUTH, KV_USER_AGENT_ID).await? {
+            Some(bytes) => String::from_utf8(bytes)
+                .ok()
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .or_else(|| {
+                    self.config
+                        .user_agent_id
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                }),
+            None => self
+                .config
+                .user_agent_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+        };
+
+        let _ = self.store.delete_kv(KV_NS_AUTH, KV_FAST_TOKEN_JSON).await?;
+        self.config.fast_token = None;
+        self.config.fast_token_expiry = None;
+
+        Ok(token.map(|t| (t, user_agent_id)))
+    }
+
+    /// Run a bounded best-effort XEP-0484 §6 server-side FAST token invalidation over a
+    /// caller-supplied [`XmppTransport`]. Returns `true` iff the server confirmed `<success/>`.
+    pub async fn invalidate_fast_token_with_transport(
+        &self,
+        transport: Box<dyn XmppTransport>,
+        token: FastToken,
+        user_agent_id: Option<String>,
+    ) -> bool {
+        let mut cfg = XmppClientConfig::new(self.account_jid.clone(), String::new());
+        cfg.fast_token = Some(token);
+        cfg.user_agent_id = user_agent_id;
+        cfg.prefer_sasl2 = true;
+        let mut client = XmppClient::new(cfg, transport);
+        client
+            .invalidate_fast_token(FAST_TOKEN_INVALIDATION_TIMEOUT_MS)
+            .await
+            .is_ok()
+    }
+
+    /// Perform best-effort XEP-0484 §6 server-side FAST token invalidation using either a staged
+    /// transport (for tests/custom hosts) or a short-lived dial to the configured XMPP server,
+    /// bounded by [`FAST_TOKEN_INVALIDATION_TIMEOUT_MS`] so logout never hangs.
+    pub async fn invalidate_fast_token_best_effort(
+        &mut self,
+        token: FastToken,
+        user_agent_id: Option<String>,
+    ) -> bool {
+        let staged = self
+            .fast_invalidation_transport
+            .lock()
+            .ok()
+            .and_then(|mut g| g.take());
+        if let Some(transport) = staged {
+            return self
+                .invalidate_fast_token_with_transport(transport, token, user_agent_id)
+                .await;
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            use crate::protocol::AccountTransportMode;
+            use yakyu_xmpp::transport_native::{NativeTcpTransport, NativeTransportConfig};
+
+            if self.config.transport_mode == AccountTransportMode::WebSocket {
+                return false;
+            }
+            let domain = jid_domain(&self.account_jid).to_owned();
+            let mut net_cfg = NativeTransportConfig::for_domain(domain);
+            net_cfg.host_override = self.config.host_override.clone();
+            net_cfg.port_override = self.config.port_override;
+            net_cfg.tls_insecure = self.config.tls_insecure;
+            net_cfg.connect_timeout =
+                std::time::Duration::from_millis(FAST_TOKEN_INVALIDATION_TIMEOUT_MS);
+            net_cfg.direct_tls = match self.config.transport_mode {
+                AccountTransportMode::Auto => None,
+                AccountTransportMode::DirectTls => Some(true),
+                AccountTransportMode::StartTls => Some(false),
+                AccountTransportMode::WebSocket => return false,
+            };
+            let jid = self.account_jid.clone();
+            let fut = async move {
+                let transport = NativeTcpTransport::connect(&net_cfg).await?;
+                let mut cfg = XmppClientConfig::new(jid, String::new());
+                cfg.fast_token = Some(token);
+                cfg.user_agent_id = user_agent_id;
+                cfg.prefer_sasl2 = true;
+                let mut client = XmppClient::new(cfg, Box::new(transport));
+                client
+                    .invalidate_fast_token(FAST_TOKEN_INVALIDATION_TIMEOUT_MS)
+                    .await
+            };
+            matches!(
+                tokio::time::timeout(
+                    std::time::Duration::from_millis(FAST_TOKEN_INVALIDATION_TIMEOUT_MS),
+                    fut,
+                )
+                .await,
+                Ok(Ok(()))
+            )
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        {
+            use yakyu_xmpp::transport_wasm::WasmWebSocketTransport;
+
+            let Some(ws_url) = self.config.ws_url.clone().filter(|u| !u.trim().is_empty()) else {
+                return false;
+            };
+            let Ok(transport) = WasmWebSocketTransport::connect(&ws_url).await else {
+                return false;
+            };
+            self.invalidate_fast_token_with_transport(Box::new(transport), token, user_agent_id)
+                .await
+        }
+    }
+
     /// Perform the XMPP stream handshake (SASL/Bind/XEP-0198 SM resume or enable) over `transport`,
     /// persist SM & FAST state, and emit `ConnectionChanged`.
     pub async fn connect_with_transport(
@@ -557,12 +715,35 @@ impl AccountSession {
         transport: Box<dyn XmppTransport>,
     ) -> CoreResult<()> {
         self.initialize().await?;
-        self.set_status(ConnectionStatus::Connecting);
+        let was_reconnecting = matches!(self.status, ConnectionStatus::Reconnecting);
+        if !was_reconnecting {
+            self.set_status(ConnectionStatus::Connecting);
+        }
 
         let sm_resume_token = self.load_persisted_sm_token().await?;
         let had_sm_token = sm_resume_token.is_some();
-        let fast_token = self.load_persisted_fast_token().await?;
-        let user_agent_id = self.load_or_create_user_agent_id().await?;
+        let mut fast_token = self.load_persisted_fast_token().await?;
+        let mut seeded_legacy_fast = false;
+        if fast_token.is_none() {
+            if let Some(ref legacy_tok) = self.config.fast_token {
+                let trimmed = legacy_tok.trim();
+                if !trimmed.is_empty() {
+                    let seeded = FastToken {
+                        token: trimmed.to_owned(),
+                        expiry: self.config.fast_token_expiry.clone(),
+                    };
+                    let _ = self.persist_fast_token(&seeded).await;
+                    fast_token = Some(seeded);
+                    seeded_legacy_fast = true;
+                }
+            }
+        }
+        let user_agent_id = self
+            .load_or_create_user_agent_id_with_hint(
+                self.config.user_agent_id.as_deref(),
+                seeded_legacy_fast,
+            )
+            .await?;
 
         let mut cfg = XmppClientConfig::new(
             self.account_jid.clone(),
@@ -586,7 +767,18 @@ impl AccountSession {
                 {
                     let _ = self.clear_sm_state().await;
                 }
-                self.set_status(ConnectionStatus::Error(err.to_string()));
+                let is_auth_refused = matches!(err, yakyu_xmpp::XmppError::AuthRefused(_));
+                if is_auth_refused && self.config.password.as_deref().unwrap_or("").is_empty() {
+                    let _ = self
+                        .store
+                        .delete_kv(KV_NS_AUTH, KV_FAST_TOKEN_JSON)
+                        .await;
+                }
+                if is_auth_refused || !was_reconnecting {
+                    self.set_status(ConnectionStatus::Error(err.to_string()));
+                } else {
+                    self.set_status(ConnectionStatus::Reconnecting);
+                }
                 return Err(CoreError::Xmpp(err));
             }
         };
@@ -1117,19 +1309,21 @@ impl AccountSession {
     }
 
     /// Tear down a dead/broken connection WITHOUT sending `</stream:stream>` and WITHOUT clearing
-    /// the persisted XEP-0198 SM resume token, updating status to [`ConnectionStatus::Disconnected`]
-    /// so `is_connected()` becomes `false` cleanly before automatic reconnect/resumption.
+    /// the persisted XEP-0198 SM resume token, transitioning status directly to
+    /// [`ConnectionStatus::Reconnecting`] (NEVER `Disconnected`) so UI hosts keep `<ChatLayout />`
+    /// mounted with an inline reconnecting indicator instead of flashing `<LoginScreen />`.
     pub async fn drop_dead_connection_preserving_sm(&mut self) {
         let _ = self.persist_sm_state().await;
         self.client = None;
-        self.set_status(ConnectionStatus::Disconnected);
+        self.set_status(ConnectionStatus::Reconnecting);
     }
 
     /// Strictly cancel-safe read of the next raw [`XmppEvent`] from the XMPP client.
     ///
     /// Safe to cancel inside `tokio::select!` / `futures::select!`: performs NO store mutations
     /// or event processing until [`Self::process_xmpp_event`] is called. On stream EOF or error,
-    /// transitions connection status and emits `CoreEvent::ConnectionChanged`.
+    /// transitions connection status to `Reconnecting` (or `Error` only on `AuthRefused`) and
+    /// emits `CoreEvent::ConnectionChanged`.
     pub async fn poll_next_xmpp_event(&mut self) -> CoreResult<Option<XmppEvent>> {
         let res = {
             let client = self.require_client_mut()?;
@@ -1139,16 +1333,16 @@ impl AccountSession {
             Ok(Some(event)) => Ok(Some(event)),
             Ok(None) => {
                 let _ = self.persist_sm_state().await;
-                self.set_status(ConnectionStatus::Disconnected);
+                self.set_status(ConnectionStatus::Reconnecting);
                 Ok(None)
             }
             Err(err) => {
                 let _ = self.persist_sm_state().await;
                 if !self.is_connected() {
-                    if matches!(err, yakyu_xmpp::XmppError::Disconnected(_)) {
-                        self.set_status(ConnectionStatus::Disconnected);
-                    } else {
+                    if matches!(err, yakyu_xmpp::XmppError::AuthRefused(_)) {
                         self.set_status(ConnectionStatus::Error(err.to_string()));
+                    } else {
+                        self.set_status(ConnectionStatus::Reconnecting);
                     }
                 }
                 Err(CoreError::Xmpp(err))
@@ -1175,10 +1369,10 @@ impl AccountSession {
                     Err(err) => {
                         let _ = self.persist_sm_state().await;
                         if !self.is_connected() {
-                            if matches!(err, yakyu_xmpp::XmppError::Disconnected(_)) {
-                                self.set_status(ConnectionStatus::Disconnected);
-                            } else {
+                            if matches!(err, yakyu_xmpp::XmppError::AuthRefused(_)) {
                                 self.set_status(ConnectionStatus::Error(err.to_string()));
+                            } else {
+                                self.set_status(ConnectionStatus::Reconnecting);
                             }
                         }
                         return Err(CoreError::Xmpp(err));
@@ -1290,7 +1484,7 @@ impl AccountSession {
             }
             XmppEvent::Disconnected { .. } => {
                 let _ = self.persist_sm_state().await;
-                self.set_status(ConnectionStatus::Disconnected);
+                self.set_status(ConnectionStatus::Reconnecting);
             }
             XmppEvent::Message { message, raw } => {
                 if let Ok(xml) = element_to_xml(&raw) {
@@ -1300,6 +1494,17 @@ impl AccountSession {
                         xml,
                         timestamp_ms: now_ms(),
                     });
+                }
+                if let Some(vr) = parse_muc_voice_request(&raw) {
+                    self.events.emit(CoreEvent::MucVoiceRequestReceived {
+                        account_jid: self.account_jid.clone(),
+                        room_jid: canonical_bare_jid(&vr.room_jid),
+                        request_id: vr.request_id,
+                        user_jid: vr.user_jid,
+                        user_nick: vr.user_nick,
+                        role: vr.role,
+                    });
+                    return Ok(());
                 }
                 if let Some(inv) = parse_muc_invitation(&raw) {
                     let rec = MucInvitationRecord {
@@ -1758,9 +1963,25 @@ impl AccountSession {
     async fn execute_command_inner(&mut self, cmd: CoreCommand) -> CoreResult<Value> {
         self.initialize().await?;
         match cmd {
-            CoreCommand::Disconnect { .. } => {
+            CoreCommand::Disconnect {
+                invalidate_fast_token,
+                ..
+            } => {
+                let fast_pair = if invalidate_fast_token {
+                    self.take_and_clear_fast_token().await.ok().flatten()
+                } else {
+                    None
+                };
                 self.disconnect().await?;
-                Ok(json!({ "disconnected": true }))
+                let mut invalidated_on_server = false;
+                if let Some((tok, ua_id)) = fast_pair {
+                    invalidated_on_server =
+                        self.invalidate_fast_token_best_effort(tok, ua_id).await;
+                }
+                Ok(json!({
+                    "disconnected": true,
+                    "fastTokenInvalidated": invalidated_on_server,
+                }))
             }
             CoreCommand::SetPresence {
                 show,
@@ -2362,6 +2583,35 @@ impl AccountSession {
                 self.require_client_mut()?
                     .send_stanza(build_subscription_presence(&bare, pt))
                     .await?;
+                if approve {
+                    // Send reciprocal `<presence type="subscribe"/>` unless we already hold an
+                    // outbound presence subscription (`To` or `Both`).
+                    let already_subscribed_to_contact = self
+                        .store
+                        .list_roster()
+                        .await
+                        .ok()
+                        .and_then(|roster| {
+                            roster
+                                .into_iter()
+                                .find(|entry| canonical_bare_jid(&entry.jid) == bare)
+                        })
+                        .map(|entry| {
+                            matches!(
+                                entry.subscription,
+                                RosterSubscription::To | RosterSubscription::Both
+                            )
+                        })
+                        .unwrap_or(false);
+                    if !already_subscribed_to_contact {
+                        self.require_client_mut()?
+                            .send_stanza(build_subscription_presence(
+                                &bare,
+                                PresenceType::Subscribe,
+                            ))
+                            .await?;
+                    }
+                }
                 self.pending_subscriptions.remove(&bare);
                 Ok(json!({ "ok": true, "approved": approve }))
             }
@@ -2639,14 +2889,31 @@ impl AccountSession {
             }
             CoreCommand::FetchVcard { jid, .. } => {
                 let bare = canonical_bare_jid(&jid);
+                // Prefer XEP-0054 `vcard-temp` (universal across Prosody/ejabberd and preserves
+                // FN/ORG/EMAIL/ADR/PHOTO), falling back to XEP-0292 PEP `vcard4` when empty/absent.
+                let vcard_temp_iq = build_vcard_temp_get_iq(Some(&bare), None);
+                let vcard_temp = match self.require_client_mut()?.send_iq(vcard_temp_iq).await {
+                    Ok(reply) => reply
+                        .get_child("vCard", ns::VCARD_TEMP)
+                        .and_then(parse_vcard_temp_element),
+                    Err(_) => None,
+                };
+                if let Some(vcard) = vcard_temp {
+                    return Ok(serde_json::to_value(vcard)?);
+                }
                 let iq = build_pep_query_iq(Some(&bare), ns::VCARD4, Some("current"), Some(1), None);
-                let reply = self.require_client_mut()?.send_iq(iq).await?;
-                let items = parse_pep_items_iq(&reply)?;
-                let vcard = items
-                    .first()
-                    .and_then(|i| i.payload.as_ref())
-                    .and_then(parse_vcard4_element);
-                Ok(serde_json::to_value(vcard)?)
+                let vcard4 = match self.require_client_mut()?.send_iq(iq).await {
+                    Ok(reply) => parse_pep_items_iq(&reply)
+                        .ok()
+                        .and_then(|items| {
+                            items
+                                .first()
+                                .and_then(|i| i.payload.as_ref())
+                                .and_then(parse_vcard4_element)
+                        }),
+                    Err(_) => None,
+                };
+                Ok(serde_json::to_value(vcard4)?)
             }
             CoreCommand::JoinMuc {
                 room_jid,
@@ -2998,7 +3265,7 @@ impl AccountSession {
                     account_jid: self.account_jid.clone(),
                     status,
                 });
-                let _ = self.redecrypt_pending_messages_scoped(None, false).await;
+                let _ = self.redecrypt_pending_messages_scoped(None, !as_secondary).await;
                 Ok(serde_json::to_value(info)?)
             }
             CoreCommand::CreateBackup {
@@ -3070,7 +3337,10 @@ impl AccountSession {
                     account_jid: self.account_jid.clone(),
                     status,
                 });
-                let _ = self.redecrypt_pending_messages_scoped(None, false).await;
+                if self.is_connected() {
+                    let _ = self.sync_verifications_pull_internal().await;
+                }
+                let _ = self.redecrypt_pending_messages_scoped(None, true).await;
                 Ok(serde_json::to_value(result)?)
             }
             CoreCommand::SetKeyTrust {
@@ -3101,6 +3371,9 @@ impl AccountSession {
                 let _ = self
                     .redecrypt_pending_messages_scoped(Some(&peer), true)
                     .await;
+                if self.is_connected() && self.openpgp.primary_key().is_some() {
+                    let _ = self.sync_verifications_push_internal().await;
+                }
                 Ok(json!({ "verdict": verdict, "keys": keys }))
             }
             CoreCommand::GetTrustState { peer_jid, .. } => {
@@ -3121,17 +3394,7 @@ impl AccountSession {
             }
             CoreCommand::SyncVerifications { push, .. } => {
                 if push {
-                    let (payload, opts) = self
-                        .openpgp
-                        .build_verification_sync_pep_item(self.store.as_ref())
-                        .await?;
-                    self.send_pep_publish_with_reconfigure(
-                        VERIFICATION_SETS_NODE,
-                        Some("current"),
-                        payload,
-                        Some(&opts),
-                    )
-                    .await?;
+                    self.sync_verifications_push_internal().await?;
                     Ok(json!({
                         "pushed": true,
                         "syncVersion": self.openpgp.trust_records().sync_version,
@@ -3670,6 +3933,8 @@ impl AccountSession {
                 nickname,
                 note,
                 email,
+                org,
+                country,
                 ..
             } => {
                 let vcard = VCard4 {
@@ -3677,20 +3942,34 @@ impl AccountSession {
                     nickname: nickname.clone(),
                     email,
                     note,
+                    org,
+                    country,
                 };
-                let opts = PublishOptions {
-                    persist_items: Some(true),
-                    access_model: Some(AccessModel::Open),
-                    max_items: Some(MaxItems::Count(1)),
-                    ..PublishOptions::default()
+                // Fetch current XEP-0054 `vcard-temp` first so existing `<PHOTO>` and unmanaged
+                // children are preserved when replacing FN/ORG/EMAIL/ADR.
+                let get_iq = build_vcard_temp_get_iq(Some(&self.account_jid), None);
+                let existing_vcard = match self.require_client_mut()?.send_iq(get_iq).await {
+                    Ok(reply) => reply.get_child("vCard", ns::VCARD_TEMP).cloned(),
+                    Err(_) => None,
                 };
-                self.send_pep_publish_with_reconfigure(
-                    ns::VCARD4,
-                    Some("current"),
-                    build_vcard4_element(&vcard),
-                    Some(&opts),
-                )
-                .await?;
+                let set_iq = build_vcard_temp_set_iq(&vcard, existing_vcard.as_ref(), None);
+                if let Err(vcard_temp_err) = self.require_client_mut()?.send_iq(set_iq).await {
+                    // Fall back to XEP-0292 PEP vCard4 if the server does not support vcard-temp.
+                    let opts = PublishOptions {
+                        persist_items: Some(true),
+                        access_model: Some(AccessModel::Open),
+                        max_items: Some(MaxItems::Count(1)),
+                        ..PublishOptions::default()
+                    };
+                    self.send_pep_publish_with_reconfigure(
+                        ns::VCARD4,
+                        Some("current"),
+                        build_vcard4_element(&vcard),
+                        Some(&opts),
+                    )
+                    .await
+                    .map_err(|_| CoreError::from(vcard_temp_err))?;
+                }
                 if let Some(nick) = nickname.filter(|s| !s.trim().is_empty()) {
                     self.own_nickname = Some(nick.clone());
                     self.update_account_profile(Some(Some(nick)), None).await?;
@@ -4482,7 +4761,10 @@ impl AccountSession {
                     account_jid: self.account_jid.clone(),
                     status: status.clone(),
                 });
-                let _ = self.redecrypt_pending_messages_scoped(None, false).await;
+                if self.is_connected() {
+                    let _ = self.sync_verifications_pull_internal().await;
+                }
+                let _ = self.redecrypt_pending_messages_scoped(None, true).await;
                 Ok(serde_json::to_value(status)?)
             }
             CoreCommand::LockOpenPgp { .. } => {
@@ -4608,7 +4890,10 @@ impl AccountSession {
                     account_jid: self.account_jid.clone(),
                     status,
                 });
-                let _ = self.redecrypt_pending_messages_scoped(None, false).await;
+                if self.is_connected() {
+                    let _ = self.sync_verifications_pull_internal().await;
+                }
+                let _ = self.redecrypt_pending_messages_scoped(None, true).await;
                 Ok(serde_json::to_value(info)?)
             }
             CoreCommand::ExportSecretKey {
@@ -4775,7 +5060,10 @@ impl AccountSession {
                         account_jid: self.account_jid.clone(),
                         status,
                     });
-                    let _ = self.redecrypt_pending_messages_scoped(None, false).await;
+                    if self.is_connected() {
+                        let _ = self.sync_verifications_pull_internal().await;
+                    }
+                    let _ = self.redecrypt_pending_messages_scoped(None, true).await;
                     Ok(serde_json::to_value(res)?)
                 }
                 other => Err(CoreError::InvalidArgument(format!(
@@ -6005,7 +6293,20 @@ impl AccountSession {
         Ok(())
     }
 
-    async fn load_or_create_user_agent_id(&self) -> CoreResult<String> {
+    async fn load_or_create_user_agent_id_with_hint(
+        &self,
+        hint: Option<&str>,
+        prefer_hint: bool,
+    ) -> CoreResult<String> {
+        let clean_hint = hint.map(str::trim).filter(|s| !s.is_empty());
+        if prefer_hint {
+            if let Some(id) = clean_hint {
+                self.store
+                    .put_kv(KV_NS_AUTH, KV_USER_AGENT_ID, id.as_bytes())
+                    .await?;
+                return Ok(id.to_owned());
+            }
+        }
         if let Some(bytes) = self.store.get_kv(KV_NS_AUTH, KV_USER_AGENT_ID).await? {
             if let Ok(id) = String::from_utf8(bytes) {
                 if !id.trim().is_empty() {
@@ -6013,11 +6314,13 @@ impl AccountSession {
                 }
             }
         }
-        let generated = uuid::Uuid::new_v4().to_string();
+        let chosen = clean_hint
+            .map(str::to_owned)
+            .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         self.store
-            .put_kv(KV_NS_AUTH, KV_USER_AGENT_ID, generated.as_bytes())
+            .put_kv(KV_NS_AUTH, KV_USER_AGENT_ID, chosen.as_bytes())
             .await?;
-        Ok(generated)
+        Ok(chosen)
     }
 
     fn client_disco_info(&self) -> DiscoInfo {
@@ -6263,21 +6566,43 @@ impl AccountSession {
         Ok(())
     }
 
+    async fn sync_verifications_push_internal(&mut self) -> CoreResult<()> {
+        let (payload, opts) = self
+            .openpgp
+            .build_verification_sync_pep_item(self.store.as_ref())
+            .await?;
+        self.send_pep_publish_with_reconfigure(
+            VERIFICATION_SETS_NODE,
+            Some("current"),
+            payload,
+            Some(&opts),
+        )
+        .await?;
+        Ok(())
+    }
+
     async fn sync_verifications_pull_internal(
         &mut self,
     ) -> CoreResult<Option<crate::e2ee::VerificationSyncOutcome>> {
-        let iq = build_pep_query_iq(None, VERIFICATION_SETS_NODE, Some("current"), Some(1), None);
-        let reply = match self.require_client_mut()?.send_iq(iq).await {
-            Ok(r) => r,
-            Err(yakyu_xmpp::XmppError::StanzaError(ref info))
-                if info.condition == "item-not-found" =>
-            {
-                return Ok(None);
+        let mut payload: Option<Element> = None;
+        for node in [VERIFICATION_SETS_NODE, LEGACY_VERIFICATIONS_NODE] {
+            let iq = build_pep_query_iq(None, node, Some("current"), Some(1), None);
+            let reply = match self.require_client_mut()?.send_iq(iq).await {
+                Ok(r) => r,
+                Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                    if info.condition == "item-not-found" =>
+                {
+                    continue;
+                }
+                Err(err) => return Err(CoreError::Xmpp(err)),
+            };
+            let items = parse_pep_items_iq(&reply)?;
+            if let Some(el) = items.into_iter().next().and_then(|i| i.payload) {
+                payload = Some(el);
+                break;
             }
-            Err(err) => return Err(CoreError::Xmpp(err)),
-        };
-        let items = parse_pep_items_iq(&reply)?;
-        if let Some(payload) = items.first().and_then(|i| i.payload.as_ref()) {
+        }
+        if let Some(ref payload) = payload {
             let outcome = self
                 .openpgp
                 .apply_verification_sync_element(payload, self.store.as_ref())
@@ -6289,7 +6614,7 @@ impl AccountSession {
             });
             self.emit_openpgp_status_if_pqc_pins_changed();
             self.emit_all_peer_keys_updated();
-            let _ = self.redecrypt_pending_messages().await;
+            let _ = self.redecrypt_pending_messages_scoped(None, true).await;
             Ok(Some(outcome))
         } else {
             Ok(None)
@@ -11144,6 +11469,31 @@ pub async fn build_account_snapshot_from_store(
         .map(|m| (m.conversation_jid, m.last_read_stanza_id))
         .collect();
 
+    #[cfg(target_arch = "wasm32")]
+    let fast_token = {
+        let tok_opt = store
+            .get_kv(KV_NS_AUTH, KV_FAST_TOKEN_JSON)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|bytes| serde_json::from_slice::<FastToken>(&bytes).ok());
+        let ua_opt = store
+            .get_kv(KV_NS_AUTH, KV_USER_AGENT_ID)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .filter(|s| !s.trim().is_empty());
+        tok_opt.map(|t| crate::protocol::FastTokenSnapshot {
+            mechanism: yakyu_xmpp::sasl::FAST_MECHANISM_SHA256_NONE.to_owned(),
+            token: t.token,
+            expiry: t.expiry,
+            user_agent_id: ua_opt,
+        })
+    };
+    #[cfg(not(target_arch = "wasm32"))]
+    let fast_token = None;
+
     Ok(AccountSnapshot {
         account_jid: meta.account_jid,
         bound_jid: meta.bound_jid,
@@ -11174,6 +11524,7 @@ pub async fn build_account_snapshot_from_store(
         pending_subscriptions: meta.pending_subscriptions,
         pending_invitations: meta.pending_invitations,
         ignored_users: meta.ignored_users,
+        fast_token,
     })
 }
 

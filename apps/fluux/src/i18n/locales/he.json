@@ -1950,7 +1950,9 @@
     "windowControls": {
         "minimize": "מזער",
         "maximize": "הגדל",
-        "restore": "שחזר"
+        "restore": "שחזר",
+        "pin": "הצמד חלון מעל הכול",
+        "unpin": "בטל הצמדת חלון מעל הכול"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "שם התצוגה המוצג ברשימות החדרים ובכותרת.",

@@ -1,7 +1,7 @@
 // @scope.file yakyu_cli.config
-// @hash sha256:1854176780ffddd2
+// @hash sha256:8bf048b9cb645e5c
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
+// @ref default yakyu_core.protocol sha256:91d00b966b34099e
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_core.lib sha256:9525944224642a3d
@@ -341,6 +341,9 @@ pub fn build_account_config(
         auto_connect: false,
         data_dir: Some(data_dir.display().to_string()),
         passphrase: None,
+        fast_token: None,
+        fast_token_expiry: None,
+        user_agent_id: None,
     }
 }
 

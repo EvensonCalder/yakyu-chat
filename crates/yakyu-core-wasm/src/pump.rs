@@ -1,8 +1,8 @@
 // @scope.file yakyu_core_wasm.pump
 // @hash sha256:55caa32e363d12f2
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:107e098f32a3178b
-// @ref default yakyu_core.session sha256:342438c3ffed1fb5
+// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
+// @ref default yakyu_core.session sha256:9323469aadc2ea7e
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24

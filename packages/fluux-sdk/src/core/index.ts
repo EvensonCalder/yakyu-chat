@@ -7,7 +7,13 @@ export { XMPPClient } from './XMPPClient'
 
 // Client construction options live outside the leaf type layer.
 export type { XMPPClientConfig } from './clientConfig'
-export { createInMemoryFastTokenStorage, hasFastToken, deleteFastToken } from './fastTokenStorage'
+export {
+  createInMemoryFastTokenStorage,
+  fetchFastToken,
+  saveFastToken,
+  hasFastToken,
+  deleteFastToken,
+} from './fastTokenStorage'
 export type { FastToken, FastTokenStorageAdapter } from './fastTokenStorage'
 export { FastTokenLogoutError, ConnectionCancelledError } from './errors'
 

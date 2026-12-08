@@ -1,11 +1,11 @@
 // @scope.file tauri.core_host
-// @hash sha256:a3b57f77646fd629
+// @hash sha256:fd14126cc5a50b9b
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:107e098f32a3178b
-// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
+// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
+// @ref default yakyu_core.protocol sha256:91d00b966b34099e
 // @ref default tauri.notifications.mod sha256:6f36ff2ef3b22a13
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.session sha256:342438c3ffed1fb5
+// @ref default yakyu_core.session sha256:9323469aadc2ea7e
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
@@ -1214,7 +1214,7 @@ impl YakyuCoreHost {
         let target_account_jid = yakyu_core::runtime::command_account_jid(&cmd)
             .map(|j| canonical_bare_jid(&j));
         let disconnect_before = match &cmd {
-            CoreCommand::Disconnect { account_jid }
+            CoreCommand::Disconnect { account_jid, .. }
             | CoreCommand::RemoveAccount { account_jid, .. } => {
                 Some(canonical_bare_jid(account_jid))
             }
@@ -1239,6 +1239,7 @@ impl YakyuCoreHost {
                 account_jid,
                 purge_data: true,
                 preserve_openpgp_keys: false,
+                ..
             } => Some(canonical_bare_jid(account_jid)),
             _ => None,
         };
@@ -1334,6 +1335,7 @@ impl YakyuCoreHost {
                     let _ = rt
                         .dispatch(CoreCommand::Disconnect {
                             account_jid: bare.clone(),
+                            invalidate_fast_token: false,
                         })
                         .await;
                     self.refresh_fast_handles_from_runtime(&rt, &bare);
@@ -1508,6 +1510,7 @@ impl YakyuCoreHost {
                     let _ = rt
                         .dispatch(CoreCommand::Disconnect {
                             account_jid: bare.clone(),
+                            invalidate_fast_token: false,
                         })
                         .await;
                     self.refresh_fast_handles_from_runtime(&rt, &bare);
@@ -2611,6 +2614,7 @@ impl YakyuCoreHost {
                     let _ = rt
                         .dispatch(CoreCommand::Disconnect {
                             account_jid: account_jid.clone(),
+                            invalidate_fast_token: false,
                         })
                         .await;
                     self.refresh_fast_handles_from_runtime(&rt, &account_jid);
@@ -3140,7 +3144,12 @@ impl YakyuCoreHost {
         }
         for jid in jids {
             let mut rt = self.runtime.lock().await;
-            let _ = rt.dispatch(CoreCommand::Disconnect { account_jid: jid }).await;
+            let _ = rt
+                .dispatch(CoreCommand::Disconnect {
+                    account_jid: jid,
+                    invalidate_fast_token: false,
+                })
+                .await;
         }
     }
 
@@ -3867,6 +3876,7 @@ mod tests {
             account_jid: jid.to_string(),
             purge_data: false,
             preserve_openpgp_keys: true,
+            invalidate_fast_token: false,
         })
         .await
         .unwrap();
@@ -5427,6 +5437,7 @@ mod tests {
             account_jid: jid.into(),
             purge_data: false,
             preserve_openpgp_keys: true,
+            invalidate_fast_token: false,
         })
         .await
         .unwrap();

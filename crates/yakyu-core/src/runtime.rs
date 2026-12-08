@@ -1,10 +1,10 @@
 // @scope.file yakyu_core.runtime
-// @hash sha256:107e098f32a3178b
+// @hash sha256:048c65ea8578c49a
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
+// @ref default yakyu_core.protocol sha256:91d00b966b34099e
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_core.session sha256:342438c3ffed1fb5
+// @ref default yakyu_core.session sha256:9323469aadc2ea7e
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
@@ -424,6 +424,7 @@ impl YakyuRuntime {
                 account_jid,
                 purge_data,
                 preserve_openpgp_keys,
+                invalidate_fast_token,
             } => {
                 let bare = canonical_bare_jid(&account_jid);
                 if let Some(mut sess) = self.accounts.remove(&bare) {
@@ -434,7 +435,17 @@ impl YakyuRuntime {
                         .as_deref()
                         .map(PathBuf::from)
                         .or_else(|| self.default_data_dir.clone());
+                    let fast_pair = if invalidate_fast_token {
+                        sess.take_and_clear_fast_token().await.ok().flatten()
+                    } else {
+                        None
+                    };
                     let _ = sess.disconnect().await;
+                    let mut invalidated_on_server = false;
+                    if let Some((tok, ua_id)) = fast_pair {
+                        invalidated_on_server =
+                            sess.invalidate_fast_token_best_effort(tok, ua_id).await;
+                    }
                     let _ = sess.clear_auth_tokens().await;
                     if purge_data {
                         sess.store()
@@ -458,7 +469,12 @@ impl YakyuRuntime {
                             }
                         }
                     }
-                    return Ok(json!({ "removed": true, "purged": purge_data, "accountJid": bare }));
+                    return Ok(json!({
+                        "removed": true,
+                        "purged": purge_data,
+                        "accountJid": bare,
+                        "fastTokenInvalidated": invalidated_on_server,
+                    }));
                 }
                 if purge_data {
                     #[cfg(not(target_arch = "wasm32"))]
@@ -556,7 +572,7 @@ pub fn command_account_jid(cmd: &CoreCommand) -> Option<String> {
         CoreCommand::AddAccount { config } => Some(config.jid.clone()),
         CoreCommand::RemoveAccount { account_jid, .. }
         | CoreCommand::Connect { account_jid }
-        | CoreCommand::Disconnect { account_jid }
+        | CoreCommand::Disconnect { account_jid, .. }
         | CoreCommand::SetPresence { account_jid, .. }
         | CoreCommand::SetCsi { account_jid, .. }
         | CoreCommand::SendMessage { account_jid, .. }
@@ -720,6 +736,7 @@ mod tests {
             account_jid: jid.into(),
             purge_data: true,
             preserve_openpgp_keys: false,
+            invalidate_fast_token: false,
         })
         .await
         .unwrap();

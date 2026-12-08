@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.stanza.iq
-// @hash sha256:570ae6af2ca602eb
+// @hash sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.error sha256:146a04d222943891
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
@@ -758,7 +758,7 @@ pub fn parse_upload_slot_response(iq: &Element) -> Result<UploadSlot> {
     })
 }
 
-// --- XEP-0292 vCard4 ---
+// --- XEP-0292 vCard4 & XEP-0054 vcard-temp ---
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VCard4 {
@@ -766,51 +766,57 @@ pub struct VCard4 {
     pub nickname: Option<String>,
     pub email: Option<String>,
     pub note: Option<String>,
+    #[serde(default)]
+    pub org: Option<String>,
+    #[serde(default)]
+    pub country: Option<String>,
 }
 
 pub fn build_vcard4_element(vcard: &VCard4) -> Element {
     let mut v = Element::builder("vcard", ns::VCARD4);
-    if let Some(fn_text) = &vcard.full_name {
+    if let Some(fn_text) = vcard.full_name.as_deref().filter(|s| !s.is_empty()) {
         v = v.append(
             Element::builder("fn", ns::VCARD4)
-                .append(
-                    Element::builder("text", ns::VCARD4)
-                        .append(fn_text.as_str())
-                        .build(),
-                )
+                .append(Element::builder("text", ns::VCARD4).append(fn_text).build())
                 .build(),
         );
     }
-    if let Some(nick) = &vcard.nickname {
+    if let Some(nick) = vcard.nickname.as_deref().filter(|s| !s.is_empty()) {
         v = v.append(
             Element::builder("nickname", ns::VCARD4)
-                .append(
-                    Element::builder("text", ns::VCARD4)
-                        .append(nick.as_str())
-                        .build(),
-                )
+                .append(Element::builder("text", ns::VCARD4).append(nick).build())
                 .build(),
         );
     }
-    if let Some(email) = &vcard.email {
+    if let Some(org) = vcard.org.as_deref().filter(|s| !s.is_empty()) {
+        v = v.append(
+            Element::builder("org", ns::VCARD4)
+                .append(Element::builder("text", ns::VCARD4).append(org).build())
+                .build(),
+        );
+    }
+    if let Some(email) = vcard.email.as_deref().filter(|s| !s.is_empty()) {
         v = v.append(
             Element::builder("email", ns::VCARD4)
+                .append(Element::builder("text", ns::VCARD4).append(email).build())
+                .build(),
+        );
+    }
+    if let Some(country) = vcard.country.as_deref().filter(|s| !s.is_empty()) {
+        v = v.append(
+            Element::builder("adr", ns::VCARD4)
                 .append(
-                    Element::builder("text", ns::VCARD4)
-                        .append(email.as_str())
+                    Element::builder("country", ns::VCARD4)
+                        .append(country)
                         .build(),
                 )
                 .build(),
         );
     }
-    if let Some(note) = &vcard.note {
+    if let Some(note) = vcard.note.as_deref().filter(|s| !s.is_empty()) {
         v = v.append(
             Element::builder("note", ns::VCARD4)
-                .append(
-                    Element::builder("text", ns::VCARD4)
-                        .append(note.as_str())
-                        .build(),
-                )
+                .append(Element::builder("text", ns::VCARD4).append(note).build())
                 .build(),
         );
     }
@@ -827,11 +833,179 @@ pub fn parse_vcard4_element(el: &Element) -> Option<VCard4> {
             .map(|t| t.text())
             .filter(|s| !s.is_empty())
     };
-    Some(VCard4 {
+    let country = el
+        .get_child("adr", ns::VCARD4)
+        .and_then(|a| a.get_child("country", ns::VCARD4))
+        .map(|c| c.text())
+        .filter(|s| !s.is_empty());
+    let parsed = VCard4 {
         full_name: read_text("fn"),
         nickname: read_text("nickname"),
         email: read_text("email"),
         note: read_text("note"),
+        org: read_text("org"),
+        country,
+    };
+    if parsed.full_name.is_none()
+        && parsed.nickname.is_none()
+        && parsed.email.is_none()
+        && parsed.note.is_none()
+        && parsed.org.is_none()
+        && parsed.country.is_none()
+    {
+        return None;
+    }
+    Some(parsed)
+}
+
+/// Build an XEP-0054 `<iq type='get'><vCard xmlns='vcard-temp'/></iq>` query.
+pub fn build_vcard_temp_get_iq(to: Option<&str>, iq_id: Option<&str>) -> Element {
+    let mut iq = Element::builder("iq", ns::JABBER_CLIENT)
+        .attr(crate::nc("type"), "get")
+        .attr(
+            crate::nc("id"),
+            iq_id
+                .map(str::to_owned)
+                .unwrap_or_else(|| next_id("vcard_get")),
+        );
+    if let Some(target) = to {
+        iq = iq.attr(crate::nc("to"), target);
+    }
+    iq.append(Element::builder("vCard", ns::VCARD_TEMP).build())
+        .build()
+}
+
+/// Build an XEP-0054 `<iq type='set'><vCard xmlns='vcard-temp'>...</vCard></iq>` preserving
+/// unmanaged children (such as `<PHOTO>`) from `existing_vcard`.
+pub fn build_vcard_temp_set_iq(
+    vcard: &VCard4,
+    existing_vcard: Option<&Element>,
+    iq_id: Option<&str>,
+) -> Element {
+    let mut v = Element::builder("vCard", ns::VCARD_TEMP);
+
+    if let Some(existing) = existing_vcard {
+        for child in existing.children() {
+            let name = child.name();
+            let is_replaced = matches!(name, "FN" | "ORG" | "EMAIL" | "ADR")
+                || (name == "NICKNAME" && vcard.nickname.is_some())
+                || (name == "DESC" && vcard.note.is_some());
+            if !is_replaced {
+                v = v.append(child.clone());
+            }
+        }
+    }
+
+    if let Some(fn_text) = vcard.full_name.as_deref().filter(|s| !s.is_empty()) {
+        v = v.append(Element::builder("FN", ns::VCARD_TEMP).append(fn_text).build());
+    }
+    if let Some(nick) = vcard.nickname.as_deref().filter(|s| !s.is_empty()) {
+        v = v.append(
+            Element::builder("NICKNAME", ns::VCARD_TEMP)
+                .append(nick)
+                .build(),
+        );
+    }
+    if let Some(org) = vcard.org.as_deref().filter(|s| !s.is_empty()) {
+        v = v.append(
+            Element::builder("ORG", ns::VCARD_TEMP)
+                .append(
+                    Element::builder("ORGNAME", ns::VCARD_TEMP)
+                        .append(org)
+                        .build(),
+                )
+                .build(),
+        );
+    }
+    if let Some(email) = vcard.email.as_deref().filter(|s| !s.is_empty()) {
+        v = v.append(
+            Element::builder("EMAIL", ns::VCARD_TEMP)
+                .append(
+                    Element::builder("USERID", ns::VCARD_TEMP)
+                        .append(email)
+                        .build(),
+                )
+                .build(),
+        );
+    }
+    if let Some(country) = vcard.country.as_deref().filter(|s| !s.is_empty()) {
+        v = v.append(
+            Element::builder("ADR", ns::VCARD_TEMP)
+                .append(
+                    Element::builder("CTRY", ns::VCARD_TEMP)
+                        .append(country)
+                        .build(),
+                )
+                .build(),
+        );
+    }
+    if let Some(note) = vcard.note.as_deref().filter(|s| !s.is_empty()) {
+        v = v.append(Element::builder("DESC", ns::VCARD_TEMP).append(note).build());
+    }
+
+    Element::builder("iq", ns::JABBER_CLIENT)
+        .attr(crate::nc("type"), "set")
+        .attr(
+            crate::nc("id"),
+            iq_id
+                .map(str::to_owned)
+                .unwrap_or_else(|| next_id("vcard_set")),
+        )
+        .append(v.build())
+        .build()
+}
+
+/// Parse profile fields from an XEP-0054 `<vCard xmlns='vcard-temp'>` element.
+pub fn parse_vcard_temp_element(el: &Element) -> Option<VCard4> {
+    if !el.is("vCard", ns::VCARD_TEMP) {
+        return None;
+    }
+    let full_name = el
+        .get_child("FN", ns::VCARD_TEMP)
+        .map(|c| c.text())
+        .filter(|s| !s.is_empty());
+    let nickname = el
+        .get_child("NICKNAME", ns::VCARD_TEMP)
+        .map(|c| c.text())
+        .filter(|s| !s.is_empty());
+    let org = el
+        .get_child("ORG", ns::VCARD_TEMP)
+        .and_then(|o| o.get_child("ORGNAME", ns::VCARD_TEMP))
+        .map(|c| c.text())
+        .filter(|s| !s.is_empty());
+    let email = el
+        .get_child("EMAIL", ns::VCARD_TEMP)
+        .and_then(|e| e.get_child("USERID", ns::VCARD_TEMP))
+        .map(|c| c.text())
+        .filter(|s| !s.is_empty());
+    let country = el
+        .get_child("ADR", ns::VCARD_TEMP)
+        .and_then(|a| a.get_child("CTRY", ns::VCARD_TEMP))
+        .map(|c| c.text())
+        .filter(|s| !s.is_empty());
+    let note = el
+        .get_child("DESC", ns::VCARD_TEMP)
+        .or_else(|| el.get_child("NOTE", ns::VCARD_TEMP))
+        .map(|c| c.text())
+        .filter(|s| !s.is_empty());
+
+    if full_name.is_none()
+        && nickname.is_none()
+        && org.is_none()
+        && email.is_none()
+        && country.is_none()
+        && note.is_none()
+    {
+        return None;
+    }
+
+    Some(VCard4 {
+        full_name,
+        nickname,
+        email,
+        note,
+        org,
+        country,
     })
 }
 
@@ -1079,5 +1253,62 @@ mod tests {
             calculate_caps_hash(&identities, &features),
             "QgayPKawpkPSDYmwT/WM94uAlu0="
         );
+    }
+
+    #[test]
+    fn vcard_temp_and_vcard4_org_country_round_trip_preserves_photo() {
+        let existing = Element::builder("vCard", ns::VCARD_TEMP)
+            .append(Element::builder("FN", ns::VCARD_TEMP).append("Old Name").build())
+            .append(
+                Element::builder("PHOTO", ns::VCARD_TEMP)
+                    .append(
+                        Element::builder("TYPE", ns::VCARD_TEMP)
+                            .append("image/png")
+                            .build(),
+                    )
+                    .append(
+                        Element::builder("BINVAL", ns::VCARD_TEMP)
+                            .append("QUFB")
+                            .build(),
+                    )
+                    .build(),
+            )
+            .build();
+        let vcard = VCard4 {
+            full_name: Some("Alice Example".into()),
+            nickname: Some("Alice".into()),
+            email: Some("alice@example.com".into()),
+            note: Some("Hello".into()),
+            org: Some("Acme Corp".into()),
+            country: Some("Japan".into()),
+        };
+
+        let set_iq = build_vcard_temp_set_iq(&vcard, Some(&existing), Some("vc-1"));
+        let vc_el = set_iq.get_child("vCard", ns::VCARD_TEMP).unwrap();
+        let photo = vc_el
+            .get_child("PHOTO", ns::VCARD_TEMP)
+            .expect("PHOTO must be preserved");
+        assert_eq!(
+            photo.get_child("BINVAL", ns::VCARD_TEMP).map(|e| e.text()),
+            Some("QUFB".into())
+        );
+        assert_eq!(
+            vc_el
+                .get_child("ORG", ns::VCARD_TEMP)
+                .and_then(|o| o.get_child("ORGNAME", ns::VCARD_TEMP))
+                .map(|e| e.text()),
+            Some("Acme Corp".into())
+        );
+        assert_eq!(
+            vc_el
+                .get_child("ADR", ns::VCARD_TEMP)
+                .and_then(|a| a.get_child("CTRY", ns::VCARD_TEMP))
+                .map(|e| e.text()),
+            Some("Japan".into())
+        );
+        assert_eq!(parse_vcard_temp_element(vc_el), Some(vcard.clone()));
+
+        let v4_el = build_vcard4_element(&vcard);
+        assert_eq!(parse_vcard4_element(&v4_el), Some(vcard));
     }
 }

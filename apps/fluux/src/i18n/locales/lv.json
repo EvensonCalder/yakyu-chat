@@ -1951,7 +1951,9 @@
     "windowControls": {
         "minimize": "Minimizēt",
         "maximize": "Maksimizēt",
-        "restore": "Atjaunot"
+        "restore": "Atjaunot",
+        "pin": "Piespraust logu virspusē",
+        "unpin": "Atspraust logu no virspuses"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Attēlojamais nosaukums istabu sarakstā un galvenē.",

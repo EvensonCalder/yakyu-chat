@@ -3,7 +3,7 @@
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.openpgp.registration sha256:328d7e3c5e3c9d40
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
-// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
+// @ref default fluux.core_bridge.adapter.client sha256:626e4c75f60988be
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae

@@ -1948,7 +1948,9 @@
     "windowControls": {
         "minimize": "Minimer",
         "maximize": "Maksimer",
-        "restore": "Gjenopprett"
+        "restore": "Gjenopprett",
+        "pin": "Fest vinduet øverst",
+        "unpin": "Løsne vinduet fra toppen"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Visningsnavnet som vises i romlister og overskriften.",

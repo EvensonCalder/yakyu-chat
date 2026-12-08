@@ -1580,6 +1580,7 @@ describe('CoreBridge P0/P1/P2 parity regressions', () => {
       account_jid: alice,
       purge_data: false,
       preserve_openpgp_keys: true,
+      invalidate_fast_token: true,
     })
 
     // Account-scoped clearAccountLocalData initializes bridge and purges SQLite/IndexedDB
@@ -1868,8 +1869,29 @@ describe('CoreBridge P0/P1/P2 parity regressions', () => {
       })
     })
 
-    // P1-9: PushRegistrar enable/disable/registerDevice
-    const reg = await adapter.push.registerDevice()
+    // P1-9: PushRegistrar enable/disable/registerDevice (real IQ round-trip)
+    bridge.onCommand('sendRawIq', (cmd) => {
+      const xml = String((cmd as { iq_xml?: string }).iq_xml ?? '')
+      if (xml.includes('register-push-apns')) {
+        return (
+          '<iq type="result" from="push.example.com" id="reg1">' +
+          '<command xmlns="http://jabber.org/protocol/commands" node="register-push-apns" status="completed">' +
+          '<x xmlns="jabber:x:data" type="result">' +
+          '<field var="jid"><value>push.example.com</value></field>' +
+          '<field var="node"><value>node-123</value></field>' +
+          '<field var="secret"><value>sec-456</value></field>' +
+          '</x></command></iq>'
+        )
+      }
+      return '<iq type="result" id="ok"/>'
+    })
+    const reg = await adapter.push.registerDevice({
+      appServer: 'push.example.com',
+      command: 'register-push-apns',
+      deviceId: 'dev-1',
+      token: 'tok-1',
+    })
+    expect(reg).toEqual({ jid: 'push.example.com', node: 'node-123', secret: 'sec-456' })
     await expect(adapter.push.enable(reg)).resolves.toBeUndefined()
     await expect(adapter.push.disable(reg)).resolves.toBeUndefined()
 

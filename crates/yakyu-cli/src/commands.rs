@@ -1,18 +1,18 @@
 // @scope.file yakyu_cli.commands
-// @hash sha256:be34fc7042348501
+// @hash sha256:23a9c0d60525c0a8
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.cli sha256:9861d38b7dcec17b
-// @ref default yakyu_cli.config sha256:1854176780ffddd2
+// @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
 // @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
-// @ref default yakyu_core.runtime sha256:107e098f32a3178b
-// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
+// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
+// @ref default yakyu_core.protocol sha256:91d00b966b34099e
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_store.sqlite sha256:3c30c1c38a51f2a8
 // @ref default yakyu_store.traits sha256:fa499829691f5920
-// @ref default yakyu_core.session sha256:342438c3ffed1fb5
+// @ref default yakyu_core.session sha256:9323469aadc2ea7e
 // @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
 // @ref default yakyu_core.lib sha256:9525944224642a3d
 // Headless CLI command executor implementing all `yakyu` subcommands (`login`, `logout`, `accounts`, `status`, `send`, `listen`, `mam`, `muc`, `keys`, `backup`, `trust`, `upload`, `download`, `sync`, and `export`) with offline-first local SQLite/OpenPGP operations and clean online XMPP session lifecycle.
@@ -149,6 +149,7 @@ async fn disconnect_cleanly(runtime: &mut YakyuRuntime, bare: &str) {
     let _ = runtime
         .dispatch(CoreCommand::Disconnect {
             account_jid: bare.to_owned(),
+            invalidate_fast_token: false,
         })
         .await;
 }

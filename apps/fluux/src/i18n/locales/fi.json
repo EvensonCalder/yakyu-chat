@@ -1948,7 +1948,9 @@
     "windowControls": {
         "minimize": "Pienennä",
         "maximize": "Suurenna",
-        "restore": "Palauta"
+        "restore": "Palauta",
+        "pin": "Kiinnitä ikkuna päällimmäiseksi",
+        "unpin": "Irrota ikkuna päällimmäisestä"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Huoneluettelossa ja otsikossa näkyvä nimi.",

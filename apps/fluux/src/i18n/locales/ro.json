@@ -1952,7 +1952,9 @@
     "windowControls": {
         "minimize": "Minimizează",
         "maximize": "Maximizează",
-        "restore": "Restaurează"
+        "restore": "Restaurează",
+        "pin": "Fixează fereastra deasupra",
+        "unpin": "Anulează fixarea ferestrei"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Numele afișat în lista camerelor și în antet.",

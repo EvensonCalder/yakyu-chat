@@ -1,12 +1,12 @@
 // @scope.file app.components.app_bar
-// @hash sha256:295b6385117d60d7
+// @hash sha256:7538156097625a78
 // @ref default app.hooks.use_window_title sha256:98d8df4fd6e93529
 // Render the desktop window chrome bar with history back/forward controls, native window title or command-palette trigger, macOS traffic-light insets, and Tauri drag/maximize handling.
 
 import { memo, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type SyntheticEvent } from 'react'
 import { useNavigate, useLocation, useNavigationType } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Pin } from 'lucide-react'
 import { useIsDesktop } from '@/hooks/useIsDesktop'
 import { useHasHover } from '@/hooks/useHasHover'
 import { useFullscreen } from '@/hooks/useFullscreen'
@@ -16,8 +16,13 @@ import { useCustomWindowChrome } from '@/platform/windowChrome'
 import { formatWindowTitle, useNativeWindowTitle, useOpenConversationName } from '@/hooks/useWindowTitle'
 import { WINDOW_CONTROLS_WIDTH } from './WindowControls'
 
-// Minimal shape of the Tauri window methods we drive for window dragging.
-type DraggableWindow = { startDragging: () => Promise<void>; toggleMaximize: () => Promise<void> }
+// Minimal shape of the Tauri window methods we drive for window dragging and always-on-top.
+type DraggableWindow = {
+  startDragging: () => Promise<void>
+  toggleMaximize: () => Promise<void>
+  isAlwaysOnTop?: () => Promise<boolean>
+  setAlwaysOnTop?: (alwaysOnTop: boolean) => Promise<void>
+}
 
 // macOS detection — only macOS overlays native traffic lights onto the webview,
 // so only there does the bar need to reserve space at its start. Tauri detection
@@ -62,7 +67,7 @@ function WindowTitle() {
  * webview ignores the drag region.
  */
 // @scope app.window.titlebar_drag_zoom
-// @hash sha256:9ad6ca4e0d3d077d
+// @hash sha256:e214ccd44da79a1a
 // @implements spec.desktop_window_chrome sha256:ee300e449ef92272
 // @ref default app.hooks.use_fullscreen sha256:f6c9e3788aead560
 // @ref default app.hooks.use_has_hover sha256:0f08b8fd6b885efb
@@ -89,16 +94,46 @@ export const AppBar = memo(function AppBar() {
   const dragWindowRef = useRef<DraggableWindow | null>(null)
   const lastDragMouseDownRef = useRef<{ time: number; x: number; y: number } | null>(null)
   const skipNextDoubleClickRef = useRef(false)
+  const pinToggledByUserRef = useRef(false)
+  const [isPinned, setIsPinned] = useState(false)
   useEffect(() => {
-    if (!isDesktopShell) return
+    if (!isDesktopShell) {
+      pinToggledByUserRef.current = false
+      setIsPinned(false)
+      return
+    }
     let cancelled = false
+    pinToggledByUserRef.current = false
     void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => {
-      if (!cancelled) dragWindowRef.current = getCurrentWindow() as unknown as DraggableWindow
+      if (cancelled) return
+      const win = getCurrentWindow() as unknown as DraggableWindow
+      dragWindowRef.current = win
+      void win.isAlwaysOnTop?.().then((pinned) => {
+        if (!cancelled && !pinToggledByUserRef.current) setIsPinned(Boolean(pinned))
+      }).catch(() => {})
     })
     return () => {
       cancelled = true
     }
   }, [isDesktopShell])
+
+  const handleTogglePin = async () => {
+    if (!isDesktopShell) return
+    pinToggledByUserRef.current = true
+    const next = !isPinned
+    setIsPinned(next)
+    try {
+      let win = dragWindowRef.current
+      if (!win) {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window')
+        win = getCurrentWindow() as unknown as DraggableWindow
+        dragWindowRef.current = win
+      }
+      await win.setAlwaysOnTop?.(next)
+    } catch {
+      setIsPinned(!next)
+    }
+  }
 
   // React Router stores a numeric index in history state; re-read it on every
   // navigation (useLocation re-renders us). `currentIdx` is the position in the
@@ -177,6 +212,26 @@ export const AppBar = memo(function AppBar() {
   const iconButton =
     'flex items-center justify-center size-7 rounded-md text-fluux-muted hover:text-fluux-text hover:bg-fluux-bg/60 transition-colors disabled:opacity-40 disabled:pointer-events-none'
 
+  const pinLabel = isPinned
+    ? t('windowControls.unpin', 'Unpin window from top')
+    : t('windowControls.pin', 'Pin window on top')
+  const pinButton = isDesktopShell ? (
+    <button
+      type="button"
+      onClick={() => void handleTogglePin()}
+      aria-label={pinLabel}
+      aria-pressed={isPinned}
+      title={pinLabel}
+      className={
+        isPinned
+          ? 'flex items-center justify-center size-7 rounded-md text-fluux-accent bg-fluux-accent/15 hover:bg-fluux-accent/25 transition-colors'
+          : iconButton
+      }
+    >
+      <Pin className={isPinned ? 'size-4 fill-current' : 'size-4'} />
+    </button>
+  ) : null
+
   return (
     <div
       onMouseDownCapture={blockModalInteraction}
@@ -214,11 +269,14 @@ export const AppBar = memo(function AppBar() {
       </div>
 
       {isTitleBar ? (
-        <WindowTitle />
+        <>
+          <WindowTitle />
+          {pinButton}
+        </>
       ) : (
-        /* Global command palette (⌘K) — a plain shortcut pill. Deliberately
-           not a magnifier, so it doesn't read as the sidebar's message search. */
-        <div className="flex-1 flex justify-end">
+        /* Desktop always-on-top pin + global command palette (⌘K) pill. */
+        <div className="flex-1 flex items-center justify-end gap-1.5">
+          {pinButton}
           {/* transition-[background-color], not transition-colors: only the fill
               changes on hover. Transitioning border-color makes the full-opacity
               fluux-bg border lag the instant theme-variable swap, so the stale

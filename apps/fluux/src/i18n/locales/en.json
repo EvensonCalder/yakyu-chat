@@ -1948,7 +1948,9 @@
     "windowControls": {
         "minimize": "Minimize",
         "maximize": "Maximize",
-        "restore": "Restore"
+        "restore": "Restore",
+        "pin": "Pin window on top",
+        "unpin": "Unpin window from top"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "The display name shown in room listings and the header.",

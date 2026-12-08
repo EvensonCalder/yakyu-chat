@@ -1948,7 +1948,9 @@
     "windowControls": {
         "minimize": "Kis méret",
         "maximize": "Teljes méret",
-        "restore": "Előző méret"
+        "restore": "Előző méret",
+        "pin": "Ablak rögzítése felül",
+        "unpin": "Ablak rögzítésének feloldása"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "A szobalistákban és a fejlécben megjelenő megjelenítési név.",

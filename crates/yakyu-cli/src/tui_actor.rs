@@ -1,17 +1,17 @@
 // @scope.file yakyu_cli.tui_actor
-// @hash sha256:095d938078dadf00
+// @hash sha256:67a25623072db7be
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_cli.config sha256:1854176780ffddd2
+// @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
 // @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
-// @ref default yakyu_core.runtime sha256:107e098f32a3178b
-// @ref default yakyu_core.session sha256:342438c3ffed1fb5
-// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
+// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
+// @ref default yakyu_core.session sha256:9323469aadc2ea7e
+// @ref default yakyu_core.protocol sha256:91d00b966b34099e
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // @ref default yakyu_core.lib sha256:9525944224642a3d
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.stanza.iq sha256:570ae6af2ca602eb
+// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.transport_native sha256:a29ab43b8ff10a8b
 // Dedicated background Tokio actor owning `YakyuRuntime` for the ratatui TUI. Keeps the main UI loop 100% non-blocking, runs cancel-safe multi-account XMPP pumping (`poll_account_event` -> uncancellable `process_account_event`), manages XEP-0199 keepalive pings and exponential-backoff auto-reconnect, enforces restore-first PEP identity probing during login, and offloads media/clipboard/export I/O to independent worker tasks.
 
@@ -710,7 +710,10 @@ async fn run_actor_loop(
                     {
                         let _ = tokio::time::timeout(
                             Duration::from_millis(120),
-                            runtime.dispatch(CoreCommand::Disconnect { account_jid: jid }),
+                            runtime.dispatch(CoreCommand::Disconnect {
+                                account_jid: jid,
+                                invalidate_fast_token: false,
+                            }),
                         )
                         .await;
                     }
@@ -972,6 +975,7 @@ async fn run_actor_loop(
                                                 account_jid: bare.clone(),
                                                 purge_data: false,
                                                 preserve_openpgp_keys: true,
+                                                invalidate_fast_token: false,
                                             })
                                             .await;
                                     }
@@ -1725,6 +1729,7 @@ async fn complete_login_after_dial(
                         account_jid: bare.clone(),
                         purge_data: false,
                         preserve_openpgp_keys: true,
+                        invalidate_fast_token: false,
                     })
                     .await;
             }
@@ -1746,6 +1751,7 @@ async fn complete_login_after_dial(
                     account_jid: bare.clone(),
                     purge_data: false,
                     preserve_openpgp_keys: true,
+                    invalidate_fast_token: false,
                 })
                 .await;
         }

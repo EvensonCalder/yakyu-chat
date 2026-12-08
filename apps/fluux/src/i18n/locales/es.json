@@ -1952,7 +1952,9 @@
     "windowControls": {
         "minimize": "Minimizar",
         "maximize": "Maximizar",
-        "restore": "Restaurar"
+        "restore": "Restaurar",
+        "pin": "Fijar ventana siempre visible",
+        "unpin": "Desfijar ventana"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "El nombre mostrado en la lista de salas y en el encabezado.",

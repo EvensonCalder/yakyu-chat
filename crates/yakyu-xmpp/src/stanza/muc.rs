@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.stanza.muc
-// @hash sha256:c8ee2f0eb25dd17b
+// @hash sha256:8aacd61ebbc2707c
 // @ref default yakyu_xmpp.error sha256:146a04d222943891
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
@@ -735,6 +735,91 @@ pub fn parse_muc_invitation(message: &Element) -> Option<MucInvitation> {
     None
 }
 
+/// XEP-0045 §8.6 voice request data-form `FORM_TYPE` value.
+pub const MUC_REQUEST_FORM_TYPE: &str = "http://jabber.org/protocol/muc#request";
+
+/// Parsed incoming XEP-0045 §8.6 MUC voice request approval form delivered to room moderators.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MucVoiceRequest {
+    pub room_jid: String,
+    pub request_id: String,
+    pub user_jid: String,
+    pub user_nick: String,
+    pub role: String,
+}
+
+/// Parse an incoming XEP-0045 §8.6 MUC voice request `<message>` carrying a
+/// `<x xmlns='jabber:x:data' type='form'>` with `FORM_TYPE = http://jabber.org/protocol/muc#request`.
+///
+/// Rejects messages sent from a full JID (occupant whispers cannot spoof room service forms),
+/// error/groupchat/chat/headline messages, and forms with duplicate field `var`s or multi-value
+/// fields so ambiguous identities can never become actionable moderator approvals.
+pub fn parse_muc_voice_request(message: &Element) -> Option<MucVoiceRequest> {
+    if message.name() != "message" {
+        return None;
+    }
+    if let Some(msg_type) = message.attr("type") {
+        if msg_type != "normal" {
+            return None;
+        }
+    }
+    let from = message.attr("from")?.trim();
+    if from.is_empty() || from.contains('/') {
+        return None;
+    }
+
+    let form = message
+        .children()
+        .find(|c| c.is("x", ns::DATA_FORMS) && c.attr("type") == Some("form"))?;
+
+    let mut values: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    for field in form.children().filter(|c| c.is("field", ns::DATA_FORMS)) {
+        let var = field.attr("var")?.trim();
+        if var.is_empty() || values.contains_key(var) {
+            return None;
+        }
+        let field_values: Vec<String> = field
+            .children()
+            .filter(|c| c.is("value", ns::DATA_FORMS))
+            .map(|v| v.text())
+            .collect();
+        if field_values.len() > 1 {
+            return None;
+        }
+        if field_values.is_empty() && var != "muc#request_allow" {
+            return None;
+        }
+        values.insert(var.to_owned(), field_values.into_iter().next().unwrap_or_default());
+    }
+
+    if values.get("FORM_TYPE").map(String::as_str) != Some(MUC_REQUEST_FORM_TYPE) {
+        return None;
+    }
+
+    let user_jid = values.get("muc#jid").map(|s| s.trim()).filter(|s| !s.is_empty())?.to_owned();
+    let user_nick = values
+        .get("muc#roomnick")
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())?
+        .to_owned();
+    let role = values.get("muc#role").map(|s| s.trim()).filter(|s| !s.is_empty())?.to_owned();
+
+    let request_id = message
+        .attr("id")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| next_id("vr"));
+
+    Some(MucVoiceRequest {
+        room_jid: from.to_owned(),
+        request_id,
+        user_jid,
+        user_nick,
+        role,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -826,5 +911,40 @@ mod tests {
         assert_eq!(tomb.moderated_by.as_deref(), Some("modnick"));
         assert_eq!(tomb.reason.as_deref(), Some("off-topic"));
         assert_eq!(tomb.retracted_stamp.as_deref(), Some("2026-12-07T12:00:00Z"));
+    }
+
+    #[test]
+    fn muc_voice_request_parse_and_spoof_rejection() {
+        let xml = format!(
+            "<message xmlns='jabber:client' from='room@conf.example.com' to='mod@example.com/r' id='vr-42'>\
+                <x xmlns='{}' type='form'>\
+                    <title>Voice Request</title>\
+                    <field var='FORM_TYPE' type='hidden'><value>{}</value></field>\
+                    <field var='muc#role' type='text-single'><value>participant</value></field>\
+                    <field var='muc#jid' type='jid-single'><value>visitor@example.com/web</value></field>\
+                    <field var='muc#roomnick' type='text-single'><value>VisitorNick</value></field>\
+                    <field var='muc#request_allow' type='boolean'><value>false</value></field>\
+                </x>\
+            </message>",
+            ns::DATA_FORMS,
+            MUC_REQUEST_FORM_TYPE
+        );
+        let parsed = parse_muc_voice_request(&parse_xml(&xml).unwrap()).unwrap();
+        assert_eq!(parsed.room_jid, "room@conf.example.com");
+        assert_eq!(parsed.request_id, "vr-42");
+        assert_eq!(parsed.user_jid, "visitor@example.com/web");
+        assert_eq!(parsed.user_nick, "VisitorNick");
+        assert_eq!(parsed.role, "participant");
+
+        // Spoofed whisper from full occupant JID MUST be rejected.
+        let spoofed = xml.replace("from='room@conf.example.com'", "from='room@conf.example.com/evil'");
+        assert!(parse_muc_voice_request(&parse_xml(&spoofed).unwrap()).is_none());
+
+        // Duplicate field `var` MUST be rejected.
+        let dup = xml.replace(
+            "<field var='muc#request_allow' type='boolean'><value>false</value></field>",
+            "<field var='muc#jid' type='jid-single'><value>other@example.com</value></field>",
+        );
+        assert!(parse_muc_voice_request(&parse_xml(&dup).unwrap()).is_none());
     }
 }

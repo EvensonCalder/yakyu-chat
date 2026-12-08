@@ -1950,7 +1950,9 @@
     "windowControls": {
         "minimize": "Minimeeri",
         "maximize": "Maksimeeri",
-        "restore": "Taasta"
+        "restore": "Taasta",
+        "pin": "Kinnita aken pealmiseks",
+        "unpin": "Vabasta aken pealmisest asendist"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Kuvatav nimi ruumide loendis ja päises.",

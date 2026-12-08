@@ -1953,7 +1953,9 @@
     "windowControls": {
         "minimize": "Minimalizovať",
         "maximize": "Maximalizovať",
-        "restore": "Obnoviť"
+        "restore": "Obnoviť",
+        "pin": "Pripnúť okno navrch",
+        "unpin": "Odopnúť okno z vrchu"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Zobrazovaný názov v zozname miestností a v hlavičke.",

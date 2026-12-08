@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.types
-// @hash sha256:8c7bc85f7f9bfd22
+// @hash sha256:451de549786872be
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
+// @ref default yakyu_core.protocol sha256:91d00b966b34099e
 // Canonical TypeScript types mirroring `crates/yakyu-core/src/protocol.rs` (exact serde JSON wire format), unified `CoreBridge` interface, structured error normalization, and Web Worker RPC envelopes shared identically by Tauri desktop/mobile and Web/PWA builds. Intentionally excludes CLI-only plaintext history export.
 
 export type AccountTransportMode = 'auto' | 'directTls' | 'startTls' | 'webSocket'
@@ -18,6 +18,9 @@ export interface AccountConfig {
   autoConnect?: boolean
   dataDir?: string
   passphrase?: string
+  fastToken?: string
+  fastTokenExpiry?: string
+  userAgentId?: string
 }
 
 export type ConnectionStatus =
@@ -39,7 +42,7 @@ export type KeyProfile = 'v4-cv25519' | 'v6-cv25519' | 'v6-pqc' | 'v6-pqc-high'
 
 export type KeyDecision = 'verified' | 'tofu' | 'untrusted' | 'held'
 
-export type KeyTrustLevel = 'verified' | 'tofu' | 'untrusted' | 'unknown'
+export type KeyTrustLevel = 'verified' | 'introduced' | 'tofu' | 'untrusted' | 'unknown'
 
 export type NotUsedReason = 'awaiting-decision' | 'trust-pending' | 'distrusted'
 
@@ -97,6 +100,8 @@ export interface OpenPgpAccountStatus {
   ownKeyConflict?: OwnKeyConflictInfo | null
   keychainBacked?: boolean
   recoveryNeeded?: boolean
+  vaultError?: string | null
+  keyStorageUnavailable?: boolean
 }
 
 export interface KeyStanding {
@@ -116,6 +121,7 @@ export interface PeerKeySummary {
   encryptionAlgorithms: string[]
   standing: KeyStanding
   createdAt?: string
+  publicArmored?: string
 }
 
 export type PresenceShow = 'chat' | 'away' | 'xa' | 'dnd'
@@ -372,6 +378,13 @@ export interface NotificationPayload {
   timestampMs: number
 }
 
+export interface FastTokenSnapshot {
+  mechanism: string
+  token: string
+  expiry?: string | null
+  userAgentId?: string | null
+}
+
 /** Complete serializable hydration state for one account. */
 export interface AccountSnapshot {
   accountJid: string
@@ -403,6 +416,7 @@ export interface AccountSnapshot {
   pendingSubscriptions?: string[]
   pendingInvitations?: MucInvitationRecord[]
   ignoredUsers?: string[]
+  fastToken?: FastTokenSnapshot | null
 }
 
 /** Complete multi-account UI hydration snapshot enabling instant WebView / PWA rehydration. */
@@ -561,9 +575,10 @@ export type CoreCommand =
       account_jid: string
       purge_data?: boolean
       preserve_openpgp_keys?: boolean
+      invalidate_fast_token?: boolean
     }
   | { type: 'connect'; account_jid: string }
-  | { type: 'disconnect'; account_jid: string }
+  | { type: 'disconnect'; account_jid: string; invalidate_fast_token?: boolean }
   | {
       type: 'setPresence'
       account_jid: string
@@ -898,6 +913,8 @@ export type CoreCommand =
       nickname?: string | null
       note?: string | null
       email?: string | null
+      org?: string | null
+      country?: string | null
     }
   | {
       type: 'changePassword'
@@ -1229,6 +1246,15 @@ export type CoreEvent =
       type: 'mucInvitationReceived'
       account_jid: string
       invitation: MucInvitationRecord
+    }
+  | {
+      type: 'mucVoiceRequestReceived'
+      account_jid: string
+      room_jid: string
+      request_id: string
+      user_jid: string
+      user_nick: string
+      role: string
     }
   | {
       type: 'mucSubjectChanged'

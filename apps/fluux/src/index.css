@@ -1787,7 +1787,13 @@ html, body {
   will-change: opacity;
   z-index: 11;
 }
-.composer-card:not(:focus-within) .composer-drawer-item {
+/* Desktop shell keeps the narrow drawer permanently expanded so small/pinned
+ * windows never jump up and down on focus/blur. Mobile and Web/PWA still
+ * collapse the drawer when idle below 420px. */
+.composer-card[data-composer-always-expanded="true"] .composer-actions {
+  --composer-drawer-collapsible: 0;
+}
+.composer-card:not([data-composer-always-expanded="true"]):not(:focus-within) .composer-drawer-item {
   max-height: 0;
   opacity: 0;
   overflow: hidden;
@@ -1804,7 +1810,7 @@ html, body {
     grid-template-areas: "add lock input emoji send";
   }
   /* Wide is a comfortable single row — the drawer is never collapsed. */
-  .composer-card:not(:focus-within) .composer-drawer-item {
+  .composer-card:not([data-composer-always-expanded="true"]):not(:focus-within) .composer-drawer-item {
     max-height: none;
     opacity: 1;
     overflow: visible;

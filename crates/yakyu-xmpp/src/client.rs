@@ -1,14 +1,14 @@
 // @scope.file yakyu_xmpp.client
-// @hash sha256:b32c635eacff5e11
+// @hash sha256:8b64b68d5d023fad
 // @ref default yakyu_xmpp.error sha256:146a04d222943891
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.sasl sha256:e2fb19e137e84ad6
 // @ref default yakyu_xmpp.sm sha256:855bf3fcf3a9bf53
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.stanza.iq sha256:570ae6af2ca602eb
+// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.stanza.mam sha256:dd1a7f31684132a3
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.stanza.muc sha256:c8ee2f0eb25dd17b
+// @ref default yakyu_xmpp.stanza.muc sha256:8aacd61ebbc2707c
 // @ref default yakyu_xmpp.stanza.pep sha256:9bc4c5374d7f2abf
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // Drive an asynchronous XMPP client session over any `XmppTransport`: stream negotiation, STARTTLS upgrade, SASL2/FAST and legacy SCRAM/PLAIN authentication, Resource Bind, XEP-0198 Stream Management enable/resume with unacked replay, correlated IQ round-trips, and automatic `<r/>` ack and XEP-0199 ping replies.
@@ -808,6 +808,143 @@ impl XmppClient {
             .send_raw(build_stream_close_xml(self.transport_mode))
             .await;
         self.transport.get_mut().close().await
+    }
+
+    /// Perform an XEP-0484 §6 server-side FAST token invalidation over this client's transport.
+    ///
+    /// Opens a short-lived XMPP stream (upgrading via STARTTLS when required), authenticates with
+    /// the stored FAST token carrying `<fast xmlns='urn:xmpp:fast:0' invalidate='true'/>` without
+    /// requesting a replacement token, and closes the stream immediately after the server reply or
+    /// timeout (`timeout_ms`).
+    pub async fn invalidate_fast_token(&mut self, timeout_ms: u64) -> Result<()> {
+        let bare = bare_jid(&self.config.jid).to_owned();
+        let domain = jid_domain(&bare).to_owned();
+        let username = jid_localpart(&bare)
+            .filter(|u| !u.is_empty())
+            .ok_or_else(|| {
+                XmppError::InvalidJid(format!("missing localpart in '{}'", self.config.jid))
+            })?
+            .to_lowercase();
+        let token = self
+            .fast_token
+            .clone()
+            .filter(|t| !t.token.is_empty())
+            .ok_or_else(|| XmppError::Auth("no FAST token configured for invalidation".into()))?;
+        let ua_id = self
+            .config
+            .user_agent_id
+            .clone()
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| {
+                XmppError::Auth("missing user-agent id for XEP-0484 FAST invalidation".into())
+            })?;
+
+        #[cfg(not(target_arch = "wasm32"))]
+        let outcome = match tokio::time::timeout(
+            std::time::Duration::from_millis(timeout_ms),
+            self.invalidate_fast_token_inner(&bare, &domain, &username, &token, &ua_id),
+        )
+        .await
+        {
+            Ok(res) => res,
+            Err(_) => Err(XmppError::Timeout(format!(
+                "XEP-0484 FAST invalidation timed out after {timeout_ms}ms"
+            ))),
+        };
+        #[cfg(target_arch = "wasm32")]
+        let outcome = wasm_iq_timeout(
+            timeout_ms,
+            "fast-invalidation",
+            self.invalidate_fast_token_inner(&bare, &domain, &username, &token, &ua_id),
+        )
+        .await;
+
+        let _ = self.disconnect().await;
+        outcome
+    }
+
+    async fn invalidate_fast_token_inner(
+        &mut self,
+        bare: &str,
+        domain: &str,
+        username: &str,
+        token: &FastToken,
+        ua_id: &str,
+    ) -> Result<()> {
+        let initial_from = if self.transport.get_mut().supports_starttls() {
+            None
+        } else {
+            Some(bare)
+        };
+        let mut features = self
+            .open_stream_and_read_features(domain, initial_from)
+            .await?;
+
+        if self.transport.get_mut().supports_starttls() {
+            if features.get_child("starttls", ns::TLS).is_some() {
+                let starttls = Element::builder("starttls", ns::TLS).build();
+                self.transport.get_mut().send_element(&starttls).await?;
+                let reply = self.read_required_element("STARTTLS reply").await?;
+                if reply.is("proceed", ns::TLS) {
+                    self.transport.get_mut().upgrade_tls(domain).await?;
+                    features = self
+                        .open_stream_and_read_features(domain, Some(bare))
+                        .await?;
+                } else {
+                    return Err(XmppError::Tls(format!(
+                        "server rejected STARTTLS with <{}/>",
+                        reply.name()
+                    )));
+                }
+            } else if !self.config.allow_plaintext_for_tests {
+                return Err(XmppError::Tls(
+                    "server did not advertise STARTTLS; refusing cleartext FAST invalidation".into(),
+                ));
+            }
+        }
+
+        let caps = parse_sasl2_capabilities(&features)
+            .ok_or_else(|| XmppError::Auth("server does not advertise SASL2".into()))?;
+        if !caps
+            .fast_mechanisms
+            .iter()
+            .any(|m| m == FAST_MECHANISM_SHA256_NONE)
+        {
+            return Err(XmppError::Auth(
+                "server does not advertise XEP-0484 HT-SHA-256-NONE".into(),
+            ));
+        }
+
+        let opts = Sasl2AuthenticateOptions {
+            mechanism: FAST_MECHANISM_SHA256_NONE.into(),
+            initial_response: build_fast_response(username, &token.token),
+            user_agent_id: Some(ua_id.to_owned()),
+            software: Some(self.config.software_name.clone()),
+            device: None,
+            bind_tag: None,
+            use_fast: true,
+            invalidate_fast: true,
+            request_fast_token: false,
+            resume_sm: None,
+        };
+        self.transport
+            .get_mut()
+            .send_element(&build_sasl2_authenticate(&opts))
+            .await?;
+
+        let reply_el = self
+            .read_required_element("SASL2 FAST invalidation reply")
+            .await?;
+        match parse_sasl2_reply(&reply_el)? {
+            Sasl2Reply::Success { .. } => {
+                self.fast_token = None;
+                Ok(())
+            }
+            Sasl2Reply::Failure { condition, .. } => Err(XmppError::AuthRefused(condition)),
+            Sasl2Reply::Challenge(_) => Err(XmppError::Auth(
+                "unexpected challenge in FAST invalidation".into(),
+            )),
+        }
     }
 
     // --- Internal Helpers ---

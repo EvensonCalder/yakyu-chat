@@ -1952,7 +1952,9 @@
     "windowControls": {
         "minimize": "Sumažinti",
         "maximize": "Padidinti",
-        "restore": "Atkurti"
+        "restore": "Atkurti",
+        "pin": "Prisegti langą viršuje",
+        "unpin": "Atsegti langą iš viršaus"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Rodomas pavadinimas kambarių sąraše ir antraštėje.",

@@ -1956,7 +1956,9 @@
     "windowControls": {
         "minimize": "Imminimizza",
         "maximize": "Immassimizza",
-        "restore": "Irrestawra"
+        "restore": "Irrestawra",
+        "pin": "Waħħal it-tieqa fil-quċċata",
+        "unpin": "Neħħi t-tieqa mill-quċċata"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "L-isem tal-wiri muri fil-lista tal-kmamar u fl-header.",

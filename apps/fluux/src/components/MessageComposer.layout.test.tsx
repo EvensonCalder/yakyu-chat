@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MessageComposer } from './MessageComposer'
+import { setPlatformForTesting } from '@/platform'
 
 describe('MessageComposer responsive layout', () => {
   const onSend = vi.fn().mockResolvedValue(true)
@@ -70,5 +71,24 @@ describe('MessageComposer responsive layout', () => {
     expect(lock?.classList.contains('composer-drawer-item')).toBe(true)
     // + / lock / emoji are all drawer items now.
     expect(row.querySelectorAll('.composer-drawer-item').length).toBe(3)
+  })
+
+  it('keeps the drawer permanently expanded on desktop shell while allowing narrow collapse on web/mobile', () => {
+    const restoreWeb = setPlatformForTesting({ shell: 'web', os: 'macos' })
+    try {
+      const { container, unmount } = render(<MessageComposer placeholder="Type a message" onSend={onSend} />)
+      expect(container.querySelector('.composer-card')).not.toHaveAttribute('data-composer-always-expanded')
+      unmount()
+    } finally {
+      restoreWeb()
+    }
+
+    const restoreDesktop = setPlatformForTesting({ shell: 'desktop', os: 'macos' })
+    try {
+      const { container } = render(<MessageComposer placeholder="Type a message" onSend={onSend} />)
+      expect(container.querySelector('.composer-card')).toHaveAttribute('data-composer-always-expanded', 'true')
+    } finally {
+      restoreDesktop()
+    }
   })
 })

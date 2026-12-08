@@ -1,11 +1,11 @@
 // @scope.file yakyu_core.protocol
-// @hash sha256:d2d375ef8e6a9345
+// @hash sha256:91d00b966b34099e
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_xmpp.stanza.iq sha256:570ae6af2ca602eb
+// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.stanza.muc sha256:c8ee2f0eb25dd17b
+// @ref default yakyu_xmpp.stanza.muc sha256:8aacd61ebbc2707c
 // Canonical serde-serializable bridge protocol (`CoreCommand`, `CoreEvent`, `UiSnapshot`, `AccountConfig`) shared identically across yakyu-cli, yakyu-core-wasm, and Tauri desktop/mobile frontends.
 
 use std::collections::BTreeMap;
@@ -74,6 +74,15 @@ pub struct AccountConfig {
     /// Optional OpenPGP key unlock / backup passphrase hint (never logged).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passphrase: Option<String>,
+    /// Optional migrated XEP-0484 FAST token (e.g. from legacy Web `localStorage`, never logged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast_token: Option<String>,
+    /// Optional ISO-8601 expiry timestamp paired with `fast_token`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast_token_expiry: Option<String>,
+    /// Optional XEP-0388 SASL2 `<user-agent id="..."/>` UUID bound to `fast_token`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_agent_id: Option<String>,
 }
 
 impl std::fmt::Debug for AccountConfig {
@@ -93,6 +102,12 @@ impl std::fmt::Debug for AccountConfig {
                 "passphrase",
                 &self.passphrase.as_ref().map(|_| "[REDACTED]"),
             )
+            .field(
+                "fast_token",
+                &self.fast_token.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("fast_token_expiry", &self.fast_token_expiry)
+            .field("user_agent_id", &self.user_agent_id)
             .finish()
     }
 }
@@ -112,6 +127,9 @@ impl AccountConfig {
             auto_connect: false,
             data_dir: None,
             passphrase: None,
+            fast_token: None,
+            fast_token_expiry: None,
+            user_agent_id: None,
         }
     }
 }
@@ -317,6 +335,30 @@ pub struct NotificationPayload {
     pub timestamp_ms: i64,
 }
 
+/// Redacted XEP-0484 FAST token snapshot exported on Web/WASM so browser
+/// `AccountRuntimeRegistry` cold-start recovery mirrors rotated tokens into `localStorage`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FastTokenSnapshot {
+    pub mechanism: String,
+    pub token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expiry: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_agent_id: Option<String>,
+}
+
+impl std::fmt::Debug for FastTokenSnapshot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FastTokenSnapshot")
+            .field("mechanism", &self.mechanism)
+            .field("token", &"[REDACTED]")
+            .field("expiry", &self.expiry)
+            .field("user_agent_id", &self.user_agent_id)
+            .finish()
+    }
+}
+
 /// Complete serializable hydration state for one account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -369,6 +411,10 @@ pub struct AccountSnapshot {
     pub pending_invitations: Vec<MucInvitationRecord>,
     #[serde(default)]
     pub ignored_users: Vec<String>,
+    /// Populated on Web/WASM so browser `localStorage` mirrors rotated XEP-0484 FAST tokens
+    /// across tab closes and reloads. Always `None` on native desktop/CLI targets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fast_token: Option<FastTokenSnapshot>,
 }
 
 /// Complete multi-account UI hydration snapshot enabling instant WebView / TUI rehydration.
@@ -442,12 +488,16 @@ pub enum CoreCommand {
         purge_data: bool,
         #[serde(default = "default_true")]
         preserve_openpgp_keys: bool,
+        #[serde(default)]
+        invalidate_fast_token: bool,
     },
     Connect {
         account_jid: String,
     },
     Disconnect {
         account_jid: String,
+        #[serde(default)]
+        invalidate_fast_token: bool,
     },
     SetPresence {
         account_jid: String,
@@ -881,6 +931,10 @@ pub enum CoreCommand {
         note: Option<String>,
         #[serde(default)]
         email: Option<String>,
+        #[serde(default)]
+        org: Option<String>,
+        #[serde(default)]
+        country: Option<String>,
     },
     ChangePassword {
         account_jid: String,
@@ -1424,6 +1478,14 @@ pub enum CoreEvent {
     MucInvitationReceived {
         account_jid: String,
         invitation: MucInvitationRecord,
+    },
+    MucVoiceRequestReceived {
+        account_jid: String,
+        room_jid: String,
+        request_id: String,
+        user_jid: String,
+        user_nick: String,
+        role: String,
     },
     MucSubjectChanged {
         account_jid: String,

@@ -51,11 +51,15 @@ vi.mock('@fluux/sdk/react', () => ({
 const setTitle = vi.fn(async (_title: string) => {})
 const startDragging = vi.fn(async () => {})
 const toggleMaximize = vi.fn(async () => {})
+const isAlwaysOnTop = vi.fn(async () => false)
+const setAlwaysOnTop = vi.fn(async (_alwaysOnTop: boolean) => {})
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     setTitle,
     startDragging,
     toggleMaximize,
+    isAlwaysOnTop,
+    setAlwaysOnTop,
   }),
 }))
 
@@ -92,6 +96,10 @@ describe('AppBar', () => {
     setTitle.mockClear()
     startDragging.mockClear()
     toggleMaximize.mockClear()
+    isAlwaysOnTop.mockReset()
+    isAlwaysOnTop.mockResolvedValue(false)
+    setAlwaysOnTop.mockReset()
+    setAlwaysOnTop.mockResolvedValue(undefined)
     navigateSpy.mockClear()
     toggleSpy.mockClear()
     // Default to the web build; the desktop-app tests opt in explicitly.
@@ -335,6 +343,55 @@ describe('AppBar', () => {
       fireEvent.mouseDown(palette, { button: 0, detail: 2 })
       fireEvent.doubleClick(palette)
       expect(toggleMaximize).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('desktop always-on-top pin control', () => {
+    it('is hidden on web builds', () => {
+      usePlatform('web', 'macos')
+      renderAppBar()
+      expect(screen.queryByRole('button', { name: /pin window/i })).not.toBeInTheDocument()
+    })
+
+    it('renders to the left of the command-palette pill on desktop and toggles always-on-top', async () => {
+      usePlatform('desktop', 'macos')
+      renderAppBar()
+      const pin = screen.getByRole('button', { name: 'Pin window on top' })
+      const palette = screen.getByRole('button', { name: 'Open command palette' })
+      expect(pin.compareDocumentPosition(palette) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(pin).toHaveAttribute('aria-pressed', 'false')
+
+      await act(async () => {
+        fireEvent.click(pin)
+      })
+      await waitFor(() => expect(setAlwaysOnTop).toHaveBeenCalledWith(true))
+      expect(screen.getByRole('button', { name: 'Unpin window from top' })).toHaveAttribute('aria-pressed', 'true')
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Unpin window from top' }))
+      })
+      await waitFor(() => expect(setAlwaysOnTop).toHaveBeenCalledWith(false))
+      expect(screen.getByRole('button', { name: 'Pin window on top' })).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('hydrates initial pinned state from the Tauri window', async () => {
+      isAlwaysOnTop.mockResolvedValueOnce(true)
+      usePlatform('desktop', 'macos')
+      renderAppBar()
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Unpin window from top' })).toHaveAttribute('aria-pressed', 'true'),
+      )
+    })
+
+    it('renders in the frameless Windows title bar too', () => {
+      usePlatform('desktop', 'windows')
+      const restoreChrome = setCustomWindowChromeForTesting(true)
+      try {
+        renderAppBar()
+        expect(screen.getByRole('button', { name: 'Pin window on top' })).toBeInTheDocument()
+      } finally {
+        restoreChrome()
+      }
     })
   })
 })

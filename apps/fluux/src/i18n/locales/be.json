@@ -1952,7 +1952,9 @@
     "windowControls": {
         "minimize": "Згарнуць",
         "maximize": "Разгарнуць",
-        "restore": "Аднавіць"
+        "restore": "Аднавіць",
+        "pin": "Замацаваць акно зверху",
+        "unpin": "Адмацаваць акно зверху"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Імя, якое адлюстроўваецца ў спісе пакояў і ў загалоўку.",

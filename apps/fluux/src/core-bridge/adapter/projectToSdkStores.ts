@@ -1,8 +1,8 @@
 // @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
-// @hash sha256:82e36f875cbc163e
+// @hash sha256:964f8832ba619752
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:8c7bc85f7f9bfd22
-// @ref default fluux.core_bridge.hydrate sha256:3bda136f660e3029
+// @ref default fluux.core_bridge.types sha256:451de549786872be
+// @ref default fluux.core_bridge.hydrate sha256:f609476f8ca9ef30
 // @ref default sdk.stores.sdk_stores sha256:85d7e607ae7f8e65
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // Pure projection functions translating `yakyu-core` `AccountSnapshot` payloads and incremental `CoreEvent`s into vanilla Zustand `SDKStores` so existing React components render seamlessly on top of the Rust core without rewriting UI views.
@@ -474,7 +474,10 @@ export function mapChatMessageRecord(record: MessageRecord): SdkMessage {
     stanzaId: record.stanza_id ?? undefined,
     originId: record.origin_id ?? undefined,
     ...(extras?.correctionStanzaIds && extras.correctionStanzaIds.length > 0
-      ? { stanzaIdAliases: extras.correctionStanzaIds }
+      ? {
+          stanzaIdAliases: extras.correctionStanzaIds,
+          correctionStanzaIds: [...extras.correctionStanzaIds],
+        }
       : {}),
     from: record.sender_jid,
     body: record.body,
@@ -497,16 +500,15 @@ export function mapChatMessageRecord(record: MessageRecord): SdkMessage {
     ...(securityContext ? { securityContext } : {}),
     ...(contentAvailability ? { contentAvailability } : {}),
     ...(encryptedPayload ? { encryptedPayload } : {}),
-    ...(record.delivery_state === 'failed'
-      ? {
-          deliveryError: {
+    deliveryError:
+      record.delivery_state === 'failed'
+        ? {
             condition: 'undefined-condition',
             type: 'cancel',
             text: 'Message delivery failed',
-          },
-        }
-      : {}),
-  }
+          }
+        : undefined,
+  } as SdkMessage
 }
 
 interface ParsedRawRoomExtensions {
@@ -716,6 +718,12 @@ export function mapRoomMessageRecordWithOwnNick(
     occupantId: record.occupant_id ?? undefined,
     stanzaId: isPrivate ? undefined : (record.stanza_id ?? undefined),
     originId: record.origin_id ?? undefined,
+    ...(extras?.correctionStanzaIds && extras.correctionStanzaIds.length > 0
+      ? {
+          stanzaIdAliases: extras.correctionStanzaIds,
+          correctionStanzaIds: [...extras.correctionStanzaIds],
+        }
+      : {}),
     from: record.sender_jid,
     body: record.body,
     timestamp: new Date(record.timestamp_ms),
@@ -749,16 +757,15 @@ export function mapRoomMessageRecordWithOwnNick(
     ...(securityContext ? { securityContext } : {}),
     ...(contentAvailability ? { contentAvailability } : {}),
     ...(encryptedPayload ? { encryptedPayload } : {}),
-    ...(record.delivery_state === 'failed'
-      ? {
-          deliveryError: {
+    deliveryError:
+      record.delivery_state === 'failed'
+        ? {
             condition: 'undefined-condition',
             type: 'cancel',
             text: 'Message delivery failed',
-          },
-        }
-      : {}),
-  }
+          }
+        : undefined,
+  } as SdkRoomMessage
 }
 
 /** Map a `yakyu-core` `MucOccupant` into an SDK `RoomOccupant`. */
@@ -965,10 +972,14 @@ function buildRoomFromSummaryAndBookmark(
     password: bookmark ? (bookmark.password ?? undefined) : undefined,
     bookmarkNick: bookmark ? (bookmark.nick ?? undefined) : undefined,
     bookmarkExtensions: existingRoom?.bookmarkExtensions,
-    isQuickChat: existingRoom?.isQuickChat,
+    isQuickChat: existingRoom?.isQuickChat ?? (roomJid.startsWith('quickchat-') ? true : undefined),
     supportsMAM: existingRoom?.supportsMAM,
-    supportsReactions: existingRoom?.supportsReactions,
-    supportsHats: existingRoom?.supportsHats,
+    supportsReactions:
+      existingRoom?.supportsReactions ??
+      (occupants.some(occ => Boolean(occ.occupantId)) ? true : undefined),
+    supportsHats:
+      existingRoom?.supportsHats ??
+      (occupants.some(occ => occ.hats.length > 0) ? true : undefined),
     supportsModeration: existingRoom?.supportsModeration,
     isIrcGateway: existingRoom?.isIrcGateway,
     isNonAnonymous: existingRoom?.isNonAnonymous,
@@ -978,8 +989,13 @@ function buildRoomFromSummaryAndBookmark(
     unreadCount: summary?.unread_count ?? existingRoom?.unreadCount ?? 0,
     mentionsCount: summary?.mention_count ?? existingRoom?.mentionsCount ?? 0,
     typingUsers: existingRoom?.typingUsers ?? new Set<string>(),
+    notifyAll: existingRoom?.notifyAll,
+    notifyOff: existingRoom?.notifyOff,
     notifyAllPersistent,
     notifyOffPersistent,
+    readPointer: existingRoom?.readPointer,
+    historyFloor: existingRoom?.historyFloor,
+    pendingRemoteDisplayedStanzaId: existingRoom?.pendingRemoteDisplayedStanzaId,
     lastMessage,
     lastInteractedAt: lastMessage?.timestamp ?? existingRoom?.lastInteractedAt,
     occupants: occupantMap,
@@ -1562,6 +1578,12 @@ export function applyEventToSdkStores(
           existingRoom?.nickname,
           existingRoom?.occupantIdToNick,
         )
+        const roomAliases = (
+          mapped as SdkRoomMessage & {
+            stanzaIdAliases?: readonly string[]
+            correctionStanzaIds?: string[]
+          }
+        )
         stores.room.getState().updateMessage(convJid, mapped.id, {
           body: mapped.body,
           from: mapped.from,
@@ -1574,7 +1596,16 @@ export function applyEventToSdkStores(
           isModerated: mapped.isModerated,
           moderatedBy: mapped.moderatedBy,
           moderationReason: mapped.moderationReason,
+          poll: mapped.poll,
+          pollClosed: mapped.pollClosed,
           pollClosedAt: mapped.pollClosedAt,
+          isPrivate: mapped.isPrivate,
+          whisperWith: mapped.whisperWith,
+          whisperWithOccupantId: mapped.whisperWithOccupantId,
+          ...(roomAliases.stanzaIdAliases ? { stanzaIdAliases: roomAliases.stanzaIdAliases } : {}),
+          ...(roomAliases.correctionStanzaIds
+            ? { correctionStanzaIds: roomAliases.correctionStanzaIds }
+            : {}),
           linkPreview: mapped.linkPreview,
           forwarded: mapped.forwarded,
           references: mapped.references,
@@ -1590,7 +1621,7 @@ export function applyEventToSdkStores(
           attachment: mapped.attachment,
           stanzaId: mapped.stanzaId,
           deliveryError: mapped.deliveryError,
-        })
+        } as Partial<SdkRoomMessage>)
       } else {
         const mapped = mapChatMessageRecord(msg)
         // Pass the full `mapped` target object (not bare `mapped.id` string) so
@@ -1689,7 +1720,14 @@ export function applyEventToSdkStores(
           deliveryError: undefined,
         })
       } else {
-        stores.chat.getState().updateMessage(convJid, event.message_id, {
+        const chatState = stores.chat.getState()
+        const existing = (chatState.messages.get(convJid) ?? []).find(
+          m =>
+            m.id === event.message_id ||
+            m.originId === event.message_id ||
+            m.stanzaId === event.message_id,
+        )
+        chatState.updateMessage(convJid, existing ?? event.message_id, {
           deliveryError: undefined,
         })
       }
@@ -2074,6 +2112,21 @@ export function applyEventToSdkStores(
         inv.password,
         false,
       )
+      break
+    }
+
+    case 'mucVoiceRequestReceived': {
+      const roomJid = bareJid(event.room_jid)
+      const nick = event.user_nick?.trim() ?? ''
+      const jid = event.user_jid?.trim() ?? ''
+      if (roomJid && nick && jid) {
+        stores.events.getState().addVoiceRequest({
+          id: event.request_id || `${roomJid}:${nick}`,
+          roomJid,
+          nick,
+          jid,
+        })
+      }
       break
     }
 

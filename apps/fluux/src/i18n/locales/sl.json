@@ -1954,7 +1954,9 @@
     "windowControls": {
         "minimize": "Minimiraj",
         "maximize": "Maksimiraj",
-        "restore": "Obnovi"
+        "restore": "Obnovi",
+        "pin": "Pripni okno na vrh",
+        "unpin": "Odpni okno z vrha"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Prikazano ime na seznamu sob in v glavi.",

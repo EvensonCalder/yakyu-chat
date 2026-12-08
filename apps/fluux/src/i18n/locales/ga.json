@@ -1954,7 +1954,9 @@
     "windowControls": {
         "minimize": "Íoslaghdaigh",
         "maximize": "Uasmhéadaigh",
-        "restore": "Athchóirigh"
+        "restore": "Athchóirigh",
+        "pin": "Biorán an fhuinneog ar barr",
+        "unpin": "Díbhiorán an fhuinneog ón mbarr"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "An t-ainm taispeána a thaispeántar i liostaí seomraí agus sa cheanntásc.",

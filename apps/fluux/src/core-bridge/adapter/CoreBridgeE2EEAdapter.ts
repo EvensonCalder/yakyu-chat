@@ -1,7 +1,8 @@
 // @scope.file fluux.core_bridge.adapter.e2ee
-// @hash sha256:3fa5d14d705c2b25
+// @hash sha256:651c372e9ee9b3d4
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:8c7bc85f7f9bfd22
+// @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
+// @ref default fluux.core_bridge.types sha256:451de549786872be
 // @ref default fluux.core_bridge.wasm_worker_bridge sha256:061ed1e3de709828
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default app.e2ee.local_storage_storage_backend sha256:f160550c7e0eec1e
@@ -36,6 +37,8 @@ import {
   type BackupRecoveryMode,
   type BackupStatus,
   type KeyBundle,
+  type KeychainRetryAvailability,
+  type KeychainRetryState,
   type KeyDecision,
   type KeyInstallOptions,
   type OwnKeyConflict,
@@ -565,8 +568,9 @@ export interface CoreBridgeOpenPgpPlugin extends OpenPGPTrustView {
   generateOrUpgradeKey(profile?: KeyProfile, publish?: boolean, passphrase?: string): Promise<PublicKeyInfo>
   upgradeToPostQuantum(): Promise<{ fingerprint: string }>
   rotateEncryptionSubkey(publish?: boolean): Promise<PublicKeyInfo>
-  rotateEncryptionKey(publish?: boolean): Promise<PublicKeyInfo>
+  rotateEncryptionKey(passphraseOrPublish?: string | boolean, publish?: boolean): Promise<PublicKeyInfo>
   rotatePrimaryKey(passphraseOrProfile?: string, publish?: boolean): Promise<PublicKeyInfo>
+  isLocked(): boolean
   retireAndGenerateIdentity(passphrase?: string): Promise<IdentityInfo>
   publishPublicKey(): Promise<OpenPgpAccountStatus>
   retractPublicKeys(): Promise<void>
@@ -631,7 +635,12 @@ export interface CoreBridgeOpenPgpPlugin extends OpenPGPTrustView {
   unlockWithPasskey(passphrase: string, guard?: PasskeyUnlockGuard): Promise<void>
   lockOpenPgp(): Promise<OpenPgpAccountStatus>
   lock(): Promise<void>
-  isKeyStorageUnavailable?(): boolean
+  isKeyStorageUnavailable(): boolean
+  keychainRetryState(): Promise<KeychainRetryState>
+  retryKeychainAccess(): Promise<IdentityInfo>
+  notificationVerifierSnapshot(
+    accountJid: string,
+  ): Record<string, { fingerprint: string; publicArmored: string }[]> | null
   checkLegacyWebKeySlot(): Promise<{ found: boolean; dbName: string; storeName?: string; key?: string }>
   migrateLegacyWebKeySlot(passphrase: string): Promise<boolean>
 }
@@ -639,6 +648,32 @@ export interface CoreBridgeOpenPgpPlugin extends OpenPGPTrustView {
 /**
  * Strangler-fig `E2EEManager` + OpenPGP plugin adapter backed by `CoreBridge`.
  */
+const BACKED_UP_FP_STORAGE_PREFIX = 'fluux:openpgp:backed-up-fp:'
+
+function readPersistedBackedUpFingerprint(accountJid: string): string | null {
+  if (!accountJid || typeof localStorage === 'undefined') return null
+  try {
+    const val = localStorage.getItem(`${BACKED_UP_FP_STORAGE_PREFIX}${accountJid}`)
+    return val ? val.trim().toUpperCase() || null : null
+  } catch {
+    return null
+  }
+}
+
+function writePersistedBackedUpFingerprint(accountJid: string, fp: string | null): void {
+  if (!accountJid || typeof localStorage === 'undefined') return
+  try {
+    const key = `${BACKED_UP_FP_STORAGE_PREFIX}${accountJid}`
+    if (fp && fp.trim()) {
+      localStorage.setItem(key, fp.trim().toUpperCase())
+    } else {
+      localStorage.removeItem(key)
+    }
+  } catch {
+    // Ignore storage quota/availability errors.
+  }
+}
+
 export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
   private readonly bridge: CoreBridge
   private accountJid: string
@@ -677,6 +712,9 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
   private unsubscribePassphraseSession: (() => void) | null = null
   private detachBrowserExpiryListeners: (() => void) | null = null
   private pendingNativeIdentity: Promise<void> | null = null
+  private backupRestoreUncertain = false
+  private lastProbeError: unknown = null
+  private keyStorageError: string | null = null
 
   readonly openpgpPlugin: CoreBridgeOpenPgpPlugin
 
@@ -685,6 +723,14 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
     this.accountJid = bareJid(options.accountJid)
     this.bridgeLogger = options.logger ?? silentLogger
     this.onEmitKeyUnlocked = options.onEmitKeyUnlocked
+    const persistedFp = readPersistedBackedUpFingerprint(this.accountJid)
+    if (persistedFp) {
+      this.lastBackupProbe = {
+        probed: false,
+        hasSecretKeyBackup: true,
+        backedUpFingerprint: persistedFp,
+      }
+    }
     this.openpgpPlugin = this.createPluginView()
     this.bindPassphraseSessionWatcher()
   }
@@ -699,6 +745,9 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       backedUpFingerprint: null,
     }
     this.pendingNativeIdentity = null
+    this.backupRestoreUncertain = false
+    this.lastProbeError = null
+    this.keyStorageError = null
     this.peerKeys.clear()
     this.confirmedInactivePeers.clear()
     this.cachedDecisions.clear()
@@ -714,6 +763,14 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
     if (next === this.accountJid) return
     this.resetAccountState()
     this.accountJid = next
+    const persistedFp = readPersistedBackedUpFingerprint(next)
+    if (persistedFp) {
+      this.lastBackupProbe = {
+        probed: false,
+        hasSecretKeyBackup: true,
+        backedUpFingerprint: persistedFp,
+      }
+    }
     this.bindPassphraseSessionWatcher()
     this.notifyTrustView(null)
     this.notifySecurityChanged(null)
@@ -1306,11 +1363,22 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
         }
         const verifiedCount = used.filter(k => k.standing.trust === 'verified').length
         const allVerified = verifiedCount === used.length
+        const allVerifiedOrIntroduced = used.every(
+          k => k.standing.trust === 'verified' || k.standing.trust === 'introduced',
+        )
+        const allTrusted = used.every(
+          k =>
+            k.standing.trust === 'verified' ||
+            k.standing.trust === 'introduced' ||
+            k.standing.trust === 'tofu',
+        )
         const trust: TrustState = allVerified
           ? 'verified'
-          : used.every(k => k.standing.trust === 'tofu' || k.standing.trust === 'verified')
-            ? 'tofu'
-            : 'untrusted'
+          : allVerifiedOrIntroduced
+            ? 'introduced'
+            : allTrusted
+              ? 'tofu'
+              : 'untrusted'
         return {
           kind: 'encrypted',
           protocolId: OPENPGP_DESCRIPTOR.id,
@@ -1422,6 +1490,7 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
     const decisionPeers: string[] = []
     let memberCount = 0
     let verifiedMembers = 0
+    let introducedMembers = 0
     let totalUsed = 0
     let totalVerified = 0
     let totalWaiting = 0
@@ -1452,7 +1521,13 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
         totalUsed += used.length
         const vCount = used.filter(k => k.standing.trust === 'verified').length
         totalVerified += vCount
-        if (vCount === used.length) verifiedMembers += 1
+        if (vCount === used.length) {
+          verifiedMembers += 1
+        } else if (
+          used.every(k => k.standing.trust === 'verified' || k.standing.trust === 'introduced')
+        ) {
+          introducedMembers += 1
+        }
         totalWaiting += waiting.length
         totalPending += waiting.filter(k => k.standing.notUsedReason === 'trust-pending').length
       } else if (waiting.length > 0) {
@@ -1505,7 +1580,12 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       kind: 'encrypted',
       protocolId: OPENPGP_DESCRIPTOR.id,
       displayName: OPENPGP_DESCRIPTOR.displayName,
-      trust: memberCount > 0 && verifiedMembers === memberCount ? 'verified' : 'tofu',
+      trust:
+        memberCount > 0 && verifiedMembers === memberCount
+          ? 'verified'
+          : memberCount > 0 && verifiedMembers + introducedMembers === memberCount
+            ? 'introduced'
+            : 'tofu',
       used: totalUsed,
       verified: totalVerified,
       waiting: totalWaiting,
@@ -1524,6 +1604,13 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
   ): void {
     const wasLocked = this.status.isLocked === true
     this.status = { ...next, ownKeyConflict: next.ownKeyConflict ?? null }
+    if (next.hasKey && !next.isLocked) {
+      this.keyStorageError = null
+      this.backupRestoreUncertain = false
+      this.lastProbeError = null
+    } else if (next.vaultError) {
+      this.keyStorageError = next.vaultError
+    }
 
     // Preserve referential identity for `useSyncExternalStore` when unchanged.
     const nextVerdict = next.trustVerdict ?? { status: 'uninitialized' }
@@ -1545,6 +1632,26 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
     if (emit) {
       this.notifyTrustView(peers)
       this.notifySecurityChanged(peers && peers.length === 1 ? peers[0] : null)
+      if (this.bridgeSecurityContextListeners.size > 0) {
+        const verdictTrust: SecurityContextUpdate['securityContext']['trust'] =
+          this.cachedVerdict.status === 'compromised'
+            ? 'rejected'
+            : this.cachedVerdict.status === 'sealed'
+              ? 'verified'
+              : 'tofu'
+        const targetPeers = peers && peers.length > 0 ? peers : (this.accountJid ? [this.accountJid] : [])
+        for (const targetPeer of targetPeers) {
+          this.notifySecurityContextUpdated({
+            peer: targetPeer,
+            messageId: '',
+            securityContext: {
+              protocolId: OPENPGP_DESCRIPTOR.id,
+              trust: verdictTrust,
+              ...(next.primaryKey?.fingerprint ? { fingerprint: next.primaryKey.fingerprint.toUpperCase() } : {}),
+            },
+          })
+        }
+      }
       if (!suppressKeyUnlockedEmit && wasLocked && !next.isLocked && next.hasKey) {
         this.bridgeKeyUnlockedCallback?.()
         this.onEmitKeyUnlocked?.()
@@ -1561,7 +1668,7 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       const fp = k.fingerprint.toUpperCase()
       if (k.standing.trust === 'verified') {
         decisionRecord[fp] = 'verified'
-      } else if (k.standing.trust === 'tofu') {
+      } else if (k.standing.trust === 'introduced' || k.standing.trust === 'tofu') {
         decisionRecord[fp] = 'tofu'
       } else if (k.standing.notUsedReason === 'distrusted' || k.standing.trust === 'untrusted') {
         decisionRecord[fp] = 'untrusted'
@@ -1577,6 +1684,36 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
     if (emit) {
       this.notifyTrustView([clean])
       this.notifySecurityChanged(clean)
+      if (this.bridgeSecurityContextListeners.size > 0) {
+        const activeUsed = keys.filter(k => k.isActive && k.standing.used)
+        const trust: SecurityContextUpdate['securityContext']['trust'] =
+          activeUsed.length > 0
+            ? activeUsed.every(k => k.standing.trust === 'verified')
+              ? 'verified'
+              : activeUsed.every(k => k.standing.trust === 'verified' || k.standing.trust === 'introduced')
+                ? 'introduced'
+                : activeUsed.every(
+                      k =>
+                        k.standing.trust === 'verified' ||
+                        k.standing.trust === 'introduced' ||
+                        k.standing.trust === 'tofu',
+                    )
+                  ? 'tofu'
+                  : 'untrusted'
+            : keys.some(k => k.standing.notUsedReason === 'distrusted')
+              ? 'rejected'
+              : 'untrusted'
+        const fp = activeUsed.length === 1 ? activeUsed[0].fingerprint.toUpperCase() : undefined
+        this.notifySecurityContextUpdated({
+          peer: clean,
+          messageId: '',
+          securityContext: {
+            protocolId: OPENPGP_DESCRIPTOR.id,
+            trust,
+            ...(fp ? { fingerprint: fp } : {}),
+          },
+        })
+      }
     }
   }
 
@@ -1594,6 +1731,16 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
     for (const listener of [...this.bridgeConversationSecurityListeners]) {
       try {
         listener(peer)
+      } catch {
+        // Isolate subscriber errors.
+      }
+    }
+  }
+
+  private notifySecurityContextUpdated(update: SecurityContextUpdate): void {
+    for (const listener of [...this.bridgeSecurityContextListeners]) {
+      try {
+        listener(update)
       } catch {
         // Isolate subscriber errors.
       }
@@ -1628,7 +1775,15 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
           passphrase,
           source,
         })
+        self.backupRestoreUncertain = false
+        self.lastProbeError = null
         await self.refreshOpenPgpStatus(true).catch(() => {})
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (/timeout|restore-outcome-uncertain|uncertain/i.test(msg)) {
+          self.backupRestoreUncertain = true
+        }
+        throw err
       } finally {
         self.suppressingEventKeyUnlocked -= 1
       }
@@ -1643,6 +1798,7 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
           hasSecretKeyBackup: true,
           backedUpFingerprint: fp.toUpperCase(),
         }
+        writePersistedBackedUpFingerprint(self.accountJid, fp)
       }
       if (publish && fp) {
         await plugin.publishPublicKey().catch(() => {})
@@ -1683,6 +1839,7 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       const fp = info?.fingerprint ?? self.status.primaryKey?.fingerprint ?? ''
       if (publish && fp) {
         await plugin.publishPublicKey().catch(() => {})
+        await plugin.syncVerifications(false).catch(() => {})
       }
       self.bridgeKeyUnlockedCallback?.()
       self.onEmitKeyUnlocked?.()
@@ -1750,7 +1907,11 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       },
 
       isBackupRestoreUncertain(): boolean {
-        return false
+        if (self.backupRestoreUncertain) return true
+        return Boolean(
+          self.lastProbeError !== null &&
+            (self.status.recoveryNeeded || self.status.isLocked),
+        )
       },
 
       async hasNoLocalKey(): Promise<boolean> {
@@ -1807,8 +1968,20 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
         return info
       },
 
-      async rotateEncryptionKey(publish = true): Promise<PublicKeyInfo> {
-        return plugin.rotateEncryptionSubkey(publish)
+      async rotateEncryptionKey(
+        passphraseOrPublish?: string | boolean,
+        publish = true,
+      ): Promise<PublicKeyInfo> {
+        const backupPassphrase =
+          typeof passphraseOrPublish === 'string' && passphraseOrPublish.trim().length > 0
+            ? passphraseOrPublish
+            : undefined
+        const shouldPublish = typeof passphraseOrPublish === 'boolean' ? passphraseOrPublish : publish
+        const info = await plugin.rotateEncryptionSubkey(shouldPublish)
+        if (backupPassphrase) {
+          await plugin.createBackup(backupPassphrase, { useAead: true, destination: 'pep' })
+        }
+        return info
       },
 
       async rotatePrimaryKey(passphraseOrProfile?: string, publish = true): Promise<PublicKeyInfo> {
@@ -1881,15 +2054,16 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       },
 
       async retractPublicKeys(): Promise<void> {
-        const serverKeys = await plugin.listServerPublishedKeys().catch(() => [])
-        const fps = new Set<string>(serverKeys.map(k => k.fingerprint))
-        const ownFp = self.status.primaryKey?.fingerprint
-        if (ownFp) fps.add(ownFp)
-        for (const fp of fps) {
+        const ownFp = (
+          self.status.primaryKey?.fingerprint ??
+          self.status.lockedFingerprint ??
+          ''
+        ).trim().toUpperCase()
+        if (ownFp) {
           await self.bridge.dispatch({
             type: 'retractServerPublishedKey',
             account_jid: self.accountJid,
-            fingerprint: fp,
+            fingerprint: ownFp,
           })
         }
         await self.refreshOpenPgpStatus(self.suppressingEventKeyUnlocked > 0).catch(() => {})
@@ -1897,26 +2071,45 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
 
       async retractSecretKeyBackup(): Promise<void> {
         const iqId = `retract-ox-backup-${Date.now()}`
-        const iqXml =
+        const retractXml =
           `<iq type="set" id="${iqId}">` +
-          `<pubsub xmlns="http://jabber.org/protocol/pubsub#owner">` +
-          `<delete node="urn:xmpp:openpgp:0:secret-key"/>` +
-          `</pubsub></iq>`
+          `<pubsub xmlns="http://jabber.org/protocol/pubsub">` +
+          `<retract node="urn:xmpp:openpgp:0:secret-key" notify="true">` +
+          `<item id="current"/>` +
+          `</retract></pubsub></iq>`
         try {
           await self.bridge.dispatch({
             type: 'sendRawIq',
             account_jid: self.accountJid,
-            iq_xml: iqXml,
+            iq_xml: retractXml,
           })
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err)
-          if (!msg.includes('item-not-found')) throw err
+          if (!msg.includes('item-not-found')) {
+            // Fallback for servers that reject item retract and require owner node delete.
+            const deleteXml =
+              `<iq type="set" id="${iqId}-del">` +
+              `<pubsub xmlns="http://jabber.org/protocol/pubsub#owner">` +
+              `<delete node="urn:xmpp:openpgp:0:secret-key"/>` +
+              `</pubsub></iq>`
+            try {
+              await self.bridge.dispatch({
+                type: 'sendRawIq',
+                account_jid: self.accountJid,
+                iq_xml: deleteXml,
+              })
+            } catch (delErr) {
+              const delMsg = delErr instanceof Error ? delErr.message : String(delErr)
+              if (!delMsg.includes('item-not-found')) throw err
+            }
+          }
         }
         self.lastBackupProbe = {
           probed: true,
           hasSecretKeyBackup: false,
           backedUpFingerprint: null,
         }
+        writePersistedBackedUpFingerprint(self.accountJid, null)
       },
 
       async deleteIdentity(): Promise<void> {
@@ -2161,11 +2354,13 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
         })
         const published = Boolean(res?.published)
         if (published) {
+          const backedFp = self.status.primaryKey?.fingerprint?.toUpperCase() ?? null
           self.lastBackupProbe = {
             probed: true,
             hasSecretKeyBackup: true,
-            backedUpFingerprint: self.status.primaryKey?.fingerprint?.toUpperCase() ?? null,
+            backedUpFingerprint: backedFp,
           }
+          writePersistedBackedUpFingerprint(self.accountJid, backedFp)
         }
         return {
           published,
@@ -2350,7 +2545,16 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
         } else if (finalFp || desiredFp) {
           await plugin.publishPublicKey().catch(() => {})
         }
-        const trimmedPassphrase = passphrase.trim()
+        if (backupMessage === PEP_BACKUP_SENTINEL && (finalFp || desiredFp)) {
+          const confirmedFp = (finalFp || desiredFp).toUpperCase()
+          self.lastBackupProbe = {
+            probed: true,
+            hasSecretKeyBackup: true,
+            backedUpFingerprint: confirmedFp,
+          }
+          writePersistedBackedUpFingerprint(self.accountJid, confirmedFp)
+        }
+        const trimmedPassphrase = (options?.typedPassphrase ?? passphrase).trim()
         if (self.bridge.kind === 'wasm-worker' && self.accountJid && trimmedPassphrase) {
           webPassphraseSession(self.accountJid).set(trimmedPassphrase)
         }
@@ -2385,27 +2589,44 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
             hasSecretKeyBackup: true,
             backedUpFingerprint: primaryFp,
           }
+          writePersistedBackedUpFingerprint(self.accountJid, primaryFp)
           return { outcome: 'other-key', status: 'unconfirmed' }
         }
+        const confirmedFp = ownBefore ?? primaryFp
         self.lastBackupProbe = {
           probed: true,
           hasSecretKeyBackup: true,
-          backedUpFingerprint: ownBefore ?? primaryFp,
+          backedUpFingerprint: confirmedFp,
         }
+        writePersistedBackedUpFingerprint(self.accountJid, confirmedFp)
         return { outcome: 'confirmed', status: 'confirmed' }
       },
 
       async probeRemoteIdentity(): Promise<ProbeRemoteIdentityResult> {
-        const res = await self.bridge.dispatch<ProbeRemoteIdentityResult>({
-          type: 'probeRemoteIdentity',
-          account_jid: self.accountJid,
-        })
+        let res: ProbeRemoteIdentityResult
+        try {
+          res = await self.bridge.dispatch<ProbeRemoteIdentityResult>({
+            type: 'probeRemoteIdentity',
+            account_jid: self.accountJid,
+          })
+          self.lastProbeError = null
+          self.backupRestoreUncertain = false
+        } catch (err) {
+          self.lastProbeError = err
+          if (self.status.recoveryNeeded || self.status.isLocked) {
+            self.backupRestoreUncertain = true
+          }
+          throw err
+        }
         self.lastBackupProbe = {
           probed: true,
           hasSecretKeyBackup: Boolean(res?.hasSecretKeyBackup),
           backedUpFingerprint: res?.hasSecretKeyBackup
-            ? self.lastBackupProbe.backedUpFingerprint
+            ? (self.lastBackupProbe.backedUpFingerprint ?? readPersistedBackedUpFingerprint(self.accountJid))
             : null,
+        }
+        if (!res?.hasSecretKeyBackup) {
+          writePersistedBackedUpFingerprint(self.accountJid, null)
         }
         if (res && 'ownKeyConflict' in res) {
           self.applyOpenPgpStatus(
@@ -2485,11 +2706,21 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       },
 
       async syncVerifications(push = false): Promise<unknown> {
-        return self.bridge.dispatch({
+        const res = await self.bridge.dispatch({
           type: 'syncVerifications',
           account_jid: self.accountJid,
           push,
         })
+        await self.refreshOpenPgpStatus().catch(() => {})
+        if (self.peerKeys.size > 0) {
+          const peers = [...self.peerKeys.keys()]
+          await Promise.allSettled(peers.map(peer => plugin.discoverPeerKeys(peer)))
+        }
+        return res
+      },
+
+      isLocked(): boolean {
+        return Boolean(self.status.isLocked)
       },
 
       async resolveOwnKeyConflict(
@@ -2770,7 +3001,128 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       },
 
       isKeyStorageUnavailable(): boolean {
-        return false
+        if (self.status.hasKey && !self.status.isLocked) return false
+        if (self.status.keyStorageUnavailable === true) return true
+        const vaultErr = (self.status.vaultError ?? self.keyStorageError ?? '').trim()
+        return vaultErr.length > 0
+      },
+
+      async keychainRetryState(): Promise<KeychainRetryState> {
+        if (!self.accountJid || !plugin.isKeyRecoveryNeeded() || plugin.isBackupRestoreUncertain()) {
+          return 'none'
+        }
+        if (self.bridge.kind !== 'tauri') {
+          return 'none'
+        }
+        let availability: KeychainRetryAvailability | null = null
+        if (isTauriDesktopEnv()) {
+          try {
+            const { invoke } = await import('@tauri-apps/api/core')
+            const res = await invoke<KeychainRetryAvailability>('openpgp_keychain_retry_available', {
+              accountJid: self.accountJid,
+            })
+            if (
+              res === 'held' ||
+              res === 'not-held' ||
+              res === 'pending' ||
+              res === 'unlocked'
+            ) {
+              availability = res
+            }
+          } catch {
+            availability = plugin.isKeyStorageUnavailable() ? 'held' : 'not-held'
+          }
+        } else {
+          availability = plugin.isKeyStorageUnavailable() ? 'held' : 'not-held'
+        }
+        if (availability === 'unlocked') return 'ready'
+        if (availability === 'pending') return 'unconfirmed'
+        if (availability !== 'held') return 'none'
+        const backup = await plugin.probeSecretKeyBackup()
+        return backup === 'absent' ? 'offered' : backup === 'present' ? 'none' : 'unconfirmed'
+      },
+
+      async retryKeychainAccess(): Promise<IdentityInfo> {
+        if (!plugin.isKeyRecoveryNeeded()) {
+          throw new E2EEPluginError(
+            'permanent',
+            'keychain-retry-unavailable',
+            'OpenPGP key is not locked',
+          )
+        }
+        if (plugin.isBackupRestoreUncertain()) {
+          throw new E2EEPluginError('permanent', 'restore-outcome-uncertain', '')
+        }
+        if (self.bridge.kind !== 'tauri') {
+          throw new E2EEPluginError(
+            'permanent',
+            'keychain-retry-unavailable',
+            'Keychain retry is only available on native desktop',
+          )
+        }
+        let fingerprint = ''
+        if (isTauriDesktopEnv()) {
+          try {
+            const { invoke } = await import('@tauri-apps/api/core')
+            const bundle = await invoke<{ fingerprint?: string }>('openpgp_retry_keychain_access', {
+              accountJid: self.accountJid,
+            })
+            fingerprint = bundle?.fingerprint ?? ''
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err)
+            if (/refus|denied|canceled|cancelled/i.test(msg)) {
+              self.keyStorageError = msg
+              throw new E2EEPluginError('permanent', 'keychain-refused', msg)
+            }
+            if (/not found|unknown command/i.test(msg)) {
+              // Fall back to refreshing OpenPGP status through Rust Core.
+            } else {
+              throw new E2EEPluginError('transient', 'key-storage-unavailable', msg)
+            }
+          }
+        }
+        const status = await self.refreshOpenPgpStatus(true)
+        const resolvedFp = fingerprint || status.primaryKey?.fingerprint || ''
+        if (!resolvedFp || !status.hasKey || status.isLocked) {
+          throw new E2EEPluginError(
+            'permanent',
+            'keychain-refused',
+            'Failed to unlock OpenPGP key from keychain',
+          )
+        }
+        self.keyStorageError = null
+        await plugin.publishPublicKey().catch(() => {})
+        self.bridgeKeyUnlockedCallback?.()
+        self.onEmitKeyUnlocked?.()
+        return { fingerprint: resolvedFp }
+      },
+
+      notificationVerifierSnapshot(
+        accountJid: string,
+      ): Record<string, { fingerprint: string; publicArmored: string }[]> | null {
+        if (
+          !self.accountJid ||
+          bareJid(accountJid) !== self.accountJid ||
+          !self.status.hasKey ||
+          !self.status.primaryKey ||
+          self.status.isLocked ||
+          self.cachedVerdict.status !== 'sealed'
+        ) {
+          return null
+        }
+        const peers: Record<string, { fingerprint: string; publicArmored: string }[]> = {}
+        for (const [peer, keys] of self.peerKeys.entries()) {
+          const used = keys
+            .filter(k => k.isActive && k.standing.used)
+            .map(k => ({
+              fingerprint: k.fingerprint.toUpperCase(),
+              publicArmored: k.publicArmored ?? '',
+            }))
+          if (used.length > 0 && used.length <= 4) {
+            peers[peer] = used
+          }
+        }
+        return peers
       },
 
       async checkLegacyWebKeySlot(): Promise<{

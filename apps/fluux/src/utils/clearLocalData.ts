@@ -1,5 +1,5 @@
 // @scope.file app.utils.clear_local_data
-// @hash sha256:c38581824bc3fec1
+// @hash sha256:f39fbe7c5225acfc
 // @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.pending_attachment_drafts sha256:f8f05a734aa1de2b
@@ -55,6 +55,7 @@ import { getActiveCoreBridge, getCoreBridge, isRustCoreEnabled } from '@/core-br
 
 const CORE_PURGE_TIMEOUT_MS = 2000
 const CORE_TRUST_MIGRATED_PREFIX = 'yakyu-core-trust-migrated:'
+const OPENPGP_BACKED_UP_FP_PREFIX = 'fluux:openpgp:backed-up-fp:'
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -329,6 +330,7 @@ function clearE2EELocalStorage(jid?: string): void {
         localStorage.removeItem(buildScopedStorageKey(base, bareJid))
       }
       localStorage.removeItem(`${CORE_TRUST_MIGRATED_PREFIX}${bareJid.trim().toLowerCase()}`)
+      localStorage.removeItem(`${OPENPGP_BACKED_UP_FP_PREFIX}${bareJid.trim().toLowerCase()}`)
       const storePrefix = `${E2EE_PLUGIN_STORE_PREFIX}${bareJid}:`
       const keysToRemove: string[] = []
       for (let i = 0; i < localStorage.length; i++) {
@@ -344,6 +346,7 @@ function clearE2EELocalStorage(jid?: string): void {
         if (
           key.startsWith(E2EE_PLUGIN_STORE_PREFIX) ||
           key.startsWith(CORE_TRUST_MIGRATED_PREFIX) ||
+          key.startsWith(OPENPGP_BACKED_UP_FP_PREFIX) ||
           SCOPED_E2EE_LOCAL_STORAGE_BASES.some((base) => key === base || key.startsWith(`${base}:`))
         ) {
           keysToRemove.push(key)

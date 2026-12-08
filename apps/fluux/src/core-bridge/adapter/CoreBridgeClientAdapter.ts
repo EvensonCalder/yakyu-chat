@@ -1,10 +1,16 @@
 // @scope.file fluux.core_bridge.adapter.client
-// @hash sha256:2fc3cc517967cb30
+// @hash sha256:626e4c75f60988be
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:8c7bc85f7f9bfd22
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:82e36f875cbc163e
-// @ref default fluux.core_bridge.adapter.e2ee sha256:3fa5d14d705c2b25
+// @implements spec.connection sha256:695901b5840f8b1c
+// @implements spec.account_runtime sha256:e1dcaf1748eefa02
+// @ref default fluux.core_bridge.types sha256:451de549786872be
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:964f8832ba619752
+// @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
+// @ref default sdk.core.user_agent sha256:438d8be9614c6b25
+// @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
+// @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
 // @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
 // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -25,16 +31,22 @@
 // Strangler-fig `XMPPClient`-compatible adapter routing every messaging, MUC, roster, blocking, profile, upload, ignore, poll, raw console, CSI, presence, and OpenPGP E2EE action through `CoreBridge` while projecting live `CoreEvent`s and `AccountSnapshot`s into isolated per-account `SDKStores`.
 
 import {
+  deleteFastToken,
   discoverWebSocket,
   E2EEEncryptionRequiredError,
   E2EEPluginError,
+  fetchFastToken,
   getBareJid,
   getDomain,
   getLocalPart,
   getPollOptionEmojis,
   getPresenceShowFromState,
+  getUserAgentId,
+  hasFastToken,
   isPollExpired,
   RoomJoinError,
+  saveFastToken,
+  WhisperCounterpartGoneError,
   type AdminCommand,
   type AdminRoom,
   type AdminSession,
@@ -46,6 +58,7 @@ import {
   type ConnectOptions,
   type DataForm,
   type FileAttachment,
+  type Hat,
   type HistoryPagingSearchOptions,
   type HistoryResult,
   type HistorySearchOptions,
@@ -64,6 +77,8 @@ import {
   type PresenceStateValue,
   type ProfileDetails,
   type PushAppServerRegistration,
+  type PushDeviceRegistrationRequest,
+  type PushDeviceUnregistrationRequest,
   type ReadPointer,
   type RoomAffiliation,
   type RoomFeatures,
@@ -73,11 +88,14 @@ import {
   type RoomReadConsent,
   type RoomReader,
   type RoomRole,
+  type RoomVoiceRequest,
   type SDKEvents,
   type SDKEventHandler,
   type SendMessageOptions,
   type ServerStats,
   type UploadSlot,
+  type WebPushService,
+  type XMPPErrorType,
 } from '@fluux/sdk'
 import type { PEPItem, PEPPublishOptions } from '@fluux/sdk/xmpp'
 import { XMPPClient } from '@fluux/sdk/core'
@@ -97,6 +115,7 @@ import {
   NS_ADMIN,
   NS_COMMANDS,
   NS_DATA_FORMS,
+  NS_DISCO_INFO,
   NS_DISCO_ITEMS,
   NS_LAST,
   NS_MUC_OWNER,
@@ -144,6 +163,13 @@ import type {
 const NS_MAM_2 = 'urn:xmpp:mam:2'
 const NS_PEP_PREFIX = 'http://jabber.org/protocol/pubsub'
 const NS_OX = 'urn:xmpp:openpgp:0'
+const NS_CHAT_MARKERS = 'urn:xmpp:chat-markers:0'
+const NS_OCCUPANT_ID = 'urn:xmpp:occupant-id:0'
+const NS_NICK = 'http://jabber.org/protocol/nick'
+const NS_MUC_USER = 'http://jabber.org/protocol/muc#user'
+const ROOM_READ_PREFERENCE_NS = 'urn:fluux:room-preferences:0'
+const ROOM_READ_PREFERENCE_SETTING = 'read-position'
+const ROOM_MARKER_OCCUPANT_LIMIT = 20
 const OX_PUBLIC_KEYS_NODE = 'urn:xmpp:openpgp:0:public-keys'
 const OX_SECRET_KEY_NODE = 'urn:xmpp:openpgp:0:secret-key'
 const QUERY_PEP_NODE_SYMBOL = Symbol.for('@fluux/sdk/query-pep-node')
@@ -159,6 +185,13 @@ const AVATAR_NETWORK_BATCH_SIZE = 6
 const ROOM_READ_CONSENT_PREFIX = 'yakyu-room-read-consent:'
 const WS_URL_CACHE_PREFIX = 'yakyu-xep0156-ws-url:'
 const WS_URL_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+
+interface AppearanceSettings {
+  mode: string
+  themeId?: string
+  fontSize?: number
+  accentPreset?: string
+}
 
 function readCachedWsUrl(domain: string): string | null {
   if (typeof localStorage === 'undefined' || !domain) return null
@@ -356,6 +389,36 @@ function domElementToPepNode(el: Element): PepElementNode {
     name: el.localName || el.nodeName.replace(/^[^:]+:/, ''),
     attrs,
     children,
+  }
+}
+
+function serializeXmlElementData(node: PepElementNode | string): string {
+  if (typeof node === 'string') return escapeXmlText(node)
+  const attrs = Object.entries(node.attrs ?? {})
+    .map(([k, v]) => ` ${k}="${escapeXmlAttr(String(v))}"`)
+    .join('')
+  if (!node.children || node.children.length === 0) {
+    return `<${node.name}${attrs}/>`
+  }
+  const inner = node.children.map(child => serializeXmlElementData(child)).join('')
+  return `<${node.name}${attrs}>${inner}</${node.name}>`
+}
+
+function roomReadPreferenceItemId(roomJid: string): string {
+  return JSON.stringify([roomJid, ROOM_READ_PREFERENCE_SETTING])
+}
+
+async function roomReadPreferenceNodeName(roomJid: string): Promise<string | null> {
+  if (!roomJid || typeof globalThis.crypto?.subtle?.digest !== 'function') return null
+  try {
+    const digest = await globalThis.crypto.subtle.digest(
+      'SHA-256',
+      new TextEncoder().encode(roomReadPreferenceItemId(roomJid)),
+    )
+    const suffix = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+    return `${ROOM_READ_PREFERENCE_NS}:${suffix}`
+  } catch {
+    return null
   }
 }
 
@@ -609,6 +672,18 @@ export async function buildAccountConfig(
   const fallbackWs = options.fallbackWebSocketUrl?.trim()
   const validFallbackWs = fallbackWs && /^wss?:\/\//i.test(fallbackWs) ? fallbackWs : undefined
 
+  const legacyFast = fetchFastToken(jid)
+  const legacyUaId = getUserAgentId()
+  const fastFields = {
+    ...(legacyFast?.token
+      ? {
+          fastToken: legacyFast.token,
+          ...(legacyFast.expiry ? { fastTokenExpiry: legacyFast.expiry } : {}),
+        }
+      : {}),
+    ...(legacyUaId ? { userAgentId: legacyUaId } : {}),
+  }
+
   if (bridgeKind === 'wasm-worker') {
     let wsUrl: string
     if (parsed?.kind === 'websocket') {
@@ -650,6 +725,7 @@ export async function buildAccountConfig(
         ? { hostOverride: parsed.host }
         : {}),
       ...(options.resource ? { resource: options.resource } : {}),
+      ...fastFields,
       transportMode: 'webSocket',
       autoConnect: false,
     }
@@ -661,6 +737,7 @@ export async function buildAccountConfig(
       password: options.password,
       wsUrl: parsed.wsUrl,
       ...(options.resource ? { resource: options.resource } : {}),
+      ...fastFields,
       transportMode: 'webSocket',
       autoConnect: false,
     }
@@ -673,6 +750,7 @@ export async function buildAccountConfig(
       hostOverride: parsed.host,
       ...(parsed.port !== undefined ? { portOverride: parsed.port } : {}),
       ...(options.resource ? { resource: options.resource } : {}),
+      ...fastFields,
       transportMode: parsed.kind,
       autoConnect: false,
     }
@@ -685,6 +763,7 @@ export async function buildAccountConfig(
       hostOverride: parsed.host,
       portOverride: parsed.port,
       ...(options.resource ? { resource: options.resource } : {}),
+      ...fastFields,
       transportMode: 'auto',
       autoConnect: false,
     }
@@ -697,6 +776,7 @@ export async function buildAccountConfig(
       ? { hostOverride: parsed.host }
       : {}),
     ...(options.resource ? { resource: options.resource } : {}),
+    ...fastFields,
     transportMode: 'auto',
     autoConnect: false,
   }
@@ -857,6 +937,9 @@ export class CoreBridgeClientAdapter {
   private lastHydratedSnapshotRef: AccountSnapshot | null = null
   private lastPresenceKey: string | null = null
   private lastAuthMethod: 'password' | 'fast-token' | null = null
+  private rememberSession = false
+  private capabilitiesAndPushDiscoveredForSession = false
+  private capsPushTimer: ReturnType<typeof setTimeout> | null = null
   private bridgeUnsubscribe: (() => void) | null = null
   private presenceUnsubscribe: { unsubscribe(): void } | null = null
   private chatStoreUnsubscribe: (() => void) | null = null
@@ -899,6 +982,18 @@ export class CoreBridgeClientAdapter {
   private readonly checkedEncryptedMessageKeys = new Set<string>()
   private readonly roomReadListeners = new Set<() => void>()
   private readonly roomReadEnabledRooms = new Set<string>()
+  private readonly roomReadSaving = new Set<string>()
+  private readonly roomReadErrors = new Map<string, 'remote' | 'local' | 'upgrade'>()
+  private readonly roomReadSharingCache = new Map<
+    string,
+    { enabled: boolean; saving: boolean; error?: 'remote' | 'local' | 'upgrade' }
+  >()
+  private readonly roomReadPeerPositions = new Map<
+    string,
+    Map<string, { archiveId: string; nick: string }>
+  >()
+  private readonly roomReadBadges = new Map<string, Map<string, readonly RoomReader[]>>()
+  private readonly roomReadBadgeRooms = new Set<string>()
   private roomReadConsentAccount: string | null = null
   private roomReadConsentCache: RoomReadConsent | null = null
   private discoveredAdminNodes: Set<string> | null = null
@@ -1118,12 +1213,45 @@ export class CoreBridgeClientAdapter {
   /** Raw PEP publish hook for `@fluux/sdk/xmpp` `publishPepNode`. */
   async [PUBLISH_PEP_NODE_SYMBOL](
     node: string,
-    _item: PEPItem,
-    _options?: PEPPublishOptions,
+    item: PEPItem,
+    options?: PEPPublishOptions,
   ): Promise<void> {
     if (node === OX_PUBLIC_KEYS_NODE) {
       await this.e2ee.openpgpPlugin.publishPublicKey()
+      return
     }
+    const payloadXml = serializeXmlElementData(item.payload as unknown as PepElementNode)
+    const publishOptionFields: Record<string, string> = {}
+    if (options) {
+      publishOptionFields.FORM_TYPE = `${NS_PEP_PREFIX}#publish-options`
+      if (options.accessModel) publishOptionFields['pubsub#access_model'] = options.accessModel
+      if (options.maxItems !== undefined) {
+        publishOptionFields['pubsub#max_items'] = String(options.maxItems)
+      }
+      if (options.persistItems !== undefined) {
+        publishOptionFields['pubsub#persist_items'] = options.persistItems ? 'true' : 'false'
+      }
+      if (options.sendLastPublishedItem) {
+        publishOptionFields['pubsub#send_last_published_item'] = options.sendLastPublishedItem
+      }
+      if (options.deliverPayloads !== undefined) {
+        publishOptionFields['pubsub#deliver_payloads'] = options.deliverPayloads ? 'true' : 'false'
+      }
+    }
+    const publishOptionsXml =
+      Object.keys(publishOptionFields).length > 1
+        ? `<publish-options>${buildDataFormSubmitXml(publishOptionFields)}</publish-options>`
+        : ''
+    const iqId = `pep-pub-${Date.now()}-${generateRandomSlug(6)}`
+    const iqXml =
+      `<iq type="set" id="${iqId}">` +
+      `<pubsub xmlns="${NS_PEP_PREFIX}">` +
+      `<publish node="${escapeXmlAttr(node)}">` +
+      `<item id="${escapeXmlAttr(item.id)}">${payloadXml}</item>` +
+      `</publish>` +
+      `${publishOptionsXml}` +
+      `</pubsub></iq>`
+    await this.server.sendRawIq(iqXml)
   }
 
   /** Cast helper when plugging into `AccountRuntime.client: XMPPClient`. */
@@ -1206,6 +1334,28 @@ export class CoreBridgeClientAdapter {
     this.syncSavedSealState()
     this.loadRoomReadConsentForAccount(this.accountJid)
 
+    // On Web/WASM, mirror the live/rotated XEP-0484 FAST token & user-agent id into
+    // browser localStorage whenever the account opted into remembered login so closing
+    // and reopening the tab/PWA restores login automatically without re-entering password.
+    if (
+      this.bridge.kind === 'wasm-worker' &&
+      snapshot.fastToken?.token &&
+      (this.rememberSession || hasFastToken(this.accountJid))
+    ) {
+      try {
+        saveFastToken(this.accountJid, {
+          mechanism: snapshot.fastToken.mechanism || 'HT-SHA-256-NONE',
+          token: snapshot.fastToken.token,
+          ...(snapshot.fastToken.expiry ? { expiry: snapshot.fastToken.expiry } : {}),
+        })
+        if (snapshot.fastToken.userAgentId && typeof localStorage !== 'undefined') {
+          localStorage.setItem('fluux:user-agent-id', snapshot.fastToken.userAgentId)
+        }
+      } catch {
+        // Ignore storage quota errors.
+      }
+    }
+
     if (this.connected) {
       this.syncPresenceActorConnectWithoutDispatch()
       this.emitE2EEReadyOnce()
@@ -1213,12 +1363,88 @@ export class CoreBridgeClientAdapter {
       // so synchronous `hydrateFromSnapshot` never blocks first paint or fires synchronous IPC.
       this.deferSavedMessagesSync()
       this.deferAdminCommandDiscovery()
+      this.deferServerCapabilitiesAndPushDiscovery()
     }
     this.deferBackgroundAvatarHydration(snapshot)
   }
 
   private savedSyncTimer: ReturnType<typeof setTimeout> | null = null
   private adminDiscoveryTimer: ReturnType<typeof setTimeout> | null = null
+
+  private deferServerCapabilitiesAndPushDiscovery(): void {
+    if (
+      this.destroyed ||
+      !this.accountJid ||
+      !this.connected ||
+      this.capabilitiesAndPushDiscoveredForSession
+    ) {
+      return
+    }
+    this.capabilitiesAndPushDiscoveredForSession = true
+    if (this.capsPushTimer !== null) {
+      clearTimeout(this.capsPushTimer)
+    }
+    this.capsPushTimer = setTimeout(() => {
+      this.capsPushTimer = null
+      if (this.destroyed || !this.accountJid || !this.connected) return
+      void this.runServerCapabilitiesAndPushDiscovery().catch(() => {})
+    }, 0)
+  }
+
+  private async runServerCapabilitiesAndPushDiscovery(): Promise<void> {
+    const accountJid = this.accountJid
+    if (this.destroyed || !accountJid || !this.connected) return
+    const conn = this.sdkStores.connection.getState()
+    let serverInfo = conn.serverInfo
+    if (!serverInfo || serverInfo.features.length === 0) {
+      const domain = getDomain(accountJid)
+      if (domain) {
+        try {
+          const iqId = `disco-srv-${Date.now()}-${generateRandomSlug(6)}`
+          const replyXml = await this.server.sendRawIq(
+            `<iq type="get" to="${escapeXmlAttr(domain)}" id="${iqId}">` +
+              `<query xmlns="${NS_DISCO_INFO}"/>` +
+              `</iq>`,
+          )
+          if (this.destroyed || this.accountJid !== accountJid) return
+          const root = parseXmlElement(replyXml)
+          const query = firstDirectChild(root, 'query', NS_DISCO_INFO) ?? firstDirectChild(root, 'query')
+          if (query) {
+            const identities = directChildrenByName(query, 'identity').map(el => ({
+              category: el.getAttribute('category') ?? 'server',
+              type: el.getAttribute('type') ?? 'im',
+              name: el.getAttribute('name') ?? undefined,
+            }))
+            const features = directChildrenByName(query, 'feature')
+              .map(el => el.getAttribute('var') ?? '')
+              .filter(Boolean)
+            if (features.length > 0 || identities.length > 0) {
+              serverInfo = {
+                domain,
+                identities: identities.length > 0 ? identities : [{ category: 'server', type: 'im', name: domain }],
+                features,
+              }
+              this.sdkStores.connection.getState().setServerInfo(serverInfo)
+              if (features.some(f => f.includes('mam') && f.includes('fulltext'))) {
+                this.sdkStores.connection.getState().setMAMFulltextSearch(true)
+              }
+            }
+          }
+        } catch {
+          // Best-effort disco#info fallback; snapshot features may still arrive on next sync.
+        }
+      }
+    }
+    if (this.destroyed || this.accountJid !== accountJid || !this.connected) return
+    const currentConn = this.sdkStores.connection.getState()
+    const features = currentConn.serverInfo?.features ?? []
+    if (currentConn.webPushEnabled && features.includes('p1:push:webpush')) {
+      await this.push.queryServices().catch(() => [])
+    }
+    if (this.bridge.kind === 'tauri') {
+      await this.push.checkSupport().catch(() => false)
+    }
+  }
 
   private deferAdminCommandDiscovery(): void {
     if (
@@ -1303,9 +1529,11 @@ export class CoreBridgeClientAdapter {
     this.e2ee.setAccountJid(jid)
     this.syncE2EEPluginRegistrationState(jid)
     this.lastAuthMethod = options.password ? 'password' : 'fast-token'
+    this.rememberSession = options.rememberSession === true || hasFastToken(jid)
     this.authenticatedEmittedForSession = false
     this.e2eeReadyEmittedForSession = false
     this.adminDiscoveryStartedForSession = false
+    this.capabilitiesAndPushDiscoveredForSession = false
     this.savedHydratedForJid = null
     this.savedHydrationInFlight = null
     this.lastHydratedSnapshotRef = null
@@ -1394,7 +1622,15 @@ export class CoreBridgeClientAdapter {
       }
     }
 
-    await this.bridge.dispatch({ type: 'connect', account_jid: jid })
+    try {
+      await this.bridge.dispatch({ type: 'connect', account_jid: jid })
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!options.password && /not-authorized|auth.*refused|invalid.*credentials/i.test(msg)) {
+        deleteFastToken(jid)
+      }
+      throw err
+    }
     if (migrationPromise) {
       await migrationPromise
     }
@@ -1420,6 +1656,7 @@ export class CoreBridgeClientAdapter {
     this.emitE2EEReadyOnce()
     this.deferSavedMessagesSync()
     this.deferAdminCommandDiscovery()
+    this.deferServerCapabilitiesAndPushDiscovery()
     this.deferBackgroundAvatarHydration()
     void this.profile.fetchOwnProfile().catch(() => {})
   }
@@ -1431,25 +1668,36 @@ export class CoreBridgeClientAdapter {
     this.authenticatedEmittedForSession = false
     this.e2eeReadyEmittedForSession = false
     this.adminDiscoveryStartedForSession = false
+    this.capabilitiesAndPushDiscoveredForSession = false
+    if (this.capsPushTimer !== null) {
+      clearTimeout(this.capsPushTimer)
+      this.capsPushTimer = null
+    }
     this.lastHydratedSnapshotRef = null
     this.rejectAllPendingRoomJoins('Disconnected')
     this.presenceActor.send({ type: 'DISCONNECT' })
     this.sdkStores.connection.getState().setStatus('disconnected')
 
     if (!jid) return
+    const invalidateFastToken = Boolean(options?.invalidateFastToken)
+    if (options?.purgeData || invalidateFastToken) {
+      deleteFastToken(jid)
+    }
     if (options?.purgeData) {
       await this.bridge.dispatch({
         type: 'removeAccount',
         account_jid: jid,
         purge_data: true,
         preserve_openpgp_keys: true,
+        ...(invalidateFastToken ? { invalidate_fast_token: true } : {}),
       })
-    } else if (options?.invalidateFastToken) {
+    } else if (invalidateFastToken) {
       await this.bridge.dispatch({
         type: 'removeAccount',
         account_jid: jid,
         purge_data: false,
         preserve_openpgp_keys: true,
+        invalidate_fast_token: true,
       })
     } else {
       await this.bridge.dispatch({
@@ -1549,6 +1797,104 @@ export class CoreBridgeClientAdapter {
     if (acc) this.hydrateFromSnapshot(acc)
   }
 
+  /**
+   * Re-fetch narrow MAM window for cached room messages rejected due to missing sender real JID
+   * (called by `RoomView.tsx` once the room is joined & non-anonymous).
+   */
+  async healMissingRealJidRoomMessages(
+    roomJid: string,
+    candidates: readonly (SdkRoomMessage | string)[],
+  ): Promise<number> {
+    const cleanRoom = canonicalBareJid(roomJid)
+    if (this.destroyed || !this.accountJid || !cleanRoom || candidates.length === 0) return 0
+
+    const resident = this.sdkStores.room.getState().messages.get(cleanRoom) ?? []
+    const resolvedCandidates: SdkRoomMessage[] = []
+    for (const item of candidates) {
+      if (typeof item === 'string') {
+        const match = resident.find(
+          m => m.id === item || m.stanzaId === item || m.originId === item,
+        )
+        if (match) resolvedCandidates.push(match)
+      } else {
+        resolvedCandidates.push(item)
+      }
+    }
+    const poisoned = resolvedCandidates.filter(
+      m =>
+        m.securityContext?.trust === 'rejected' &&
+        (m.securityContext.notes?.some(
+          n =>
+            n === 'The room did not establish the sender’s real JID' ||
+            n === "The room did not establish the sender's real JID",
+        ) ??
+          true),
+    )
+    if (poisoned.length === 0) return 0
+
+    let minTs = Infinity
+    let maxTs = -Infinity
+    const poisonedByStanzaId = new Map<string, SdkRoomMessage>()
+    const poisonedById = new Map<string, SdkRoomMessage>()
+    for (const m of poisoned) {
+      const ts = m.timestamp instanceof Date ? m.timestamp.getTime() : Number(m.timestamp)
+      if (Number.isFinite(ts)) {
+        if (ts < minTs) minTs = ts
+        if (ts > maxTs) maxTs = ts
+      }
+      if (m.stanzaId) poisonedByStanzaId.set(m.stanzaId, m)
+      if (m.id) poisonedById.set(m.id, m)
+    }
+    if (!Number.isFinite(minTs) || !Number.isFinite(maxTs)) return 0
+
+    const start = new Date(Math.max(minTs - 60_000, maxTs - 24 * 60 * 60 * 1000))
+    const end = new Date(maxTs + 60_000)
+    const accountJid = this.accountJid
+    const mamResult = await this.messages.queryRoomMAM({
+      roomJid: cleanRoom,
+      start,
+      end,
+      max: 100,
+    })
+    if (this.destroyed || this.accountJid !== accountJid) return 0
+
+    let healed = 0
+    for (const fresh of mamResult.messages) {
+      if (
+        !fresh.securityContext ||
+        fresh.securityContext.trust === 'rejected' ||
+        fresh.contentAvailability?.state === 'failed' ||
+        fresh.contentAvailability?.state === 'waiting'
+      ) {
+        continue
+      }
+      const target =
+        (fresh.stanzaId ? poisonedByStanzaId.get(fresh.stanzaId) : undefined) ??
+        (fresh.id ? poisonedById.get(fresh.id) : undefined)
+      if (!target) continue
+
+      const updates: Partial<SdkRoomMessage> = {
+        body: fresh.body,
+        from: fresh.from,
+        securityContext: fresh.securityContext,
+        contentAvailability: fresh.contentAvailability,
+        encryptedPayload: fresh.encryptedPayload,
+        ...(fresh.attachment ? { attachment: fresh.attachment } : {}),
+        ...(fresh.replyTo ? { replyTo: fresh.replyTo } : {}),
+      }
+      this.runCoreProjection(() => {
+        this.sdkStores.room.getState().updateMessage(cleanRoom, target.id, updates)
+      })
+      this.emitSDK('room:message-updated', {
+        roomJid: cleanRoom,
+        messageId: target.stanzaId ?? target.id,
+        updates,
+      })
+      healed += 1
+    }
+    return healed
+  }
+
   async getArchivingPreferences(): Promise<ArchivingPreferences> {
     return this.server.getArchivingPreferences()
   }
@@ -1575,6 +1921,10 @@ export class CoreBridgeClientAdapter {
       clearTimeout(this.adminDiscoveryTimer)
       this.adminDiscoveryTimer = null
     }
+    if (this.capsPushTimer !== null) {
+      clearTimeout(this.capsPushTimer)
+      this.capsPushTimer = null
+    }
     this.avatarQueue.length = 0
     this.avatarInFlight.clear()
     this.avatarHydratedHashes.clear()
@@ -1584,6 +1934,12 @@ export class CoreBridgeClientAdapter {
     this.localSnapshotHydratedListeners.clear()
     this.rejectAllPendingRoomJoins('Client destroyed')
     this.roomReadListeners.clear()
+    this.roomReadSaving.clear()
+    this.roomReadErrors.clear()
+    this.roomReadSharingCache.clear()
+    this.roomReadPeerPositions.clear()
+    this.roomReadBadges.clear()
+    this.roomReadBadgeRooms.clear()
     this.bridgeUnsubscribe?.()
     this.bridgeUnsubscribe = null
     this.presenceUnsubscribe?.unsubscribe()
@@ -1661,6 +2017,50 @@ export class CoreBridgeClientAdapter {
     if (explicit !== undefined) return explicit
     if (this.sdkStores.chat.getState().hasConversation(targetJid)) return false
     return this.sdkStores.room.getState().rooms.has(targetJid)
+  }
+
+  private resolveWhisperRouting(
+    roomJid: string,
+    targetId: string | { id: string; stanzaId?: string; originId?: string },
+  ): {
+    recipient: string
+    referenceId: string
+    nick: string
+    messageId: string
+    originalBody?: string
+  } | null {
+    const roomState = this.sdkStores.room.getState()
+    const lookupId = typeof targetId === 'string' ? targetId : targetId.id
+    const msg =
+      roomState.getMessage(roomJid, lookupId) ??
+      (typeof targetId === 'object' && targetId.originId
+        ? roomState.getMessage(roomJid, targetId.originId)
+        : undefined)
+    if (!msg?.isPrivate || !msg.whisperWith) return null
+
+    const occupants = roomState.getRoom(roomJid)?.occupants
+    let nick: string | null = null
+    if (msg.whisperWithOccupantId && occupants) {
+      for (const [occNick, occ] of occupants) {
+        if (occ.occupantId === msg.whisperWithOccupantId) {
+          nick = occNick
+          break
+        }
+      }
+    } else if (occupants?.has(msg.whisperWith)) {
+      nick = msg.whisperWith
+    }
+    if (!nick) {
+      throw new WhisperCounterpartGoneError(roomJid, msg.whisperWith)
+    }
+
+    return {
+      recipient: `${roomJid}/${nick}`,
+      referenceId: msg.originId ?? lookupId,
+      nick,
+      messageId: msg.id,
+      originalBody: msg.originalBody ?? msg.body,
+    }
   }
 
   readonly connection = {
@@ -1792,6 +2192,37 @@ export class CoreBridgeClientAdapter {
       const resolvedReferences = options?.references
       const resolvedForwarded = options?.forwarded
       const isGroupchat = this.resolveIsGroupchat(targetJid, options?.isGroupchat)
+      const whisper = isGroupchat ? this.resolveWhisperRouting(targetJid, targetId) : null
+      if (whisper) {
+        if (this.isOpenPgpRequiredRoom(targetJid)) {
+          throw new Error('OpenPGP is required in this room; plaintext whispers are blocked')
+        }
+        if (resolvedForwarded?.fromEncrypted || attachmentHasEncryption(resolvedAttachment)) {
+          throw new E2EEEncryptionRequiredError({
+            kind: 'muc',
+            room: targetJid,
+            participants: [],
+          })
+        }
+        const editId = `edit-${Date.now()}-${generateRandomSlug(6)}`
+        await this.server.sendRawXml(
+          `<message type="chat" to="${escapeXmlAttr(whisper.recipient)}" id="${editId}">` +
+            `<origin-id xmlns="urn:xmpp:sid:0" id="${editId}"/>` +
+            `<body>${escapeXmlText(newBody)}</body>` +
+            `<replace xmlns="urn:xmpp:message-correct:0" id="${escapeXmlAttr(whisper.referenceId)}"/>` +
+            `<x xmlns="${NS_MUC_USER}"/>` +
+            `<no-store xmlns="urn:xmpp:hints"/>` +
+            `</message>`,
+        )
+        this.runCoreProjection(() => {
+          this.sdkStores.room.getState().updateMessage(targetJid, whisper.messageId, {
+            body: newBody,
+            isEdited: true,
+            ...(whisper.originalBody !== undefined ? { originalBody: whisper.originalBody } : {}),
+          })
+        })
+        return
+      }
       const resolvedId = typeof targetId === 'string' ? targetId : (targetId.originId ?? targetId.id)
       if (isGroupchat && options?.encrypt === false && this.isOpenPgpRequiredRoom(targetJid)) {
         throw new Error('Plaintext correction blocked: OpenPGP is required in this room')
@@ -1829,6 +2260,31 @@ export class CoreBridgeClientAdapter {
     ): Promise<void> => {
       const targetJid = canonicalBareJid(to)
       const isGroupchat = this.resolveIsGroupchat(targetJid, options?.isGroupchat)
+      const whisper = isGroupchat ? this.resolveWhisperRouting(targetJid, targetId) : null
+      if (whisper) {
+        if (this.isOpenPgpRequiredRoom(targetJid)) {
+          throw new Error('OpenPGP is required in this room; plaintext whispers are blocked')
+        }
+        const retractId = `retract-${Date.now()}-${generateRandomSlug(6)}`
+        await this.server.sendRawXml(
+          `<message type="chat" to="${escapeXmlAttr(whisper.recipient)}" id="${retractId}">` +
+            `<origin-id xmlns="urn:xmpp:sid:0" id="${retractId}"/>` +
+            `<body>This person attempted to retract a previous message, but it&apos;s unsupported by your client.</body>` +
+            `<retract xmlns="urn:xmpp:message-retract:1" id="${escapeXmlAttr(whisper.referenceId)}"/>` +
+            `<fallback xmlns="urn:xmpp:fallback:0" for="urn:xmpp:message-retract:1"/>` +
+            `<x xmlns="${NS_MUC_USER}"/>` +
+            `<no-store xmlns="urn:xmpp:hints"/>` +
+            `</message>`,
+        )
+        this.runCoreProjection(() => {
+          this.sdkStores.room.getState().updateMessage(targetJid, whisper.messageId, {
+            isRetracted: true,
+            retractedAt: new Date(),
+            body: '',
+          })
+        })
+        return
+      }
       const resolvedId =
         typeof targetId === 'string'
           ? targetId
@@ -1857,6 +2313,34 @@ export class CoreBridgeClientAdapter {
     ): Promise<void> => {
       const targetJid = canonicalBareJid(to)
       const isGroupchat = this.resolveIsGroupchat(targetJid, options?.isGroupchat)
+      const whisper = isGroupchat ? this.resolveWhisperRouting(targetJid, targetId) : null
+      if (whisper) {
+        if (this.isOpenPgpRequiredRoom(targetJid)) {
+          throw new Error('OpenPGP is required in this room; plaintext whispers are blocked')
+        }
+        const reactId = `react-${Date.now()}-${generateRandomSlug(6)}`
+        const reactionItems = emojis.map(e => `<reaction>${escapeXmlText(e)}</reaction>`).join('')
+        await this.server.sendRawXml(
+          `<message type="chat" to="${escapeXmlAttr(whisper.recipient)}" id="${reactId}">` +
+            `<origin-id xmlns="urn:xmpp:sid:0" id="${reactId}"/>` +
+            `<reactions xmlns="urn:xmpp:reactions:0" id="${escapeXmlAttr(whisper.referenceId)}">${reactionItems}</reactions>` +
+            `<x xmlns="${NS_MUC_USER}"/>` +
+            `<no-store xmlns="urn:xmpp:hints"/>` +
+            `</message>`,
+        )
+        const ownNick =
+          this.sdkStores.room.getState().getRoom(targetJid)?.nickname ??
+          getLocalPart(this.accountJid) ??
+          ''
+        if (ownNick) {
+          this.runCoreProjection(() => {
+            this.sdkStores.room
+              .getState()
+              .updateReactions(targetJid, whisper.messageId, ownNick, emojis)
+          })
+        }
+        return
+      }
       const resolvedId =
         typeof targetId === 'string'
           ? targetId
@@ -2583,8 +3067,40 @@ export class CoreBridgeClientAdapter {
       })
     },
 
-    sendEasterEgg: async () => {},
-    catchUpTo: async () => false,
+    sendEasterEgg: async (to: string, animation: string, isGroupchat?: boolean): Promise<void> => {
+      const target = canonicalBareJid(to)
+      if (!target || !animation) return
+      const isRoom =
+        typeof isGroupchat === 'boolean'
+          ? isGroupchat
+          : this.sdkStores.room.getState().rooms.has(target)
+      const msgType = isRoom ? 'groupchat' : 'chat'
+      const stanzaId = `egg-${Date.now()}-${generateRandomSlug(6)}`
+      await this.server.sendRawXml(
+        `<message type="${msgType}" to="${escapeXmlAttr(target)}" id="${stanzaId}">` +
+          `<no-store xmlns="urn:xmpp:hints"/>` +
+          `<easter-egg xmlns="urn:fluux:easter-egg:0" animation="${escapeXmlAttr(animation)}"/>` +
+          `</message>`,
+      )
+      if (isRoom) {
+        this.emitSDK('room:animation', { roomJid: target, animation, senderNick: '' })
+      } else {
+        this.emitSDK('chat:animation', {
+          conversationId: target,
+          animation,
+          senderJid: canonicalBareJid(this.accountJid),
+        })
+      }
+    },
+    catchUpTo: async (
+      conversationId: string,
+      atOrMax?: string | number,
+      _oldestCached?: string,
+    ): Promise<boolean> => {
+      const max = typeof atOrMax === 'number' && Number.isFinite(atOrMax) ? atOrMax : 50
+      const res = await this.messages.refreshHistory(conversationId, { max })
+      return res.messages.length > 0
+    },
 
     fetchContextAround: async (
       conversationId: string,
@@ -3164,13 +3680,20 @@ export class CoreBridgeClientAdapter {
       return roomJid
     },
 
-    destroyRoom: async (roomJid: string, reason?: string): Promise<void> => {
+    destroyRoom: async (
+      roomJid: string,
+      reason?: string,
+      _alternateRoomJid?: string,
+    ): Promise<void> => {
+      const cleanRoom = canonicalBareJid(roomJid)
       await this.bridge.dispatch({
         type: 'destroyRoom',
         account_jid: this.accountJid,
-        room_jid: canonicalBareJid(roomJid),
+        room_jid: cleanRoom,
         reason: reason ?? null,
       })
+      await this.rooms.removeBookmark(cleanRoom).catch(() => {})
+      this.sdkStores.room.getState().removeRoom(cleanRoom)
     },
 
     queryRoomFeatures: async (roomJid: string): Promise<RoomFeatures> => {
@@ -3200,10 +3723,12 @@ export class CoreBridgeClientAdapter {
     },
 
     refreshRoomFeatures: async (roomJid: string): Promise<RoomFeatures> => {
-      const features = await this.rooms.queryRoomFeatures(roomJid)
+      const cleanRoom = canonicalBareJid(roomJid)
+      const features = await this.rooms.queryRoomFeatures(cleanRoom)
       this.runCoreProjection(() => {
-        this.sdkStores.room.getState().updateRoom(canonicalBareJid(roomJid), features)
+        this.sdkStores.room.getState().updateRoom(cleanRoom, features)
       })
+      this.roomReadMarkers.roomChanged(cleanRoom)
       return features
     },
 
@@ -3221,14 +3746,36 @@ export class CoreBridgeClientAdapter {
       reason?: string,
       password?: string,
     ): Promise<void> => {
-      await this.bridge.dispatch({
-        type: 'inviteToRoom',
-        account_jid: this.accountJid,
-        room_jid: canonicalBareJid(roomJid),
-        invitee_jid: canonicalBareJid(inviteeJid),
-        reason: reason ?? null,
-        password: password ?? null,
-      })
+      const cleanRoom = canonicalBareJid(roomJid)
+      try {
+        await this.bridge.dispatch({
+          type: 'inviteToRoom',
+          account_jid: this.accountJid,
+          room_jid: cleanRoom,
+          invitee_jid: canonicalBareJid(inviteeJid),
+          reason: reason ?? null,
+          password: password ?? null,
+        })
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
+        const conditionMatch = message.match(
+          /\b(forbidden|not-allowed|item-not-found|not-authorized|registration-required|bad-request|conflict|service-unavailable)\b/i,
+        )
+        const condition = conditionMatch ? conditionMatch[1].toLowerCase() : 'undefined-condition'
+        const errorType: XMPPErrorType =
+          condition === 'forbidden' || condition === 'not-authorized' || condition === 'registration-required'
+            ? 'auth'
+            : condition === 'bad-request'
+              ? 'modify'
+              : 'cancel'
+        this.emitSDK('room:invite-error', {
+          roomJid: cleanRoom,
+          error: message,
+          condition,
+          errorType,
+        })
+        throw err
+      }
     },
 
     sendMediatedInvitation: async (
@@ -3426,15 +3973,139 @@ export class CoreBridgeClientAdapter {
         `</iq>`
       await this.server.sendRawIq(iqXml)
     },
-    approveVoiceRequest: async () => {},
-    dismissVoiceRequest: async () => {},
-    requestVoice: async () => {},
-    listHats: async () => [],
-    createHat: async () => {},
-    destroyHat: async () => {},
-    assignHat: async () => {},
-    unassignHat: async () => {},
-    listHatAssignments: async () => [],
+    approveVoiceRequest: async (request: RoomVoiceRequest): Promise<void> => {
+      const cleanRoom = canonicalBareJid(request.roomJid)
+      const formXml = buildDataFormSubmitXml({
+        FORM_TYPE: 'http://jabber.org/protocol/muc#request',
+        'muc#role': 'participant',
+        'muc#jid': request.jid,
+        'muc#roomnick': request.nick,
+        'muc#request_allow': 'true',
+      })
+      await this.server.sendRawXml(
+        `<message to="${escapeXmlAttr(cleanRoom)}" id="${escapeXmlAttr(request.id)}">${formXml}</message>`,
+      )
+      this.sdkStores.events.getState().removeVoiceRequest(cleanRoom, request.id)
+    },
+    dismissVoiceRequest: async (roomJid: string, requestId: string): Promise<void> => {
+      this.sdkStores.events.getState().removeVoiceRequest(canonicalBareJid(roomJid), requestId)
+    },
+    requestVoice: async (roomJid: string): Promise<void> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const formXml = buildDataFormSubmitXml({
+        FORM_TYPE: 'http://jabber.org/protocol/muc#request',
+        'muc#role': 'participant',
+      })
+      const id = `voice_${Date.now()}_${generateRandomSlug(6)}`
+      await this.server.sendRawXml(
+        `<message to="${escapeXmlAttr(cleanRoom)}" id="${id}">${formXml}</message>`,
+      )
+    },
+    listHats: async (roomJid: string): Promise<Hat[]> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const iqId = `hat_list_${Date.now()}_${generateRandomSlug(6)}`
+      const replyXml = await this.server.sendRawIq(
+        `<iq type="set" to="${escapeXmlAttr(cleanRoom)}" id="${iqId}">` +
+          `<command xmlns="${NS_COMMANDS}" action="execute" node="urn:xmpp:hats:commands:list"/>` +
+          `</iq>`,
+      )
+      const root = parseXmlElement(replyXml)
+      const cmdEl = firstDirectChild(root, 'command', NS_COMMANDS) ?? firstDirectChild(root, 'command')
+      const formEl = firstDirectChild(cmdEl, 'x', 'jabber:x:data') ?? firstDirectChild(cmdEl, 'x')
+      if (!formEl) return []
+      const items = directChildrenByName(formEl, 'item')
+      const hats: Hat[] = []
+      for (const item of items) {
+        const fields = directChildrenByName(item, 'field')
+        const getVal = (name: string) =>
+          fields.find(f => f.getAttribute('var') === name)?.getElementsByTagName('value')[0]?.textContent?.trim()
+        const uri = getVal('hats#uri') ?? getVal('uri')
+        const title = getVal('hats#title') ?? getVal('title')
+        const hueRaw = getVal('hats#hue') ?? getVal('hue')
+        if (uri && title) {
+          const hue = hueRaw !== undefined && hueRaw !== '' && Number.isFinite(Number(hueRaw)) ? Number(hueRaw) : undefined
+          hats.push({ uri, title, ...(hue !== undefined ? { hue } : {}) })
+        }
+      }
+      return hats
+    },
+    createHat: async (roomJid: string, title: string, uri: string, hue?: number): Promise<void> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const fields: Record<string, string> = {
+        FORM_TYPE: 'urn:xmpp:hats:0',
+        'hats#title': title,
+        'hats#uri': uri,
+        ...(hue !== undefined ? { 'hats#hue': String(hue) } : {}),
+      }
+      const iqId = `hat_create_${Date.now()}_${generateRandomSlug(6)}`
+      await this.server.sendRawIq(
+        `<iq type="set" to="${escapeXmlAttr(cleanRoom)}" id="${iqId}">` +
+          `<command xmlns="${NS_COMMANDS}" action="execute" node="urn:xmpp:hats:commands:create">` +
+          `${buildDataFormSubmitXml(fields)}` +
+          `</command></iq>`,
+      )
+    },
+    destroyHat: async (roomJid: string, uri: string): Promise<void> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const iqId = `hat_destroy_${Date.now()}_${generateRandomSlug(6)}`
+      await this.server.sendRawIq(
+        `<iq type="set" to="${escapeXmlAttr(cleanRoom)}" id="${iqId}">` +
+          `<command xmlns="${NS_COMMANDS}" action="execute" node="urn:xmpp:hats:commands:destroy">` +
+          `${buildDataFormSubmitXml({ FORM_TYPE: 'urn:xmpp:hats:0', 'hats#uri': uri })}` +
+          `</command></iq>`,
+      )
+    },
+    assignHat: async (roomJid: string, userJid: string, hatUri: string): Promise<void> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const iqId = `hat_assign_${Date.now()}_${generateRandomSlug(6)}`
+      await this.server.sendRawIq(
+        `<iq type="set" to="${escapeXmlAttr(cleanRoom)}" id="${iqId}">` +
+          `<command xmlns="${NS_COMMANDS}" action="execute" node="urn:xmpp:hats:commands:assign">` +
+          `${buildDataFormSubmitXml({ FORM_TYPE: 'urn:xmpp:hats:0', 'hats#jid': canonicalBareJid(userJid), 'hats#uri': hatUri })}` +
+          `</command></iq>`,
+      )
+    },
+    unassignHat: async (roomJid: string, userJid: string, hatUri: string): Promise<void> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const iqId = `hat_unassign_${Date.now()}_${generateRandomSlug(6)}`
+      await this.server.sendRawIq(
+        `<iq type="set" to="${escapeXmlAttr(cleanRoom)}" id="${iqId}">` +
+          `<command xmlns="${NS_COMMANDS}" action="execute" node="urn:xmpp:hats:commands:unassign">` +
+          `${buildDataFormSubmitXml({ FORM_TYPE: 'urn:xmpp:hats:0', 'hats#jid': canonicalBareJid(userJid), 'hats#uri': hatUri })}` +
+          `</command></iq>`,
+      )
+    },
+    listHatAssignments: async (
+      roomJid: string,
+    ): Promise<Array<{ jid: string; uri: string; title: string; hue?: number }>> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const iqId = `hat_assigned_${Date.now()}_${generateRandomSlug(6)}`
+      const replyXml = await this.server.sendRawIq(
+        `<iq type="set" to="${escapeXmlAttr(cleanRoom)}" id="${iqId}">` +
+          `<command xmlns="${NS_COMMANDS}" action="execute" node="urn:xmpp:hats:commands:list-assigned"/>` +
+          `</iq>`,
+      )
+      const root = parseXmlElement(replyXml)
+      const cmdEl = firstDirectChild(root, 'command', NS_COMMANDS) ?? firstDirectChild(root, 'command')
+      const formEl = firstDirectChild(cmdEl, 'x', 'jabber:x:data') ?? firstDirectChild(cmdEl, 'x')
+      if (!formEl) return []
+      const items = directChildrenByName(formEl, 'item')
+      const assignments: Array<{ jid: string; uri: string; title: string; hue?: number }> = []
+      for (const item of items) {
+        const fields = directChildrenByName(item, 'field')
+        const getVal = (name: string) =>
+          fields.find(f => f.getAttribute('var') === name)?.getElementsByTagName('value')[0]?.textContent?.trim()
+        const jid = getVal('hats#jid') ?? getVal('jid')
+        const uri = getVal('hats#uri') ?? getVal('uri')
+        const title = getVal('hats#title') ?? getVal('title') ?? ''
+        const hueRaw = getVal('hats#hue') ?? getVal('hue')
+        if (jid && uri) {
+          const hue = hueRaw !== undefined && hueRaw !== '' && Number.isFinite(Number(hueRaw)) ? Number(hueRaw) : undefined
+          assignments.push({ jid, uri, title, ...(hue !== undefined ? { hue } : {}) })
+        }
+      }
+      return assignments
+    },
   }
 
   readonly contacts = {
@@ -3549,7 +4220,31 @@ export class CoreBridgeClientAdapter {
 
   readonly blocking = {
     fetchBlocklist: async (): Promise<string[]> => {
+      if (!this.accountJid || !this.connected) {
+        return this.sdkStores.blocking.getState().getBlockedJids()
+      }
+      try {
+        const iqId = `blocklist-${Date.now()}-${generateRandomSlug(6)}`
+        const replyXml = await this.server.sendRawIq(
+          `<iq type="get" id="${iqId}"><blocklist xmlns="urn:xmpp:blocking"/></iq>`,
+        )
+        const root = parseXmlElement(replyXml)
+        const listEl = firstDirectChild(root, 'blocklist', 'urn:xmpp:blocking') ?? firstDirectChild(root, 'blocklist')
+        if (listEl) {
+          const jids = directChildrenByName(listEl, 'item')
+            .map(el => canonicalBareJid(el.getAttribute('jid') ?? ''))
+            .filter(Boolean)
+          this.sdkStores.blocking.getState().setBlocklist(jids)
+          return jids
+        }
+      } catch {
+        // Fall back to cached store when server does not support XEP-0191.
+      }
       return this.sdkStores.blocking.getState().getBlockedJids()
+    },
+
+    isBlocked: (jid: string): boolean => {
+      return this.sdkStores.blocking.getState().isBlocked(canonicalBareJid(jid))
     },
 
     blockJid: async (jidOrJids: string | string[]): Promise<void> => {
@@ -3756,7 +4451,32 @@ export class CoreBridgeClientAdapter {
     },
 
     fetchContactNickname: async (jid: string): Promise<string | null> => {
-      const details = await this.profile.fetchProfileDetails(jid).catch(() => null)
+      const targetJid = canonicalBareJid(jid)
+      if (!targetJid) return null
+      if (this.accountJid && this.connected) {
+        try {
+          const iqId = `nick-get-${Date.now()}-${generateRandomSlug(6)}`
+          const replyXml = await this.server.sendRawIq(
+            `<iq type="get" to="${escapeXmlAttr(targetJid)}" id="${iqId}">` +
+              `<pubsub xmlns="${NS_PEP_PREFIX}">` +
+              `<items node="${NS_NICK}" max_items="1"/>` +
+              `</pubsub></iq>`,
+          )
+          const root = parseXmlElement(replyXml)
+          const pubsub = firstDirectChild(root, 'pubsub')
+          const itemsEl = firstDirectChild(pubsub, 'items')
+          const itemEl = firstDirectChild(itemsEl, 'item')
+          const nickEl =
+            firstDirectChild(itemEl, 'nick', NS_NICK) ?? firstDirectChild(itemEl, 'nick')
+          const pepNick = nickEl?.textContent?.trim()
+          if (pepNick) {
+            return pepNick
+          }
+        } catch {
+          // Fall back to vCard fullName when PEP nick is absent or forbidden.
+        }
+      }
+      const details = await this.profile.fetchProfileDetails(targetJid).catch(() => null)
       return details?.fullName ?? null
     },
 
@@ -3815,6 +4535,8 @@ export class CoreBridgeClientAdapter {
         nickname: details.nickname ?? null,
         note: details.note ?? null,
         email: details.email ?? null,
+        org: details.org ?? null,
+        country: details.country ?? null,
       })
       this.sdkStores.connection.getState().setOwnProfileDetails(details)
     },
@@ -3925,8 +4647,62 @@ export class CoreBridgeClientAdapter {
       })
     },
 
-    fetchAppearance: async () => null,
-    setAppearance: async () => {},
+    fetchAppearance: async (): Promise<AppearanceSettings | null> => {
+      if (!this.accountJid || !this.connected) return null
+      const iqId = `appearance_get_${Date.now()}_${generateRandomSlug(6)}`
+      try {
+        const replyXml = await this.server.sendRawIq(
+          `<iq type="get" id="${iqId}">` +
+            `<pubsub xmlns="http://jabber.org/protocol/pubsub">` +
+            `<items node="urn:xmpp:fluux:appearance:0" max_items="1"><item id="current"/></items>` +
+            `</pubsub></iq>`,
+        )
+        const root = parseXmlElement(replyXml)
+        const pubsub = firstDirectChild(root, 'pubsub')
+        const itemsEl = firstDirectChild(pubsub, 'items')
+        const item = firstDirectChild(itemsEl, 'item')
+        const appearance =
+          firstDirectChild(item, 'appearance', 'urn:xmpp:fluux:appearance:0') ??
+          firstDirectChild(item, 'appearance')
+        if (!appearance) return null
+        const mode =
+          firstDirectChild(appearance, 'mode')?.textContent?.trim() ||
+          firstDirectChild(appearance, 'theme')?.textContent?.trim()
+        if (!mode) return null
+        const settings: AppearanceSettings = { mode }
+        const themeId = firstDirectChild(appearance, 'themeId')?.textContent?.trim()
+        if (themeId) settings.themeId = themeId
+        const fontSize = firstDirectChild(appearance, 'fontSize')?.textContent?.trim()
+        if (fontSize && Number.isFinite(Number(fontSize))) settings.fontSize = Number(fontSize)
+        const accentPreset = firstDirectChild(appearance, 'accentPreset')?.textContent?.trim()
+        if (accentPreset) settings.accentPreset = accentPreset
+        return settings
+      } catch {
+        return null
+      }
+    },
+
+    setAppearance: async (settings: AppearanceSettings): Promise<void> => {
+      if (!this.accountJid || !this.connected) return
+      const parts = [`<mode>${escapeXmlText(settings.mode)}</mode>`]
+      if (settings.themeId) parts.push(`<themeId>${escapeXmlText(settings.themeId)}</themeId>`)
+      if (settings.fontSize != null) parts.push(`<fontSize>${escapeXmlText(String(settings.fontSize))}</fontSize>`)
+      if (settings.accentPreset) parts.push(`<accentPreset>${escapeXmlText(settings.accentPreset)}</accentPreset>`)
+      const iqId = `appearance_set_${Date.now()}_${generateRandomSlug(6)}`
+      await this.server.sendRawIq(
+        `<iq type="set" id="${iqId}">` +
+          `<pubsub xmlns="http://jabber.org/protocol/pubsub">` +
+          `<publish node="urn:xmpp:fluux:appearance:0">` +
+          `<item id="current"><appearance xmlns="urn:xmpp:fluux:appearance:0">${parts.join('')}</appearance></item>` +
+          `</publish>` +
+          `<publish-options>${buildDataFormSubmitXml({
+            FORM_TYPE: 'http://jabber.org/protocol/pubsub#publish-options',
+            'pubsub#access_model': 'whitelist',
+            'pubsub#persist_items': 'true',
+          })}</publish-options>` +
+          `</pubsub></iq>`,
+      )
+    },
   }
 
   readonly server = {
@@ -4208,17 +4984,253 @@ export class CoreBridgeClientAdapter {
   }
 
   readonly push = {
-    queryServices: async () => [],
-    registerSubscription: async () => {},
-    disableSubscription: async () => {},
-    enable: async (_registration?: PushAppServerRegistration) => {},
+    queryServices: async (): Promise<WebPushService[]> => {
+      if (!this.accountJid) return []
+      const iqId = `webpush_svc_${Date.now()}_${generateRandomSlug(6)}`
+      try {
+        const replyXml = await this.server.sendRawIq(
+          `<iq type="get" id="${iqId}"><services xmlns="p1:push:webpush"/></iq>`,
+        )
+        const root = parseXmlElement(replyXml)
+        const servicesEl =
+          firstDirectChild(root, 'services', 'p1:push:webpush') ??
+          firstDirectChild(root, 'services')
+        const services: WebPushService[] = servicesEl
+          ? directChildrenByName(servicesEl, 'service')
+              .map(el => ({
+                vapidKey: el.getAttribute('vapid') ?? '',
+                appId: el.getAttribute('appid') ?? '',
+              }))
+              .filter(s => Boolean(s.vapidKey && s.appId))
+          : []
+        this.sdkStores.connection
+          .getState()
+          .setWebPushServicesAndStatus(services, services.length > 0 ? 'available' : 'unavailable')
+        this.emitSDK('connection:webpush-services', { services })
+        return services
+      } catch {
+        this.sdkStores.connection.getState().setWebPushServicesAndStatus([], 'unavailable')
+        this.emitSDK('connection:webpush-services', { services: [] })
+        return []
+      }
+    },
+
+    registerSubscription: async (
+      endpoint: string,
+      p256dh: string,
+      auth: string,
+      appId: string,
+    ): Promise<void> => {
+      if (!this.accountJid) throw new Error('Not connected')
+      const notificationId = `${endpoint}#${p256dh}#${auth}`
+      const iqId = `webpush_reg_${Date.now()}_${generateRandomSlug(6)}`
+      await this.server.sendRawIq(
+        `<iq type="set" id="${iqId}">` +
+          `<push xmlns="p1:push">` +
+          `<body send="all" groupchat="true" from="name"/>` +
+          `<offline>true</offline>` +
+          `<notification>` +
+          `<type>webpush</type>` +
+          `<id>${escapeXmlText(notificationId)}</id>` +
+          `</notification>` +
+          `<appid>${escapeXmlText(appId)}</appid>` +
+          `</push></iq>`,
+      )
+      this.sdkStores.connection.getState().setWebPushStatus('registered')
+      this.emitSDK('connection:webpush-status', { status: 'registered' })
+    },
+
+    disableSubscription: async (
+      appId: string,
+      notificationType: string,
+      deviceToken: string,
+    ): Promise<void> => {
+      if (!this.accountJid) throw new Error('Not connected')
+      const iqId = `webpush_dis_${Date.now()}_${generateRandomSlug(6)}`
+      await this.server.sendRawIq(
+        `<iq type="set" id="${iqId}">` +
+          `<disable xmlns="p1:push">` +
+          `<appid>${escapeXmlText(appId)}</appid>` +
+          `<notification>` +
+          `<type>${escapeXmlText(notificationType)}</type>` +
+          `<id>${escapeXmlText(deviceToken)}</id>` +
+          `</notification>` +
+          `</disable></iq>`,
+      )
+      this.sdkStores.connection.getState().setWebPushStatus('disabled')
+      this.emitSDK('connection:webpush-status', { status: 'disabled' })
+    },
+
+    checkSupport: async (): Promise<boolean> => {
+      if (!this.accountJid) return false
+      const iqId = `push_disco_${Date.now()}_${generateRandomSlug(6)}`
+      let supported = false
+      try {
+        const replyXml = await this.server.sendRawIq(
+          `<iq type="get" to="${escapeXmlAttr(this.accountJid)}" id="${iqId}">` +
+            `<query xmlns="${NS_DISCO_INFO}"/>` +
+            `</iq>`,
+        )
+        const root = parseXmlElement(replyXml)
+        const query = firstDirectChild(root, 'query', NS_DISCO_INFO) ?? firstDirectChild(root, 'query')
+        supported = directChildrenByName(query, 'feature').some(
+          el => el.getAttribute('var') === 'urn:xmpp:push:0',
+        )
+      } catch {
+        supported = false
+      }
+      const status = supported ? 'available' : 'unsupported'
+      this.sdkStores.connection.getState().setPushStatus(status)
+      this.emitSDK('connection:push-status', { status })
+      return supported
+    },
+
+    enable: async (registration?: PushAppServerRegistration): Promise<void> => {
+      if (!this.accountJid || !registration) return
+      const iqId = `push_enable_${Date.now()}_${generateRandomSlug(6)}`
+      const optionsXml = registration.secret
+        ? buildDataFormSubmitXml({
+            FORM_TYPE: 'http://jabber.org/protocol/pubsub#publish-options',
+            secret: registration.secret,
+          })
+        : ''
+      try {
+        await this.server.sendRawIq(
+          `<iq type="set" id="${iqId}">` +
+            `<enable xmlns="urn:xmpp:push:0" jid="${escapeXmlAttr(registration.jid)}" node="${escapeXmlAttr(registration.node)}">` +
+            `${optionsXml}</enable></iq>`,
+        )
+      } catch (err) {
+        this.sdkStores.connection.getState().setPushStatus('failed')
+        this.emitSDK('connection:push-status', { status: 'failed' })
+        throw err
+      }
+      this.sdkStores.connection.getState().setPushStatus('enabled')
+      this.emitSDK('connection:push-status', { status: 'enabled' })
+    },
+
     disable: async (
-      _registration?: PushAppServerRegistration,
-      _timeoutMs?: number,
-      _options?: { preserveStatus?: boolean },
-    ) => {},
-    registerDevice: async (): Promise<PushAppServerRegistration> => ({ jid: '', node: '' }),
-    unregisterDevice: async () => {},
+      registration?: PushAppServerRegistration,
+      timeoutMs?: number,
+      options?: { preserveStatus?: boolean },
+    ): Promise<void> => {
+      if (!this.accountJid || !registration) return
+      const iqId = `push_disable_${Date.now()}_${generateRandomSlug(6)}`
+      const sendPromise = this.server.sendRawIq(
+        `<iq type="set" id="${iqId}">` +
+          `<disable xmlns="urn:xmpp:push:0" jid="${escapeXmlAttr(registration.jid)}" node="${escapeXmlAttr(registration.node)}"/>` +
+          `</iq>`,
+      )
+      if (timeoutMs && timeoutMs > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          await Promise.race([
+            sendPromise,
+            new Promise<void>((_resolve, reject) => {
+              timer = setTimeout(() => reject(new Error('Push disable timed out')), timeoutMs)
+            }),
+          ])
+        } finally {
+          if (timer !== undefined) clearTimeout(timer)
+        }
+      } else {
+        await sendPromise
+      }
+      if (!options?.preserveStatus) {
+        this.sdkStores.connection.getState().setPushStatus('available')
+        this.emitSDK('connection:push-status', { status: 'available' })
+      }
+    },
+
+    registerDevice: async (
+      request: PushDeviceRegistrationRequest,
+    ): Promise<PushAppServerRegistration> => {
+      const iqId = `push_reg_${Date.now()}_${generateRandomSlug(6)}`
+      const formXml = buildDataFormSubmitXml({
+        'device-id': request.deviceId,
+        token: request.token,
+      })
+      try {
+        const replyXml = await this.server.sendRawIq(
+          `<iq type="set" to="${escapeXmlAttr(request.appServer)}" id="${iqId}">` +
+            `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(request.command)}" action="execute">` +
+            `${formXml}</command></iq>`,
+        )
+        const root = parseXmlElement(replyXml)
+        const cmdEl = firstDirectChild(root, 'command', NS_COMMANDS) ?? firstDirectChild(root, 'command')
+        const formEl = firstDirectChild(cmdEl, 'x', 'jabber:x:data') ?? firstDirectChild(cmdEl, 'x')
+        const form = formEl ? parseDataFormElement(formEl) : undefined
+        const node = form ? getDataFormFieldValue(form, 'node') : undefined
+        if (!form || !node) {
+          throw new Error(`Push app server ${request.appServer} returned no node`)
+        }
+        const secret = getDataFormFieldValue(form, 'secret')
+        return {
+          jid: getDataFormFieldValue(form, 'jid') || request.appServer,
+          node,
+          ...(secret ? { secret } : {}),
+        }
+      } catch (err) {
+        this.sdkStores.connection.getState().setPushStatus('failed')
+        this.emitSDK('connection:push-status', { status: 'failed' })
+        throw err
+      }
+    },
+
+    unregisterDevice: async (
+      request: PushDeviceUnregistrationRequest,
+      timeoutMs = 1500,
+    ): Promise<void> => {
+      if (!this.accountJid) return
+      const run = async (): Promise<void> => {
+        let node = 'unregister-push'
+        try {
+          const discoId = `push_unreg_disco_${Date.now()}_${generateRandomSlug(6)}`
+          const discoXml = await this.server.sendRawIq(
+            `<iq type="get" to="${escapeXmlAttr(request.appServer)}" id="${discoId}">` +
+              `<query xmlns="${NS_DISCO_ITEMS}" node="${NS_COMMANDS}"/>` +
+              `</iq>`,
+          )
+          const root = parseXmlElement(discoXml)
+          const query = firstDirectChild(root, 'query', NS_DISCO_ITEMS) ?? firstDirectChild(root, 'query')
+          const nodes = directChildrenByName(query, 'item')
+            .filter(el => !el.getAttribute('jid') || el.getAttribute('jid') === request.appServer)
+            .map(el => el.getAttribute('node') ?? '')
+          node = ['unregister-push-apns', 'unregister-push'].find(c => nodes.includes(c)) ?? node
+        } catch {
+          // Non-fatal gateway command discovery.
+        }
+        try {
+          const iqId = `push_unreg_${Date.now()}_${generateRandomSlug(6)}`
+          const formXml = buildDataFormSubmitXml({
+            'device-id': request.deviceId,
+            ...(request.token ? { token: request.token } : {}),
+          })
+          await this.server.sendRawIq(
+            `<iq type="set" to="${escapeXmlAttr(request.appServer)}" id="${iqId}">` +
+              `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute">` +
+              `${formXml}</command></iq>`,
+          )
+        } catch {
+          // Non-fatal on logout.
+        }
+      }
+      if (timeoutMs > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        try {
+          await Promise.race([
+            run(),
+            new Promise<void>(resolve => {
+              timer = setTimeout(resolve, timeoutMs)
+            }),
+          ])
+        } finally {
+          if (timer !== undefined) clearTimeout(timer)
+        }
+      } else {
+        await run()
+      }
+    },
   }
 
   readonly roomReadMarkers = {
@@ -4250,64 +5262,305 @@ export class CoreBridgeClientAdapter {
     sharingState: (
       roomJid: string,
     ): { enabled: boolean; saving: boolean; error?: 'remote' | 'local' | 'upgrade' } => {
-      return this.roomReadMarkers.isEnabledFor(roomJid)
-        ? ROOM_SHARING_ENABLED
-        : ROOM_SHARING_DISABLED
+      const cleanRoom = canonicalBareJid(roomJid)
+      const enabled = this.roomReadMarkers.isEnabledFor(cleanRoom)
+      const saving = this.roomReadSaving.has(cleanRoom)
+      const error = this.roomReadErrors.get(cleanRoom)
+      if (!saving && !error) {
+        return enabled ? ROOM_SHARING_ENABLED : ROOM_SHARING_DISABLED
+      }
+      const prev = this.roomReadSharingCache.get(cleanRoom)
+      if (prev && prev.enabled === enabled && prev.saving === saving && prev.error === error) {
+        return prev
+      }
+      const next = Object.freeze({ enabled, saving, ...(error ? { error } : {}) })
+      this.roomReadSharingCache.set(cleanRoom, next)
+      return next
     },
-    watchConsent: (_roomJid: string): (() => void) => {
+    watchConsent: (roomJid: string): (() => void) => {
       if (this.accountJid && this.roomReadConsentAccount !== this.accountJid) {
         this.loadRoomReadConsentForAccount(this.accountJid)
       }
+      void this.roomReadMarkers.refreshConsent(roomJid).catch(() => {})
       return () => {}
     },
     setRoomEnabled: async (roomJid: string, enabled: boolean): Promise<boolean> => {
       const cleanRoom = canonicalBareJid(roomJid)
       if (!cleanRoom) return false
-      if (enabled) {
-        this.roomReadEnabledRooms.add(cleanRoom)
-      } else {
-        this.roomReadEnabledRooms.delete(cleanRoom)
-      }
-      this.persistRoomReadConsent()
+      this.roomReadSaving.add(cleanRoom)
+      this.roomReadErrors.delete(cleanRoom)
       this.notifyRoomReadListeners()
-      return true
+      let ok = true
+      try {
+        if (this.accountJid && this.connected) {
+          const published = await this.publishRoomReadPreference(cleanRoom, enabled)
+          if (!published) {
+            this.roomReadErrors.set(cleanRoom, 'remote')
+            ok = false
+          }
+        }
+        if (ok || !enabled) {
+          if (enabled) {
+            this.roomReadEnabledRooms.add(cleanRoom)
+          } else {
+            this.roomReadEnabledRooms.delete(cleanRoom)
+          }
+          this.persistRoomReadConsent()
+        }
+      } finally {
+        this.roomReadSaving.delete(cleanRoom)
+        this.roomReadMarkers.roomChanged(cleanRoom)
+        this.notifyRoomReadListeners()
+      }
+      return ok
     },
     setEnabled: async (enabled: boolean): Promise<boolean> => {
       if (!enabled) {
+        const prevRooms = [...this.roomReadEnabledRooms]
         this.roomReadEnabledRooms.clear()
         this.persistRoomReadConsent()
+        for (const r of prevRooms) {
+          this.roomReadErrors.delete(r)
+          this.roomReadMarkers.roomChanged(r)
+        }
         this.notifyRoomReadListeners()
+        if (this.accountJid && this.connected && prevRooms.length > 0) {
+          await Promise.allSettled(
+            prevRooms.map(room => this.publishRoomReadPreference(room, false)),
+          )
+        }
+        return true
       }
-      return true
+
+      const roomState = this.sdkStores.room.getState()
+      const candidates: string[] = []
+      for (const [jid, room] of roomState.rooms.entries()) {
+        const cleanRoom = canonicalBareJid(jid)
+        if (room.joined && this.roomReadMarkers.mayQualify(cleanRoom)) {
+          candidates.push(cleanRoom)
+        }
+      }
+      if (candidates.length === 0) {
+        for (const jid of roomState.rooms.keys()) {
+          candidates.push(canonicalBareJid(jid))
+        }
+      }
+      let allOk = true
+      for (const cleanRoom of candidates) {
+        const saved = await this.roomReadMarkers.setRoomEnabled(cleanRoom, true)
+        if (!saved) allOk = false
+      }
+      return allOk
     },
-    readers: (_roomJid: string, _row: MessageRowRef): readonly RoomReader[] => EMPTY_ROOM_READERS,
-    showsBadges: (roomJid: string): boolean => this.roomReadMarkers.isEnabledFor(roomJid),
+    readers: (roomJid: string, row: MessageRowRef | string): readonly RoomReader[] => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const roomBadges = this.roomReadBadges.get(cleanRoom)
+      if (!roomBadges || roomBadges.size === 0) return EMPTY_ROOM_READERS
+      if (typeof row === 'string') {
+        return roomBadges.get(row) ?? EMPTY_ROOM_READERS
+      }
+      if (row.stanzaId) {
+        const byStanza = roomBadges.get(row.stanzaId)
+        if (byStanza) return byStanza
+      }
+      if (row.id) {
+        const byId = roomBadges.get(row.id)
+        if (byId) return byId
+      }
+      return EMPTY_ROOM_READERS
+    },
+    showsBadges: (roomJid: string): boolean => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      return this.roomReadBadgeRooms.has(cleanRoom)
+    },
     viewed: async (
       roomJid: string,
       row: SdkRoomMessage,
       viewCurrent: () => boolean = () => true,
     ): Promise<void> => {
-      if (!viewCurrent() || !this.roomReadMarkers.isEnabledFor(roomJid)) return
+      const cleanRoom = canonicalBareJid(roomJid)
+      if (
+        !viewCurrent() ||
+        !this.roomReadMarkers.isEnabledFor(cleanRoom) ||
+        !this.roomReadMarkers.eligible(cleanRoom) ||
+        row.isOutgoing ||
+        row.isPrivate ||
+        row.systemEvent
+      ) {
+        return
+      }
       const stanzaId = row.stanzaId
       if (!stanzaId) return
-      await this.messages.markDisplayed(roomJid, stanzaId, true).catch(() => {})
+      await this.messages.markDisplayed(cleanRoom, stanzaId, true).catch(() => {})
     },
-    mayQualify: (_roomJid: string): boolean => true,
-    eligible: (_roomJid: string): boolean => true,
-    ensureEligible: async (_roomJid: string): Promise<boolean> => true,
-    refreshConsent: async (_roomJid: string): Promise<void> => {},
-    roomChanged: (_roomJid: string): void => {},
-    reload: async (): Promise<void> => {
-      if (this.accountJid) {
-        this.loadRoomReadConsentForAccount(this.accountJid)
+    mayQualify: (roomJid: string): boolean => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const room = this.sdkStores.room.getState().getRoom(cleanRoom)
+      if (!room?.joined || room.isJoining) return false
+      if (
+        room.isPrivate === false ||
+        room.isNonAnonymous === false ||
+        room.supportsMAM === false ||
+        room.isIrcGateway === true
+      ) {
+        return false
+      }
+      return room.occupants.size < ROOM_MARKER_OCCUPANT_LIMIT
+    },
+    eligible: (roomJid: string): boolean => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      const room = this.sdkStores.room.getState().getRoom(cleanRoom)
+      if (!room?.joined || room.isJoining) return false
+      if (
+        room.isNonAnonymous !== true ||
+        room.supportsMAM !== true ||
+        room.isPrivate === false ||
+        room.isIrcGateway === true
+      ) {
+        return false
+      }
+      if (room.occupants.size === 0 || room.occupants.size >= ROOM_MARKER_OCCUPANT_LIMIT) {
+        return false
+      }
+      const own = room.occupants.get(room.nickname) ?? room.selfOccupant
+      if (!own?.occupantId) return false
+      for (const occ of room.occupants.values()) {
+        if (!occ.occupantId) return false
+      }
+      return true
+    },
+    ensureEligible: async (roomJid: string): Promise<boolean> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      if (!this.roomReadMarkers.mayQualify(cleanRoom)) return false
+      if (this.roomReadMarkers.eligible(cleanRoom)) return true
+      const room = this.sdkStores.room.getState().getRoom(cleanRoom)
+      if (room && (room.isNonAnonymous === undefined || room.supportsMAM === undefined)) {
+        await this.rooms.refreshRoomFeatures(cleanRoom).catch(() => null)
+      }
+      this.roomReadMarkers.roomChanged(cleanRoom)
+      return this.roomReadMarkers.eligible(cleanRoom)
+    },
+    refreshConsent: async (roomJid: string): Promise<void> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      if (!cleanRoom || !this.accountJid || !this.connected || this.roomReadSaving.has(cleanRoom)) {
+        return
+      }
+      const result = await this.readRoomReadPreference(cleanRoom)
+      if (result.status === 'unavailable') return
+      const nextEnabled = result.status === 'confirmed' ? result.enabled : false
+      const wasEnabled = this.roomReadEnabledRooms.has(cleanRoom)
+      const hadError = this.roomReadErrors.delete(cleanRoom)
+      if (nextEnabled) {
+        this.roomReadEnabledRooms.add(cleanRoom)
+      } else {
+        this.roomReadEnabledRooms.delete(cleanRoom)
+      }
+      if (nextEnabled !== wasEnabled || hadError) {
+        this.persistRoomReadConsent()
+        this.roomReadMarkers.roomChanged(cleanRoom)
+        this.notifyRoomReadListeners()
       }
     },
-    refreshForegroundConsent: async (): Promise<void> => {},
+    roomChanged: (roomJid: string): void => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      if (!cleanRoom) return
+      const room = this.sdkStores.room.getState().getRoom(cleanRoom)
+      const before = this.roomReadBadges.get(cleanRoom) ?? new Map<string, readonly RoomReader[]>()
+      const after = new Map<string, RoomReader[]>()
+      const wasEligible = this.roomReadBadgeRooms.has(cleanRoom)
+      const isEligible = Boolean(room && this.roomReadMarkers.eligible(cleanRoom))
+      if (isEligible) {
+        this.roomReadBadgeRooms.add(cleanRoom)
+      } else {
+        this.roomReadBadgeRooms.delete(cleanRoom)
+      }
+      if (room && isEligible) {
+        const ownOccId = room.occupants.get(room.nickname)?.occupantId ?? room.selfOccupant?.occupantId
+        const positions = this.roomReadPeerPositions.get(cleanRoom)
+        const residentMsgs = this.sdkStores.room.getState().messages.get(cleanRoom) ?? []
+        if (positions && positions.size > 0) {
+          const occupantById = new Map<string, { nick: string; avatar?: string }>()
+          for (const occ of room.occupants.values()) {
+            if (occ.occupantId) {
+              occupantById.set(occ.occupantId, { nick: occ.nick, avatar: occ.avatar })
+            }
+          }
+          for (const [occId, pos] of positions.entries()) {
+            if (!occId || occId === ownOccId) continue
+            const liveOcc = occupantById.get(occId)
+            if (!liveOcc) continue
+            const reader: RoomReader = {
+              occupantId: occId,
+              nick: liveOcc.nick,
+              ...(liveOcc.avatar ? { avatar: liveOcc.avatar } : {}),
+            }
+            const keys = new Set<string>([pos.archiveId])
+            const matchedMsg = residentMsgs.find(
+              m => m.stanzaId === pos.archiveId || m.id === pos.archiveId,
+            )
+            if (matchedMsg) {
+              if (matchedMsg.id) keys.add(matchedMsg.id)
+              if (matchedMsg.stanzaId) keys.add(matchedMsg.stanzaId)
+            }
+            for (const key of keys) {
+              const list = after.get(key) ?? []
+              if (!list.some(r => r.occupantId === occId)) {
+                list.push(reader)
+              }
+              after.set(key, list)
+            }
+          }
+        }
+      }
+
+      let changed = wasEligible !== isEligible || before.size !== after.size
+      const next = new Map<string, readonly RoomReader[]>()
+      for (const [key, readers] of after.entries()) {
+        const held = before.get(key)
+        if (held && JSON.stringify(held) === JSON.stringify(readers)) {
+          next.set(key, held)
+        } else {
+          next.set(key, Object.freeze(readers))
+          changed = true
+        }
+      }
+      this.roomReadBadges.set(cleanRoom, next)
+      if (changed) {
+        this.notifyRoomReadListeners()
+      }
+    },
+    reload: async (): Promise<void> => {
+      if (this.accountJid) {
+        this.roomReadConsentAccount = null
+        this.loadRoomReadConsentForAccount(this.accountJid)
+        this.notifyRoomReadListeners()
+      }
+    },
+    refreshForegroundConsent: async (): Promise<void> => {
+      if (!this.accountJid || !this.connected) return
+      const rooms = [...this.sdkStores.room.getState().rooms.keys()].map(canonicalBareJid)
+      await Promise.allSettled(rooms.map(r => this.roomReadMarkers.refreshConsent(r)))
+    },
     suspendViewing: async (): Promise<void> => {},
-    invalidateSession: async (): Promise<void> => {},
+    invalidateSession: async (clearSuppression = false): Promise<void> => {
+      this.roomReadSaving.clear()
+      this.roomReadErrors.clear()
+      this.roomReadSharingCache.clear()
+      if (clearSuppression) {
+        this.roomReadPeerPositions.clear()
+        this.roomReadBadges.clear()
+        this.roomReadBadgeRooms.clear()
+      }
+      this.notifyRoomReadListeners()
+    },
     resumeLifecycle: (): void => {},
     cancelPending: (): void => {},
-    refreshSession: async (): Promise<void> => {},
+    refreshSession: async (invalidate = true): Promise<void> => {
+      if (invalidate) {
+        await this.roomReadMarkers.invalidateSession(false)
+      }
+      await this.roomReadMarkers.reload()
+    },
   }
 
   readonly admin = {
@@ -4830,6 +6083,12 @@ export class CoreBridgeClientAdapter {
     if (!bare || this.roomReadConsentAccount === bare) return
     this.roomReadConsentAccount = bare
     this.roomReadEnabledRooms.clear()
+    this.roomReadSaving.clear()
+    this.roomReadErrors.clear()
+    this.roomReadSharingCache.clear()
+    this.roomReadPeerPositions.clear()
+    this.roomReadBadges.clear()
+    this.roomReadBadgeRooms.clear()
     this.roomReadConsentCache = null
     if (typeof localStorage !== 'undefined') {
       try {
@@ -4848,6 +6107,156 @@ export class CoreBridgeClientAdapter {
         // Ignore unreadable localStorage entries.
       }
     }
+  }
+
+  private async readRoomReadPreference(
+    roomJid: string,
+  ): Promise<{ status: 'confirmed'; enabled: boolean } | { status: 'absent' | 'unavailable' }> {
+    const cleanRoom = canonicalBareJid(roomJid)
+    const node = await roomReadPreferenceNodeName(cleanRoom)
+    if (!node || !this.accountJid || !this.connected) return { status: 'unavailable' }
+    const itemId = roomReadPreferenceItemId(cleanRoom)
+    const iqId = `room-pref-get-${Date.now()}-${generateRandomSlug(6)}`
+    try {
+      const replyXml = await this.server.sendRawIq(
+        `<iq type="get" to="${escapeXmlAttr(this.accountJid)}" id="${iqId}">` +
+          `<pubsub xmlns="${NS_PEP_PREFIX}">` +
+          `<items node="${escapeXmlAttr(node)}"><item id="${escapeXmlAttr(itemId)}"/></items>` +
+          `</pubsub></iq>`,
+      )
+      const root = parseXmlElement(replyXml)
+      if (!root) return { status: 'unavailable' }
+      if (root.getAttribute('type') === 'error') {
+        const errEl = firstDirectChild(root, 'error')
+        const notFound = errEl && firstDirectChild(errEl, 'item-not-found')
+        return notFound ? { status: 'absent' } : { status: 'unavailable' }
+      }
+      const pubsub = firstDirectChild(root, 'pubsub')
+      const itemsEl = firstDirectChild(pubsub, 'items')
+      if (!itemsEl) return { status: 'absent' }
+      const itemEl = firstDirectChild(itemsEl, 'item')
+      if (!itemEl) return { status: 'absent' }
+      const settingEl =
+        firstDirectChild(itemEl, 'setting', ROOM_READ_PREFERENCE_NS) ??
+        firstDirectChild(itemEl, 'setting')
+      if (!settingEl) return { status: 'unavailable' }
+      const roomAttr = settingEl.getAttribute('room')
+      const keyAttr = settingEl.getAttribute('key')
+      const valAttr = settingEl.getAttribute('value')
+      if (
+        roomAttr !== cleanRoom ||
+        keyAttr !== ROOM_READ_PREFERENCE_SETTING ||
+        (valAttr !== 'on' && valAttr !== 'off')
+      ) {
+        return { status: 'unavailable' }
+      }
+      return { status: 'confirmed', enabled: valAttr === 'on' }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      return msg.includes('item-not-found') ? { status: 'absent' } : { status: 'unavailable' }
+    }
+  }
+
+  private async publishRoomReadPreference(roomJid: string, enabled: boolean): Promise<boolean> {
+    const cleanRoom = canonicalBareJid(roomJid)
+    const node = await roomReadPreferenceNodeName(cleanRoom)
+    if (!node || !this.accountJid || !this.connected) return false
+    const itemId = roomReadPreferenceItemId(cleanRoom)
+    const iqId = `room-pref-set-${Date.now()}-${generateRandomSlug(6)}`
+    const iqXml =
+      `<iq type="set" id="${iqId}">` +
+      `<pubsub xmlns="${NS_PEP_PREFIX}">` +
+      `<publish node="${escapeXmlAttr(node)}">` +
+      `<item id="${escapeXmlAttr(itemId)}">` +
+      `<setting xmlns="${ROOM_READ_PREFERENCE_NS}" room="${escapeXmlAttr(cleanRoom)}" key="${ROOM_READ_PREFERENCE_SETTING}" value="${enabled ? 'on' : 'off'}"/>` +
+      `</item>` +
+      `</publish>` +
+      `<publish-options>${buildDataFormSubmitXml({
+        FORM_TYPE: `${NS_PEP_PREFIX}#publish-options`,
+        'pubsub#persist_items': 'true',
+        'pubsub#access_model': 'whitelist',
+        'pubsub#publish_model': 'publishers',
+      })}</publish-options>` +
+      `</pubsub></iq>`
+    try {
+      await this.server.sendRawIq(iqXml)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private observeIncomingRoomReadMarker(stanzaXml: string): void {
+    const root = parseXmlElement(stanzaXml)
+    if (!root || root.localName !== 'message') return
+    if (root.getAttribute('type') !== 'groupchat') return
+    if (firstDirectChild(root, 'body')) return
+    const displayedEl =
+      firstDirectChild(root, 'displayed', NS_CHAT_MARKERS) ??
+      firstDirectChild(root, 'displayed')
+    const archiveId = displayedEl?.getAttribute('id')?.trim()
+    if (!archiveId) return
+    const from = root.getAttribute('from') ?? ''
+    const slash = from.indexOf('/')
+    if (slash <= 0 || slash + 1 >= from.length) return
+    const roomJid = canonicalBareJid(from.slice(0, slash))
+    const nick = from.slice(slash + 1)
+    const room = this.sdkStores.room.getState().getRoom(roomJid)
+    if (!room) return
+    const occIdEl =
+      firstDirectChild(root, 'occupant-id', NS_OCCUPANT_ID) ??
+      firstDirectChild(root, 'occupant-id')
+    const occupantId = occIdEl?.getAttribute('id')?.trim() || room.occupants.get(nick)?.occupantId
+    if (!occupantId) return
+    const ownOccId = room.occupants.get(room.nickname)?.occupantId ?? room.selfOccupant?.occupantId
+    if (occupantId === ownOccId || nick === room.nickname) return
+
+    let roomMap = this.roomReadPeerPositions.get(roomJid)
+    if (!roomMap) {
+      roomMap = new Map()
+      this.roomReadPeerPositions.set(roomJid, roomMap)
+    }
+    roomMap.set(occupantId, { archiveId, nick })
+    this.roomReadMarkers.roomChanged(roomJid)
+  }
+
+  private observeIncomingInviteError(stanzaXml: string): void {
+    const root = parseXmlElement(stanzaXml)
+    if (!root || root.localName !== 'message') return
+    if (root.getAttribute('type') !== 'error') return
+    const from = root.getAttribute('from') ?? ''
+    const roomJid = canonicalBareJid(from)
+    if (!roomJid) return
+    const mucUser = firstDirectChild(root, 'x', NS_MUC_USER) ?? firstDirectChild(root, 'x')
+    const inviteEl = firstDirectChild(mucUser, 'invite')
+    if (!inviteEl) return
+    const errEl = firstDirectChild(root, 'error')
+    if (!errEl) return
+    const rawType = errEl.getAttribute('type') ?? 'cancel'
+    const errorType: XMPPErrorType =
+      rawType === 'auth' ||
+      rawType === 'cancel' ||
+      rawType === 'continue' ||
+      rawType === 'modify' ||
+      rawType === 'wait'
+        ? rawType
+        : 'cancel'
+    let condition = 'undefined-condition'
+    let text = ''
+    for (let i = 0; i < errEl.children.length; i += 1) {
+      const child = errEl.children[i]
+      if (child.localName === 'text') {
+        text = child.textContent?.trim() ?? ''
+      } else if (child.localName) {
+        condition = child.localName
+      }
+    }
+    this.emitSDK('room:invite-error', {
+      roomJid,
+      error: text || condition,
+      condition,
+      errorType,
+    })
   }
 
   private persistRoomReadConsent(): void {
@@ -5977,6 +7386,22 @@ export class CoreBridgeClientAdapter {
               passwordSent: pending.passwordSent,
             }),
           )
+        } else if (!pending) {
+          const room = this.sdkStores.room.getState().getRoom(mucErr.roomJid)
+          const joinErr = new RoomJoinError(
+            mucErr.roomJid,
+            mucErr.condition,
+            undefined,
+            event.message,
+            { passwordSent: Boolean(room?.password) },
+          )
+          this.emitSDK('room:autojoin-error', {
+            roomJid: mucErr.roomJid,
+            reason: joinErr.reason,
+            error: event.message,
+            condition: mucErr.condition,
+            errorType: joinErr.errorType,
+          })
         }
       }
       return
@@ -5999,6 +7424,21 @@ export class CoreBridgeClientAdapter {
       event.type === 'readMarkerUpdated' ||
       event.type === 'savedMessagesUpdated' ||
       event.type === 'connectionChanged'
+
+    // Snapshot previous reactions before store projection so `messageUpdated` can emit
+    // live `chat:reactions` / `room:reactions` notifications when a peer adds new emojis.
+    let prevUpdatedReactions: Record<string, string[]> | undefined
+    if (event.type === 'messageUpdated') {
+      const convJid = canonicalBareJid(event.message.conversation_jid)
+      const isRoomBefore =
+        this.sdkStores.room.getState().rooms.has(convJid) ||
+        event.message.sender_nick !== null ||
+        event.message.occupant_id !== null
+      const prevMsg = isRoomBefore
+        ? this.sdkStores.room.getState().getMessage(convJid, event.message.id)
+        : this.sdkStores.chat.getState().getMessage(convJid, event.message.id)
+      prevUpdatedReactions = prevMsg?.reactions
+    }
 
     this.runCoreProjection(() => {
       applyEventToSdkStores(event, this.sdkStores, this.accountJid, jid =>
@@ -6051,17 +7491,72 @@ export class CoreBridgeClientAdapter {
           this.sdkStores.room.getState().rooms.has(convJid) ||
           event.message.sender_nick !== null ||
           event.message.occupant_id !== null
-        if (isRoom) {
-          const existingRoom = this.sdkStores.room.getState().getRoom(convJid)
-          this.emitSDK('room:message-updated', {
-            roomJid: convJid,
-            messageId: event.message.id,
-            updates: mapRoomMessageRecordWithOwnNick(
+        const existingRoom = isRoom ? this.sdkStores.room.getState().getRoom(convJid) : undefined
+        const mappedMsg = isRoom
+          ? mapRoomMessageRecordWithOwnNick(
               event.message,
               existingRoom?.nickname,
               existingRoom?.occupantIdToNick,
-            ),
+            )
+          : mapChatMessageRecord(event.message)
+        if (isRoom) {
+          this.emitSDK('room:message-updated', {
+            roomJid: convJid,
+            messageId: event.message.id,
+            updates: mappedMsg as SdkRoomMessage,
           })
+        }
+        const nextReactions = mappedMsg.reactions
+        if (nextReactions) {
+          const prevByReactor = new Map<string, Set<string>>()
+          if (prevUpdatedReactions) {
+            for (const [emoji, reactors] of Object.entries(prevUpdatedReactions)) {
+              for (const r of reactors) {
+                let set = prevByReactor.get(r)
+                if (!set) {
+                  set = new Set()
+                  prevByReactor.set(r, set)
+                }
+                set.add(emoji)
+              }
+            }
+          }
+          const nextByReactor = new Map<string, string[]>()
+          for (const [emoji, reactors] of Object.entries(nextReactions)) {
+            for (const r of reactors) {
+              const list = nextByReactor.get(r) ?? []
+              if (!list.includes(emoji)) list.push(emoji)
+              nextByReactor.set(r, list)
+            }
+          }
+          for (const [reactor, allEmojis] of nextByReactor.entries()) {
+            const prevSet = prevByReactor.get(reactor)
+            const added = allEmojis.filter(e => !prevSet?.has(e))
+            if (added.length === 0) continue
+            const kept = allEmojis.filter(e => prevSet?.has(e))
+            const orderedEmojis = [...added, ...kept]
+            if (isRoom) {
+              if (existingRoom && reactor === existingRoom.nickname) continue
+              this.emitSDK('room:reactions', {
+                roomJid: convJid,
+                messageId: event.message.id,
+                reactorNick: reactor,
+                emojis: orderedEmojis,
+                isLive: true,
+                timestamp: new Date(),
+              })
+            } else {
+              if (canonicalBareJid(reactor) === this.accountJid) continue
+              this.emitSDK('chat:reactions', {
+                conversationId: convJid,
+                messageId: event.message.id,
+                reactorJid: reactor,
+                emojis: orderedEmojis,
+                isLive: true,
+                timestamp: new Date(),
+              })
+            }
+          }
         }
         break
       }
@@ -6076,6 +7571,13 @@ export class CoreBridgeClientAdapter {
             pending.resolve()
           }
         }
+        this.roomReadMarkers.roomChanged(roomJid)
+        break
+      }
+
+      case 'mucOccupantUpdated': {
+        const roomJid = canonicalBareJid(event.occupant.roomJid)
+        this.roomReadMarkers.roomChanged(roomJid)
         break
       }
 
@@ -6086,6 +7588,7 @@ export class CoreBridgeClientAdapter {
           pending.settled = true
           pending.reject(new RoomJoinError(roomJid, 'cancel', 'cancel', 'Left room while joining'))
         }
+        this.roomReadMarkers.roomChanged(roomJid)
         break
       }
 
@@ -6100,13 +7603,39 @@ export class CoreBridgeClientAdapter {
           this.emitAuthenticatedOnce(this.accountJid)
           this.emitE2EEReadyOnce()
           this.deferAdminCommandDiscovery()
+          this.deferServerCapabilitiesAndPushDiscovery()
           this.profile.resumeAvatarRetries()
           this.deferBackgroundAvatarHydration()
+          if (
+            this.bridge.kind === 'wasm-worker' &&
+            this.accountJid &&
+            (this.rememberSession || hasFastToken(this.accountJid))
+          ) {
+            const jid = this.accountJid
+            void this.bridge
+              .getSnapshot(jid)
+              .then(snap => {
+                if (this.destroyed || this.accountJid !== jid) return
+                const acc = snap.accounts.find(a => canonicalBareJid(a.accountJid) === jid)
+                if (acc?.fastToken?.token) {
+                  saveFastToken(jid, {
+                    mechanism: acc.fastToken.mechanism || 'HT-SHA-256-NONE',
+                    token: acc.fastToken.token,
+                    ...(acc.fastToken.expiry ? { expiry: acc.fastToken.expiry } : {}),
+                  })
+                  if (acc.fastToken.userAgentId && typeof localStorage !== 'undefined') {
+                    localStorage.setItem('fluux:user-agent-id', acc.fastToken.userAgentId)
+                  }
+                }
+              })
+              .catch(() => {})
+          }
           void this.hydrateSavedMessages()
           this.handleSavedStoreMutation()
         } else if (!this.connected && wasConnected) {
           this.e2eeReadyEmittedForSession = false
           this.adminDiscoveryStartedForSession = false
+          this.capabilitiesAndPushDiscoveredForSession = false
           if (event.status.state === 'disconnected') {
             this.authenticatedEmittedForSession = false
             this.rejectAllPendingRoomJoins('Disconnected')
@@ -6131,6 +7660,55 @@ export class CoreBridgeClientAdapter {
           event.direction === 'in' || event.direction === 'incoming'
             ? 'incoming'
             : 'outgoing'
+        if (dir === 'incoming' && event.xml.includes(NS_CHAT_MARKERS) && event.xml.includes('displayed')) {
+          try {
+            this.observeIncomingRoomReadMarker(event.xml)
+          } catch {
+            // Ignore malformed room read markers.
+          }
+        }
+        if (
+          dir === 'incoming' &&
+          (event.xml.includes('type="error"') || event.xml.includes("type='error'"))
+        ) {
+          if (event.xml.includes(NS_MUC_USER) && event.xml.includes('invite')) {
+            try {
+              this.observeIncomingInviteError(event.xml)
+            } catch {
+              // Ignore malformed invitation error stanzas.
+            }
+          }
+        }
+        if (dir === 'incoming' && event.xml.includes('urn:fluux:easter-egg:0')) {
+          try {
+            const root = parseXmlElement(event.xml)
+            if (root?.localName === 'message') {
+              const egg =
+                firstDirectChild(root, 'easter-egg', 'urn:fluux:easter-egg:0') ??
+                firstDirectChild(root, 'easter-egg')
+              const animation = egg?.getAttribute('animation')?.trim()
+              const from = root.getAttribute('from') ?? ''
+              const msgType = root.getAttribute('type') ?? 'chat'
+              if (animation && from) {
+                if (msgType === 'groupchat') {
+                  const slash = from.indexOf('/')
+                  const roomJid = canonicalBareJid(slash >= 0 ? from.slice(0, slash) : from)
+                  const senderNick = slash >= 0 ? from.slice(slash + 1) : ''
+                  this.emitSDK('room:animation', { roomJid, animation, senderNick })
+                } else {
+                  const senderJid = canonicalBareJid(from)
+                  this.emitSDK('chat:animation', {
+                    conversationId: senderJid,
+                    animation,
+                    senderJid,
+                  })
+                }
+              }
+            }
+          } catch {
+            // Ignore malformed animation stanzas.
+          }
+        }
         for (const listener of [...this.stanzaListeners]) {
           try {
             listener(dir, event.xml)

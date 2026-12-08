@@ -1,11 +1,11 @@
 // @scope.file yakyu_xmpp.mock
 // @hash sha256:fcf710b45dae8a16
-// @ref default yakyu_xmpp.client sha256:b32c635eacff5e11
+// @ref default yakyu_xmpp.client sha256:8b64b68d5d023fad
 // @ref default yakyu_xmpp.error sha256:146a04d222943891
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.sasl sha256:e2fb19e137e84ad6
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.stanza.iq sha256:570ae6af2ca602eb
+// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // Provide an in-memory `MockXmppTransport` and scriptable `MockXmppServer` harness backed by `futures::channel::mpsc` for deterministic offline protocol and integration testing across native and WASM targets.

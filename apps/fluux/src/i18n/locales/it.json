@@ -1952,7 +1952,9 @@
     "windowControls": {
         "minimize": "Riduci a icona",
         "maximize": "Ingrandisci",
-        "restore": "Ripristina"
+        "restore": "Ripristina",
+        "pin": "Fissa finestra in primo piano",
+        "unpin": "Sblocca finestra dal primo piano"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Il nome visualizzato nell'elenco delle stanze e nell'intestazione.",

@@ -1956,7 +1956,9 @@
     "windowControls": {
         "minimize": "تصغير",
         "maximize": "تكبير",
-        "restore": "استعادة"
+        "restore": "استعادة",
+        "pin": "تثبيت النافذة في الأعلى",
+        "unpin": "إلغاء تثبيت النافذة في الأعلى"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "الاسم المعروض في قوائم الغرف والعنوان.",

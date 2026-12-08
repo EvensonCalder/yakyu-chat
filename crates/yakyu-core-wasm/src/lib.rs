@@ -1,15 +1,15 @@
 // @scope.file yakyu_core_wasm.lib
-// @hash sha256:cd4f9d91b427afcd
+// @hash sha256:2c8896f4874da7f1
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core_wasm.crypto sha256:e547fa7d277e6594
 // @ref default yakyu_core_wasm.error sha256:1bcbe7385f34d4fa
 // @ref default yakyu_core_wasm.pump sha256:55caa32e363d12f2
-// @ref default yakyu_core.protocol sha256:d2d375ef8e6a9345
-// @ref default yakyu_core.runtime sha256:107e098f32a3178b
+// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
 // @ref default yakyu_store.indexeddb sha256:f556a41696ad5433
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
 // @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
-// @ref default yakyu_core.session sha256:342438c3ffed1fb5
+// @ref default yakyu_core.session sha256:9323469aadc2ea7e
 // @ref.ignore yakyu_openpgp.crypto : Vec::as_slice name collision with ZeroizingBytes::as_slice
 // @ref.ignore yakyu_xmpp.mock : test-only MockXmppServer used in #[cfg(test)]
 // WebAssembly Web Worker CoreBridge wrapper around `yakyu-core`, exposing multi-account IndexedDB/InMemory registration, read-only legacy key-slot inspection, RFC 7395 WebSocket connection with cooperative `CoreEvent` streaming, unified `CoreCommand` RPC dispatch, `UiSnapshot` hydration, and pure-crypto parity helpers. Intentionally omits plaintext chat-history export (CLI-only per architecture contract).
@@ -530,7 +530,7 @@ impl YakyuCoreWasm {
         }
 
         let stop_pump_for = match &cmd {
-            CoreCommand::Disconnect { account_jid }
+            CoreCommand::Disconnect { account_jid, .. }
             | CoreCommand::RemoveAccount { account_jid, .. } => {
                 Some(canonical_bare_jid(account_jid))
             }
@@ -837,6 +837,7 @@ mod tests {
         assert_eq!(
             command_account_jid(&CoreCommand::Disconnect {
                 account_jid: "alice@example.com".into(),
+                invalidate_fast_token: false,
             }),
             None
         );

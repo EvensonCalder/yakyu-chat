@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:01af15e2a2f9ef70
+// @hash sha256:f4e1802c77a46128
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,34 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.29',
+    date: '2026-12-08',
+    sections: [
+      {
+        type: 'added',
+        items: [
+          'Add a desktop always-on-top window pin button next to the command-palette shortcut in the top bar.',
+        ],
+      },
+      {
+        type: 'changed',
+        items: [
+          'Keep the message composer toolbar stably expanded in narrow desktop windows so pinned or compact windows never shift vertically on focus/blur, while keeping compact collapse on mobile and Web/PWA.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Restore PWA Web Push (`p1:push:webpush` / `p1:push`) discovery, subscription registration, and settings detection alongside native XEP-0357 push.',
+          'Eliminate login screen flashes during transient network drops and stream resumptions by staying in the reconnecting state until recovery.',
+          'Preserve Web/PWA XEP-0484 FAST tokens and SASL2 user-agent IDs across reloads and upgrades, clear stale tokens on auth rejection, and invalidate tokens on the server on logout.',
+          'Automatically restore cross-device OpenPGP verification sets and persist backup confirmation across reloads so recovery-key restores no longer require re-verifying contacts.',
+          'Restore full parity for room read markers, MUC whisper mutations, incoming voice requests, hats, appearance/nickname PEP sync, vCard org/country fields, and encryption subkey rotation.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.28',
     date: '2026-12-08',

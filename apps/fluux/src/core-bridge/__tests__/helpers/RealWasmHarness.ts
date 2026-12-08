@@ -4,6 +4,7 @@
 // @ref default fluux.core_bridge.types sha256:pending
 // Real compiled `yakyu-core-wasm` Node/jsdom test harness providing `DirectWasmCoreBridge` and an in-process RFC 7395 `MockXmppWebSocketServer` for zero-mock full-chain frontend integration tests.
 
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -88,11 +89,30 @@ export interface MockMucRoomErrorConfig {
   requiredPassword?: string
 }
 
+export interface MockSasl2FastOptions {
+  enabled: boolean
+  expectedToken?: string
+  expectedUserAgentId?: string
+  issueToken?: string
+  issueExpiry?: string
+  rejectInvalidToken?: boolean
+}
+
+export interface RecordedSasl2Auth {
+  mechanism: string
+  userAgentId: string | null
+  usedFast: boolean
+  requestedToken: boolean
+  rawXml: string
+}
+
 export interface MockXmppServerOptions {
   domain?: string
   boundJid?: string
   smId?: string
   allowSmResume?: boolean
+  domainFeatures?: string[]
+  sasl2Fast?: MockSasl2FastOptions
   roster?: Array<{ jid: string; name?: string; subscription?: string }>
   bookmarks?: Array<{ jid: string; name?: string; nick?: string; autojoin?: boolean }>
   mucRooms?: Record<string, MockMucRoomConfig>
@@ -144,13 +164,17 @@ interface MockSocketInstance {
  */
 export class MockXmppWebSocketServer {
   readonly sentStanzas: string[] = []
+  readonly sasl2Auths: RecordedSasl2Auth[] = []
+  lastSasl2Auth: RecordedSasl2Auth | null = null
   connectionCount = 0
   smResumeCount = 0
   allowSmResume: boolean
+  sasl2Fast: MockSasl2FastOptions | null
 
   private readonly domain: string
   private readonly boundJid: string
   private readonly smId: string
+  private readonly domainFeatures: string[]
   private readonly roster: Array<{ jid: string; name?: string; subscription?: string }>
   private readonly bookmarks: Array<{ jid: string; name?: string; nick?: string; autojoin?: boolean }>
   private readonly mucRooms: Record<string, MockMucRoomConfig>
@@ -170,6 +194,8 @@ export class MockXmppWebSocketServer {
     this.boundJid = options.boundJid ?? `alice@${this.domain}/web`
     this.smId = options.smId ?? 'sm-mock-1'
     this.allowSmResume = options.allowSmResume ?? true
+    this.domainFeatures = options.domainFeatures ? [...options.domainFeatures] : []
+    this.sasl2Fast = options.sasl2Fast ? { ...options.sasl2Fast } : null
     this.roster = options.roster ?? []
     this.bookmarks = options.bookmarks ?? []
     this.mucRooms = options.mucRooms ?? {}
@@ -286,6 +312,21 @@ export class MockXmppWebSocketServer {
     this.activeSocket?.forceClose(code, reason)
   }
 
+  /** Push a stream-level `<stream:error>` and close the active WebSocket. */
+  sendStreamError(condition: string, text?: string): void {
+    if (!this.activeSocket) return
+    const textEl = text
+      ? `<text xmlns="urn:ietf:params:xml:ns:xmpp-streams">${escapeXml(text)}</text>`
+      : ''
+    this.activeSocket.deliver(
+      `<stream:error xmlns:stream="http://etherx.jabber.org/streams">` +
+        `<${escapeXml(condition)} xmlns="urn:ietf:params:xml:ns:xmpp-streams"/>` +
+        `${textEl}` +
+        `</stream:error>`,
+    )
+    this.activeSocket.forceClose(1011, condition)
+  }
+
   private async handleClientFrame(
     socket: MockSocketInstance,
     xml: string,
@@ -301,8 +342,19 @@ export class MockXmppWebSocketServer {
         `<open xmlns="urn:ietf:params:xml:ns:xmpp-framing" from="${escapeXml(this.domain)}" id="srv-${this.connectionCount}" version="1.0"/>`,
       )
       if (!isAuthenticated()) {
+        const sasl2El = this.sasl2Fast?.enabled
+          ? `<authentication xmlns="urn:xmpp:sasl:2">` +
+              `<mechanism>PLAIN</mechanism>` +
+              `<inline>` +
+              `<fast xmlns="urn:xmpp:fast:0"><mechanism>HT-SHA-256-NONE</mechanism></fast>` +
+              `<bind xmlns="urn:xmpp:bind:0"/>` +
+              `<sm xmlns="urn:xmpp:sm:3"/>` +
+              `</inline>` +
+              `</authentication>`
+          : ''
         socket.deliver(
           `<stream:features xmlns:stream="http://etherx.jabber.org/streams">` +
+            `${sasl2El}` +
             `<mechanisms xmlns="urn:ietf:params:xml:ns:xmpp-sasl"><mechanism>PLAIN</mechanism></mechanisms>` +
             `</stream:features>`,
         )
@@ -328,6 +380,87 @@ export class MockXmppWebSocketServer {
     if (/^<auth\b/.test(trimmed)) {
       markAuthenticated()
       socket.deliver(`<success xmlns="urn:ietf:params:xml:ns:xmpp-sasl"/>`)
+      return
+    }
+
+    // 3b. XEP-0388 SASL2 / XEP-0484 FAST <authenticate/>
+    if (/^<authenticate\b/.test(trimmed) && trimmed.includes('urn:xmpp:sasl:2')) {
+      const mechanism = getAttr(trimmed, 'mechanism') ?? ''
+      const uaMatch = trimmed.match(/<user-agent\b[^>]*\bid=(?:"([^"]*)"|'([^']*)')/)
+      const userAgentId = uaMatch ? (uaMatch[1] ?? uaMatch[2] ?? null) : null
+      const usedFast = /<fast\b/.test(trimmed)
+      const requestedToken = /<request-token\b/.test(trimmed)
+      const record: RecordedSasl2Auth = {
+        mechanism,
+        userAgentId,
+        usedFast,
+        requestedToken,
+        rawXml: trimmed,
+      }
+      this.lastSasl2Auth = record
+      this.sasl2Auths.push(record)
+
+      const cfg = this.sasl2Fast
+      if (mechanism === 'HT-SHA-256-NONE') {
+        let valid = true
+        if (cfg?.expectedUserAgentId !== undefined && userAgentId !== cfg.expectedUserAgentId) {
+          valid = false
+        }
+        if (valid && cfg?.expectedToken !== undefined) {
+          const initMatch = trimmed.match(/<initial-response\b[^>]*>([^<]*)<\/initial-response>/)
+          const initB64 = initMatch ? initMatch[1].trim() : ''
+          const decoded = Buffer.from(initB64, 'base64')
+          const nulIdx = decoded.indexOf(0)
+          if (nulIdx <= 0) {
+            valid = false
+          } else {
+            const authcid = decoded.subarray(0, nulIdx).toString('utf8')
+            const providedTag = decoded.subarray(nulIdx + 1)
+            const expectedUsername = this.boundJid.split('@')[0] ?? ''
+            const expectedTag = createHmac('sha256', cfg.expectedToken)
+              .update('Initiator')
+              .digest()
+            if (
+              authcid !== expectedUsername ||
+              providedTag.length !== expectedTag.length ||
+              !timingSafeEqual(providedTag, expectedTag)
+            ) {
+              valid = false
+            }
+          }
+        }
+        if (!valid && cfg?.rejectInvalidToken !== false) {
+          socket.deliver(
+            `<failure xmlns="urn:xmpp:sasl:2">` +
+              `<not-authorized xmlns="urn:ietf:params:xml:ns:xmpp-sasl"/>` +
+              `</failure>`,
+          )
+          return
+        }
+      }
+
+      markAuthenticated()
+      const expiryAttr = cfg?.issueExpiry ? ` expiry="${escapeXml(cfg.issueExpiry)}"` : ''
+      const tokenEl =
+        requestedToken && cfg?.issueToken
+          ? `<token xmlns="urn:xmpp:fast:0" token="${escapeXml(cfg.issueToken)}"${expiryAttr}/>`
+          : ''
+      const hasInlineResume = /<resume\b[^>]*urn:xmpp:sm:3/.test(trimmed)
+      let inlineResultEl = ''
+      if (hasInlineResume && this.allowSmResume) {
+        const resumeMatch = trimmed.match(/<resume\b[^>]*\bprevid=(?:"([^"]*)"|'([^']*)')/)
+        const previd = (resumeMatch ? (resumeMatch[1] ?? resumeMatch[2]) : null) ?? this.smId
+        this.smResumeCount += 1
+        inlineResultEl = `<resumed xmlns="urn:xmpp:sm:3" h="${this.inboundCount}" previd="${escapeXml(previd)}"/>`
+      } else if (/<bind\b/.test(trimmed)) {
+        inlineResultEl = `<bound xmlns="urn:xmpp:bind:0"/>`
+      }
+      socket.deliver(
+        `<success xmlns="urn:xmpp:sasl:2">` +
+          `<authorization-identifier>${escapeXml(this.boundJid)}</authorization-identifier>` +
+          `${tokenEl}${inlineResultEl}` +
+          `</success>`,
+      )
       return
     }
 
@@ -535,15 +668,22 @@ export class MockXmppWebSocketServer {
         )
         return
       }
+      const baseDomainFeatures = [
+        'urn:xmpp:mam:2',
+        'urn:xmpp:carbons:2',
+        'urn:xmpp:blocking',
+        'http://jabber.org/protocol/pubsub',
+        'urn:xmpp:bookmarks:1#compat',
+      ]
+      const extraFeatures = !to || to === this.domain ? this.domainFeatures : []
+      const domainFeaturesXml = [...new Set([...baseDomainFeatures, ...extraFeatures])]
+        .map(f => `<feature var="${escapeXml(f)}"/>`)
+        .join('')
       socket.deliver(
         `<iq type="result" from="${escapeXml(to || this.domain)}" id="${escapeXml(id)}">` +
           `<query xmlns="http://jabber.org/protocol/disco#info">` +
           `<identity category="server" type="im" name="${escapeXml(this.domain)}"/>` +
-          `<feature var="urn:xmpp:mam:2"/>` +
-          `<feature var="urn:xmpp:carbons:2"/>` +
-          `<feature var="urn:xmpp:blocking"/>` +
-          `<feature var="http://jabber.org/protocol/pubsub"/>` +
-          `<feature var="urn:xmpp:bookmarks:1#compat"/>` +
+          `${domainFeaturesXml}` +
           `</query></iq>`,
       )
       return

@@ -1,5 +1,5 @@
 // @scope.file ui.message_composer
-// @hash sha256:1f4767026b77541f
+// @hash sha256:fc6b964e91066891
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
@@ -1100,6 +1100,8 @@ export function MessageComposer({
         : null
   const keyChanged = enc?.kind === 'blocked'
 
+  const isDesktopShell = platform().shell === 'desktop'
+
   return (
     <form onSubmit={handleSubmit} className={`composer-form px-4 ${platform().os === 'ios' ? 'pb-safe-2' : 'pb-safe'} relative`}>
       {/* Custom content above input (e.g., mention autocomplete) */}
@@ -1117,7 +1119,10 @@ export function MessageComposer({
         />
       )}
 
-      <div className="composer-card bg-fluux-hover">
+      <div
+        className="composer-card bg-fluux-hover"
+        data-composer-always-expanded={isDesktopShell ? 'true' : undefined}
+      >
       {/* Edit indicator */}
       {editingMessage && (
         <div className={`px-3 py-2 flex items-start gap-2 border-s-2 border-b border-fluux-border ${willDeleteMessage ? 'border-s-red-500' : 'border-s-green-500'}`}>

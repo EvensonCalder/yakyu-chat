@@ -1951,7 +1951,9 @@
     "windowControls": {
         "minimize": "Réduire",
         "maximize": "Agrandir",
-        "restore": "Restaurer"
+        "restore": "Restaurer",
+        "pin": "Épingler la fenêtre au premier plan",
+        "unpin": "Détacher la fenêtre du premier plan"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Le nom affiché dans les listes de salons et l'en-tête.",

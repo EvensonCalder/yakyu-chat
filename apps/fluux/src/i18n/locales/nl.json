@@ -1948,7 +1948,9 @@
     "windowControls": {
         "minimize": "Minimaliseren",
         "maximize": "Maximaliseren",
-        "restore": "Vorig formaat"
+        "restore": "Vorig formaat",
+        "pin": "Venster bovenaan vastzetten",
+        "unpin": "Venster losmaken van bovenaan"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "De weergavenaam in de kamerlijst en de koptekst.",

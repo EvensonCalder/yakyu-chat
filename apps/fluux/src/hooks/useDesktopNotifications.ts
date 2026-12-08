@@ -30,7 +30,7 @@
 // @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
 // @ref default sdk.utils.notification_message sha256:ba609246f9096aa1
 // @ref default fluux.core_bridge.index sha256:82905eb84141989b
-// @ref default fluux.core_bridge.adapter.client sha256:2fc3cc517967cb30
+// @ref default fluux.core_bridge.adapter.client sha256:626e4c75f60988be
 // Coordinates incoming chat and room notifications across OS native backends, mobile push/action plugins, web Notification API, and foreground in-app banners, including post-reconnect coalescing and read-sync dismissal.
 // Revalidates session generation, DND status, foreground visibility, and message identity across async avatar/platform steps so stale or retracted notifications never surface.
 import { useEffect, useRef } from 'react'

@@ -1954,7 +1954,9 @@
     "windowControls": {
         "minimize": "Minimalizovat",
         "maximize": "Maximalizovat",
-        "restore": "Obnovit"
+        "restore": "Obnovit",
+        "pin": "Připnout okno navrch",
+        "unpin": "Odepnout okno z popředí"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Zobrazovaný název v seznamu místností a v záhlaví.",

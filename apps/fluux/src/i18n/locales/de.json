@@ -1950,7 +1950,9 @@
     "windowControls": {
         "minimize": "Minimieren",
         "maximize": "Maximieren",
-        "restore": "Wiederherstellen"
+        "restore": "Wiederherstellen",
+        "pin": "Fenster im Vordergrund anheften",
+        "unpin": "Fenster aus dem Vordergrund lösen"
     },
     "dataFormHints": {
         "muc#roomconfig_roomname": "Der Anzeigename in der Raumliste und der Kopfzeile.",

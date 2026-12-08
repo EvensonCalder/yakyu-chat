@@ -5,6 +5,24 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.29] - 2026-12-08
+
+### Added
+
+- Add a desktop always-on-top window pin toggle next to the command-palette shortcut (`⌘K` / `Ctrl+K`) in the top bar across macOS, Windows, and Linux.
+
+### Improved
+
+- Keep the message composer toolbar permanently expanded in narrow desktop windows so small or pinned windows never jump on focus/blur, while preserving compact collapse on mobile and Web/PWA.
+
+### Fixed
+
+- Restore PWA Web Push (`p1:push:webpush` / `p1:push`) discovery, registration, and settings status alongside native XEP-0357 push support.
+- Prevent transient network drops, EOFs, and reconnect attempts from flashing the login screen by keeping the session in `reconnecting` until recovery or an explicit auth failure.
+- Preserve Web/PWA XEP-0484 FAST tokens and SASL2 user-agent identities across upgrades and reloads, clear invalid tokens on `not-authorized`, and perform XEP-0484 §6 server-side FAST token invalidation on logout.
+- Automatically restore cross-device OpenPGP verification sets (`urn:xmpp:fluux:verifications:1` with legacy `:0` fallback) and persist secret-key backup confirmation across reloads so restoring a recovery key no longer prompts to re-verify contacts.
+- Restore full parity for MUC room read markers, whisper edits/retractions/reactions, incoming voice requests, XEP-0317 hats, PEP appearance/nickname sync, vCard organization/country fields, encryption subkey rotation with backup passphrase, and single-device public-key retraction.
+
 ## [0.19.0-yakyu.28] - 2026-12-08
 
 ### Added
