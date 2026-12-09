@@ -1,9 +1,9 @@
 // @scope.file app.components.image_lightbox
 // @hash sha256:8745ad8bfe70f5bf
 // @ref default app.hooks.use_cached_media_url sha256:57710eca6d89eeae
-// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
 // @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
-// @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
+// @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // @ref default app.utils.download sha256:d88b71355bcb55ad
 // @ref default app.utils.save_action sha256:7a4e114e3afdee5a
 // Portal a full-screen focus-trapped image viewer that resolves cached or proxied/decrypted attachment bytes, respects fetch-deferral policy, and wires download and right-click context actions.

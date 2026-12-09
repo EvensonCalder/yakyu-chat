@@ -1,7 +1,7 @@
 // @scope.file sdk.provider.xmppprovider
-// @hash sha256:e179b82ec71b6f9a
+// @hash sha256:f2a95463cbf09024
 // @ref default sdk.accounts.destroy sha256:3090b15081001eff
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.stores.search_store sha256:b7ab984a588930e7
 // @ref default sdk.utils.debug_utils sha256:9765502ca2908e13
 // Provide XMPPProvider (owning a single XMPPClient lifecycle, StrictMode-safe store bindings, debug utilities, and beforeunload/pagehide Stream Management persistence without sending a clean disconnect) and XMPPAccountProvider for externally managed multi-account clients.
@@ -73,6 +73,8 @@ export interface XMPPProviderProps {
    * ```
    */
   proxyAdapter?: ProxyAdapter
+  /** Read the current per-account requirement before every new connection attempt; errors fail closed. */
+  getMinimumConnectionLevel?: (jid: string) => number
   /** Stream Management resumption duration to request, in seconds. See {@link XMPPClientConfig.streamManagementMaxSeconds}. */
   streamManagementMaxSeconds?: number
   /**
@@ -164,6 +166,7 @@ export function XMPPProvider({
   debug = false,
   storageAdapter = sessionStorageAdapter,
   proxyAdapter,
+  getMinimumConnectionLevel,
   streamManagementMaxSeconds,
   client,
   shouldAutoReconnect,
@@ -180,7 +183,7 @@ export function XMPPProvider({
     if (client) {
       clientRef.current = client
     } else {
-      const config: XMPPClientConfig = { debug, storageAdapter, proxyAdapter, streamManagementMaxSeconds, shouldAutoReconnect, e2eePlugins }
+      const config: XMPPClientConfig = { debug, storageAdapter, proxyAdapter, getMinimumConnectionLevel, streamManagementMaxSeconds, shouldAutoReconnect, e2eePlugins }
       clientRef.current = new XMPPClient(config)
     }
   }

@@ -1,5 +1,5 @@
 // @scope.file app.components.search_context_view
-// @hash sha256:5b515c5c93acf6de
+// @hash sha256:aebed779dcae5aa6
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
@@ -14,7 +14,7 @@
 // @ref default sdk.hooks.use_search sha256:2a14219fcce9ed4a
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // Read-only message context viewer for search results (SearchContextView) plus shared SearchContextMessageList, chatSearchContextRowId, and mergeContextMessages helpers reused by SavedPane and StrangerRequestPreviewView. Loads surrounding history from IndexedDB cache (falling back to server MAM when sparse), deduplicates logical messages across sources, and cancels stale loads across account or result changes.
@@ -28,7 +28,9 @@ import { isSpamModerated } from '@/utils/spamModeration'
  * The message list is read-only (no composer, no toolbar actions).
  *
  * The user can navigate to the real conversation via:
- * - A "Go to message" button in the header
+ * - A "Go to message" button in the bottom banner
+ * - The "Go to message" button of the notice shown once the preview reaches
+ *   its message limit (earlier messages are only in the conversation)
  * - Clicking the highlighted message itself
  */
 import { useState, useEffect, useCallback, useMemo, useLayoutEffect, useRef, memo } from 'react'
@@ -61,6 +63,7 @@ import { MessageBubble, MessageList, shouldShowAvatar, buildReplyContext } from 
 import { messageRowId, messageRowKey } from './conversation/messageRowIdentity'
 import type { StaticRows } from './conversation/messageListBoundary'
 import { resolveRoomAvatar } from './conversation/roomSenderResolution'
+import { PREVIEW_MESSAGE_LIMIT } from '@/utils/previewMessageLimit'
 import { useNavigateToTarget } from '@/hooks/useNavigateToTarget'
 import { useWindowDrag, useTimeFormat, useTheme } from '@/hooks'
 import { auroraSenderColor, nickColorSeed } from '@/utils/senderColor'
@@ -126,6 +129,8 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
     requestScope.current = Symbol()
     return () => { requestScope.current = null }
   }, [client, myBareJid, previewResult])
+  // The first render after switching results still holds the previous result's messages and flags.
+  const [loadedResult, setLoadedResult] = useState<typeof previewResult>(null)
 
   const highlightedMessage = useMemo(() => {
     if (!previewResult) return null
@@ -223,7 +228,10 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
         console.warn('Failed to load search context messages:', err)
         if (!stale()) setMessages([])
       } finally {
-        if (!stale()) setIsLoading(false)
+        if (!stale()) {
+          setIsLoading(false)
+          setLoadedResult(previewResult)
+        }
       }
     }
 
@@ -235,6 +243,8 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
   // Load older messages on scroll to top
   const handleScrollToTop = useCallback(async () => {
     if (!previewResult || isLoadingOlder || isHistoryComplete || messages.length === 0) return
+    const limit = Math.min(CONTEXT_BATCH_SIZE, PREVIEW_MESSAGE_LIMIT - messages.length)
+    if (limit <= 0) return
 
     const scope = requestScope.current
     setIsLoadingOlder(true)
@@ -245,17 +255,17 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
       if (previewResult.isRoom) {
         older = await getMessages('room', previewResult.conversationId, {
           before: oldestTimestamp,
-          limit: CONTEXT_BATCH_SIZE,
+          limit,
         }, myBareJid ?? null)
       } else {
         older = await getMessages('chat', previewResult.conversationId, {
           before: oldestTimestamp,
-          limit: CONTEXT_BATCH_SIZE,
+          limit,
         }, myBareJid ?? null)
       }
 
       if (requestScope.current !== scope) return
-      if (older.length < CONTEXT_BATCH_SIZE) {
+      if (older.length < limit) {
         setIsHistoryComplete(true)
       }
 
@@ -292,6 +302,8 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
   }, [setPreviewResult, onBack])
 
   if (!previewResult || !highlightedMessage) return null
+
+  const isAtMessageLimit = !isLoading && loadedResult === previewResult && messages.length >= PREVIEW_MESSAGE_LIMIT && !isHistoryComplete
 
   // Resolve conversation name
   const conversationName = previewResult.conversationName
@@ -330,6 +342,18 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
       </header>
 
       {/* Message list (read-only) */}
+      {isAtMessageLimit && (
+        <div className="px-4 py-2 border-b border-fluux-hover flex items-center justify-between gap-3 text-xs text-fluux-muted">
+          <span>{t('search.previewCapNotice', { limit: PREVIEW_MESSAGE_LIMIT })}</span>
+          <button
+            type="button"
+            onClick={handleGoToMessage}
+            className="px-2 py-1 font-medium rounded-md bg-fluux-brand/10 text-fluux-brand-on-tint hover:bg-fluux-brand/20 transition-colors flex-shrink-0"
+          >
+            {t('search.goToMessage')}
+          </button>
+        </div>
+      )}
       <div className="flex-1 flex flex-col min-h-0 p-1">
         <SearchContextMessageList
           messages={messages}
@@ -345,7 +369,7 @@ export function SearchContextView({ onBack }: { onBack?: () => void }) {
           isDarkMode={isDarkMode}
           highlightTerms={highlightTerms}
           landOn={{ rowId: previewRowId, key: previewResult, holding: isLoading }}
-          onScrollToTop={handleScrollToTop}
+          onScrollToTop={messages.length >= PREVIEW_MESSAGE_LIMIT ? undefined : handleScrollToTop}
           isLoadingOlder={isLoadingOlder}
           isHistoryComplete={isHistoryComplete}
           isLoading={isLoading}

@@ -1,7 +1,7 @@
 // @scope.file sdk.core.types.sdk_events
-// @hash sha256:514828ba7adbda63
+// @hash sha256:a4fdd37cae98c16d
 // Define the complete typed SDKEvents map across all domains (connection, chat, room, contacts, notifications, blocking, admin, console, storage, stanza, and demo) along with payload and handler helper types. Serves as the event-bus contract decoupling XMPPClient modules from Zustand stores and external consumers.
-
+import type { ConnectionErrorKind } from '../modules/transportErrors'
 import type { ChatMessageTarget } from './chat'
 import type { DiscoveryFailure } from './connection'
 import type { MessageActor } from '../../utils/messageIdentity'
@@ -42,6 +42,7 @@ export interface ConnectionEvents {
   'connection:status': {
     status: 'connecting' | 'online' | 'offline' | 'error' | 'reconnecting'
     error?: string
+    errorKind?: ConnectionErrorKind
     discoveryFailure?: DiscoveryFailure | null
   }
 
@@ -431,6 +432,13 @@ export interface RoomEvents {
     isLiveArrival: boolean
     incrementUnread?: boolean
     incrementMentions?: boolean
+    /**
+     * The message is delayed but is a live message this client missed, not the
+     * room's join-time history, so it counts unread. Set when it arrived during
+     * a resumed stream's replay and only the account's own server stamped its
+     * delay, as servers do when they resend unacknowledged messages.
+     */
+    treatDelayedAsNew?: boolean
   }
 
   /**

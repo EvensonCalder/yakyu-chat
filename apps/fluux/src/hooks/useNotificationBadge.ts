@@ -5,12 +5,12 @@
 // @ref default app.utils.app_badge sha256:f8fe60f65303097a
 // @ref default app.utils.push_badge sha256:256777c6b49fb7b2
 // @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
-// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
-// @ref default fluux.core_bridge.index sha256:82905eb84141989b
+// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
+// @ref default fluux.core_bridge.index sha256:1439f9524931c2cd
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
-// @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
+// @ref default sdk.stores.shared.notification_state sha256:7dd6a7fa58ab41b0
 // Mirrors store-maintained unread chat, room, and pending event counts to the platform's badge target (Tauri dock/taskbar, iOS/macOS widget publisher or native push badge, or browser canvas favicon + Badging API) without independent focus tracking.
 
 import { useEffect, useRef } from 'react'

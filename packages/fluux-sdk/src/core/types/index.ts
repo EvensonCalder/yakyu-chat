@@ -1,5 +1,5 @@
 // @scope.file sdk.core.types.index
-// @hash sha256:abb8e282018e5f2f
+// @hash sha256:2d1e293925be6b46
 // Serve as the public core/types barrel re-exporting domain types across connection, messaging, MUC, roster, E2EE, admin, and saved messages, while exporting the AnyMessage union and its isChatMessage/isRoomMessage type guards.
 
 /**
@@ -203,6 +203,9 @@ export type {
 
 // Proxy types
 export type {
+  ConnectionSecurity,
+  TlsAlgorithm,
+  ProxyTlsSnapshot,
   ProxyStartResult,
   ProxyAdapter,
 } from './proxy'

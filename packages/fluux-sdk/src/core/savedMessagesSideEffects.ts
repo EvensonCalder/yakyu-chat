@@ -3,7 +3,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.modules.saved_messages sha256:585dcc6490108fa1
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.hooks.shared.mam_cursor sha256:db749b26395a1bce
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.utils.saved_latest_copy sha256:2fbf4d7cffde4e3d

@@ -1,5 +1,5 @@
 // @scope.file sdk.history.cache_loaders
-// @hash sha256:6d800d0b625ca55d
+// @hash sha256:fc75ca3a81852310
 // @implements spec.message_identity sha256:34ceb15f66c9e804
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
 // @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
@@ -9,6 +9,7 @@
 // @ref default sdk.stores.shared.message_update_handoff sha256:1bee4a72d4f537d7
 // @ref default sdk.stores.shared.resident_window sha256:5b36158ee3ae8efd
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
+// @ref default sdk.utils.measure sha256:d5dd6d9f8d79bcb2
 // Page and recenter the currently owned conversation window using archive row order.
 
 import * as messageCache from '../../utils/messageCache'
@@ -19,6 +20,7 @@ import { readAroundBounded, withoutRowsPastSlice } from './aroundTail'
 import { getResidentWindowSize } from './residentWindow'
 import { archivePagePosition, compareArchivePagePositions } from './messageArrayUtils'
 import * as timeline from './messageTimeline'
+import { measuredAsync } from '../../utils/measure'
 
 type Kind = 'chat' | 'room'
 
@@ -106,14 +108,15 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
         return []
       }
       try {
-        const cached = await messageCache.getMessages(kind, entityId, {
+        // Wall clock from the read's start: the wait a reader sees when a room opens.
+        const cached = await measuredAsync(`cacheLoad:${kind}`, () => messageCache.getMessages(kind, entityId, {
           limit: options.limit ?? 100,
           before: options.before,
           after: options.after,
           // Without `before` the latest rows are wanted, so an old slice never shows and then
           // jumps to recent ones. `oldest` opts out: ascending oldest-N, the true cache bottom.
           latest: !options.before && !options.oldest,
-        }, ...cacheArgs).then(messages => refresh(messages as M[]))
+        }, ...cacheArgs).then(messages => refresh(messages as M[])))
         if (!isCurrent()) return []
         // `peek` is a pure read, used to compute a catch-up cursor for a non-active entity
         // without pulling its history into RAM; `oldest` is always one too, since the cache
@@ -159,7 +162,7 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
       try {
         const bound = getResidentWindowSize()
         const contextBefore = options.before ?? messageCache.AROUND_CONTEXT_BEFORE
-        const { slice, tailTruncated } = await readAroundBounded(options, bound, anchorRow,
+        const { slice, tailTruncated } = await measuredAsync(`cacheLoad:${kind}`, () => readAroundBounded(options, bound, anchorRow,
           (after) => messageCache.getMessagesAround(kind, entityId, anchorRow, { ...options, ...(after === undefined ? {} : { after }) }, ...cacheArgs)
             .then(messages => refresh(messages as M[], canPublish)),
           (candidate) => {
@@ -168,7 +171,7 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
               adapter.reconcileAround(resident, candidate), candidate,
               (messages) => findMessageRowIndex(messages as never, anchorRow), contextBefore, adapter.timelineConfig(),
             ).newestEvicted
-          })
+          }))
         if (!canPublish()) return []
         if (slice.length > 0) {
           adapter.beforePublish?.(entityId)

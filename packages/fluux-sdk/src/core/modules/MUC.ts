@@ -7,7 +7,7 @@
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.modules.attachment_elements sha256:a8e657519ea92be8
 // @ref default sdk.core.modules.mam sha256:cf16e0ce617f736f
-// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
+// @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
 // @ref default sdk.core.modules.mucvoice sha256:cf4230d1940e33fc
 // @ref default sdk.core.nick sha256:08637632fa60e1ac
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
@@ -16,7 +16,7 @@
 // @ref default sdk.utils.data_form sha256:2ba4f839deba5a90
 // @ref default sdk.utils.hat_command_error sha256:a0efe9aa2208e4fd
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
-// @ref default sdk.utils.xmpp_error sha256:8486836859964020
+// @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
 // Implements XEP-0045 Multi-User Chat room lifecycle, presence, invitations, whispers, moderation, affiliations/roles, hats, and XEP-0402 PEP Native Bookmarks. Exports `MUC_CLAIMS` to take routing precedence over Roster for `muc#user` and in-flight join error presences, and coordinates room joins and reconnect rejoins.
 
 import { attachmentElements } from './attachmentElements'

@@ -5,7 +5,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // @ref default sdk.utils.saved_latest_copy sha256:2fbf4d7cffde4e3d
 // @ref default sdk.utils.saved_message_builder sha256:7f077b587e708f24

@@ -1,6 +1,6 @@
 // @scope.file app.accounts.account_hash_history
 // @hash sha256:d0a68bce5f599f7e
-// @ref default app.accounts.registry sha256:72d779929f480381
+// @ref default app.accounts.registry sha256:831725c41894777d
 // Synchronizes browser hash history and per-account sessionStorage routes across multi-account foreground switches.
 // Tags history entries with the owning bare JID so popstate navigation activates the matching account or falls back to its saved route without cross-account path leaks.
 

@@ -2,19 +2,19 @@
 // @hash sha256:2b7cb4b08ead6d98
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.cli sha256:9861d38b7dcec17b
-// @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
+// @ref default yakyu_cli.config sha256:afb86021d15dd616
 // @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
-// @ref default yakyu_core.runtime sha256:b633865158804d70
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_store.sqlite sha256:3c30c1c38a51f2a8
 // @ref default yakyu_store.traits sha256:fa499829691f5920
-// @ref default yakyu_core.session sha256:74723d4cfcee24a3
+// @ref default yakyu_core.session sha256:62869c18fe881afc
 // @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
-// @ref default yakyu_core.lib sha256:9525944224642a3d
+// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
 // Headless CLI command executor implementing all `yakyu` subcommands (`login`, `logout`, `accounts`, `status`, `send`, `listen`, `mam`, `muc`, `keys`, `backup`, `trust`, `upload`, `download`, `sync`, and `export`) with offline-first local SQLite/OpenPGP operations and clean online XMPP session lifecycle.
 
 use std::collections::BTreeMap;

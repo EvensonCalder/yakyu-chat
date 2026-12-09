@@ -1,5 +1,5 @@
 // @scope.file sdk.core.store_binding_keys
-// @hash sha256:376e2fb02c9250f9
+// @hash sha256:f6089ccdb004a40c
 // Define compile-time-checked key tuples for pass-through StoreBindings methods across every store namespace. Serves as the single source of truth shared by createDefaultStoreBindings() and createMockStores(), statically verified against the core/types/storeBindings.ts port via satisfies.
 
 /**
@@ -42,6 +42,7 @@ export const connectionBindingMethodKeys = [
   'setReconnectState',
   'setServerInfo',
   'setConnectionMethod',
+  'setConnectionSecurity',
   'setAuthMechanism',
   'setAuthMethod',
   // Own profile state

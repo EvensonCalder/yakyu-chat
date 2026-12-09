@@ -1,7 +1,8 @@
 // @scope.file sdk.core.types.store_bindings
-// @hash sha256:ca19a08ad0a5fe2b
+// @hash sha256:0ed024a6b3263d0a
 // Declare the leaf StoreBindings port interfaces (connection, chat, roster, console, events, room, admin, blocking) that XMPPClient writes through using domain types only. Reverses dependency direction so concrete Zustand stores conform to this contract rather than pulling store implementations into core.
 
+import type { ConnectionErrorKind } from '../modules/transportErrors'
 import type { NotifyLevel } from '../notifyLevel'
 import type { ArchiveSignal } from '../../utils/archiveSignal'
 import type { ChatMessageTarget } from './chat'
@@ -25,6 +26,7 @@ import type { GapInterval } from './pagination'
  * @module Types/StoreBindings
  */
 
+import type { ConnectionSecurity } from './proxy'
 import type { ConnectionStatus, ConnectionMethod } from './connection'
 import type { ServerInfo } from './discovery'
 import type { HttpUploadService } from './upload'
@@ -62,10 +64,11 @@ export interface ConnectionBindings {
   setStatus: (status: ConnectionStatus) => void
   setIsVerifying: (isVerifying: boolean) => void
   setJid: (jid: string | null) => void
-  setError: (error: string | null) => void
+  setError: (error: string | null, kind?: ConnectionErrorKind) => void
   setReconnectState: (attempt: number, reconnectTargetTime: number | null) => void
   setServerInfo: (info: ServerInfo | null) => void
   setConnectionMethod: (method: ConnectionMethod | null) => void
+  setConnectionSecurity?: (report: ConnectionSecurity | null) => void
   setAuthMechanism: (mechanism: string | null) => void
   setAuthMethod: (method: 'fast-token' | 'password' | null) => void
 
@@ -127,10 +130,14 @@ export interface ChatBindings {
    * Reconcile a non-active conversation's unread count against the durable
    * archive: a coverage-gated cursor count from the effective read
    * boundary, plus the transient (`noLocalStore`) overlay, capped at 999 —
-   * never a bounded resident/cache slice. Commits only on an exact
-   * derivation; every uncertain case (un-migrated/pending read state,
-   * pointerless-with-count, incomplete coverage) leaves the last TRUSTED
-   * count untouched rather than writing a provisional one. `mentionsCount` is
+   * never a bounded resident/cache slice. Commits only a derivation that is
+   * exact for the history it covers; every uncertain case (un-migrated/pending
+   * read state, a pointerless derivation below the shown count, incomplete
+   * coverage) leaves the last TRUSTED count untouched rather than writing a
+   * provisional one. With a read pointer the committed count is exact. Without
+   * one it is a lower bound: the derivation sees history from the floor only,
+   * and a higher one replaces unread from before the floor rather than adding
+   * to it (see `pointerlessDefers`). `mentionsCount` is
    * never written here (see `readState.ts`'s `RecomputeOutcome` doc). Latest-
    * wins across concurrent recounts for the same conversation.
    *
@@ -421,9 +428,13 @@ export interface RoomBindings {
    * Reconcile a non-active room's unread count against the durable archive
    *: a coverage-gated cursor count from the effective read boundary,
    * plus the transient (`noLocalStore`) overlay, capped at 999 — never a
-   * bounded resident/cache slice. Commits only on an exact derivation; every
-   * uncertain case (pointerless-with-count, incomplete coverage) leaves the
-   * last TRUSTED count untouched rather than writing a provisional one.
+   * bounded resident/cache slice. Commits only a derivation that is exact for
+   * the history it covers; every uncertain case (a pointerless derivation
+   * below the shown count, incomplete coverage) leaves the last TRUSTED count
+   * untouched rather than writing a provisional one. With a read pointer the
+   * committed count is exact. Without one it is a lower bound: the derivation
+   * sees history from the floor only, and a higher one replaces unread from
+   * before the floor rather than adding to it (see `pointerlessDefers`).
    * Mentions stay on the live `+1` path, but a proven zero unread count
    * clears `mentionsCount` too. Latest-wins across concurrent recounts
    * for the same room.

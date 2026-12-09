@@ -1,6 +1,6 @@
 // @scope.file yakyu_xmpp.stanza.iq
 // @hash sha256:37fb026283f9a8a7
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // Build and parse core IQ and Presence XEPs: RFC 6121 Roster & Presence, XEP-0030/0115 Disco & Caps SHA-1 hashing, XEP-0199 Ping, XEP-0191 Blocking, XEP-0363 HTTP File Upload, XEP-0292 vCard4, XEP-0012 Last Activity, XEP-0202 Entity Time, and XEP-0352 CSI.

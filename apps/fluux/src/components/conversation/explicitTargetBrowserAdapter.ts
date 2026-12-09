@@ -1,11 +1,12 @@
 // @scope.file app.components.conversation.explicit_target_browser_adapter
-// @hash sha256:a700fe5d20ff0230
+// @hash sha256:56351937e13dd04f
 // @ref default app.components.conversation.jump_target_visibility sha256:ea2c4d4a91bf733a
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.message_target_element sha256:0b71fdc0efd3db48
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
 // Browser-side ExplicitTargetExecutor handling cache-slice loadAround, centered or keep-visible positioning under a controller lease, passive-handoff gating during conversation switches, post-settle .message-highlight flashing, and dev-only jump-target miss anomaly signaling.
+import { noteScrollWrite } from './scrollGestureTelemetry'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
   ExplicitTargetExecutor,
@@ -211,7 +212,10 @@ export class ExplicitTargetBrowserAdapter {
       const before = scroller.scrollTop
       if (correction !== 0) {
         if (virtualizer) virtualizer.scrollToOffset(before + correction, { owner: lease.owner })
-        else scroller.scrollTop = before + correction
+        else {
+          scroller.scrollTop = before + correction
+          noteScrollWrite('navigation')
+        }
       }
       wrote = scroller.scrollTop !== before
     } else if (index !== null && virtualizer) {
@@ -221,6 +225,7 @@ export class ExplicitTargetBrowserAdapter {
       held = write.outcome().status === 'queued'
     } else {
       element?.scrollIntoView({ block: 'center' })
+      noteScrollWrite('navigation')
     }
     const scrollTop = scroller.scrollTop
     const distanceFromBottom =

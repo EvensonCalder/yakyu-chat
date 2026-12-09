@@ -1,5 +1,5 @@
 // @scope.file yakyu_core.protocol
-// @hash sha256:10777b4f82ac4976
+// @hash sha256:fcdc7bdf236d3652
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
@@ -22,6 +22,7 @@ use yakyu_store::{
 use yakyu_xmpp::stanza::iq::{PresenceShow, PresenceType};
 use yakyu_xmpp::stanza::message::{ChatState, ReplyTo};
 use yakyu_xmpp::stanza::muc::{MucAffiliation, MucHat, MucRole};
+pub use yakyu_xmpp::transport::{ConnectionSecurityReport, TlsAlgorithmInfo, TlsObsoleteWarning};
 
 /// Preferred transport negotiation strategy for an account connection.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +84,9 @@ pub struct AccountConfig {
     /// Optional XEP-0388 SASL2 `<user-agent id="..."/>` UUID bound to `fast_token`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_agent_id: Option<String>,
+    /// Optional per-account minimum TLS security level (`0` = none, `1` = TLS 1.2+, `2` = TLS 1.3, `3` = Hybrid PQ TLS 1.3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_security_level: Option<u8>,
 }
 
 impl std::fmt::Debug for AccountConfig {
@@ -108,6 +112,7 @@ impl std::fmt::Debug for AccountConfig {
             )
             .field("fast_token_expiry", &self.fast_token_expiry)
             .field("user_agent_id", &self.user_agent_id)
+            .field("min_security_level", &self.min_security_level)
             .finish()
     }
 }
@@ -130,6 +135,7 @@ impl AccountConfig {
             fast_token: None,
             fast_token_expiry: None,
             user_agent_id: None,
+            min_security_level: None,
         }
     }
 }
@@ -415,6 +421,9 @@ pub struct AccountSnapshot {
     /// across tab closes and reloads. Always `None` on native desktop/CLI targets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fast_token: Option<FastTokenSnapshot>,
+    /// Live transport TLS security level report matching `@fluux/sdk`'s `ConnectionSecurity`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_security: Option<ConnectionSecurityReport>,
 }
 
 /// Complete multi-account UI hydration snapshot enabling instant WebView / TUI rehydration.
@@ -1383,6 +1392,8 @@ pub enum CoreEvent {
         bound_jid: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fast_token: Option<FastTokenSnapshot>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        connection_security: Option<ConnectionSecurityReport>,
     },
     SnapshotReady {
         snapshot: UiSnapshot,

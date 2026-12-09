@@ -3,7 +3,7 @@
 // @ref default app.hooks.use_room_join_warning sha256:12f48db4947ca420
 // @ref default app.utils.room_join_error sha256:060f3fb72bbef2f0
 // @ref default sdk.core.nick sha256:08637632fa60e1ac
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the direct MUC join-by-JID modal with non-anonymous room warnings, opaque untrimmed room passwords, and error-driven password or nickname field focus.

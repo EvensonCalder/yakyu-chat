@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.sm_patches
-// @hash sha256:9ee8d149d6bdc797
+// @hash sha256:6db62090118fd704
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // Applies runtime XEP-0198 Stream Management monkey-patches to `xmpp.js` clients: ack debouncing with immediate-mode flushing, `ackQueue` crash defense, inbound/outbound stanza count reconciliation for IQ/raw writes, unparsable incoming address containment, and Bind 2/resume queue alignment. Guards client-internal patches so test mocks without `outbound_q` remain unaffected.
 
@@ -7,7 +7,7 @@
  * Stream Management monkey-patches for xmpp.js
  *
  * These patches are applied at runtime to the xmpp.js client instance created
- * in Connection.createXmppClient(). They address six issues:
+ * in installXmppClientAdaptations(). They address six issues:
  *
  * 1. **SM ack debouncing** (patchSmAckDebounce):
  *    xmpp.js sends an immediate <a h='N'/> for every <r/> from the server.
@@ -85,6 +85,8 @@
  *    When the server instead enables a new session through Bind 2, xmpp.js
  *    keeps its queue and count, so this patch clears them: nothing from the
  *    old session may be resent in the new one.
+ *    In a FAST sign-in both changes wait until the server proved it holds the
+ *    token, and are dropped when it did not (see core/fastServerProof.ts).
  *
  * 6. **Incoming unparsable addresses** (patchIncomingUnparsableAddress):
  *    xmpp.js builds an incoming context for every element, and that context
@@ -104,6 +106,7 @@ import type { Client, Element, SmOutboundQueueItem, StreamManagement } from '@xm
 import { jid, xml } from '@xmpp/client'
 import { parse as parseXml } from 'ltx'
 import { logWarn } from '../logger'
+import { afterFastProof } from '../fastServerProof'
 
 const NS_SM = 'urn:xmpp:sm:3'
 const NS_SASL2 = 'urn:xmpp:sasl:2'
@@ -254,7 +257,7 @@ export function patchSmAckQueue(sm: StreamManagement): void {
 }
 
 /** Stanza element names XEP-0198 counts, as xmpp.js's own counter checks them. */
-const COUNTED_STANZAS = new Set(['iq', 'message', 'presence'])
+export const COUNTED_STANZAS: ReadonlySet<string> = new Set(['iq', 'message', 'presence'])
 
 /**
  * Count, in sm.inbound, the stanzas xmpp.js consumes before its stream-management
@@ -420,6 +423,11 @@ function startsNewSession(element: Element): boolean {
  * could not keep in this queue.
  *
  * Runs ahead of xmpp.js, which handles `<resumed/>` after this 'element' event.
+ * During a FAST sign-in it applies only the success the sign-in accepts, once
+ * the server's proof verified, so a refused success leaves the queue as it was.
+ * A SCRAM sign-in relies on the SCRAM check in front of xmpp.js's element entry
+ * point (see scramServerSignature.ts) to empty a success it refuses and drop any
+ * success the client's open attempt does not get, before this listener reads it.
  *
  * Guard: only patches real xmpp.js clients — test mocks (which lack outbound_q)
  * are left untouched.
@@ -434,23 +442,26 @@ export function patchSmResumeQueue(
 
   xmppClient.prependListener('element', (element: Element) => {
     if (startsNewSession(element)) {
-      // Nothing can have been sent in the new session yet. Without the old id, a
-      // success that then fails its server signature leaves the kept stanzas alone.
-      sm.id = ''
-      sm.outbound = 0
-      sm.outbound_q = []
+      afterFastProof(xmppClient, element, () => {
+        // Nothing can have been sent in the new session yet.
+        sm.id = ''
+        sm.outbound = 0
+        sm.outbound_q = []
+      })
       return
     }
     const resumed = findResumed(element)
     if (!resumed) return
     const h = Number(resumed.attrs.h)
     if (!Number.isSafeInteger(h) || h < 0) return
-    if (sm.id) onResumed?.(sm.id, h)
-    const notReceived = sm.outbound_q.slice(Math.max(0, h - sm.outbound))
-    sm.outbound = h
-    // xmpp.js throws on an address it cannot parse, which would abort the resumption.
-    sm.outbound_q = notReceived.filter(({ stanza }) =>
-      stanza?.name === 'message' && !hasUnparsableAddress(stanza) && !omitMessage?.(stanza))
+    afterFastProof(xmppClient, element, () => {
+      if (sm.id) onResumed?.(sm.id, h)
+      const notReceived = sm.outbound_q.slice(Math.max(0, h - sm.outbound))
+      sm.outbound = h
+      // xmpp.js throws on an address it cannot parse, which would abort the resumption.
+      sm.outbound_q = notReceived.filter(({ stanza }) =>
+        stanza?.name === 'message' && !hasUnparsableAddress(stanza) && !omitMessage?.(stanza))
+    })
   })
 }
 

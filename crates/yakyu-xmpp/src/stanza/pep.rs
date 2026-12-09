@@ -1,6 +1,6 @@
 // @scope.file yakyu_xmpp.stanza.pep
 // @hash sha256:9bc4c5374d7f2abf
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // Build and parse XEP-0060/0163 PubSub/PEP publish/query/retract/delete IQs with `publish-options`, incoming PEP headline events, XEP-0373 OpenPGP public-keys-list/pubkey/secretkey items, XEP-0084 Avatars, XEP-0490 MDS displayed markers, Fluux Saved Messages, and XEP-0172 Nicknames.

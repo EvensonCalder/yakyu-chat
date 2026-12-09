@@ -1,5 +1,5 @@
 // @scope.file app.utils.tauri_upload
-// @hash sha256:bed8432a06e80da1
+// @hash sha256:843c171fb6dc8615
 // @ref default app.utils.tauri_invoke_headers sha256:40ebd208dc1e66a2
 // Upload files from memory via Tauri raw binary IPC (upload_file) or stream directly from disk (upload_file_from_path) with optional Rust-side XEP-0454 AES-256-GCM encryption and progress events, preventing @tauri-apps/plugin-http JSON serialization main-thread stalls.
 
@@ -22,6 +22,7 @@
 
 import type { FileEncryption } from '@fluux/sdk'
 import { encodeInvokeHeaders } from './tauriInvokeHeaders'
+import { throwIfCancelled, untilCancelled, UploadTimeoutError } from './uploadAbort'
 
 const PROGRESS_EVENT = 'fluux://upload-progress'
 
@@ -46,6 +47,8 @@ export interface TauriUploadParams {
   /** AES-256-GCM-encrypt in Rust before the PUT (XEP-0454). */
   encrypt: boolean
   onProgress?: (percent: number) => void
+  /** Aborting stops the native PUT and rejects at once. */
+  signal?: AbortSignal
 }
 
 function base64ToBytes(value: string): Uint8Array {
@@ -71,7 +74,7 @@ export async function uploadFileTauri(params: TauriUploadParams): Promise<FileEn
   ])
 
   const uploadId = crypto.randomUUID()
-  const { onProgress } = params
+  const { onProgress, signal } = params
   const unlisten = onProgress
     ? await listen<ProgressPayload>(PROGRESS_EVENT, (event) => {
         if (event.payload.id !== uploadId) return
@@ -80,8 +83,10 @@ export async function uploadFileTauri(params: TauriUploadParams): Promise<FileEn
       })
     : null
 
+  const cancel = () => void invoke('cancel_upload', { uploadId }).catch(() => {})
   try {
-    const result = await invoke<UploadFileResponse>('upload_file', new Uint8Array(params.bytes), {
+    throwIfCancelled(signal)
+    const upload = invoke<UploadFileResponse>('upload_file', new Uint8Array(params.bytes), {
       headers: encodeInvokeHeaders({
         'x-put-url': params.putUrl,
         'x-content-type': params.contentType,
@@ -89,6 +94,11 @@ export async function uploadFileTauri(params: TauriUploadParams): Promise<FileEn
         'x-upload-id': uploadId,
         'x-extra-headers': JSON.stringify(params.headers ?? {}),
       }),
+    })
+    signal?.addEventListener('abort', cancel, { once: true })
+    const result = await untilCancelled(upload, signal).catch((error: unknown) => {
+      // The command rejects with the text of `upload.rs`'s TIMED_OUT.
+      throw error === 'Upload timed out' ? new UploadTimeoutError() : error
     })
     if (params.encrypt) {
       if (!result.key || !result.iv) {
@@ -102,6 +112,7 @@ export async function uploadFileTauri(params: TauriUploadParams): Promise<FileEn
     }
     return undefined
   } finally {
+    signal?.removeEventListener('abort', cancel)
     unlisten?.()
   }
 }

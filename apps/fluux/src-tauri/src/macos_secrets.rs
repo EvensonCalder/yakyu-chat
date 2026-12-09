@@ -1,5 +1,5 @@
 // @scope.file tauri.macos_secrets
-// @hash sha256:e7eb835415b6c5f2
+// @hash sha256:8256290742931f22
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
 // @ref.ignore yakyu_openpgp.storage : Secrets::new name collision
@@ -577,7 +577,7 @@ impl<S: Backend> Secrets<S> {
 // @hash sha256:f5362605289df56a
 // @implements spec.native_recovery sha256:d8f223679d484ea7
 // @ref default native.keychain.revisions sha256:4e7763a5e49e1161
-// @ref default tauri.macos_secrets sha256:e7eb835415b6c5f2
+// @ref default tauri.macos_secrets sha256:8256290742931f22
 // Promote staged secrets before switching account routing and preserve legacy reads for recovery.
 impl<S: Backend> SecretStore for Secrets<S> {
     fn fresh_write(&self, account: &str, secret: &str) -> Result<(), String> {
@@ -3605,6 +3605,8 @@ mod tests {
         const CHILD: &str = "FLUUX_SECRETS_LOG_TEST_CHILD";
         const TEST: &str = "macos_secrets::tests::load_and_write_errors_reach_the_log_once";
         if std::env::var_os(CHILD).is_none() {
+            // Subscriber construction precedes global publication. A sibling can
+            // cache Interest::never in that gap, so own the entire test process.
             let output = std::process::Command::new(std::env::current_exe().unwrap())
                 .args([TEST, "--exact", "--test-threads=1", "--nocapture"])
                 .env(CHILD, "1")

@@ -1,9 +1,9 @@
 // @scope.file app.components.conversation.unread_marker_browser_adapter
-// @hash sha256:9b0e5d38b77231a0
+// @hash sha256:49cab12481de9954
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // Browser adapter positioning the scrollport on the unread "New messages" marker under a controller-owned lease and reporting marker reachability and geometry. Refreshes scroll presentation and records programmatic writes while delegating live-edge fallbacks to the live-edge executor.
-
+import { noteScrollWrite } from './scrollGestureTelemetry'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
   PositionExecutionLease,
@@ -141,6 +141,7 @@ export class UnreadMarkerBrowserAdapter {
         ? Math.max(0, offset - scroller.clientHeight / 3)
         : offset
       scroller.scrollTop = top
+      noteScrollWrite('navigation')
     }
 
     const scrollTop = scroller.scrollTop

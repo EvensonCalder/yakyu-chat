@@ -1,11 +1,11 @@
 // @scope.file sdk.stores.room_store
-// @hash sha256:b08fcabdba4b3230
+// @hash sha256:f5f61b25d9cf3382
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
-// @ref default sdk.history.cache_loaders sha256:6d800d0b625ca55d
+// @ref default sdk.history.cache_loaders sha256:fc75ca3a81852310
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
@@ -39,8 +39,9 @@
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+// @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
+// @ref default sdk.utils.measure sha256:d5dd6d9f8d79bcb2
 // Owns MUC room entities, metadata, runtime occupant/affiliation state, resident message windows, typing timeouts, and manual account-scoped persistence for gaps, coverage, drafts, retractions, and read state. Enforces room stanza-ID authority, XEP-0425 moderation/retraction authorization, occupant flushing, and subscriber error containment.
 
 import { saveDateLookupPage } from './shared/dateLookupCache'
@@ -136,6 +137,7 @@ import { createCacheLoaders, type CacheLoaderAdapter } from './shared/cacheLoade
 import { lastMessageTimestamp, clearCoverageEntry, clearGapAnchor } from './shared/keyedMapEdits'
 import { sortMessagesByTimestamp } from './shared/messageArrayUtils'
 import { savedStore } from './savedStore'
+import { timedActivation } from '../utils/measure'
 
 /**
  * Carry a previously-resolved avatar across a presence update.
@@ -1294,6 +1296,8 @@ export interface RoomState {
     isLiveArrival?: boolean
     incrementUnread?: boolean
     incrementMentions?: boolean
+    /** A delayed message the sender marks as a missed live message, not join-time history: count it unread. */
+    treatDelayedAsNew?: boolean
     onAccepted?: () => void
   }) => void
   waitForMessageArrivals: (roomJid: string) => Promise<boolean> | undefined
@@ -1323,9 +1327,13 @@ export interface RoomState {
    * Reconcile a non-active room's unread count against the durable archive
    *: a coverage-gated cursor count from the effective read boundary,
    * plus the transient (`noLocalStore`) overlay, capped at 999 — never a
-   * bounded resident/cache slice. Commits only on an exact derivation; every
-   * uncertain case (pointerless-with-count, incomplete coverage) leaves the
-   * last TRUSTED count untouched rather than writing a provisional one.
+   * bounded resident/cache slice. Commits only a derivation that is exact for
+   * the history it covers; every uncertain case (a pointerless derivation
+   * below the shown count, incomplete coverage) leaves the last TRUSTED count
+   * untouched rather than writing a provisional one. With a read pointer the
+   * committed count is exact. Without one it is a lower bound: the derivation
+   * sees history from the floor only, and a higher one replaces unread from
+   * before the floor rather than adding to it (see `pointerlessDefers`).
    * Mentions stay on the live `+1` path, but a proven zero unread count
    * clears `mentionsCount` too. Latest-wins across concurrent recounts
    * for the same room.
@@ -2734,7 +2742,7 @@ function createRoomState(
 
   // Message actions
   addMessage: async (roomJid, message, options = {}) => {
-    const { isLiveArrival = true, incrementUnread = true, incrementMentions = false } = options
+    const { isLiveArrival = true, incrementUnread = true, incrementMentions = false, treatDelayedAsNew = false } = options
 
     // Get room to check if it's a Quick Chat (transient history)
     const room = get().rooms.get(roomJid)
@@ -2746,6 +2754,7 @@ function createRoomState(
 
     const previous = roomMessageArrivals.get(roomJid)
     const needsCache = incoming.isDelayed && !isNoLocalStore(incoming) && getPersistenceJid() !== undefined && messageCache.isMessageCacheAvailable()
+    let heldInArchive = false
     if (previous || needsCache) {
       const isCurrent = captureRoomCacheRead(roomJid)
       let finish!: () => void
@@ -2755,6 +2764,14 @@ function createRoomState(
         if (previous) await previous
         if (!isCurrent()) return
         if (needsCache) incoming = (await get().reconcileHistoryMessages([incoming], { retractionsOnly: true }))[0]
+        // A delayed copy of a message the archive already holds was counted, or
+        // read, when that copy arrived. The resident window cannot show this once
+        // the copy left memory, so only the archive can keep it from counting twice.
+        // Only a copy that would count needs the lookup: an own-server resend, or
+        // one reconciliation made a first delivery because it repeats a live row.
+        if (needsCache && incrementUnread && (treatDelayedAsNew || !incoming.isDelayed)) {
+          heldInArchive = (await messageCache.findMessageCopies('room', roomJid, incoming, ...roomCacheArgs(scope))).length > 0
+        }
         if (!isCurrent()) return
       } catch {
         if (isCurrent()) logWarn('Room replay reconciliation failed')
@@ -2793,7 +2810,7 @@ function createRoomState(
       roomJid,
       messageToAdd,
       { isActive: get().activeRoomJid === roomJid, windowVisible: scope.connection.getState().windowVisible },
-      { increment: incrementUnread, diagnosticKey: badgeMessageKey(message) },
+      { increment: incrementUnread && !heldInArchive, diagnosticKey: badgeMessageKey(message), treatDelayedAsNew },
     )
     let acceptedMessage = false
 
@@ -2862,8 +2879,9 @@ function createRoomState(
       const windowVisible = scope.connection.getState().windowVisible
       const existingMeta = state.roomMeta.get(roomJid)
       const read = roomReadTracker.arrivalCounts(arrivalNote, messageToAdd, { isActive, windowVisible }, {
-        increment: incrementUnread,
-        incrementMentions,
+        increment: incrementUnread && !heldInArchive,
+        incrementMentions: incrementMentions && !heldInArchive,
+        treatDelayedAsNew,
       })
       if (!read) return state
       const { unreadCount } = read
@@ -3066,7 +3084,7 @@ function createRoomState(
   // @ref default sdk.stores.shared.message_update_handoff sha256:1bee4a72d4f537d7
   // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
   // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-  // @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+  // @ref default sdk.utils.search_index sha256:21f18d310d5688b8
   // Serialize recovery with hydration and keep the timeline, preview and unread state consistent.
   settleEncryptedReaction: async (placeholder, reaction) => {
     const { roomJid } = placeholder
@@ -3637,7 +3655,7 @@ function createRoomState(
     if (prevJid && prevJid !== roomJid) roomReadTracker.deactivate(prevJid)
   },
 
-  activateRoom: async (roomJid) => {
+  activateRoom: timedActivation('roomOpen:room', async (roomJid) => {
     const token = ++activationToken
     set({ activationTarget: roomJid })
     if (roomJid) {
@@ -3712,7 +3730,7 @@ function createRoomState(
     // swaps straight from loading surface to content with no empty-state frame.
     get().setActiveRoom(roomJid)
     set({ activationPending: false, pendingActivation: null })
-  },
+  }),
 
   getActiveRoomJid: () => get().activeRoomJid,
 

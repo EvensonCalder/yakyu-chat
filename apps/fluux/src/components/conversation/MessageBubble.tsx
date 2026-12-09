@@ -29,7 +29,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.utils.forward_origin sha256:313a572e69778592
 // @ref default sdk.utils.message_preview sha256:14e4e7fbc4e84b22
-// @ref default sdk.utils.xmpp_error sha256:8486836859964020
+// @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
 // Shared chat/room message bubble wrapping long text in CollapsibleContent while rendering MessageAttachments outside so images and videos are never clipped behind "Show more".
 import { iosHaptic } from '@/platform/ios/haptics'
 /**

@@ -1,6 +1,6 @@
 // @scope.file sdk.utils.retracted_identities
 // @hash sha256:795fc87b95ad4571
-// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.diagnostics.channel sha256:fa7ab75198b86f68
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c

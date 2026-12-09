@@ -124,7 +124,7 @@ function buildCategoryLabels(translate: (key: string) => string): Record<EmojiCa
 // @ref default app.components.emoji.emoji_index sha256:0ee8232d867c1549
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // @ref default app.components.emoji.bundled_emoji sha256:aed3f11699327d98
-// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // Cache matches by query and send only the current page to the native grid, keeping page changes independent of result count and page depth.
 export function EmojiPicker({

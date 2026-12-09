@@ -1,8 +1,8 @@
 // @scope.file app.components.conversation.use_static_context_landing
-// @hash sha256:8370193ac502576b
+// @hash sha256:91449006149f3d84
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // Lands read-only static context previews (such as search or Saved previews) onto a target row and re-asserts position across asynchronous row sizing until stable or user-scrolled. Keys strictly on target identity and holding state rather than message count so loading older context never yanks the reader back.
-
+import { noteScrollWrite } from './scrollGestureTelemetry'
 import { useEffect, type RefObject } from 'react'
 import { findMessageRowElement } from './messageRowIdentity'
 
@@ -88,6 +88,7 @@ export function useStaticContextLanding(
       const elementTop = elementRect.top - scrollerRect.top + scroller.scrollTop
       const desired = Math.max(0, elementTop - scroller.clientHeight / 3)
       scroller.scrollTop = desired
+      noteScrollWrite('navigation')
 
       // Converged once the landing point and content height both stop changing (rows have
       // finished measuring). Use the post-write scrollTop (the browser clamps near the end).

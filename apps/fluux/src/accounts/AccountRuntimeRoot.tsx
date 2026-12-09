@@ -1,7 +1,7 @@
 // @scope.file app.accounts.foreground
 // @hash sha256:6e12caa50c7cca67
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.registry sha256:72d779929f480381 : Bind React and navigation to the selected runtime.
+// @ref app.accounts.registry sha256:831725c41894777d : Bind React and navigation to the selected runtime.
 // @ref app.openpgp.registration sha256:328d7e3c5e3c9d40 : Register plugins for background and foreground clients.
 // @ref sdk.e2ee.manager sha256:15de94aa550e19ae : Read the selected account's trust view.
 // @ref default app.accounts.account_hash_history sha256:d0a68bce5f599f7e
@@ -15,10 +15,10 @@
 // @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
-// @ref default fluux.core_bridge.index sha256:82905eb84141989b
-// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
+// @ref default fluux.core_bridge.index sha256:1439f9524931c2cd
+// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
 // Change the foreground presentation without replacing background clients.
 
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'

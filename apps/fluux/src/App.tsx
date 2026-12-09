@@ -13,8 +13,8 @@
 // @ref default app.hooks.use_mcp_bridge sha256:acce84c68ad96817
 // @ref default app.hooks.use_native_context_menu_suppression sha256:32acf24b8cf057b5
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.hooks.use_platform_state sha256:553e0b4efd71867f
-// @ref default app.hooks.use_session_persistence sha256:255662a8e07aa5ab
+// @ref default app.hooks.use_platform_state sha256:40077e7fb5968802
+// @ref default app.hooks.use_session_persistence sha256:fc121b4c737efac9
 // @ref default app.hooks.use_tab_coordination sha256:4a6bf47f63b42ffb
 // @ref default app.hooks.use_tauri_close_handler sha256:242849134a1b8fd6
 // @ref default app.hooks.use_tauri_focus_restore sha256:c4913ad4fec23955
@@ -22,7 +22,7 @@
 // @ref default app.hooks.use_wrap_identity_aliases sha256:7237c637b454c883
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
-// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.startup.reconnect_intent sha256:13d5b75542612959
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default app.utils.avatar_recovery sha256:5bfdb2a2af2804fd
 // @ref default app.utils.clear_local_data sha256:f39fbe7c5225acfc
@@ -35,10 +35,10 @@
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default sdk.avatar.refresh sha256:911ef890aed68170
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Root application shell orchestrating XMPP session routing, desktop/web lifecycle hooks, tab coordination, and OpenPGP unlock, recovery, and identity-choice modals.
 // Renders the frameless window drag TitleBar only on pre-chat screens (login, reconnect, tab-blocked) since ChatLayout owns the desktop AppBar.
 

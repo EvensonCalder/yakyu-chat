@@ -659,15 +659,20 @@ async fn legacy_fast_token_and_user_agent_id_migrate_for_passwordless_sasl2_auth
                 "HT-SHA-256-NONE initial-response must derive from legacy-fast-tok-123"
             );
 
-            // Server accepts FAST auth, binds inline via Bind 2, and issues a rotated FAST token!
+            // Server accepts FAST auth, binds inline via Bind 2, proves token knowledge in
+            // `<additional-data>`, and issues a rotated FAST token!
+            let proof_b64 = B64.encode(yakyu_xmpp::sasl::compute_fast_server_proof(
+                "legacy-fast-tok-123",
+            ));
             server
-                .send_raw(
+                .send_raw(&format!(
                     "<success xmlns='urn:xmpp:sasl:2'>\
                        <authorization-identifier>alice@example.com/fast-device</authorization-identifier>\
+                       <additional-data>{proof_b64}</additional-data>\
                        <bound xmlns='urn:xmpp:bind:0'/>\
                        <token xmlns='urn:xmpp:fast:0' token='rotated-fast-tok-456' expiry='2027-06-01T00:00:00Z'/>\
-                     </success>",
-                )
+                     </success>"
+                ))
                 .unwrap();
 
             // Client enables XEP-0198 SM after Bind 2.

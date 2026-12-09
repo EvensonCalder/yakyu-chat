@@ -710,7 +710,7 @@ export type { XMPPStanzaError, XMPPErrorType } from './utils/xmppError'
 // for side effects (core/mdsSideEffects) via a relative import.
 
 // Transport error classification and humanization
-export { classifyConnectionError, extractTransportErrorClass, humanizeTransportError } from './core/modules/transportErrors'
+export { ConnectionError, classifyConnectionError, extractTransportErrorClass, humanizeTransportError } from './core/modules/transportErrors'
 export type { ConnectionErrorKind } from './core/modules/transportErrors'
 
 // The failures a caller distinguishes by type rather than by message.
@@ -762,7 +762,7 @@ export type { StorageAdapter, SessionState, StoredCredentials, JoinedRoomInfo } 
 export { flush as flushPersistentStorage } from './stores/shared/throttledStorage'
 
 // Proxy adapter for WebSocket-to-TCP bridging (desktop apps)
-export type { ProxyAdapter, ProxyStartResult } from './core/types'
+export type { ProxyAdapter, ProxyStartResult, ConnectionSecurity, TlsAlgorithm, ProxyTlsSnapshot } from './core/types'
 
 // Emoji shortcode utilities (for clients that send :shortcodes: instead of Unicode)
 export { shortcodeToEmoji, convertShortcodes } from './core/emoji'
@@ -786,7 +786,8 @@ export { checkForMention, findMentionRanges, findIrcPrefixRange } from './core/m
 // is tree-shaken out of production app bundles. It is intentionally NOT
 // re-exported here — see src/demo/index.ts.
 
-export { setMeasurementEnabled } from './utils/measure'
+export { setMeasurementEnabled, setSlowStageSink } from './utils/measure'
+export type { SlowStageSink } from './utils/measure'
 
 export { isSpamModerated } from './utils/moderation'
 

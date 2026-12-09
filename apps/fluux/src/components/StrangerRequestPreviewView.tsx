@@ -1,5 +1,5 @@
 // @scope.file app.components.stranger_request_preview_view
-// @hash sha256:2afbd22debd84393
+// @hash sha256:2e2473bb2ae2bbe6
 // @ref default app.hooks.use_theme sha256:ab3638c231f39cdc
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
@@ -9,8 +9,8 @@
 /**
  * StrangerRequestPreviewView - Read-only message-request preview.
  *
- * Shows the full thread from a stranger (non-contact) in the main content pane,
- * with a bottom action banner (Accept / Ignore / Block) and no composer.
+ * Shows the newest messages (up to PREVIEW_MESSAGE_LIMIT) of a stranger's
+ * (non-contact) thread in the main content pane, with a bottom action banner (Accept / Ignore / Block) and no composer.
  * Modelled on ActivityContextView / SearchContextView.
  */
 import { useMemo } from 'react'
@@ -25,6 +25,7 @@ import {
 import { useConnectionStore } from '@fluux/sdk/react'
 import { SearchContextMessageList } from './SearchContextView'
 import { Avatar } from './Avatar'
+import { PREVIEW_MESSAGE_LIMIT } from '@/utils/previewMessageLimit'
 import { useWindowDrag, useTheme } from '@/hooks'
 import { ArrowLeft } from 'lucide-react'
 
@@ -59,9 +60,11 @@ export function StrangerRequestPreviewView({
   const contactsByJid = useContactIdentities()
 
   // Map StrangerMessage → Message for SearchContextMessageList
-  const messages = useMemo<Message[]>(() => {
-    const strangerMessages = strangerConversations[strangerJid] ?? []
-    return strangerMessages.map((msg) => ({
+  // The cap lives here, not in eventsStore: accepting copies the whole store list into the chat.
+  const { messages, hiddenCount } = useMemo(() => {
+    const all = strangerConversations[strangerJid] ?? []
+    const strangerMessages = all.slice(-PREVIEW_MESSAGE_LIMIT)
+    const mapped: Message[] = strangerMessages.map((msg) => ({
       type: 'chat' as const,
       id: msg.id,
       stanzaId: undefined,
@@ -72,6 +75,7 @@ export function StrangerRequestPreviewView({
       timestamp: msg.timestamp,
       isOutgoing: false,
     }))
+    return { messages: mapped, hiddenCount: all.length - strangerMessages.length }
   }, [strangerConversations, strangerJid])
 
   // Display name: local part of JID
@@ -116,6 +120,11 @@ export function StrangerRequestPreviewView({
       </header>
 
       {/* Message list (read-only) */}
+      {hiddenCount > 0 && (
+        <div className="px-4 py-2 border-b border-fluux-hover text-xs text-fluux-muted">
+          {t('conversations.messageRequestCapNotice', { limit: PREVIEW_MESSAGE_LIMIT })}
+        </div>
+      )}
       <div className="flex-1 flex flex-col min-h-0 p-1">
         <SearchContextMessageList
           messages={messages}
@@ -131,7 +140,7 @@ export function StrangerRequestPreviewView({
           isDarkMode={isDarkMode}
           highlightTerms={[]}
           isLoading={false}
-          isHistoryComplete={true}
+          isHistoryComplete={hiddenCount === 0}
         />
       </div>
 

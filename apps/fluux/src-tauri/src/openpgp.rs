@@ -1,8 +1,8 @@
 // @scope.file tauri.openpgp
 // @hash sha256:78b3f22157ad2c6f
-// @ref default tauri.macos_secrets sha256:e7eb835415b6c5f2
+// @ref default tauri.macos_secrets sha256:8256290742931f22
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
-// @ref default tauri.openpgp_backup sha256:f964e8780789858e
+// @ref default tauri.openpgp_backup sha256:70c41a78ed6b9f4d
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
 // @ref.ignore yakyu_openpgp.storage : legacy tauri.openpgp_storage method name parity
 // Own native Sequoia-PGP cryptographic operations and Tauri IPC commands for XEP-0373 (OX) signcrypt, key generation, backup import/export, and subkey rotation. Serializes per-account key lifecycle operations in request order over an in-memory cache backed by openpgp_storage.

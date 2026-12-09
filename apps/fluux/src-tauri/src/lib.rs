@@ -1,11 +1,11 @@
 // @scope.file tauri.lib
-// @hash sha256:55ad51a181c4fbf8
-// @ref default tauri.core_host sha256:6c6c118d8a396572
-// @ref default tauri.android.keyboard_insets sha256:092b83ee9783117f
+// @hash sha256:e6a471a39ae5808f
+// @ref default tauri.core_host sha256:2c2ae782b9102bb5
+// @ref default tauri.android.keyboard_insets sha256:f9c1f7e8fa825215
 // @ref default tauri.native_storage sha256:25787ad873c49d8f
 // @ref default tauri.openpgp sha256:78b3f22157ad2c6f
-// @ref default tauri.tls sha256:27f3858b518fc252
-// @ref default tauri.xmpp_proxy.mod sha256:c7217bb1028e07a5
+// @ref default tauri.tls sha256:151429214fd011fd
+// @ref default tauri.xmpp_proxy.mod sha256:658677ffc60d0a9f
 // Mobile Tauri entry point for iOS and Android, wiring the shared native XMPP proxy, TLS provider, Sequoia-PGP OpenPGP backend, and mobile-safe plugins. On iOS it also initializes keychain-backed storage and prewarms the remembered account's key at launch; on Android it registers the native keyboard-insets plugin and app-sandboxed OpenPGP storage.
 
 //! Mobile host with the shared native XMPP proxy and mobile-safe plugins.
@@ -168,6 +168,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             xmpp_proxy::commands::xmpp_proxy_page_generation,
             xmpp_proxy::commands::start_xmpp_proxy,
+            xmpp_proxy::commands::get_xmpp_tls_status,
             xmpp_proxy::commands::stop_xmpp_proxy,
             credentials::commands::save_credentials,
             credentials::commands::get_credentials,
@@ -205,6 +206,7 @@ pub fn run() {
             openpgp::openpgp_rotate_primary_key,
             upload::upload_file,
             upload::upload_file_from_path,
+            upload::cancel_upload,
             download::download_file,
             download::download_file_to_path,
             link_preview::fetch_url_metadata,
@@ -217,6 +219,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         xmpp_proxy::commands::xmpp_proxy_page_generation,
         xmpp_proxy::commands::start_xmpp_proxy,
+        xmpp_proxy::commands::get_xmpp_tls_status,
         xmpp_proxy::commands::stop_xmpp_proxy,
         openpgp::openpgp_ensure_key,
         openpgp::openpgp_prewarm,

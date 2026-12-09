@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { XMPPClient, bindStoresForTesting } from './XMPPClient'
 import { createMockXmppClient, createMockStores, type MockXmppClient } from './test-utils'
 import * as index from '../utils/searchIndex'
-import { _resetStorageScopeForTesting, setStorageScopeJid } from '../utils/storageScope'
+import * as storageScope from '../utils/storageScope'
 
 let transport: MockXmppClient
 vi.mock('@xmpp/client', () => ({
@@ -22,13 +22,13 @@ describe('search preparation during sign-in', () => {
   let client: XMPPClient
   beforeEach(() => {
     vi.clearAllMocks()
-    _resetStorageScopeForTesting()
+    storageScope._resetStorageScopeForTesting()
     index._resetDBForTesting()
     transport = createMockXmppClient()
     client = new XMPPClient({ debug: false })
     bindStoresForTesting(client, createMockStores())
   })
-  afterEach(() => { client.destroy() })
+  afterEach(() => { client.destroy(); vi.restoreAllMocks() })
 
   async function signIn() {
     const connected = client.connect({ jid: 'search@example.test', password: 'fixture-password', server: 'example.test', skipDiscovery: true })
@@ -36,22 +36,27 @@ describe('search preparation during sign-in', () => {
     await connected
   }
 
-  it.each(['initSearchIndex', 'backfillFromMessageCache'] as const)(
-    'stops stale preparation after %s even when the original account returns', async step => {
-      let release!: () => void
-      const pending = new Promise<void>(resolve => { release = resolve })
-      vi.mocked(index[step]).mockReturnValueOnce(pending)
-      await signIn()
-      expect(index[step]).toHaveBeenCalledOnce()
-      setStorageScopeJid('another@example.test')
-      setStorageScopeJid('search@example.test')
-      release()
-      await pending
-      expect(index.backfillFromMessageCache).toHaveBeenCalledTimes(step === 'initSearchIndex' ? 0 : 1)
-      expect(index.migrateSearchPostings).not.toHaveBeenCalled()
-      expect(index.migrateSearchFilters).not.toHaveBeenCalled()
-    },
-  )
+  // Approved maintenance must stay with the sign-in generation, even if the same account returns.
+  it.each(['initSearchIndex', 'backfillFromMessageCache'] as const)('does not recapture another account after %s', async step => {
+    let release!: () => void
+    const pending = new Promise<void>(resolve => { release = resolve })
+    let finished!: () => void
+    const stopped = new Promise<void>(resolve => { finished = resolve })
+    const capture = storageScope.defaultStorageScope.capture.bind(storageScope.defaultStorageScope)
+    vi.spyOn(storageScope.defaultStorageScope, 'capture').mockImplementationOnce(() => {
+      const captured = capture()
+      return { ...captured, isCurrent() { const current = captured.isCurrent(); finished(); return current } }
+    })
+    vi.mocked(index[step]).mockImplementationOnce(async () => { await pending })
+    await signIn()
+    storageScope.setStorageScopeJid('other@example.test')
+    storageScope.setStorageScopeJid('search@example.test')
+    release()
+    await stopped
+    expect(index.backfillFromMessageCache).toHaveBeenCalledTimes(step === 'initSearchIndex' ? 0 : 1)
+    expect(index.migrateSearchPostings).not.toHaveBeenCalled()
+    expect(index.migrateSearchFilters).not.toHaveBeenCalled()
+  })
 
   it.each(['initSearchIndex', 'backfillFromMessageCache', 'migrateSearchPostings'] as const)(
     'still prepares filters after %s fails', async step => {

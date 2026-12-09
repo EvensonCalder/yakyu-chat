@@ -1,5 +1,5 @@
 // @scope.file app.components.sidebar_components.stranger_message_item
-// @hash sha256:e79e73ded5b1ecfe
+// @hash sha256:23c1928543762d3f
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // Render a pending stranger message-request card whose info row opens a read-only thread preview independently of the sibling accept, ignore, and block RequestActions.
 import { useTranslation } from 'react-i18next'
@@ -10,7 +10,7 @@ import { RequestActions } from './RequestActions'
 interface StrangerMessageItemProps {
   jid: string
   messages: { id: string; from: string; body: string; timestamp: Date }[]
-  /** Open the read-only preview of this stranger's full thread. */
+  /** Open the read-only preview of this stranger's thread (its newest messages when long). */
   onSelect?: (jid: string) => void
   onAccept: () => void
   onIgnore: () => void

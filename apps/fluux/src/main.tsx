@@ -1,6 +1,6 @@
 // @scope.file app.main
-// @hash sha256:a3c837eea6ca7e8a
-// @ref default app.accounts.registry sha256:72d779929f480381
+// @hash sha256:a8afed64ff1c187d
+// @ref default app.accounts.registry sha256:831725c41894777d
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.window_chrome sha256:567debf3b7bdb41e
 // @ref default app.utils.focus_rings sha256:cb2f7c4c5af9f8b7
@@ -13,13 +13,12 @@
 // @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // @ref default app.utils.service_worker_update sha256:5b9432616c8039e0
 // @ref default app.utils.stall_sentinel sha256:c0808440f6870e7b
-// @ref default app.utils.startup_diagnostics sha256:aaa090433d12caac
+// @ref default app.utils.startup_diagnostics sha256:2fbc05da30d2b813
 // @ref default app.utils.tauri_input_fix sha256:453cc4bfd0027402
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // Main application entry point initializing platform guards, service worker registration, keychain FAST token loading, `AccountRuntimeRegistry`, and the root React tree.
 // Mounts `WindowControls` outside `RenderLoopBoundary` so frameless desktop windows stay closable even after a UI crash.
 // Discards the retired badge diagnostic journal without requiring browser storage to be available.
-
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { ThemeProvider } from './providers/ThemeProvider'
@@ -37,6 +36,8 @@ import './utils/tauriFileDrop'
 import { installBeforeInputGuard } from './utils/tauriInputFix'
 import { logStartupCapabilities } from './utils/startupDiagnostics'
 import { startStallSentinel } from './utils/stallSentinel'
+import { startStoreDiagnostics } from './utils/storeDiagnostics'
+import { startSlowMomentLogs } from './utils/startSlowMomentLogs'
 import { startRecountDeferralTally } from './utils/recountDeferralTally'
 import { registerServiceWorker } from './utils/serviceWorkerUpdate'
 import { requestPersistentStorage } from './utils/persistStorage'
@@ -120,6 +121,8 @@ installBeforeInputGuard()
 // engine capability line + main-thread stall sentinel.
 logStartupCapabilities()
 startStallSentinel()
+startStoreDiagnostics()
+startSlowMomentLogs()
 
 // Session totals for the unread recount's deferrals, so the XMPP console export can
 // attribute a stale unread badge (#1211). Started before React renders: a deferral

@@ -9,7 +9,7 @@ import { Toggle } from '@/components/ui/Toggle'
 // @hash sha256:d045cafbfcb869fb
 // @implements spec.activity_privacy sha256:b705b58a5f8c6954
 // @ref sdk.privacy.presence_sharing sha256:589c72e5dd268b18 : Change the active account's server authorization and surface confirmation failures.
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the current roster permission and let the user control only the contact's access to their own presence.
 export function PresencePrivacyCard({ contact, connected }: { contact: Contact; connected: boolean }) {

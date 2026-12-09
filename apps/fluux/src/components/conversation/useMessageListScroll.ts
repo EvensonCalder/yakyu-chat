@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.use_message_list_scroll
-// @hash sha256:3418400bd8522d30
+// @hash sha256:3b935ce2da19de05
 // @ref default app.components.conversation.arrival_baseline sha256:35d6d31e318615f1
 // @ref default app.components.conversation.commit_plan sha256:438891d413bbaa69
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
@@ -23,7 +23,7 @@
 // @ref default app.components.conversation.use_ambient_anchor_preservation sha256:95494f3cb72c8439
 // @ref default app.components.conversation.use_directional_history_loads sha256:b087be3bfa7152e3
 // @ref default app.components.conversation.use_media_growth_preservation sha256:18343edffc178de1
-// @ref default app.components.conversation.use_scroll_container_binding sha256:6f6d4726589ca473
+// @ref default app.components.conversation.use_scroll_container_binding sha256:ff8dc8c05308fe50
 // @ref default app.components.conversation.use_scroll_executors sha256:8d07ded1680f3fc4
 // @ref default app.components.conversation.use_viewport_resize_reconciliation sha256:49ce52f0d6d438cc
 // @ref default app.components.conversation.viewport_session sha256:f95e15e9bc4582ed
@@ -56,6 +56,7 @@ import { platform } from '@/platform'
 import { getComposedActiveElement } from '@/hooks/composedFocus'
 import type { ControllerFrameLoopRegistration } from './controllerFrameLoop'
 import { readUserScrollInput, useScrollContainerBinding } from './useScrollContainerBinding'
+import { noteScrollOverlap, noteScrollWrite, noteScrolled } from './scrollGestureTelemetry'
 import { useViewportResizeReconciliation } from './useViewportResizeReconciliation'
 import { useAmbientAnchorPreservation } from './useAmbientAnchorPreservation'
 import { useMediaGrowthPreservation } from './useMediaGrowthPreservation'
@@ -1060,6 +1061,7 @@ export function useMessageListScroll({
       const element = findMessageTargetElement(scroller, messageReference)
       if (!element) return
       element.scrollIntoView({ block: 'center' })
+      noteScrollWrite('navigation')
       element.classList.add('message-highlight')
       setTimeout(() => element.classList.remove('message-highlight'), TARGET_HIGHLIGHT_MS)
       return
@@ -1187,6 +1189,7 @@ export function useMessageListScroll({
       // persistence. Preserve their isolated one-shot Home behavior inside this scroller; routing
       // it into the live-list controller would reject the request after preventDefault().
       scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+      noteScrollWrite('navigation')
       return
     }
     // `triggerLoadOlder` intentionally lets explicit user travel back to the boundary bypass its
@@ -1231,8 +1234,10 @@ export function useMessageListScroll({
       clearTravel: (id, edge) =>
         engine.session.clearTravel(id, edge),
       buildExecutor: buildDirectionalHistoryExecutor,
-      beginDirectionalHistory: (input) =>
-        positioningControllerRef.current?.beginDirectionalHistory(input),
+      beginDirectionalHistory: (input) => {
+        noteScrollOverlap('history')
+        return positioningControllerRef.current?.beginDirectionalHistory(input)
+      },
       cancelWithoutShift: (input) =>
         positioningControllerRef.current?.cancelDirectionalHistoryWithoutShift(input),
       log: debugLog,
@@ -1431,8 +1436,11 @@ export function useMessageListScroll({
     if (positioningControllerRef.current?.ownsMessageTarget()) return reconcileMessageTargetAfterResize()
     if (live.virtualizer || adjustment === 0) return false
     return positioningControllerRef.current?.preserveReadingLayout(id, () => {
-      scroller.scrollTop += adjustment
+      const before = scroller.scrollTop
+      scroller.scrollTop = before + adjustment
       const geometry = readViewportGeometry(scroller, session.observedRowIdFor(id))
+      // A correction the browser clamped away is not one.
+      if (geometry.top !== before) noteScrollWrite('measurement')
       session.recordProgrammaticWrite(id, Date.now(), geometry)
       return geometry.height - geometry.top - geometry.client < 1
     }) ?? false
@@ -1563,6 +1571,7 @@ export function useMessageListScroll({
     getLoggedConversationId: () => latestRef.current.conversationId,
     isDirectionalHistoryPending: (id) =>
       positioningControllerRef.current?.isDirectionalHistoryPending(id) ?? false,
+    getResidentMessageCount: () => live.messageCount,
     isMediaLoadBatchActive: isMediaBatchActive,
     reconcileMessageTargetAfterResize,
     reconcileContentLayout,
@@ -1624,6 +1633,7 @@ export function useMessageListScroll({
 
     const el = e.currentTarget
     const { scrollTop, scrollHeight, clientHeight } = el
+    noteScrolled(scrollTop, e.timeStamp)
     const distFromBottom = scrollHeight - scrollTop - clientHeight
     const now = Date.now()
 

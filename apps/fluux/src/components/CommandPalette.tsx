@@ -1,6 +1,6 @@
 // @scope.file app.components.command_palette
 // @hash sha256:a857b62052eb48c3
-// @ref default app.stores.advanced_mode_store sha256:7295a402d7f969bb
+// @ref default app.stores.advanced_mode_store sha256:b7efd5b234f8ea40
 // @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default app.utils.presence sha256:1118c128667d40b4

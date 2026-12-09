@@ -1,5 +1,5 @@
 // @scope.file openpgp.classify_boundary_error
-// @hash sha256:fda43640881253ec
+// @hash sha256:c5130f64ba241c2c
 // Map raw XMPP IQ, Rust Sequoia, and openpgp.js errors into SDK E2EEErrorKind (transient vs permanent) and stable machine-readable error codes. Ensures permanent failures like keychain refusal, wrong passphrase, or corrupted persisted TSKs route to recovery flows instead of opaque retry loops.
 
 import type { E2EEErrorKind } from '@fluux/sdk'
@@ -24,6 +24,11 @@ export function classifyBoundaryError(err: unknown): { kind: E2EEErrorKind; code
     return { kind: 'permanent', code: 'keychain-retry-unavailable' }
   }
 
+  // The backup's key derivation exceeds the native policy, which refuses it
+  // before checking the passphrase: another code cannot open it.
+  if (msg.includes('backup key derivation exceeds the decryption policy')) {
+    return { kind: 'permanent', code: 'backup-policy-rejected' }
+  }
   if (msg.includes('no skesk matched') || msg.includes('session key decryption failed') || msg.includes('incorrect key passphrase')) {
     return { kind: 'permanent', code: 'wrong-passphrase' }
   }

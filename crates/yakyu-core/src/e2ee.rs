@@ -1,8 +1,8 @@
 // @scope.file yakyu_core.e2ee
 // @hash sha256:a343f7e139cf8a69
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
 // @ref default yakyu_store.traits sha256:fa499829691f5920
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
@@ -14,7 +14,7 @@
 // @ref default yakyu_openpgp.signcrypt sha256:a7be50abd83ce93a
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
-// @ref default yakyu_core.lib sha256:9525944224642a3d
+// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
 // @ref.ignore tauri.core_host : Calls KeyVaultBackend::is_account_keychain_backed trait method in yakyu_openpgp.storage.
 // Pluggable E2EE abstraction (`E2eeProvider`) and first-class `OpenPgpProvider` implementing XEP-0373/0374 OX signcrypt, RFC 9980 post-quantum anti-downgrade pins (`pqcPeers`), TrustStateSeal v2 tamper detection, cross-device verification sync (`urn:xmpp:fluux:verifications:1`), XEP-0373 §5 multi-key backup/restore, and XEP-0454 `aesgcm://` media crypto.

@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.message_context_menu
 // @hash sha256:b140fe6739a4cc96
-// @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
+// @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.utils.open_in_browser sha256:b572e50b3d682716

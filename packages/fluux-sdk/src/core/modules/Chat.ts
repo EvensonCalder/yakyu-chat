@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.chat
-// @hash sha256:63e2842ac63af345
+// @hash sha256:8ec085f18d48f102
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // @ref default sdk.core.errors sha256:fa6dccf614da9ba0
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -8,7 +8,7 @@
 // @ref default sdk.core.moderation sha256:67c63df868917600
 // @ref default sdk.core.modules.attachment_elements sha256:a8e657519ea92be8
 // @ref default sdk.core.modules.correction_receipts sha256:d2ed1c0d2e26c2cd
-// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
+// @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
@@ -22,7 +22,7 @@
 // @ref default sdk.utils.room_self sha256:c2d79738fe84ba35
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // @ref default sdk.utils.xep0426 sha256:f5a51b662bad5526
-// @ref default sdk.utils.xmpp_error sha256:8486836859964020
+// @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
 // Handles live 1:1 and MUC message sends/receives including chat states, reactions (XEP-0444), corrections (XEP-0308), retractions (XEP-0424), link previews (XEP-0422), and E2EE encrypt/decrypt hooks, while delegating history and search to `MAM`. Tracks in-flight live decrypts via `whenLiveDecryptsSettled` and claims remaining message stanzas through `CHAT_CLAIMS`.
 
 import { badgeMessageKey } from '../../diagnostics/badgeIdentity'
@@ -106,7 +106,7 @@ import type {
   PollClosedData,
 } from '../types'
 import { getCorrectionStanzaIds, withCorrectionStanzaId, type StoredMessage, type StoredRoomMessage } from '../types/message-internal'
-import { parseMessageContent, parseForwardedCopy, forwardedCopyElement, parseMessageReferences, parseOgpFastening, applyRetraction, applyCorrection, createOriginIdElement, parseStanzaId, hasRenderableContent, parseReactionsSignal, parseRetractionSignal, parseCorrectionSignal, correctionMarks } from './messagingUtils'
+import { isDelayStampedByOwnServer, parseMessageContent, parseForwardedCopy, forwardedCopyElement, parseMessageReferences, parseOgpFastening, applyRetraction, applyCorrection, createOriginIdElement, parseStanzaId, hasRenderableContent, parseReactionsSignal, parseRetractionSignal, parseCorrectionSignal, correctionMarks } from './messagingUtils'
 import { checkForMention } from '../mentionDetection'
 import { parsePollElement, parsePollClosedElement } from '../poll'
 import { logWarn } from '../logger'
@@ -242,6 +242,10 @@ export class Chat extends BaseModule {
   // Live encrypted messages still being decrypted: they reach the store only
   // when their decrypt ends.
   private liveDecrypts = new Set<Promise<void>>()
+  // Stanzas that arrived while a resumed stream replayed its queue. Read at
+  // receipt, since a decrypt can end after the replay window closes; a decrypt
+  // re-enters with the same stanza object.
+  private replayedStanzas = new WeakSet<Element>()
 
   constructor(deps: ModuleDependencies, mamModule: MAM) {
     super(deps)
@@ -263,6 +267,7 @@ export class Chat extends BaseModule {
   }
 
   private handleMessage(stanza: Element): boolean {
+    if (this.deps.stores?.connection?.isReceivingReplay?.()) this.replayedStanzas.add(stanza)
     const { handled } = this.handleMessageInternal(stanza)
     return handled
   }
@@ -2740,6 +2745,15 @@ export class Chat extends BaseModule {
       if (mentions.length > 0) message.mentions = mentions.filter((ref): ref is MentionReference => ref.type === 'mention')
     }
 
+    // A resumed stream's replay that carries a delay stamped only by the
+    // account's own server is the resend of a live message this client never
+    // acknowledged. The user has not seen it, so it counts unread like the live
+    // message it was. It still is not an arrival: it is not notified, and keeps
+    // its delay for deduplication.
+    const missedLive = !!message.isDelayed && !message.isOutgoing
+      && this.replayedStanzas.has(stanza)
+      && isDelayStampedByOwnServer(stanza, this.deps.getCurrentJid())
+
     // SDK event only - binding calls store.addMessage
     this.deps.emitSDK('room:message', {
       roomJid,
@@ -2752,6 +2766,7 @@ export class Chat extends BaseModule {
       isLiveArrival: !message.isDelayed,
       incrementUnread: !message.isOutgoing,
       incrementMentions: message.isMention,
+      ...(missedLive && { treatDelayedAsNew: true }),
     })
     this.trackRoomRetrievalIntegration(message)
     return message

@@ -1,10 +1,9 @@
 // @scope.file omemo.primitives.hash
-// @hash sha256:08983a4c7d9adf1c
+// @hash sha256:d060d0110907131f
 // Thin wrapper over @noble/hashes exposing SHA-256, HMAC-SHA256, and RFC 5869 HKDF-SHA256 primitives used by X3DH, Double Ratchet, and payload AEAD.
-
-import { sha256 as nobleSha256 } from '@noble/hashes/sha2'
-import { hmac } from '@noble/hashes/hmac'
-import { hkdf as nobleHkdf } from '@noble/hashes/hkdf'
+import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
+import { hmac } from '@noble/hashes/hmac.js'
+import { hkdf as nobleHkdf } from '@noble/hashes/hkdf.js'
 
 export function sha256(data: Uint8Array): Uint8Array {
   return nobleSha256(data)

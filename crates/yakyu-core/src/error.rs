@@ -1,7 +1,7 @@
 // @scope.file yakyu_core.error
-// @hash sha256:2fd96c7c81a24b24
+// @hash sha256:528cb4d47c1937b6
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
 // @ref default yakyu_openpgp.signcrypt sha256:a7be50abd83ce93a
 // @ref default yakyu_openpgp.media sha256:392698f391659f30
@@ -86,6 +86,17 @@ impl CoreError {
             Self::Xmpp(yakyu_xmpp::XmppError::AuthRefused(reason)) => Some(reason.as_str()),
             _ => None,
         }
+    }
+
+    /// Whether this error is a non-retryable FAST server proof failure or minimum TLS policy refusal.
+    pub fn is_fatal_security_error(&self) -> bool {
+        matches!(
+            self,
+            Self::Xmpp(
+                yakyu_xmpp::XmppError::FastServerProofFailed(_)
+                    | yakyu_xmpp::XmppError::ConnectionPolicy(_)
+            )
+        )
     }
 }
 

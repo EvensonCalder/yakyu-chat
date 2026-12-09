@@ -30,14 +30,14 @@ The server field in the login screen accepts several formats. Native endpoint pa
 | `tls://` no port   | `tls://chat.example.com`      | Direct TLS, default port 5223             |
 | `tcp://` URI       | `tcp://chat.example.com:5222` | STARTTLS, skip SRV                        |
 | `tcp://` no port   | `tcp://chat.example.com`      | STARTTLS, default port 5222               |
-| WebSocket URL      | `wss://chat.example.com/ws`   | Bypass proxy, direct WebSocket            |
+| WebSocket URL      | `wss://chat.example.com/ws`   | Direct WebSocket, skips discovery         |
 
 ### Scheme details
 
 - **`tls://`**: Direct TLS connection (the TLS handshake happens immediately on connect, before any XMPP traffic). Default port: 5223.
 - **`tcp://`**: Plain TCP connection with STARTTLS upgrade (the connection starts unencrypted, then upgrades to TLS via the XMPP STARTTLS mechanism). Default port: 5222.
 - **`host:port`** (no scheme). Port 5223 is treated as direct TLS, any other port as STARTTLS. This is a convenience shorthand when you know the port but don't want to type a scheme.
-- **`wss://`** or **`ws://`**. WebSocket URL passed directly to xmpp.js, bypassing the TCP proxy entirely. Useful when the server exposes a native WebSocket endpoint.
+- **`wss://`** or **`ws://`**. WebSocket URL passed directly to xmpp.js; sign-in does not use the TCP proxy. Useful when the server exposes a native WebSocket endpoint. With No minimum, a native app whose reconnect over this URL fails with a non-terminal error can fall back to the proxy for the JID domain (see [Reconnection](#reconnection)).
 
 ### Port heuristic for bare `host:port`
 
@@ -94,16 +94,39 @@ xmpp.js ──WebSocket──► Rust proxy ──[STARTTLS negotiation]──�
           but local)
 ```
 
+### FAST exchange lifecycle
+
+The private `FastExchange` in `core/fastServerProof.ts` owns one state at a time:
+
+| State | Next step |
+|-------|-----------|
+| `preparing` | The request is written, entering `awaiting-reply`. SASL2 replies sent before it are ignored. |
+| `awaiting-reply` | A success enters `verifying-proof`; a failure enters `failure-received`. |
+| `verifying-proof` | A valid responder proof enters `verified`; missing or invalid proof enters `refused`. |
+| `verified` | SDK callbacks run, xmpp.js applies the success, then queued session traffic is released. |
+| `failure-received` | A declined token permits password fallback; another server failure enters `failed`. |
+| `refused` | The sign-in ends without password fallback and tries to remove the refused token. |
+| `failed` | The sign-in ends without password fallback; a temporary authentication failure keeps the token. |
+| `retired` | The stream ended or the SDK discarded the client. Late callbacks cannot revive the exchange. |
+
+Unexpected traffic before a success refuses the exchange. Traffic behind the success
+stays queued until its proof and inline session setup are applied. A retirement drops
+queued traffic and pending SDK callbacks. Proof completion rechecks the state after
+asynchronous verification and between callbacks, so a callback that retires the
+exchange also stops subsequent callbacks and inline application.
+
 ### Reconnection
 
-When the connection drops, the SDK's reconnection logic:
+With No minimum, when the connection drops, the SDK's reconnection logic:
 
-1. Stops the old proxy (the TCP connection is dead)
-2. Starts a fresh proxy using the **original** server string (not the resolved localhost URL)
-3. Creates a new xmpp.js client pointing to the new proxy
-4. Attempts Stream Management session resumption (XEP-0198) if state is available
+1. Retries the endpoint the session last used. When that transport uses the native proxy, the running proxy is used without asking the native side for a new one.
+2. If that cached proxy endpoint fails with a non-terminal error, restarts the proxy for the same target and retries once.
+3. If a direct WebSocket fails in a native app with a non-terminal error, falls back to the proxy and keeps using it for the rest of the session. The proxy target is the server the user signed in with, or the JID domain when that server was an explicit WebSocket URL.
+4. Attempts Stream Management session resumption (XEP-0198) if state is available.
 
-The original server string is preserved separately from the resolved credentials to ensure reconnection always goes through the full resolution path.
+Terminal errors, such as refused authentication or a resource conflict, end the attempt without a fallback. A numbered minimum instead starts a fresh native listener for every reconnect and never falls back (see [Connection Resolution](#connection-resolution)).
+
+The session keeps the requested server and authentication parameters separately from the resolved transport: its WebSocket URL and whether it uses the native proxy. An explicitly supplied loopback WebSocket URL remains a direct WebSocket transport. Every proxy start uses the requested server, or the JID domain for an explicit WebSocket request, and goes through the full resolution path. A proxy listener stays bound to the target it was started for. A No minimum sign-in or reconnect reuses a running listener only when it was also started under No minimum for the same target. Any other listener, for another target such as the previous account's server or for a numbered minimum, is stopped and replaced. Neither the sign-in fallback nor the reconnect fallback goes through a listener set up for a previous endpoint.
 
 ### Resending after a resumption
 
@@ -155,7 +178,7 @@ duration still depends on the server's retention.
 
 ## Connection Resolution
 
-For a domain target, all platforms first try XEP-0156 WebSocket discovery via
+With No minimum, a domain target first tries XEP-0156 WebSocket discovery via
 `https://{domain}/.well-known/host-meta.json`, then `https://{domain}/.well-known/host-meta`
 if JSON yields no usable WebSocket endpoint. A configured `ConnectOptions.fallbackWebSocketUrl`
 is tried only when discovery produces no endpoint, including when discovery fails. A discovered
@@ -167,6 +190,13 @@ After those shared steps, the platform paths differ:
 - On web, the last fallback is the synthesised `wss://{domain}/ws` URL.
 - In native apps, a discovered or configured WebSocket endpoint is tried first. If it fails,
   or if neither exists, the native TCP/TLS proxy performs SRV resolution.
+
+A numbered desktop minimum bypasses WebSocket discovery and fallback. Every sign-in,
+session restore and reconnect uses a fresh native direct TLS or STARTTLS attempt;
+explicit WebSocket endpoints and unavailable native enforcement are refused instead
+of weakening the requirement. The measured TLS gate runs before authentication,
+stream resumption or buffered messages can leave the proxy. See
+[Desktop minimum enforcement](TLS_TRUST_POLICY.md#desktop-minimum-enforcement).
 
 Serving the discovery document through a redirect is an ordinary configuration. Readable redirect
 chains may use at most two hops; where browsers hide redirect targets, discovery delegates one follow
@@ -209,13 +239,29 @@ password to the keychain only after password authentication succeeds.
 |---------------------------|----------------|----------------------------------------------|
 | `fluux:disable-tcp-proxy` | `localStorage` | Force WebSocket mode in native apps (skip proxy) |
 
-Set via browser console: `localStorage.setItem('fluux:disable-tcp-proxy', 'true')`
+Set via browser console: `localStorage.setItem('fluux:disable-tcp-proxy', 'true')`.
+A numbered minimum fails closed when this flag disables its required native route.
 
 ## Files
 
 | File                                                | Role                                                                       |
 |-----------------------------------------------------|----------------------------------------------------------------------------|
 | `apps/fluux/src-tauri/src/xmpp_proxy/`              | Rust proxy: parsing, SRV resolution, TCP/TLS bridging, framing translation |
-| `apps/fluux/src-tauri/src/xmpp_proxy/commands.rs`    | Tauri commands: `start_xmpp_proxy(server)`, `stop_xmpp_proxy()`            |
+| `apps/fluux/src-tauri/src/xmpp_proxy/commands.rs`    | Tauri commands: `start_xmpp_proxy(server, minimum_level?)`, `stop_xmpp_proxy()`            |
 | `packages/fluux-sdk/src/core/modules/Connection.ts` | SDK connection module: proxy lifecycle, reconnection, WebSocket fallback   |
 | `apps/fluux/src/i18n/locales/en.json`               | UI placeholder and hint text for the server field                          |
+
+The native `minimum_level` argument is optional (`minimumLevel` in frontend IPC).
+Omitting it or passing zero retains No minimum; values 1–3 require the corresponding
+shared TLS policy. Unsupported values are rejected, not treated as No minimum.
+
+### Connection error categories
+
+Connection errors expose a stable `errorKind` alongside the existing `error` message
+in the connection store, `useConnection()`, `useConnectionStatus()`, and
+`connection:status` error events. Clearing an error clears its category as well.
+`ConnectionError` carries its category in `kind`, including for rejected connection
+promises. Use `classifyConnectionError(error)` on the original caught value to
+prefer this category; text parsing remains available for unstructured legacy errors
+and native bridge close reasons. Display wording is independent of routing and
+credential-retention decisions.

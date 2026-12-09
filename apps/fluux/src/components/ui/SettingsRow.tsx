@@ -1,7 +1,7 @@
 // @scope.file app.components.ui.settings_row
-// @hash sha256:8e9a645ea254c6fc
+// @hash sha256:4e2eac5d7cc4257e
 // Render a settings row with label, optional description, inline labelExtra affordance, and trailing control, switching to a full-width native button only when onClick is supplied (invariants forbid nesting interactive children inside clickable rows).
-import type { ReactNode } from 'react'
+import type { MouseEventHandler, ReactNode } from 'react'
 
 interface SettingsRowProps {
   label: string
@@ -15,7 +15,7 @@ interface SettingsRowProps {
    * `children` are non-interactive decoration — a button-in-button is invalid
    * HTML, so do NOT combine `onClick` with an interactive child (Toggle/Select).
    */
-  onClick?: () => void
+  onClick?: MouseEventHandler<HTMLButtonElement>
   /** Renders the label in the destructive (red) color. Caller is responsible for tinting any icon passed as `children` to match. */
   danger?: boolean
   /** Disables the row: renders a real disabled `<button>` (native `disabled` attribute), dimmed and unclickable. Only meaningful together with `onClick`. */

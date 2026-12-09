@@ -1,13 +1,14 @@
 // @scope.file fluux.core_bridge.hydrate
-// @hash sha256:5ea7ac6be974e673
+// @hash sha256:759edad038e40bea
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
+// @ref default fluux.core_bridge.types sha256:e17110b358732e8e
 // Pure, framework-agnostic state adapter and Zustand store factory translating `UiSnapshot` hydration payloads and incremental `CoreEvent`s into normalized multi-account view models so React UI stays 100% identical across Tauri and Web/PWA WASM runtimes.
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
 import type {
   AccountSnapshot,
   ChatState,
+  ConnectionSecurity,
   ConnectionStatus,
   ConversationSummary,
   CoreBridge,
@@ -41,6 +42,7 @@ export interface NormalizedAccountState {
   accountJid: string
   boundJid?: string
   status: ConnectionStatus
+  connectionSecurity?: ConnectionSecurity | null
   unreadTotal: number
   conversationsByJid: Record<string, ConversationSummary>
   conversationOrder: string[]
@@ -314,6 +316,15 @@ function normalizeAccountSnapshot(
     accountJid: snap.accountJid,
     boundJid: snap.boundJid,
     status: snap.status,
+    ...(snap.connectionSecurity !== undefined
+      ? { connectionSecurity: snap.connectionSecurity }
+      : snap.status.state === 'disconnected' || snap.status.state === 'error'
+        ? previous?.connectionSecurity !== undefined
+          ? { connectionSecurity: { status: 'disconnected' as const } }
+          : {}
+        : previous?.connectionSecurity !== undefined
+          ? { connectionSecurity: previous.connectionSecurity }
+          : {}),
     unreadTotal: snap.unreadTotal,
     conversationsByJid,
     conversationOrder: sortConversationOrder(conversationsByJid),
@@ -451,6 +462,11 @@ export function applyCoreEvent(
             : event.status.state === 'disconnected'
               ? undefined
               : acc.boundJid,
+        ...(event.connection_security !== undefined
+          ? { connectionSecurity: event.connection_security }
+          : event.status.state === 'disconnected' || event.status.state === 'error'
+            ? { connectionSecurity: { status: 'disconnected' as const } }
+            : {}),
       }))
 
     case 'messageReceived':

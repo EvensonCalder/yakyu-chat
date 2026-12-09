@@ -2,8 +2,8 @@
 // @hash sha256:14acd5fea03413f6
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Resolves per-member OpenPGP public key statuses (self, verified, trusted, needs-attention, missing) in bounded concurrency batches for joined non-IRC rooms. Proactively refreshes peer keys and re-evaluates on E2EEManager conversation security changes.
 
 import { useEffect, useMemo, useState } from 'react'

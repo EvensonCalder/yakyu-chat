@@ -1,5 +1,5 @@
 // @scope.file app.stores.advanced_mode_store
-// @hash sha256:7295a402d7f969bb
+// @hash sha256:b7efd5b234f8ea40
 // Persistent localStorage-backed Zustand store gating expert UI surfaces such as the XMPP console and advanced settings.
 // Exposes a non-reactive `isAdvancedMode` getter for consumers outside React render.
 
@@ -7,9 +7,9 @@ import { create } from 'zustand'
 
 /**
  * Advanced mode — an opt-in flag that unlocks advanced/expert surfaces
- * throughout the app (e.g. the XMPP console, the "Advanced" settings category).
+ * throughout the app (e.g. the XMPP console).
  *
- * It is toggled by a kebab menu on the login screen. The Advanced settings
+ * It is toggled by a switch on the login screen. The Advanced settings
  * category (always visible) also provides a toggle to turn it on or off at
  * any time.
  *

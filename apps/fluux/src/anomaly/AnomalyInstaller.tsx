@@ -1,7 +1,7 @@
 // @scope.file app.anomaly.anomaly_installer
 // @hash sha256:a00a759c2a69f611
 // @ref default app.anomaly.install sha256:ecb76b5aafa4c386
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // React wrapper mounted inside `XMPPProvider` that attaches the anomaly runtime to the provider's XMPP client before rendering children. Defers child mounting until `install(client)` completes so protocol traffic detectors observe client activity from the start.
 /**
  * Mounts the anomaly runtime inside `XMPPProvider`, so the detectors that read

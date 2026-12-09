@@ -2,7 +2,7 @@
 // @hash sha256:0cc0a8ec66974e6d
 // @implements spec.message_identity sha256:34ceb15f66c9e804
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
-// @ref default sdk.utils.measure sha256:689bbfa4be1b9054
+// @ref default sdk.utils.measure sha256:d5dd6d9f8d79bcb2
 // Store callers supply identity rules and perform effects after pure window transitions.
 
 /**

@@ -2,7 +2,7 @@
 // @hash sha256:54f829be4bd85ba7
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
-// @ref default sdk.stores.shared.read_state sha256:07019065de235461
+// @ref default sdk.stores.shared.read_state sha256:9604ab41e6ffa992
 // Account-scoped in-memory unread overlay tracking noLocalStore, pending-write, and failed-write messages that have no durable IndexedDB row yet. Indexes entries by canonical settlement key plus all identity aliases so live arrivals, stanza-ID backfills, retractions, and read-boundary prunes never double-count or leak across accounts.
 
 import { compareExact, isAfterBoundary, type ExactPosition, type PointerOrder } from './readState'

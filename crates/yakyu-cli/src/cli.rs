@@ -1,7 +1,7 @@
 // @scope.file yakyu_cli.cli
 // @hash sha256:9861d38b7dcec17b
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
+// @ref default yakyu_cli.config sha256:afb86021d15dd616
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // Clap v4 argument definitions for the dual-mode `yakyu` binary (full-screen TUI + headless `--json` CLI subcommands) plus flexible date/time and OpenPGP key-profile parsers.

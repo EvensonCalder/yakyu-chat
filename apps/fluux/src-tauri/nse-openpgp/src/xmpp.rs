@@ -1,5 +1,5 @@
 // @scope.file tauri_ext.nse_openpgp.src.xmpp
-// @hash sha256:3365dbf2e32e6e32
+// @hash sha256:08f35d249d125f6e
 // @ref default tauri_ext.nse_openpgp.src.identity sha256:0e0f9ea5f0f2ff16
 // @ref default tauri_ext.nse_openpgp.src.xml sha256:2d39a782b6e8d619
 // @ref.ignore yakyu_xmpp.transport : rustls::StreamOwned::new name collision
@@ -200,9 +200,11 @@ fn config(r: &Request) -> Result<rustls::ClientConfig> {
     ))?;
     #[cfg(not(feature = "synthetic-lab"))]
     let _ = r;
-    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
+    // rustls deprecates ring's provider because ring has no post-quantum key
+    // exchange; this extension builds with ring only.
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    Ok(rustls::ClientConfig::builder_with_provider(Arc::new(provider))
     .with_safe_default_protocol_versions()?
     .with_root_certificates(roots)
     .with_no_client_auth())

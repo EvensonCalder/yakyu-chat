@@ -6,7 +6,7 @@
 // @ref default app.hooks.use_keyboard_shortcuts sha256:80f5c9c68285ab20
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
-// @ref default sdk.core.modules.chat sha256:63e2842ac63af345
+// @ref default sdk.core.modules.chat sha256:8ec085f18d48f102
 // @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.hooks.use_roster sha256:8b69631de20ba1a2

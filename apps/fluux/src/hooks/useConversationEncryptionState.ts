@@ -5,8 +5,8 @@
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae : Read live conversation security, peer identities, and change subscriptions from the account E2EE manager.
 // @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Derive live 1:1 and room encryption state from the SDK manager, exposing partial-recipient missing-key lists, accurate room/plugin unavailability reasons, and on-demand refresh handles.
 import { useCallback, useEffect, useMemo, useState } from 'react'

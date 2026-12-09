@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.base_module
-// @hash sha256:f04e1a35b0a6bde8
+// @hash sha256:90a4851ceabf9e2c
 // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.nick sha256:08637632fa60e1ac
@@ -82,6 +82,8 @@ export interface ModuleDependencies {
    * Used by Connection module for native TCP/TLS connections.
    */
   proxyAdapter?: ProxyAdapter
+  /** Read the current per-account requirement before every new connection attempt; errors fail closed. */
+  getMinimumConnectionLevel?: (jid: string) => number
   /**
    * Register a MAM query collector.
    * The collector will be called for each incoming stanza while active.

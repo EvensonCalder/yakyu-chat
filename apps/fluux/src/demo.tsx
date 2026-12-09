@@ -1,5 +1,5 @@
 // @scope.file app.demo
-// @hash sha256:88881630d3b0d2f9
+// @hash sha256:9a81d9aa868fcc30
 // @ref default app.demo.animation.index sha256:dfd4f842d845f058
 // @ref default app.demo.demo_data sha256:a86037c537efc0e8
 // @ref default app.demo.demo_load_older sha256:f1843cfa433c6fa6
@@ -15,12 +15,14 @@
 // @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default sdk.core.e2ee.plugin_storage sha256:122d77ac81ac8db2
-// @ref default sdk.demo.demo_client sha256:c5512dad4bdddbba
+// @ref default sdk.demo.demo_client sha256:552db4b45c4e0a37
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.stores.shared.resident_window sha256:5b36158ee3ae8efd
 // Standalone `/demo.html` entry point mounting the full UI against `DemoClient`, in-memory storage, and `DemoOpenPGPPlugin` with no XMPP server required.
 // Supports URL-driven showcase data, stress/perf harnesses, tutorial toggling, share-inbox previews, and E2E recovery fixtures.
 
+import { startSlowMomentLogs } from './utils/startSlowMomentLogs'
+import { enableSlowMomentSampling } from './components/conversation/slowMomentSwitch'
 import { ShareInbox } from './components/ShareInbox'
 import { demoShareInbox } from './demo/shareInbox'
 /**
@@ -106,6 +108,14 @@ const virtualizeParam = params.get('virt')
 if (virtualizeParam === '1' || virtualizeParam === '0') {
   localStorage.setItem('fluux:flags:enableMessageVirtualization', String(virtualizeParam === '1'))
 }
+// Query-param seam: ?slowMoments=1 turns on the slow-moment log lines, which only desktop builds
+// write by default.
+// Held in memory, so it never carries over to an app load on the same origin.
+if (params.get('slowMoments') === '1') {
+  enableSlowMomentSampling()
+}
+startSlowMomentLogs()
+
 // Query-param seam: ?density=compact/comfortable drives the store via setDensityMode
 // so the avatar size (store-driven) and the CSS spacing (data-density attribute, set
 // by the useDensity hook) both reflect the requested density. setDensityMode also

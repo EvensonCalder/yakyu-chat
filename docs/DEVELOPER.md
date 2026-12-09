@@ -129,6 +129,7 @@ script `scripts/test-affected.sh` uses this same implementation, not another rul
 | Ordinary app TypeScript | App related tests plus changed tests |
 | Ordinary SDK TypeScript and examples | Fresh SDK build; related SDK **and app** tests using absolute source paths |
 | SDK entry points, shared core/stores/cache, authentication, connection, E2EE | Full SDK + app; platform and compiled Node/package consumer checks |
+| OMEMO library (`packages/omemo`) or plugin (`packages/omemo-plugin`) | Fresh SDK and OMEMO builds; the plugin suite, plus the library suite for a library change; full SDK + app, typecheck and build |
 | Locale JSON | Language tests and the existing native wording-generation contract |
 | SDK `src/core/modules/connectionTimeouts.ts` | SDK/app and compiled consumers as above, plus the application Cargo suite: `build.rs` reads these constants |
 | Rust application | Whole application crate, locked dependencies; platform contracts |
@@ -145,7 +146,7 @@ script `scripts/test-affected.sh` uses this same implementation, not another rul
 | Push/NotificationAvatars/NotificationPreviews, notification fixtures | `test:ios-notifications` and platform contracts; diagnostic integration fixtures also run `test:ios-diagnostic` |
 | iOS project/generation/configuration | Project/generated-file/extension contracts and conservative fallback; review additional native steps |
 | TLS, Cargo/build features, native permissions or Tauri configuration | Native crate and production-TLS suites, TLS/feature guards, platform and generation contracts, full JavaScript families |
-| Dependency/lockfile/patch, configuration, setup, deletion/rename, unknown | Full potentially affected families; unknown scope keeps tests + typecheck + build |
+| Dependency/lockfile/patch, configuration, setup, deletion/rename, unknown | Full potentially affected families; unknown scope keeps tests + typecheck + build. The root `package-lock.json` also runs the OMEMO library, OMEMO plugin and OpenPGP package suites, whose dependencies it pins |
 
 The native wording contract runs only its named generation test, not every
 notification runtime test for an ordinary translation edit. Native generation
@@ -179,7 +180,10 @@ when native behavior changes; see [Platform regression coverage](PLATFORM_REGRES
 
 Keep type checks at the changed workspace level (`npm run typecheck -w @xmpp/fluux`
 or `npm run typecheck -w @fluux/sdk`), adding API consumers when needed. Build the
-SDK first for its compiled example/consumer checks. Run relevant builds and
+SDK first for its compiled example/consumer checks, and the OMEMO library
+(`npm run build --workspace=@fluux/omemo`) before type-checking or testing
+`@fluux/omemo-plugin`, which resolves it through its compiled output. Selections
+that run `npm run typecheck` or the OMEMO plugin suite add both builds themselves. Run relevant builds and
 browser journeys for changed surfaces. Before release, or for unknown scope,
 keep the complete gate in [Contributing](../CONTRIBUTING.md#3-test-your-changes).
 The import graph cannot see computed imports, arbitrary file reads, IPC, generated
@@ -227,22 +231,31 @@ npm run test:run -w @fluux/sdk -- --maxWorkers=1
   position through typing indicators, composer resizing, reactions, and media growth.
 - `scroll-message-surface`: continuous grouped-message backgrounds around link
   previews across viewport sizes, themes, and text sizes.
+- `scroll-header-edge`: opaque first-row coverage below the intact coloured divider,
+  with calibrated one-pixel controls across display scales, text sizes, and list modes.
+- `scroll-header-edge-window`: macOS WebKit only, 1x, in a direct chat and a room. Reads Playwright's
+  screencast frames, the window server's picture of the composited window, because `page.screenshot`
+  never shows a message row between the divider and the fade at fractional text sizes. It is opt-in
+  and not part of `test:scroll` or `test:e2e`: each frame stream takes a window-server buffer, and
+  several at once can end the login session. `npm run test:scroll-header-window` runs it through
+  `e2e/playwright.window.config.ts`, which caps it at one worker and always builds and serves this
+  checkout. If port 4173 is taken, set `FLUUX_E2E_PORT` to a free one.
 
 The reading and live-edge suites share their setup, geometry helpers, and after-test
 scroll diagnostics in `e2e/harness/scrollHarness.ts`. Discovery lists tests within
 each file in declaration order; parallel workers do not guarantee that execution order.
 
-CI gives the `scroll-reading-chromium` project two dedicated shards and divides
-all other Chromium projects into four shards. Keeping the slower reading cases
-separate avoids concentrating them in one otherwise equal-count shard. WebKit
-still runs all its projects across four shards. Each job has two workers and
+CI gives each engine's `scroll-reading` project two dedicated shards and divides
+its other projects into four shards. Keeping the slower reading cases separate
+avoids concentrating them in one otherwise equal-count shard. Each job has two workers and
 30 minutes, builds and serves its own demo, and uploads a report on test failure.
 To reproduce one job from each group locally:
 
 ```bash
 npm run test:e2e -- --project=scroll-reading-chromium --shard=1/2 --workers=2
 FLUUX_E2E_EXCLUDE_CHROMIUM_SCROLL_READING=1 npm run test:e2e -- --project="*-chromium" --shard=1/4 --workers=2
-npm run test:e2e -- --project="*-webkit" --shard=1/4 --workers=2
+npm run test:e2e -- --project=scroll-reading-webkit --shard=1/2 --workers=2
+FLUUX_E2E_EXCLUDE_WEBKIT_SCROLL_READING=1 npm run test:e2e -- --project="*-webkit" --shard=1/4 --workers=2
 ```
 
 On macOS, the WebKit projects keep their failure traces without screenshots. Playwright's

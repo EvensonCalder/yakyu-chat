@@ -1,5 +1,5 @@
 // @scope.file tauri.linux_deep_link
-// @hash sha256:8df09b1f0adc1c4e
+// @hash sha256:ade926c1c5b6fa18
 // Decide whether a Linux process should self-register the x-scheme-handler/xmpp deep-link handler at runtime. Skips registration for Flatpak and package-managed installs with an exported desktop entry to avoid clobbering a user's chosen XMPP client.
 
 //! Linux deep-link registration policy.
@@ -47,7 +47,7 @@ pub fn should_register_current_process(appimage: bool) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-fn is_flatpak() -> bool {
+pub(crate) fn is_flatpak() -> bool {
     std::env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").is_file()
 }
 

@@ -1,6 +1,6 @@
 // @scope.file app.components.login_error_panel
-// @hash sha256:4af9f2c2883d03ba
-// @ref default sdk.core.modules.transport_errors sha256:3f30dc51f054fccd
+// @hash sha256:6641e066023e78d9
+// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
 // Render classified XMPP connection errors on the login screen, mapping TLS certificate sub-classes, transport failures, and optional discovery failure hints to localized guidance.
 
 import { useTranslation } from 'react-i18next'
@@ -49,7 +49,10 @@ export function LoginErrorPanel({ kind, rawError, discoveryFailure }: LoginError
 
   let title: string
   let body: string
-  if (kind === 'tls-certificate') {
+  if (kind === 'connection-policy') {
+    title = t('connectionMinimum.failureTitle')
+    body = t('connectionMinimum.failureBody')
+  } else if (kind === 'tls-certificate') {
     title = t('login.errors.tlsCertTitle')
     body = t(`login.errors.cert.${certBodyKey(extractTransportErrorClass(rawError))}`)
   } else if (kind === 'timeout') {
@@ -72,6 +75,10 @@ export function LoginErrorPanel({ kind, rawError, discoveryFailure }: LoginError
       <div className="space-y-1">
         <p className="font-medium">{title}</p>
         <p className="text-fluux-error/90">{body}</p>
+        {kind === 'connection-policy' && <details className="break-words">
+          <summary>{t('errorBoundary.technicalDetails')}</summary>
+          <p>{rawError}</p>
+        </details>}
         {discoveryHint}
       </div>
     </div>

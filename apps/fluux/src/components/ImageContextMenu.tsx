@@ -1,6 +1,6 @@
 // @scope.file app.components.image_context_menu
 // @hash sha256:86b5fcd7aed262f4
-// @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
+// @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.download sha256:d88b71355bcb55ad
 // @ref default app.utils.open_in_browser sha256:b572e50b3d682716

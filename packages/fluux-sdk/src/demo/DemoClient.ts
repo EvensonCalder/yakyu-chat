@@ -1,8 +1,8 @@
 // @scope.file sdk.demo.demo_client
-// @hash sha256:c5512dad4bdddbba
+// @hash sha256:552db4b45c4e0a37
 // @ref default sdk.core.default_store_bindings sha256:7bd0be6d9a335f6a
-// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
-// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
+// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
 // @ref default sdk.core.presence_reader sha256:8c5edf9158da0175
 // @ref default sdk.demo.stress sha256:7938c9cf5f961558
@@ -116,9 +116,9 @@ function firstUnreadIndex(messages: readonly { isOutgoing?: boolean }[], desired
  * towards the badge — in a 1:1 even when it is delayed, which is how offline
  * delivery is represented (`notificationState.onMessageReceived`). So the read
  * position has to be stated here: emit everything before the unread tail, mark it
- * read, then let the tail arrive. A pointerless entity carrying a live-accumulated
- * count stands every later recount down (`pointerless-defer`), so a count left
- * wrong at seed time could never be corrected afterwards.
+ * read, then let the tail arrive. A pointerless entity's later recounts may raise
+ * its count but never lower it (`pointerless-defer`), so a count left too high at
+ * seed time could never be corrected afterwards.
  *
  * The coverage record is what lets those later recounts run at all — without one
  * they stand down on `coverage-missing` — and the seeded archive is contiguous with

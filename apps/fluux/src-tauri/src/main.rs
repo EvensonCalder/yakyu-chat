@@ -1,11 +1,11 @@
 // @scope.file tauri.main
-// @hash sha256:8fe701a954187e62
-// @ref default tauri.core_host sha256:6c6c118d8a396572
+// @hash sha256:51d00201ba7e9665
+// @ref default tauri.core_host sha256:2c2ae782b9102bb5
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
 // @ref default tauri.identity_migration sha256:2545745a9425b059
-// @ref default tauri.linux_deep_link sha256:8df09b1f0adc1c4e
+// @ref default tauri.linux_deep_link sha256:ade926c1c5b6fa18
 // @ref default tauri.linux_tray sha256:36d0575ac84925db
-// @ref default tauri.macos_secrets sha256:e7eb835415b6c5f2
+// @ref default tauri.macos_secrets sha256:8256290742931f22
 // @ref default tauri.mcp.bridge sha256:fe6765a0119b5473
 // @ref default tauri.mcp.server sha256:bfc427fed3b34b9e
 // @ref default tauri.notifications.mod sha256:6f36ff2ef3b22a13
@@ -13,10 +13,10 @@
 // @ref default tauri.openpgp sha256:78b3f22157ad2c6f
 // @ref default tauri.startup_recovery.lab sha256:d46f128f186e9acb
 // @ref default tauri.startup_recovery.macos sha256:d5b52529980714d8
-// @ref default tauri.tls sha256:27f3858b518fc252
+// @ref default tauri.tls sha256:151429214fd011fd
 // @ref default tauri.window_behavior sha256:92ebc42383130fd5
 // @ref default tauri.windows_gui_test sha256:14697eb0113f56b6
-// @ref default tauri.xmpp_proxy.mod sha256:c7217bb1028e07a5
+// @ref default tauri.xmpp_proxy.mod sha256:658677ffc60d0a9f
 // Desktop Tauri application entry point and composition root across macOS, Linux, and Windows. Configures pre-main Linux WebKitGTK workarounds, wires native IPC commands, system tray, idle/power observers, OpenPGP, MCP, notifications, and startup recovery.
 
 // Prevents additional console window on Windows in release
@@ -247,16 +247,25 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 
 mod core_host;
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", test))]
+mod diagnostics;
 mod download;
 mod streaming_gcm;
 mod identity_migration;
 mod invoke_headers;
 mod link_preview;
+mod logging;
+use logging::{
+    default_log_directory, default_log_identity, earlier_log_directory, log_destination,
+    open_log_writer, LOG_DAILY_DIR,
+};
 mod mcp;
 mod notifications;
 mod openpgp;
 mod openpgp_backup;
 mod openpgp_storage;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod resources;
 mod tls;
 mod upload;
 mod xmpp_proxy;
@@ -450,9 +459,6 @@ fn get_idle_time() -> Result<u64, String> {
 // by service name.
 #[cfg(not(target_os = "macos"))]
 const KEYRING_SERVICE: &str = "me.yakyu.chat";
-
-// Independent diagnostics directory so Yakyu Chat coexists cleanly alongside official Fluux.
-const LOG_DIR_NAME: &str = "me.yakyu.chat";
 
 fn log_identity_migration(report: &identity_migration::DirsReport) {
     if report.already_done {
@@ -1234,6 +1240,8 @@ fn keepalive_display_active() -> bool {
 /// Only produces output when a tracing subscriber is active (--verbose or RUST_LOG).
 #[tauri::command]
 fn log_to_terminal(level: String, message: String) {
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    resources::note_webview_line(&message);
     match level.as_str() {
         "error" => tracing::error!(target: "webview", "{}", message),
         "warn" => tracing::warn!(target: "webview", "{}", message),
@@ -1252,30 +1260,57 @@ fn open_notification_settings() -> Result<(), String> {
     notifications::settings_pane::open()
 }
 
-fn default_log_identity(identifier: &str) -> &str {
-    if cfg!(feature = "windows-gui-test") {
-        identifier
-    } else {
-        LOG_DIR_NAME
-    }
-}
-
-fn default_log_directory(identifier: &str) -> std::path::PathBuf {
-    let identity = default_log_identity(identifier);
-    let base = dirs::data_local_dir().unwrap_or_else(|| std::path::PathBuf::from("."));
-    let dir = base.join(identity).join("logs");
-    #[cfg(target_os = "macos")]
-    let dir = dirs::home_dir()
-        .map(|home| home.join("Library").join("Logs").join(identity))
-        .unwrap_or(dir);
-    dir
-}
-
 #[tauri::command]
 fn get_default_log_directory(app: tauri::AppHandle) -> String {
     default_log_directory(&app.config().identifier)
         .to_string_lossy()
         .into_owned()
+}
+
+/// Save the environment line and the last seven days of Fluux's logs, as
+/// `diagnostics::log_files_in_window` chooses them, chat addresses replaced, to
+/// a file the person picks. Nothing is uploaded.
+/// Returns false when the person cancels the save dialog.
+#[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+#[tauri::command]
+async fn save_diagnostics(
+    app: tauri::AppHandle,
+    log_directory: tauri::State<'_, LogDirectory>,
+    export_note: Option<String>,
+) -> Result<bool, String> {
+    use tauri_plugin_dialog::DialogExt;
+
+    let chosen = diagnostics::choose_then_stamp(time::OffsetDateTime::now_utc, |name| async {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        app.dialog()
+            .file()
+            .set_file_name(name)
+            .add_filter("Text", &["txt"])
+            .save_file(move |path| {
+                let _ = tx.send(path);
+            });
+        let Some(path) = rx.await.map_err(|error| error.to_string())? else {
+            return Ok(None);
+        };
+        path.into_path()
+            .map(Some)
+            .map_err(|error| error.to_string())
+    })
+    .await?;
+    let Some((path, now)) = chosen else {
+        return Ok(false);
+    };
+    let dir = log_directory.0.clone();
+    let earlier = earlier_log_directory(&dir, default_log_directory(&app.config().identifier));
+    let environment = diagnostics::logged_environment_line();
+    let note = export_note.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || {
+        diagnostics::save_export(&path, &environment, &dir, earlier.as_deref(), now, &note)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
+    Ok(true)
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
@@ -1385,6 +1420,19 @@ fn begin_graceful_shutdown(
         }
         handle.exit(0);
     });
+}
+
+/// The display server GTK actually opened the window on, read on the main
+/// thread; DISPLAY may refer only to XWayland in a Wayland app.
+#[cfg(target_os = "linux")]
+fn gtk_backend(window: &tauri::WebviewWindow) -> &'static str {
+    use webkit2gtk::glib::{prelude::ObjectExt, Object};
+
+    let screen = window
+        .gtk_window()
+        .ok()
+        .and_then(|window| window.property::<Option<Object>>("screen"));
+    diagnostics::gtk_backend_name(screen.as_ref().map(|screen| screen.type_().name()))
 }
 
 /// Print startup diagnostics to stderr for debugging.
@@ -1536,10 +1584,10 @@ fn main() {
         eprintln!("                        Disable TLS certificate verification (INSECURE!)");
         eprintln!("  -h, --help            Show this help message");
         eprintln!();
-        eprintln!("Logs are always written to a daily-rotating file in:");
-        eprintln!("  macOS:   ~/Library/Logs/{log_identity}/");
-        eprintln!("  Linux:   ~/.local/share/{log_identity}/logs/");
-        eprintln!("  Windows: %LOCALAPPDATA%\\{log_identity}\\logs\\");
+        eprintln!("By default, daily log files are written in:");
+        eprintln!("  macOS:   ~/Library/Logs/{log_identity}/{LOG_DAILY_DIR}/");
+        eprintln!("  Linux:   ~/.local/share/{log_identity}/logs/{LOG_DAILY_DIR}/");
+        eprintln!("  Windows: %LOCALAPPDATA%\\{log_identity}\\logs\\{LOG_DAILY_DIR}\\");
         eprintln!();
         eprintln!("Environment variables:");
         eprintln!("  RUST_LOG              Override log filter (e.g. RUST_LOG=debug)");
@@ -1550,17 +1598,11 @@ fn main() {
     }
 
     // Determine the log directory: --log-file=<path> overrides the default platform path
-    let log_dir = if let Some(ref path) = log_file_path {
-        std::path::PathBuf::from(path)
-            .parent()
-            .map(|p| p.to_path_buf())
-            .unwrap_or_else(|| std::path::PathBuf::from("."))
-    } else {
-        default_log_directory(&identifier)
-    };
+    let (log_dir, retention) =
+        log_destination(log_file_path.as_deref(), default_log_directory(&identifier));
 
     // Initialize tracing subscriber:
-    // - Always write to a log file in the platform log directory (for bug reports)
+    // - Write to a log file in the platform log directory (for bug reports) where one can be opened
     // - Optionally add stderr output when --verbose is passed
     {
         use tracing_subscriber::prelude::*;
@@ -1587,18 +1629,19 @@ fn main() {
         // end: with a trailing date the OS sees ".2026-07-22" as the extension,
         // so Windows shows the file as unknown and refuses to open it on
         // double-click. `rolling::daily()` produces that trailing form, hence
-        // the explicit builder.
-        let file_appender = tracing_appender::rolling::Builder::new()
-            .rotation(tracing_appender::rolling::Rotation::DAILY)
-            .filename_prefix("yakyu-chat")
-            .filename_suffix("log")
-            .build(&log_dir)
-            .expect("Initializing rolling file appender failed");
-        let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
-        let file_layer = tracing_subscriber::fmt::layer()
-            .with_writer(non_blocking)
-            .with_ansi(false)
-            .with_filter(file_filter);
+        // the explicit builder for a folder of the user's own, and the same
+        // shape in the names Fluux gives its default daily logs.
+        let (file_layer, _guard) = open_log_writer(&log_dir, retention)
+            .map(|writer| {
+                let (non_blocking, guard) = tracing_appender::non_blocking(writer);
+                let layer = tracing_subscriber::fmt::layer()
+                    .with_writer(non_blocking)
+                    .with_ansi(false)
+                    .with_filter(file_filter);
+                (layer, guard)
+            })
+            .unzip();
+        let logs_to_file = file_layer.is_some();
 
         // Stderr layer: only when --verbose or --log-file is passed
         let stderr_layer =
@@ -1636,8 +1679,13 @@ fn main() {
         // We use forget() since we want it to live until process exit.
         std::mem::forget(_guard);
 
-        eprintln!("Log file: {}", log_dir.display());
+        if logs_to_file {
+            eprintln!("Log file: {}", log_dir.display());
+        }
     }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    resources::start_logging();
 
     if let Some(report) = &identity_migration {
         log_identity_migration(report);
@@ -1738,10 +1786,12 @@ fn main() {
             link_preview::fetch_url_metadata,
             upload::upload_file,
             upload::upload_file_from_path,
+            upload::cancel_upload,
             download::download_file,
             download::download_file_to_path,
             xmpp_proxy::commands::xmpp_proxy_page_generation,
             xmpp_proxy::commands::start_xmpp_proxy,
+            xmpp_proxy::commands::get_xmpp_tls_status,
             xmpp_proxy::commands::stop_xmpp_proxy,
             xmpp_proxy::commands::stop_all_xmpp_proxies,
             mcp_start_server,
@@ -1753,6 +1803,8 @@ fn main() {
             get_default_log_directory,
             #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
             open_logs_folder,
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+            save_diagnostics,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             get_tray_status,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -1895,6 +1947,21 @@ fn main() {
             }
         })
         .setup(move |app| {
+            // Written at start, before anything can quit the app.
+            #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
+            {
+                #[cfg(target_os = "linux")]
+                let backend = app
+                    .get_webview_window("main")
+                    .map(|window| gtk_backend(&window));
+                #[cfg(not(target_os = "linux"))]
+                let backend: Option<&str> = None;
+                diagnostics::log_environment(&diagnostics::collect_native_facts(
+                    tauri::webview_version().ok(),
+                    app.available_monitors().ok().map(|monitors| monitors.len()),
+                    backend,
+                ));
+            }
             // Install the native cover before notification/credential setup.
             #[cfg(target_os = "macos")]
             startup_recovery::macos::install(app.handle())?;
@@ -2194,16 +2261,8 @@ fn main() {
             // close handler below quits gracefully instead. See linux_tray.rs.
             #[cfg(target_os = "linux")]
             {
-                use webkit2gtk::glib::{prelude::ObjectExt, Object};
-
                 let main_window = app.get_webview_window("main").unwrap();
-                // GtkWindow:screen identifies the actual backend on the main
-                // thread; DISPLAY may refer only to XWayland in a Wayland app.
-                let x11 = main_window
-                    .gtk_window()
-                    .ok()
-                    .and_then(|window| window.property::<Option<Object>>("screen"))
-                    .is_some_and(|screen| screen.type_().name() == "GdkX11Screen");
+                let x11 = gtk_backend(&main_window) == "x11";
                 app.manage(linux_tray::TrayHostProbe::new(x11));
 
                 let show_item = MenuItem::with_id(app, "show", "Show Yakyu Chat", true, None::<&str>)?;

@@ -1,9 +1,9 @@
 // @scope.file sdk.core.xmppclient
-// @hash sha256:18694a358663fb4d
+// @hash sha256:8d39640eb7d3e6ab
 // @ref default sdk.accounts.storage_scope sha256:357f042466b757da
 // @ref default sdk.accounts.stores sha256:dcdd32e6baa62b00
 // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
-// @ref default sdk.bindings.store_bindings sha256:c0557e1a98128e61
+// @ref default sdk.bindings.store_bindings sha256:3056ba95cf8080f7
 // @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
 // @ref default sdk.core.default_store_bindings sha256:7bd0be6d9a335f6a
 // @ref default sdk.core.e2ee.plugin_storage sha256:122d77ac81ac8db2
@@ -14,9 +14,9 @@
 // @ref default sdk.core.local_mds_publishes sha256:bbd201d244d5d54b
 // @ref default sdk.core.modules.admin sha256:8ef1b2ec33a8045e
 // @ref default sdk.core.modules.blocking sha256:57bb3bdbf5cde0ff
-// @ref default sdk.core.modules.chat sha256:63e2842ac63af345
-// @ref default sdk.core.modules.connection sha256:848f6406b6fc410c
-// @ref default sdk.core.modules.connection_utils sha256:dc72166db759259e
+// @ref default sdk.core.modules.chat sha256:8ec085f18d48f102
+// @ref default sdk.core.modules.connection sha256:1a4cdaa456ba190a
+// @ref default sdk.core.modules.connection_utils sha256:cfe52d94599cdb68
 // @ref default sdk.core.modules.conversation_sync sha256:5a565460ebcf69e3
 // @ref default sdk.core.modules.discovery sha256:fb37e42366dc975c
 // @ref default sdk.core.modules.entity_time sha256:aa661340b372456f
@@ -29,11 +29,11 @@
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.core.modules.pub_sub sha256:d371146a60b40394
 // @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
-// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
 // @ref default sdk.core.modules.roster sha256:2f9656b96dbf7cc0
 // @ref default sdk.core.modules.saved_messages sha256:585dcc6490108fa1
-// @ref default sdk.core.modules.shared_room_read_markers sha256:ff568aaa861f4418
-// @ref default sdk.core.modules.sm_patches sha256:9ee8d149d6bdc797
+// @ref default sdk.core.modules.shared_room_read_markers sha256:d0ab199972ae3ed3
+// @ref default sdk.core.modules.sm_patches sha256:6db62090118fd704
 // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
 // @ref default sdk.core.platform sha256:0bbfdf0352644808
 // @ref default sdk.core.polyfill sha256:123c0b6bd64252c6
@@ -42,7 +42,7 @@
 // @ref default sdk.core.session_lifecycle sha256:97b0d3bd606523b3
 // @ref default sdk.core.side_effects sha256:52ec526fd909499a
 // @ref default sdk.core.stanza_routing sha256:4b887fa89778c600
-// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.diagnostics.channel sha256:fa7ab75198b86f68
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.encryption.deferred_recovery sha256:1a9d3ce4766ffd8e
 // @ref default sdk.encryption.room_heal_missing_jid sha256:b00ccabfeb3174c6
@@ -347,6 +347,7 @@ export class XMPPClient {
   private e2eeStorageBackend: StorageBackend = new InMemoryStorageBackend()
   private readonly e2eeStorageByPlugin = new Map<string, StorageBackend>()
   private proxyAdapter?: ProxyAdapter
+  private getMinimumConnectionLevel?: (jid: string) => number
   private streamManagementMaxSeconds?: number
   private privacyOptions?: PrivacyOptions
   private readonly shouldSendChatStates?: XMPPClientConfig['shouldSendChatStates']
@@ -622,6 +623,7 @@ export class XMPPClient {
     this.userAgentId = config.userAgentId
     this.shouldAutoReconnect = config.shouldAutoReconnect
     this.proxyAdapter = config.proxyAdapter
+    this.getMinimumConnectionLevel = config.getMinimumConnectionLevel
     this.streamManagementMaxSeconds = config.streamManagementMaxSeconds
     resolveSmRequestSeconds(this.streamManagementMaxSeconds) // reject invalid values before connecting
     // Store privacy options for avatar fetching behavior
@@ -866,6 +868,7 @@ export class XMPPClient {
       fastTokenStorage: this.fastTokenStorage,
       userAgentId: this.userAgentId,
       proxyAdapter: this.proxyAdapter,
+      getMinimumConnectionLevel: this.getMinimumConnectionLevel,
       streamManagementMaxSeconds: this.streamManagementMaxSeconds,
       registerMAMCollector: (queryId: string, collector: (stanza: Element) => void) => this.registerMAMCollector(queryId, collector),
       privacyOptions: this.privacyOptions,
@@ -1302,10 +1305,10 @@ export class XMPPClient {
   // @ref default sdk.avatar.restore_own sha256:715fc8dda722bce0
   // @ref.ignore sdk.connection.sm_session : Read the account's connection store, not the SM session.
   // @ref default sdk.core.jid sha256:c00739073e04c890
-  // @ref default sdk.core.modules.connection sha256:848f6406b6fc410c
+  // @ref default sdk.core.modules.connection sha256:1a4cdaa456ba190a
   // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
   // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
-  // @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+  // @ref default sdk.utils.search_index sha256:21f18d310d5688b8
   // Scope startup data to the connecting account and restore its avatar without delaying transport.
   /**
    * Connect to an XMPP server.
@@ -1629,7 +1632,7 @@ export class XMPPClient {
   // @ref sdk.avatar.entity_state sha256:fd82181f5c418205 : Cancel the retiring client's avatar lookups.
   // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
   // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
-  // @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+  // @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
   // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
   // Invalidate this client's asynchronous work before releasing stores, actors, bindings, and E2EE manager resources.
   /**

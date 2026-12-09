@@ -4,9 +4,9 @@
 // @ref default app.accounts.chat_state_preference sha256:d586af8c125a7649
 // @ref default app.privacy.chat_state_preference sha256:788e3bff3d951f96
 // @ref default app.utils.archiving_override sha256:768769e339ba1e75
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Configure per-account typing-indicator privacy, server-side MAM archiving defaults (`getArchivingPreferences`/`chooseArchiving`), and global media auto-download policy. Keys account-scoped subcontrols by JID and tracks active async scopes so responses from prior accounts or unmounted sessions cannot overwrite current state.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

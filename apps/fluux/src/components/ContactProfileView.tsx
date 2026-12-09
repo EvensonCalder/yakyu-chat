@@ -8,7 +8,7 @@
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_blocking sha256:3dadfb7d84e6354a
 // @ref default sdk.hooks.use_last_activity sha256:7b5b3a78fdca73b3
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the contact profile and security management screen for renaming, blocking, roster membership, presence privacy, and per-key E2EE trust verification decisions.
 

@@ -16,7 +16,7 @@
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // @ref default sdk.stores.room_selectors sha256:3f16ade0f17d8bac
-// @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
+// @ref default sdk.stores.shared.notification_state sha256:7dd6a7fa58ab41b0
 // Render the sectioned sidebar rooms list, invitations banner, bookmark/join context menus, and memoized RoomItem rows. Subscribes only to section-encoded ordered room JIDs at the list level so multi-room join and MAM sync churn only re-renders individual affected rows.
 import { isSpamModerated } from '@/utils/spamModeration'
 import React, { useState, useRef, useLayoutEffect, memo } from 'react'

@@ -1,6 +1,6 @@
 // @scope.file app.components.header.chat_header_contact_menu
 // @hash sha256:34b2bfecd8de0f1f
-// @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
+// @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // Portals the 1:1 chat header right-click context menu backed by the same overflow action entries, prepending a selection copy action when text is highlighted while trapping focus and preserving Shift+right-click for the native menu.
 

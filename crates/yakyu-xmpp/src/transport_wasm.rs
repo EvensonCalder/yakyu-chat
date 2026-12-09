@@ -1,7 +1,7 @@
 // @scope.file yakyu_xmpp.transport_wasm
-// @hash sha256:9f762a7f9cb02408
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
-// @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
+// @hash sha256:2650f577bf1926c6
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
+// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
 // Implement browser WebSocket XMPP transport (RFC 7395, `"xmpp"` subprotocol) over `web_sys::WebSocket` for `wasm32-unknown-unknown`.
 // Bridges DOM WebSocket events into an async `futures::channel::mpsc` stream and detaches closures on drop to prevent JS callback leaks.
 
@@ -16,7 +16,9 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{CloseEvent, ErrorEvent, MessageEvent, WebSocket};
 
 use crate::error::{Result, XmppError};
-use crate::transport::{TransportFrame, TransportMode, XmlStreamFramer, XmppTransport};
+use crate::transport::{
+    ConnectionSecurityReport, TransportFrame, TransportMode, XmlStreamFramer, XmppTransport,
+};
 
 const WS_CONNECT_TIMEOUT_MS: f64 = 12_000.0;
 
@@ -31,6 +33,7 @@ pub struct WasmWebSocketTransport {
     ws: WebSocket,
     rx: mpsc::UnboundedReceiver<WsEvent>,
     framer: XmlStreamFramer,
+    is_wss: bool,
     _onopen: Option<Closure<dyn FnMut()>>,
     _onmessage: Closure<dyn FnMut(MessageEvent)>,
     _onerror: Closure<dyn FnMut(ErrorEvent)>,
@@ -40,6 +43,7 @@ pub struct WasmWebSocketTransport {
 impl WasmWebSocketTransport {
     /// Open a WebSocket connection to `url` (e.g. `wss://example.com/xmpp-websocket`) with subprotocol `"xmpp"`.
     pub async fn connect(url: &str) -> Result<Self> {
+        let is_wss = url.trim().to_ascii_lowercase().starts_with("wss:");
         let ws = WebSocket::new_with_str(url, "xmpp")
             .map_err(|e| XmppError::Transport(format!("WebSocket::new failed: {e:?}")))?;
 
@@ -189,6 +193,7 @@ impl WasmWebSocketTransport {
                 ws: guard.ws.take().expect("ws present in guard"),
                 rx,
                 framer: XmlStreamFramer::new(),
+                is_wss,
                 _onopen: guard.onopen.take(),
                 _onmessage: guard.onmessage.take().expect("onmessage present in guard"),
                 _onerror: guard.onerror.take().expect("onerror present in guard"),
@@ -247,5 +252,9 @@ impl XmppTransport for WasmWebSocketTransport {
     async fn close(&mut self) -> Result<()> {
         let _ = self.ws.close();
         Ok(())
+    }
+
+    fn connection_security(&self) -> Option<ConnectionSecurityReport> {
+        Some(ConnectionSecurityReport::for_websocket(self.is_wss))
     }
 }

@@ -13,11 +13,11 @@
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
-// @ref default openpgp.classify_boundary_error sha256:fda43640881253ec
+// @ref default openpgp.classify_boundary_error sha256:c5130f64ba241c2c
 // @ref default openpgp.sequoia_pgp_plugin sha256:6d8e4208e112653f
 // @ref default openpgp.web_open_pgpplugin sha256:4419f414c75a4881
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
-// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
 // @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
 // Publish the plugin, its per-account registration state, and its local key state to the owning account.
 

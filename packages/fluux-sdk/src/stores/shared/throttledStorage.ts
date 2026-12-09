@@ -1,6 +1,6 @@
 // @scope.file sdk.stores.shared.throttled_storage
 // @hash sha256:b8f6991e588cd19e
-// @ref default sdk.utils.measure sha256:689bbfa4be1b9054
+// @ref default sdk.utils.measure sha256:d5dd6d9f8d79bcb2
 // Per-key leading+trailing 1000ms throttle over localStorage accepting lazy serialization thunks so bursty catch-up mutations coalesce JSON.stringify work and avoid synchronous disk stalls on mobile WebKit. Exposes flushKey/flush/cancel for durable transitions that cannot wait for the window.
 
 /**

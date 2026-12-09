@@ -1,15 +1,15 @@
 // @scope.file yakyu_core.session
-// @hash sha256:74723d4cfcee24a3
+// @hash sha256:62869c18fe881afc
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @implements spec.connection sha256:695901b5840f8b1c
-// @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
 // @ref default yakyu_store.traits sha256:fa499829691f5920
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_xmpp.client sha256:e34f4dbf4096ee6f
+// @ref default yakyu_xmpp.client sha256:7e3a64394c35d59f
 // @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.stanza.mam sha256:dd1a7f31684132a3
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
@@ -18,11 +18,11 @@
 // @ref default yakyu_openpgp.media sha256:392698f391659f30
 // @ref default yakyu_xmpp.sm sha256:855bf3fcf3a9bf53
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
-// @ref default yakyu_xmpp.transport_native sha256:0497d4637bb3e891
-// @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
+// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
+// @ref default yakyu_xmpp.transport_native sha256:c35e3a5a3705dd91
+// @ref default yakyu_xmpp.transport_wasm sha256:2650f577bf1926c6
 // @ref.ignore tauri.openpgp : OpenPgpProvider::rotate_encryption_subkey name collision with legacy Tauri command
-// @ref default yakyu_core.lib sha256:9525944224642a3d
+// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
 // @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
 // Per-account XMPP + E2EE session controller driving connection lifecycle, XEP-0198 SM persistence, MAM catchup, full XEP message/PEP/MUC event ingestion, OpenPGP encryption/decryption/key discovery/verification sync, headless OS notification emission, and UiSnapshot hydration.
 
@@ -108,10 +108,10 @@ use crate::e2ee::{
 };
 use crate::error::{CoreError, CoreResult};
 use crate::protocol::{
-    AccountConfig, AccountSnapshot, BackupDestination, BackupSource, ConnectionStatus,
-    ContactResourcePresence, ConversationSummary, CoreCommand, CoreEvent, FastTokenSnapshot,
-    MucInvitationRecord, MucOccupant, NotificationPayload, OpenPgpAccountStatus, PeerKeySummary,
-    SavedMessageItem, UploadFileResult,
+    AccountConfig, AccountSnapshot, BackupDestination, BackupSource, ConnectionSecurityReport,
+    ConnectionStatus, ContactResourcePresence, ConversationSummary, CoreCommand, CoreEvent,
+    FastTokenSnapshot, MucInvitationRecord, MucOccupant, NotificationPayload, OpenPgpAccountStatus,
+    PeerKeySummary, SavedMessageItem, UploadFileResult,
 };
 use crate::{canonical_bare_jid, nc, now_ms, now_utc};
 
@@ -404,6 +404,25 @@ impl AccountSession {
         &self.config
     }
 
+    /// Update the per-account minimum TLS security level enforced on future connections.
+    pub fn set_min_security_level(&mut self, level: Option<u8>) {
+        self.config.min_security_level = level;
+    }
+
+    /// Return the live TLS/transport security report when connected,
+    /// `Some(ConnectionSecurityReport::disconnected())` when disconnected or errored, or `None` while connecting/reconnecting.
+    pub fn connection_security(&self) -> Option<ConnectionSecurityReport> {
+        match self.status {
+            ConnectionStatus::Connected => {
+                self.client.as_ref().and_then(|c| c.connection_security())
+            }
+            ConnectionStatus::Disconnected | ConnectionStatus::Error(_) => {
+                Some(ConnectionSecurityReport::disconnected())
+            }
+            ConnectionStatus::Connecting | ConnectionStatus::Reconnecting => None,
+        }
+    }
+
     pub fn account_jid(&self) -> &str {
         &self.account_jid
     }
@@ -693,6 +712,7 @@ impl AccountSession {
             net_cfg.host_override = self.config.host_override.clone();
             net_cfg.port_override = self.config.port_override;
             net_cfg.tls_insecure = self.config.tls_insecure;
+            net_cfg.min_security_level = self.config.min_security_level.unwrap_or(0);
             net_cfg.connect_timeout =
                 std::time::Duration::from_millis(FAST_TOKEN_INVALIDATION_TIMEOUT_MS);
             net_cfg.direct_tls = match self.config.transport_mode {
@@ -798,13 +818,25 @@ impl AccountSession {
                     let _ = self.clear_sm_state().await;
                 }
                 let is_auth_refused = matches!(err, yakyu_xmpp::XmppError::AuthRefused(_));
-                if is_auth_refused && self.config.password.as_deref().unwrap_or("").is_empty() {
+                let is_fast_proof_failed =
+                    matches!(err, yakyu_xmpp::XmppError::FastServerProofFailed(_));
+                let is_connection_policy =
+                    matches!(err, yakyu_xmpp::XmppError::ConnectionPolicy(_));
+                if is_fast_proof_failed
+                    || (is_auth_refused && self.config.password.as_deref().unwrap_or("").is_empty())
+                {
                     let _ = self
                         .store
                         .delete_kv(KV_NS_AUTH, KV_FAST_TOKEN_JSON)
                         .await;
+                    self.config.fast_token = None;
+                    self.config.fast_token_expiry = None;
                 }
-                if is_auth_refused || !was_reconnecting {
+                if is_auth_refused
+                    || is_fast_proof_failed
+                    || is_connection_policy
+                    || !was_reconnecting
+                {
                     self.set_status(ConnectionStatus::Error(err.to_string()));
                 } else {
                     self.set_status(ConnectionStatus::Reconnecting);
@@ -841,11 +873,13 @@ impl AccountSession {
 
         let fast_token = self.build_connection_fast_token_snapshot().await;
         self.status = ConnectionStatus::Connected;
+        let connection_security = self.connection_security();
         self.events.emit(CoreEvent::ConnectionChanged {
             account_jid: self.account_jid.clone(),
             status: ConnectionStatus::Connected,
             bound_jid,
             fast_token,
+            connection_security,
         });
         Ok(())
     }
@@ -1641,21 +1675,25 @@ impl AccountSession {
                 }
                 let fast_token_snap = self.build_connection_fast_token_snapshot().await;
                 self.status = ConnectionStatus::Connected;
+                let connection_security = self.connection_security();
                 self.events.emit(CoreEvent::ConnectionChanged {
                     account_jid: self.account_jid.clone(),
                     status: ConnectionStatus::Connected,
                     bound_jid: Some(bound_jid),
                     fast_token: fast_token_snap,
+                    connection_security,
                 });
             }
             XmppEvent::Resumed { bound_jid, .. } => {
                 let fast_token_snap = self.build_connection_fast_token_snapshot().await;
                 self.status = ConnectionStatus::Connected;
+                let connection_security = self.connection_security();
                 self.events.emit(CoreEvent::ConnectionChanged {
                     account_jid: self.account_jid.clone(),
                     status: ConnectionStatus::Connected,
                     bound_jid: Some(bound_jid),
                     fast_token: fast_token_snap,
+                    connection_security,
                 });
             }
             XmppEvent::Disconnected { .. } => {
@@ -5783,6 +5821,7 @@ impl AccountSession {
             pending_subscriptions: self.pending_subscriptions.iter().cloned().collect(),
             pending_invitations: self.pending_invitations.clone(),
             ignored_users: self.ignored_users.clone(),
+            connection_security: self.connection_security(),
         }
     }
 
@@ -5806,11 +5845,13 @@ impl AccountSession {
 
     fn set_status(&mut self, status: ConnectionStatus) {
         self.status = status.clone();
+        let connection_security = self.connection_security();
         self.events.emit(CoreEvent::ConnectionChanged {
             account_jid: self.account_jid.clone(),
             status,
             bound_jid: self.bound_jid().map(str::to_owned),
             fast_token: None,
+            connection_security,
         });
     }
 
@@ -11675,6 +11716,7 @@ pub struct AccountSnapshotMeta {
     pub pending_subscriptions: Vec<String>,
     pub pending_invitations: Vec<MucInvitationRecord>,
     pub ignored_users: Vec<String>,
+    pub connection_security: Option<ConnectionSecurityReport>,
 }
 
 impl AccountSnapshotMeta {
@@ -11682,9 +11724,24 @@ impl AccountSnapshotMeta {
     pub fn apply_event(&mut self, event: &CoreEvent) {
         match event {
             CoreEvent::ConnectionChanged {
-                status, bound_jid, ..
+                status,
+                bound_jid,
+                connection_security,
+                ..
             } => {
                 self.status = status.clone();
+                if matches!(
+                    status,
+                    ConnectionStatus::Disconnected | ConnectionStatus::Error(_)
+                ) {
+                    self.connection_security = connection_security
+                        .clone()
+                        .or_else(|| Some(ConnectionSecurityReport::disconnected()));
+                } else if matches!(status, ConnectionStatus::Connected) {
+                    self.connection_security = connection_security.clone();
+                } else {
+                    self.connection_security = None;
+                }
                 if matches!(status, ConnectionStatus::Disconnected) {
                     self.bound_jid = None;
                     self.occupants_by_room.clear();
@@ -11980,6 +12037,7 @@ pub async fn build_account_snapshot_from_store(
         pending_invitations: meta.pending_invitations,
         ignored_users: meta.ignored_users,
         fast_token,
+        connection_security: meta.connection_security,
     })
 }
 

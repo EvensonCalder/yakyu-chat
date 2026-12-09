@@ -1,10 +1,11 @@
 // @scope.file tauri.xmpp_proxy.ownership
-// @hash sha256:50f44df2edf9a4df
+// @hash sha256:59e4aa3f80adbd4e
 // Manage generation-scoped XMPP proxy lifetimes per webview document via the global ProxyRegistry and page_lifecycle Tauri plugin. Retires stale listeners on navigation, startup recovery, or app shutdown so orphaned sockets from prior pages cannot leak or race.
 
 use super::{ProxyEventTarget, ProxyStartResult, XmppProxy};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex as SyncMutex};
+use tls_trust_policy::Minimum;
 use tokio::sync::Mutex;
 
 pub(super) static PROXIES: LazyLock<ProxyRegistry> = LazyLock::new(ProxyRegistry::default);
@@ -101,6 +102,7 @@ impl ProxyRegistry {
         generation: u64,
         owner_id: String,
         server: String,
+        minimum: Minimum,
         app: Option<tauri::AppHandle>,
     ) -> Result<ProxyStartResult, String> {
         let mut listeners = self.listeners.lock().await;
@@ -108,7 +110,7 @@ impl ProxyRegistry {
         listeners.retire_before(generation).await?;
 
         if let Some(proxy) = listeners.owners.get(&owner_id) {
-            if proxy.is_running_for(&server) {
+            if proxy.is_running_for(&server, minimum) {
                 self.page.lock().unwrap().validate_start(generation)?;
                 return Ok(ProxyStartResult {
                     url: proxy.ws_url.clone(),
@@ -116,14 +118,21 @@ impl ProxyRegistry {
             }
         }
 
-        listeners.stop_owner(&owner_id).await?;
+        if let Err(error) = listeners.stop_owner(&owner_id).await {
+            if minimum != Minimum::None {
+                return Err(format!(
+                    "Previous XMPP proxy could not be stopped before applying minimum connection level: {error}"
+                ));
+            }
+            return Err(error);
+        }
         self.page.lock().unwrap().validate_start(generation)?;
         let target = app.map(|app| ProxyEventTarget {
             app,
             owner_id: owner_id.clone(),
         });
         let mut proxy = XmppProxy::new(target);
-        let started = proxy.start(server).await?;
+        let started = proxy.start(server, minimum).await?;
         listeners.owners.insert(owner_id, proxy);
         self.page.lock().unwrap().validate_start(generation)?;
         Ok(started)
@@ -205,7 +214,7 @@ mod tests {
 
     async fn start(registry: &ProxyRegistry, generation: u64, owner: &str) -> String {
         registry
-            .start(generation, owner.into(), SERVER.into(), None)
+            .start(generation, owner.into(), SERVER.into(), Minimum::None, None)
             .await
             .unwrap()
             .url
@@ -256,7 +265,7 @@ mod tests {
         registry.shutdown().await.unwrap();
         assert_closed(&second).await;
         assert!(registry
-            .start(generation, "second".into(), SERVER.into(), None)
+            .start(generation, "second".into(), SERVER.into(), Minimum::None, None)
             .await
             .is_err());
     }
@@ -268,7 +277,13 @@ mod tests {
         let first = start(&registry, generation, "first").await;
         let second = start(&registry, generation, "second").await;
         let replacement = registry
-            .start(generation, "first".into(), "tcp://127.0.0.1:7".into(), None)
+            .start(
+                generation,
+                "first".into(),
+                "tcp://127.0.0.1:7".into(),
+                Minimum::None,
+                None,
+            )
             .await
             .unwrap()
             .url;
@@ -317,7 +332,13 @@ mod tests {
         assert_closed(&first).await;
         assert_closed(&second).await;
         assert!(registry
-            .start(retired_generation, "first".into(), SERVER.into(), None)
+            .start(
+                retired_generation,
+                "first".into(),
+                SERVER.into(),
+                Minimum::None,
+                None,
+            )
             .await
             .unwrap_err()
             .contains("retiring"));
@@ -326,7 +347,13 @@ mod tests {
         let generation = registry.generation();
         let replacement = start(&registry, generation, "first").await;
         assert!(registry
-            .start(retired_generation, "first".into(), SERVER.into(), None)
+            .start(
+                retired_generation,
+                "first".into(),
+                SERVER.into(),
+                Minimum::None,
+                None,
+            )
             .await
             .unwrap_err()
             .contains("retired page"));

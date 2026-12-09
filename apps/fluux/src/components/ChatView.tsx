@@ -7,7 +7,7 @@
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.conversation_state sha256:780a73fdc8358506
-// @ref default app.hooks.use_conversation_thread sha256:a57c19d59c91d4b5
+// @ref default app.hooks.use_conversation_thread sha256:4eaf3a03b99eb175
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_slash_commands sha256:ae7a5468575547c4
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
@@ -30,7 +30,7 @@
 // @ref default sdk.hooks.use_referenced_message sha256:3c3e5188200672c2
 // @ref default sdk.hooks.use_roster_actions sha256:71b57e2fb8443386
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Own the 1:1 chat view, memoized message list, and composer integration, using focused store selectors and ref-backed message reads to avoid re-renders during background sync and enforcing pre-send E2EE checks.
 

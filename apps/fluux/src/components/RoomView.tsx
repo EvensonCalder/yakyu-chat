@@ -17,7 +17,7 @@
 // @ref default app.encryption.room_partial_notice sha256:035e05b330ea1cbb
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.hooks.use_command_menu sha256:56a0bd2b04c1d450
-// @ref default app.hooks.use_conversation_thread sha256:a57c19d59c91d4b5
+// @ref default app.hooks.use_conversation_thread sha256:4eaf3a03b99eb175
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_room_command_context sha256:fa28f7bdf2ac6c0f
 // @ref default app.hooks.use_room_join_warning sha256:12f48db4947ca420
@@ -38,7 +38,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_contact_identities sha256:a8a77f856a6bb0ae
 // @ref default sdk.hooks.use_metadata_subscriptions sha256:09337a46ecb29c28
@@ -51,7 +51,7 @@
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // @ref default sdk.stores.shared.draft_state sha256:f31d6e4ffaa1cf2f

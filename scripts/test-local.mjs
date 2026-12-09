@@ -11,8 +11,14 @@ const app = 'apps/fluux'
 const sdk = 'packages/fluux-sdk'
 const native = `${app}/src-tauri`
 const openpgpPlugin = 'packages/openpgp-plugin'
+const omemo = 'packages/omemo'
+const omemoPlugin = 'packages/omemo-plugin'
+const omemoLibrarySuite = 'test:run --workspace=@fluux/omemo'
+const omemoPluginSuite = 'test:run --workspace=@fluux/omemo-plugin'
+const openpgpPluginSuite = 'test:run --workspace=@fluux/openpgp-plugin'
 const mainManifest = `${native}/Cargo.toml`
 const nseManifest = `${native}/nse-openpgp/Cargo.toml`
+const tlsPolicyManifest = `${native}/tls-trust-policy/Cargo.toml`
 const workspaces = { app: '@xmpp/fluux', sdk: '@fluux/sdk' }
 
 function git(cwd, args) {
@@ -127,6 +133,7 @@ export function createPlan(changes, cwd = root) {
       '--features', 'macos-communication'], reason, { requires: 'mac' })
   }
   const nativeConfig = reason => {
+    cargo(tlsPolicyManifest, reason)
     communication(reason)
     fullJs(reason); platform(reason)
     cargo(mainManifest, reason)
@@ -152,6 +159,13 @@ export function createPlan(changes, cwd = root) {
 
   for (const { path, status } of changes) {
     const reason = `${status} ${path}`
+    // Before every rule that can end a path's routing early, such as the unanchored native
+    // filename rule below. The OMEMO packages add their own suites and still reach the rules
+    // their paths selected before, including the broad gate. The plugin consumes the library,
+    // so a library change runs both suites.
+    if (path.startsWith(`${omemo}/`)) npm(omemoLibrarySuite, reason)
+    if (path.startsWith(`${omemo}/`) || path.startsWith(`${omemoPlugin}/`)) npm(omemoPluginSuite, reason)
+    if (path === 'scripts/test-tls-policy-selection.test.mjs') { gate(reason); continue }
     if (/macos\/CommunicationNotification\.[mh]$|scripts\/(macos-communication\.test\.mjs|native-tests\/MacCommunicationTests\.m)$/.test(path)) {
       communication(reason)
       platform(reason)
@@ -181,7 +195,7 @@ export function createPlan(changes, cwd = root) {
     // The OpenPGP package has its own suite and the app consumes it from source, so its files
     // select the package tests plus the app family; its golden key files are also read by Rust.
     if (path.startsWith(`${openpgpPlugin}/`)) {
-      npm('test:run --workspace=@fluux/openpgp-plugin', reason)
+      npm(openpgpPluginSuite, reason)
       if (removed || !/\.test\.ts$/.test(path)) full.add('app')
       if (path.startsWith(`${openpgpPlugin}/src/fixtures/`)) {
         cargo(mainManifest, reason)
@@ -201,6 +215,11 @@ export function createPlan(changes, cwd = root) {
       else gate(`Deletion/rename: ${path}`)
     }
     if (/^(package(-lock)?\.json|patches\/|\.github\/|tsconfig|\.cargo\/|scripts\/test-(local(?:-related)?(?:\.test)?\.mjs|affected\.sh))/.test(path)) {
+      // The root lockfile pins the versions the packages' own dependencies resolve to, such as
+      // @noble/curves and openpgp, so a lockfile-only update can change what their suites test.
+      if (path === 'package-lock.json') {
+        npm(omemoLibrarySuite, reason); npm(omemoPluginSuite, reason); npm(openpgpPluginSuite, reason)
+      }
       gate(reason)
       nodeTest('scripts/test-local-related.test.mjs', reason)
       if (/^(package|patches\/)/.test(path)) { packageContract(reason); nativeConfig(reason) }
@@ -260,6 +279,10 @@ export function createPlan(changes, cwd = root) {
       }
       continue
     }
+    if (path.startsWith(`${native}/tls-trust-policy/`)) {
+      nativeConfig(reason)
+      continue
+    }
     if (path.startsWith(`${native}/nse-openpgp/`)) {
       cargo(nseManifest, reason)
       cargo(mainManifest, reason)
@@ -276,7 +299,7 @@ export function createPlan(changes, cwd = root) {
       if (['macos.rs', 'mod.rs', 'backend.rs'].some(name => path === `${native}/src/notifications/${name}`)) communication(reason)
       platform(reason)
       if (/build\.rs$/.test(path)) nativeConfig(reason)
-      if (/tls|xmpp_proxy/.test(path)) { cargo(mainManifest, reason, undefined, true); npm('check:tls-build', reason) }
+      if (/tls|xmpp_proxy/.test(path)) { cargo(tlsPolicyManifest, reason); cargo(mainManifest, reason, undefined, true); npm('check:tls-build', reason) }
       if (/openpgp|crypto|keychain|identity|session|auth/i.test(path)) fullJs(reason)
       continue
     }
@@ -341,12 +364,20 @@ export function createPlan(changes, cwd = root) {
   }
 
   // SDK examples consume dist, including during graph discovery. Rebuild before selecting.
-  const needsSdk = full.has('sdk') || related.sdk.size || steps.has('test:platform') || [...steps.keys()].some(key => key.startsWith('test:package') || key.startsWith('test:node'))
+  // The plugin and app type checks resolve @fluux/sdk, and the OMEMO plugin's type check and
+  // suite resolve @fluux/sdk and @fluux/omemo, through compiled output a fresh install lacks.
+  const typecheck = steps.has('typecheck')
+  const omemoSuite = steps.has(omemoPluginSuite)
+  const needsSdk = typecheck || omemoSuite || full.has('sdk') || related.sdk.size || steps.has('test:platform') || [...steps.keys()].some(key => key.startsWith('test:package') || key.startsWith('test:node'))
   const result = []
   if (steps.size || full.size || related.app.size || related.sdk.size || direct.app.size || direct.sdk.size) {
     result.push({ id: 'test:local:policy', command: 'npm', args: ['run', 'test:local:policy'], reasons: ['Validate the routing policy before selecting tests'] })
   }
   if (needsSdk) result.push({ id: 'build:sdk', command: 'npm', args: ['run', 'build:sdk'], reasons: ['SDK examples and package consumers require fresh dist'] })
+  if (typecheck || omemoSuite) result.push({ id: 'build:omemo', command: 'npm', args: ['run', 'build', '--workspace=@fluux/omemo'], reasons: [
+    ...(typecheck ? ['The OMEMO plugin type check resolves @fluux/omemo through its compiled declarations'] : []),
+    ...(omemoSuite ? ['The OMEMO plugin suite resolves @fluux/omemo through its compiled output'] : []),
+  ] })
   for (const name of ['sdk', 'app']) {
     const sources = [...related[name]].filter(path => !/\.test\.tsx?$/.test(path)).map(path => resolve(cwd, path))
     const directPaths = [...direct[name]].map(path => resolve(cwd, path))

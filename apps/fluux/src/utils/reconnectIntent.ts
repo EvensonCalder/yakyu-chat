@@ -1,39 +1,22 @@
-import { getBareJid } from '@fluux/sdk'
-
 // @scope.file app.startup.reconnect_intent
-// @hash sha256:d547a1307eaefe1d
+// @hash sha256:13d5b75542612959
 // @implements spec.connection sha256:695901b5840f8b1c
 // @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Logout intent survives credential cleanup and WebView reloads.
 
-/**
- * Single source of truth for "should the app auto-reconnect?".
- *
- * The recurring "click logout → immediately logged back in" regression came
- * from there being NO stored answer to this question. Auto-reconnect was
- * re-derived on every startup from a fragile mix of surviving credentials
- * (sessionStorage session, FAST token) plus an in-memory once-per-startup ref
- * that the Tauri/WRY post-logout `window.location.reload()` silently resets.
- * Every prior fix tried to delete a credential fast enough to beat that reload
- * — i.e. to win a race. This module replaces the race with a persisted intent.
- *
- * `markLoggedOut()` is called synchronously at the very start of logout, before
- * any disconnect/cleanup side effect or reload. The auto-reconnect engines
- * (`useSessionPersistence`, LoginScreen's keychain auto-connect) refuse to
- * connect while the intent is `logged-out`, regardless of which credential
- * happened to survive cleanup. `markConnectActive()` re-arms it whenever a
- * connection actually reaches `online`.
- *
- * The flag lives in localStorage so it survives the JS-context teardown that a
- * webview reload causes (an in-memory guard cannot). It is deliberately NOT
- * removed by `clearLocalData()` / `clearSession()`: a missing flag defaults to
- * `active` (so remembered users still reconnect), so it must persist as the
- * explicit `logged-out` marker once set.
- */
+import { getBareJid } from '@fluux/sdk'
+import { platform } from '@/platform'
 
+/**
+ * Logout must survive process restarts and credential-cleanup races. Cancellation
+ * only stops automatic startup in this desktop webview, including its reload;
+ * it must not suppress other tabs, a fresh launch, or an explicitly started retry.
+ */
 export type ReconnectIntent = 'active' | 'logged-out'
 
 export const RECONNECT_INTENT_KEY = 'fluux:reconnect-intent'
+const CANCELLED_STARTUP_KEY = 'fluux:startup-reconnect-cancelled'
 
 function intentKey(jid: string | null): string {
   return jid ? `${RECONNECT_INTENT_KEY}:${getBareJid(jid)}` : RECONNECT_INTENT_KEY
@@ -53,13 +36,24 @@ export function getReconnectIntent(jid: string | null = null): ReconnectIntent {
     : 'active'
 }
 
-/**
- * Record that the user deliberately logged out. Call this FIRST in the logout
- * handler — synchronously, before any await or reload — so the auto-reconnect
- * engines see it even if cleanup stalls or the webview reloads mid-logout.
- */
+export function isStartupReconnectAllowed(jid: string | null = null): boolean {
+  return getReconnectIntent(jid) === 'active' &&
+    !(platform().shell === 'desktop' && sessionStorage.getItem(CANCELLED_STARTUP_KEY) === '1')
+}
+
+/** Must precede logout's asynchronous cleanup and any resulting reload. */
 export function markLoggedOut(jid: string | null = null): void {
   localStorage.setItem(intentKey(jid), 'logged-out')
+}
+
+/** Must precede cancelReconnect: its disconnected transition can reload login. */
+export function markReconnectCancelled(): void {
+  if (platform().shell === 'desktop') sessionStorage.setItem(CANCELLED_STARTUP_KEY, '1')
+}
+
+/** Explicit submission restores the saved-password fallback before Online. */
+export function clearStartupReconnectCancellation(): void {
+  sessionStorage.removeItem(CANCELLED_STARTUP_KEY)
 }
 
 /**
@@ -68,5 +62,6 @@ export function markLoggedOut(jid: string | null = null): void {
  * how it got there (manual login, keychain auto-connect, reload reconnect).
  */
 export function markConnectActive(jid: string | null = null): void {
+  clearStartupReconnectCancellation()
   localStorage.setItem(intentKey(jid), 'active')
 }

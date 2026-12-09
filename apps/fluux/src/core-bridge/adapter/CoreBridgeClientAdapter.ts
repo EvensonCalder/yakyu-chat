@@ -1,17 +1,17 @@
 // @scope.file fluux.core_bridge.adapter.client
-// @hash sha256:7123910d5fc57d01
+// @hash sha256:85ebab1e0c85343d
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.connection sha256:695901b5840f8b1c
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:785859f385d692a1
+// @ref default fluux.core_bridge.types sha256:e17110b358732e8e
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:bed62e11cc7b8855
 // @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
 // @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
-// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
 // @ref default sdk.core.modules.state_snapshot sha256:d0301e9180aa3fad
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.presence_machine sha256:4a0c1985d7899ca4
@@ -28,9 +28,12 @@
 // @ref.ignore sdk.core.modules.blocking : Method names mirror SDK blocking namespace; dispatches over CoreBridge.
 // @ref.ignore sdk.core.modules.ignore : Method names mirror SDK ignore namespace; dispatches over CoreBridge.
 // @ref.ignore sdk.core.modules.profile : Method names mirror SDK profile namespace; dispatches over CoreBridge.
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
+// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
 // Strangler-fig `XMPPClient`-compatible adapter routing every messaging, MUC, roster, blocking, profile, upload, ignore, poll, raw console, CSI, presence, and OpenPGP E2EE action through `CoreBridge` while projecting live `CoreEvent`s and `AccountSnapshot`s into isolated per-account `SDKStores`.
 
 import {
+  ConnectionError,
   deleteFastToken,
   discoverWebSocket,
   E2EEEncryptionRequiredError,
@@ -100,10 +103,13 @@ import {
 import type { PEPItem, PEPPublishOptions } from '@fluux/sdk/xmpp'
 import { XMPPClient } from '@fluux/sdk/core'
 import { roomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
+import { platform } from '@/platform'
 import { isOpenpgpEnabled, useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
+import { readConnectionMinimum } from '@/utils/connectionMinimum'
 import {
   applyEventToSdkStores,
   areProjectedMessageListsEquivalent,
+  classifyCoreConnectionError,
   clearPendingMucOccupants,
   mapChatMessageRecord,
   mapCoreConnectionStatus,
@@ -712,12 +718,17 @@ export async function buildAccountConfig(
   options: ConnectOptions,
   bridgeKind: CoreBridge['kind'],
   discoverWsFn: WebSocketDiscoveryFn = discoverWebSocket,
+  minSecurityLevel?: number | null,
 ): Promise<AccountConfig> {
   const jid = canonicalBareJid(options.jid)
   const jidDomain = jid.split('@')[1] ?? ''
   const parsed = parseServerAddress(options.server ?? '')
   const fallbackWs = options.fallbackWebSocketUrl?.trim()
   const validFallbackWs = fallbackWs && /^wss?:\/\//i.test(fallbackWs) ? fallbackWs : undefined
+  const securityFields =
+    minSecurityLevel !== undefined && minSecurityLevel !== null && minSecurityLevel > 0
+      ? { minSecurityLevel }
+      : {}
 
   const legacyFast = fetchFastToken(jid)
   const legacyUaId = getUserAgentId()
@@ -773,6 +784,7 @@ export async function buildAccountConfig(
         : {}),
       ...(options.resource ? { resource: options.resource } : {}),
       ...fastFields,
+      ...securityFields,
       transportMode: 'webSocket',
       autoConnect: false,
     }
@@ -785,6 +797,7 @@ export async function buildAccountConfig(
       wsUrl: parsed.wsUrl,
       ...(options.resource ? { resource: options.resource } : {}),
       ...fastFields,
+      ...securityFields,
       transportMode: 'webSocket',
       autoConnect: false,
     }
@@ -798,6 +811,7 @@ export async function buildAccountConfig(
       ...(parsed.port !== undefined ? { portOverride: parsed.port } : {}),
       ...(options.resource ? { resource: options.resource } : {}),
       ...fastFields,
+      ...securityFields,
       transportMode: parsed.kind,
       autoConnect: false,
     }
@@ -811,6 +825,7 @@ export async function buildAccountConfig(
       portOverride: parsed.port,
       ...(options.resource ? { resource: options.resource } : {}),
       ...fastFields,
+      ...securityFields,
       transportMode: 'auto',
       autoConnect: false,
     }
@@ -824,6 +839,7 @@ export async function buildAccountConfig(
       : {}),
     ...(options.resource ? { resource: options.resource } : {}),
     ...fastFields,
+    ...securityFields,
     transportMode: 'auto',
     autoConnect: false,
   }
@@ -889,6 +905,8 @@ export interface CoreBridgeClientAdapterOptions {
   shouldAutoReconnect?: () => boolean
   /** Privacy opt-out predicate controlling XEP-0085 chat state emission (defaults to enabled). */
   shouldSendChatStates?: (accountJid: string) => boolean
+  /** Desktop per-account TLS minimum security level reader (defaults to `readConnectionMinimum` on desktop). */
+  getMinimumConnectionLevel?: (jid: string) => number
   /** Optional externally provided per-account stores (mainly for isolated tests). */
   sdkStores?: SDKStores
   /** Optional override for XEP-0156 WebSocket discovery (used in tests). */
@@ -970,6 +988,7 @@ export class CoreBridgeClientAdapter {
   private readonly shellAccountRuntime?: { refreshScope(): void }
   private readonly autoReconnectCheck?: () => boolean
   private readonly chatStatesAllowedCheck?: (accountJid: string) => boolean
+  private readonly getMinimumConnectionLevelFn?: (jid: string) => number
   private readonly discoverWebSocketFn: WebSocketDiscoveryFn
   private accountJid: string
   private boundJid: string | null
@@ -984,6 +1003,7 @@ export class CoreBridgeClientAdapter {
   private lastHydratedSnapshotRef: AccountSnapshot | null = null
   private lastPresenceKey: string | null = null
   private lastAuthMethod: 'password' | 'fast-token' | null = null
+  private lastConnectOptions: ConnectOptions | null = null
   private rememberSession = false
   private capabilitiesAndPushDiscoveredForSession = false
   private capsPushTimer: ReturnType<typeof setTimeout> | null = null
@@ -1074,11 +1094,21 @@ export class CoreBridgeClientAdapter {
   >()
   private adminDiscoveryStartedForSession = false
   private savedHydrationInFlight: Promise<void> | null = null
+  private startupReconnectTimer: ReturnType<typeof setTimeout> | null = null
+  private startupReconnectAttempt = 0
+  private startupReconnectInFlight = false
+  private startupReconnectGeneration = 0
+  private startupReconnectContext: {
+    jid: string
+    options: ConnectOptions & { deferConnectingStatus?: boolean }
+    migrationPromise: Promise<unknown> | null
+  } | null = null
 
   constructor(options: CoreBridgeClientAdapterOptions) {
     this.bridge = options.bridge
     this.autoReconnectCheck = options.shouldAutoReconnect
     this.chatStatesAllowedCheck = options.shouldSendChatStates
+    this.getMinimumConnectionLevelFn = options.getMinimumConnectionLevel
     this.discoverWebSocketFn = options.discoverWebSocket ?? discoverWebSocket
     this.accountJid = options.accountJid ? canonicalBareJid(options.accountJid) : ''
     this.boundJid = this.accountJid || null
@@ -1600,6 +1630,7 @@ export class CoreBridgeClientAdapter {
     this.e2ee.setAccountJid(jid)
     this.syncE2EEPluginRegistrationState(jid)
     this.lastAuthMethod = options.password ? 'password' : 'fast-token'
+    this.lastConnectOptions = { ...options, jid }
     this.rememberSession = options.rememberSession === true || hasFastToken(jid)
     this.authenticatedEmittedForSession = false
     this.e2eeReadyEmittedForSession = false
@@ -1649,6 +1680,7 @@ export class CoreBridgeClientAdapter {
       })
     }
     this.loadRoomReadConsentForAccount(jid)
+    this.cancelStartupReconnect()
 
     if (!options.deferConnectingStatus) {
       this.sdkStores.connection.getState().setStatus('connecting')
@@ -1656,8 +1688,39 @@ export class CoreBridgeClientAdapter {
     this.sdkStores.connection.getState().setError(null)
     this.sdkStores.connection.getState().setJid(this.boundJid)
 
+    const readMin =
+      this.getMinimumConnectionLevelFn ??
+      (platform().shell === 'desktop' ? readConnectionMinimum : undefined)
+    let minSecurityLevel: number | null = null
+    if (readMin) {
+      try {
+        const level = readMin(jid)
+        if (!Number.isInteger(level) || level < 0 || level > 3) {
+          throw new ConnectionError(
+            'Minimum connection level is invalid; choose a supported minimum explicitly',
+            'connection-policy',
+          )
+        }
+        minSecurityLevel = level > 0 ? level : null
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        const classified = classifyCoreConnectionError(err)
+        const errorKind = classified === 'unknown' ? 'connection-policy' : classified
+        const conn = this.sdkStores.connection.getState()
+        conn.setConnectionSecurity({ status: 'disconnected' })
+        conn.setError(msg, errorKind)
+        conn.setStatus('error')
+        throw err
+      }
+    }
+
     await this.bridge.init()
-    const config = await buildAccountConfig(options, this.bridge.kind, this.discoverWebSocketFn)
+    const config = await buildAccountConfig(
+      options,
+      this.bridge.kind,
+      this.discoverWebSocketFn,
+      minSecurityLevel,
+    )
     await this.bridge.dispatch({ type: 'addAccount', config })
     this.rawStanzaCaptureEnabled = false
     this.syncRawStanzaCapture()
@@ -1703,11 +1766,43 @@ export class CoreBridgeClientAdapter {
       await this.bridge.dispatch({ type: 'connect', account_jid: jid })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      if (!options.password && /not-authorized|auth.*refused|invalid.*credentials/i.test(msg)) {
+      const errorKind = classifyCoreConnectionError(err)
+      const isTerminalAuthOrPolicy =
+        errorKind === 'auth' ||
+        errorKind === 'connection-policy' ||
+        errorKind === 'tls-certificate' ||
+        /not-authorized|auth.*refused|invalid.*credentials|fast.*proof|minimum.*connection.*level/i.test(
+          msg,
+        )
+      if (!options.password && /not-authorized|auth.*refused|invalid.*credentials|fast.*proof/i.test(msg)) {
         deleteFastToken(jid)
       }
+      if (
+        options.deferConnectingStatus &&
+        !isTerminalAuthOrPolicy &&
+        !this.destroyed &&
+        this.autoReconnectCheck?.() !== false
+      ) {
+        const conn = this.sdkStores.connection.getState()
+        conn.setConnectionSecurity({ status: 'disconnected' })
+        conn.setError(null)
+        conn.setStatus('reconnecting')
+        this.scheduleStartupReconnect(jid, options, migrationPromise)
+        return
+      }
+      const conn = this.sdkStores.connection.getState()
+      conn.setConnectionSecurity({ status: 'disconnected' })
+      conn.setError(msg, errorKind)
+      conn.setStatus('error')
       throw err
     }
+    await this.finishConnectedSession(jid, migrationPromise)
+  }
+
+  private async finishConnectedSession(
+    jid: string,
+    migrationPromise: Promise<unknown> | null,
+  ): Promise<void> {
     if (migrationPromise) {
       await migrationPromise
     }
@@ -1723,6 +1818,7 @@ export class CoreBridgeClientAdapter {
       // Snapshot fetch is best-effort; incremental events will still keep stores current.
     }
 
+    if (this.destroyed || this.accountJid !== jid) return
     if (!this.connected) {
       this.connected = true
       this.sdkStores.connection.getState().setStatus('online')
@@ -1738,8 +1834,106 @@ export class CoreBridgeClientAdapter {
     void this.profile.fetchOwnProfile().catch(() => {})
   }
 
+  private cancelStartupReconnect(): void {
+    this.startupReconnectGeneration += 1
+    if (this.startupReconnectTimer !== null) {
+      clearTimeout(this.startupReconnectTimer)
+      this.startupReconnectTimer = null
+    }
+    this.startupReconnectAttempt = 0
+    this.startupReconnectInFlight = false
+    this.startupReconnectContext = null
+  }
+
+  private scheduleStartupReconnect(
+    jid: string,
+    options: ConnectOptions & { deferConnectingStatus?: boolean },
+    migrationPromise: Promise<unknown> | null,
+    delayOverrideMs?: number,
+  ): void {
+    if (this.destroyed || this.accountJid !== jid) return
+    const gen = this.startupReconnectGeneration
+    this.startupReconnectContext = { jid, options, migrationPromise }
+    if (this.startupReconnectTimer !== null) {
+      clearTimeout(this.startupReconnectTimer)
+      this.startupReconnectTimer = null
+    }
+    const backoffDelays = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000, 60_000]
+    const delayMs =
+      delayOverrideMs ??
+      backoffDelays[Math.min(this.startupReconnectAttempt, backoffDelays.length - 1)]
+    this.startupReconnectTimer = setTimeout(() => {
+      this.startupReconnectTimer = null
+      void this.runStartupReconnectAttempt(gen)
+    }, delayMs)
+  }
+
+  private nudgeStartupReconnect(): boolean {
+    const ctx = this.startupReconnectContext
+    if (!ctx || this.destroyed || this.accountJid !== ctx.jid) return false
+    if (this.startupReconnectInFlight) return true
+    this.startupReconnectAttempt = 0
+    this.scheduleStartupReconnect(ctx.jid, ctx.options, ctx.migrationPromise, 0)
+    return true
+  }
+
+  private async runStartupReconnectAttempt(gen: number): Promise<void> {
+    const ctx = this.startupReconnectContext
+    if (
+      !ctx ||
+      this.destroyed ||
+      this.connected ||
+      this.startupReconnectInFlight ||
+      this.startupReconnectGeneration !== gen ||
+      this.accountJid !== ctx.jid ||
+      this.autoReconnectCheck?.() === false
+    ) {
+      return
+    }
+    this.startupReconnectInFlight = true
+    this.startupReconnectAttempt += 1
+    try {
+      await this.bridge.dispatch({ type: 'connect', account_jid: ctx.jid })
+      if (this.destroyed || this.startupReconnectGeneration !== gen || this.accountJid !== ctx.jid) {
+        return
+      }
+      this.cancelStartupReconnect()
+      await this.finishConnectedSession(ctx.jid, ctx.migrationPromise)
+    } catch (err) {
+      if (this.destroyed || this.startupReconnectGeneration !== gen || this.accountJid !== ctx.jid) {
+        return
+      }
+      const msg = err instanceof Error ? err.message : String(err)
+      const errorKind = classifyCoreConnectionError(err)
+      const isTerminalAuthOrPolicy =
+        errorKind === 'auth' ||
+        errorKind === 'connection-policy' ||
+        errorKind === 'tls-certificate' ||
+        /not-authorized|auth.*refused|invalid.*credentials|fast.*proof|minimum.*connection.*level/i.test(
+          msg,
+        )
+      if (isTerminalAuthOrPolicy) {
+        if (!ctx.options.password && /not-authorized|auth.*refused|invalid.*credentials|fast.*proof/i.test(msg)) {
+          deleteFastToken(ctx.jid)
+        }
+        this.cancelStartupReconnect()
+        const conn = this.sdkStores.connection.getState()
+        conn.setConnectionSecurity({ status: 'disconnected' })
+        conn.setError(msg, errorKind)
+        conn.setStatus('error')
+        return
+      }
+      this.startupReconnectInFlight = false
+      this.scheduleStartupReconnect(ctx.jid, ctx.options, ctx.migrationPromise)
+      return
+    } finally {
+      this.startupReconnectInFlight = false
+    }
+  }
+
   async disconnect(options?: { invalidateFastToken?: boolean; purgeData?: boolean }): Promise<void> {
     const jid = this.accountJid
+    this.cancelStartupReconnect()
     this.connected = false
     this.lastPresenceKey = null
     this.authenticatedEmittedForSession = false
@@ -1758,33 +1952,39 @@ export class CoreBridgeClientAdapter {
     this.rejectAllPendingRoomJoins('Disconnected')
     this.presenceActor.send({ type: 'DISCONNECT' })
     this.sdkStores.connection.getState().setStatus('disconnected')
+    this.sdkStores.connection.getState().setConnectionSecurity({ status: 'disconnected' })
 
     if (!jid) return
     const invalidateFastToken = Boolean(options?.invalidateFastToken)
     if (options?.purgeData || invalidateFastToken) {
+      this.lastConnectOptions = null
       deleteFastToken(jid)
     }
-    if (options?.purgeData) {
-      await this.bridge.dispatch({
-        type: 'removeAccount',
-        account_jid: jid,
-        purge_data: true,
-        preserve_openpgp_keys: true,
-        ...(invalidateFastToken ? { invalidate_fast_token: true } : {}),
-      })
-    } else if (invalidateFastToken) {
-      await this.bridge.dispatch({
-        type: 'removeAccount',
-        account_jid: jid,
-        purge_data: false,
-        preserve_openpgp_keys: true,
-        invalidate_fast_token: true,
-      })
-    } else {
-      await this.bridge.dispatch({
-        type: 'disconnect',
-        account_jid: jid,
-      })
+    try {
+      if (options?.purgeData) {
+        await this.bridge.dispatch({
+          type: 'removeAccount',
+          account_jid: jid,
+          purge_data: true,
+          preserve_openpgp_keys: true,
+          ...(invalidateFastToken ? { invalidate_fast_token: true } : {}),
+        })
+      } else if (invalidateFastToken) {
+        await this.bridge.dispatch({
+          type: 'removeAccount',
+          account_jid: jid,
+          purge_data: false,
+          preserve_openpgp_keys: true,
+          invalidate_fast_token: true,
+        })
+      } else {
+        await this.bridge.dispatch({
+          type: 'disconnect',
+          account_jid: jid,
+        })
+      }
+    } finally {
+      this.sdkStores.connection.getState().setConnectionSecurity({ status: 'disconnected' })
     }
   }
 
@@ -1827,6 +2027,9 @@ export class CoreBridgeClientAdapter {
     } else if (state === 'visible' || state === 'awake' || state === 'foreground' || state === 'active') {
       this.setClientState('active')
       if (this.autoReconnectCheck?.() !== false) {
+        if (this.nudgeStartupReconnect()) {
+          return
+        }
         // Always probe via `verifyConnection` (even while `this.connected === true`) so silent
         // half-open WebSockets on PWA/mobile are detected within 5s and backoff timers wake immediately.
         await this.bridge
@@ -2001,8 +2204,10 @@ export class CoreBridgeClientAdapter {
 
   destroy(): void {
     if (this.destroyed) return
+    this.cancelStartupReconnect()
     this.flushPendingDrafts()
     this.destroyed = true
+    this.lastConnectOptions = null
     this.adminRequestGeneration += 1
     this.clearAllDraftTimers()
     if (this.avatarHydrationTimer !== null) {
@@ -2171,6 +2376,21 @@ export class CoreBridgeClientAdapter {
     isConnected: () => this.isConnected(),
     getStatus: () => this.sdkStores.connection.getState().status,
     getStreamManagementState: () => null,
+    reconnectForPolicyChange: () => {
+      if (!this.accountJid || this.destroyed) return
+      const savedOptions = this.lastConnectOptions
+      void (async () => {
+        try {
+          await this.disconnect()
+          if (this.destroyed) return
+          if (savedOptions) {
+            await this.connect(savedOptions)
+          }
+        } catch {
+          // connect() already updates connectionStore error & errorKind.
+        }
+      })()
+    },
   }
 
   readonly messages = {
@@ -8229,6 +8449,7 @@ export class CoreBridgeClientAdapter {
       const handleOnline = () => {
         if (this.destroyed || !this.accountJid) return
         if (this.autoReconnectCheck?.() === false) return
+        if (this.nudgeStartupReconnect()) return
         void this.bridge
           .dispatch({
             type: 'verifyConnection',

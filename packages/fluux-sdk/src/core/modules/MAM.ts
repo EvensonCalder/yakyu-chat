@@ -5,8 +5,8 @@
 // @ref default sdk.core.moderation sha256:67c63df868917600
 // @ref default sdk.core.modules.correction_receipts sha256:d2ed1c0d2e26c2cd
 // @ref default sdk.core.modules.mam_preferences sha256:8d61865d28a14b01
-// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
-// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
+// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
 // @ref default sdk.core.poll sha256:0cb1d9817be7a8f6
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
@@ -19,7 +19,7 @@
 // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
 // @ref default sdk.utils.room_self sha256:c2d79738fe84ba35
 // @ref default sdk.utils.rsm sha256:5f31a19b6e4013ba
-// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+// @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Implements XEP-0313 Message Archive Management querying, pagination, search, context fetching, and catch-up sync for 1:1 conversations and MUC rooms, applying archived corrections, retractions, fastenings, and reactions. Uses replay boundary guards and archive-attributed stanza IDs so concurrent replays cannot corrupt store state.
 

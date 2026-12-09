@@ -21,16 +21,16 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.mention_detection sha256:cf8853a68a9c70cd
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // @ref default sdk.stores.settled_read_events sha256:070acda61f1454ca
-// @ref default sdk.stores.shared.notification_state sha256:da5b6f127af2681c
+// @ref default sdk.stores.shared.notification_state sha256:7dd6a7fa58ab41b0
 // @ref default sdk.utils.notification_message sha256:ba609246f9096aa1
-// @ref default fluux.core_bridge.index sha256:82905eb84141989b
-// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
+// @ref default fluux.core_bridge.index sha256:1439f9524931c2cd
+// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
 // Coordinates incoming chat and room notifications across OS native backends, mobile push/action plugins, web Notification API, and foreground in-app banners, including post-reconnect coalescing and read-sync dismissal.
 // Revalidates session generation, DND status, foreground visibility, and message identity across async avatar/platform steps so stale or retracted notifications never surface.
 import { useEffect, useRef } from 'react'
@@ -259,7 +259,7 @@ export function useDesktopNotifications(background = false, suppressNativeDeskto
       // @hash sha256:6d80a4c83ed4bcd7
       // @implements spec.account_runtime sha256:e1dcaf1748eefa02
       // @ref app.accounts.apns_recipient sha256:e901dabe6134db1d : Distinguish missing legacy ownership from malformed ownership.
-      // @ref app.accounts.registry sha256:72d779929f480381 : Route only to the runtime that owns the notification recipient.
+      // @ref app.accounts.registry sha256:831725c41894777d : Route only to the runtime that owns the notification recipient.
       // @ref.ignore sdk.connection.sm_session : getState here reads the recipient's room store.
       // @ref default app.utils.native_notification sha256:395520af320ae6d7
       // @ref default app.utils.notification_navigation sha256:c4e532a55a743711

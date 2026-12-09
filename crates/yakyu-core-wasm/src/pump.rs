@@ -1,11 +1,11 @@
 // @scope.file yakyu_core_wasm.pump
-// @hash sha256:e46783d22a5ae382
+// @hash sha256:812da10734ae70a4
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:b633865158804d70
-// @ref default yakyu_core.session sha256:74723d4cfcee24a3
-// @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
-// @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
-// @ref default yakyu_core.error sha256:2fd96c7c81a24b24
+// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
+// @ref default yakyu_core.session sha256:62869c18fe881afc
+// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
+// @ref default yakyu_xmpp.transport_wasm sha256:2650f577bf1926c6
+// @ref default yakyu_core.error sha256:528cb4d47c1937b6
 // @ref.ignore yakyu_core.lib : crate::canonical_bare_jid in yakyu-core-wasm shares name with yakyu_core::canonical_bare_jid.
 // Cooperative single-threaded WASM event forwarder and cancel-safe WebSocket pump scheduler that delivers `CoreEvent`s immediately without ever starving incoming JS `dispatch`/`snapshot` calls.
 
@@ -597,6 +597,10 @@ mod wasm_impl {
         async fn close(&mut self) -> yakyu_xmpp::Result<()> {
             self.inner.close().await
         }
+
+        fn connection_security(&self) -> Option<yakyu_xmpp::ConnectionSecurityReport> {
+            self.inner.connection_security()
+        }
     }
 
     /// Yield one microtask turn so the EventBus forwarder and incoming JS commands stay responsive.
@@ -1177,6 +1181,25 @@ mod wasm_impl {
                             }
                             break;
                         }
+                        Err(
+                            ref err @ yakyu_core::CoreError::Xmpp(
+                                yakyu_xmpp::XmppError::FastServerProofFailed(_)
+                                    | yakyu_xmpp::XmppError::ConnectionPolicy(_),
+                            ),
+                        ) => {
+                            if !is_superseded() {
+                                let _guard = control.enter_command();
+                                let rt = runtime.lock().await;
+                                if !is_superseded() {
+                                    rt.event_bus().emit(CoreEvent::Error {
+                                        account_jid: Some(account_jid.clone()),
+                                        code: err.code().to_owned(),
+                                        message: err.to_string(),
+                                    });
+                                }
+                            }
+                            break;
+                        }
                         Err(_) => {}
                     }
                 }
@@ -1199,6 +1222,7 @@ mod wasm_impl {
                     status: ConnectionStatus::Reconnecting,
                     bound_jid: None,
                     fast_token: None,
+                    connection_security: None,
                 });
             }
             backoff_ms = (backoff_ms.saturating_mul(2)).min(RECONNECT_MAX_MS);

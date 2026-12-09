@@ -1,5 +1,5 @@
 // @scope.file sdk.core.types.proxy
-// @hash sha256:f2049cd31445ab71
+// @hash sha256:a5b6a04fa5433a9b
 // Define the always-on ProxyAdapter and ProxyStartResult contracts used by desktop hosts to bridge xmpp.js WebSockets to native TCP/TLS XMPP connections. Keeps proxy lifecycle decoupled from per-connection DNS/SRV resolution and safe across reconnects.
 
 /**
@@ -9,7 +9,8 @@
  * connections to XMPP servers. The proxy bridges between a local WebSocket
  * (used by xmpp.js) and a remote TCP/TLS connection.
  *
- * The proxy is always-on: started once and reused across reconnects.
+ * No minimum may reuse the listener across reconnects. A numbered minimum
+ * requires a fresh policy-bound listener on every attempt to isolate policies.
  * DNS/SRV resolution happens per WebSocket connection, not at proxy start.
  *
  * @packageDocumentation
@@ -59,13 +60,44 @@ export interface ProxyAdapter {
    * - `tcp://host:port` — STARTTLS connection
    *
    * @param server - Server specification
+   * @param policy - Optional policy; omit it or set minimumLevel to zero for No minimum.
+   * Numbered minimums require advertised support and a fresh policy-bound listener.
    * @returns Local WebSocket URL and connection method
    */
-  startProxy(server: string): Promise<ProxyStartResult>
+  startProxy(server: string, policy?: { minimumLevel: number }): Promise<ProxyStartResult>
+
+  /** An adapter must opt in before the SDK delegates a numbered minimum. */
+  supportsMinimumConnectionLevel?: boolean
 
   /**
    * Stop the running proxy.
    * Should be graceful — no error if proxy is not running.
    */
   stopProxy(): Promise<void>
+
+  /** Optional measured upstream status, scoped to the token on one local socket. */
+  observeTls?(attempt: string, onStatus: (snapshot: ProxyTlsSnapshot) => void): () => void
+}
+
+export interface TlsAlgorithm {
+  id: number
+  name: string
+}
+
+/** A known upstream close carries no TLS facts; null reporting instead means unavailable. */
+export type ConnectionSecurity = { status: 'disconnected' } | {
+  status: 'level0' | 'level1' | 'level2' | 'level3' | 'unknown' | 'outside-defined-levels' | 'plaintext' | 'identity-unverified'
+  route: 'websocket' | 'direct-tls' | 'starttls'
+  identity: 'verified' | 'bypassed' | 'unknown' | 'browser'
+  version: TlsAlgorithm | null
+  group: TlsAlgorithm | null
+  suite: TlsAlgorithm | null
+  obsolete: { id: number; kind: 'group' | 'suite'; reason: 'retired-draft' | 'prohibited-rc4' }[]
+}
+
+export interface ProxyTlsSnapshot {
+  attempt: string
+  connectionId: number
+  phase: 'checking' | 'connected' | 'closed'
+  report: Exclude<ConnectionSecurity, { status: 'disconnected' }> | null
 }

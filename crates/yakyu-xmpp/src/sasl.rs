@@ -1,6 +1,6 @@
 // @scope.file yakyu_xmpp.sasl
-// @hash sha256:e2fb19e137e84ad6
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @hash sha256:10d56a3685ffc86d
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // Implement Sans-I/O RFC 5802 / 7677 SCRAM (SHA-512, SHA-256, SHA-1), PLAIN, XEP-0388 SASL2, and XEP-0484 FAST HT-SHA-256-NONE authentication state machines and stanza codecs.
 // Keeps all cryptographic derivation pure Rust and WASM-safe, enforcing constant-time server signature verification and SASLPrep username escaping.
@@ -156,6 +156,41 @@ pub fn build_fast_response(username: &str, token: &str) -> Vec<u8> {
     out.push(0);
     out.extend_from_slice(&tag);
     out
+}
+
+/// Compute the expected XEP-0484 `HT-SHA-256-NONE` server proof: `HMAC-SHA-256(token, "Responder")`.
+pub fn compute_fast_server_proof(token: &str) -> [u8; 32] {
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(token.as_bytes()).expect("HMAC accepts any key size");
+    mac.update(b"Responder");
+    let bytes = mac.finalize().into_bytes();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&bytes);
+    out
+}
+
+/// Verify the XEP-0484 `HT-SHA-256-NONE` server proof returned in SASL2 `<additional-data>`.
+/// Computes `HMAC-SHA-256(token, "Responder")` and constant-time compares it against
+/// `additional_data` (which must be `Some` and exactly 32 bytes).
+pub fn verify_fast_server_proof(token: &str, additional_data: Option<&[u8]>) -> Result<()> {
+    let provided = additional_data.ok_or_else(|| {
+        XmppError::FastServerProofFailed(
+            "SASL2 FAST <success/> missing required <additional-data> server proof".into(),
+        )
+    })?;
+    if provided.len() != 32 {
+        return Err(XmppError::FastServerProofFailed(format!(
+            "SASL2 FAST server proof invalid length: expected 32 bytes, got {}",
+            provided.len()
+        )));
+    }
+    let expected = compute_fast_server_proof(token);
+    if !ct_eq(provided, &expected) {
+        return Err(XmppError::FastServerProofFailed(
+            "SASL2 FAST server proof HMAC mismatch".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Build an RFC 4616 SASL `PLAIN` initial response (`\0username\0password`) as raw bytes.
@@ -896,5 +931,45 @@ mod tests {
             select_best_mechanism(&["PLAIN".into()]),
             Some(SaslMechanism::Plain)
         );
+    }
+
+    #[test]
+    fn verify_fast_server_proof_checks_hmac_missing_wrong_bytes_and_length() {
+        let token = "fast-secret-token-484";
+        let valid_proof = compute_fast_server_proof(token);
+        verify_fast_server_proof(token, Some(&valid_proof)).expect("valid proof must succeed");
+
+        // Missing additional_data must fail with FastServerProofFailed.
+        let missing = verify_fast_server_proof(token, None);
+        assert!(
+            matches!(missing, Err(XmppError::FastServerProofFailed(_))),
+            "expected FastServerProofFailed on None, got {missing:?}"
+        );
+
+        // Wrong bytes of valid 32-byte length must fail with FastServerProofFailed.
+        let mut wrong_bytes = valid_proof;
+        wrong_bytes[0] ^= 0x01;
+        let bad = verify_fast_server_proof(token, Some(&wrong_bytes));
+        assert!(
+            matches!(bad, Err(XmppError::FastServerProofFailed(_))),
+            "expected FastServerProofFailed on wrong bytes, got {bad:?}"
+        );
+
+        // Wrong token must fail.
+        let wrong_token = verify_fast_server_proof("other-token", Some(&valid_proof));
+        assert!(matches!(
+            wrong_token,
+            Err(XmppError::FastServerProofFailed(_))
+        ));
+
+        // Wrong length (empty, short, long) must fail with FastServerProofFailed.
+        for bad_len in [&[][..], &valid_proof[..31], &[0u8; 33][..]] {
+            let res = verify_fast_server_proof(token, Some(bad_len));
+            assert!(
+                matches!(res, Err(XmppError::FastServerProofFailed(_))),
+                "expected FastServerProofFailed on len {}, got {res:?}",
+                bad_len.len()
+            );
+        }
     }
 }

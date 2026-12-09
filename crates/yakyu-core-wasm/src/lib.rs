@@ -3,13 +3,13 @@
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core_wasm.crypto sha256:e547fa7d277e6594
 // @ref default yakyu_core_wasm.error sha256:1bcbe7385f34d4fa
-// @ref default yakyu_core_wasm.pump sha256:e46783d22a5ae382
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
-// @ref default yakyu_core.runtime sha256:b633865158804d70
+// @ref default yakyu_core_wasm.pump sha256:812da10734ae70a4
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
+// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
 // @ref default yakyu_store.indexeddb sha256:bf8e003ccdb6ce5a
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
-// @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
-// @ref default yakyu_core.session sha256:74723d4cfcee24a3
+// @ref default yakyu_xmpp.transport_wasm sha256:2650f577bf1926c6
+// @ref default yakyu_core.session sha256:62869c18fe881afc
 // @ref.ignore yakyu_openpgp.crypto : Vec::as_slice name collision with ZeroizingBytes::as_slice
 // @ref.ignore yakyu_xmpp.mock : test-only MockXmppServer used in #[cfg(test)]
 // WebAssembly Web Worker CoreBridge wrapper around `yakyu-core`, exposing multi-account IndexedDB/InMemory registration, read-only legacy key-slot inspection, RFC 7395 WebSocket connection with cooperative `CoreEvent` streaming, unified `CoreCommand` RPC dispatch, `UiSnapshot` hydration, and pure-crypto parity helpers. Intentionally omits plaintext chat-history export (CLI-only per architecture contract).

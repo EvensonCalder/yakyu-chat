@@ -1,5 +1,5 @@
 // @scope.file sdk.core.caps
-// @hash sha256:93d6a0b17ad849ba
+// @hash sha256:f25f10e6dd74780e
 // @ref default sdk.core.platform sha256:0bbfdf0352644808
 // Define advertised XEP-0115 Entity Capabilities identities, feature lists, octet-sorted verification strings, and SHA-1 caps hashes across platforms. Deduplicates and sorts base plus runtime-enabled features so disco#info responses and presence <c/> hashes stay strictly consistent.
 
@@ -10,7 +10,7 @@
  * this client supports (e.g., PEP notifications for avatars).
  */
 
-import { sha1 } from '@noble/hashes/legacy'
+import { sha1 } from '@noble/hashes/legacy.js'
 import {
   NS_CHATSTATES,
   NS_DISCO_INFO,

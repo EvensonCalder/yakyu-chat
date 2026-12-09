@@ -6,7 +6,7 @@
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // Web OpenPGP passphrase and passkey unlock modal that probes local key and server backup presence to auto-select unlock, restore, or setup mode while handling key-picker disambiguation, no-recovery fallback, and session unlock policies. Defaults safely to restore whenever backup absence is not server-confirmed so uncertain probes never fork the user's OpenPGP identity.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'

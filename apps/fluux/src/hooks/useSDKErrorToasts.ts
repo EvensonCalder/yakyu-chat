@@ -2,7 +2,7 @@
 // @hash sha256:a5aa209e7e14a2d8
 // @ref default app.utils.room_join_error sha256:060f3fb72bbef2f0
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // Subscribes to transient SDK room error events (room:invite-error, room:autojoin-error) that have no persistent inline UI surface and displays translated error toasts.
 

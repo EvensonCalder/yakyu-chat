@@ -4,7 +4,7 @@
 // @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // Rehydrates app-layer account-scoped encryption and plaintext-override stores from localStorage whenever the active bare JID changes outside a multi-account runtime registry.
 // Must run before E2EE plugin registration so persisted preferences load first.
 import { useEffect, useRef } from 'react'

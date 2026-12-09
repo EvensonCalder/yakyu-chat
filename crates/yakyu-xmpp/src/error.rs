@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.error
-// @hash sha256:146a04d222943891
+// @hash sha256:7ec7e93d2ecd27e8
 // Define structured error types for transport, XML framing, SASL authentication, TLS, stream errors, and XMPP stanza errors across native and WASM targets.
 
 use thiserror::Error;
@@ -43,6 +43,12 @@ pub enum XmppError {
 
     #[error("authentication refused by server: {0}")]
     AuthRefused(String),
+
+    #[error("FAST server proof verification failed: {0}")]
+    FastServerProofFailed(String),
+
+    #[error("connection security policy refused connection: {0}")]
+    ConnectionPolicy(String),
 
     #[error("XMPP stream error ({condition}): {text:?}")]
     StreamError {

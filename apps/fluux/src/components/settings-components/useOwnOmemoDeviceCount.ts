@@ -3,8 +3,8 @@
 // @ref default omemo_plugin.device_lists sha256:6e95426f6e6d2a70
 // @ref default omemo_plugin.devices sha256:64494246c9ed94e0
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Query the count of unique OMEMO device IDs published across the account's OMEMO 2 and legacy PEP lists without reading fingerprints or activating an OMEMO plugin. Returns `null` whenever offline, loading, or either list fails to read so callers never display a misleading zero.
 import { useEffect, useState } from 'react'
 import { useConnection, useXMPPContext, getBareJid } from '@fluux/sdk'

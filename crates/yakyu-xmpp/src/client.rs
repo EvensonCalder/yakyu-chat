@@ -1,8 +1,8 @@
 // @scope.file yakyu_xmpp.client
-// @hash sha256:e34f4dbf4096ee6f
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @hash sha256:7e3a64394c35d59f
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
-// @ref default yakyu_xmpp.sasl sha256:e2fb19e137e84ad6
+// @ref default yakyu_xmpp.sasl sha256:10d56a3685ffc86d
 // @ref default yakyu_xmpp.sm sha256:855bf3fcf3a9bf53
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
@@ -10,7 +10,7 @@
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
 // @ref default yakyu_xmpp.stanza.muc sha256:8aacd61ebbc2707c
 // @ref default yakyu_xmpp.stanza.pep sha256:9bc4c5374d7f2abf
-// @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
+// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
 // Drive an asynchronous XMPP client session over any `XmppTransport`: stream negotiation, STARTTLS upgrade, SASL2/FAST and legacy SCRAM/PLAIN authentication, Resource Bind, XEP-0198 Stream Management enable/resume with unacked replay, correlated IQ round-trips, and automatic `<r/>` ack and XEP-0199 ping replies.
 // Buffers unrelated stanzas arriving during an IQ wait so no messages, MAM results, or PEP events are ever dropped, and stays fully compatible with both native Tokio and single-threaded WASM executors.
 
@@ -24,8 +24,9 @@ use crate::ns;
 use crate::sasl::{
     build_fast_response, build_plain_response, build_sasl2_authenticate, build_sasl2_response,
     build_sasl_auth_element, build_sasl_response_element, parse_sasl2_capabilities,
-    parse_sasl2_reply, parse_sasl_mechanisms, select_best_mechanism, FastToken,
-    Sasl2AuthenticateOptions, Sasl2Reply, SaslMechanism, ScramClient, FAST_MECHANISM_SHA256_NONE,
+    parse_sasl2_reply, parse_sasl_mechanisms, select_best_mechanism, verify_fast_server_proof,
+    FastToken, Sasl2AuthenticateOptions, Sasl2Reply, SaslMechanism, ScramClient,
+    FAST_MECHANISM_SHA256_NONE,
 };
 use crate::sm::{SmConfig, SmEvent, SmResumeToken, SmState};
 use crate::stanza::iq::{
@@ -41,7 +42,8 @@ use crate::stanza::{
     bare_jid, jid_domain, jid_localpart, next_id, parse_stanza_error, parse_stream_error, IqType,
 };
 use crate::transport::{
-    build_stream_close_xml, build_stream_open_xml, TransportFrame, TransportMode, XmppTransport,
+    build_stream_close_xml, build_stream_open_xml, ConnectionSecurityReport, TransportFrame,
+    TransportMode, XmppTransport,
 };
 
 /// Configuration for an [`XmppClient`] session.
@@ -188,6 +190,7 @@ pub struct XmppClient {
     config: XmppClientConfig,
     transport: SyncTransport,
     transport_mode: TransportMode,
+    connection_security: Option<ConnectionSecurityReport>,
     sm: SmState,
     bound_jid: Option<String>,
     fast_token: Option<FastToken>,
@@ -201,10 +204,12 @@ impl XmppClient {
         let sm = SmState::new(config.sm_config.clone());
         let fast_token = config.fast_token.clone();
         let transport_mode = transport.mode();
+        let connection_security = transport.connection_security();
         Self {
             config,
             transport: SyncTransport(transport),
             transport_mode,
+            connection_security,
             sm,
             bound_jid: None,
             fast_token,
@@ -242,6 +247,10 @@ impl XmppClient {
 
     pub fn transport_mode(&self) -> TransportMode {
         self.transport_mode
+    }
+
+    pub fn connection_security(&self) -> Option<ConnectionSecurityReport> {
+        self.connection_security.clone()
     }
 
     /// Perform full XMPP connection negotiation: stream open, STARTTLS (if plaintext),
@@ -303,6 +312,7 @@ impl XmppClient {
                 let reply = self.read_required_element("STARTTLS reply").await?;
                 if reply.is("proceed", ns::TLS) {
                     self.transport.get_mut().upgrade_tls(&domain).await?;
+                    self.connection_security = self.transport.get_mut().connection_security();
                     features = self
                         .open_stream_and_read_features(&domain, Some(&bare))
                         .await?;
@@ -1179,21 +1189,32 @@ impl XmppClient {
                 match parse_sasl2_reply(&reply_el)? {
                     Sasl2Reply::Success {
                         authorization_identifier,
+                        additional_data,
                         fast_token,
                         bound,
                         resumed_h,
-                        ..
                     } => {
+                        if let Err(err) =
+                            verify_fast_server_proof(&tok.token, additional_data.as_deref())
+                        {
+                            self.fast_token = None;
+                            return Err(err);
+                        }
                         if let Some(rotated) = fast_token {
                             self.fast_token = Some(rotated);
                         }
                         return Ok((authorization_identifier, bound, resumed_h, attempted_resume));
                     }
-                    Sasl2Reply::Failure { .. } if !self.config.password.is_empty() => {
-                        // Fall back to password below.
-                    }
                     Sasl2Reply::Failure { condition, .. } => {
-                        return Err(XmppError::AuthRefused(condition));
+                        let is_transient = condition == "temporary-auth-failure"
+                            || condition == "system-shutdown";
+                        if !is_transient {
+                            self.fast_token = None;
+                        }
+                        if self.config.password.is_empty() {
+                            return Err(XmppError::AuthRefused(condition));
+                        }
+                        // Fall back to password below.
                     }
                     Sasl2Reply::Challenge(_) => {
                         return Err(XmppError::Auth("unexpected challenge in FAST".into()));

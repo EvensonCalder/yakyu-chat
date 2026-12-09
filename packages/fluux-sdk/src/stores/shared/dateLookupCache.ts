@@ -1,7 +1,7 @@
 // @scope.file sdk.stores.shared.date_lookup_cache
 // @hash sha256:bb18d2846ff4edb0
 // @ref default sdk.stores.shared.mam_gap sha256:cc78958bdf71e01d
-// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+// @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Persists a detached date-lookup archive page to IndexedDB and the search index without attaching it to the open timeline, splitting or forming surrounding history gaps from adjacent cached neighbors. Rejects noLocalStore rows and aborts if the account scope or entity becomes stale mid-flight.
 

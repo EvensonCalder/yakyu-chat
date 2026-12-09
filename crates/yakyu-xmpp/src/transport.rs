@@ -1,6 +1,6 @@
 // @scope.file yakyu_xmpp.transport
-// @hash sha256:86a1b1c4d42e565f
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @hash sha256:ed0b9148ec504d36
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // Define the platform-agnostic `XmppTransport` async trait, `TransportFrame` enum, and incremental `XmlStreamFramer` supporting both RFC 6120 TCP streams and RFC 7395 WebSocket frames.
 // Preserves root `<stream:stream>` namespace declarations for top-level stanza parsing in `minidom`, rejects `<!DOCTYPE`/`<!ENTITY`, and handles arbitrary UTF-8 chunk boundaries.
@@ -9,9 +9,82 @@ use std::collections::VecDeque;
 use std::str::FromStr;
 
 use minidom::Element;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{Result, XmppError};
 use crate::ns;
+
+/// Observed TLS protocol version, key exchange group, or cipher suite identifier and name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TlsAlgorithmInfo {
+    pub id: u16,
+    pub name: String,
+}
+
+/// Warning for an obsolete or prohibited TLS parameter observed on a live connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TlsObsoleteWarning {
+    pub id: u16,
+    pub kind: String,
+    pub reason: String,
+}
+
+/// Live transport security report matching `@fluux/sdk`'s `ConnectionSecurity` JSON contract.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionSecurityReport {
+    pub status: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<String>,
+    #[serde(default)]
+    pub version: Option<TlsAlgorithmInfo>,
+    #[serde(default)]
+    pub group: Option<TlsAlgorithmInfo>,
+    #[serde(default)]
+    pub suite: Option<TlsAlgorithmInfo>,
+    #[serde(default)]
+    pub obsolete: Vec<TlsObsoleteWarning>,
+}
+
+impl ConnectionSecurityReport {
+    /// Report emitted when a connection is disconnected or errored.
+    pub fn disconnected() -> Self {
+        Self {
+            status: "disconnected".to_owned(),
+            route: None,
+            identity: None,
+            version: None,
+            group: None,
+            suite: None,
+            obsolete: Vec::new(),
+        }
+    }
+
+    /// Report emitted for a WebSocket transport (`wss:` vs `ws:`).
+    pub fn for_websocket(is_wss: bool) -> Self {
+        Self {
+            status: if is_wss {
+                "unknown".to_owned()
+            } else {
+                "plaintext".to_owned()
+            },
+            route: Some("websocket".to_owned()),
+            identity: Some(if is_wss {
+                "browser".to_owned()
+            } else {
+                "unknown".to_owned()
+            }),
+            version: None,
+            group: None,
+            suite: None,
+            obsolete: Vec::new(),
+        }
+    }
+}
 
 /// Platform-conditional `Send` bound: requires `Send` on native targets while allowing `!Send` JS handles on `wasm32`.
 #[cfg(not(target_arch = "wasm32"))]
@@ -77,6 +150,11 @@ pub trait XmppTransport: MaybeSend {
 
     /// Close the underlying transport connection cleanly.
     async fn close(&mut self) -> Result<()>;
+
+    /// Return the live transport TLS/security classification report, if available.
+    fn connection_security(&self) -> Option<ConnectionSecurityReport> {
+        None
+    }
 }
 
 /// Serialize a `minidom::Element` to a UTF-8 XML string without an XML declaration.

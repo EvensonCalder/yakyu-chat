@@ -1,10 +1,10 @@
 // @scope.file app.components.share_inbox
-// @hash sha256:788b3ecfeaa9f63c
+// @hash sha256:cfd85df7dba9d9e4
 // @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.conversation_state sha256:780a73fdc8358506
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
-// @ref default app.hooks.use_file_upload sha256:4ad28ad6859fc5ab
+// @ref default app.hooks.use_file_upload sha256:cd46b2bcf2a35070
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
 // @ref default app.hooks.use_pending_attachment sha256:9102873fcf7ba80a
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
@@ -12,7 +12,7 @@
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
 // @ref default app.utils.share_inbox sha256:0064d13c2d028915
 // @ref default sdk.hooks.use_chat_actions sha256:beda0c5bbfe34c23
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Native OS share-extension intake modal (mobile and macOS desktop) requiring explicit recipient confirmation before uploading and sending shared text or media. Keys the dialog by item and account JID to reset on account switch and re-validates account scope, connection, destination availability, and encryption state inside deliverShare's pre-send check.
@@ -99,6 +99,7 @@ function SharedItemDialog({ item, api, onRemoved }: {
   }
   const { sendMessage } = useChatActions()
   const upload = useFileUpload()
+  const uploadCancelled = useRef(false)
   // A large photo is prepared from the import in place; only the representation chosen is loaded.
   const { pendingAttachment, stageShared, choosePhoto, clear } = usePendingAttachment(upload.maxFileSize)
   const file = pendingAttachment?.file
@@ -126,6 +127,10 @@ function SharedItemDialog({ item, api, onRemoved }: {
     setBusy(true)
     void remove().catch(() => setError(true)).finally(() => { busyRef.current = false; setBusy(false) })
   }
+  const cancelUpload = () => {
+    uploadCancelled.current = true
+    upload.cancelUpload()
+  }
   const send = async (body: string) => {
     if (!target || busyRef.current || sent) return false
     const gate = checkEncryptionBeforeSend(encryption)
@@ -137,6 +142,7 @@ function SharedItemDialog({ item, api, onRemoved }: {
     busyRef.current = true
     setBusy(true)
     setError(false)
+    uploadCancelled.current = false
     const snapshot = current.current
     try {
       await trackSend(deliverShare(body, file, {
@@ -169,7 +175,7 @@ function SharedItemDialog({ item, api, onRemoved }: {
         remove,
       }))
       return true
-    } catch { setError(true); return false }
+    } catch { setError(!uploadCancelled.current); return false }
     finally { busyRef.current = false; setBusy(false) }
   }
   return <ModalShell align="top" dialogLabel={t('sharing.title')} title={t('sharing.title')} onClose={cancel} width="max-w-md" panelClassName="max-h-[80dvh] flex flex-col">
@@ -196,7 +202,7 @@ function SharedItemDialog({ item, api, onRemoved }: {
         onChoosePhoto={mode => { choosePhoto(mode).catch(() => setError(true)) }}
         pendingAttachment={pendingAttachment}
         isUploadSupported={upload.isSupported}
-        uploadState={{ isUploading: upload.isUploading, progress: upload.progress, error: upload.error, clearError: upload.clearError }}
+        uploadState={{ isUploading: upload.isUploading, progress: upload.progress, file: upload.file, error: upload.error, clearError: upload.clearError, cancel: cancelUpload }}
         encryptionState={encryption} onEncryptionClick={encryption.kind === 'keyLocked' ? unlock : undefined}
         disabled={(!loaded && !pendingAttachment?.photo) || busy || !isConnected || sent}
         sendDisabled={blocked || (!!file && !upload.isSupported)}

@@ -1,5 +1,6 @@
 // @scope.file tauri.xmpp_proxy.commands
-// @hash sha256:a7fb0bef25320b64
+// @hash sha256:d3a998bfb7c3fb49
+// @ref default tauri.tls sha256:151429214fd011fd
 // Expose Tauri IPC commands for starting, stopping, and querying generation-scoped XMPP proxies with bounded circuit-breaker timeouts. Restricts proxy ownership to the main webview and validates 32-char hex owner IDs before mutating PROXIES.
 
 use super::{ownership::PROXIES, ProxyStartResult};
@@ -41,13 +42,17 @@ pub(crate) async fn start_xmpp_proxy(
     page_generation: u64,
     owner_id: String,
     server: String,
+    minimum_level: Option<u8>,
 ) -> Result<ProxyStartResult, String> {
     require_main_webview(&webview)?;
     validate_owner(&owner_id)?;
+    let minimum = super::minimum::parse(minimum_level.unwrap_or(0))?;
+    crate::tls::init_crypto_provider();
+    super::minimum::builder(minimum)?;
     with_timeout(
         "start_xmpp_proxy",
         START_XMPP_PROXY_COMMAND_TIMEOUT,
-        PROXIES.start(page_generation, owner_id, server, Some(app)),
+        PROXIES.start(page_generation, owner_id, server, minimum, Some(app)),
     )
     .await
 }
@@ -97,4 +102,9 @@ async fn with_timeout<T>(
             );
             format!("{command} timed out after {}s", timeout.as_secs())
         })?
+}
+
+#[tauri::command]
+pub(crate) fn get_xmpp_tls_status(attempt: String) -> Option<super::trust::Snapshot> {
+    super::trust::snapshot(&attempt)
 }

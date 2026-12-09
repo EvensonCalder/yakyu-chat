@@ -1,8 +1,8 @@
 // @scope.file app.components.conversation.saved_position_browser_adapter
-// @hash sha256:c78f252b907a6b13
+// @hash sha256:8c78981fc2fa90d5
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // Browser adapter restoring persisted reading positions via bottom-fraction anchors or legacy pixel offsets under a controller-owned lease. Evaluates desired-position reachability and rejects stale leases or live-edge fallbacks that belong to the dedicated live-edge executor.
-
+import { noteScrollWrite } from './scrollGestureTelemetry'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
   LiveEdgeExecutor,
@@ -110,6 +110,7 @@ export class SavedPositionBrowserAdapter {
           return { kind: 'unavailable' }
         }
         scroller.scrollTop = request.desired.offsetPx
+        noteScrollWrite('navigation')
         result = {
           kind: 'positioned',
           scrollTop: scroller.scrollTop,

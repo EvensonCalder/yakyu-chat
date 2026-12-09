@@ -1,5 +1,5 @@
 // @scope.file sdk.diagnostics.channel
-// @hash sha256:7545dcf51e357272
+// @hash sha256:fa7ab75198b86f68
 // @ref default sdk.core.e2ee.stanza_adapter sha256:332d15b75d9635b4
 // Own the process-wide diagnostic pub/sub channel and discriminated DiagnosticEvent union for SDK observability across multi-entry builds. Enforces lazy payload construction when no listener subscribes, per-subscriber snapshot isolation, and exception containment on hot send/merge paths.
 
@@ -128,7 +128,7 @@ export type RecountDeferralReason =
   | 'active-skipped'
   /** No metadata for the entity — nothing to correct. */
   | 'no-meta'
-  /** No read position was ever established, and a bare zero cannot be trusted. */
+  /** No read position was ever established, and the archive count would lower the shown one. */
   | 'pointerless-defer'
   /** A remote XEP-0490 position is still being resolved. */
   | 'pending-remote-displayed'

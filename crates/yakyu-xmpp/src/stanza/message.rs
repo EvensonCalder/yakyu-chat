@@ -1,6 +1,6 @@
 // @scope.file yakyu_xmpp.stanza.message
 // @hash sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // Build and parse rich XMPP message stanzas covering 1:1/groupchat messaging, OX (XEP-0373/0374), edits (XEP-0308), retractions (XEP-0424), reactions (XEP-0444), replies (XEP-0461), fallbacks (XEP-0428), receipts (XEP-0184), chat states (XEP-0085), chat markers (XEP-0333), stanza/origin IDs (XEP-0359), delays (XEP-0203), carbons (XEP-0280), SFS/ESFS (XEP-0447/0448), OOB (XEP-0066), forwarded copies (XEP-0297), Fluux polls, and saved messages.

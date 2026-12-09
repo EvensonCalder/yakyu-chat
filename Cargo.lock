@@ -3040,9 +3040,9 @@ checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
 
 [[package]]
 name = "sequoia-openpgp"
-version = "2.5.1"
+version = "2.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a34b9872c1b2fb964545df58e41927a705f7f7ed06db2a592d95502d58eb18d"
+checksum = "5536012c39eabd2d51da6308c96995a86c966bf4ae872efd4f7f9b2043f70315"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -3588,6 +3588,10 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
+name = "tls-trust-policy"
+version = "0.1.0"
 
 [[package]]
 name = "tokio"
@@ -4499,6 +4503,7 @@ dependencies = [
  "sha1",
  "sha2 0.10.9",
  "thiserror 2.0.21",
+ "tls-trust-policy",
  "tokio",
  "tokio-rustls",
  "tracing",

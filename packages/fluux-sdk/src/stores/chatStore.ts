@@ -1,9 +1,9 @@
 // @scope.file sdk.stores.chat_store
-// @hash sha256:fa9faee90c68b612
+// @hash sha256:6e2ff9838d08f4be
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
-// @ref default sdk.history.cache_loaders sha256:6d800d0b625ca55d
+// @ref default sdk.history.cache_loaders sha256:fc75ca3a81852310
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
@@ -34,9 +34,10 @@
 // @ref default sdk.utils.marker_debug sha256:47527430ada39271
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.reactions sha256:3acc79739346c0e8
-// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+// @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
-// @ref default sdk.utils.xmpp_error sha256:8486836859964020
+// @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
+// @ref default sdk.utils.measure sha256:d5dd6d9f8d79bcb2
 // Owns 1:1 conversation state, resident message sliding windows, drafts, MAM query/gap/coverage metadata, typing timeouts, and local persistence for an account. Delegates read-position transitions, archive merges, and map fan-out to shared store primitives while enforcing account-scoped isolation and message identity reconciliation.
 
 import { saveDateLookupPage } from './shared/dateLookupCache'
@@ -120,6 +121,7 @@ import { lastMessageTimestamp, clearCoverageEntry, clearGapAnchor } from './shar
 import { backfillArchiveIds, sortMessagesByTimestamp } from './shared/messageArrayUtils'
 import { archiveMoment, revivesArchivedConversation } from './shared/archiveRevival'
 import { savedStore } from './savedStore'
+import { timedActivation } from '../utils/measure'
 
 const STORAGE_KEY_BASE = 'xmpp-chat-storage'
 
@@ -758,10 +760,14 @@ interface ChatState {
    * Reconcile a non-active conversation's unread count against the durable
    * archive: a coverage-gated cursor count from the effective read
    * boundary, plus the transient (`noLocalStore`) overlay, capped at 999 —
-   * never a bounded resident/cache slice. Commits only on an exact
-   * derivation; every uncertain case (un-migrated/pending read state,
-   * pointerless-with-count, incomplete coverage) leaves the last TRUSTED
-   * count untouched rather than writing a provisional one. `mentionsCount` is
+   * never a bounded resident/cache slice. Commits only a derivation that is
+   * exact for the history it covers; every uncertain case (un-migrated/pending
+   * read state, a pointerless derivation below the shown count, incomplete
+   * coverage) leaves the last TRUSTED count untouched rather than writing a
+   * provisional one. With a read pointer the committed count is exact. Without
+   * one it is a lower bound: the derivation sees history from the floor only,
+   * and a higher one replaces unread from before the floor rather than adding
+   * to it (see `pointerlessDefers`). `mentionsCount` is
    * never written here (see `readState.ts`'s `RecomputeOutcome` doc). Latest-
    * wins across concurrent recounts for the same conversation.
    *
@@ -1471,10 +1477,10 @@ function scheduleReadPointerBackfill(
         // `historyFloor`. That is NOT the common case here, though: this backfill
         // only ever enqueues pointerless conversations, and a pre-#1081 restore
         // typically carries a non-zero persisted `unreadCount`. For that shape,
-        // `pointerlessDefers` stands the recount down before `historyFloor` is
-        // ever consulted, and the badge stays stale until the
-        // pointer itself resolves. With a persisted zero (or no floor at all),
-        // `if (!floor) return` defers it too, as it does everywhere.
+        // `pointerlessDefers` refuses any recount that would lower it, so the
+        // badge only rises from `historyFloor` until the pointer itself
+        // resolves. With no floor at all, `if (!floor) return` defers the
+        // recount, as it does everywhere.
         //
         // The read POSITION is still never inferred here: pointerless entities
         // count from the floor and the recount commits nothing but unreadCount,
@@ -1991,7 +1997,7 @@ export function createChatStore(owner: {
         if (prevId && prevId !== id) chatReadTracker.deactivate(prevId)
       },
 
-      activateConversation: async (id) => {
+      activateConversation: timedActivation('roomOpen:chat', async (id) => {
         const token = runtime.beginActivation()
         const isCurrent = id ? runtime.captureEntity(id) : () => true
         set({ activationTarget: id })
@@ -2068,7 +2074,7 @@ export function createChatStore(owner: {
         // swaps straight from loading surface to content with no empty-state frame.
         get().setActiveConversation(id)
         set({ activationPending: false })
-      },
+      }),
 
       addConversation: (conv) => {
         set((state) => {

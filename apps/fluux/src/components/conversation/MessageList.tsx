@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_list
-// @hash sha256:6c1a1f0310a4f28f
+// @hash sha256:bfc9a2ca100f039d
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
 // @ref default app.components.conversation.fab_animation_class sha256:f1470e37373761b2
@@ -13,16 +13,16 @@
 // @ref default app.components.conversation.row_growth_signature sha256:cb63fbe681ca4ef6
 // @ref default app.components.conversation.row_height_estimator sha256:ba7c22ae569c52a7
 // @ref default app.components.conversation.settled_row_snapshot sha256:c5422b11288418c4
-// @ref default app.components.conversation.tanstack_message_virtualizer sha256:25e7d1ec0bb26fed
+// @ref default app.components.conversation.tanstack_message_virtualizer sha256:c8b0dcd9883f3487
 // @ref default app.components.conversation.use_arrival_jump sha256:138d06d328269677
 // @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
-// @ref default app.components.conversation.use_message_list_scroll sha256:3418400bd8522d30
+// @ref default app.components.conversation.use_message_list_scroll sha256:3b935ce2da19de05
 // @ref default app.components.conversation.use_row_metrics sha256:a7800c8e9445c3b6
-// @ref default app.components.conversation.use_static_context_landing sha256:8370193ac502576b
+// @ref default app.components.conversation.use_static_context_landing sha256:91449006149f3d84
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
 // @ref default app.hooks.use_focused_visible_rows sha256:d6c8b6dc650e7ee8
 // @ref default app.hooks.use_message_copy sha256:7922a1a433960128
-// @ref default app.hooks.use_render_cost_probe sha256:c7a4b63e7346210f
+// @ref default app.hooks.use_render_cost_probe sha256:c24c0f9b05b03763
 // @ref default app.hooks.use_viewport_observer sha256:d9777001cbc5c82e
 // @ref default app.utils.anomaly_metric sha256:c70f81bd27694c89
 // @ref default app.utils.feature_flags sha256:ad75f2235760eece
@@ -114,6 +114,7 @@ import { Tooltip } from '../Tooltip'
 import { MessageSelectionBar } from './MessageSelectionBar'
 import { findResidentRowIndex, lastVisibleRowId, messageRowId, messageRowKey, messageRowKeys, messageRowReceipt } from './messageRowIdentity'
 import { useArrivalJump } from './useArrivalJump'
+import { useArrivalOverlap } from './useArrivalOverlap'
 import { ForwardMessageProvider } from './forwardMessageContext'
 
 // Selection is row-identified; an id-less row falls back to its client id.
@@ -196,6 +197,7 @@ export function MessageList<T extends BaseMessage>({
   const isLoading = !!loadingState
   // Detect render loops before they freeze the UI
   detectRenderLoop('MessageList', messageIngressVersion)
+  useArrivalOverlap(conversationId)
 
   // The numerator of the render rates, counted in the render body rather than an
   // effect. An effect with no dependency array would survive dead-code elimination

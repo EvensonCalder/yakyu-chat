@@ -2,7 +2,7 @@
 // @hash sha256:ba609246f9096aa1
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.stores.shared.last_message_utils sha256:6d2c081e359e7247
-// @ref default sdk.stores.shared.read_state sha256:07019065de235461
+// @ref default sdk.stores.shared.read_state sha256:9604ab41e6ffa992
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c

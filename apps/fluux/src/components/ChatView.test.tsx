@@ -740,6 +740,7 @@ describe('ChatView', () => {
     it('shows Reply on both older and newest messages', async () => {
       render(<ChatView />)
 
+      // Issue #61: each rendered row owns its Reply action, including the newest.
       for (const text of ['Hello there!', 'Another message']) {
         const row = screen.getByText(text).closest('[data-message-id]') as HTMLElement
         fireEvent.mouseEnter(row)

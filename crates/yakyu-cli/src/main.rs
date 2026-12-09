@@ -3,7 +3,7 @@
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.cli sha256:9861d38b7dcec17b
 // @ref default yakyu_cli.commands sha256:2b7cb4b08ead6d98
-// @ref default yakyu_cli.tui sha256:c5cc2bf1170dcfd3
+// @ref default yakyu_cli.tui sha256:28a4eb35716408a7
 // Dual-mode `yakyu` binary entrypoint wiring clap argument parsing, stderr-only verbose tracing, full-screen ratatui TUI (default), and headless JSON CLI execution.
 
 use std::io::{self, Write};

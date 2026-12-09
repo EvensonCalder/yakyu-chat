@@ -39,7 +39,7 @@ thiserror = "2"
 tracing = "0.1"
 uuid = { version = "1", features = ["v4", "serde", "js"] }
 aes-gcm = "0.10"
-sequoia-openpgp = { version = "2.5.0", default-features = false, features = [
+sequoia-openpgp = { version = "2.6.0", default-features = false, features = [
     "crypto-rust",
     "compression-deflate",
     "allow-experimental-crypto",

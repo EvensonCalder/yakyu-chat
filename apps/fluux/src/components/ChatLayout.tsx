@@ -35,7 +35,7 @@
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.hooks.use_roster_actions sha256:71b57e2fb8443386
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Own the authenticated multi-pane application shell, routing sidebar views, lazy-loaded secondary panels, modal hosting, keyboard focus zones, and isolated GlobalEffects so high-frequency notification hooks never cascade re-renders.
 

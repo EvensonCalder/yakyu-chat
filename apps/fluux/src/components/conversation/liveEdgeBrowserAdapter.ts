@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.live_edge_browser_adapter
-// @hash sha256:a5a4eb0d331669e2
+// @hash sha256:0526ea11c9fb453c
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.pin_bottom_run sha256:bd288accbe1ed279
 // @ref default app.components.conversation.pin_repaint_burst sha256:a1afde3445b2da26
@@ -8,6 +8,7 @@
 // @ref default app.utils.anomaly_observation sha256:4959323c01f480ad
 // @ref default app.utils.render_cost_probe sha256:9c8af215315db589
 // Browser-side LiveEdgeExecutor and emergency bottom-write adapter implementing WebKit tail-layout flushes, BOTTOM_PIN_TOLERANCE missed-frame self-healing, adapter-scoped repaint-burst coalescing for content arrivals, background-MAM repaint suppression, and overflowY stale-paint repair under a controller lease.
+import { noteScrollOverlap, noteScrollWrite } from './scrollGestureTelemetry'
 import { createScrollAnimation } from './scrollAnimationStep'
 import type { MessageVirtualizer, ScrollWriteOwner } from './messageVirtualizer'
 import { messageRowElements } from './messageRowIdentity'
@@ -139,10 +140,12 @@ export class LiveEdgeBrowserAdapter {
     const scroller = this.options.getScroller()
     if (!scroller) return false
     const virtualizer = this.options.getVirtualizer()
+    noteScrollOverlap('followNewest')
     if (virtualizer && virtualizer.itemCount > 0) {
       virtualizer.scrollToIndex(virtualizer.itemCount - 1, { align: 'end' })
     } else {
       scroller.scrollTop = scroller.scrollHeight
+      noteScrollWrite('reconcile')
     }
     this.options.recordProgrammaticWrite(this.options.getActiveConversationId())
     input.rememberBottomIntent()
@@ -251,6 +254,8 @@ export class LiveEdgeBrowserAdapter {
         options.observeGeometry(request.conversationId)
         if (!lease.isCurrent()) return { kind: 'unavailable' }
         const virtualizer = options.getVirtualizer()
+        // Every frame of a follow run counts, whether or not this one has to write.
+        noteScrollOverlap('followNewest')
 
         if (!virtualizer) {
           const firstFrame = !initialized
@@ -259,15 +264,17 @@ export class LiveEdgeBrowserAdapter {
           scroller.scrollTop = ports.smoothNonVirtualized
             ? animate(before, target)
             : target
+          const after = scroller.scrollTop
+          if (after !== before) noteScrollWrite('reconcile')
           options.recordProgrammaticWrite(request.conversationId)
           initialized = true
-          const animating = ports.smoothNonVirtualized && scroller.scrollTop !== target
+          const animating = ports.smoothNonVirtualized && after !== target
           ports.rememberBottomIntent()
           return {
             kind: 'positioned',
-            scrollTop: scroller.scrollTop,
+            scrollTop: after,
             atLiveEdge: distanceFromBottom(scroller) < AT_BOTTOM_THRESHOLD,
-            wrote: animating || scroller.scrollTop !== before,
+            wrote: animating || after !== before,
             reassert: animating || (firstFrame && ports.trigger === 'switch'),
           }
         }

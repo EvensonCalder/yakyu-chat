@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.connection_utils
-// @hash sha256:dc72166db759259e
+// @hash sha256:cfe52d94599cdb68
 // @ref default sdk.utils.deadline sha256:0f2975ac425f8046
 // Provides pure connection lifecycle helpers extracted from `Connection` and `XMPPClient`: timeout racing, forceful `xmpp.js` client/transport disposal without hanging on dead sockets, wake-from-sleep timer-drift detection, network settle delay budgets, and dead-socket error classification.
 
@@ -12,6 +12,7 @@
 
 import { raceDeadline } from '../../utils/deadline'
 import type { Client, ClientEventMap } from '@xmpp/client'
+import { retireFastExchange } from '../fastServerProof'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 //
@@ -45,7 +46,7 @@ export function captureTransportDisconnectHandlers(client: Client): void {
 }
 
 // @scope.begin sdk.connection.transport_disposal kind=fn
-// @hash sha256:1733e3e2a156dc47
+// @hash sha256:5c51eaec2b25ac11
 // @implements spec.connection sha256:695901b5840f8b1c
 // Keep errors from an abandoned socket within the retired client.
 /**
@@ -53,20 +54,29 @@ export function captureTransportDisconnectHandlers(client: Client): void {
  *
  * Unlike client.stop() which tries to send </stream:stream> and wait for
  * server close (which can hang when the socket is dead), this:
- * 1. Runs captured transport cleanup and strips listeners to contain stale events
- * 2. Force-closes the underlying WebSocket
+ * 1. Ends a FAST sign-in still waiting on the server, applying nothing it brings
+ * 2. Runs captured transport cleanup and strips listeners to contain stale events
+ * 3. Force-closes the underlying WebSocket
  *
  * Use this during reconnection when the socket is already dead.
  * For user-initiated disconnect, use the graceful stop() instead.
  */
 export function forceDestroyClient(client: RetiredClient): void {
+  // Before the listeners go, as the FAST exchange's own 'disconnect' listener
+  // goes with them: an exchange still waiting on the server would otherwise go
+  // on to apply its success, or remove the token, after the client is gone.
+  retireFastExchange(client)
+
   // Strip all event listeners to prevent stale events from interfering
   // with the reconnection flow. xmpp.js Client extends EventEmitter.
   try {
     if (typeof client.removeAllListeners === 'function') {
       client.removeAllListeners()
-      client.on?.('error', () => {})
     }
+    // Work still pending on the client, such as the SDK's sign-in deadline or an
+    // IQ timeout, ends in xmpp.js emitting 'error', which throws out of its
+    // promise chain as an unhandled rejection when nothing listens.
+    if (typeof client.on === 'function') client.on('error', () => {})
   } catch {
     // Ignore — client may be in a broken state
   }

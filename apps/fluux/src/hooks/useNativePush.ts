@@ -7,7 +7,7 @@
 // @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
 // @ref default sdk.core.modules.push sha256:f340e055a3bd4de5
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // Manages Apple/native APNs push registration lifecycle, per-account storage migration, serialized register/disable/retire-legacy queues, and logout content revocation. Tracks per-registrar generation and session counters so stale token requests or concurrent toggles cannot overwrite newer state.
 

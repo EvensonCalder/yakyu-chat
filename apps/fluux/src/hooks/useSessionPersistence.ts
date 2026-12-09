@@ -1,9 +1,9 @@
 // @scope.file app.hooks.use_session_persistence
-// @hash sha256:255662a8e07aa5ab
+// @hash sha256:fc121b4c737efac9
 // @ref default app.config.well_known_servers sha256:7c2079cbea325b45
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.startup.reconnect_intent sha256:13d5b75542612959
 // @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
@@ -17,20 +17,21 @@
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_connection_actions sha256:7f4a53335e0577ed
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
 // Single owner of startup auto-reconnection across tab sessions, FAST tokens, and native keychain credentials, exposing startupPending synchronously so the login form never flashes ahead of a pending reconnect. Guards stale attempts via an epoch counter, honors replacing login links, and allows at most one keychain fallback retry per settled failure episode to prevent infinite auth loops.
 
 import { prepareNativePushAccount } from '@/hooks/useNativePush'
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { connectionStore, useXMPPContext, useConnectionActions, getBareJid, getDomain, deleteFastToken } from '@fluux/sdk'
+import { connectionStore, useXMPPContext, useConnectionActions, getBareJid, getDomain, deleteFastToken, classifyConnectionError } from '@fluux/sdk'
 import { useRosterStore, useConnectionStore } from '@fluux/sdk/react'
 import type { ConnectOptions, LoginPrefill } from '@fluux/sdk'
 import { getResource } from '@/utils/xmppResource'
 import { platform } from '@/platform'
 import { getCredentials, hasSavedCredentials } from '@/utils/keychain'
-import { getReconnectIntent } from '@/utils/reconnectIntent'
+import { isStartupReconnectAllowed } from '@/utils/reconnectIntent'
 import { isShuttingDown } from '@/utils/appShutdown'
 import { getConnectionServerOptions } from '@/config/wellKnownServers'
 import { standaloneStartupReconnect } from '@/utils/startupReconnect'
@@ -65,11 +66,11 @@ export interface SessionPersistence {
 
 /**
  * Whether a reopen will reconnect by itself: a tab session, a remembered FAST
- * token or a native keychain password, unless the user logged out, the app is
- * quitting, or a login link (web: URL parameters) names another account.
+ * token or a native keychain password, unless the user stopped reconnecting,
+ * the app is quitting, or a login link (web: URL parameters) names another account.
  */
 export function startupReconnectExpected(): boolean {
-  if (getReconnectIntent() === 'logged-out' || isShuttingDown()) return false
+  if (!isStartupReconnectAllowed() || isShuttingDown()) return false
   if (useLoginPrefillStore.getState().prefill) return false
   return getSession() !== null || standaloneStartupReconnect() !== null
 }
@@ -139,13 +140,13 @@ export function useSessionPersistence(
   }, [])
 
   const startupObsolete = useCallback(
-    (epoch: number) => epoch !== startupEpochRef.current || getReconnectIntent() === 'logged-out' || isShuttingDown(),
+    (epoch: number) => epoch !== startupEpochRef.current || !isStartupReconnectAllowed() || isShuttingDown(),
     [],
   )
 
   // The one place a startup path connects. Nothing happens for an attempt that
-  // was replaced by a login link, logged out or overtaken by a shutdown in the
-  // meantime. With `saveForReload`, the tab session that reloads sign in from
+  // was replaced by a login link, cancelled, logged out or overtaken by shutdown.
+  // With `saveForReload`, the tab session that reloads sign in from
   // is saved with this sign-in's credentials as soon as the server accepts it,
   // so a password changed during the setup that follows replaces them; nothing
   // is saved for an attempt that was replaced, logged out or overtaken by then.
@@ -255,8 +256,10 @@ export function useSessionPersistence(
       }
       await connecting
     } catch (err) {
-      console.log('[Auth] Reconnection failed:', err instanceof Error ? err.message : err)
-      clearSession()
+      const message = err instanceof Error ? err.message : String(err)
+      console.log('[Auth] Reconnection failed:', message)
+      // A refused transport does not invalidate the saved account credentials.
+      if (classifyConnectionError(err) !== 'connection-policy') clearSession()
       isResumptionRef.current = false
     }
   }, [claimConnection, i18n.language, restoreOwnAvatarFromCache, setContacts, setHttpUploadService, setOwnNickname, setServerInfo, startupConnect, updateOwnResource])
@@ -407,14 +410,9 @@ export function useSessionPersistence(
     if (!enabled || autoReconnectCheckedRef.current || status !== 'disconnected') return
     autoReconnectCheckedRef.current = true
 
-    // Single source of truth: if the user deliberately logged out, never
-    // auto-reconnect — no matter which credential (sessionStorage session,
-    // FAST token or keychain password) happened to survive cleanup, and
-    // regardless of the webview reload that resets the in-memory guard above.
-    // The intent is persisted in localStorage so it survives that reload;
-    // logout sets it synchronously before any cleanup runs. This replaces the
-    // previous "delete the credential fast enough to beat the reload" race
-    // with a guard that runs first. `startupPending` already folded it in.
+    // Surviving credentials do not override logout or this desktop session's
+    // cancellation. Both stops survive reload; only logout survives a fresh
+    // launch. `startupPending` already applied that startup-only gate.
     if (!startupPending) return
     void runStartup(startupEpochRef.current)
   }, [enabled, status, startupPending, runStartup])

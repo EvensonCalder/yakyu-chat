@@ -1,7 +1,7 @@
 // @scope.file sdk.utils.forward_origin
 // @hash sha256:313a572e69778592
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
+// @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.room_message_link sha256:8bc1d1320e95c75d

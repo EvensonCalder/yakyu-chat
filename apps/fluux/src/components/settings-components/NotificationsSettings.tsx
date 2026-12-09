@@ -9,9 +9,9 @@
 // @ref default app.utils.window_behavior sha256:eb14b4323345254d
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Render platform-adaptive permission and delivery settings with a local volume control for app-played alerts. Guards async permission refreshes with a monotonic read counter to prevent stale focus/unmount overwrites.
 import { useState, useEffect, useRef, useCallback, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'

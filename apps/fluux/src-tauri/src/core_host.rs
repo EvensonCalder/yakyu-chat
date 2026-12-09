@@ -1,20 +1,21 @@
 // @scope.file tauri.core_host
-// @hash sha256:6c6c118d8a396572
+// @hash sha256:2c2ae782b9102bb5
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:b633865158804d70
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // @ref default tauri.notifications.mod sha256:6f36ff2ef3b22a13
-// @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.session sha256:74723d4cfcee24a3
+// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.session sha256:62869c18fe881afc
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
-// @ref default yakyu_xmpp.transport_native sha256:0497d4637bb3e891
+// @ref default yakyu_xmpp.transport_native sha256:c35e3a5a3705dd91
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
 // @ref.ignore yakyu_cli.config : AtomicU64::load is std::sync::atomic, not yakyu_cli.config.
+// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
 // Native Tauri host managing the multi-account `YakyuRuntime`, zero-migration OpenPGP key vault bridge (`TauriKeyVaultBackend` over `<app_data>/openpgp/<sanitized_jid>.tsk.asc` + OS keychain), cancel-safe XMPP event polling with uncancellable event processing, periodic keepalive pings and exponential-backoff auto-reconnect with sleep/wake nudging, native OS notification delivery for unfocused/minimized/headless windows, headless macOS Dock & tray unread badge synchronization, IPC commands, and resident-account-gated desktop 30-second idle WebView destruction & on-demand recreation.
 
 use std::collections::HashMap;
@@ -2540,12 +2541,17 @@ impl YakyuCoreHost {
                     .account(account_jid)
                     .ok()
                     .and_then(|acc| acc.bound_jid().map(str::to_owned));
+                let connection_security = rt
+                    .account(account_jid)
+                    .ok()
+                    .and_then(|acc| acc.connection_security());
                 self.mark_reconnected(account_jid);
                 rt.event_bus().emit(CoreEvent::ConnectionChanged {
                     account_jid: account_jid.to_string(),
                     status: ConnectionStatus::Connected,
                     bound_jid,
                     fast_token: None,
+                    connection_security,
                 });
                 return;
             }
@@ -2623,12 +2629,17 @@ impl YakyuCoreHost {
                         .account(&account_jid)
                         .ok()
                         .and_then(|acc| acc.bound_jid().map(str::to_owned));
+                    let connection_security = rt
+                        .account(&account_jid)
+                        .ok()
+                        .and_then(|acc| acc.connection_security());
                     self.mark_reconnected(&account_jid);
                     rt.event_bus().emit(CoreEvent::ConnectionChanged {
                         account_jid: account_jid.clone(),
                         status: ConnectionStatus::Connected,
                         bound_jid,
                         fast_token: None,
+                        connection_security,
                     });
                     return;
                 }
@@ -2658,12 +2669,17 @@ impl YakyuCoreHost {
                         .account(&account_jid)
                         .ok()
                         .and_then(|acc| acc.bound_jid().map(str::to_owned));
+                    let connection_security = rt
+                        .account(&account_jid)
+                        .ok()
+                        .and_then(|acc| acc.connection_security());
                     self.mark_reconnected(&account_jid);
                     rt.event_bus().emit(CoreEvent::ConnectionChanged {
                         account_jid: account_jid.clone(),
                         status: ConnectionStatus::Connected,
                         bound_jid,
                         fast_token: None,
+                        connection_security,
                     });
                     return;
                 }
@@ -2689,12 +2705,17 @@ impl YakyuCoreHost {
                 .account(&account_jid)
                 .ok()
                 .and_then(|acc| acc.bound_jid().map(str::to_owned));
+            let connection_security = rt
+                .account(&account_jid)
+                .ok()
+                .and_then(|acc| acc.connection_security());
             self.mark_reconnected(&account_jid);
             rt.event_bus().emit(CoreEvent::ConnectionChanged {
                 account_jid: account_jid.clone(),
                 status: ConnectionStatus::Connected,
                 bound_jid,
                 fast_token: None,
+                connection_security,
             });
             return;
         }
@@ -2750,6 +2771,13 @@ impl YakyuCoreHost {
                         code: "auth_refused".to_owned(),
                         message: reason.to_owned(),
                     });
+                } else if err.is_fatal_security_error() {
+                    self.mark_user_disconnected(&account_jid);
+                    rt.event_bus().emit(CoreEvent::Error {
+                        account_jid: Some(account_jid.clone()),
+                        code: err.code().to_owned(),
+                        message: err.to_string(),
+                    });
                 } else {
                     self.record_reconnect_failure(&rt, &account_jid, &err.to_string());
                 }
@@ -2771,6 +2799,7 @@ impl YakyuCoreHost {
                 status: ConnectionStatus::Reconnecting,
                 bound_jid: None,
                 fast_token: None,
+                connection_security: None,
             });
         }
     }
@@ -2789,6 +2818,7 @@ impl YakyuCoreHost {
                 status: ConnectionStatus::Reconnecting,
                 bound_jid: None,
                 fast_token: None,
+                connection_security: None,
             });
         }
     }
@@ -4791,6 +4821,7 @@ mod tests {
                 status: ConnectionStatus::Reconnecting,
                 bound_jid: None,
                 fast_token: None,
+                connection_security: None,
             },
         );
 
@@ -5073,6 +5104,7 @@ mod tests {
             status: ConnectionStatus::Disconnected,
             bound_jid: None,
             fast_token: None,
+            connection_security: Some(yakyu_core::ConnectionSecurityReport::disconnected()),
         });
 
         // 2. SM-resume reconnect succeeds and refreshes `fast_handles` from runtime (capturing
@@ -5173,6 +5205,7 @@ mod tests {
             status: ConnectionStatus::Disconnected,
             bound_jid: None,
             fast_token: None,
+            connection_security: Some(yakyu_core::ConnectionSecurityReport::disconnected()),
         });
         let (newer_seq, newer_ev) = sub.next().await.expect("newer Disconnected event queued");
         assert!(

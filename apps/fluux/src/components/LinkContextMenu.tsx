@@ -1,6 +1,6 @@
 // @scope.file app.components.link_context_menu
 // @hash sha256:7c0a6224f1ebc7c3
-// @ref default app.hooks.use_focus_trap sha256:107179f5b42f9988
+// @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
 // @ref default app.utils.open_in_browser sha256:b572e50b3d682716
 // Render a focus-trapped popover context menu for message hyperlinks offering clipboard copy and external browser opening (omitted for xmpp: URIs).

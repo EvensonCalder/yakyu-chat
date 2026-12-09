@@ -1,8 +1,8 @@
 // @scope.file sdk.hooks.use_connection_status
-// @hash sha256:d877f0a516c3073c
+// @hash sha256:19dba8850c91c38a
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Expose a minimal connection lifecycle subscription (status, jid, error, discoveryFailure, and status booleans) to avoid handshake re-render bursts caused by subscribing to the full connection store.
-
+import type { ConnectionErrorKind } from '../core/modules/transportErrors'
 import type { DiscoveryFailure } from '../core/types/connection'
 import { useMemo } from 'react'
 import { useConnectionStore } from '../react/storeHooks'
@@ -34,6 +34,7 @@ export function useConnectionStatus(): {
   status: ConnectionStatus
   jid: string | null
   error: string | null
+  errorKind: ConnectionErrorKind | null
   discoveryFailure: DiscoveryFailure | null
   isConnected: boolean
   isConnecting: boolean
@@ -42,6 +43,7 @@ export function useConnectionStatus(): {
   const status = useConnectionStore((s) => s.status)
   const jid = useConnectionStore((s) => s.jid)
   const discoveryFailure = useConnectionStore((s) => s.discoveryFailure)
+  const errorKind = useConnectionStore((s) => s.errorKind)
   const error = useConnectionStore((s) => s.error)
 
   return useMemo(
@@ -49,11 +51,12 @@ export function useConnectionStatus(): {
       status,
       jid,
       error,
+      errorKind,
       discoveryFailure,
       isConnected: status === 'online',
       isConnecting: status === 'connecting',
       isReconnecting: status === 'reconnecting',
     }),
-    [status, jid, error, discoveryFailure]
+    [status, jid, error, errorKind, discoveryFailure]
   )
 }

@@ -1,18 +1,18 @@
 // @scope.file yakyu_core.runtime
-// @hash sha256:b633865158804d70
+// @hash sha256:75482b46cb8a33b9
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_core.session sha256:74723d4cfcee24a3
+// @ref default yakyu_core.session sha256:62869c18fe881afc
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
-// @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
+// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_store.sqlite sha256:3c30c1c38a51f2a8
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.transport_native sha256:0497d4637bb3e891
-// @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
-// @ref default yakyu_core.lib sha256:9525944224642a3d
+// @ref default yakyu_xmpp.transport_native sha256:c35e3a5a3705dd91
+// @ref default yakyu_xmpp.transport_wasm sha256:2650f577bf1926c6
+// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
 // @ref default yakyu_store.indexeddb sha256:bf8e003ccdb6ce5a
 // Multi-account coordinator managing isolated `AccountSession` instances behind one unified `CoreCommand` dispatcher, `EventBus`, and `UiSnapshot` aggregator across Native and WebAssembly targets.
 
@@ -224,6 +224,7 @@ impl YakyuRuntime {
         net_cfg.host_override = cfg.host_override;
         net_cfg.port_override = cfg.port_override;
         net_cfg.tls_insecure = cfg.tls_insecure;
+        net_cfg.min_security_level = cfg.min_security_level.unwrap_or(0);
         net_cfg.direct_tls = match cfg.transport_mode {
             AccountTransportMode::Auto => None,
             AccountTransportMode::DirectTls => Some(true),

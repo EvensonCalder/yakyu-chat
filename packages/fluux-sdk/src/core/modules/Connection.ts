@@ -1,31 +1,30 @@
 // @scope.file sdk.core.modules.connection
-// @hash sha256:848f6406b6fc410c
+// @hash sha256:1a4cdaa456ba190a
 // @ref default sdk.connection.sm_policy sha256:2006c13aed3cc883
 // @ref default sdk.connection.sm_session sha256:795caab4b5896835
-// @ref default sdk.connection.state_machine sha256:7cfcb003f230e836
-// @ref default sdk.connection.transport_disposal sha256:1733e3e2a156dc47
-// @ref default sdk.core.caps sha256:93d6a0b17ad849ba
+// @ref default sdk.connection.state_machine sha256:caa05413964aa7c9
+// @ref default sdk.connection.transport_disposal sha256:5c51eaec2b25ac11
+// @ref default sdk.core.caps sha256:f25f10e6dd74780e
 // @ref default sdk.core.errors sha256:fa6dccf614da9ba0
 // @ref default sdk.core.fast_token_invalidation sha256:150ce6561804a0bc
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
-// @ref default sdk.core.modules.authentication sha256:aefd44a859e7f82d
+// @ref default sdk.core.modules.authentication sha256:47616652600415e5
 // @ref default sdk.core.modules.client_state_indication sha256:52e2f17fed3e9839
 // @ref default sdk.core.modules.connection_diagnostics sha256:f8e4f88f20378e66
-// @ref default sdk.core.modules.connection_utils sha256:dc72166db759259e
-// @ref default sdk.core.modules.proxy_manager sha256:94d131d086ce118a
+// @ref default sdk.core.modules.connection_utils sha256:cfe52d94599cdb68
+// @ref default sdk.core.modules.proxy_manager sha256:15b2656aeff6576e
 // @ref default sdk.core.modules.server_resolution sha256:05b3b0fbcdaac57e
-// @ref default sdk.core.modules.sm_patches sha256:9ee8d149d6bdc797
+// @ref default sdk.core.modules.sm_patches sha256:6db62090118fd704
 // @ref default sdk.core.modules.stream_errors sha256:cbbbba183ca2083d
-// @ref default sdk.core.modules.transport_errors sha256:3f30dc51f054fccd
+// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
 // @ref default sdk.core.sasl_plain_utf8 sha256:051785c360a1afad
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
-// @ref default sdk.utils.xmpp_error sha256:8486836859964020
+// @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
 // Owns the XMPP connection lifecycle, XEP-0198 Stream Management resumption, XEP-0484 FAST token auth, exponential-backoff reconnection, sleep/wake health checks, and XEP-0352 CSI coordination. Funnels all automatic reconnects through one reconnect gate while coordinating proxy/WebSocket fallback, SM persistence, and dead-transport teardown.
 
 import type { DiscoveryDiagnostics } from '../../utils/websocketDiscovery'
-import { installOrderTolerantErrors } from '../../utils/xmppError'
 import type { DiscoveryFailure, SmResumptionState } from '../types/connection'
 import { client, Client, Element, xml, jid as parseJid } from '@xmpp/client'
 import { getMechanism } from '@xmpp/client/lib/createOnAuthenticate.js'
@@ -33,19 +32,14 @@ import { createActor } from 'xstate'
 import { BaseModule, type ModuleDependencies } from './BaseModule'
 import type { ClientState, ConnectOptions, ConnectionMethod, SystemState } from '../types'
 import { getBareJid, getDomain, getLocalPart, getResource } from '../jid'
-import { installUtf8SaslPlain } from '../saslPlainUtf8'
+import { scramRefusalOf, ScramServerVerificationError } from '../scramServerSignature'
 import { getClientIdentity, getClientFeatures } from '../caps'
 import { NS_DISCO_INFO, NS_PING, NS_TIME } from '../namespaces'
 import { logDebug, logInfo, logWarn, logError as logErr } from '../logger'
 import {
   type SmPatchState,
+  COUNTED_STANZAS,
   createSmPatchState,
-  patchSmAckDebounce,
-  patchSmAckQueue,
-  patchIncomingUnparsableAddress,
-  patchSmInboundCount,
-  patchSmOutboundCount,
-  patchSmResumeQueue,
   flushSmAckDebounce,
   clearSmAckDebounce,
   setSmAckImmediate,
@@ -94,13 +88,17 @@ import { resolveSmRequestSeconds } from './smResumptionPolicy'
 import { ClientStateIndication } from './clientStateIndication'
 import { fetchFastToken, saveFastToken, deleteFastToken } from '../fastTokenStorage'
 import { invalidateFastTokenOnServer } from '../fastTokenInvalidation'
+import { FastExchangeEndedError, FastServerProofError, FastTokenFailureError, refuseUnverifiedSignIn } from '../fastServerProof'
 import { buildUserAgentElement } from '../userAgent'
 import { ProxyManager } from './proxyManager'
+import { ConnectionSecurityTracker } from './connectionSecurity'
 import { isConnectionTraceEnabled } from './connectionDiagnostics'
 import { humanizeStreamError } from './streamErrors'
-import { humanizeTransportError } from './transportErrors'
+import { ConnectionError, humanizeTransportError, classifyConnectionError } from './transportErrors'
 import { FastTokenLogoutError, ConnectionCancelledError } from '../errors'
 import { AuthenticationTracker } from './authentication'
+import { installXmppClientAdaptations } from './xmppClientAdaptations'
+import { createServerRequest, type ConnectionCredentials, type ConnectionSession, type ResolvedTransport } from './connectionSession'
 
 // Dev-only error logging (checks Vite dev mode, excludes test mode)
 const isDev = (() => {
@@ -233,7 +231,15 @@ const FOREGROUND_RETURN: WakeKind = {
 export class Connection extends BaseModule {
   private xmpp: Client | null = null
   private readonly authentications = new WeakMap<Client, AuthenticationTracker>()
-  private credentials: ConnectOptions | null = null
+  private session: ConnectionSession | null = null
+
+  private get credentials(): ConnectionCredentials | null {
+    return this.session?.credentials ?? null
+  }
+
+  private get connectionMethod(): ConnectionMethod | null {
+    return this.session?.transport.connectionMethod ?? null
+  }
 
   // Pull-based gate evaluated at the top of attemptReconnect(). Defaults to
   // always-allowed so non-app SDK consumers (bots) reconnect unconditionally.
@@ -247,6 +253,7 @@ export class Connection extends BaseModule {
    */
   private connectionActor: ConnectionActor
 
+  private connectionSecurity: ConnectionSecurityTracker
   // Proxy lifecycle manager (start / restart / stop with fallback chain)
   private proxyManager: ProxyManager
 
@@ -259,6 +266,12 @@ export class Connection extends BaseModule {
   supportsPresencePreApproval(): boolean {
     return !!this.xmpp && this.presencePreApprovalStreams.has(this.xmpp)
   }
+
+  // Stanzas resent behind a SASL2 <success> that resumes the stream, in receipt
+  // order, kept from the modules, and out of the Stream Management count of handled
+  // stanzas, until that resumption is confirmed (see the `element` and `stanza`
+  // listeners). `deliver` marks the ones xmpp.js emits as stanzas.
+  private inlineResumeHold: { client: Client; received: Array<{ stanza: Element; deliver: boolean }> } | null = null
 
   // SM state persistence (cache + storage)
   private smPersistence: SmPersistence
@@ -383,7 +396,7 @@ export class Connection extends BaseModule {
       this.shouldAutoReconnect = deps.shouldAutoReconnect
     }
 
-    // Create proxy manager
+    this.connectionSecurity = new ConnectionSecurityTracker(this.deps.proxyAdapter, report => this.stores.connection.setConnectionSecurity?.(report))
     this.proxyManager = new ProxyManager({
       proxyAdapter: deps.proxyAdapter,
       console: { addEvent: (msg, cat) => this.stores.console.addEvent(msg, cat) },
@@ -421,6 +434,10 @@ export class Connection extends BaseModule {
         this.logTrace(transitionMessage)
       }
 
+      if (status !== 'online' && status !== 'connecting' && !this.isReconnectingSubstate(stateValue, 'attempting')) {
+        this.connectionSecurity.clear()
+      }
+
       // Sync status to store
       const isVerifying = typeof stateValue === 'object' && 'connected' in stateValue && stateValue.connected === 'verifying'
       this.stores.connection.setStatus(status)
@@ -429,7 +446,7 @@ export class Connection extends BaseModule {
 
       // Sync error to store
       if (snapshot.context.lastError) {
-        this.stores.connection.setError(snapshot.context.lastError)
+        this.stores.connection.setError(snapshot.context.lastError, snapshot.context.lastErrorKind ?? undefined)
       }
 
       // Entering reconnecting.waiting schedules the next attempt in the state machine.
@@ -455,7 +472,7 @@ export class Connection extends BaseModule {
           const errorMsg = err instanceof Error ? err.message : String(err)
           logErr(`attemptReconnect: unhandled rejection: ${errorMsg}`)
           this.sendMachineEvent(
-            { type: 'CONNECTION_ERROR', error: errorMsg },
+            { type: 'CONNECTION_ERROR', error: errorMsg, errorKind: classifyConnectionError(err) },
             'attemptReconnect:unhandled-rejection'
           )
         })
@@ -600,9 +617,31 @@ export class Connection extends BaseModule {
     return !this.isReconnectingSubstate(previous, substate) && this.isReconnectingSubstate(current, substate)
   }
 
-  /** Detect the local Rust proxy WebSocket endpoint format. */
-  private isLocalProxyServer(server: string): boolean {
-    return server.startsWith('ws://127.0.0.1:') || server.startsWith('ws://[::1]:')
+  /**
+   * No minimum's native proxy target for the installed credentials. An explicit
+   * WebSocket URL names no native endpoint, so the account domain stands in.
+   */
+  private nativeFallbackTarget(domain: string): string {
+    const requested = this.session?.requestedServer
+    return requested?.kind === 'websocket' ? domain : requested?.address || domain
+  }
+
+  /**
+   * The sign-in endpoint as the desktop diagnostic log may keep it. An explicit
+   * WebSocket URL can carry a token in its path or query, so only its scheme,
+   * host and port are written.
+   */
+  private requestedServerForLog(): string {
+    const requested = this.session?.requestedServer
+    if (!requested) return ''
+    const endpoint = requested.address
+    if (requested.kind !== 'websocket') return endpoint
+    try {
+      const url = new URL(endpoint)
+      return `${url.protocol}//${url.host}`
+    } catch {
+      return 'WebSocket URL'
+    }
   }
 
   /**
@@ -752,11 +791,12 @@ export class Connection extends BaseModule {
 
     // Check connection mode
     const domain = getDomain(jid)
-    const userProvidedWebSocketUrl = server.startsWith('ws://') || server.startsWith('wss://')
+    const requestedServer = createServerRequest(server, domain)
+    const userProvidedWebSocketUrl = requestedServer.kind === 'websocket'
     // tls:// and tcp:// URIs are explicit server specs for the proxy (not WebSocket URLs)
-    const isExplicitTcpUri = server.startsWith('tls://') || server.startsWith('tcp://')
+    const isExplicitTcpUri = requestedServer.kind === 'tcp'
     const canUseProxy = this.proxyManager.hasProxy && !userProvidedWebSocketUrl
-    const preferWebSocketFirst = canUseProxy && !isExplicitTcpUri
+    let preferWebSocketFirst = canUseProxy && !isExplicitTcpUri
 
     // Debug logging
     this.stores.console.addEvent(
@@ -846,7 +886,7 @@ export class Connection extends BaseModule {
     // change the server accepts while an attempt is online (adoptChangedPassword)
     // carries over to the next attempt: the proxy fallback taken when the direct
     // WebSocket pre-check gives up during the post-connect setup.
-    const requestCredentials: ConnectOptions = { jid, password, server, resource, lang, disableSmKeepalive, rememberSession }
+    const requestCredentials: ConnectionCredentials = { jid, password, resource, lang, disableSmKeepalive, rememberSession }
     let attemptAuthentication: AuthenticationTracker | undefined
     const attemptConnection = async (resolvedServer: string, connectionMethod: ConnectionMethod): Promise<void> => {
       throwIfCancelled()
@@ -857,10 +897,10 @@ export class Connection extends BaseModule {
           transport: connectionMethod === 'proxy' ? 'native-tcp' : 'websocket',
         }
       }
-      this.stores.connection.setConnectionMethod(connectionMethod)
-      requestCredentials.server = resolvedServer
-      this.credentials = requestCredentials
-      this.installXmppClient({ jid, password: requestCredentials.password, server: resolvedServer, resource, lang, rememberSession })
+      const transport: ResolvedTransport = { server: resolvedServer, connectionMethod }
+      this.session = { credentials: requestCredentials, requestedServer, transport }
+      this.setConnectionMethod(connectionMethod)
+      this.installXmppClient(requestCredentials, transport)
       attemptAuthentication = this.xmpp ? this.authentications.get(this.xmpp) : undefined
       const attemptedSmState = this.hydrateStreamManagement(restoredSmState ?? undefined)
       this.setupHandlers()
@@ -877,11 +917,16 @@ export class Connection extends BaseModule {
     }
 
     try {
-      // Preferred path on desktop for domain inputs:
-      // 1) try a discovered or configured-fallback WebSocket first,
-      // 2) then fall back to SRV/proxy only if direct WebSocket fails.
-      // The winning endpoint is persisted in this.credentials.server and reused
-      // by reconnect attempts so we avoid repeating discovery/SRV checks each time.
+      const minimum = this.deps.getMinimumConnectionLevel?.(jid) ?? 0
+      this.proxyManager.setMinimumLevel(minimum)
+      if (minimum > 0) {
+        if (userProvidedWebSocketUrl || !canUseProxy) {
+          throw new ConnectionError('Minimum connection level requires a supported native TCP endpoint, not WebSocket', 'connection-policy')
+        }
+        preferWebSocketFirst = false
+      }
+      // Preserve No minimum's WebSocket preference. Numbered requirements must
+      // instead reach the native TLS gate before any XMPP authentication.
       if (preferWebSocketFirst) {
         const directWebSocketUrl = await resolveDirectWebSocket()
         throwIfCancelled()
@@ -890,17 +935,6 @@ export class Connection extends BaseModule {
             `Connection strategy: trying direct WebSocket first (${directWebSocketUrl})`,
             'connection'
           )
-
-          // Record the original server target in ProxyManager before the
-          // direct-WS attempt. credentials.server will soon hold the resolved
-          // wss:// URL, which is useless for starting the Rust proxy later —
-          // the proxy needs the original XMPP host/domain. If a later
-          // reconnect fails on direct WS and falls back to proxy, the
-          // ProxyManager reads this to bring the proxy up against the right
-          // target. Safe idempotent call; harmless if direct WS then fails
-          // and we fall through to the ensureProxy() path below, which also
-          // updates the same field.
-          this.proxyManager.setOriginalServer(server || domain)
 
           try {
             const timeoutSentinel = Symbol('direct-ws-precheck-timeout')
@@ -930,7 +964,9 @@ export class Connection extends BaseModule {
             // A cancelled request must neither clean up a client that may by
             // now belong to a newer request, nor start the proxy for it.
             throwIfCancelled()
-            if (this.isInTerminalState()) {
+            // A server that failed the SCRAM proof answered on this endpoint; another
+            // transport to the same account must not hide that refusal.
+            if (this.isInTerminalState() || webSocketError instanceof ScramServerVerificationError) {
               throw webSocketError
             }
             this.stores.console.addEvent(
@@ -986,6 +1022,14 @@ export class Connection extends BaseModule {
         logInfo('connect(): stale timed-out attempt superseded, ignoring')
         return
       }
+      if (error instanceof ScramServerVerificationError) {
+        // The server's side of the stream is signed in, and may hold a bound resource the
+        // client no longer reads. Close it now; doing it before the socket closes on its
+        // own also keeps the disconnect handler from replacing this error with a generic one.
+        this.cleanupClient()
+        // A saved session's startup retry would only meet the same server again.
+        this.sendMachineEvent({ type: 'SET_RETRY_INITIAL', retry: false }, 'connect:server-unproven')
+      }
       logError('Connection error:', error.message)
       logErr(`Connection error: ${error.message}`)
       // If the failure carries a relayed upstream stream-error condition (e.g.
@@ -997,18 +1041,23 @@ export class Connection extends BaseModule {
         // Retry even a first login: the credentials were never tested.
         this.sendMachineEvent({ type: 'SET_RETRY_INITIAL', retry: true }, 'connect:suspended-attempt')
       }
+      if (classifyConnectionError(error) === 'connection-policy') {
+        // Startup policy refusals may precede credentials installation. Leave a
+        // recoverable sign-in error, never a retry loop without an account.
+        this.sendMachineEvent({ type: 'SET_RETRY_INITIAL', retry: false }, 'connect:policy-refused')
+      }
       // Signal machine: initial connection failed. The machine's `connecting`
       // state routes CONNECTION_ERROR either to terminal.initialFailure
       // (default), to reconnecting.waiting (when SET_RETRY_INITIAL was set
       // to true by the caller), or — if a CONFLICT/AUTH_ERROR fired
       // synchronously from the stream-error handler — the machine is
       // already in a terminal state and CONNECTION_ERROR is ignored.
-      this.sendMachineEvent({ type: 'CONNECTION_ERROR', error: displayError }, 'connect:connection-error')
+      this.sendMachineEvent({ type: 'CONNECTION_ERROR', error: displayError, errorKind: classifyConnectionError(error) }, 'connect:connection-error')
       this.stores.console.addEvent(`Connection error: ${error.message}`, 'error')
       // Emit SDK event for connection error
       const discoveryFailure = attemptAuthentication?.wasRefused() || isAuthStreamError(error.message.toLowerCase())
         ? null : discoveryContext.failure
-      this.deps.emitSDK('connection:status', { status: 'error', error: displayError, discoveryFailure })
+      this.deps.emitSDK('connection:status', { status: 'error', error: displayError, errorKind: classifyConnectionError(error), discoveryFailure })
       this.emit('error', error)
       // Decide whether to throw based on the machine's POST-event state.
       // If the machine is in reconnecting.* the retry loop owns the outcome
@@ -1052,7 +1101,7 @@ export class Connection extends BaseModule {
     // Capture references needed for async cleanup before nulling them
     const clientToStop = this.xmpp
     const jidForSmCleanup = this.credentials?.jid
-    const serverForInvalidation = this.credentials?.server
+    const serverForInvalidation = this.session?.transport.server
     const shouldInvalidateFastToken = !!options.invalidateFastToken
 
     // Drop the client-side FAST token synchronously, in the same tick the UI
@@ -1079,7 +1128,7 @@ export class Connection extends BaseModule {
       this.xmpp = null
       flushSmAckDebounce(this.smPatchState, clientToStop)
     }
-    this.credentials = null
+    this.session = null
     this.smPersistence.clearCache()
     const clearPersistedSession = jidForSmCleanup ? this.smPersistence.clear(jidForSmCleanup) : undefined
 
@@ -1089,7 +1138,7 @@ export class Connection extends BaseModule {
 
     this.stores.connection.setStatus('disconnected')
     this.stores.connection.setJid(null)
-    this.stores.connection.setConnectionMethod(null)
+    this.setConnectionMethod(null)
     this.stores.connection.setAuthMechanism(null)
     this.stores.console.addEvent('Disconnected', 'connection')
     this.deps.emitSDK('connection:status', { status: 'offline' })
@@ -1206,6 +1255,15 @@ export class Connection extends BaseModule {
     this.cleanupClient()
     // Signal machine: cancel reconnect → transitions to disconnected
     this.sendMachineEvent({ type: 'CANCEL_RECONNECT' }, 'cancelReconnect:user')
+  }
+
+  reconnectForPolicyChange(): void {
+    // Retire setup work as well as the live socket when the saved policy changes.
+    this.disconnectOperationSeq += 1
+    if (this.isInReconnectingState()) {
+      this.sendMachineEvent({ type: 'CONNECTION_ERROR', error: 'Minimum connection level changed', errorKind: 'connection-policy' }, 'connection-policy-change')
+    }
+    this.handleDeadSocket({ source: 'connection-policy-change', immediateReconnect: true })
   }
 
   /**
@@ -1986,14 +2044,10 @@ export class Connection extends BaseModule {
    * Create an xmpp.js client instance with the given options.
    * Centralizes client creation for both initial connect and reconnect.
    *
-   * Note: The server parameter should already be a resolved WebSocket URL
-   * from resolveWebSocketUrl() or from stored credentials during reconnect.
+   * The service is the resolved WebSocket URL, including this attempt's security parameters.
    */
-  private createXmppClient(options: ConnectOptions): Client {
-    const { jid, password, server, resource, lang } = options
-    // Server should already be a WebSocket URL (resolved by connect() or stored from previous connect)
-    // Keep the fallback for backwards compatibility with stored credentials
-    const wsUrl = server.startsWith('ws') ? server : `wss://${server}/ws`
+  private createXmppClient(options: ConnectionCredentials, service: string): Client {
+    const { jid, password, resource, lang } = options
     const domain = getDomain(jid)
     // RFC 7622: the localpart is case-insensitive and xmpp.js lowercases the stream
     // header's from=. Send the authentication identity in the same form, otherwise
@@ -2009,7 +2063,7 @@ export class Connection extends BaseModule {
     )
 
     const xmppClient = client({
-      service: wsUrl,
+      service,
       domain,
       // Pass username so xmpp.js sets entity.jid = bare JID before opening the stream.
       // This lets @xmpp/client-core's header() attach from="user@domain" to the <open/>
@@ -2069,21 +2123,27 @@ export class Connection extends BaseModule {
         const saslStart = Date.now()
         let saslTimeoutId: ReturnType<typeof setTimeout> | undefined
         authentication.begin()
+        scramCheck.begin()
         try {
           await Promise.race([
             Promise.resolve(authenticate(creds, mechanism, userAgent)).then(() => {
               clearTimeout(saslTimeoutId)
+              // Refuse before the legacy stream restart: xmpp.js treats any success as final.
+              scramCheck.assertVerified()
               logInfo(`SASL complete (${Date.now() - saslStart}ms)`)
             }),
             new Promise<never>((_, reject) => {
               saslTimeoutId = setTimeout(() => {
                 logErr(`SASL timeout after ${SASL_AUTH_TIMEOUT_MS}ms`)
-                reject(new Error('SASL authentication timed out'))
+                reject(new ConnectionError('SASL authentication timed out', 'timeout'))
               }, SASL_AUTH_TIMEOUT_MS)
             }),
           ])
           authentication.succeeded()
         } catch (error) {
+          // Its stream is gone, and with it what the attempt was for: there is
+          // nothing to report.
+          if (error instanceof FastExchangeEndedError) return
           authentication.failed()
           throw error
         } finally {
@@ -2093,123 +2153,127 @@ export class Connection extends BaseModule {
     })
 
     this.authentications.set(xmppClient, authentication)
-    // xmpp.js reads an error's condition by child position; see the helper.
-    installOrderTolerantErrors(xmppClient)
-    xmppClient.on('send', element => authentication.sent(element))
-    xmppClient.on('element', element => authentication.received(element))
-
-    installUtf8SaslPlain(xmppClient.saslFactory)
-
-    // Wire FAST token persistence to the platform adapter (XEP-0484).
-    // Browsers default to localStorage; headless runtimes default to memory.
-    // Token saving is gated on rememberSession — users must opt in via "Remember Me".
-    const fastModule = xmppClient.fast
-    if (fastModule) {
-      const bareJid = getBareJid(jid)
-      fastModule.fetchToken = () => this.fetchStoredFastToken(bareJid)
-      fastModule.saveToken = options.rememberSession
-        ? (t: { mechanism: string; token: string; expiry?: string }) => {
-            logInfo(`FAST token saved (mechanism: ${t.mechanism}, expiry: ${t.expiry ?? 'none'})`)
-            this.saveStoredFastToken(bareJid, t)
-          }
-        : () => { /* rememberSession disabled — do not persist FAST token */ }
-      fastModule.deleteToken = () => {
-        // xmpp.js calls deleteToken() whenever it takes the "invalid token" path,
-        // including when no token existed (isTokenValid(undefined) === false).
-        // Only log when a token was actually present to avoid spurious noise on first login.
-        if (this.fetchStoredFastToken(bareJid) !== null) {
-          logInfo('FAST token invalidated/deleted')
-        }
-        this.deleteStoredFastToken(bareJid)
-      }
-    }
-
-    this.disableBuiltInReconnect(xmppClient)
     captureTransportDisconnectHandlers(xmppClient)
-
-    // Request the configured SM resumption timeout (XEP-0198).
-    // The server may grant less, but this allows longer session survival
-    // during brief disconnections (e.g., network switches, laptop sleep)
-    const sm = xmppClient.streamManagement
-    if (sm) {
-      sm.preferredMaximum = this.smRequestSeconds
-
-      // Optionally disable xmpp.js's built-in SM keepalive interval
-      // when the app implements its own keepalive (e.g., native timer)
-      if (this.credentials?.disableSmKeepalive) {
-        // Set to very high value to effectively disable (24 hours)
-        sm.requestAckInterval = 24 * 60 * 60 * 1000
-      }
-
-      patchSmAckDebounce(this.smPatchState, xmppClient)
-      patchSmAckQueue(sm)
-      patchSmInboundCount(xmppClient)
-      patchSmOutboundCount(xmppClient)
-      patchSmResumeQueue(xmppClient, (session, h) => {
-        if (this.xmpp === xmppClient) this.smPersistence.settleResumed(session, h)
-      }, stanza => this.deps.omitResumedMessage?.(stanza, options.jid) ?? false)
-    }
-    patchIncomingUnparsableAddress(xmppClient)
-
-    // Intercept <stream:features> before middleware to strip <sm> when SM was
-    // negotiated INLINE via SASL2 (bind2 <enabled> or inline <resumed> inside
-    // <success>). ejabberd's post-auth <stream:features> still contains <sm>,
-    // and xmpp.js's setupStreamFeature has no sm.enabled guard: left in place,
-    // it negotiates again, the server rejects the duplicate, and the catch
-    // clears sm.enabled.
-    //
-    // The decision must be made from what was ACTUALLY negotiated, not pre-armed
-    // when SASL2 is detected: servers that advertise SASL2 without inline SM
-    // negotiation (e.g. Openfire — SASL2 but no bind2 SM) rely on this features
-    // element for their ONLY chance to enable SM. Pre-arming stripped it,
-    // silently disabling SM and breaking the keepalive (#515).
-    //
-    // Detection is two-fold, both checked at features-arrival time:
-    // - sm.enabled — set by xmpp.js's inline enabled()/resumed() handlers;
-    // - a synchronous peek at the SASL2 <success> element for an inline SM
-    //   child (directly or inside bind2 <bound>). This closes a race: the
-    //   inline handlers run after `await mech.final()` (SCRAM verification),
-    //   so sm.enabled may not be set yet if <features> is processed right
-    //   behind <success>. Element events fire in stanza order, so the peek
-    //   is always ahead of the features element.
-    const NS_JABBER_STREAM = 'http://etherx.jabber.org/streams'
-    const NS_SM = 'urn:xmpp:sm:3'
-    const NS_SASL2 = 'urn:xmpp:sasl:2'
-    const NS_BIND2 = 'urn:xmpp:bind:0'
-    let inlineSmNegotiated = false
-    if (typeof xmppClient.prependListener === 'function') {
-      xmppClient.prependListener('element', (element: Element) => {
-        if (element.is('success', NS_SASL2)) {
-          const bound = element.getChild('bound', NS_BIND2)
-          inlineSmNegotiated = !!(
-            element.getChild('enabled', NS_SM) ||
-            element.getChild('resumed', NS_SM) ||
-            bound?.getChild('enabled', NS_SM) ||
-            bound?.getChild('resumed', NS_SM)
-          )
-          return
-        }
-        if (!element.is('features', NS_JABBER_STREAM)) return
-        if (element.getChild('sub', 'urn:xmpp:features:pre-approval')) {
-          this.presencePreApprovalStreams.add(xmppClient)
-        }
-        if (xmppClient === this.xmpp) this.csi.observeFeatures(element)
-        const sm = xmppClient.streamManagement
-        const smNegotiated = inlineSmNegotiated || !!sm?.enabled
-        inlineSmNegotiated = false // one-shot: consumed by the first features element
-        if (!smNegotiated) return
-        const smFeature = element.getChild('sm', NS_SM)
-        if (smFeature) {
-          element.children = element.children.filter((c: unknown) => c !== smFeature)
-        }
-      })
-    }
+    const bareJid = getBareJid(jid)
+    const scramCheck = installXmppClientAdaptations(xmppClient, {
+      authentication,
+      fastTokenHooks: {
+        fetchToken: () => this.fetchStoredFastToken(bareJid),
+        // XEP-0484 tokens are persisted only when the user opted into Remember Me.
+        saveToken: options.rememberSession
+          ? (token) => {
+              logInfo(`FAST token saved (mechanism: ${token.mechanism}, expiry: ${token.expiry ?? 'none'})`)
+              this.saveStoredFastToken(bareJid, token)
+            }
+          : () => {},
+        deleteToken: () => {
+          // xmpp.js also deletes when no token existed; only report a token that was present.
+          const present = this.fetchStoredFastToken(bareJid) !== null
+          const removed = this.deleteStoredFastToken(bareJid)
+          if (!removed) {
+            logWarn('FAST token removal from client storage failed')
+          } else if (present) {
+            logInfo('FAST token invalidated/deleted')
+          }
+          return removed
+        },
+      },
+      streamManagement: {
+        state: this.smPatchState,
+        requestSeconds: this.smRequestSeconds,
+        disableKeepalive: options.disableSmKeepalive,
+        onResumedQueue: (session, h) => {
+          if (this.xmpp === xmppClient) this.smPersistence.settleResumed(session, h)
+          const sm = xmppClient.streamManagement
+          if (Array.isArray(sm?.outbound_q) && this.deps.omitResumedMessage) {
+            const omit = this.deps.omitResumedMessage
+            const start = Math.max(0, h - sm.outbound)
+            for (let i = start; i < sm.outbound_q.length; i++) {
+              const item = sm.outbound_q[i]
+              if (item?.stanza?.name === 'message' && omit(item.stanza, options.jid)) {
+                sm.outbound_q[i] = { ...item, stanza: undefined as never }
+              }
+            }
+          }
+        },
+        onFeatures: (features) => {
+          if (features.getChild('sub', 'urn:xmpp:features:pre-approval')) {
+            this.presencePreApprovalStreams.add(xmppClient)
+          }
+          if (xmppClient === this.xmpp) this.csi.observeFeatures(features)
+        },
+        onInlineResumption: () => {
+          if (xmppClient !== this.xmpp) return
+          if (this.inlineResumeHold) this.discardInlineResumeHold(this.inlineResumeHold.client)
+          this.inlineResumeHold = { client: xmppClient, received: [] }
+        },
+      },
+    })
 
     return xmppClient
   }
 
-  private installXmppClient(options: ConnectOptions): Client {
-    const nextClient = this.createXmppClient(options)
+  private deliverStanza(stanza: Element): void {
+    this.emit('stanza', stanza)
+    this.onStanza?.(stanza)
+  }
+
+  /**
+   * Hands the stanzas held since an inline resumption to the modules, in receipt
+   * order, counting each as handled as it goes, once that resumption is confirmed:
+   * inside the resumed session's replay window, resent messages count as missed.
+   */
+  private releaseInlineResumeHold(client: Client): void {
+    const hold = this.inlineResumeHold
+    if (hold?.client !== client) return
+    this.inlineResumeHold = null
+    const sm = client.streamManagement
+    for (const { stanza, deliver } of hold.received) {
+      // A subscriber can end the connection while it handles one, as a logout does:
+      // the rest then reach neither the modules nor the count of handled stanzas.
+      if (this.xmpp !== client) return
+      if (sm) sm.inbound += 1
+      if (deliver) this.deliverStanza(stanza)
+    }
+  }
+
+  /**
+   * Drops the stanzas held for a resumption that was never confirmed. They were
+   * never counted as handled, so neither an acknowledgement nor the state kept for
+   * the next resumption covers them, and the server sends them again.
+   */
+  private discardInlineResumeHold(client: Client): void {
+    if (this.inlineResumeHold?.client === client) this.inlineResumeHold = null
+  }
+
+  private setConnectionMethod(method: ConnectionMethod | null): void {
+    if (method === null) this.connectionSecurity.clear()
+    this.stores.connection.setConnectionMethod(method)
+  }
+
+  private installXmppClient(options: ConnectionCredentials, transport: ResolvedTransport): Client {
+    const minimum = this.deps.getMinimumConnectionLevel?.(options.jid) ?? 0
+    if (minimum !== this.proxyManager.getMinimumLevel() || (minimum > 0 && !this.proxyManager.hasCurrentPolicy())) {
+      throw new ConnectionError('Minimum connection level changed during setup; retry with the saved requirement', 'connection-policy')
+    }
+    if (minimum > 0 && transport.connectionMethod !== 'proxy') {
+      throw new ConnectionError('Minimum connection level requires a native TCP connection', 'connection-policy')
+    }
+    let server = this.connectionSecurity.start(transport.connectionMethod, transport.server)
+    if (minimum > 0) {
+      // A stale IPC listener may own a recycled local port, but not this floor.
+      const endpoint = new URL(server)
+      endpoint.searchParams.set('fluux-minimum', String(minimum))
+      server = endpoint.toString()
+    }
+    const nextClient = this.createXmppClient(options, server)
+    if (minimum > 0) {
+      const connect = nextClient.connect.bind(nextClient)
+      // xmpp.js follows see-other-host internally, outside the SDK routing funnel.
+      nextClient.connect = service => service === server
+        ? connect(service)
+        : Promise.reject(new ConnectionError('Minimum connection level forbids server-directed transport changes', 'connection-policy'))
+    }
     this.xmpp = nextClient
     this.connectionGeneration += 1
     this.csi.resetStream()
@@ -2217,27 +2281,6 @@ export class Connection extends BaseModule {
     this.lastIncomingTimestamp = 0
     this.lastOutgoingTimestamp = 0
     return nextClient
-  }
-
-  /**
-   * Disable xmpp.js built-in auto-reconnect (@xmpp/reconnect module).
-   *
-   * We implement our own reconnection logic instead because xmpp.js reconnect:
-   * - Uses a fixed 1 second delay with no exponential backoff
-   * - Doesn't provide UI feedback (countdown to next attempt)
-   * - Doesn't give us control over Stream Management state hydration timing
-   *
-   * Our custom implementation provides:
-   * - Exponential backoff (1s → 2s → 4s → ... → max 2 minutes)
-   * - Reconnection countdown displayed to user
-   * - Proper SM state hydration for session resumption (XEP-0198)
-   * - Full control over post-connect logic (roster, presence, carbons)
-   */
-  private disableBuiltInReconnect(xmppClient: Client): void {
-    const reconnect = xmppClient?.reconnect
-    if (reconnect?.stop) {
-      reconnect.stop()
-    }
   }
 
   /**
@@ -2341,11 +2384,12 @@ export class Connection extends BaseModule {
   }
 
   // @scope.begin sdk.connection.handshake kind=method
-  // @hash sha256:fd03e65c16df18d4
+  // @hash sha256:827d18e40dd0eb23
   // @implements spec.connection sha256:695901b5840f8b1c
   // @ref default sdk.connection.sm_session sha256:795caab4b5896835
   // @ref default sdk.core.jid sha256:c00739073e04c890
   // @ref default sdk.core.logger sha256:31434abac5cb53fc
+  // @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
   // Keep settlement and Stream Management events bound to the owning transport.
   /**
    * Sets up connection event handlers and starts the XMPP connection.
@@ -2372,10 +2416,13 @@ export class Connection extends BaseModule {
       outcome = 'connected'
       onConnected(isResumption)
     }
+    // A sign-in the SCRAM check refused ends with that refusal, even when its
+    // stream closes before the credentials callback reads it, so it is never
+    // retried as a transport failure.
     const handleFailure = (error: Error) => {
       if (outcome !== 'pending') return
       outcome = 'failed'
-      onError(error)
+      onError(scramRefusalOf(clientAtStart) ?? error)
     }
 
     // Listen for SM fail events (stanzas lost during resume or send)
@@ -2397,7 +2444,7 @@ export class Connection extends BaseModule {
       // SASL2 inline SM resumption: the <resumed> is embedded inside <success> so xmpp.js
       // never emits a top-level 'nonza' for it. The SM module fires sm.emit("resumed") instead.
       sm.on('resumed', () => {
-        if (outcome !== 'pending' || !ownsStream()) return
+        if (outcome !== 'pending' || !ownsStream() || refuseUnverifiedSignIn(clientAtStart)) return
         if (sm.id) this.recordSmResumed(clientAtStart, sm.id)
         logInfo('Connection handshake complete: SM resumed via SASL2 inline')
         handleResult(true)
@@ -2410,6 +2457,8 @@ export class Connection extends BaseModule {
     // stanzas to reliably update our cache and persistence.
     clientAtStart.on('nonza', (nonza: Element) => {
       if (!ownsStream()) return
+      if ((nonza.is('enabled', 'urn:xmpp:sm:3') || nonza.is('resumed', 'urn:xmpp:sm:3'))
+        && refuseUnverifiedSignIn(clientAtStart)) return
       if (nonza.is('enabled', 'urn:xmpp:sm:3')) {
         // SM successfully enabled (new session)
         const smId = nonza.attrs.id ? String(nonza.attrs.id).slice(0, 8) + '...' : 'none'
@@ -2452,6 +2501,8 @@ export class Connection extends BaseModule {
     // Therefore, whenever 'online' fires, it's a new session.
     clientAtStart.on('online', () => {
       if (outcome !== 'pending' || !ownsStream()) return
+      // A FAST sign-in is online only once the server proved it holds the token.
+      if (refuseUnverifiedSignIn(clientAtStart)) return
       logInfo('Connection handshake complete: online')
       this.smPersistence.settleNewSession()
       // SM enabled inline (SASL2 Bind 2) produces no top-level <enabled/>. xmpp.js emits
@@ -2484,9 +2535,31 @@ export class Connection extends BaseModule {
     // If the socket closes before 'online' or 'error' fires (e.g., proxy TCP
     // connect failed, network not ready after wake), reject immediately instead
     // of waiting for the 30s reconnect attempt timeout.
-    clientAtStart.on('disconnect', () => {
+    clientAtStart.on('disconnect', (context?: { reason?: unknown }) => {
       logInfo(`Connection handshake disconnect (${outcome})`)
-      handleFailure(new Error('Socket disconnected during connection handshake'))
+      if (outcome !== 'pending') return
+      // A clean native bridge close can carry a policy refusal before xmpp.js emits an error.
+      const rawReason = context?.reason
+      const bridgeReason = typeof rawReason === 'string'
+        ? rawReason
+        : rawReason && typeof rawReason === 'object' && 'reason' in rawReason && typeof rawReason.reason === 'string'
+          ? rawReason.reason
+          : ''
+      const transportMessage = humanizeTransportError(bridgeReason)
+      handleFailure(new ConnectionError(transportMessage
+        ? `${transportMessage} (${bridgeReason})`
+        : 'Socket disconnected during connection handshake', classifyConnectionError(bridgeReason)))
+    })
+
+    // The server closed the stream: xmpp.js stops reading it but leaves the
+    // socket open. Ending the attempt here cancels the deadline that would have
+    // discarded the client, so this attempt's client is discarded here. An
+    // attempt that already ended, as on a stream error, keeps its outcome.
+    clientAtStart.on('close', () => {
+      logInfo(`Connection handshake stream closed (${outcome})`)
+      if (outcome !== 'pending') return
+      if (this.xmpp === clientAtStart) this.cleanupClient()
+      handleFailure(new Error('Stream closed by the server during connection handshake'))
     })
 
     clientAtStart.start().catch((err: Error) => {
@@ -2559,7 +2632,7 @@ export class Connection extends BaseModule {
         const message = `${timeoutLabel} timed out after ${Math.round(elapsed / 1000)}s`
         reject(didTimerSleepThrough(elapsed, RECONNECT_ATTEMPT_TIMEOUT_MS)
           ? new SuspendedConnectionAttemptError(message)
-          : new Error(message))
+          : new ConnectionError(message, 'timeout'))
       }, RECONNECT_ATTEMPT_TIMEOUT_MS)
 
       const abortHandlers = this.setupConnectionHandlers(
@@ -2578,7 +2651,7 @@ export class Connection extends BaseModule {
         },
         attemptedSmState
       )
-    })
+    }).finally(() => this.discardInlineResumeHold(clientForThisAttempt))
   }
 
   /**
@@ -2660,16 +2733,28 @@ export class Connection extends BaseModule {
       })
     }
 
+    // Every acknowledgement and the state kept for the next resumption read the
+    // count of handled stanzas as a position in the received stream, so it stops
+    // before the first stanza held behind an inline resumption. Each later stanza
+    // xmpp.js counts keeps its place in the hold, including one it ignores for an
+    // unparsable address and never emits (patchIncomingUnparsableAddress).
+    // Registered after the Stream Management patches, which have counted it by now.
+    registeredClient.on('element', (element: Element) => {
+      const hold = this.inlineResumeHold
+      if (hold?.client !== registeredClient || !COUNTED_STANZAS.has(element.name)) return
+      hold.received.push({ stanza: element, deliver: false })
+      if (registeredClient.streamManagement) registeredClient.streamManagement.inbound -= 1
+    })
+
     // Handle incoming stanzas - call the stanza handler callback if set
     registeredClient.on('stanza', (stanza) => {
       if (this.xmpp !== registeredClient) return
-      // Emit for XMPPClient event emitter
-      this.emit('stanza', stanza)
-
-      // Call stanza routing callback if set
-      if (this.onStanza) {
-        this.onStanza(stanza)
+      const held = this.inlineResumeHold?.client === registeredClient ? this.inlineResumeHold.received.at(-1) : undefined
+      if (held?.stanza === stanza) {
+        held.deliver = true
+        return
       }
+      this.deliverStanza(stanza)
     })
 
     // Handle stream errors (including resource conflict and server shutdown)
@@ -2678,8 +2763,17 @@ export class Connection extends BaseModule {
       const message = err.message?.toLowerCase() || ''
       logInfo(`Stream error: ${message}`)
 
-      // Detect resource conflict (another client logged in with same resource)
-      if (message.includes('conflict')) {
+      if (err instanceof FastServerProofError || err instanceof FastTokenFailureError) {
+        // Ends this sign-in with its own explanation: neither a transport failure
+        // to retry on another endpoint nor a wrong password. xmpp.js leaves the
+        // refused stream open, so the client is closed here; cleanupClient keeps
+        // its unacknowledged messages for the next session.
+        this.sendMachineEvent({ type: 'AUTH_ERROR', error: err.message, errorKind: 'unknown' },
+          err instanceof FastServerProofError ? 'stream-error:fast-proof' : 'stream-error:fast-token-failure')
+        this.stores.console.addEvent(`Sign-in refused: ${err.message}`, 'error')
+        if (this.xmpp === registeredClient) this.cleanupClient()
+      } else if (message.includes('conflict')) {
+        // Resource conflict (another client logged in with same resource)
         this.sendMachineEvent({ type: 'CONFLICT' }, 'stream-error:conflict')
         this.stores.console.addEvent('Disconnected: Resource conflict (another client connected)', 'error')
         console.error('[XMPP] Resource conflict: another client connected with the same account')
@@ -2689,12 +2783,12 @@ export class Connection extends BaseModule {
           'Another client connected with the same account. Auto-reconnect is disabled to prevent conflicts. Please reconnect manually when ready.'
         )
         // Clear credentials to prevent accidental reconnect
-        this.credentials = null
+        this.session = null
       } else if (isAuthStreamError(message)) {
         this.sendMachineEvent({ type: 'AUTH_ERROR' }, 'stream-error:auth')
         this.stores.console.addEvent('Disconnected: Authentication error', 'error')
         console.error('[XMPP] Authentication failed: not-authorized')
-        this.credentials = null
+        this.session = null
       } else if (message.includes('system-shutdown') || message.includes('reset')) {
         // Server is restarting — proactively clean up and reconnect.
         // xmpp.js calls disconnect() fire-and-forget on stream errors, which creates
@@ -2829,9 +2923,7 @@ export class Connection extends BaseModule {
           // When using the local proxy (tls/starttls), an immediate WebSocket close
           // with code 1006 typically means the OS firewall blocked the connection
           // to the local proxy listener (common on Windows first launch).
-          const proxyServer = this.credentials?.server ?? ''
-          const isProxyMode = this.proxyManager.hasProxy
-            && (proxyServer.startsWith('ws://127.0.0.1:') || proxyServer.startsWith('ws://[::1]:'))
+          const isProxyMode = this.connectionMethod === 'proxy'
           const isAbnormalClose = rawReason && typeof rawReason === 'object' && 'code' in rawReason
             && (rawReason as { code: number }).code === 1006
           // A relayed upstream <stream:error> (e.g. host-unknown) carried in the
@@ -2851,11 +2943,11 @@ export class Connection extends BaseModule {
           } else {
             errorMsg = 'Connection failed. Check your server address and try again.'
           }
-          this.stores.connection.setError(errorMsg)
+          this.stores.connection.setError(errorMsg, classifyConnectionError(reason))
           this.stores.console.addEvent('Initial connection failed (no auto-reconnect)', 'connection')
-          console.warn(`[XMPP] Initial connection failed (clean: ${wasClean}, reason: ${reason || 'unknown'}). Server: ${this.proxyManager.getOriginalServer() || 'unknown'}`)
+          console.warn(`[XMPP] Initial connection failed (clean: ${wasClean}, reason: ${reason || 'unknown'}). Server: ${this.requestedServerForLog() || 'unknown'}`)
           // Clear credentials so login form shows fresh
-          this.credentials = null
+          this.session = null
         }
         // For conflict/auth terminal states, credentials were already cleared by error handler
       } else if (this.isInReconnectingState()) {
@@ -2977,10 +3069,14 @@ export class Connection extends BaseModule {
       : undefined
     this.disconnectedAtTimestamp = 0
 
-    // Call registered post-connection handler (if set)
-    if (this.onConnectionSuccess) {
-      await this.onConnectionSuccess(isResumption, previouslyJoinedRooms, disconnectDurationMs)
-    }
+    // Call registered post-connection handler (if set). It announces the session
+    // phase before its first await, and a resumed phase opens the session's replay
+    // window, so stanzas held since an inline resumption are released inside it.
+    // Only a resumption of a client still current after these callbacks releases them.
+    const connected = this.onConnectionSuccess?.(isResumption, previouslyJoinedRooms, disconnectDurationMs)
+    if (isResumption && this.xmpp === connectedClient) this.releaseInlineResumeHold(connectedClient)
+    else this.discardInlineResumeHold(connectedClient)
+    await connected
   }
 
   /**
@@ -3025,7 +3121,8 @@ export class Connection extends BaseModule {
 
     // Guard: only attempt from reconnecting.attempting with credentials.
     const machineState = this.getMachineState()
-    if (!this.credentials || !this.isReconnectingSubstate(machineState, 'attempting')) {
+    const session = this.session
+    if (!session || !this.isReconnectingSubstate(machineState, 'attempting')) {
       logInfo('attemptReconnect: guard failed (no credentials or not in reconnecting.attempting)')
       return
     }
@@ -3035,9 +3132,9 @@ export class Connection extends BaseModule {
     // fail during SASL negotiation. Fail immediately so the machine transitions
     // to terminal.authFailed and the UI shows the login screen without burning
     // a reconnect attempt on a WebSocket round-trip.
-    const hasPassword = !!this.credentials.password
+    const hasPassword = !!session.credentials.password
     const hasFastToken = this.fetchStoredFastToken(
-      getBareJid(this.credentials.jid),
+      getBareJid(session.credentials.jid),
     ) !== null
     if (!hasPassword && !hasFastToken) {
       logInfo('attemptReconnect: no viable credentials (no password, no FAST token), transitioning to auth failure')
@@ -3075,15 +3172,17 @@ export class Connection extends BaseModule {
     let clientCreatedByThisAttempt: unknown = null
 
     try {
+      const minimum = this.deps.getMinimumConnectionLevel?.(session.credentials.jid) ?? 0
+      this.proxyManager.setMinimumLevel(minimum)
       // Capture rooms early so reconnect recovery can still rejoin them even if
       // we short-circuit because the transport is already back online.
       // Use live store first, but fall back to SM-persisted room list if the store
       // was cleared by markAllRoomsNotJoined() during a failed reconnect cycle.
       const liveJoinedRooms = this.stores.room.joinedRooms() ?? []
       let previouslyJoinedRooms: Array<{ jid: string; nickname: string; password?: string; autojoin?: boolean }> = liveJoinedRooms
-      if (liveJoinedRooms.length <= 1 && this.credentials) {
+      if (liveJoinedRooms.length <= 1) {
         try {
-          const persisted = await this.smPersistence.load(this.credentials.jid)
+          const persisted = await this.smPersistence.load(session.credentials.jid)
           if (persisted.joinedRooms.length > liveJoinedRooms.length) {
             this.stores.console.addEvent(
               `Using SM-persisted room list (${persisted.joinedRooms.length} rooms) — live store only has ${liveJoinedRooms.length}`,
@@ -3125,18 +3224,18 @@ export class Connection extends BaseModule {
         this.stores.console.addEvent('No SM state available, will start new session', 'sm')
       }
 
-      // Clean up old client (the proxy stays running — each new WS connection
-      // creates a fresh TCP/TLS connection with independent DNS resolution)
+      // A retained No minimum listener owns independent upstream sockets.
+      // Strict attempts retire it below so they cannot inherit an older policy.
       this.cleanupClient()
       logInfo('attemptReconnect: old client cleaned up')
 
-      const connectWithOptions = async (options: ConnectOptions): Promise<void> => {
+      const connectWithTransport = async (transport: ResolvedTransport): Promise<void> => {
         this.deadSocketRecoveryInProgress = false
-        this.installXmppClient(options)
+        this.installXmppClient(session.credentials, transport)
         clientCreatedByThisAttempt = this.xmpp
         const attemptedSmState = this.hydrateStreamManagement(smState ?? undefined)
         this.setupHandlers()
-        logInfo(`attemptReconnect: new client created, calling start() (${options.server})`)
+        logInfo(`attemptReconnect: new client created, calling start() (${transport.server})`)
 
         await this.runTimedConnectionAttempt(
           'Reconnect attempt',
@@ -3153,25 +3252,34 @@ export class Connection extends BaseModule {
         )
       }
 
-      let reconnectOptions = this.credentials
-      // Reconnect should reuse the previously selected endpoint (direct WS or
-      // cached local proxy URL). This keeps reconnect fast and avoids repeating
-      // discovery/SRV resolution on every retry.
-      const reconnectUsesCachedProxy = this.proxyManager.hasProxy && this.isLocalProxyServer(reconnectOptions.server)
+      let transport = session.transport
+      if (minimum > 0 || (this.connectionMethod === 'proxy' && !this.proxyManager.hasCurrentPolicy())) {
+        const domain = getDomain(session.credentials.jid)
+        const target = minimum > 0 ? session.requestedServer.address : this.nativeFallbackTarget(domain)
+        const fresh = await this.proxyManager.ensureProxy(target, domain)
+        if (retired('minimum connection setup')) return
+        transport = fresh
+        session.transport = transport
+        this.setConnectionMethod(transport.connectionMethod)
+      }
+      // No minimum retains its selected endpoint to avoid repeated discovery.
+      // Numbered attempts use the fresh policy-bound listener obtained above.
+      const reconnectUsesCachedProxy = transport.connectionMethod === 'proxy'
       if (reconnectUsesCachedProxy) {
         this.stores.console.addEvent(
-          `Reconnect: reusing cached proxy endpoint (${reconnectOptions.server})`,
+          `Reconnect: reusing cached proxy endpoint (${transport.server})`,
           'connection'
         )
       }
 
       try {
-        await connectWithOptions(reconnectOptions)
+        await connectWithTransport(transport)
       } catch (reconnectError) {
         if (reconnectError instanceof SupersededConnectionAttemptError || retired('transport failure')) return
+        if (reconnectError instanceof ScramServerVerificationError) throw reconnectError
         const errorMsg = reconnectError instanceof Error ? reconnectError.message : String(reconnectError)
 
-        // Two recovery paths on reconnect failure:
+        // No minimum retains two transport-recovery paths; strict retries cannot fall back:
         //
         //  (1) `shouldRefreshProxy` — we were already on the Rust proxy and the
         //      cached endpoint died (e.g., proxy watchdog closed the socket).
@@ -3184,19 +3292,18 @@ export class Connection extends BaseModule {
         //      OS-level TCP connection and is far more resilient, so a single
         //      direct-WS failure should flip us onto the proxy permanently
         //      rather than retrying the same doomed URL forever.
-        const shouldRefreshProxy = reconnectUsesCachedProxy && !this.isInTerminalState()
+        const shouldRefreshProxy = minimum === 0 && reconnectUsesCachedProxy && !this.isInTerminalState()
         const shouldFallBackToProxy =
-          !reconnectUsesCachedProxy &&
+          minimum === 0 && !reconnectUsesCachedProxy &&
           this.proxyManager.hasProxy &&
-          !this.isLocalProxyServer(reconnectOptions.server) &&
           !this.isInTerminalState()
 
         if (!shouldRefreshProxy && !shouldFallBackToProxy) {
           throw reconnectError
         }
 
-        const reconnectDomain = getDomain(reconnectOptions.jid)
-        const proxyServer = this.proxyManager.getOriginalServer() || reconnectDomain
+        const reconnectDomain = getDomain(session.credentials.jid)
+        const proxyServer = this.nativeFallbackTarget(reconnectDomain)
 
         if (shouldRefreshProxy) {
           this.stores.console.addEvent(
@@ -3218,9 +3325,9 @@ export class Connection extends BaseModule {
           : await this.proxyManager.ensureProxy(proxyServer, reconnectDomain)
         if (retired('proxy setup')) return
         const proxyMs = Date.now() - proxyStart
-        reconnectOptions = { ...reconnectOptions, server: refreshed.server }
-        this.credentials = reconnectOptions
-        this.stores.connection.setConnectionMethod(refreshed.connectionMethod)
+        transport = refreshed
+        session.transport = transport
+        this.setConnectionMethod(transport.connectionMethod)
         this.stores.console.addEvent(
           shouldRefreshProxy
             ? `Reconnect: proxy refreshed in ${proxyMs}ms -> ${refreshed.server}`
@@ -3239,7 +3346,7 @@ export class Connection extends BaseModule {
         await this.awaitPostWakeSettle('attemptReconnect:proxy-fallback')
         if (retired('proxy fallback settle')) return
 
-        await connectWithOptions(reconnectOptions)
+        await connectWithTransport(transport)
       }
     } catch (err) {
       const errorMsg = err instanceof Error ? err.message : 'Unknown error'
@@ -3267,10 +3374,13 @@ export class Connection extends BaseModule {
       const isNoCredentials = err instanceof Error && err.message.startsWith('No credentials available')
       if (isNoCredentials) {
         this.sendMachineEvent({ type: 'AUTH_ERROR' }, 'attemptReconnect:no-credentials')
+      } else if (err instanceof ScramServerVerificationError) {
+        // Ends the retry loop with the proof message, which does not read as a wrong password.
+        this.sendMachineEvent({ type: 'AUTH_ERROR', error: errorMsg, errorKind: 'unknown' }, 'attemptReconnect:server-unproven')
       } else {
         // Signal machine: reconnect failed → back to waiting (attempt/delay are
         // saturated by the state machine once the backoff ceiling is reached).
-        this.sendMachineEvent({ type: 'CONNECTION_ERROR', error: errorMsg }, 'attemptReconnect:error')
+        this.sendMachineEvent({ type: 'CONNECTION_ERROR', error: errorMsg, errorKind: classifyConnectionError(err) }, 'attemptReconnect:error')
       }
     }
   }
@@ -3289,6 +3399,7 @@ export class Connection extends BaseModule {
    * - This avoids hangs when xmpp.js stop() blocks on a dead socket
    */
   private cleanupClient(): void {
+    this.connectionSecurity.clear()
     const clientToClean = this.xmpp
     if (!clientToClean) {
       logInfo('cleanupClient: no client to clean')
@@ -3296,6 +3407,8 @@ export class Connection extends BaseModule {
     }
 
     logInfo('cleanupClient: stopping old client')
+
+    this.discardInlineResumeHold(clientToClean)
 
     this.smPersistence.keepUnacknowledged(clientToClean)
 

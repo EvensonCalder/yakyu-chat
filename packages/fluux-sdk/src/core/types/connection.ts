@@ -1,5 +1,5 @@
 // @scope.file sdk.core.types.connection
-// @hash sha256:3fcd690e0bd6ae9e
+// @hash sha256:51d5b2fdec5e9f57
 // Define connection lifecycle and transport domain types, including ConnectionStatus, ConnectionMethod, SystemState, ClientState, ConnectOptions, DiscoveryFailure, and XEP-0198 SmResumptionState (capturing bound JIDs and negotiated resumption windows).
 
 /**
@@ -28,7 +28,7 @@ export type ConnectionStatus = 'disconnected' | 'connecting' | 'online' | 'recon
  * The transport method used for the XMPP connection.
  *
  * @remarks
- * - `proxy`: Native TCP/TLS connection via the always-on proxy (Tauri desktop)
+ * - `proxy`: Native TCP/TLS connection via a local WebSocket bridge (Tauri desktop)
  * - `websocket`: WebSocket connection (web browser or explicit ws:// URL)
  * - `null`: Not yet connected or unknown
  *

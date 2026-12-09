@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_conversation_thread
-// @hash sha256:a57c19d59c91d4b5
+// @hash sha256:4eaf3a03b99eb175
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.hooks.use_find_on_page sha256:343c8ad0654fdad3
 // @ref default app.hooks.use_message_list_handle sha256:01e236aea044d247
@@ -35,7 +35,7 @@ export interface ConversationThreadSource<M extends ThreadMessage> {
   kind: 'chat' | 'room'
   /** The conversation id (the room's address for a room); undefined while none is open. */
   id: string | undefined
-  /** The rows shown by the list, find on page and keyboard selection. */
+  /** Keyboard selection and find on page must follow displayed rows, not hidden messages. */
   displayMessages: M[]
   /** Every loaded message, including rows a view hides: the last editable message comes from here. */
   allMessages: M[]
@@ -89,13 +89,14 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
     const latest = latestThread.current
     return latest.store === store && latest.accountScope === accountScope && latest.id === id
   }, [store, accountScope, id])
-  const { uploadFile, isUploading, progress, isSupported, error: uploadError, clearError: clearUploadError, retryDiscovery, maxFileSize } = useFileUpload()
+  const { uploadFile, cancelUpload, isUploading, progress, file: uploadingFile, isSupported, error: uploadError, clearError: clearUploadError, retryDiscovery, maxFileSize } = useFileUpload()
   const { processMessageForLinkPreview } = useLinkPreview()
   const { resolvedMode } = useTheme()
 
   const [replyingTo, updateReplyingTo] = useState<M | null>(null)
   const [editingMessage, updateEditingMessage] = useState<M | null>(null)
   const editingRef = useRef(editingMessage)
+  // Keep the edit buffer intact until its existing Save or Cancel action finishes it.
   const setReplyingTo = useCallback((message: M | null) => {
     if (message && (editingRef.current || message.isRetracted)) return
     updateReplyingTo(message)
@@ -139,8 +140,8 @@ export function useConversationThread<M extends ThreadMessage>(source: Conversat
   }, [])
 
   const uploadState = useMemo(
-    () => ({ isUploading, progress, error: uploadError, clearError: clearUploadError, retryDiscovery }),
-    [isUploading, progress, uploadError, clearUploadError, retryDiscovery],
+    () => ({ isUploading, progress, file: uploadingFile, error: uploadError, clearError: clearUploadError, retryDiscovery, cancel: cancelUpload }),
+    [isUploading, progress, uploadingFile, uploadError, clearUploadError, retryDiscovery, cancelUpload],
   )
 
   // Composer handle, separate from the focus-zone ref

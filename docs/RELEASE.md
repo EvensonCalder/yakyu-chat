@@ -259,11 +259,14 @@ Skip any asset that isn't affected by the changes in this release.
 
 ### 3. Pre-flight Checks
 
-Before running the release preparation script, confirm the branch is healthy:
+Before running the release preparation script, confirm the branch is healthy.
+Run these checks in the order of the
+[complete local gate](../CONTRIBUTING.md#3-test-your-changes), which builds the
+SDK and the OMEMO library before `npm test` and `npm run typecheck`:
 
+- [ ] SDK builds cleanly: `npm run build:sdk`
 - [ ] Tests pass: `npm test`
 - [ ] Typecheck passes: `npm run typecheck`
-- [ ] SDK builds cleanly: `npm run build:sdk`
 - [ ] Changelog entry is finalized in `apps/fluux/src/data/changelog.ts`, with the real release date set by hand
 - [ ] `git log main..HEAD` shows all intended commits (and nothing unintended)
 - [ ] No uncommitted or untracked files remain beyond what this release will commit
@@ -282,8 +285,10 @@ This will:
 - Update version and `bundleVersion` (semver) in `tauri.conf.json`
 - Regenerate `Cargo.lock` and Tauri permission schemas via `cargo check`
 - Set the marketing version of the iOS app and its extensions in the local `gen/apple` project, when it exists
-- Generate `CHANGELOG.md` from `changelog.ts`
-- Generate `RELEASE_NOTES.md` for the auto-updater
+- Generate `CHANGELOG.md` from `changelog.ts`, linking each version to its GitHub comparison with the previous release
+- Generate `RELEASE_NOTES.md` for the auto-updater, with a link to the same comparison
+
+Comparison links need the release tags locally (`git fetch --tags`). The script leaves out a link when a tag is missing, and the link for the new version works once its tag is pushed.
 
 ### 5. Review the Changes
 

@@ -1,6 +1,6 @@
 // @scope.file openpgp.sequoia_pgp_plugin
 // @hash sha256:6d8e4208e112653f
-// @ref default openpgp.classify_boundary_error sha256:fda43640881253ec
+// @ref default openpgp.classify_boundary_error sha256:c5130f64ba241c2c
 // @ref default openpgp.key_export_naming sha256:3179153e36461acd
 // @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7

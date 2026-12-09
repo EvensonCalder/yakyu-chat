@@ -1,5 +1,5 @@
 // @scope.file ui.message_composer
-// @hash sha256:fc6b964e91066891
+// @hash sha256:86e6babe007eef71
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
@@ -21,7 +21,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo, useId, type ReactNode, type RefObject, type Ref, useImperativeHandle } from 'react'
 import { useTranslation } from 'react-i18next'
 import { detectRenderLoop, notifyUserInput } from '@/utils/renderLoopDetector'
-import { Send, Smile, Paperclip, Reply, X, Pencil, Loader2, Image, FileText, Trash2, BarChart3, Plus, Lock, Shield, ShieldCheck, ShieldAlert, Terminal } from 'lucide-react'
+import { Send, Smile, Paperclip, Reply, X, Pencil, Image, FileText, Trash2, BarChart3, Plus, Lock, Shield, ShieldCheck, ShieldAlert, Terminal } from 'lucide-react'
 import { useClickOutside, useEmojiAutocomplete } from '@/hooks'
 import {
   containsClosedShortcodeCandidate,
@@ -171,6 +171,9 @@ interface UploadState {
   error: string | null
   clearError: () => void
   retryDiscovery?: () => void
+  /** The file being uploaded. */
+  file?: File
+  cancel?: () => void
 }
 
 export type { ComposerAutocompleteAriaProps }
@@ -378,6 +381,18 @@ export function MessageComposer({
   const submitting = useRef(false)
   // A large photo still being prepared, failed, or too large for the server cannot be sent yet.
   const photoBlocked = !editingMessage && photoBlocksSend(pendingAttachment, encryptionState?.kind === 'encrypted')
+  // The staged file can differ from the uploading one: switching conversation drops
+  // the preview while the upload runs on, and another file can be staged after it.
+  const uploadingPreview = !!uploadState?.isUploading && !editingMessage && !!pendingAttachment && pendingAttachment.file === uploadState.file
+  const cancelUploadButton = uploadState?.isUploading && uploadState.cancel ? (
+    <button
+      type="button"
+      onClick={uploadState.cancel}
+      className="px-2 py-1 rounded text-xs font-medium text-fluux-muted hover:text-fluux-error hover:bg-fluux-hover transition-colors flex-shrink-0"
+    >
+      {t('upload.cancelUpload')}
+    </button>
+  ) : null
   const sendDisabled = sendGated || photoBlocked
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [editAttachmentRemoved, setEditAttachmentRemoved] = useState(false)
@@ -1259,16 +1274,27 @@ export function MessageComposer({
               </p>
             )}
           </div>
-          <Tooltip content={t('chat.removeAttachment')} position="top">
-            <button
-              type="button"
-              onClick={onRemovePendingAttachment}
-              className="p-1 text-fluux-muted hover:text-fluux-error transition-colors flex-shrink-0"
-              aria-label={t('chat.removeAttachment')}
-            >
-              <X className="size-4" />
-            </button>
-          </Tooltip>
+          {uploadingPreview ? cancelUploadButton : (
+            <Tooltip content={t('chat.removeAttachment')} position="top">
+              <button
+                type="button"
+                onClick={onRemovePendingAttachment}
+                className="p-1 text-fluux-muted hover:text-fluux-error transition-colors flex-shrink-0"
+                aria-label={t('chat.removeAttachment')}
+              >
+                <X className="size-4" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+      )}
+
+      {!uploadingPreview && cancelUploadButton && (
+        <div className="px-3 py-1 flex items-center gap-2 border-b border-fluux-border">
+          <p className="text-xs text-fluux-muted flex-1 min-w-0 truncate">
+            {t('upload.uploadingFile', { name: uploadState?.file?.name ?? '' })}
+          </p>
+          {cancelUploadButton}
         </div>
       )}
 
@@ -1320,10 +1346,19 @@ export function MessageComposer({
         {/* Attach menu — combines attachment + poll into a single "+" button */}
         <div className="relative [grid-area:add] composer-drawer-item" ref={attachMenuRef} onMouseDown={keepDrawerAndInputFocusedOnPress}>
           {uploadState?.isUploading ? (
-            /* During upload, show spinner directly instead of the menu toggle */
             <button type="button" disabled className="p-3 text-fluux-brand">
               <div className="relative size-5 flex items-center justify-center">
-                <Loader2 className="size-5 animate-spin" />
+                {/* No animation: an animated icon costs processor time for the whole upload (#2195). */}
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" data-testid="upload-ring">
+                  <circle cx="12" cy="12" r="10" opacity="0.25" />
+                  {uploadState.progress > 0 && (
+                    <circle
+                      cx="12" cy="12" r="10" pathLength="100" transform="rotate(-90 12 12)" data-testid="upload-ring-fill"
+                      // A 100-long dash leaves a hairline seam at the top, so a full ring is undashed.
+                      strokeDasharray={uploadState.progress < 100 ? `${uploadState.progress} 100` : undefined}
+                    />
+                  )}
+                </svg>
                 <span className="absolute text-[8px] font-bold">
                   {uploadState.progress}
                 </span>

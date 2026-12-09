@@ -1,8 +1,8 @@
 // @scope.file app.hooks.use_close_on_escape
-// @hash sha256:6d7893b1fc56e2ee
+// @hash sha256:a3beedd8fd1e0843
 // Coordinates stacked overlay dismissal on Escape at the document level, stopping propagation so overlays consume the key before window-level conversation catch-up shortcuts fire.
 // Resolves the topmost target across shared-z-index modals using DOM order of [data-modal="true"] roots so one keypress closes at most one overlay.
-import { useEffect, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 
 interface Overlay {
   modalRef?: RefObject<HTMLElement | null>
@@ -96,4 +96,30 @@ export function useCloseOnEscape(
       openOverlays.splice(openOverlays.indexOf(overlay), 1)
     }
   }, [enabled, modalRef])
+}
+
+/**
+ * For a closing modal that has already handed focus back: while it is still the
+ * overlay that takes the next Escape, consume that press before anything else sees it.
+ * Window capture runs ahead of the focused control's own handlers and the app's
+ * shortcuts. The stack decides ownership, so a menu opened during the exit goes first.
+ */
+export function useHoldEscape(active: boolean, modalRef: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    if (!active) return
+    // A modal that handles Escape on its own panel has no entry yet.
+    const added = openOverlays.some((overlay) => overlay.modalRef === modalRef) ? undefined : { modalRef }
+    if (added) openOverlays.push(added)
+    const consume = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || escapeTarget()?.modalRef !== modalRef) return
+      handledEscapes.add(e)
+      e.preventDefault()
+      e.stopPropagation()
+    }
+    window.addEventListener('keydown', consume, true)
+    return () => {
+      window.removeEventListener('keydown', consume, true)
+      if (added) openOverlays.splice(openOverlays.indexOf(added), 1)
+    }
+  }, [active, modalRef])
 }

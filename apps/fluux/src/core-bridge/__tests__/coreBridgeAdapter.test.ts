@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.unmock('@fluux/sdk')
 vi.unmock('@fluux/sdk/stores')
 import {
+  ConnectionError,
   E2EEEncryptionRequiredError,
   E2EEPluginError,
   RoomJoinError,
@@ -21,6 +22,7 @@ import {
   fetchFastToken,
   reportViewport,
   saveFastToken,
+  type ConnectionSecurity,
 } from '@fluux/sdk'
 import {
   NoRecoveryAvailableError,
@@ -32,6 +34,8 @@ import {
 import { LocalStorageStorageBackend } from '@/e2ee/LocalStorageStorageBackend'
 import { registerE2EEPlugins } from '@/e2ee/registerPlugins'
 import { clearAccountLocalData, clearLocalData } from '@/utils/clearLocalData'
+import { saveConnectionMinimum } from '@/utils/connectionMinimum'
+import { setPlatformForTesting } from '@/platform'
 import { setRoomRequiresOpenPgp, clearRoomOpenPgpPreferences } from '@/accounts/roomOpenPgpPreference'
 import { AccountRuntimeRegistry } from '@/accounts/AccountRuntimeRegistry'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
@@ -45,6 +49,7 @@ import {
   applyCoreEvent,
   applyEventToSdkStores,
   buildAccountConfig,
+  classifyCoreConnectionError,
   createEmptyCoreViewState,
   hydrateSnapshot,
   initCoreBridge,
@@ -5999,5 +6004,295 @@ describe('CoreBridge P0/P1/P2 parity regressions', () => {
     expect(updatedRef?.[1]?.body).toBe('World (edited)')
 
     adapter.destroy()
+  })
+
+  it('projects connectionSecurity and connectionMethod from snapshots, connectionChanged events, hydrate, and disconnect', async () => {
+    const alice = 'alice@example.com'
+    const bridge = new MockCoreBridge('tauri')
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+
+    const level3DirectTls: ConnectionSecurity = {
+      status: 'level3',
+      route: 'direct-tls',
+      identity: 'verified',
+      version: { id: 0x0304, name: 'TLS 1.3' },
+      group: { id: 0x11ec, name: 'X25519MLKEM768' },
+      suite: { id: 0x1302, name: 'TLS_AES_256_GCM_SHA384' },
+      obsolete: [],
+    }
+    const websocketSecurity: ConnectionSecurity = {
+      status: 'unknown',
+      route: 'websocket',
+      identity: 'browser',
+      version: null,
+      group: null,
+      suite: null,
+      obsolete: [],
+    }
+    const startTlsLevel2: ConnectionSecurity = {
+      status: 'level2',
+      route: 'starttls',
+      identity: 'verified',
+      version: { id: 0x0304, name: 'TLS 1.3' },
+      group: { id: 0x001d, name: 'X25519' },
+      suite: { id: 0x1301, name: 'TLS_AES_128_GCM_SHA256' },
+      obsolete: [],
+    }
+
+    // 1. AccountSnapshot.connectionSecurity projects into sdkStores.connection + connectionMethod ('proxy' for direct-tls)
+    const snap = makeAccountSnapshot(alice, {
+      status: { state: 'connected' },
+      connectionSecurity: level3DirectTls,
+    })
+    projectSnapshotToSdkStores(snap, adapter.sdkStores)
+    expect(adapter.sdkStores.connection.getState().connectionSecurity).toEqual(level3DirectTls)
+    expect(adapter.sdkStores.connection.getState().connectionMethod).toBe('proxy')
+
+    // hydrate.ts preserves connectionSecurity on snapshot & incremental connectionChanged
+    let hydrated = hydrateSnapshot({ generatedAtMs: 1000, accounts: [snap], unreadTotal: 0 })
+    expect(hydrated.accounts[alice]?.connectionSecurity).toEqual(level3DirectTls)
+
+    // 2. CoreEvent::ConnectionChanged with websocket route projects connectionSecurity + connectionMethod 'websocket'
+    const wsEvent: CoreEvent = {
+      type: 'connectionChanged',
+      account_jid: alice,
+      status: { state: 'connected' },
+      connection_security: websocketSecurity,
+    }
+    applyEventToSdkStores(wsEvent, adapter.sdkStores, alice)
+    expect(adapter.sdkStores.connection.getState().connectionSecurity).toEqual(websocketSecurity)
+    expect(adapter.sdkStores.connection.getState().connectionMethod).toBe('websocket')
+    hydrated = applyCoreEvent(hydrated, wsEvent)
+    expect(hydrated.accounts[alice]?.connectionSecurity).toEqual(websocketSecurity)
+
+    // 3. CoreEvent::ConnectionChanged with starttls route maps connectionMethod -> 'proxy'
+    applyEventToSdkStores(
+      {
+        type: 'connectionChanged',
+        account_jid: alice,
+        status: { state: 'connected' },
+        connection_security: startTlsLevel2,
+      },
+      adapter.sdkStores,
+      alice,
+    )
+    expect(adapter.sdkStores.connection.getState().connectionSecurity).toEqual(startTlsLevel2)
+    expect(adapter.sdkStores.connection.getState().connectionMethod).toBe('proxy')
+
+    // 4. Disconnected event without connection_security resets to { status: 'disconnected' } so stale TLS info never lingers
+    const disconnectEvent: CoreEvent = {
+      type: 'connectionChanged',
+      account_jid: alice,
+      status: { state: 'disconnected' },
+    }
+    applyEventToSdkStores(disconnectEvent, adapter.sdkStores, alice)
+    expect(adapter.sdkStores.connection.getState().connectionSecurity).toEqual({
+      status: 'disconnected',
+    })
+    hydrated = applyCoreEvent(hydrated, disconnectEvent)
+    expect(hydrated.accounts[alice]?.connectionSecurity).toEqual({ status: 'disconnected' })
+
+    // 5. Error event classifies ConnectionErrorKind and clears stale TLS info
+    applyEventToSdkStores(
+      {
+        type: 'connectionChanged',
+        account_jid: alice,
+        status: { state: 'connected' },
+        connection_security: level3DirectTls,
+      },
+      adapter.sdkStores,
+      alice,
+    )
+    applyEventToSdkStores(
+      {
+        type: 'connectionChanged',
+        account_jid: alice,
+        status: {
+          state: 'error',
+          detail: 'Minimum connection level was not met (tls-error minimum-level)',
+        },
+      },
+      adapter.sdkStores,
+      alice,
+    )
+    expect(adapter.sdkStores.connection.getState().errorKind).toBe('connection-policy')
+    expect(adapter.sdkStores.connection.getState().connectionSecurity).toEqual({
+      status: 'disconnected',
+    })
+
+    // 6. disconnect() resets connectionSecurity to { status: 'disconnected' }
+    applyEventToSdkStores(
+      {
+        type: 'connectionChanged',
+        account_jid: alice,
+        status: { state: 'connected' },
+        connection_security: level3DirectTls,
+      },
+      adapter.sdkStores,
+      alice,
+    )
+    await adapter.disconnect()
+    expect(adapter.sdkStores.connection.getState().connectionSecurity).toEqual({
+      status: 'disconnected',
+    })
+
+    // 7. Classifier covers upstream categories for Rust error strings
+    expect(classifyCoreConnectionError('Minimum security level 2 not met')).toBe('connection-policy')
+    expect(classifyCoreConnectionError('SASL auth refused: not-authorized')).toBe('auth')
+    expect(classifyCoreConnectionError('Missing FAST responder proof')).toBe('auth')
+    expect(classifyCoreConnectionError('TLS certificate expired: bad certificate')).toBe('tls-certificate')
+    expect(classifyCoreConnectionError('TLS handshake failed: unexpected EOF')).toBe('tls-other')
+    expect(classifyCoreConnectionError('TCP connection timed out')).toBe('timeout')
+    expect(classifyCoreConnectionError('TCP connection refused')).toBe('connection-refused')
+
+    adapter.destroy()
+  })
+
+  it('forwards Desktop minSecurityLevel in addAccount and rejects corrupted minimum values before connecting', async () => {
+    const alice = 'alice@example.com'
+    const restorePlatform = setPlatformForTesting({ shell: 'desktop', os: 'macos' })
+    try {
+      localStorage.clear()
+      saveConnectionMinimum(alice, 2)
+
+      const bridge = new MockCoreBridge('tauri')
+      const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+
+      await adapter.connect({
+        jid: alice,
+        password: 'secret-password',
+        server: 'example.com',
+        resource: 'desktop',
+      })
+
+      const addCmd = bridge.dispatched.find(c => c.type === 'addAccount')
+      expect(addCmd).toMatchObject({
+        type: 'addAccount',
+        config: {
+          jid: alice,
+          minSecurityLevel: 2,
+        },
+      })
+      expect(bridge.dispatched.some(c => c.type === 'connect')).toBe(true)
+
+      // Raising minimum level and calling reconnectForPolicyChange() disconnects & re-dispatches addAccount with minSecurityLevel: 3
+      saveConnectionMinimum(alice, 3)
+      bridge.dispatched.length = 0
+      adapter.connection.reconnectForPolicyChange()
+      await vi.waitFor(() => {
+        expect(bridge.dispatched).toContainEqual(
+          expect.objectContaining({
+            type: 'addAccount',
+            config: expect.objectContaining({ jid: alice, minSecurityLevel: 3 }),
+          }),
+        )
+      })
+      expect(bridge.dispatched[0]).toEqual({ type: 'disconnect', account_jid: alice })
+      expect(bridge.dispatched.some(c => c.type === 'connect')).toBe(true)
+
+      // Corrupted localStorage minimum must throw ConnectionError('connection-policy')
+      // and surface errorKind === 'connection-policy' BEFORE dispatching addAccount or connect!
+      localStorage.setItem(`fluux:tls-minimum:${encodeURIComponent(alice)}`, 'invalid-level')
+      const bridgeCorrupt = new MockCoreBridge('tauri')
+      const adapterCorrupt = new CoreBridgeClientAdapter({ bridge: bridgeCorrupt, accountJid: alice })
+
+      await expect(
+        adapterCorrupt.connect({
+          jid: alice,
+          password: 'secret-password',
+          server: 'example.com',
+        }),
+      ).rejects.toSatisfy(
+        (err: unknown) => err instanceof ConnectionError && err.kind === 'connection-policy',
+      )
+
+      expect(bridgeCorrupt.initCalls).toBe(0)
+      expect(bridgeCorrupt.dispatched).toHaveLength(0)
+      expect(adapterCorrupt.sdkStores.connection.getState().status).toBe('error')
+      expect(adapterCorrupt.sdkStores.connection.getState().errorKind).toBe('connection-policy')
+      expect(adapterCorrupt.sdkStores.connection.getState().connectionSecurity).toEqual({
+        status: 'disconnected',
+      })
+
+      // Connect failure from Rust classifies errorKind cleanly on connectionStore
+      localStorage.clear()
+      const bridgeFail = new MockCoreBridge('tauri')
+      bridgeFail.onCommand('connect', () => {
+        throw new Error('Minimum connection level was not met (tls-error minimum-level)')
+      })
+      const adapterFail = new CoreBridgeClientAdapter({ bridge: bridgeFail, accountJid: alice })
+      await expect(
+        adapterFail.connect({
+          jid: alice,
+          password: 'secret-password',
+          server: 'example.com',
+        }),
+      ).rejects.toThrow(/Minimum connection level/)
+      expect(adapterFail.sdkStores.connection.getState().errorKind).toBe('connection-policy')
+      expect(adapterFail.sdkStores.connection.getState().status).toBe('error')
+      expect(adapterFail.sdkStores.connection.getState().connectionSecurity).toEqual({
+        status: 'disconnected',
+      })
+
+      adapter.destroy()
+      adapterCorrupt.destroy()
+      adapterFail.destroy()
+    } finally {
+      localStorage.clear()
+      restorePlatform()
+    }
+  })
+
+  it('keeps remembered-session auto-restore in reconnecting on transient 12s WebSocket timeout and recovers on online wake (never kicks to login)', async () => {
+    const alice = 'alice@example.com'
+    const bridge = new MockCoreBridge('wasm-worker')
+    let connectAttempts = 0
+    bridge.onCommand('connect', () => {
+      connectAttempts += 1
+      if (connectAttempts === 1) {
+        throw new Error('XMPP error: operation timed out: WebSocket connection timed out after 12s')
+      }
+      return { connected: true, accountJid: alice }
+    })
+
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+
+    // Saved-session auto-restore (`deferConnectingStatus: true`) MUST NOT reject or set `error`
+    // on a transient WebSocket timeout — it stays in `reconnecting` and retries in background!
+    await adapter.connect({
+      jid: alice,
+      server: 'wss://example.com/xmpp-websocket',
+      rememberSession: true,
+      deferConnectingStatus: true,
+    })
+
+    expect(connectAttempts).toBe(1)
+    expect(adapter.sdkStores.connection.getState().status).toBe('reconnecting')
+    expect(adapter.sdkStores.connection.getState().error).toBeNull()
+
+    // Regaining connectivity (`online` event) triggers an immediate retry and transitions to `online`.
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => {
+      expect(connectAttempts).toBe(2)
+      expect(adapter.sdkStores.connection.getState().status).toBe('online')
+    })
+
+    // Contrast: manual login (no `deferConnectingStatus`) MUST still surface the timeout error on LoginScreen.
+    const bridgeManual = new MockCoreBridge('wasm-worker')
+    bridgeManual.onCommand('connect', () => {
+      throw new Error('XMPP error: operation timed out: WebSocket connection timed out after 12s')
+    })
+    const adapterManual = new CoreBridgeClientAdapter({ bridge: bridgeManual, accountJid: alice })
+    await expect(
+      adapterManual.connect({
+        jid: alice,
+        password: 'pw',
+        server: 'wss://example.com/xmpp-websocket',
+      }),
+    ).rejects.toThrow(/timed out after 12s/i)
+    expect(adapterManual.sdkStores.connection.getState().status).toBe('error')
+
+    adapter.destroy()
+    adapterManual.destroy()
   })
 })

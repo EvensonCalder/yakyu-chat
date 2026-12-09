@@ -1,13 +1,18 @@
 // @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
-// @hash sha256:785859f385d692a1
+// @hash sha256:bed62e11cc7b8855
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
-// @ref default fluux.core_bridge.hydrate sha256:5ea7ac6be974e673
+// @ref default fluux.core_bridge.types sha256:e17110b358732e8e
+// @ref default fluux.core_bridge.hydrate sha256:759edad038e40bea
 // @ref default sdk.stores.sdk_stores sha256:85d7e607ae7f8e65
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
+// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
 // Pure projection functions translating `yakyu-core` `AccountSnapshot` payloads and incremental `CoreEvent`s into vanilla Zustand `SDKStores` so existing React components render seamlessly on top of the Rust core without rewriting UI views.
 
+import { classifyConnectionError } from '@fluux/sdk'
 import type {
+  ConnectionErrorKind,
+  ConnectionMethod,
+  ConnectionSecurity,
   ConnectionStatus as SdkConnectionStatus,
   Contact,
   Conversation,
@@ -581,6 +586,100 @@ function parseAesGcmFragment(aesgcmUrl: string): { httpsUrl: string; encryption?
     }
   }
   return { httpsUrl: base }
+}
+
+const VALID_CONNECTION_ERROR_KINDS = new Set<ConnectionErrorKind>([
+  'connection-policy',
+  'tls-certificate',
+  'tls-other',
+  'connection-refused',
+  'timeout',
+  'auth',
+  'unknown',
+])
+
+function connectionMethodFromSecurity(
+  security: ConnectionSecurity | null | undefined,
+): ConnectionMethod | null {
+  if (!security || security.status === 'disconnected') return null
+  if (security.route === 'websocket') return 'websocket'
+  if (security.route === 'direct-tls' || security.route === 'starttls') return 'proxy'
+  return null
+}
+
+/**
+ * Classify `yakyu-core` connection failures (structured `ConnectionError`, `CoreBridgeError`,
+ * or raw Rust status detail strings) into upstream `ConnectionErrorKind` categories so
+ * `LoginScreen` and `LoginErrorPanel` render the exact localized guidance.
+ */
+export function classifyCoreConnectionError(error: unknown): ConnectionErrorKind {
+  if (
+    error &&
+    typeof error === 'object' &&
+    'kind' in error &&
+    typeof (error as { kind?: unknown }).kind === 'string' &&
+    VALID_CONNECTION_ERROR_KINDS.has((error as { kind: ConnectionErrorKind }).kind)
+  ) {
+    return (error as { kind: ConnectionErrorKind }).kind
+  }
+
+  const sdkKind = classifyConnectionError(error)
+  if (sdkKind !== 'unknown') return sdkKind
+
+  const code =
+    error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string'
+      ? (error as { code: string }).code.toLowerCase()
+      : ''
+  const message =
+    error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  const lower = message.toLowerCase()
+
+  if (
+    code === 'connection_policy' ||
+    code === 'minimum_security_level' ||
+    code === 'tls_policy' ||
+    /minimum[\s_-]*(connection|security)[\s_-]*level|security[\s_-]*level.*not met|connection[\s_-]*policy|tls-error[:\s]+minimum-level/.test(
+      lower,
+    )
+  ) {
+    return 'connection-policy'
+  }
+
+  if (
+    code === 'auth_refused' ||
+    code === 'fast_proof_failed' ||
+    /not-authorized|authentication failed|auth[\s_-]*refused|invalid[\s_-]*credentials|sasl.*fail|fast.*(proof|token.*fail|refused)|responder proof|server signature/.test(
+      lower,
+    )
+  ) {
+    return 'auth'
+  }
+
+  if (
+    code === 'tls_certificate' ||
+    /certificate|unknown issuer|self[- ]signed|invalid peer|bad certificate|not valid for name|hostname mismatch|webpki/.test(
+      lower,
+    )
+  ) {
+    return 'tls-certificate'
+  }
+
+  if (
+    code === 'tls_error' ||
+    /\btls\b|\bssl\b|handshake|starttls|alpn|cipher suite|protocol version/.test(lower)
+  ) {
+    return 'tls-other'
+  }
+
+  if (code === 'timeout' || /timed?\s*out|\btimeout\b/.test(lower)) {
+    return 'timeout'
+  }
+
+  if (code === 'connection_refused' || /connection refused|econnrefused/.test(lower)) {
+    return 'connection-refused'
+  }
+
+  return 'unknown'
 }
 
 /** Map `yakyu-core` tagged `ConnectionStatus` into SDK `connectionStore` status + optional error detail. */
@@ -1588,7 +1687,15 @@ export function projectSnapshotToSdkStores(
   const conn = stores.connection.getState()
   const mappedStatus = mapCoreConnectionStatus(snapshot.status)
   conn.setStatus(mappedStatus.status)
-  conn.setError(mappedStatus.error)
+  conn.setError(
+    mappedStatus.error,
+    mappedStatus.error !== null ? classifyCoreConnectionError(mappedStatus.error) : undefined,
+  )
+  conn.setConnectionSecurity(snapshot.connectionSecurity ?? null)
+  const methodFromSecurity = connectionMethodFromSecurity(snapshot.connectionSecurity)
+  if (methodFromSecurity !== null) {
+    conn.setConnectionMethod(methodFromSecurity)
+  }
   conn.setJid(snapshot.boundJid ?? accountJid)
   if (snapshot.ownNickname !== undefined) {
     conn.setOwnNickname(snapshot.ownNickname)
@@ -2127,7 +2234,19 @@ export function applyEventToSdkStores(
       const conn = stores.connection.getState()
       const mapped = mapCoreConnectionStatus(event.status)
       conn.setStatus(mapped.status)
-      conn.setError(mapped.error)
+      conn.setError(
+        mapped.error,
+        mapped.error !== null ? classifyCoreConnectionError(mapped.error) : undefined,
+      )
+      if (event.connection_security !== undefined) {
+        conn.setConnectionSecurity(event.connection_security)
+        const methodFromSecurity = connectionMethodFromSecurity(event.connection_security)
+        if (methodFromSecurity !== null) {
+          conn.setConnectionMethod(methodFromSecurity)
+        }
+      } else if (event.status.state === 'disconnected' || event.status.state === 'error') {
+        conn.setConnectionSecurity({ status: 'disconnected' })
+      }
       if (event.bound_jid) {
         conn.setJid(event.bound_jid)
       }

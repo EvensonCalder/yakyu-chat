@@ -1,18 +1,18 @@
 // @scope.file yakyu_cli.tui_actor
-// @hash sha256:d0c1b807b0b5078b
+// @hash sha256:373eec2b9f3e7d33
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
+// @ref default yakyu_cli.config sha256:afb86021d15dd616
 // @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
-// @ref default yakyu_core.runtime sha256:b633865158804d70
-// @ref default yakyu_core.session sha256:74723d4cfcee24a3
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
+// @ref default yakyu_core.session sha256:62869c18fe881afc
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
-// @ref default yakyu_core.lib sha256:9525944224642a3d
+// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
-// @ref default yakyu_xmpp.transport_native sha256:0497d4637bb3e891
+// @ref default yakyu_xmpp.transport_native sha256:c35e3a5a3705dd91
 // Dedicated background Tokio actor owning `YakyuRuntime` for the ratatui TUI. Keeps the main UI loop 100% non-blocking, runs cancel-safe multi-account XMPP pumping (`poll_account_event` -> uncancellable `process_account_event`), manages XEP-0199 keepalive pings and exponential-backoff auto-reconnect, enforces restore-first PEP identity probing during login, and offloads media/clipboard/export I/O to independent worker tasks.
 
 use std::collections::{BTreeMap, HashMap};
@@ -750,6 +750,7 @@ async fn run_actor_loop(
                             status: ConnectionStatus::Connecting,
                             bound_jid: None,
                             fast_token: None,
+                            connection_security: None,
                         }));
                         match runtime.prepare_native_transport_config(&account_jid) {
                             Ok(net_cfg) => {
@@ -799,6 +800,7 @@ async fn run_actor_loop(
                             status: ConnectionStatus::Reconnecting,
                             bound_jid: None,
                             fast_token: None,
+                            connection_security: None,
                         }));
                         match runtime.prepare_native_transport_config(&account_jid) {
                             Ok(net_cfg) => {
@@ -1612,6 +1614,7 @@ async fn run_actor_loop(
                         status: ConnectionStatus::Reconnecting,
                         bound_jid: None,
                         fast_token: None,
+                        connection_security: None,
                     }));
                     match runtime.prepare_native_transport_config(&jid) {
                         Ok(net_cfg) => {
@@ -1701,6 +1704,7 @@ fn schedule_reconnect(
         status: ConnectionStatus::Reconnecting,
         bound_jid: None,
         fast_token: None,
+        connection_security: None,
     }));
     let _ = ui_tx.send(UiMessage::Flash {
         message: format!("Reconnecting {jid} in {delay}s ({reason})"),

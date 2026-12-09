@@ -2,7 +2,7 @@
 // @hash sha256:5bb0bab3025acf4a
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
-// @ref default sdk.stores.shared.read_state sha256:07019065de235461
+// @ref default sdk.stores.shared.read_state sha256:9604ab41e6ffa992
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Pure constructors, forward-only comparators, floor-to-exact resolvers, and JSON serializers for the unified ReadPointer value object combining cache-order position, local message ID, and optional XEP-0359 archive wire identity. Eliminates split-field drift while keeping ordering comparisons synchronous and O(1).
 

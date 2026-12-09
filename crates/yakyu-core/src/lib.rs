@@ -1,11 +1,11 @@
 // @scope.file yakyu_core.lib
-// @hash sha256:9525944224642a3d
+// @hash sha256:f80f6e279b8d5cf6
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_core.session sha256:74723d4cfcee24a3
-// @ref default yakyu_core.runtime sha256:b633865158804d70
+// @ref default yakyu_core.session sha256:62869c18fe881afc
+// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // Crate root for `yakyu-core`, re-exporting the unified multi-account XMPP + post-quantum OpenPGP client runtime, bridge protocol, pluggable E2EE layer, session driver, and native-only CLI plaintext history exporter.
 
@@ -33,10 +33,10 @@ pub use export::{
 };
 pub use protocol::{
     AccountConfig, AccountSnapshot, AccountTransportMode, BackupDestination, BackupSource,
-    ConnectionStatus, ContactResourcePresence, ConversationSummary, CoreCommand, CoreEvent,
-    MucInvitationRecord, MucOccupant, NotificationPayload, OpenPgpAccountStatus,
-    OwnKeyConflictInfo, PeerKeySummary, SavedMessageItem, TrustAction, UiSnapshot,
-    UploadFileResult,
+    ConnectionSecurityReport, ConnectionStatus, ContactResourcePresence, ConversationSummary,
+    CoreCommand, CoreEvent, MucInvitationRecord, MucOccupant, NotificationPayload,
+    OpenPgpAccountStatus, OwnKeyConflictInfo, PeerKeySummary, SavedMessageItem, TlsAlgorithmInfo,
+    TlsObsoleteWarning, TrustAction, UiSnapshot, UploadFileResult,
 };
 pub use runtime::YakyuRuntime;
 pub use session::{

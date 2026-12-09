@@ -417,6 +417,7 @@ describe.each(KINDS)('conversation thread: $name view', (kind) => {
       expect(composerProps().editingMessage).toMatchObject({ id: 'm2' })
     })
 
+    // Issue #61 keeps Reply and Edit exclusive; navigation must still clear either staged mode.
     it.each(['reply', 'edit'] as const)('drops a staged %s and attachment when another conversation opens', mode => {
       const { rerender } = kind.mount()
       fireEvent.click(toolButton(rowOf(mode === 'reply' ? 'm1' : 'm2'), mode === 'reply' ? 'reply' : 'pencil'))

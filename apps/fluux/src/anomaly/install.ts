@@ -20,9 +20,9 @@
 // @ref default app.utils.anomaly_metric sha256:c70f81bd27694c89
 // @ref default app.utils.anomaly_observation sha256:4959323c01f480ad
 // @ref default app.utils.anomaly_signal sha256:d1b5e94d8a290321
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.stores.read_state_generation sha256:b633fd96bf7fa881
-// @ref default sdk.utils.measure sha256:689bbfa4be1b9054
+// @ref default sdk.utils.measure sha256:d5dd6d9f8d79bcb2
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Module-level singleton lifecycle coordinator for the anomaly runtime that wires signal/metric/observation seams, SDK diagnostics, XMPP stanza observers, store denominators, and the detector tick. Keeps the recorder and its rate/cooldown bounds alive across `React.StrictMode` remounts while cleanly detaching and reattaching subscriptions.
 /**

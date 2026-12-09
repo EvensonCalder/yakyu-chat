@@ -73,6 +73,10 @@ including a forced failure, with versioned evidence outside the checkout.
 It requires an interactive Windows desktop and matching WebView2/Edge drivers;
 missing prerequisites fail rather than skip. It does not qualify credentials,
 tray behavior, focus after switching windows, installers or releases.
+Committed journeys extend the same session for feature checks; the disposable
+TLS sign-in journey shows the Windows app reaching a WSL-hosted XMPP fixture
+through a disposable CA and refusing an unrelated one, without changing Windows
+certificate stores or firewall settings.
 
 ## Shared application scenarios
 
@@ -153,3 +157,54 @@ it cannot inspect a recording or prove that a human observation is correct. It i
 also separate from release publication; the release workflow does not yet consume
 device evidence automatically. Missing device access remains visible as failed
 qualification and must not be relabeled as successful compilation.
+
+## Connection security reporting
+
+The Account Connection row reports the active upstream socket, not a provider's
+capabilities or the local proxy URL. Alongside the `tls` and `resume` scenarios,
+check the displayed level and measured version, group, suite and identity status
+for direct TLS and STARTTLS. A drop, retired attempt or account switch must clear
+those facts before waiting for a loopback close. Direct browser WebSocket reports
+unknown algorithms rather than an inferred level; plaintext and
+identity-verification bypass remain distinct.
+
+For direct TLS and STARTTLS, use a disposable endpoint whose address differs from
+the XMPP certificate identity. With verification enabled, a certificate valid for
+that XMPP identity and trusted by the platform's actual native verifier must
+succeed. Where that verifier supports isolated disposable trust, supply the
+fixture root through that mechanism; an app profile alone does not establish
+native trust. Android instead uses bundled Mozilla roots, not private roots
+installed on the device: its successful fixture needs a chain trusted by those
+bundled roots, or the successful native-verifier case remains untested. Do not
+change the verifier or bypass verification to count that case as passing.
+
+On each qualified platform, a wrong-identity certificate and an untrusted
+certificate must fail before XMPP authentication, without a ranked report. Test
+the desktop-only debug bypass separately: it must report unverified identity,
+not turn a rejection control into a pass. It is not a mobile qualification step.
+
+For browser WSS, require a successful disposable trusted connection and actual
+browser rejection of wrong-name and untrusted certificates. Keep browser
+certificate checking enabled for these controls; a mocked WebSocket error or an
+insecure-certificate browser override does not prove rejection. Use disposable
+trust stores, accounts and profiles, never a person's existing trust or keys.
+Check the new details at narrow and short landscape sizes, including scrolling
+to the final note while the heading and close control remain reachable.
+
+For desktop minimum enforcement, repeat direct TLS and STARTTLS with each selected
+floor against TLS 1.2 classical, TLS 1.3 classical and both approved hybrid groups.
+Inspect actual ClientHello offers and independent server readings. With Level 3 set,
+force a socket drop and make the server classical-only while its WebSocket remains
+usable. Automatic and manual retries must retain the floor, clear the old Level 3
+report and send no password, token, stream resume request or message. Restoring
+hybrid must let manual retry recover without changing the saved minimum. Also check
+manual login, automatic login, session restore, account switches, invalid preferences,
+disabled proxy, server redirects, and Save and reconnect from Account settings.
+The numbered minimum must reject certificate bypass; No minimum preserves normal
+routing and certificate checks. Keep preference persistence separate from credentials.
+
+The policy crate's tests cover obsolete algorithms that current providers cannot
+negotiate; they are not live obsolete-handshake evidence. See
+[TLS trust policy](TLS_TRUST_POLICY.md) for the reporting-only boundary and
+provider limits. The browser `connection-security` journey covers real rendered
+layout and keyboard interaction with injected readings, not native negotiation.

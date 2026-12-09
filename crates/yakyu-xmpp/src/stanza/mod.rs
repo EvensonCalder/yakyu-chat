@@ -1,6 +1,6 @@
 // @scope.file yakyu_xmpp.stanza
 // @hash sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // Provide shared XMPP stanza primitives (IQ/message types, RFC 6120 stanza error extraction, XEP-0004 Data Forms, JID splitting helpers) and re-export all XEP stanza codecs.
 

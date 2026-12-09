@@ -1,7 +1,7 @@
 // @scope.file app.components.settings_components.profile_settings
 // @hash sha256:60589c85fcc2f521
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // Compose the own-profile settings view—offline banner, `OwnProfileHero`, `ProfileDetailsSection`, `AccountSection`, and `DevicesSection`—and own modal state for avatar cropping and password changes.
 import { useState } from 'react'

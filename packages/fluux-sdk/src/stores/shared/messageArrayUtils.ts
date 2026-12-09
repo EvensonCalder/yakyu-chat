@@ -2,8 +2,8 @@
 // @hash sha256:f2a20ee799f51aeb
 // @implements spec.message_identity sha256:34ceb15f66c9e804
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
-// @ref default sdk.stores.shared.read_state sha256:07019065de235461
-// @ref default sdk.utils.xmpp_error sha256:8486836859964020
+// @ref default sdk.stores.shared.read_state sha256:9604ab41e6ffa992
+// @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
 // Array operations accept caller identity keys and use the archive order for timestamp ties.
 
 /**

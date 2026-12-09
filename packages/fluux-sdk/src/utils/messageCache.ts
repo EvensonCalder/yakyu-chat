@@ -5,7 +5,7 @@
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.stores.cache_migration_store sha256:8756b7e9fea32027
-// @ref default sdk.stores.shared.read_state sha256:07019065de235461
+// @ref default sdk.stores.shared.read_state sha256:9604ab41e6ffa992
 // @ref default sdk.utils.archive_signal sha256:65bcdbe0dad39c4b
 // @ref default sdk.utils.chat_identity_observer sha256:b0a4bdc8ee8d2a9b
 // @ref default sdk.utils.idb_connection sha256:ba47f2044ac1870f

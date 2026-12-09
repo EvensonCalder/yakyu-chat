@@ -6,7 +6,7 @@
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.nick sha256:08637632fa60e1ac
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // @ref default sdk.hooks.use_room sha256:942bbd0546274997
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Provide a paginated MUC room directory browser across discovered, well-known, and custom MUC services using RSM page-length boundary detection, keyboard list navigation, and join/password prompts.

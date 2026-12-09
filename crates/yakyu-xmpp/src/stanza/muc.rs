@@ -1,9 +1,9 @@
 // @scope.file yakyu_xmpp.stanza.muc
 // @hash sha256:8aacd61ebbc2707c
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
+// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
 // Build and parse XEP-0045 MUC presence/room management, XEP-0402 Bookmarks 2 (preserving foreign `<extensions>`), XEP-0421 Occupant IDs, XEP-0425 Message Moderation (v1 + legacy v0), XEP-0317 Hats, and MUC private whispers.
 
 use minidom::Element;

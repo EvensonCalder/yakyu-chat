@@ -1,5 +1,5 @@
 // @scope.file sdk.core.modules.authentication
-// @hash sha256:aefd44a859e7f82d
+// @hash sha256:47616652600415e5
 // Tracks wire-level SASL, SASL2, and XEP-0484 FAST authentication attempts and server refusals independently of credentials offered to `xmpp.js`. Records only standardized protocol condition names (never server text or payloads) and marks success only after `xmpp.js` verifies any final SCRAM challenge.
 
 import type { Element } from '@xmpp/client'
@@ -12,11 +12,12 @@ const SASL = 'urn:ietf:params:xml:ns:xmpp-sasl'
 const SASL2 = 'urn:xmpp:sasl:2'
 const FAST = 'urn:xmpp:fast:0'
 const STREAM = 'http://etherx.jabber.org/streams'
-const CONDITIONS = [
+/** The SASL failure conditions (RFC 6120 §6.5, XEP-0388), the only server words diagnostics repeat. */
+export const SASL_CONDITIONS: readonly string[] = [
   'not-authorized', 'credentials-expired', 'account-disabled', 'invalid-authzid',
   'invalid-mechanism', 'mechanism-too-weak', 'temporary-auth-failure',
   'malformed-request', 'incorrect-encoding', 'aborted', 'encryption-required',
-] as const
+]
 
 /** Tracks wire attempts separately from the credentials offered to xmpp.js. */
 export class AuthenticationTracker {
@@ -58,7 +59,7 @@ export class AuthenticationTracker {
         : element.is('error', STREAM) ? 'stream' : null
     if (!source) return
     // Only protocol condition names are diagnostic data; never include server text or payloads.
-    const condition = CONDITIONS.find(name => element.getChild(name)) ?? 'unknown'
+    const condition = SASL_CONDITIONS.find(name => element.getChild(name)) ?? 'unknown'
     if (source !== 'stream' || condition !== 'unknown') this.refused = true
     if (source === 'stream') {
       if (condition !== 'unknown') this.report(`Auth refusal (source: stream, condition: ${condition})`, 'error')
@@ -67,7 +68,7 @@ export class AuthenticationTracker {
     this.report(`Auth refused: ${this.label()} (SASL: ${this.attempt?.mechanism ?? 'unknown'}, source: ${source}, condition: ${condition})`, 'error')
   }
 
-  /** Call only after xmpp.js has also verified any final SCRAM challenge. */
+  /** Call only after the sign-in's ScramServerCheck.assertVerified() has accepted the server's SCRAM proof. */
   succeeded(): void {
     this.refused = false
     this.authenticated = this.attempt?.method

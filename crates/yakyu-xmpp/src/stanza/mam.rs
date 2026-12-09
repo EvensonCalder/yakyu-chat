@@ -1,6 +1,6 @@
 // @scope.file yakyu_xmpp.stanza.mam
 // @hash sha256:dd1a7f31684132a3
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1

@@ -4,10 +4,10 @@
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Derive the single-line OpenPGP status shown on the Encryption overview screen via the pure `openPgpOverviewState` precedence reducer and reactive `useOpenPgpOverviewState` hook. Aligns status precedence with `OpenPgpSettings` by combining local plugin state, unlock/conflict/trust-verdict events, PEP support, and server backup status.
 import { useEffect, useState } from 'react'
 import { useConnection, useXMPPContext } from '@fluux/sdk'

@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_render_cost_probe
-// @hash sha256:c7a4b63e7346210f
+// @hash sha256:c24c0f9b05b03763
 // @ref default app.utils.render_cost_probe sha256:9c8af215315db589
 // Diagnostic-only hook bracketing a component subtree's React commit (useLayoutEffect) and layout/paint (requestAnimationFrame) durations into rate-limited slow-render warnings. Discards samples spanning page-visibility or window-focus boundaries so OS throttling and sleep never produce false render-cost spikes.
 
@@ -50,6 +50,10 @@ function ensureBackgroundTracking(): void {
 }
 
 export function useRenderCostProbe(label: string, getContext: () => string): void {
+  // The React Compiler does not treat `performance.now()` as a dependency: it
+  // would reuse the layout effect, with its first `renderStart`, until `label`
+  // or `getContext` changed.
+  'use no memo'
   ensureBackgroundTracking()
 
   // Read at render-body call time — before this component's children render.

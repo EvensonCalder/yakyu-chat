@@ -1,14 +1,15 @@
 // @scope.file app.components.sidebar_components.account_menu
-// @hash sha256:e54995a1b5ace297
+// @hash sha256:40afca18d3ef65fb
 // @ref default app.components.connection_step sha256:7ba65ad214762d48
-// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.hooks.use_console sha256:7b590d3aba697b0c
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
+// @ref default app.startup.reconnect_intent sha256:13d5b75542612959
 // Own the sidebar account footer trigger, presence/status popover (or mobile BottomSheet), account switcher integration, utility modals (about, changelog, console, logout confirmation), and unified degraded-connection status summary.
 import React, { lazy, Suspense, useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,6 +31,10 @@ import {
   Keyboard,
   User,
   X,
+  ChevronRight,
+  ChevronLeft,
+  ExternalLink,
+  CircleHelp,
 } from 'lucide-react'
 import { Avatar } from '../Avatar'
 import { Tooltip } from '../Tooltip'
@@ -41,6 +46,7 @@ import { DEGRADED_STATUS_GRACE_MS, useConnectionStep } from '../ConnectionStep'
 import { PRESENCE_COLORS } from '@/constants/ui'
 import { suspendHoverTooltips } from '@/utils/tooltipBus'
 import { AccountSwitcher, type AccountSwitcherModel } from './AccountSwitcher'
+import { markReconnectCancelled } from '@/utils/reconnectIntent'
 
 const ChangelogModal = lazy(() => import('../ChangelogModal').then((m) => ({ default: m.ChangelogModal })))
 
@@ -51,6 +57,24 @@ const presenceOptions: { value: Exclude<PresenceStatus, 'offline'>; labelKey: st
   { value: 'away', labelKey: 'presence.away', color: PRESENCE_COLORS.away },
   { value: 'dnd', labelKey: 'presence.dnd', color: PRESENCE_COLORS.dnd },
 ]
+
+/** Room kept between the flyout and the window edge. */
+const EDGE_GAP = 4
+/** Minimum horizontal gap between the main menu and its flyout (matches sidebar footer `px-2`). */
+const FLYOUT_GAP = 8
+
+/**
+ * The side of the desktop menu where a help flyout of the menu's own width fits inside the
+ * window, preferring the side the script reads towards; null when neither side has room.
+ * Measured, never assumed: the menu's width follows the text size. The one decision behind
+ * both the choice of layout and the flyout's placement.
+ */
+function flyoutSide(menu: DOMRect, rtl: boolean): 'left' | 'right' | null {
+  const right = menu.right + FLYOUT_GAP + menu.width <= window.innerWidth - EDGE_GAP
+  const left = menu.left - FLYOUT_GAP - menu.width >= EDGE_GAP
+  if (rtl) return left ? 'left' : right ? 'right' : null
+  return right ? 'right' : left ? 'left' : null
+}
 
 /** Selector for every control the arrow keys walk through inside the open menu. */
 const ITEM_SELECTOR = '[data-account-item]:not(:disabled)'
@@ -63,6 +87,24 @@ interface AccountMenuProps {
   accountSwitcher?: AccountSwitcherModel
   allowCleanLocalData?: boolean
   rememberAccount?: boolean
+}
+
+/**
+ * ArrowUp/ArrowDown, Home/End and Tab over the enabled items of one menu, wrapping at both
+ * ends. Returns false, leaving the event alone, for any other key.
+ */
+function walkItems(e: React.KeyboardEvent, items: HTMLElement[]): boolean {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab'].includes(e.key) || items.length === 0) return false
+  e.preventDefault()
+  e.stopPropagation()
+  const index = items.indexOf(document.activeElement as HTMLElement)
+  let next = index
+  if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) next = (index + 1) % items.length
+  else if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) next = (index - 1 + items.length) % items.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = items.length - 1
+  items[next].focus()
+  return true
 }
 
 type StatusTone = 'busy' | 'error' | 'muted'
@@ -153,12 +195,27 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
   const [showAbout, setShowAbout] = useState(false)
   const [showChangelog, setShowChangelog] = useState(false)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
+  // Help and app info live behind one row: a flyout beside the menu on desktop, a second
+  // page of the sheet on a phone.
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [helpPos, setHelpPos] = useState<{ left: number; top: number } | null>(null)
+  const helpRowRef = useRef<HTMLButtonElement>(null)
+  const helpMenuRef = useRef<HTMLDivElement>(null)
+  const backRef = useRef<HTMLButtonElement>(null)
+  // Set by a keyboard opening so the flyout takes focus in the commit that mounts it.
+  const focusFlyoutOnOpen = useRef(false)
+  // Bumped on resize so the measurements below run again.
+  const [viewport, setViewport] = useState(0)
   const [cleanLocalData, setCleanLocalData] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
   const menu = useAnchoredMenu(isOpen && !isMobile, { direction: 'up', matchWidth: true })
   const rowRef = useRef<HTMLButtonElement | null>(null)
+  // Help and info is a second page of the menu itself on a phone, and also in a desktop window
+  // too narrow for a second panel on either side of the menu. `viewport` re-renders on resize.
+  const [noRoomBesideMenu, setNoRoomBesideMenu] = useState(false)
+  const helpAsPage = isMobile || noRoomBesideMenu
 
   const setWrapper = useCallback(
     (el: HTMLDivElement | null) => {
@@ -198,6 +255,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
 
   const close = useCallback(
     (restoreFocus = false) => {
+      setHelpOpen(false)
       modalClose('presenceMenu')
       if (restoreFocus) rowRef.current?.focus()
     },
@@ -212,6 +270,89 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
     return suspendHoverTooltips()
   }, [isOpen])
 
+  // Escape closes the flyout first: it opens after the menu, so it is the overlay on top.
+  const helpFlyoutOpen = isOpen && !helpAsPage && helpOpen
+  const closeHelpFlyout = useCallback(() => {
+    setHelpOpen(false)
+    helpRowRef.current?.focus()
+  }, [])
+  // On the desktop help page Escape also goes back, to the help row.
+  useCloseOnEscape(closeHelpFlyout, isOpen && !isMobile && helpOpen)
+
+  // The menu can also be closed from outside (Alt+Y, a modal opening): start the next
+  // opening on the main page.
+  useEffect(() => {
+    if (!isOpen) setHelpOpen(false)
+  }, [isOpen])
+
+  // In a right-to-left script the flyout opens on the left, so the keys that open and close it swap.
+  // Read from the wrapper, which stays mounted when the help row is replaced by the Back page.
+  const isRtl = () => !!wrapperRef.current && getComputedStyle(wrapperRef.current).direction === 'rtl'
+
+  // A resize can move the menu or shrink the room beside it: re-place the flyout then.
+  useEffect(() => {
+    if (!isOpen || isMobile) return
+    const onResize = () => setViewport((n) => n + 1)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [isOpen, isMobile])
+
+  // Whether a flyout fits beside the menu; if not, Help & info is a page of the menu instead.
+  // The menu's own position is a dependency because the menu moves first when the window changes.
+  useLayoutEffect(() => {
+    if (!isOpen || isMobile) return
+    const rect = menu.menuRef.current?.getBoundingClientRect()
+    if (rect) setNoRoomBesideMenu(flyoutSide(rect, isRtl()) === null)
+  }, [isOpen, isMobile, menu.menuRef, menu.position.x, menu.position.y, viewport])
+
+  // When a resize swaps flyout and page under focus, the focused control unmounts: hand focus
+  // to its replacement so the next key stays in the menu.
+  const helpAsPageBefore = useRef(helpAsPage)
+  useLayoutEffect(() => {
+    const swapped = helpAsPageBefore.current !== helpAsPage
+    helpAsPageBefore.current = helpAsPage
+    if (!swapped || !isOpen || isMobile || !helpOpen) return
+    // React may reuse the focused button for its replacement (same position and type), so
+    // focus can sit on a control that now means something else: reset it unless it left the menu.
+    const active = document.activeElement
+    const inMenu = menu.menuRef.current?.contains(active) || helpMenuRef.current?.contains(active)
+    if (active && active !== document.body && !inMenu) return
+    ;(helpAsPage ? backRef.current : helpMenuRef.current?.querySelector<HTMLElement>(ITEM_SELECTOR))?.focus()
+  }, [helpAsPage, isOpen, isMobile, helpOpen, menu.menuRef])
+
+  // Place the flyout aligned with the sidebar's vertical divider line (leaving the footer's
+  // `px-2` gutter between the two popovers), level with its row, inside the viewport:
+  // on the side the script reads towards, or the other when that side lacks room. The menu's
+  // own position is a dependency because the menu moves first when the window changes.
+  useLayoutEffect(() => {
+    if (!helpFlyoutOpen) {
+      setHelpPos(null)
+      return
+    }
+    const menuRect = menu.menuRef.current?.getBoundingClientRect()
+    const flyout = helpMenuRef.current
+    if (!menuRect || !flyout) return
+    const { width: measuredFlyoutWidth, height } = flyout.getBoundingClientRect()
+    const flyoutWidth = measuredFlyoutWidth || menuRect.width
+    const side = flyoutSide(menuRect, isRtl())
+    const sidebarRect = wrapperRef.current?.closest('.chrome-sidebar')?.getBoundingClientRect()
+    const left =
+      side === 'left'
+        ? (sidebarRect ? sidebarRect.left + 1 : menuRect.left - FLYOUT_GAP) - flyoutWidth
+        : sidebarRect
+          ? sidebarRect.right - 1
+          : menuRect.right + FLYOUT_GAP
+    setHelpPos({
+      left,
+      top: Math.max(EDGE_GAP, Math.min(menuRect.top, window.innerHeight - height - EDGE_GAP)),
+    })
+    // Keyboard opening focuses the first item in this same commit, so an immediate key lands in the flyout.
+    if (focusFlyoutOnOpen.current) {
+      focusFlyoutOnOpen.current = false
+      flyout.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus()
+    }
+  }, [helpFlyoutOpen, menu.menuRef, menu.position.x, menu.position.y, viewport])
+
   const getMenuEl = useCallback(
     () => (isMobile ? sheetBodyRef.current : menu.menuRef.current),
     [isMobile, menu.menuRef],
@@ -225,25 +366,66 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
     ;(checked ?? el?.querySelector<HTMLElement>(ITEM_SELECTOR))?.focus()
   }, [isOpen, getMenuEl])
 
+  // Moving between the sheet's two pages keeps focus inside the sheet: the back row on the
+  // help page, the help row when returning.
+  const sheetPageMounted = useRef(false)
+  useLayoutEffect(() => {
+    if (!isOpen || !helpAsPage) {
+      sheetPageMounted.current = false
+      return
+    }
+    if (!sheetPageMounted.current) {
+      sheetPageMounted.current = true
+      return
+    }
+    ;(helpOpen ? backRef.current : helpRowRef.current)?.focus()
+  }, [helpOpen, isOpen, helpAsPage])
+
+  // Opening without a pointer moves focus in: the parent's key handler keeps Tab and arrows to
+  // its own rows, so a flyout left unfocused could not be reached.
+  const openHelpWithFocus = () => {
+    if (helpFlyoutOpen) {
+      // Hover already opened it: the flyout is mounted, so focus its first item now.
+      helpMenuRef.current?.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus()
+      return
+    }
+    // A flyout mounted here takes focus in its own commit; the help page takes it on its Back
+    // row through the page effect.
+    focusFlyoutOnOpen.current = !helpAsPage
+    setHelpOpen(true)
+  }
+
+  const openHelpByKey = (e: React.KeyboardEvent) => {
+    if (isMobile) return
+    if (e.key === (isRtl() ? 'ArrowLeft' : 'ArrowRight') || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      e.stopPropagation()
+      openHelpWithFocus()
+    }
+  }
+
+  const handleHelpFlyoutKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === (isRtl() ? 'ArrowRight' : 'ArrowLeft')) {
+      e.preventDefault()
+      e.stopPropagation()
+      closeHelpFlyout()
+      return
+    }
+    walkItems(e, Array.from(helpMenuRef.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? []))
+  }
+
   const handleMenuKeyDown = (e: React.KeyboardEvent) => {
-    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Tab']
-    if (!keys.includes(e.key)) return
     // The phone sheet's own focus trap already wraps Tab; handling it again would skip an item.
     if (e.key === 'Tab' && isMobile) return
-    const items = Array.from(getMenuEl()?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? [])
-    if (items.length === 0) return
+    if (helpOpen && helpAsPage && !isMobile && e.key === (isRtl() ? 'ArrowRight' : 'ArrowLeft')) {
+      e.preventDefault()
+      e.stopPropagation()
+      setHelpOpen(false)
+      return
+    }
     // Typing in the status field keeps Home/End for the caret.
-    const inInput = e.target === inputRef.current
-    if (inInput && (e.key === 'Home' || e.key === 'End')) return
-    e.preventDefault()
-    e.stopPropagation()
-    const index = items.indexOf(document.activeElement as HTMLElement)
-    let next = index
-    if (e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey)) next = (index + 1) % items.length
-    else if (e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey)) next = (index - 1 + items.length) % items.length
-    else if (e.key === 'Home') next = 0
-    else if (e.key === 'End') next = items.length - 1
-    items[next].focus()
+    if (e.target === inputRef.current && (e.key === 'Home' || e.key === 'End')) return
+    walkItems(e, Array.from(getMenuEl()?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? []))
   }
 
   const choosePresence = (value: Exclude<PresenceStatus, 'offline'>) => {
@@ -269,7 +451,7 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
     fn()
   }
 
-  const menuBody = (
+  const helpItems = (
     <>
       <button type="button" role="menuitem" data-account-item onClick={run(() => setShowChangelog(true))} className={itemClass}>
         <Sparkles className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
@@ -291,26 +473,68 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
         className={itemClass}
       >
         <Bug className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
-        <span className="truncate">{t('menu.reportIssue')}</span>
+        <span className="flex-1 min-w-0 truncate">{t('menu.reportIssue')}</span>
+        <ExternalLink className="size-3.5 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
       </a>
-      <button type="button" role="menuitem" data-account-item onClick={run(() => setShowAbout(true))} className={itemClass}>
-        <Info className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
-        <span className="truncate">{t('menu.about')}</span>
-      </button>
-
-      <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
-
-      <button type="button" role="menuitem" data-account-item onClick={run(onOpenProfile)} className={itemClass}>
-        <User className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
-        <span className="truncate">{t('sidebar.viewProfile')}</span>
-      </button>
-
       {!isMobile && advancedMode && (
         <button type="button" role="menuitem" data-account-item onClick={run(toggleConsole)} className={itemClass}>
           <Terminal className="size-4 flex-shrink-0 text-fluux-muted" aria-hidden="true" />
           <span className="truncate">{consoleOpen ? t('menu.hideConsole') : t('menu.showConsole')}</span>
         </button>
       )}
+      <button type="button" role="menuitem" data-account-item onClick={run(() => setShowAbout(true))} className={itemClass}>
+        <Info className="size-4 flex-shrink-0" aria-hidden="true" />
+        <span className="truncate">{t('menu.about')}</span>
+      </button>
+    </>
+  )
+
+  const helpRow = (
+    <button
+      type="button"
+      ref={helpRowRef}
+      role="menuitem"
+      aria-haspopup="menu"
+      aria-expanded={helpOpen}
+      data-account-item
+      data-help-row
+      // detail 0 is an activation with no pointer behind it, as assistive technology sends.
+      onClick={(e) => (e.detail === 0 ? openHelpWithFocus() : setHelpOpen(true))}
+      onMouseEnter={() => !helpAsPage && setHelpOpen(true)}
+      onKeyDown={openHelpByKey}
+      className={itemClass}
+    >
+      <CircleHelp className="size-4 flex-shrink-0" aria-hidden="true" />
+      <span className="flex-1 min-w-0 truncate">{t('menu.helpAndInfo')}</span>
+      <ChevronRight className="size-4 flex-shrink-0 opacity-70 rtl:rotate-180" aria-hidden="true" />
+    </button>
+  )
+
+  const backRow = (
+    <button
+      type="button"
+      ref={backRef}
+      role="menuitem"
+      data-account-item
+      onClick={() => setHelpOpen(false)}
+      className={itemClass}
+    >
+      <ChevronLeft className="size-4 flex-shrink-0 rtl:rotate-180" aria-hidden="true" />
+      <span className="truncate">{t('common.back')}</span>
+    </button>
+  )
+
+  const helpPage = (
+    <>
+      {backRow}
+      <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
+      {helpItems}
+    </>
+  )
+
+  const menuBody = (
+    <>
+      {helpRow}
 
       <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
 
@@ -378,6 +602,11 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
 
       <div className="my-1 border-t border-[color:var(--fluux-surface-divider)]" role="separator" />
 
+      <button type="button" role="menuitem" data-account-item onClick={run(onOpenProfile)} className={itemClass}>
+        <User className="size-4 flex-shrink-0" aria-hidden="true" />
+        <span className="truncate">{t('sidebar.viewProfile')}</span>
+      </button>
+
       <button
         type="button"
         role="menuitem"
@@ -438,7 +667,10 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
           <Tooltip content={t('status.cancelReconnection')} position="top">
             <button
               type="button"
-              onClick={() => client.cancelReconnect()}
+              onClick={() => {
+                markReconnectCancelled()
+                client.cancelReconnect()
+              }}
               aria-label={t('status.cancelReconnection')}
               className={`focus-ring flex h-12 w-9 flex-shrink-0 items-center justify-center border-s border-[color:var(--fluux-surface-divider)] text-fluux-muted hover:text-fluux-error hover:bg-fluux-hover transition-colors ${
                 accountSwitcher ? '' : 'rounded-e-lg'
@@ -455,8 +687,15 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
           <div
             ref={menu.menuRef}
             role="menu"
-            aria-label={name}
+            aria-label={helpOpen && helpAsPage ? t('menu.helpAndInfo') : name}
             onKeyDown={handleMenuKeyDown}
+            onMouseOver={(e) => {
+              // Pointing at any row but the help row dismisses a hover-opened flyout.
+              if (!helpFlyoutOpen || (e.target as HTMLElement).closest('[data-help-row]')) return
+              // A flyout item may own keyboard focus: hand it back before the flyout unmounts.
+              if (helpMenuRef.current?.contains(document.activeElement)) helpRowRef.current?.focus()
+              setHelpOpen(false)
+            }}
             style={{
               left: menu.position.x,
               top: menu.position.y,
@@ -464,14 +703,32 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
             }}
             className="fixed min-w-[180px] max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto fluux-popover rounded-lg py-1 z-50 outline-none"
           >
-            {menuBody}
+            {helpOpen && helpAsPage ? helpPage : menuBody}
+          </div>
+        )}
+
+        {helpFlyoutOpen && (
+          <div
+            ref={helpMenuRef}
+            role="menu"
+            aria-label={t('menu.helpAndInfo')}
+            onKeyDown={handleHelpFlyoutKeyDown}
+            style={{ left: helpPos?.left ?? 0, top: helpPos?.top ?? 0, opacity: helpPos ? 1 : 0 }}
+            className="fixed w-64 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-y-auto fluux-popover rounded-lg py-1 z-[60] outline-none"
+          >
+            {helpItems}
           </div>
         )}
       </div>
 
       <BottomSheet open={isOpen && isMobile} onClose={() => close(true)} ariaLabel={name}>
-        <div ref={sheetBodyRef} role="menu" aria-label={name} onKeyDown={handleMenuKeyDown}>
-          {menuBody}
+        <div
+          ref={sheetBodyRef}
+          role="menu"
+          aria-label={helpOpen ? t('menu.helpAndInfo') : name}
+          onKeyDown={handleMenuKeyDown}
+        >
+          {helpOpen ? helpPage : menuBody}
         </div>
       </BottomSheet>
 

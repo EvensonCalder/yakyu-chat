@@ -1,5 +1,5 @@
 // @scope.file sdk.utils.search_index
-// @hash sha256:23f1b0fe31bdcf55
+// @hash sha256:21f18d310d5688b8
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
@@ -59,6 +59,7 @@ import {
 
 const DB_NAME = 'fluux-search-index'
 const DB_VERSION = 6
+// Older version-6 tabs still need these lists; retire them only with a schema upgrade that fences those tabs.
 const TOKENS_STORE = 'search-tokens'
 const DOCS_STORE = 'search-docs'
 const META_STORE = 'search-meta'
@@ -741,8 +742,8 @@ const postingKeyId = (key: PostingKey) => `${key[0]}\u0000${key[1]}\u0000${key[2
 /**
  * The one place that changes a document inside a write transaction. It keeps the
  * time-sorted rows (`search-postings`) and the document in step, so no caller can
- * change one without the other. The old posting lists stay the caller's job until
- * they are removed.
+ * change one without the other. Legacy lists stay current until a schema upgrade
+ * prevents older tabs from reopening their legacy reader.
  */
 function createDocumentWriter(tx: SearchWriteTx) {
   const docs = tx.objectStore(DOCS_STORE)

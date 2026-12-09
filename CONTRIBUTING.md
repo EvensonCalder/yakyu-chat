@@ -82,6 +82,32 @@ applies to an incompatible dependency combination.
 
 SASLprep and additional SCRAM mechanisms are separate changes.
 
+The SDK checks the SCRAM server signature itself (`src/core/scramServerSignature.ts`).
+In xmpp.js 0.14 a SCRAM sign-in completes on any success without comparing the
+server's signature, and SASL2 acts on the success's inline Bind 2, FAST and Stream
+Management results first. The check refuses a success that does not prove the
+server knows the password before xmpp.js reads it, and until it accepts that proof
+it passes on nothing but the sign-in exchange, so resource binding, Stream
+Management and stanza handlers cannot act first. It reads the installed
+`sasl-scram-sha-1` mechanism's state, so keep it, and keep its tests passing, when
+upgrading xmpp.js or that mechanism and when adding a SCRAM mechanism:
+
+```bash
+cd packages/fluux-sdk
+npx vitest run src/core/scramServerSignature.test.ts src/core/connectionAuthentication.test.ts
+```
+
+The packed-SDK check above also feeds a SCRAM sign-in through the packed client in each consumer.
+
+The internal `packages/fluux-sdk/src/core/modules/xmppClientAdaptations.ts` installer
+owns the order of the xmpp.js adaptations. Entry-point wrappers execute in reverse
+installation order: FAST guards SCRAM, which guards address repair and Stream
+Management. Keep that order when adding or upgrading an adaptation. Connection
+supplies the token-storage and session callbacks; the installer does not own
+account state. The authentication tests above exercise this composition with
+traffic sent before the server proves itself, including unparsable addresses.
+
+
 ## Project Structure
 
 ```
@@ -110,6 +136,7 @@ git checkout -b fix/your-bug-fix
 - Follow existing code style
 - Add tests for new functionality
 - The branch check lists rewritten test expectations, removed protection and growth of files over 2,000 lines in its job summary. The merge card names each listed item with one line of why; the report never blocks a change.
+- The [advisory branch pilot](docs/BRANCH_PILOT.md) adds selected OMEMO and browser feedback without changing the light or full batch gates.
 - Update documentation if needed
 
 ### 3. Test Your Changes
@@ -139,7 +166,14 @@ same rule, including its legacy single-reference invocation.
 
 Ordinary application sources use related tests and explicitly changed tests.
 SDK sources also select application consumers and rebuild the SDK before testing
-examples that import its compiled exports. Translation changes add the language
+examples that import its compiled exports. Any selection that type-checks first
+builds the SDK and the OMEMO library, whose compiled declarations the plugin and
+application type checks resolve, so it also runs on a fresh install. OMEMO library
+and plugin changes also run their own package suites after both builds; a library
+change runs the plugin suite too, because the plugin consumes the library. A root
+`package-lock.json` change runs the OMEMO library, OMEMO plugin and OpenPGP package
+suites as well, because the lockfile pins the dependencies they resolve.
+Translation changes add the language
 and native wording-generation contracts. Rust changes run the owning crate's
 complete suite and platform consumers; Swift and native fixtures select explicit
 iOS families. Shared SDK state, exports, authentication, connection, persistence,
@@ -160,8 +194,9 @@ Before a release, or whenever the selector cannot safely narrow the scope, keep
 the complete local gate:
 
 ```bash
-# SDK examples need compiled exports before running all tests
+# SDK examples, the OMEMO plugin and type checks need compiled exports first
 npm run build:sdk
+npm run build --workspace=@fluux/omemo
 npm test
 npm run typecheck
 npm run build

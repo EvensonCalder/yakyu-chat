@@ -1,13 +1,13 @@
 // @scope.file yakyu_xmpp.mock
-// @hash sha256:537f3332d51f90f3
-// @ref default yakyu_xmpp.client sha256:e34f4dbf4096ee6f
-// @ref default yakyu_xmpp.error sha256:146a04d222943891
+// @hash sha256:7092f20985d47a50
+// @ref default yakyu_xmpp.client sha256:7e3a64394c35d59f
+// @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
-// @ref default yakyu_xmpp.sasl sha256:e2fb19e137e84ad6
+// @ref default yakyu_xmpp.sasl sha256:10d56a3685ffc86d
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
+// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
 // Provide an in-memory `MockXmppTransport` and scriptable `MockXmppServer` harness backed by `futures::channel::mpsc` for deterministic offline protocol and integration testing across native and WASM targets.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
@@ -1225,6 +1225,119 @@ mod tests {
             assert!(
                 elapsed < std::time::Duration::from_secs(2),
                 "mid-SM-resume timeout took unexpectedly long: {elapsed:?}"
+            );
+            server_task.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn fast_server_proof_missing_or_forged_fails_closed_without_password_fallback() {
+        for forged_ad in [None, Some(B64.encode([0x42u8; 32]))] {
+            let (transport, mut server) = MockXmppServer::pair();
+            let mut cfg = XmppClientConfig::new("alice@example.com", "fallback-password-must-not-run");
+            cfg.user_agent_id = Some("ua-fast-proof-test".into());
+            cfg.fast_token = Some(crate::sasl::FastToken {
+                token: "initial-fast-token".into(),
+                expiry: None,
+            });
+            let mut client = XmppClient::new(cfg, Box::new(transport));
+
+            let server_task = tokio::spawn(async move {
+                let _open = server.next_client_frame().await.unwrap();
+                server
+                    .send_raw(
+                        "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='example.com' id='s-fast-bad' version='1.0'>\
+                         <stream:features><authentication xmlns='urn:xmpp:sasl:2'><mechanism>PLAIN</mechanism><inline><bind xmlns='urn:xmpp:bind:0'/><fast xmlns='urn:xmpp:fast:0'><mechanism>HT-SHA-256-NONE</mechanism></fast></inline></authentication></stream:features>",
+                    )
+                    .unwrap();
+                let auth = server.expect_client_element().await.unwrap();
+                assert!(auth.is("authenticate", ns::SASL2));
+                assert_eq!(
+                    auth.attr("mechanism"),
+                    Some(crate::sasl::FAST_MECHANISM_SHA256_NONE)
+                );
+                let ad_xml = forged_ad
+                    .map(|b64| format!("<additional-data>{b64}</additional-data>"))
+                    .unwrap_or_default();
+                server
+                    .send_raw(&format!(
+                        "<success xmlns='urn:xmpp:sasl:2'>\
+                           <authorization-identifier>alice@example.com/dev</authorization-identifier>\
+                           {ad_xml}\
+                           <bound xmlns='urn:xmpp:bind:0'/>\
+                           <token xmlns='urn:xmpp:fast:0' token='spoofed-rotated-token'/>\
+                         </success>"
+                    ))
+                    .unwrap();
+                // Client must NOT attempt a second <authenticate/> with password!
+                assert!(
+                    server.next_client_frame().await.unwrap().is_none(),
+                    "client must not fall back to password after spoofed FAST proof"
+                );
+            });
+
+            let err = client
+                .connect()
+                .await
+                .expect_err("FAST success without valid Responder HMAC must fail closed");
+            assert!(
+                matches!(err, XmppError::FastServerProofFailed(_)),
+                "expected FastServerProofFailed, got {err:?}"
+            );
+            assert!(
+                client.fast_token().is_none(),
+                "client must clear fast_token and never store rotated token on proof failure"
+            );
+            drop(client);
+            server_task.await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn fast_failure_preserves_token_on_transient_and_clears_on_permanent() {
+        for (condition, expect_preserved) in [
+            ("temporary-auth-failure", true),
+            ("system-shutdown", true),
+            ("not-authorized", false),
+        ] {
+            let (transport, mut server) = MockXmppServer::pair();
+            let mut cfg = XmppClientConfig::new("alice@example.com", "");
+            cfg.user_agent_id = Some("ua-fast-fail-cond".into());
+            cfg.fast_token = Some(crate::sasl::FastToken {
+                token: "keep-or-clear-token".into(),
+                expiry: None,
+            });
+            let mut client = XmppClient::new(cfg, Box::new(transport));
+
+            let cond_owned = condition.to_owned();
+            let server_task = tokio::spawn(async move {
+                let _open = server.next_client_frame().await.unwrap();
+                server
+                    .send_raw(
+                        "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='example.com' id='s-fast-cond' version='1.0'>\
+                         <stream:features><authentication xmlns='urn:xmpp:sasl:2'><mechanism>PLAIN</mechanism><inline><bind xmlns='urn:xmpp:bind:0'/><fast xmlns='urn:xmpp:fast:0'><mechanism>HT-SHA-256-NONE</mechanism></fast></inline></authentication></stream:features>",
+                    )
+                    .unwrap();
+                let _auth = server.expect_client_element().await.unwrap();
+                server
+                    .send_raw(&format!(
+                        "<failure xmlns='urn:xmpp:sasl:2'><{cond_owned} xmlns='urn:ietf:params:xml:ns:xmpp-sasl'/></failure>"
+                    ))
+                    .unwrap();
+            });
+
+            let err = client
+                .connect()
+                .await
+                .expect_err("passwordless FAST failure must return AuthRefused");
+            assert!(
+                matches!(err, XmppError::AuthRefused(ref c) if c == condition),
+                "expected AuthRefused({condition}), got {err:?}"
+            );
+            assert_eq!(
+                client.fast_token().is_some(),
+                expect_preserved,
+                "condition '{condition}' preserve={expect_preserved}"
             );
             server_task.await.unwrap();
         }

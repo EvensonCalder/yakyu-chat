@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.use_scroll_container_binding
 // @ref default app.components.emoji.picker_input sha256:577c18382b09469a
-// @hash sha256:6f6d4726589ca473
+// @hash sha256:ff8dc8c05308fe50
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
 // @ref default app.components.conversation.resize_loop_monitor sha256:48b0c77ca252eb20
 // @ref default app.components.conversation.slow_correction_monitor sha256:b5c20088416fda8d
@@ -43,6 +43,8 @@ import {
 import { signalAnomaly } from '@/utils/anomalySignal'
 import { isIosDevice } from '@/platform'
 import { refreshDatePillsCoveredByFind } from './datePillFocus'
+import { getScrollGestureSampler } from './scrollGestureTelemetry'
+import { isSlowMomentSamplingEnabled } from './slowMomentSwitch'
 
 export interface ScrollContainerBindingPorts {
   /** Publish the attached scroller: the caller's own ref plus any external one it mirrors. */
@@ -55,6 +57,7 @@ export interface ScrollContainerBindingPorts {
   /** Conversation shown in the slow-correction warning; the passive latest-value one. */
   getLoggedConversationId: () => string
   isDirectionalHistoryPending: (conversationId: string) => boolean
+  getResidentMessageCount: () => number
   isMediaLoadBatchActive: () => boolean
   reconcileLiveEdge: (trigger: string, rearmEligibleFromGeometry: boolean) => void
   reconcileMessageTargetAfterResize: () => boolean
@@ -316,6 +319,13 @@ export function useScrollContainerBinding(
             wheelEndRaf = null
           }
           resetPendingInputRef.current = resetPendingInput
+          // Slow-moment sampling: bound to this scroller's ports for as long as it receives input.
+          const sampler = isSlowMomentSamplingEnabled() ? getScrollGestureSampler() : null
+          const sampleContext = {
+            mountedRows: () => el.querySelectorAll('.message-row').length,
+            residentMessages: () => portsRef.current.getResidentMessageCount(),
+            historyLoading: () => portsRef.current.isDirectionalHistoryPending(portsRef.current.getActiveConversationId()),
+          }
           const endUserInput = () => {
             if (wheelPending || touchPending || scrollbar || pressedKeys.size) return
             const active = portsRef.current
@@ -326,12 +336,15 @@ export function useScrollContainerBinding(
             if (deltaY !== 0) directionalInput = true
             const active = portsRef.current
             active.recordUserInput(active.getActiveConversationId(), Date.now())
-            active.observeUserInput(active.getActiveConversationId(), { ...readUserScrollInput(el, deltaY), source })
+            const input = readUserScrollInput(el, deltaY)
+            active.observeUserInput(active.getActiveConversationId(), { ...input, source })
+            return input.geometry.top
           }
           const onWheel = (event: WheelEvent) => {
             if (isEmojiPickerInput(event)) return
             wheelPending = true
-            observeInput(event.deltaY)
+            const top = observeInput(event.deltaY)
+            sampler?.input(sampleContext, 'wheel', event.deltaY, event.deltaMode, top, event.timeStamp)
             if (wheelEndRaf !== null) cancelAnimationFrame(wheelEndRaf)
             wheelEndRaf = requestAnimationFrame(() => {
               wheelEndRaf = null
@@ -353,7 +366,10 @@ export function useScrollContainerBinding(
             if (!touch) return
             const deltaY = touchPoint.y - touch.clientY
             touchPoint.y = touch.clientY
-            if (deltaY !== 0) observeInput(deltaY, 'gesture')
+            if (deltaY !== 0) {
+              const top = observeInput(deltaY, 'gesture')
+              sampler?.input(sampleContext, 'touch', deltaY, 0, top, event.timeStamp)
+            }
             // On iOS, lower the keyboard on a downward drag, like Messages: the composer keeps focus
             // after a send, so the drag is the way to put the keyboard away. Scrolling continues.
             downwardDrag = deltaY < 0 ? downwardDrag - deltaY : 0
@@ -380,7 +396,10 @@ export function useScrollContainerBinding(
             if (!scrollbar || scrollbar.id !== event.pointerId) return
             const deltaY = event.clientY - scrollbar.y
             scrollbar.y = event.clientY
-            if (deltaY !== 0) observeInput(deltaY, 'gesture')
+            if (deltaY !== 0) {
+              const top = observeInput(deltaY, 'gesture')
+              sampler?.input(sampleContext, 'scrollbar', deltaY, 0, top, event.timeStamp)
+            }
           }
           const onPointerEnd = (event: PointerEvent) => {
             if (!scrollbar || scrollbar.id !== event.pointerId) return
@@ -404,7 +423,8 @@ export function useScrollContainerBinding(
             const upwardIntent = upward || (space && event.shiftKey)
             if (upwardIntent !== (event.eventPhase === Event.CAPTURING_PHASE)) return
             pressedKeys.add(event.code || event.key)
-            observeInput(upwardIntent ? -1 : 1, 'keyboard')
+            const top = observeInput(upwardIntent ? -1 : 1, 'keyboard')
+            sampler?.input(sampleContext, 'keyboard', 0, 0, top, event.timeStamp)
           }
           const onBlur = () => {
             const pending = wheelPending || touchPending || scrollbar !== null || pressedKeys.size > 0
@@ -450,6 +470,7 @@ export function useScrollContainerBinding(
           userInputCleanupRef.current = () => {
             el.removeEventListener('pointerdown', onPointerDown)
             el.removeEventListener('wheel', onWheel)
+            sampler?.release(sampleContext)
             el.removeEventListener('touchstart', onTouchStart)
             el.removeEventListener('touchmove', onTouchMove)
             window.removeEventListener('pointermove', onPointerMove)

@@ -4,7 +4,7 @@
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.utils.data_form sha256:2ba4f839deba5a90
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
-// @ref default sdk.utils.xmpp_error sha256:8486836859964020
+// @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
 // Manages session-scoped XEP-0045 voice requests from visitors and moderator approval forms in moderated MUC rooms. Rejects ambiguous forms and tracks sent approvals against a silence timeout because servers silently drop obsolete approvals, clearing pending requests only on confirming room presence.
 
 import { xml, type Element } from '@xmpp/client'

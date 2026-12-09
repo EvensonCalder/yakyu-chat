@@ -2,7 +2,7 @@
 // @hash sha256:5f3fdd6798ba63a1
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Encryption-settings alert rendered only when useTrustStateVerdict reports compromised local OpenPGP trust storage integrity, showing expandable details and a recovery action that invokes resealTrustState with toast error reporting if the plugin refuses.
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'

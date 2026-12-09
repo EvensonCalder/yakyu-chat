@@ -455,6 +455,12 @@ export class MockXmppWebSocketServer {
       }
 
       markAuthenticated()
+      const additionalDataEl =
+        mechanism === 'HT-SHA-256-NONE' && cfg?.expectedToken
+          ? `<additional-data xmlns="urn:xmpp:sasl:2">${createHmac('sha256', cfg.expectedToken)
+              .update('Responder')
+              .digest('base64')}</additional-data>`
+          : ''
       const expiryAttr = cfg?.issueExpiry ? ` expiry="${escapeXml(cfg.issueExpiry)}"` : ''
       const tokenEl =
         requestedToken && cfg?.issueToken
@@ -473,7 +479,7 @@ export class MockXmppWebSocketServer {
       socket.deliver(
         `<success xmlns="urn:xmpp:sasl:2">` +
           `<authorization-identifier>${escapeXml(this.boundJid)}</authorization-identifier>` +
-          `${tokenEl}${inlineResultEl}` +
+          `${additionalDataEl}${tokenEl}${inlineResultEl}` +
           `</success>`,
       )
       return

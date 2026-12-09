@@ -88,10 +88,12 @@ describe('connection step in the conversation header', () => {
     const { container, rerender } = renderHeader()
     act(() => { vi.advanceTimersByTime(DEGRADED_STATUS_GRACE_MS) })
     expect(container.querySelector('header')!.className).toContain('fluux-pane-header')
+    expect(container.querySelector('header')!.className).toContain('aurora-horizon')
     mockStatus = 'online'
     rerender(<ChatHeader name="Emma" type="chat" jid="emma@example.com" contact={{ jid: 'emma@example.com' } as never} />)
     expect(screen.getByText('En ligne')).toBeTruthy()
     expect(container.querySelector('header')!.className).toContain('fluux-pane-header')
+    expect(container.querySelector('header')!.className).toContain('aurora-horizon')
   })
 
   it('announces only the step, not the ticking countdown', () => {

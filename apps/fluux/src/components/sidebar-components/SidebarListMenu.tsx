@@ -1,6 +1,6 @@
 // @scope.file app.components.sidebar_components.sidebar_list_menu
 // @hash sha256:78ceea605bf95a2f
-// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
 // @ref default app.hooks.use_menu_scroll_dismiss sha256:eea7e6b797a11ec8
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018
 // Provide the shared context-menu provider, hook, portaled container, and MenuButton/MenuDivider primitives for sidebar lists, unifying desktop right-click and mobile long-press triggers with anchor-scroll dismissal, Escape layering, and viewport clamping.

@@ -4,7 +4,7 @@ import { getMessage } from '@fluux/sdk/cache'
 import { XMPPClient } from '@fluux/sdk/core'
 import { setPlatformForTesting } from '@/platform'
 import { credentialSaveSettled, hasSavedCredentials } from '@/utils/keychain'
-import { getReconnectIntent, markLoggedOut } from '@/utils/reconnectIntent'
+import { getReconnectIntent, markLoggedOut, markReconnectCancelled } from '@/utils/reconnectIntent'
 import { getSession, saveSession } from '@/utils/sessionStorage'
 import { ACCOUNT_DIRECTORY_KEY, readAccountDirectory, writeAccountDirectory } from './accountDirectoryStorage'
 import { AccountRuntimeRegistry } from './AccountRuntimeRegistry'
@@ -204,5 +204,24 @@ describe('account runtime ownership', () => {
     markLoggedOut(ALICE)
     const { registry: reopened } = setup()
     expect(reopened.getSnapshot().accounts).toEqual([])
+  })
+
+  it('keeps Desktop user on login after markReconnectCancelled until explicit signIn', async () => {
+    writeAccountDirectory({
+      activeJid: ALICE,
+      accounts: [{ jid: ALICE, server: SERVER, remember: true, resource: 'desktop-res' }],
+    })
+    saveSession(ALICE, 'alice-password', SERVER)
+    markReconnectCancelled()
+
+    const { registry, clients, signIn } = setup()
+    expect(registry.getSnapshot().active.startupPending).toBe(false)
+    registry.start('en')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(clients[0].connect).not.toHaveBeenCalled()
+
+    // Explicit sign-in clears cancellation and succeeds.
+    await signIn(ALICE, 'alice-password', true)
+    expect(clients[0].connect).toHaveBeenCalledOnce()
   })
 })

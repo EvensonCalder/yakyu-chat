@@ -1,7 +1,7 @@
 // @scope.file yakyu_cli.media
 // @hash sha256:ed37a0275bf3cd62
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
+// @ref default yakyu_cli.config sha256:afb86021d15dd616
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // @ref default yakyu_openpgp.media sha256:392698f391659f30
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee

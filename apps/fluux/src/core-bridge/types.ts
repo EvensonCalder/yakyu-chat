@@ -1,8 +1,12 @@
 // @scope.file fluux.core_bridge.types
-// @hash sha256:6edcd29376e9017b
+// @hash sha256:e17110b358732e8e
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // Canonical TypeScript types mirroring `crates/yakyu-core/src/protocol.rs` (exact serde JSON wire format), unified `CoreBridge` interface, structured error normalization, and Web Worker RPC envelopes shared identically by Tauri desktop/mobile and Web/PWA builds. Intentionally excludes CLI-only plaintext history export.
+
+import type { ConnectionSecurity } from '@fluux/sdk'
+
+export type { ConnectionSecurity }
 
 export type AccountTransportMode = 'auto' | 'directTls' | 'startTls' | 'webSocket'
 
@@ -15,6 +19,7 @@ export interface AccountConfig {
   resource?: string
   transportMode?: AccountTransportMode
   tlsInsecure?: boolean
+  minSecurityLevel?: number | null
   autoConnect?: boolean
   dataDir?: string
   passphrase?: string
@@ -390,6 +395,7 @@ export interface AccountSnapshot {
   accountJid: string
   boundJid?: string
   status: ConnectionStatus
+  connectionSecurity?: ConnectionSecurity | null
   conversations: ConversationSummary[]
   recentMessages: Record<string, MessageRecord[]>
   roster: RosterEntry[]
@@ -1153,6 +1159,7 @@ export type CoreEvent =
       status: ConnectionStatus
       bound_jid?: string
       fast_token?: FastTokenSnapshot | null
+      connection_security?: ConnectionSecurity | null
     }
   | { type: 'snapshotReady'; snapshot: UiSnapshot }
   | {

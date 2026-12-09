@@ -27,6 +27,7 @@ hickory-resolver = { workspace = true }
 reqwest = { workspace = true }
 rustls = { workspace = true }
 rustls-native-certs = { workspace = true }
+tls-trust-policy = { path = "../../apps/fluux/src-tauri/tls-trust-policy" }
 tokio = { workspace = true }
 tokio-rustls = { workspace = true }
 webpki-roots = { workspace = true }

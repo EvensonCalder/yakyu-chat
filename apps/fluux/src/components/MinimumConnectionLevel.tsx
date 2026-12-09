@@ -1,0 +1,77 @@
+import { useId, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useConnection, useXMPPContext, validateBareJid } from '@fluux/sdk'
+import { Select } from '@/components/ui/Select'
+import { connectionMinimumForDisplay, saveConnectionMinimum, subscribeConnectionMinimum } from '@/utils/connectionMinimum'
+
+function useSavedMinimum(jid: string): number {
+  return useSyncExternalStore(subscribeConnectionMinimum, () => connectionMinimumForDisplay(jid))
+}
+
+export function MinimumLevelSelect({ value, onChange, disabled = false }: {
+  value: number
+  onChange: (value: number) => void
+  disabled?: boolean
+}) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <div className="space-y-2">
+      <label htmlFor={id} className="block text-sm font-medium text-fluux-text">{t('connectionMinimum.label')}</label>
+      <Select
+        id={id}
+        value={value}
+        onChange={event => onChange(Number(event.target.value))}
+        disabled={disabled}
+        className="text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {value === -1 && <option value={-1} disabled className="bg-fluux-bg text-fluux-text">{t('connectionMinimum.invalid')}</option>}
+        {[0, 1, 2, 3].map(level => (
+          <option key={level} value={level} className="bg-fluux-bg text-fluux-text">
+            {level === 0 ? t('connectionMinimum.none') : level === 3 ? t('connectionMinimum.only') : t('connectionMinimum.atLeast', { level })}
+          </option>
+        ))}
+      </Select>
+      <p className="text-xs text-fluux-muted">{t('connectionMinimum.description')}</p>
+    </div>
+  )
+}
+
+export function LoginMinimumConnectionLevel({ jid, disabled }: { jid: string; disabled: boolean }) {
+  const value = useSavedMinimum(jid)
+  const [error, setError] = useState('')
+  return <div>
+    <MinimumLevelSelect value={value} disabled={disabled || !validateBareJid(jid.trim()).valid}
+      onChange={value => {
+        try { saveConnectionMinimum(jid, value); setError('') }
+        catch (failure) { setError(String(failure)) }
+      }} />
+    {error && <p role="alert" className="text-sm text-fluux-error">{error}</p>}
+  </div>
+}
+
+export function AccountMinimumConnectionLevel() {
+  const { t } = useTranslation()
+  const { jid, isConnected, isConnecting } = useConnection()
+  const { client } = useXMPPContext()
+  const [draft, setDraft] = useState<{ jid: string; value: number } | null>(null)
+  const [error, setError] = useState('')
+  const saved = useSavedMinimum(jid ?? '')
+  const value = draft?.jid === jid ? draft.value : saved
+  return <div className="px-4 py-3 space-y-3">
+    <MinimumLevelSelect value={value} disabled={!jid || isConnecting}
+      onChange={value => { if (jid) setDraft({ jid, value }) }} />
+    <button type="button" disabled={!jid || isConnecting || value < 0 || value === saved}
+      className="rounded-lg bg-fluux-brand hover:bg-fluux-brand-hover px-3.5 py-2 text-sm font-medium text-fluux-text-on-accent transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      onClick={() => {
+        if (!jid || isConnecting) return
+        try {
+          saveConnectionMinimum(jid, value)
+          setError('')
+          setDraft(null)
+          client.connection.reconnectForPolicyChange()
+        } catch (failure) { setError(String(failure)) }
+      }}>{t(isConnected ? 'connectionMinimum.saveReconnect' : 'common.save')}</button>
+    {error && <p role="alert" className="text-sm text-fluux-error">{error}</p>}
+  </div>
+}

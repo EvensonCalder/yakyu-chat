@@ -8,7 +8,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
-// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.diagnostics.channel sha256:fa7ab75198b86f68
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Project authenticated payload fields into live and archived messages, permanently rejecting reflected/stale envelopes, stripping outer payload children on claimed and unclaimed room OpenPGP stanzas, binding room envelopes to the room, and verifying signers against disclosed occupant addresses.
 

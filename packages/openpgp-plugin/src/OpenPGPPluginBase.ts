@@ -3,7 +3,7 @@
 // @ref default openpgp.backup_identity sha256:902778b3655d1b98
 // @ref default openpgp.backup_marker sha256:3333d5919e876178
 // @ref default openpgp.backup_passphrase sha256:64cbb7babb895a2d
-// @ref default openpgp.classify_boundary_error sha256:fda43640881253ec
+// @ref default openpgp.classify_boundary_error sha256:c5130f64ba241c2c
 // @ref default openpgp.fingerprint_compare sha256:afbf11e45ab427ef
 // @ref default openpgp.legacy_trust_migration sha256:f57a0c4f5b2d5917
 // @ref default openpgp.openpgp_user_id sha256:b5d2921f4b1292ad

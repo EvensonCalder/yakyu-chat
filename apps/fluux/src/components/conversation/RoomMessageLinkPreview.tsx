@@ -3,8 +3,8 @@
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // @ref default sdk.stores.shared.correction_handoff sha256:4b32fdc8530f58ab
 // @ref default sdk.utils.message_cache_updates sha256:c08a5a7398dabd21

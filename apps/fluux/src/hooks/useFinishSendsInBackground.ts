@@ -2,7 +2,7 @@
 // @hash sha256:834e126372113add
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // Listens for visibilitychange to hidden on platforms supporting background completion and asks the OS for extra execution time until pending XMPP sends are acknowledged.
 // Prevents in-flight messages from stalling when the user backgrounds the app immediately after sending.
 import { useEffect } from 'react'

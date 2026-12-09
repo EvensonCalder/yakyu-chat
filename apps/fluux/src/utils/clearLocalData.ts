@@ -13,11 +13,11 @@
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
+// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
-// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+// @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
 // Orchestrates account-scoped and full local-data wipes across SDK stores, caches, web passkeys, OpenPGP state, push registrations, keychain credentials, and browser storage while preserving app-wide UI preferences.
@@ -164,13 +164,13 @@ interface ClearLocalDataOptions {
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
-// @ref default sdk.stores.chat_store sha256:fa9faee90c68b612
+// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.stores.chat_store sha256:6e2ff9838d08f4be
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
-// @ref default sdk.stores.room_store sha256:b08fcabdba4b3230
+// @ref default sdk.stores.room_store sha256:f5f61b25d9cf3382
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
-// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+// @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // Remove the retired account's session, store, message, read-marker, passkey, cached-passphrase, E2EE settings/overrides/trust-store, chat-state, and room-OpenPGP data from explicit storage namespaces while preserving its OpenPGP private key storage.
 export async function clearAccountLocalData(jid: string): Promise<void> {
   const bareJid = getBareJid(jid)

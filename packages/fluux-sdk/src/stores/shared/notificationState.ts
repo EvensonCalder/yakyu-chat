@@ -1,9 +1,9 @@
 // @scope.file sdk.stores.shared.notification_state
-// @hash sha256:da5b6f127af2681c
+// @hash sha256:7dd6a7fa58ab41b0
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
-// @ref default sdk.stores.shared.read_state sha256:07019065de235461
+// @ref default sdk.stores.shared.read_state sha256:9604ab41e6ffa992
 // @ref default sdk.utils.message_renderability sha256:4ef5433bc889b101
 // @ref default sdk.utils.moderation sha256:6c7dbeba89c352aa
 // Pure notification state machine shared by chatStore and roomStore that atomically transitions unreadCount, mentionsCount, firstNewMessageRow, and readPointer across arrival, activation, visibility, read, and divider events. Enforces forward-only read pointers and refuses to advance to positions unresolvable in the supplied slice.
@@ -170,7 +170,10 @@ export interface MessageReceivedOptions {
   /**
    * If true, treat delayed messages as regular incoming messages for unread counting.
    * Needed for 1:1 chats where isDelayed means "offline delivery" (new messages
-   * sent while user was offline), unlike rooms where isDelayed means "MUC history replay".
+   * sent while user was offline), unlike rooms where isDelayed usually means "MUC
+   * history replay". A room message gets it too when it arrived during a resumed
+   * stream's replay and only the account's own server stamped its delay: the
+   * resend of a live message the client missed.
    */
   treatDelayedAsNew?: boolean
 }

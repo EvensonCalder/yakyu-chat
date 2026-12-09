@@ -1,5 +1,5 @@
 // @scope.file sdk.hooks.use_connection
-// @hash sha256:596fddc760600bc9
+// @hash sha256:f9afb00ac154c943
 // @ref default sdk.hooks.use_connection_actions sha256:7f4a53335e0577ed
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Expose the full reactive XMPP connection store slice (status, JID, server capabilities, stream management, and own profile) paired with actions from useConnectionActions.
@@ -102,11 +102,13 @@ import { useConnectionActions } from './useConnectionActions'
 export function useConnection() {
   const status = useConnectionStore((s) => s.status)
   const jid = useConnectionStore((s) => s.jid)
+  const errorKind = useConnectionStore((s) => s.errorKind)
   const error = useConnectionStore((s) => s.error)
   const reconnectAttempt = useConnectionStore((s) => s.reconnectAttempt)
   const reconnectTargetTime = useConnectionStore((s) => s.reconnectTargetTime)
   const serverInfo = useConnectionStore((s) => s.serverInfo)
   const connectionMethod = useConnectionStore((s) => s.connectionMethod)
+  const connectionSecurity = useConnectionStore((s) => s.connectionSecurity)
   const authMechanism = useConnectionStore((s) => s.authMechanism)
   // Own profile state
   const ownAvatar = useConnectionStore((s) => s.ownAvatar)
@@ -139,10 +141,12 @@ export function useConnection() {
       status,
       jid,
       error,
+      errorKind,
       reconnectAttempt,
       reconnectTargetTime,
       serverInfo,
       connectionMethod,
+      connectionSecurity,
       authMechanism,
       // Own profile state
       ownAvatar,
@@ -171,10 +175,12 @@ export function useConnection() {
       status,
       jid,
       error,
+      errorKind,
       reconnectAttempt,
       reconnectTargetTime,
       serverInfo,
       connectionMethod,
+      connectionSecurity,
       authMechanism,
       ownAvatar,
       ownAvatarHash,

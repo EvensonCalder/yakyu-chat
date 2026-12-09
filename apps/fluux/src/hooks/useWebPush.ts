@@ -3,7 +3,7 @@
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default sdk.core.modules.web_push sha256:c857fecb1bf26e9e
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Manages browser Web Push capability checks, VAPID-verified service worker subscription setup, automatic post-permission registration, user-gesture registration, and per-account server-side revocation. Deduplicates in-flight registrations per client and blocks new registrations once a session begins ending.
 
 import { useEffect, useRef, useCallback } from 'react'

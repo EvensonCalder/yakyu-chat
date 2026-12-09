@@ -255,6 +255,8 @@
      adjacent ramp steps, so on dark canvases a shadow alone barely reads: the
      panel also carries a brighter hairline and a top-edge highlight. */
   --fluux-shadow-panel: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.32), 0 12px 36px rgba(0, 0, 0, 0.42);
+  --fluux-panel-shadow-image: url('./assets/panel-shadow-dark.svg');
+  --fluux-panel-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   --fluux-panel-border: rgba(255, 255, 255, 0.11);
   /* How far the chrome frame recedes below the theme sidebar tone so the inset
      content panel stands forward. Dark only: in light mode the white panel on
@@ -695,6 +697,8 @@
   --fluux-glass-specular-sheen: linear-gradient(115deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.1) 42%);
   --fluux-shadow-overlay: 0 20px 50px rgba(20, 27, 48, 0.18);
   --fluux-shadow-panel: 0 1px 2px rgba(20, 27, 48, 0.06), 0 6px 22px rgba(20, 27, 48, 0.07);
+  --fluux-panel-shadow-image: url('./assets/panel-shadow-light.svg');
+  --fluux-panel-highlight: none;
   --fluux-panel-border: rgba(0, 0, 0, 0.07);
   --fluux-chrome-shade: 0%;
 
@@ -1163,6 +1167,15 @@ select:-webkit-autofill:focus {
     box-shadow: none;
     overflow: hidden;
   }
+  :root[data-tauri="true"][data-platform="linux"] .content-panel {
+    /* WebKitGTK repaints the large blur during the adjacent search spinner's
+       animation, delaying IndexedDB callbacks. Cache the outer shadow as an
+       image; the 72px gutter contains its blur and the slices keep corners fixed. */
+    border-image: var(--fluux-panel-shadow-image) 144 / 144px / 72px stretch;
+    outline: 1px solid var(--fluux-panel-border);
+    outline-offset: -1px;
+    box-shadow: var(--fluux-panel-highlight);
+  }
 }
 
 /* Shared typography & structural polish across all themes (promoted from Paper):
@@ -1626,6 +1639,7 @@ html, body {
   margin-inline: -1rem;
   pointer-events: none;
   overflow-anchor: none;
+  /* Keep the first raster sample opaque instead of letting it fall inside the transition. */
   background: linear-gradient(to bottom, var(--fluux-chat-bg) 1px, transparent);
 }
 
@@ -1824,7 +1838,7 @@ html, body {
 /* @hash sha256:da387be3933dc6f0 */
 /* @ref default app.utils.mobile_viewport sha256:7c819a80185358d0 */
 /* @ref default app.ui.bottom_safe_area sha256:29539b3d51229270 */
-/* @ref default tauri.android.keyboard_insets sha256:092b83ee9783117f */
+/* @ref default tauri.android.keyboard_insets sha256:f9c1f7e8fa825215 */
 /* Use the larger native or WebView navigation inset at the conversation edge. Reclaim the inset only for the focused editor when a docked keyboard covers that edge. */
 [data-conversation-tail] .composer-form {
   --fluux-composer-safe-area-bottom: max(var(--fluux-safe-area-bottom), var(--android-navigation-inset-bottom, 0px));
@@ -2274,11 +2288,16 @@ input.notification-volume-slider::-moz-range-thumb {
   --fluux-aurora-4: hsl(calc(var(--fluux-accent-h) + 50), var(--fluux-accent-s), clamp(66%, calc(var(--fluux-accent-l) + 14%), 80%));
 }
 
-/* Unified 52px pane header across sidebar, conversation, members, and secondary views */
+/* Unified 52px pane header across sidebar, conversation, members, and secondary views.
+   Rounding the height to a whole pixel keeps the message list top pixel-aligned on macOS
+   WebKit so the top fade never leaves a 1px strip of the first message visible below the
+   header divider. The first declaration is the fallback for engines without round(). */
 .fluux-pane-header,
 header.aurora-horizon {
   height: var(--fluux-header-height);
+  height: round(var(--fluux-header-height), 1px);
   min-height: var(--fluux-header-height);
+  min-height: round(var(--fluux-header-height), 1px);
   border-bottom: 1px solid var(--fluux-surface-divider);
 }
 

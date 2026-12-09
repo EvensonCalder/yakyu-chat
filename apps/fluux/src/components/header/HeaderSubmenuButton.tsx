@@ -1,6 +1,6 @@
 // @scope.file app.components.header.header_submenu_button
 // @hash sha256:7eae9d9e5ab70847
-// @ref default app.hooks.use_close_on_escape sha256:6d7893b1fc56e2ee
+// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // Renders an inline header action button with an anchored dropdown submenu for a `HeaderActionGroup`, coordinating outside-click dismissal, topmost Escape handling, and hover-tooltip suspension while open.
 

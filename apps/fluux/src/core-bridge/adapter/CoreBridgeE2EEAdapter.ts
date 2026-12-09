@@ -2,7 +2,7 @@
 // @hash sha256:651c372e9ee9b3d4
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
-// @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
+// @ref default fluux.core_bridge.types sha256:e17110b358732e8e
 // @ref default fluux.core_bridge.wasm_worker_bridge sha256:be56b81cc52190a4
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default app.e2ee.local_storage_storage_backend sha256:f160550c7e0eec1e

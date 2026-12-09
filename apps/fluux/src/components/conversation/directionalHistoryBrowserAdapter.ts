@@ -1,8 +1,9 @@
 // @scope.file app.components.conversation.directional_history_browser_adapter
-// @hash sha256:c42249e8604b47d2
+// @hash sha256:bf60a86556570a7b
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // Browser-side capture, live scroll-following, and restore executor for directional history loads. Follows the reader's top-visible anchor while a fetch is in flight (handling iOS top bounce and mid-load scrolling), cancels WebKit kinetic momentum on restore, and holds the virtualizer anchor until settlement.
+import { noteScrollWrite } from './scrollGestureTelemetry'
 import type { DirectionalHistoryCapture } from './directionalHistoryWindowCoordinator'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
@@ -329,7 +330,10 @@ export class DirectionalHistoryBrowserAdapter {
         }
         if (shouldWrite) {
           if (virtualizer) virtualizer.scrollToOffset(boundedTarget, { releaseGesture: true, owner: lease.owner })
-          else scroller.scrollTop = boundedTarget
+          else {
+            scroller.scrollTop = boundedTarget
+            noteScrollWrite('navigation')
+          }
         }
         previousTarget = boundedTarget
         initialized = true

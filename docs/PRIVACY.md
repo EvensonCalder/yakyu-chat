@@ -135,7 +135,14 @@ ProcessOne's push service.
 Logout offers a choice to retain or clear local data. Clearing account data
 does not erase every shared avatar/media cache or OpenPGP key; key deletion has
 its own encryption-settings controls. Copies on servers or recipients' devices
-are outside local cleanup. On iOS and in released macOS builds, Fluux also supplies conversation identities,
+are outside local cleanup.
+
+The local minimum connection preference, including its bare-account address key,
+survives both Clear local data and the app's full local-data wipe. Cleanup must not
+silently lower a security requirement; lower it explicitly in connection settings
+instead.
+
+On iOS and in released macOS builds, Fluux also supplies conversation identities,
 names, room participant nicknames and cached images to the system for notification
 display and share suggestions. On macOS, donated communication interactions use
 account-scoped hashed handles rather than raw addresses and contain no message
@@ -176,7 +183,11 @@ receives the existing notification preview.
 Fluux includes no advertising or analytics service, remote telemetry reporting,
 or automatic crash-reporting integration. It does keep local diagnostic logs
 and an XMPP console, which can contain account or communication information.
-You can export diagnostic information yourself; review it before sharing.
+You can export diagnostic information yourself; review it before sharing. The
+desktop apps' Save diagnostics export writes a text file you choose, holding
+your system details and the last seven days of the log with chat and server
+addresses replaced; it uploads nothing. Room names, nicknames and other text a
+log line carries can remain.
 
 For requests concerning ProcessOne's push-service data, contact the privacy
 address above. For messages, uploads or account records held by your chosen

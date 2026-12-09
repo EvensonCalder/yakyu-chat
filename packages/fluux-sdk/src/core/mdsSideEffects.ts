@@ -4,7 +4,7 @@
 // @ref default sdk.core.local_mds_publishes sha256:bbd201d244d5d54b
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.modules.mds sha256:c682b3e685a69aaf
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.utils.keyed_coalescer sha256:7bdb52109d4ec5cd
 // Synchronize XEP-0490 displayed read markers by seeding from the MDS PEP node on fresh sessions and publishing forward-only, per-JID debounced advances through a latest-wins serial drain. Self-heals seed-time room markers that arrive before bookmarks load and re-considers local positions after reconnect so dropped in-memory work still publishes.

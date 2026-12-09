@@ -1,6 +1,6 @@
 // @scope.file sdk.stores.shared.recount_diagnostics
 // @hash sha256:fc08c30dcb176ca7
-// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.diagnostics.channel sha256:fa7ab75198b86f68
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
 // @ref default sdk.stores.shared.unread_log sha256:a7275c10953f6c97

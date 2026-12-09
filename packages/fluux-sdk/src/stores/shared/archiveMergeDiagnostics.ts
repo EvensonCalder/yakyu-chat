@@ -1,6 +1,6 @@
 // @scope.file sdk.stores.shared.archive_merge_diagnostics
 // @hash sha256:f4d17683324c22ed
-// @ref default sdk.diagnostics.channel sha256:7545dcf51e357272
+// @ref default sdk.diagnostics.channel sha256:fa7ab75198b86f68
 // Computes and publishes archive-merge diagnostic tallies recording how many rows a MAM merge returned, added, backfilled, persisted, or skipped. Centralizes the accounting math and deferred durable-write reporting so chat and room stores cannot drift.
 
 /**

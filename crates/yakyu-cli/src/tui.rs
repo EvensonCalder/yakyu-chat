@@ -1,14 +1,14 @@
 // @scope.file yakyu_cli.tui
-// @hash sha256:c5cc2bf1170dcfd3
+// @hash sha256:28a4eb35716408a7
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.cli sha256:9861d38b7dcec17b
-// @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
+// @ref default yakyu_cli.config sha256:afb86021d15dd616
 // @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
-// @ref default yakyu_cli.tui_actor sha256:d0c1b807b0b5078b
-// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_cli.tui_actor sha256:373eec2b9f3e7d33
+// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
-// @ref default yakyu_core.lib sha256:9525944224642a3d
+// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
 // @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
 // @ref default yakyu_openpgp.signcrypt sha256:a7be50abd83ce93a
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
@@ -10417,6 +10417,7 @@ mod tests {
             pending_invitations: Vec::new(),
             ignored_users: Vec::new(),
             fast_token: None,
+            connection_security: None,
         }
     }
 

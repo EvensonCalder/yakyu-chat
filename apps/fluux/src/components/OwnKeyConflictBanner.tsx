@@ -2,7 +2,7 @@
 // @hash sha256:c597b56648b4f384
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Persistent Encryption-settings alert surfaced when the local OpenPGP key diverges from the PEP-published key (primary-mismatch or subkey-mismatch) while outbound encryption remains blocked. Offers the two explicit conflict resolutions: overwriting the server key with the local key or importing the server backup via RestorePassphraseDialog.
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'

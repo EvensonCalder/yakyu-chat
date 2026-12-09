@@ -924,6 +924,7 @@ describe('RoomView', () => {
     })
   })
 
+  // Issue #61 preserves audience and composer eligibility when exposing newest-row Reply.
   it.each([
     { scenario: 'an empty public composer', publicDraft: '' },
     { scenario: 'an existing public draft', publicDraft: 'Public follow-up draft' },
@@ -966,7 +967,7 @@ describe('RoomView', () => {
     expect(replyIcon('Public review question')).toBeInTheDocument()
   })
 
-  it('keeps the room edit draft until editing finishes', () => {
+  it('keeps the room edit draft until editing finishes instead of staging a reply', () => {
     mockActiveRoom = createRoom()
     mockActiveMessages = [createRoomMessage({ body: 'Original review note', isOutgoing: true })]
     render(<RoomView />)

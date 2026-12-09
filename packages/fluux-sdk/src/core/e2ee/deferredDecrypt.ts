@@ -8,7 +8,7 @@
 // @ref default sdk.core.e2ee.decryption_activity sha256:01741dc0078e86f6
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
-// @ref default sdk.core.modules.messaging_utils sha256:308752f2816702c5
+// @ref default sdk.core.modules.messaging_utils sha256:85c9aeca393d90f2
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179

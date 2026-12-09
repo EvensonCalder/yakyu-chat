@@ -1,16 +1,16 @@
 // @scope.file app.components.settings_components.storage_settings
-// @hash sha256:b3555d8cf1df0935
+// @hash sha256:44607ff11c58a579
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
-// @ref default fluux.core_bridge.index sha256:82905eb84141989b
+// @ref default fluux.core_bridge.index sha256:1439f9524931c2cd
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:785859f385d692a1
-// @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:bed62e11cc7b8855
+// @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Display and clear the native media cache size, and expose a troubleshooting disclosure for full-text search index rebuilding with live progress and opening the native logs folder on supported platforms.
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Trash2, Loader2, Check, Search, FolderOpen } from 'lucide-react'
+import { Trash2, Loader2, Check, Search, FolderOpen, Download } from 'lucide-react'
 import { formatBytes } from '@/hooks'
 import { getMediaCacheSize, clearMediaCache } from '@/utils/mediaCache'
 import { getStorageScopeJid, rebuildSearchIndex } from '@fluux/sdk'
@@ -26,6 +26,7 @@ import { InfoTooltip } from '@/components/ui/InfoTooltip'
 import { SettingsSection } from '@/components/ui/SettingsSection'
 import { SettingsDisclosure } from '@/components/ui/SettingsDisclosure'
 import { platform } from '@/platform'
+import { formatStoreLine } from '@/utils/storeDiagnostics'
 
 export function StorageSettings() {
   const { t } = useTranslation()
@@ -35,6 +36,7 @@ export function StorageSettings() {
   const [isRebuilding, setIsRebuilding] = useState(false)
   const [rebuilt, setRebuilt] = useState<number | false>(false)
   const [progress, setProgress] = useState<RebuildProgress | null>(null)
+  const [diagnostics, setDiagnostics] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
 
   const loadCacheSize = useCallback(async () => {
     setCacheSize(null)
@@ -137,6 +139,20 @@ export function StorageSettings() {
       await invoke('open_logs_folder')
     } catch (error) {
       console.error('[StorageSettings] Failed to open logs folder:', error)
+    }
+  }
+
+  const handleSaveDiagnostics = async () => {
+    setDiagnostics('saving')
+    try {
+      const { invoke } = await import('@tauri-apps/api/core')
+      const saved = await invoke<boolean>('save_diagnostics', {
+        exportNote: formatStoreLine('[Export]'),
+      })
+      setDiagnostics(saved ? 'saved' : 'idle')
+    } catch (error) {
+      console.error('[StorageSettings] Failed to save diagnostics:', error)
+      setDiagnostics('failed')
     }
   }
 
@@ -251,6 +267,31 @@ export function StorageSettings() {
               <FolderOpen className="size-4" />
               {t('settings.storage.openLogs')}
             </button>
+            <p className="mt-4 mb-2 text-xs text-fluux-muted">
+              {t('settings.storage.saveDiagnosticsDescription')}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleSaveDiagnostics()}
+              disabled={diagnostics === 'saving'}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-fluux-hover hover:bg-fluux-border text-fluux-text disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {diagnostics === 'saving' ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : diagnostics === 'saved' ? (
+                <Check className="size-4 text-fluux-green" />
+              ) : (
+                <Download className="size-4" />
+              )}
+              {diagnostics === 'saved'
+                ? t('settings.storage.diagnosticsSaved')
+                : t('settings.storage.saveDiagnostics')}
+            </button>
+            {diagnostics === 'failed' && (
+              <p role="alert" className="mt-2 text-xs text-fluux-red">
+                {t('settings.storage.diagnosticsSaveFailed')}
+              </p>
+            )}
           </SettingsSection>
         )}
       </SettingsDisclosure>

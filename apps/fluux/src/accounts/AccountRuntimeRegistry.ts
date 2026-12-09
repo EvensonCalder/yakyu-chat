@@ -1,11 +1,11 @@
 // @scope.file app.accounts.registry
-// @hash sha256:72d779929f480381
+// @hash sha256:831725c41894777d
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.accounts.erasure sha256:3a546ce07c4f6a61 : Erase explicit account data after retiring its client.
-// @ref app.startup.reconnect_intent sha256:d547a1307eaefe1d : Record explicit sign-out before asynchronous cleanup.
+// @ref app.startup.reconnect_intent sha256:13d5b75542612959 : Record explicit sign-out before asynchronous cleanup.
 // @ref app.webpush.logout sha256:3ad92ca5ef4b90af : Revoke only the account's server-side Web Push registration.
 // @ref app.accounts.tab_claims sha256:91c16a434674daaf : Coordinate one browser owner per JID, not one account per tab.
-// @ref app.accounts.native_proxy sha256:344a2c3b9fa42ac3 : Give every client its own native transport owner.
+// @ref app.accounts.native_proxy sha256:b6cd169e2ff6318d : Give every client its own native transport owner.
 // @ref sdk.accounts.connect sha256:a5dfd261a9ed04b0 : Authenticate, hydrate and retain resources only for this client's JID.
 // @ref sdk.accounts.destroy sha256:3090b15081001eff : Dispose only the departing client's resources.
 // @ref app.privacy.chat_state_preference sha256:788e3bff3d951f96 : Apply chat activity preferences to each sending account, including in the background.
@@ -23,9 +23,10 @@
 // @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
-// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
+// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:bed62e11cc7b8855
 // Bind connection lifetimes to accounts rather than the foreground view.
 
 import {
@@ -41,14 +42,23 @@ import { platform } from '@/platform'
 import { streamManagementMaxSeconds } from '@/platform/capabilities'
 import { isShuttingDown } from '@/utils/appShutdown'
 import { clearAccountLocalData, clearLocalData } from '@/utils/clearLocalData'
+import { readConnectionMinimum } from '@/utils/connectionMinimum'
 import { deleteCredentials, getCredentials, hasSavedCredentials, markAccountCredentialsSaved, saveCredentials } from '@/utils/keychain'
 import { performLogout } from '@/utils/performLogout'
-import { getReconnectIntent, markConnectActive, markLoggedOut, RECONNECT_INTENT_KEY } from '@/utils/reconnectIntent'
+import {
+  clearStartupReconnectCancellation,
+  getReconnectIntent,
+  isStartupReconnectAllowed,
+  markConnectActive,
+  markLoggedOut,
+  RECONNECT_INTENT_KEY,
+} from '@/utils/reconnectIntent'
 import { getSession, saveAccountSession, setActiveSessionJid } from '@/utils/sessionStorage'
 import { onSignInAccepted } from '@/utils/signInAccepted'
 import { createTauriProxyAdapter } from '@/utils/tauriProxyAdapter'
 import { getResource } from '@/utils/xmppResource'
 import {
+  classifyCoreConnectionError,
   CoreBridgeClientAdapter,
   getCoreBridge,
   initCoreBridge,
@@ -74,24 +84,26 @@ export interface AccountRuntime {
 type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => boolean) => XMPPClient
 
 // @scope app.encryption.account_room_policy
-// @hash sha256:50077e9edbe19c5e
+// @hash sha256:7f94168ed225f137
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.privacy.chat_state_preference sha256:788e3bff3d951f96
-// @ref default app.accounts.native_proxy sha256:344a2c3b9fa42ac3
+// @ref default app.accounts.native_proxy sha256:b6cd169e2ff6318d
 // @ref default app.platform.capabilities sha256:be039ee13749e108
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
+// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // Wire each account's XMPPClient with its own native proxy owner, chat-state preference, room OpenPGP policy, and E2EE/SM configuration.
 function createClient(account: { jid?: string }, shouldAutoReconnect: () => boolean): XMPPClient {
+  const getMinimumConnectionLevel = platform().shell === 'desktop' ? readConnectionMinimum : undefined
   if (isRustCoreEnabled()) {
     return new CoreBridgeClientAdapter({
       bridge: getCoreBridge(),
       accountJid: account.jid,
       shouldAutoReconnect,
       shouldSendChatStates: sendsChatStates,
+      getMinimumConnectionLevel,
     }).asXmppClient()
   }
   return new XMPPClient({
@@ -101,6 +113,7 @@ function createClient(account: { jid?: string }, shouldAutoReconnect: () => bool
     proxyAdapter: platform().nativeXmppProxy && localStorage.getItem('fluux:disable-tcp-proxy') !== 'true'
       ? createTauriProxyAdapter()
       : undefined,
+    getMinimumConnectionLevel,
     streamManagementMaxSeconds: streamManagementMaxSeconds(platform()),
     e2eePlugins: E2EE_PLUGIN_IDS,
     shouldAutoReconnect,
@@ -135,7 +148,7 @@ function loadDirectory() {
 
 function canRestore(account: SavedAccount): boolean {
   const { jid, remember } = account
-  return getReconnectIntent(jid) === 'active' && (
+  return isStartupReconnectAllowed(jid) && (
     getSession(jid) !== null || (remember && (hasFastToken(jid) || hasSavedCredentials(jid)))
   )
 }
@@ -476,7 +489,7 @@ export class AccountRuntimeRegistry {
       const credentials = !session?.password && remember && hasSavedCredentials(jid)
         ? await (prefetchedCredentials ?? getCredentials(jid))
         : null
-      if (runtime.loggingOut || this.retired.has(runtime) || isShuttingDown() || getReconnectIntent(jid) === 'logged-out') return
+      if (runtime.loggingOut || this.retired.has(runtime) || isShuttingDown() || !isStartupReconnectAllowed(jid)) return
       const password = session?.password || credentials?.password
       if (!password && (!remember || !hasFastToken(jid))) return
       const options = {
@@ -524,6 +537,7 @@ export class AccountRuntimeRegistry {
       runtime = replacement
     }
     runtime.jid = jid
+    clearStartupReconnectCancellation()
     await this.connect(runtime, { ...options, jid }, true)
   }
 
@@ -594,7 +608,10 @@ export class AccountRuntimeRegistry {
     } catch (error) {
       stopSaving()
       if (!(error instanceof ConnectionCancelledError) && !this.retired.has(runtime) && !runtime.loggingOut) {
-        store.getState().setError(error instanceof Error ? error.message : String(error))
+        store.getState().setError(
+          error instanceof Error ? error.message : String(error),
+          classifyCoreConnectionError(error),
+        )
         store.getState().setStatus('error')
       }
     } finally {

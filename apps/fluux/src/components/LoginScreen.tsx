@@ -1,13 +1,13 @@
 // @scope.file app.components.login_screen
-// @hash sha256:2b5e2ab465d8b919
+// @hash sha256:051e6dca74fd31a9
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
-// @ref default app.accounts.registry sha256:72d779929f480381
+// @ref default app.accounts.registry sha256:831725c41894777d
 // @ref default app.accounts.use_account_switcher sha256:df520fe5a4434874
 // @ref default app.config.well_known_servers sha256:7c2079cbea325b45
 // @ref default app.hooks.use_login_prefill_deep_link sha256:e7f9da58d176fa3a
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.startup.reconnect_intent sha256:13d5b75542612959
 // @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
@@ -19,12 +19,13 @@
 // @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.jid sha256:c00739073e04c890
-// @ref default sdk.core.modules.transport_errors sha256:3f30dc51f054fccd
+// @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
 // @ref default sdk.hooks.use_connection_actions sha256:7f4a53335e0577ed
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
-// @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
+// @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
 // Own the XMPP sign-in screen, keychain credential auto-load/persistence, multi-account switcher, deep-link prefill, custom server options, and macOS WRY post-disconnect webview reload workaround.
 
+import { LoginMinimumConnectionLevel } from './MinimumConnectionLevel'
 import { prepareNativePushAccount } from '@/hooks/useNativePush'
 import { reportStartupShell, isStartupRecoveryDisconnect } from '@/utils/startupRecovery'
 import React, { useState, useEffect, useRef } from 'react'
@@ -41,11 +42,12 @@ import { hasSavedCredentials, getCredentials, saveCredentials, deleteCredentials
 import { platform } from '@/platform'
 import { getConnectionServerOptions } from '@/config/wellKnownServers'
 import { useWindowDrag } from '@/hooks'
-import { getReconnectIntent } from '@/utils/reconnectIntent'
+import { clearStartupReconnectCancellation, isStartupReconnectAllowed } from '@/utils/reconnectIntent'
 import { isShuttingDown } from '@/utils/appShutdown'
 import { prewarmOpenpgpUnlock } from '@/utils/openpgpPrewarm'
 import { ensureDeepLinkRouter } from '@/utils/deepLinkRouter'
 import { LoginErrorPanel } from './LoginErrorPanel'
+import { Toggle } from '@/components/ui/Toggle'
 import { useAdvancedModeStore } from '@/stores/advancedModeStore'
 import { useLoginPrefillStore } from '@/stores/loginPrefillStore'
 import { useLoginPrefillDeepLink } from '@/hooks/useLoginPrefillDeepLink'
@@ -80,7 +82,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   useEffect(() => { void reportStartupShell() }, [])
   detectRenderLoop('LoginScreen')
   const { t, i18n } = useTranslation()
-  const { status, error, discoveryFailure } = useConnectionStatus()
+  const { status, error, errorKind, discoveryFailure } = useConnectionStatus()
   const { connect } = useConnectionActions()
   const { client } = useXMPPContext()
   const { dragRegionProps } = useWindowDrag()
@@ -134,10 +136,13 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
   const hasLoadedCredentials = useRef(false)
   const hasAutoConnected = useRef(false)
 
-  // Advanced mode: a corner kebab menu on the login screen provides the toggle
-  // that unlocks advanced surfaces (XMPP console, Advanced settings category).
+  // Advanced mode: the login switch flips the flag that unlocks the XMPP console.
   const advancedMode = useAdvancedModeStore((s) => s.advancedMode)
   const setAdvancedMode = useAdvancedModeStore((s) => s.setAdvancedMode)
+  // Off would hide a field that holds an address sign-in still uses, with no other reason
+  // keeping it shown, so the switch stays on and disabled rather than conceal it.
+  // Same nonempty test as getConnectionServerOptions, so a whitespace override is protected too.
+  const advancedModeHidesServerContent = advancedMode && !showServerField && server !== ''
 
   // Login prefill from an xmpp: deep link (desktop) or URL params (web).
   useLoginPrefillDeepLink()
@@ -273,7 +278,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
     // Clear FAST token on auth failure (web) — prevents stale token from
     // triggering auto-connect loops on next tab open
-    if (!accountView && classifyConnectionError(error) === 'auth') {
+    if (!accountView && (errorKind ?? classifyConnectionError(error)) === 'auth') {
       const savedJid = localStorage.getItem(STORAGE_KEY_JID)
       if (savedJid) {
         deleteFastToken(savedJid)
@@ -282,10 +287,10 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
     // Reveal server field on connection errors that aren't auth failures,
     // so the user can manually specify a server address
-    if (classifyConnectionError(error) !== 'auth') {
+    if ((errorKind ?? classifyConnectionError(error)) !== 'auth') {
       setShowServerField(true)
     }
-  }, [error, loadedFromKeychain, usesKeychain])
+  }, [error, errorKind, loadedFromKeychain, usesKeychain])
 
   // Keyboard shortcut: Cmd+, (Mac) / Ctrl+, (other) toggles server field
   useEffect(() => {
@@ -317,11 +322,9 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
       hasAutoConnected.current = true
       return
     }
-    // Respect a deliberate logout: never silently re-authenticate from the
-    // keychain after the user logged out, even if credential deletion lost its
-    // race and the keychain entry survived. Mirrors the gate in
-    // useSessionPersistence — the reconnect intent is the single source of truth.
-    if (getReconnectIntent() === 'logged-out') return
+    // Cancellation keeps credentials, and logout cleanup can leave them behind.
+    // Neither permits automatic startup, but explicit submission remains eligible.
+    if (!isStartupReconnectAllowed()) return
     // Quitting is not logging out, so the intent above is still 'active' — but
     // a connection opened now is killed by the exit seconds later, leaving a
     // ghost session on the server until it times out. `hasAutoConnected` cannot
@@ -364,6 +367,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
   const isConnecting = status === 'connecting'
   const isLoading = isLoadingCredentials || isConnecting || (!!accountView && status === 'reconnecting')
+  const advancedSwitchDisabled = isLoading || advancedModeHidesServerContent
 
   // Local JID shape validation (UX_REVIEW §1.4) — gates Connect and shows
   // inline help on a malformed shape, before any network round-trip.
@@ -448,6 +452,9 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
         if (shouldSaveToKeychain && authentication?.method === 'password') void rememberPassword()
       })
       try {
+        // Re-enable fallback without letting the form start a parallel keychain attempt.
+        hasAutoConnected.current = true
+        clearStartupReconnectCancellation()
         await connect({ jid: loginJid, password, ...serverOptions, resource, lang: i18n.language, disableSmKeepalive: platform().hasNativeConnectionKeepalive, rememberSession: rememberMe })
       } catch (error) {
         stopSaving()
@@ -567,6 +574,50 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
             </div>
           </div>
 
+          {/* Remember Me */}
+          <div className="flex items-center gap-3">
+            <input
+              id="remember"
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              disabled={isLoading}
+              className="size-4 shrink-0 rounded border border-fluux-border bg-fluux-bg
+                         checked:bg-fluux-brand checked:border-fluux-brand"
+            />
+            <label htmlFor="remember" className="min-w-0 flex-1 text-sm text-fluux-text flex items-center gap-2">
+              <KeyRound className="size-4 shrink-0 text-fluux-muted" />
+              <span>
+                {t('login.rememberMe')}
+                <span className="block sm:inline sm:ms-1 text-xs text-fluux-muted">
+                  {t(usesKeychain ? 'login.storedInKeychain' : 'login.staySignedIn')}
+                </span>
+              </span>
+            </label>
+          </div>
+
+          {platform().shell === 'desktop' && <LoginMinimumConnectionLevel jid={jid} disabled={isLoading} />}
+
+          {/* Advanced mode switch on its own row: the server field opens directly after it, so
+              reading and Tab order reach the field it reveals. The label spans the row so touch
+              screens get a 44 px target around the small switch; it activates the switch only
+              while the switch is enabled. The same flag gates the XMPP console. */}
+          <label
+            htmlFor="login-advanced-mode"
+            className={`flex items-center justify-between gap-3 touch:min-h-11 text-sm text-fluux-text ${advancedSwitchDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+          >
+            <span className="min-w-0 flex-1 flex items-center gap-2">
+              <Wrench className="size-4 shrink-0 text-fluux-muted" />
+              <span>{t('login.advancedMode')}</span>
+            </span>
+            <Toggle
+              id="login-advanced-mode"
+              checked={advancedMode}
+              onChange={setAdvancedMode}
+              disabled={advancedSwitchDisabled}
+            />
+          </label>
+
           {/* Server field — shown when advanced mode is on, or auto-revealed by
               a saved server, a deep-link prefill, or a non-auth connect error. */}
           {(showServerField || advancedMode) && (
@@ -599,44 +650,6 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
             </div>
           )}
 
-          {/* Remember Me — checkbox on the left, advanced-mode kebab right-aligned
-              on the same line to keep the header clean. The toggle reveals the
-              custom-server field below and unlocks the app's expert surfaces. */}
-          <div className="flex items-center gap-3">
-            <input
-              id="remember"
-              type="checkbox"
-              checked={rememberMe}
-              onChange={(e) => setRememberMe(e.target.checked)}
-              disabled={isLoading}
-              className="size-4 shrink-0 rounded border border-fluux-border bg-fluux-bg
-                         checked:bg-fluux-brand checked:border-fluux-brand"
-            />
-            <label htmlFor="remember" className="min-w-0 flex-1 text-sm text-fluux-text flex items-center gap-2">
-              <KeyRound className="size-4 shrink-0 text-fluux-muted" />
-              <span>
-                {t('login.rememberMe')}
-                <span className="block sm:inline sm:ms-1 text-xs text-fluux-muted">
-                  {t(usesKeychain ? 'login.storedInKeychain' : 'login.staySignedIn')}
-                </span>
-              </span>
-            </label>
-            {/* A visible toggle rather than a menu: it is the form's only option, and it reveals
-                the server field below. */}
-            <button
-              type="button"
-              aria-pressed={advancedMode}
-              onClick={() => setAdvancedMode(!advancedMode)}
-              disabled={isLoading}
-              className={`ms-auto shrink-0 inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-xs transition-colors tap-target
-                         hover:bg-fluux-hover disabled:opacity-50
-                         ${advancedMode ? 'text-fluux-brand-on-tint bg-fluux-brand/10' : 'text-fluux-muted hover:text-fluux-text'}`}
-            >
-              <Wrench className="size-3.5" />
-              {t('login.advancedMode')}
-            </button>
-          </div>
-
           {/* Keychain indicator */}
           {loadedFromKeychain && (
             <div className="flex items-center gap-2 text-xs text-fluux-green">
@@ -647,7 +660,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
           {/* Error Message */}
           {error && (
-            <LoginErrorPanel kind={classifyConnectionError(error)} rawError={error} discoveryFailure={discoveryFailure} />
+            <LoginErrorPanel kind={errorKind ?? classifyConnectionError(error)} rawError={error} discoveryFailure={discoveryFailure} />
           )}
           {accountView?.runtime.tabBlocked && (
             <div role="status" className="space-y-2 text-sm text-fluux-muted">

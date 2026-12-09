@@ -1,7 +1,7 @@
 // @scope.file app.components.saved_pane
 // @hash sha256:7e0285f16d074000
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
-// @ref default app.components.search_context_view sha256:5b515c5c93acf6de
+// @ref default app.components.search_context_view sha256:aebed779dcae5aa6
 // @ref default app.components.sidebar_components.saved_view sha256:fdb24a6845c5b929
 // @ref default app.hooks.use_saved_list sha256:282b6584a4db9a3a
 // @ref default app.hooks.use_theme sha256:ab3638c231f39cdc

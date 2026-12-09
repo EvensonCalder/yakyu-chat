@@ -1,5 +1,5 @@
 // @scope.file sdk.core.client_config
-// @hash sha256:978538d392b5dcc6
+// @hash sha256:9471e3e4193ab0b2
 // Define XMPPClientConfig construction options wiring storage, proxy, FAST token persistence, presence/privacy hooks, reconnect predicates, and declared E2EE plugin IDs into XMPPClient. Kept outside the leaf core/types layer because it expresses client composition wiring rather than pure domain vocabulary.
 
 /**
@@ -107,6 +107,8 @@ export interface XMPPClientConfig {
    * ```
    */
   proxyAdapter?: ProxyAdapter
+  /** Read the current per-account requirement before every new connection attempt; errors fail closed. */
+  getMinimumConnectionLevel?: (jid: string) => number
   /**
    * Pull-based predicate the SDK evaluates before each automatic reconnect
    * attempt. Return `false` to suppress auto-reconnect (e.g., after an

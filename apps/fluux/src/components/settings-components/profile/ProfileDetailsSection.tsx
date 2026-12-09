@@ -1,7 +1,7 @@
 // @scope.file app.components.settings_components.profile.profile_details_section
 // @hash sha256:2804933d3acdf001
 // @ref default app.hooks.use_click_outside sha256:008da1a393a2df14
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // Manage the user's own vCard/profile metadata fields (full name, organization, email, country) with inline editing, field deletion, and an add-field popover for unset keys. Fetches profile details upon connection and hides itself entirely while disconnected.
 import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'

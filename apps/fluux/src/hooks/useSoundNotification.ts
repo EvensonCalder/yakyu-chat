@@ -3,7 +3,7 @@
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.stores.settings_store sha256:54db3770ee97b852
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
-// @ref default sdk.hooks.use_connection_status sha256:d877f0a516c3073c
+// @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Synthesizes a two-tone chime for incoming messages with push deduplication and DND handling. Coalesces reconnect bursts and reads current room mute and sound preferences when the deferred chime plays.

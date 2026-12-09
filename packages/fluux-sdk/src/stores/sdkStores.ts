@@ -45,12 +45,12 @@ export type SDKStores = typeof defaultStores
 // @ref.ignore sdk.core.modules.room_read_consent_controller : roomStore.dispose() lifecycle teardown, unrelated to consent controller
 // @ref default sdk.stores.admin_store sha256:a9f351adaafd0428
 // @ref default sdk.stores.blocking_store sha256:92f31d244549c60d
-// @ref default sdk.stores.chat_store sha256:fa9faee90c68b612
-// @ref default sdk.stores.connection_store sha256:97a551c731f6e886
+// @ref default sdk.stores.chat_store sha256:6e2ff9838d08f4be
+// @ref default sdk.stores.connection_store sha256:178d72392c9f5316
 // @ref default sdk.stores.console_store sha256:3af7819013fe72f7
 // @ref default sdk.stores.events_store sha256:bdf807895dc148bf
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
-// @ref default sdk.stores.room_store sha256:b08fcabdba4b3230
+// @ref default sdk.stores.room_store sha256:f5f61b25d9cf3382
 // @ref default sdk.stores.roster_store sha256:00d8f739bb12b968
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.stores.search_store sha256:b7ab984a588930e7

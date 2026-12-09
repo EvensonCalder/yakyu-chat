@@ -1,7 +1,7 @@
 // @scope.file app.components.create_quick_chat_modal
 // @hash sha256:ca7b2c4740e56239
 // @ref default sdk.core.nick sha256:08637632fa60e1ac
-// @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
+// @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the modal for spinning up an instant quick-chat MUC room with optional topic, default-resolved nickname, and initial contact invitations.

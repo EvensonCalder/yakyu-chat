@@ -1,17 +1,17 @@
 // @scope.file app.hooks.use_platform_state
-// @hash sha256:553e0b4efd71867f
+// @hash sha256:40077e7fb5968802
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
+// @ref default app.startup.reconnect_intent sha256:13d5b75542612959
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
-// @ref default sdk.core.modules.room_read_markers sha256:e805463e0781fd56
-// @ref default sdk.core.xmppclient sha256:18694a358663fb4d
+// @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
+// @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.hooks.use_presence sha256:c39054f1392d78fa
 // @ref default sdk.hooks.use_system_state sha256:b352bd5daf28f51e
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
-// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
+// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
 // Coordinates OS idle detection, sleep/wake/keepalive reconnects, WKWebView long-sleep reload with post-reload cooldown, proxy-close diagnostics, and XState presence sync across web and Tauri. Distinguishes real sleep (>= 3 min) and active-display wakes from macOS DarkWake/PowerNap and background timer throttling.
 
 import { useEffect, useRef, useState, useCallback } from 'react'
@@ -206,7 +206,8 @@ export function parseKeepalivePayload(raw: unknown): KeepalivePayload {
  *     (closed lid with no external screen, idle screen-off, DarkWake); we hold
  *     reconnect attempts to avoid PowerNap/DarkWake battery churn.
  *  2. `intent !== 'active'` -> false. The user deliberately logged out; never
- *     log them back in on a tick that lands during a logout race.
+ *     log them back in on a tick that lands during a logout race. Desktop
+ *     cancellation gates startup only, not recovery of an explicit connection.
  *
  * A missing/undefined `displayActive` (legacy binary emitting the `()`
  * payload) fails open to "display active" — losing the field must never
@@ -843,7 +844,9 @@ export function usePlatformState() {
         displayActiveRef.current = active
         setDisplayActive(active)
         // Intent gate (defense-in-depth, change #5) + display gate (contract
-        // rule 1): never even nudge when logged-out or while display asleep.
+        // rule 1): logout blocks ticks even if credentials survived cleanup, and
+        // display asleep suppresses nudges. Cancellation only blocks startup, so
+        // a later explicit sign-in can recover here.
         const targets = getClients().filter(target => shouldRunKeepaliveReconnect(payload, getReconnectIntent(target.jid)))
         if (!targets.length) return
         // A sleep-gap tick is a wake signal: honor the post-reload cooldown

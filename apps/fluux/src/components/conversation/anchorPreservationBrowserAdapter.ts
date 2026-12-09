@@ -1,9 +1,10 @@
 // @scope.file app.components.conversation.anchor_preservation_browser_adapter
-// @hash sha256:f6809c7d169ff7d8
+// @hash sha256:820e6ae959ca59c8
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // @ref default app.hooks.composed_focus sha256:edc22c873704ba3c
 // Browser-side AnchorPreservationExecutor factory handling fixed-anchor restoration for media growth, divider moves, resident insertions, width changes, and interaction holds under a controller lease. Supports both top-offset placement (with row-growth compensation, typing-band clearance, and temporary paddingBottom range reservation) and bottom-fraction anchors.
+import { noteScrollWrite } from './scrollGestureTelemetry'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
   AnchorPreservationExecutor,
@@ -164,6 +165,7 @@ export class AnchorPreservationBrowserAdapter {
           if (write.outcome().status === 'applied') this.options.recordProgrammaticWrite(request.conversationId)
         } else {
           scroller.scrollTop = target
+          noteScrollWrite('reconcile')
           this.options.recordProgrammaticWrite(request.conversationId)
         }
       }

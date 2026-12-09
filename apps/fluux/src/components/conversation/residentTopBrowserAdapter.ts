@@ -1,9 +1,9 @@
 // @scope.file app.components.conversation.resident_top_browser_adapter
-// @hash sha256:2ee824f037191dcb
+// @hash sha256:c102e0337bc48dcf
 // @ref default app.components.conversation.scroll_animation_step sha256:44451a2edef5f936
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // Browser adapter executing Home/resident-top navigation through virtualizer or native scroll writes with eased multi-frame animation. Provides an instant unleased emergencyWrite fallback so controller rejection never leaves the Home key dead or re-arms top pagination.
-
+import { noteScrollWrite } from './scrollGestureTelemetry'
 import { createScrollAnimation } from './scrollAnimationStep'
 import type { MessageVirtualizer } from './messageVirtualizer'
 import type {
@@ -41,7 +41,10 @@ export class ResidentTopBrowserAdapter {
     if (!scroller) return false
     const virtualizer = this.options.getVirtualizer()
     if (virtualizer) virtualizer.scrollToOffset(0)
-    else scroller.scrollTop = 0
+    else {
+      scroller.scrollTop = 0
+      noteScrollWrite('navigation')
+    }
     this.options.recordProgrammaticWrite()
     this.options.log?.('RESIDENT TOP: emergency write')
     return true
@@ -89,7 +92,10 @@ export class ResidentTopBrowserAdapter {
     const top = animate(scroller.scrollTop, 0)
     const virtualizer = this.options.getVirtualizer()
     if (virtualizer) virtualizer.scrollToOffset(top, { owner: lease.owner })
-    else scroller.scrollTop = top
+    else {
+      scroller.scrollTop = top
+      noteScrollWrite('navigation')
+    }
     this.options.recordProgrammaticWrite()
     return scroller.scrollTop
   }

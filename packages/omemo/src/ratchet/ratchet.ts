@@ -4,7 +4,7 @@
 // @ref default omemo.omemo2.wire sha256:8d4e594c558b5005
 // @ref default omemo.primitives.bytes sha256:fc214b05237fd9cd
 // @ref default omemo.primitives.curve sha256:1fd6a034ee27b3b3
-// @ref default omemo.primitives.hash sha256:08983a4c7d9adf1c
+// @ref default omemo.primitives.hash sha256:d060d0110907131f
 // Implements the XEP-0384 §4.3 Double Ratchet state machine, KDF chains, skipped-key cache (bounded by MAX_SKIP=1000), and retired-chain replay detection (bounded by MAX_RETIRED_CHAINS=1000).
 // Verifies the AD-bound HMAC before AES-256-CBC decryption and deserializes with a fail-loud RNG stub so callers must re-inject real randomness before any DH ratchet step.
 
