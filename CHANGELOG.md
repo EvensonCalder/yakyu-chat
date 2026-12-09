@@ -5,6 +5,16 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.32] - 2026-12-09
+
+### Fixed
+
+- Eliminate visible `opacity: 1 → 0 → 1` flicker on newly sent messages by preventing `message-send` animations from replaying retroactively after `CoreEvent::MessageSent` has already mounted the row, softening the send keyframe, and restoring WebKit bottom clearance (`pb-1.5`) so `translateY` never inflates `scrollHeight`.
+- Prevent composer draft and typing-indicator flicker while typing or sending by tracking in-flight `setDraft` RPCs against stale `ConversationUpdated` echoes and replacing the bouncing `animate-toast-in` class on the typing pill with a smooth opacity transition.
+- Eliminate post-switch and snapshot-refresh message list re-render flashes by preserving existing message array references in `hydrateActiveConversationFromCore` and `projectSnapshotToSdkStores` whenever resident messages are structurally identical.
+- Fix incoming messages occasionally failing to auto-scroll all the way to the bottom in virtualized conversations by re-pinning the live edge inside `commitVirtualizerLayout` whenever a newly measured or expanded row grows `scrollHeight` while live-edge follow is armed.
+- Strip bulky `raw_xml` ciphertext payloads from `CoreEvent::MessageSent` events and `SendMessage` / `SendPoll` IPC responses (consistent with `MessageReceived` and `MessageUpdated`) while preserving full `raw_xml` in local storage.
+
 ## [0.19.0-yakyu.31] - 2026-12-09
 
 ### Improved

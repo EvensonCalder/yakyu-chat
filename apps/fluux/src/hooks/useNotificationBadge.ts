@@ -5,7 +5,7 @@
 // @ref default app.utils.app_badge sha256:f8fe60f65303097a
 // @ref default app.utils.push_badge sha256:256777c6b49fb7b2
 // @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
-// @ref default fluux.core_bridge.adapter.client sha256:bbd2c34683d525c3
+// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
 // @ref default fluux.core_bridge.index sha256:82905eb84141989b
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d

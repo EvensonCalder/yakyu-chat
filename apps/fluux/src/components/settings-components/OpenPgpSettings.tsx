@@ -17,7 +17,7 @@
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_connection sha256:596fddc760600bc9
 // @ref default sdk.provider.xmppprovider sha256:e179b82ec71b6f9a
-// @ref default fluux.core_bridge.adapter.client sha256:bbd2c34683d525c3
+// @ref default fluux.core_bridge.adapter.client sha256:7123910d5fc57d01
 // Orchestrate the full Settings > Encryption > OpenPGP control panel: PEP support probing, toggle-on silent-fork prevention and identity recovery dialogs, web session unlock, server backup inspection/upload/code-check/restore, file import/export, subkey rotation, and confirmed key deletion. Treats failed or unconfirmed backup probes conservatively as possibly present so replacement and rotation warnings are never skipped.
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'

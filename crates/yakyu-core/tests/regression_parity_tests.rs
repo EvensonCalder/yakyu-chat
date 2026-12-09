@@ -3090,3 +3090,84 @@ async fn send_raw_iqs_pipelines_and_isolates_timeout() {
 
     let _server = srv.await.unwrap();
 }
+
+/// Regression: `CoreEvent::MessageSent` and `CoreCommand::SendMessage` response MUST strip
+/// bulky `raw_xml` (same as `MessageReceived` / `MessageUpdated` / `AccountSnapshot`) while
+/// preserving full `raw_xml` in `AccountStore` if stored.
+#[tokio::test]
+async fn send_message_strips_bulky_raw_xml_from_event_and_ipc_response() {
+    let jid = "alice@example.com";
+    let bob = "bob@example.com";
+    let store = Arc::new(InMemoryAccountStore::new(jid));
+    let bus = EventBus::new();
+    let mut rx = bus.subscribe();
+    let mut session = AccountSession::new(
+        AccountConfig::new(jid, Some("pw".into())),
+        store,
+        bus,
+    );
+    let (transport, mut server) = MockXmppServer::pair();
+    let srv = tokio::spawn(async move {
+        server
+            .accept_scram_session(
+                "example.com",
+                "alice",
+                "pw",
+                ScramMechanism::ScramSha256,
+                "alice@example.com/chat",
+                "sm-sent-strip-1",
+            )
+            .await
+            .unwrap();
+        let el = expect_client_stanza(&mut server).await;
+        assert_eq!(el.name(), "message");
+        server
+    });
+
+    session
+        .connect_with_transport(Box::new(transport))
+        .await
+        .unwrap();
+
+    let out = session
+        .execute_command(CoreCommand::SendMessage {
+            account_jid: jid.into(),
+            to: bob.into(),
+            body: "hello no raw_xml".into(),
+            is_groupchat: false,
+            encrypt: false,
+            reply_to: None,
+            reply_fallback_author: None,
+            reply_fallback_body: None,
+            reply_from_encrypted: false,
+            attachments: Vec::new(),
+            forwarded: None,
+            references: Vec::new(),
+            mention_all: false,
+            thread: None,
+            allow_pqc_downgrade: false,
+            existing_id: None,
+        })
+        .await
+        .unwrap();
+
+    assert!(
+        out["raw_xml"].is_null(),
+        "SendMessage IPC response must strip bulky raw_xml, got: {out}"
+    );
+
+    let mut saw_sent_event = false;
+    while let Ok(ev) = rx.try_recv() {
+        if let CoreEvent::MessageSent { message, .. } = ev {
+            assert!(
+                message.raw_xml.is_none(),
+                "CoreEvent::MessageSent must strip bulky raw_xml, got: {:?}",
+                message.raw_xml
+            );
+            saw_sent_event = true;
+        }
+    }
+    assert!(saw_sent_event, "expected CoreEvent::MessageSent");
+
+    let _server = srv.await.unwrap();
+}

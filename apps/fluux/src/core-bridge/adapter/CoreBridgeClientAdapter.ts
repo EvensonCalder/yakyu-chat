@@ -1,10 +1,10 @@
 // @scope.file fluux.core_bridge.adapter.client
-// @hash sha256:bbd2c34683d525c3
+// @hash sha256:7123910d5fc57d01
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.connection sha256:695901b5840f8b1c
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:3c919fed5d263a7c
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:785859f385d692a1
 // @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
@@ -103,6 +103,7 @@ import { roomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { isOpenpgpEnabled, useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 import {
   applyEventToSdkStores,
+  areProjectedMessageListsEquivalent,
   clearPendingMucOccupants,
   mapChatMessageRecord,
   mapCoreConnectionStatus,
@@ -1022,6 +1023,7 @@ export class CoreBridgeClientAdapter {
     string,
     { timer: ReturnType<typeof setTimeout>; text: string | null }
   >()
+  private readonly inFlightDraftCounts = new Map<string, number>()
   private lastChatConversationsRef: unknown = null
   private lastChatMetaRef: unknown = null
   private lastChatMessagesRef: unknown = null
@@ -1398,7 +1400,7 @@ export class CoreBridgeClientAdapter {
     this.connected = snapshot.status.state === 'connected'
     this.e2ee.applyAccountSnapshot(snapshot)
     this.runCoreProjection(() => {
-      projectSnapshotToSdkStores(snapshot, this.sdkStores, jid => this.draftTimers.has(jid))
+      projectSnapshotToSdkStores(snapshot, this.sdkStores, jid => this.hasPendingOrInFlightDraft(jid))
     })
     this.syncSavedSealState()
     this.loadRoomReadConsentForAccount(this.accountJid)
@@ -3299,13 +3301,23 @@ export class CoreBridgeClientAdapter {
 
     setDraft: async (conversationJid: string, draftText: string | null): Promise<void> => {
       const convJid = canonicalBareJid(conversationJid)
-      await this.bridge.dispatch({
-        type: 'setDraft',
-        account_jid: this.accountJid,
-        conversation_jid: convJid,
-        draft_text: draftText,
-        is_groupchat: this.resolveIsGroupchat(convJid),
-      })
+      this.inFlightDraftCounts.set(convJid, (this.inFlightDraftCounts.get(convJid) ?? 0) + 1)
+      try {
+        await this.bridge.dispatch({
+          type: 'setDraft',
+          account_jid: this.accountJid,
+          conversation_jid: convJid,
+          draft_text: draftText,
+          is_groupchat: this.resolveIsGroupchat(convJid),
+        })
+      } finally {
+        const cur = this.inFlightDraftCounts.get(convJid) ?? 0
+        if (cur <= 1) {
+          this.inFlightDraftCounts.delete(convJid)
+        } else {
+          this.inFlightDraftCounts.set(convJid, cur - 1)
+        }
+      }
     },
 
     setForcedPlaintext: async (conversationJid: string, forced: boolean): Promise<void> => {
@@ -6486,11 +6498,21 @@ export class CoreBridgeClientAdapter {
     }
   }
 
+  private hasPendingOrInFlightDraft(jid: string): boolean {
+    const clean = canonicalBareJid(jid)
+    return (
+      this.draftTimers.has(jid) ||
+      this.draftTimers.has(clean) ||
+      (this.inFlightDraftCounts.get(clean) ?? 0) > 0
+    )
+  }
+
   private clearAllDraftTimers(): void {
     for (const entry of this.draftTimers.values()) {
       clearTimeout(entry.timer)
     }
     this.draftTimers.clear()
+    this.inFlightDraftCounts.clear()
   }
 
   private flushPendingDrafts(accountJidOverride?: string): void {
@@ -6501,6 +6523,7 @@ export class CoreBridgeClientAdapter {
     for (const [convId, entry] of pending) {
       clearTimeout(entry.timer)
       const cleanConv = canonicalBareJid(convId)
+      this.inFlightDraftCounts.set(cleanConv, (this.inFlightDraftCounts.get(cleanConv) ?? 0) + 1)
       void this.bridge
         .dispatch({
           type: 'setDraft',
@@ -6510,6 +6533,14 @@ export class CoreBridgeClientAdapter {
           is_groupchat: this.resolveIsGroupchat(cleanConv),
         })
         .catch(() => {})
+        .finally(() => {
+          const cur = this.inFlightDraftCounts.get(cleanConv) ?? 0
+          if (cur <= 1) {
+            this.inFlightDraftCounts.delete(cleanConv)
+          } else {
+            this.inFlightDraftCounts.set(cleanConv, cur - 1)
+          }
+        })
     }
   }
 
@@ -7712,8 +7743,14 @@ export class CoreBridgeClientAdapter {
               const merged = mergeChatMessagesNonTruncating(existing, mapped, {
                 preserveNewerInMemory: true,
               })
-              const nextMessages = new Map(state.messages).set(targetJid, merged)
               const hadParked = state.windowAtLiveEdge.get(targetJid) === false
+              const equivalent = areProjectedMessageListsEquivalent(existing, merged)
+              if (!hadParked && equivalent) {
+                return state
+              }
+              const nextMessages = equivalent
+                ? state.messages
+                : new Map(state.messages).set(targetJid, merged)
               if (hadParked) {
                 const nextLiveEdge = new Map(state.windowAtLiveEdge)
                 nextLiveEdge.delete(targetJid)
@@ -7742,8 +7779,14 @@ export class CoreBridgeClientAdapter {
               const merged = mergeRoomMessagesNonTruncating(existing, mapped, {
                 preserveNewerInMemory: true,
               })
-              const nextMessages = new Map(state.messages).set(targetJid, merged)
               const hadParked = state.windowAtLiveEdge.get(targetJid) === false
+              const equivalent = areProjectedMessageListsEquivalent(existing, merged)
+              if (!hadParked && equivalent) {
+                return state
+              }
+              const nextMessages = equivalent
+                ? state.messages
+                : new Map(state.messages).set(targetJid, merged)
               if (hadParked) {
                 const nextLiveEdge = new Map(state.windowAtLiveEdge).set(targetJid, true)
                 return { messages: nextMessages, windowAtLiveEdge: nextLiveEdge }
@@ -8296,7 +8339,7 @@ export class CoreBridgeClientAdapter {
         event,
         this.sdkStores,
         this.accountJid,
-        jid => this.draftTimers.has(jid),
+        jid => this.hasPendingOrInFlightDraft(jid),
         {
           wrapOccupantFlush: (roomJids, flush) => {
             if (this.destroyed) return

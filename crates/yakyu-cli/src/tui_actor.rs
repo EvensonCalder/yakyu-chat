@@ -4,7 +4,7 @@
 // @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
 // @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
 // @ref default yakyu_core.runtime sha256:b633865158804d70
-// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
+// @ref default yakyu_core.session sha256:74723d4cfcee24a3
 // @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // @ref default yakyu_core.lib sha256:9525944224642a3d

@@ -133,4 +133,68 @@ describe('list command handle', () => {
       distFromBottom: 100, scrollHeight: 1000, scrollTop: 400, clientHeight: 500,
     })
   })
+
+  it('does not retroactively animate an already-mounted message row when lastSentMessageId arrives asynchronously', () => {
+    const handleRef = createRef<MessageListHandle>()
+    const { container, rerender } = render(
+      <MessageList
+        conversationId="conv-sent-flicker"
+        timeline={{ messages }}
+        renderMessage={renderMessage}
+        handleRef={handleRef}
+        lastSentMessageId={null}
+      />,
+    )
+    const rowBefore = container.querySelector('[data-message-id="msg-2"]') as HTMLElement
+    expect(rowBefore).not.toBeNull()
+    expect(rowBefore.style.animation).toBe('')
+
+    // Simulate CoreEvent::MessageSent mounting the message first, followed 2-5ms later by
+    // sendMessage() resolving and setting lastSentMessageId = 'msg-2'.
+    rerender(
+      <MessageList
+        conversationId="conv-sent-flicker"
+        timeline={{ messages }}
+        renderMessage={renderMessage}
+        handleRef={handleRef}
+        lastSentMessageId="msg-2"
+      />,
+    )
+    const rowAfter = container.querySelector('[data-message-id="msg-2"]') as HTMLElement
+    expect(rowAfter.style.animation).toBe('')
+  })
+
+  it('plays message-send animation when a brand-new message mounts with lastSentMessageId already set', () => {
+    const handleRef = createRef<MessageListHandle>()
+    const initial = createTestMessages(2)
+    const next = createTestMessages(3)
+    const { container, rerender } = render(
+      <MessageList
+        conversationId="conv-sent-fresh"
+        timeline={{ messages: initial }}
+        renderMessage={renderMessage}
+        handleRef={handleRef}
+        lastSentMessageId={null}
+      />,
+    )
+    rerender(
+      <MessageList
+        conversationId="conv-sent-fresh"
+        timeline={{ messages: next }}
+        renderMessage={renderMessage}
+        handleRef={handleRef}
+        lastSentMessageId="msg-2"
+      />,
+    )
+    const freshRow = container.querySelector('[data-message-id="msg-2"]') as HTMLElement
+    expect(freshRow.style.animation).toContain('message-send')
+  })
+
+  it('renders typing pill without bouncing toast animation and keeps WebKit bottom clearance >= 6px', () => {
+    const { view } = mount({ typing: { users: ['bob@example.com'] } })
+    const pill = view.container.querySelector('[data-typing-pill]') as HTMLElement
+    expect(pill).not.toBeNull()
+    expect(pill.className).not.toContain('animate-toast-in')
+    expect(view.container.querySelector('.pb-1\\.5')).not.toBeNull()
+  })
 })

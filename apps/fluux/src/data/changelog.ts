@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:bc1eafd654372407
+// @hash sha256:c1124fb1713fddbf
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,22 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.32',
+    date: '2026-12-09',
+    sections: [
+      {
+        type: 'fixed',
+        items: [
+          'Eliminate visible message bubble flicker when sending new messages by preventing `message-send` CSS animations from replaying retroactively on already-mounted rows, softening the entrance keyframe, and restoring WebKit bottom footer clearance (`pb-1.5`) so `translateY` never inflates `scrollHeight`.',
+          'Prevent composer draft and typing-indicator flicker during typing and sending by tracking in-flight `setDraft` RPCs against stale `ConversationUpdated` echoes and replacing the bouncing typing-pill toast animation with a subtle opacity transition.',
+          'Eliminate post-switch and background-refresh message list flicker by skipping unchanged message-array replacements in `hydrateActiveConversationFromCore` and snapshot projection.',
+          'Fix incoming messages occasionally failing to auto-scroll all the way to the bottom in virtualized conversations when a newly arrived or expanded row grows the spacer after the initial pin loop settles.',
+          'Strip bulky `raw_xml` ciphertext payloads from `CoreEvent::MessageSent` and `SendMessage` / `SendPoll` IPC responses (matching `MessageReceived` and `MessageUpdated`) while keeping full `raw_xml` intact in local storage.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.31',
     date: '2026-12-09',

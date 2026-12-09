@@ -5894,4 +5894,110 @@ describe('CoreBridge P0/P1/P2 parity regressions', () => {
 
     adapter.destroy()
   })
+
+  it('protects local draft while setDraft RPC is in flight against stale ConversationUpdated echoes', async () => {
+    const alice = 'alice@example.com'
+    const bob = 'bob@example.com'
+    const bridge = new MockCoreBridge()
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+    await adapter.connect({ server: 'wss://example.com/ws', jid: alice, password: 'secret' })
+    adapter.hydrateFromSnapshot(
+      makeAccountSnapshot(alice, {
+        status: { state: 'connected' },
+        conversations: [makeConversation(alice, bob, { draft_text: 'old draft' })],
+      }),
+    )
+
+    let releaseSetDraft!: () => void
+    const setDraftGate = new Promise<void>(resolve => {
+      releaseSetDraft = resolve
+    })
+    bridge.onCommand('setDraft', async () => {
+      await setDraftGate
+      return { ok: true }
+    })
+    bridge.onCommand('sendMessage', async () =>
+      makeMessage(alice, bob, 'sent-1', { outgoing: true, body: 'hi', timestamp_ms: 5000 }),
+    )
+
+    // User clears the draft locally and sends the message: `sendMessage` cancels the pending
+    // debounce timer (`draftTimers.delete(bob)`) and dispatches an in-flight `setDraft(bob, null)`.
+    adapter.sdkStores.chat.getState().clearDraft(bob)
+    await adapter.messages.sendMessage(bob, 'hi', { encrypt: false })
+
+    // While setDraft(null) is still in flight (with draftTimers already cleared!), Rust emits
+    // ConversationUpdated carrying the stale draft.
+    bridge.emit({
+      type: 'conversationUpdated',
+      account_jid: alice,
+      conversation: makeConversation(alice, bob, { draft_text: 'old draft' }),
+    })
+
+    // The local cleared draft MUST NOT flicker back to 'old draft'!
+    expect(adapter.sdkStores.chat.getState().drafts.has(bob)).toBe(false)
+
+    releaseSetDraft()
+    await new Promise(resolve => setTimeout(resolve, 10))
+
+    // After setDraft settles, legitimate external draft updates still apply normally.
+    bridge.emit({
+      type: 'conversationUpdated',
+      account_jid: alice,
+      conversation: makeConversation(alice, bob, { draft_text: 'synced from mobile' }),
+    })
+    expect(adapter.sdkStores.chat.getState().drafts.get(bob)).toBe('synced from mobile')
+
+    adapter.destroy()
+  })
+
+  it('preserves message array reference when post-activation hydration and snapshot refresh return unchanged messages', async () => {
+    const alice = 'alice@example.com'
+    const bob = 'bob@example.com'
+    const bridge = new MockCoreBridge()
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+    const msg1 = makeMessage(alice, bob, 'stable-1', { timestamp_ms: 1000, body: 'Hello' })
+    const msg2 = makeMessage(alice, bob, 'stable-2', { timestamp_ms: 2000, body: 'World' })
+
+    bridge.onCommand('loadMessages', async () => [msg1, msg2])
+
+    await adapter.connect({ server: 'wss://example.com/ws', jid: alice, password: 'secret' })
+    const snap = makeAccountSnapshot(alice, {
+      status: { state: 'connected' },
+      conversations: [makeConversation(alice, bob, { last_message_id: 'stable-2', last_message_at: 2000 })],
+      recentMessages: { [bob]: [msg1, msg2] },
+    })
+    adapter.hydrateFromSnapshot(snap)
+
+    const initialRef = adapter.sdkStores.chat.getState().messages.get(bob)
+    expect(initialRef).toHaveLength(2)
+
+    // 1. Re-projecting an identical snapshot MUST keep the exact same array reference.
+    adapter.hydrateFromSnapshot(snap)
+    expect(adapter.sdkStores.chat.getState().messages.get(bob)).toBe(initialRef)
+
+    // 2. Activating the conversation triggers `hydrateActiveConversationFromCore` (`loadMessages`),
+    //    which returns identical rows — MUST keep the exact same array reference (zero post-switch flash).
+    adapter.sdkStores.chat.getState().setActiveConversation(bob)
+    await new Promise(resolve => setTimeout(resolve, 25))
+    expect(adapter.sdkStores.chat.getState().messages.get(bob)).toBe(initialRef)
+
+    // 3. When a genuine field change arrives (e.g. edited body), it MUST update to a new array!
+    const editedMsg2 = makeMessage(alice, bob, 'stable-2', {
+      timestamp_ms: 2000,
+      body: 'World (edited)',
+      edited_at_ms: 3000,
+    })
+    adapter.hydrateFromSnapshot(
+      makeAccountSnapshot(alice, {
+        status: { state: 'connected' },
+        conversations: [makeConversation(alice, bob, { last_message_id: 'stable-2', last_message_at: 2000 })],
+        recentMessages: { [bob]: [msg1, editedMsg2] },
+      }),
+    )
+    const updatedRef = adapter.sdkStores.chat.getState().messages.get(bob)
+    expect(updatedRef).not.toBe(initialRef)
+    expect(updatedRef?.[1]?.body).toBe('World (edited)')
+
+    adapter.destroy()
+  })
 })

@@ -4,7 +4,7 @@
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
 // @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
+// @ref default yakyu_core.session sha256:74723d4cfcee24a3
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee

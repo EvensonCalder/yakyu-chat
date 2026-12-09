@@ -2176,12 +2176,12 @@ input.notification-volume-slider::-moz-range-thumb {
   to { opacity: 1; }
 }
 
-/* Message send animation - crisp GPU slide up within bottom footer clearance
- * (6px <= pb-2 8px so translateY never inflates scroller.scrollHeight on WebKit) */
+/* Message send animation - gentle GPU slide up within bottom footer clearance
+ * (4px <= pb-1.5 6px so translateY never inflates scroller.scrollHeight on WebKit) */
 @keyframes message-send {
   0% {
-    opacity: 0;
-    transform: translateY(6px);
+    opacity: 0.72;
+    transform: translateY(4px);
   }
   65% {
     opacity: 1;

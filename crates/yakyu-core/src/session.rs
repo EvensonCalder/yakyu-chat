@@ -1,5 +1,5 @@
 // @scope.file yakyu_core.session
-// @hash sha256:b3900bb5c331ccaa
+// @hash sha256:74723d4cfcee24a3
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @implements spec.connection sha256:695901b5840f8b1c
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
@@ -2266,7 +2266,7 @@ impl AccountSession {
                         existing_id,
                     )
                     .await?;
-                Ok(serde_json::to_value(rec)?)
+                Ok(serde_json::to_value(strip_raw_xml_for_event(rec))?)
             }
             CoreCommand::EditMessage {
                 to,
@@ -3251,7 +3251,7 @@ impl AccountSession {
                 self.store.upsert_message(&record).await?;
                 self.events.emit(CoreEvent::MessageSent {
                     account_jid: self.account_jid.clone(),
-                    message: record,
+                    message: strip_raw_xml_for_event(record),
                 });
                 Ok(json!({ "id": id, "roomJid": room, "nick": nick }))
             }
@@ -4627,13 +4627,13 @@ impl AccountSession {
                     .await?;
                 self.events.emit(CoreEvent::MessageSent {
                     account_jid: self.account_jid.clone(),
-                    message: record.clone(),
+                    message: strip_raw_xml_for_event(record.clone()),
                 });
                 self.events.emit(CoreEvent::ConversationUpdated {
                     account_jid: self.account_jid.clone(),
                     conversation: self.enrich_conversation(updated_conv),
                 });
-                Ok(serde_json::to_value(record)?)
+                Ok(serde_json::to_value(strip_raw_xml_for_event(record))?)
             }
             CoreCommand::VotePoll {
                 to,
@@ -4898,7 +4898,7 @@ impl AccountSession {
                     self.store.upsert_message(&record).await?;
                     self.events.emit(CoreEvent::MessageSent {
                         account_jid: self.account_jid.clone(),
-                        message: record,
+                        message: strip_raw_xml_for_event(record),
                     });
                 }
                 Ok(json!({ "ok": true, "pollId": poll_id, "closeMsgId": close_msg_id }))
@@ -7904,7 +7904,7 @@ impl AccountSession {
 
         self.events.emit(CoreEvent::MessageSent {
             account_jid: self.account_jid.clone(),
-            message: record.clone(),
+            message: strip_raw_xml_for_event(record.clone()),
         });
         self.events.emit(CoreEvent::ConversationUpdated {
             account_jid: self.account_jid.clone(),

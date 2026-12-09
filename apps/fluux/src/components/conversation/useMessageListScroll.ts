@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.use_message_list_scroll
-// @hash sha256:fc25b69a110d4051
+// @hash sha256:3418400bd8522d30
 // @ref default app.components.conversation.arrival_baseline sha256:35d6d31e318615f1
 // @ref default app.components.conversation.commit_plan sha256:438891d413bbaa69
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
@@ -1372,15 +1372,31 @@ export function useMessageListScroll({
       commit()
       return
     }
+    const scroller = scrollerRef.current
+    const heightBefore =
+      engine.session.snapshotFor(id)?.geometry?.height ?? scroller?.scrollHeight ?? 0
     observeViewportGeometry(id)
     commit()
     observeViewportGeometry(id)
-    if (positioningControllerRef.current?.hasInteractionHold()) {
+    const controller = positioningControllerRef.current
+    if (controller?.hasInteractionHold()) {
       reconcileMessageTargetAfterResize()
-    } else if (pinBottomClaim().isHeld() && isAtBottomRef.current) {
-      // Re-pin synchronously before paint when a newly mounted/measured row grows the spacer
-      // while the reader is at the live edge and the pin is held, avoiding a 1-frame bottom gap snap.
-      live.reconcileLiveEdge('row-growth', true)
+    } else if (isAtBottomRef.current) {
+      const pinHeld = pinBottomClaim().isHeld()
+      const active = controller?.snapshot().active
+      const spacerGrewAtLiveEdge =
+        scroller !== null &&
+        scroller.scrollHeight > heightBefore &&
+        getDistanceFromBottom(scroller) > 1 &&
+        active?.request.desired.kind === 'live-edge' &&
+        active.phase.kind !== 'paused-user-input'
+      if (pinHeld || spacerGrewAtLiveEdge) {
+        // Re-pin synchronously before paint when a newly mounted/measured row grows the spacer
+        // while the reader is following the live edge (covering both in-flight pin loops and
+        // post-settle virtualizer measurements, since ResizeObserver on the spacer is bypassed
+        // in virtualized mode).
+        live.reconcileLiveEdge('row-growth', true)
+      }
     }
   })
 

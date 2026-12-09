@@ -350,3 +350,23 @@ it('keeps passive-hover following eligible during an owned pin catch-up', () => 
   settle()
   expect(scope.api.isFollowingLatest()).toBe(true)
 })
+
+it('re-pins to the bottom when a measured row grows the virtualizer spacer after the pin loop settled', () => {
+  const scope = fixture()
+  scope.toBottom()
+  settle()
+  expect(scope.scroller.scrollTop).toBe(scope.totalHeight() - scope.scroller.clientHeight)
+
+  // Now the pin loop has completely settled (`pinBottomClaim` is NOT held).
+  // A bottom row expands (e.g. multi-line text / link preview / deferred decrypt) and re-measures,
+  // committing the new spacer height via `commitVirtualizerLayout` (as `VirtualizerSpacer` does).
+  const grownHeight = scope.rows.at(-1)!.height + 220
+  scope.measure([[scope.rows.length - 1, grownHeight]], 'resize')
+  act(() => {
+    scope.api.commitVirtualizerLayout(() => {})
+  })
+  settle()
+
+  expect(scope.scroller.scrollTop).toBe(scope.totalHeight() - scope.scroller.clientHeight)
+  expect(scope.api.isFollowingLatest()).toBe(true)
+})

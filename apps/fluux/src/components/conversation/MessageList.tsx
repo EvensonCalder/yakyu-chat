@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_list
-// @hash sha256:be6b66a93e8317d9
+// @hash sha256:6c1a1f0310a4f28f
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
 // @ref default app.components.conversation.fab_animation_class sha256:f1470e37373761b2
@@ -16,7 +16,7 @@
 // @ref default app.components.conversation.tanstack_message_virtualizer sha256:25e7d1ec0bb26fed
 // @ref default app.components.conversation.use_arrival_jump sha256:138d06d328269677
 // @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
-// @ref default app.components.conversation.use_message_list_scroll sha256:fc25b69a110d4051
+// @ref default app.components.conversation.use_message_list_scroll sha256:3418400bd8522d30
 // @ref default app.components.conversation.use_row_metrics sha256:a7800c8e9445c3b6
 // @ref default app.components.conversation.use_static_context_landing sha256:8370193ac502576b
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
@@ -220,6 +220,39 @@ export function MessageList<T extends BaseMessage>({
   useRenderCostProbe('MessageList', () => `rows=${messages.length}, conversation=${conversationId}`)
 
   const { t } = useTranslation()
+
+  // Prevent visible opacity 1 -> 0 -> 1 flicker when `lastSentMessageId` arrives asynchronously
+  // after `CoreEvent::MessageSent` has already mounted and painted the message row.
+  const paintedMessageIdsRef = useRef<Set<string>>(new Set())
+  const animatingSentIdRef = useRef<string | null>(null)
+  const prevSentAnimConvIdRef = useRef(conversationId)
+  if (prevSentAnimConvIdRef.current !== conversationId) {
+    prevSentAnimConvIdRef.current = conversationId
+    paintedMessageIdsRef.current.clear()
+    animatingSentIdRef.current = null
+  }
+  if (animatingSentIdRef.current !== null && animatingSentIdRef.current !== lastSentMessageId) {
+    animatingSentIdRef.current = null
+  }
+  const shouldAnimateSentMessage = (msgId: string): boolean => {
+    if (!msgId || msgId !== lastSentMessageId) return false
+    if (animatingSentIdRef.current === msgId) return true
+    if (paintedMessageIdsRef.current.has(msgId)) return false
+    animatingSentIdRef.current = msgId
+    return true
+  }
+  useLayoutEffect(() => {
+    const painted = paintedMessageIdsRef.current
+    for (const m of messages) {
+      if (m.id) painted.add(m.id)
+    }
+    if (painted.size > messages.length + 500) {
+      painted.clear()
+      for (const m of messages) {
+        if (m.id) painted.add(m.id)
+      }
+    }
+  }, [messages, conversationId])
 
   // --------------------------------------------------------------------------
   // MESSAGE PROCESSING
@@ -852,7 +885,7 @@ export function MessageList<T extends BaseMessage>({
             data-origin-id={msg.originId}
             // Bulk-copy selection lives on the outer row and frames quote/reply cards.
             data-msg-selected={copySelectedIds.has(rowId) ? '' : undefined}
-            style={msg.id === lastSentMessageId ? { animation: 'message-send var(--fluux-duration-slow) var(--fluux-ease-standard)' } : undefined}
+            style={shouldAnimateSentMessage(msg.id) ? { animation: 'message-send var(--fluux-duration-slow) var(--fluux-ease-standard)' } : undefined}
           >
             {gapMarkers.has(msg) && onCatchUpHistory && (
               <HistoryGapMarker onLoadMore={() => onCatchUpHistory(gapMarkers.get(msg)!)} isLoading={isCatchingUp ?? false} />
@@ -866,13 +899,13 @@ export function MessageList<T extends BaseMessage>({
       }
       case 'footer':
         // Typing indicator is NOT rendered here — it lives in a slim band BELOW the scrollport (see the
-        // typing band after the scroller). Breathing room only; it stays a fixed pb-0.5 whether or not
-        // anyone is typing, so the footer row's measured height never changes and can never re-pin
-        // the list (the reason #918 moved the indicator out of the scroll content in the first place).
+        // typing band after the scroller). Breathing room only; it stays a fixed pb-1.5 (6px) whether or not
+        // anyone is typing, giving >= 4px clearance for `message-send` translateY on WebKit while keeping
+        // the footer row's measured height constant so it can never re-pin the list.
         return (
           <div data-row-kind="footer">
             {extraContent}
-            <div className="pb-0.5" />
+            <div className="pb-1.5" />
           </div>
         )
     }
@@ -1032,7 +1065,7 @@ export function MessageList<T extends BaseMessage>({
                     data-stanza-id={msg.stanzaId}
                     data-origin-id={msg.originId}
                     data-msg-selected={copySelectedIds.has(rowId) ? '' : undefined}
-                    style={msg.id === lastSentMessageId ? { animation: 'message-send var(--fluux-duration-slow) var(--fluux-ease-standard)' } : undefined}
+                    style={shouldAnimateSentMessage(msg.id) ? { animation: 'message-send var(--fluux-duration-slow) var(--fluux-ease-standard)' } : undefined}
                   >
                     {gapStart !== undefined && onCatchUpHistory && (
                       <HistoryGapMarker onLoadMore={() => onCatchUpHistory(gapStart)} isLoading={isCatchingUp ?? false} />
@@ -1052,7 +1085,7 @@ export function MessageList<T extends BaseMessage>({
 
           {/* Bottom breathing room. The typing indicator lives in its own band below the scrollport
               (see after the scroller), so this stays constant — see the footer render case above. */}
-          <div className="pb-0.5" />
+          <div className="pb-1.5" />
         </div>
         ))}
       </div>
@@ -1087,7 +1120,7 @@ export function MessageList<T extends BaseMessage>({
           {typingUsers.length > 0 && (
             <div
               data-typing-pill
-              className="inline-flex items-center max-w-[calc(100%-4rem)] rounded-full bg-fluux-float/80 border border-fluux-border/50 px-2 animate-toast-in"
+              className="inline-flex items-center max-w-[calc(100%-4rem)] rounded-full bg-fluux-float/80 border border-fluux-border/50 px-2 transition-opacity duration-150"
             >
               <TypingIndicator
                 typingUsers={typingUsers}

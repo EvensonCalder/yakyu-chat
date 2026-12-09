@@ -5,7 +5,7 @@
 // @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default tauri.notifications.mod sha256:6f36ff2ef3b22a13
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
+// @ref default yakyu_core.session sha256:74723d4cfcee24a3
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc

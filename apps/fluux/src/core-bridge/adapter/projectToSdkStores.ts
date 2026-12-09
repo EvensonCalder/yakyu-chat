@@ -1,5 +1,5 @@
 // @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
-// @hash sha256:3c919fed5d263a7c
+// @hash sha256:785859f385d692a1
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
 // @ref default fluux.core_bridge.hydrate sha256:5ea7ac6be974e673
@@ -167,7 +167,7 @@ function fnv1aHash(str: string): number {
   return hash >>> 0
 }
 
-function computeMessagesCacheSignature(msgs: readonly (SdkMessage | SdkRoomMessage)[]): string {
+export function computeMessagesCacheSignature(msgs: readonly (SdkMessage | SdkRoomMessage)[]): string {
   if (msgs.length === 0) return '0'
   const parts: string[] = [String(msgs.length)]
   for (let i = 0; i < msgs.length; i++) {
@@ -183,6 +183,124 @@ function computeMessagesCacheSignature(msgs: readonly (SdkMessage | SdkRoomMessa
     )
   }
   return parts.join(';')
+}
+
+function sameReactionsMap(
+  a: Record<string, string[]> | undefined,
+  b: Record<string, string[]> | undefined,
+): boolean {
+  if (a === b) return true
+  const aKeys = a ? Object.keys(a) : []
+  const bKeys = b ? Object.keys(b) : []
+  if (aKeys.length !== bKeys.length) return false
+  for (const key of aKeys) {
+    const aSenders = a?.[key]
+    const bSenders = b?.[key]
+    if (!aSenders || !bSenders || aSenders.length !== bSenders.length) return false
+    for (let i = 0; i < aSenders.length; i++) {
+      if (aSenders[i] !== bSenders[i]) return false
+    }
+  }
+  return true
+}
+
+function sameAttachment(
+  a: FileAttachment | undefined,
+  b: FileAttachment | undefined,
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.url === b.url &&
+    a.name === b.name &&
+    a.mediaType === b.mediaType &&
+    a.size === b.size
+  )
+}
+
+function sameContentAvailability(
+  a: SdkMessage['contentAvailability'],
+  b: SdkMessage['contentAvailability'],
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  if (a.state !== b.state) return false
+  if (a.state === 'failed' && b.state === 'failed') {
+    return a.reason === b.reason
+  }
+  return true
+}
+
+type ComparableProjectedMessage = Omit<SdkMessage, 'type'> & {
+  type?: unknown
+  senderNickname?: string
+  senderJid?: string
+  occupantId?: string
+  isPrivate?: boolean
+  isModerated?: boolean
+  moderationReason?: string
+  thread?: string
+  poll?: unknown
+  pollClosed?: unknown
+  forwarded?: unknown
+}
+
+/**
+ * Lossless structural equality check for projected message arrays so background
+ * snapshot refreshes and post-activation hydrations skip replacing unchanged
+ * array references (eliminating redundant React renders and virtualizer flashes).
+ */
+export function areProjectedMessageListsEquivalent(
+  a: readonly (SdkMessage | SdkRoomMessage)[],
+  b: readonly (SdkMessage | SdkRoomMessage)[],
+): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] as unknown as ComparableProjectedMessage
+    const y = b[i] as unknown as ComparableProjectedMessage
+    if (x === y) continue
+    if (
+      x.id !== y.id ||
+      x.stanzaId !== y.stanzaId ||
+      x.originId !== y.originId ||
+      x.body !== y.body ||
+      x.timestamp.getTime() !== y.timestamp.getTime() ||
+      x.from !== y.from ||
+      x.isOutgoing !== y.isOutgoing ||
+      x.isEdited !== y.isEdited ||
+      x.isRetracted !== y.isRetracted ||
+      x.deliveryError?.condition !== y.deliveryError?.condition ||
+      x.senderNickname !== y.senderNickname ||
+      x.senderJid !== y.senderJid ||
+      x.occupantId !== y.occupantId ||
+      x.isPrivate !== y.isPrivate ||
+      x.isModerated !== y.isModerated ||
+      x.moderationReason !== y.moderationReason ||
+      x.thread !== y.thread ||
+      x.securityContext?.trust !== y.securityContext?.trust ||
+      x.securityContext?.protocolId !== y.securityContext?.protocolId ||
+      x.securityContext?.failureReason !== y.securityContext?.failureReason ||
+      !sameContentAvailability(x.contentAvailability, y.contentAvailability) ||
+      x.replyTo?.id !== y.replyTo?.id ||
+      x.replyTo?.to !== y.replyTo?.to ||
+      x.replyTo?.fallbackBody !== y.replyTo?.fallbackBody ||
+      !sameAttachment(x.attachment, y.attachment) ||
+      !sameReactionsMap(x.reactions, y.reactions)
+    ) {
+      return false
+    }
+    if (x.poll !== y.poll && JSON.stringify(x.poll) !== JSON.stringify(y.poll)) {
+      return false
+    }
+    if (x.pollClosed !== y.pollClosed && JSON.stringify(x.pollClosed) !== JSON.stringify(y.pollClosed)) {
+      return false
+    }
+    if (x.forwarded !== y.forwarded && JSON.stringify(x.forwarded) !== JSON.stringify(y.forwarded)) {
+      return false
+    }
+  }
+  return true
 }
 
 const savedChatSnapshotSignatures = new WeakMap<SDKStores['chat'], Map<string, string>>()
@@ -1630,11 +1748,14 @@ export function projectSnapshotToSdkStores(
       const existingMsgs = nextMessages.get(convJid) ?? []
       let mergedMsgs: SdkMessage[] = existingMsgs
       if (mappedMsgs.length > 0) {
-        mergedMsgs = mergeChatMessagesNonTruncating(existingMsgs, mappedMsgs, {
+        const candidateMerged = mergeChatMessagesNonTruncating(existingMsgs, mappedMsgs, {
           preserveNewerInMemory: true,
         })
-        nextMessages.set(convJid, mergedMsgs)
-        messagesChanged = true
+        if (!areProjectedMessageListsEquivalent(existingMsgs, candidateMerged)) {
+          mergedMsgs = candidateMerged
+          nextMessages.set(convJid, mergedMsgs)
+          messagesChanged = true
+        }
         if (chatState.activeConversationId !== convJid && nextLiveEdge.get(convJid) === false) {
           nextLiveEdge.set(convJid, true)
           liveEdgeChanged = true
@@ -1833,9 +1954,19 @@ export function projectSnapshotToSdkStores(
         hasOccupantsSnapshot,
       },
     )
+    const existingRoomMsgs = roomState.messages.get(roomJid) ?? []
+    let residentForUpsert: SdkRoomMessage[] = mappedMsgs
+    if (mappedMsgs.length > 0 && existingRoomMsgs.length > 0) {
+      const candidateMerged = mergeRoomMessagesNonTruncating(existingRoomMsgs, mappedMsgs, {
+        preserveNewerInMemory: true,
+      })
+      if (areProjectedMessageListsEquivalent(existingRoomMsgs, candidateMerged)) {
+        residentForUpsert = []
+      }
+    }
     roomEntries.push({
       room,
-      resident: mappedMsgs,
+      resident: residentForUpsert,
       draft: hasPendingDraft?.(roomJid)
         ? undefined
         : summary
