@@ -1,11 +1,11 @@
 // @scope.file tauri.notifications.mod
 // @hash sha256:6f36ff2ef3b22a13
-// @ref default tauri.core_host sha256:fd14126cc5a50b9b
+// @ref default tauri.core_host sha256:6c6c118d8a396572
 // @ref default tauri.notifications.backend sha256:99082b555f9d9b40
 // @ref default tauri.notifications.linux sha256:3a818d8a64a6521b
 // @ref default tauri.notifications.macos sha256:43b18ce75e09c823
 // @ref default tauri.notifications.windows sha256:5a08ce548b64dcde
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
 // Coordinate cross-platform local notification posting, dismissal, permission commands, conversation-kind click routing (`ConversationKind::Groupchat` -> `"room"`, `ConversationKind::Chat` -> `"conversation"`), and listener-readiness resets across headless WebView destruction/recreation so notification activations are never lost.
 

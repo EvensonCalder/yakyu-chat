@@ -13,7 +13,7 @@
 // @ref default app.hooks.use_mcp_bridge sha256:acce84c68ad96817
 // @ref default app.hooks.use_native_context_menu_suppression sha256:32acf24b8cf057b5
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.hooks.use_platform_state sha256:65c5611bef3aecad
+// @ref default app.hooks.use_platform_state sha256:553e0b4efd71867f
 // @ref default app.hooks.use_session_persistence sha256:255662a8e07aa5ab
 // @ref default app.hooks.use_tab_coordination sha256:4a6bf47f63b42ffb
 // @ref default app.hooks.use_tauri_close_handler sha256:242849134a1b8fd6

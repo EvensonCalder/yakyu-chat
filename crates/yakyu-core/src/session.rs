@@ -1,15 +1,15 @@
 // @scope.file yakyu_core.session
-// @hash sha256:9323469aadc2ea7e
+// @hash sha256:b3900bb5c331ccaa
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @implements spec.connection sha256:695901b5840f8b1c
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
 // @ref default yakyu_store.traits sha256:fa499829691f5920
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_xmpp.client sha256:8b64b68d5d023fad
+// @ref default yakyu_xmpp.client sha256:e34f4dbf4096ee6f
 // @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
 // @ref default yakyu_xmpp.stanza.mam sha256:dd1a7f31684132a3
 // @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
@@ -19,14 +19,14 @@
 // @ref default yakyu_xmpp.sm sha256:855bf3fcf3a9bf53
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
-// @ref default yakyu_xmpp.transport_native sha256:a29ab43b8ff10a8b
+// @ref default yakyu_xmpp.transport_native sha256:0497d4637bb3e891
 // @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
 // @ref.ignore tauri.openpgp : OpenPgpProvider::rotate_encryption_subkey name collision with legacy Tauri command
 // @ref default yakyu_core.lib sha256:9525944224642a3d
 // @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
 // Per-account XMPP + E2EE session controller driving connection lifecycle, XEP-0198 SM persistence, MAM catchup, full XEP message/PEP/MUC event ingestion, OpenPGP encryption/decryption/key discovery/verification sync, headless OS notification emission, and UiSnapshot hydration.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -109,9 +109,9 @@ use crate::e2ee::{
 use crate::error::{CoreError, CoreResult};
 use crate::protocol::{
     AccountConfig, AccountSnapshot, BackupDestination, BackupSource, ConnectionStatus,
-    ContactResourcePresence, ConversationSummary, CoreCommand, CoreEvent, MucInvitationRecord,
-    MucOccupant, NotificationPayload, OpenPgpAccountStatus, PeerKeySummary, SavedMessageItem,
-    UploadFileResult,
+    ContactResourcePresence, ConversationSummary, CoreCommand, CoreEvent, FastTokenSnapshot,
+    MucInvitationRecord, MucOccupant, NotificationPayload, OpenPgpAccountStatus, PeerKeySummary,
+    SavedMessageItem, UploadFileResult,
 };
 use crate::{canonical_bare_jid, nc, now_ms, now_utc};
 
@@ -142,12 +142,20 @@ const MAX_CACHED_POLLS: usize = 512;
 const MAX_PENDING_INVITATIONS: usize = 128;
 const MAX_PENDING_SUBSCRIPTIONS: usize = 256;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum BgBootstrapTask {
     DiscoverCapabilities,
     CheckOwnKeyAndSyncVerifications,
-    FetchMamCatchup,
-    DiscoverMissingPeerKeys,
+    FetchMamCatchup {
+        pages_remaining: u8,
+    },
+    FetchMucMamCatchup {
+        room_jid: String,
+        pages_remaining: u8,
+    },
+    DiscoverMissingPeerKeys {
+        remaining_peers: Option<VecDeque<String>>,
+    },
     RefreshRosterAndBookmarks,
 }
 
@@ -299,6 +307,19 @@ pub struct AccountSession {
     bookmark_foreign_extensions: BTreeMap<String, Vec<String>>,
     bg_bootstrap_queue: VecDeque<BgBootstrapTask>,
     fast_invalidation_transport: Mutex<Option<Box<dyn XmppTransport>>>,
+    /// Cached canonical bare JIDs of roster entries with `To` or `Both` presence subscription
+    /// so `SendChatState` checks presence subscription in O(1) RAM without scanning the store.
+    roster_bare_jids: HashSet<String>,
+    /// Latest trusted server `stanza-id` observed on live personal messages, flushed into
+    /// `mam_cursors` periodically and before disconnect / MAM catchup.
+    live_mam_newest_id: Option<String>,
+    mam_cursor_dirty: bool,
+    /// Debounce tracking for hot-path XEP-0198 SM state persistence.
+    sm_last_persisted_ms: i64,
+    sm_stanzas_since_persist: u32,
+    sm_session_dirty: bool,
+    /// Gate for verbose `CoreEvent::RawStanza` emissions (XML console opt-in).
+    raw_stanza_capture: bool,
 }
 
 impl AccountSession {
@@ -350,6 +371,13 @@ impl AccountSession {
             bookmark_foreign_extensions: BTreeMap::new(),
             bg_bootstrap_queue: VecDeque::new(),
             fast_invalidation_transport: Mutex::new(None),
+            roster_bare_jids: HashSet::new(),
+            live_mam_newest_id: None,
+            mam_cursor_dirty: false,
+            sm_last_persisted_ms: 0,
+            sm_stanzas_since_persist: 0,
+            sm_session_dirty: false,
+            raw_stanza_capture: false,
         }
     }
 
@@ -555,6 +583,8 @@ impl AccountSession {
         }
         self.ensure_bookmark_conversations(&persisted_bookmarks)
             .await?;
+        let persisted_roster = self.store.list_roster().await?;
+        self.sync_roster_bare_jids(&persisted_roster);
         self.initialized = true;
         Ok(())
     }
@@ -809,11 +839,13 @@ impl AccountSession {
             _ => self.bound_jid().map(str::to_owned),
         };
 
+        let fast_token = self.build_connection_fast_token_snapshot().await;
         self.status = ConnectionStatus::Connected;
         self.events.emit(CoreEvent::ConnectionChanged {
             account_jid: self.account_jid.clone(),
             status: ConnectionStatus::Connected,
             bound_jid,
+            fast_token,
         });
         Ok(())
     }
@@ -942,6 +974,7 @@ impl AccountSession {
 
         // 5. Mark in-process bootstrap done, persist SM state, and enqueue Phase-B tasks.
         self.has_bootstrapped_in_process = true;
+        self.sm_session_dirty = true;
         self.persist_sm_state().await?;
 
         self.bg_bootstrap_queue.clear();
@@ -952,9 +985,13 @@ impl AccountSession {
         self.bg_bootstrap_queue
             .push_back(BgBootstrapTask::CheckOwnKeyAndSyncVerifications);
         self.bg_bootstrap_queue
-            .push_back(BgBootstrapTask::FetchMamCatchup);
+            .push_back(BgBootstrapTask::FetchMamCatchup {
+                pages_remaining: 10,
+            });
         self.bg_bootstrap_queue
-            .push_back(BgBootstrapTask::DiscoverMissingPeerKeys);
+            .push_back(BgBootstrapTask::DiscoverMissingPeerKeys {
+                remaining_peers: None,
+            });
         Ok(())
     }
 
@@ -1104,10 +1141,8 @@ impl AccountSession {
                         bm_by_room.insert(room, bm);
                     }
                 }
-                let prev_joined = self.joined_mucs.clone();
+                let mut rejoined_rooms: Vec<String> = Vec::new();
                 for room in rooms_to_join {
-                    let was_joined =
-                        persisted_joined.contains(&room) || prev_joined.contains(&room);
                     let bm = bm_by_room.get(&room);
                     let nick = persisted_nicks
                         .get(&room)
@@ -1124,7 +1159,7 @@ impl AccountSession {
                         .get(&room)
                         .cloned()
                         .or_else(|| bm.and_then(|b| b.password.clone()));
-                    let max_stanzas = if was_joined { Some(0) } else { Some(50) };
+                    let max_stanzas = Some(50);
                     self.muc_occupants.remove(&room);
                     if let Err(err) = self
                         .send_muc_join_internal(&room, &nick, password, max_stanzas)
@@ -1135,12 +1170,15 @@ impl AccountSession {
                             return Err(err);
                         }
                         tracing::warn!("SM-resume MUC rejoin '{room}' failed: {err}");
+                    } else {
+                        rejoined_rooms.push(room);
                     }
                 }
 
                 // 4. Drain buffered events, mark bootstrapped, and enqueue background refresh.
                 self.drain_buffered_events().await?;
                 self.has_bootstrapped_in_process = true;
+                self.sm_session_dirty = true;
                 self.persist_sm_state().await?;
 
                 self.bg_bootstrap_queue.clear();
@@ -1151,9 +1189,20 @@ impl AccountSession {
                         .push_back(BgBootstrapTask::DiscoverCapabilities);
                 }
                 self.bg_bootstrap_queue
-                    .push_back(BgBootstrapTask::FetchMamCatchup);
+                    .push_back(BgBootstrapTask::FetchMamCatchup {
+                        pages_remaining: 10,
+                    });
+                for room_jid in rejoined_rooms {
+                    self.bg_bootstrap_queue
+                        .push_back(BgBootstrapTask::FetchMucMamCatchup {
+                            room_jid,
+                            pages_remaining: 4,
+                        });
+                }
                 self.bg_bootstrap_queue
-                    .push_back(BgBootstrapTask::DiscoverMissingPeerKeys);
+                    .push_back(BgBootstrapTask::DiscoverMissingPeerKeys {
+                        remaining_peers: None,
+                    });
             } else {
                 self.drain_buffered_events().await?;
                 self.persist_sm_state().await?;
@@ -1187,7 +1236,8 @@ impl AccountSession {
                     let _ = self.sync_verifications_pull_internal().await;
                 }
             }
-            BgBootstrapTask::FetchMamCatchup => {
+            BgBootstrapTask::FetchMamCatchup { pages_remaining } => {
+                let _ = self.flush_live_mam_cursor().await;
                 let cursor = self.store.get_mam_cursor(&self.account_jid).await?;
                 let after = cursor.and_then(|c| c.newest_id);
                 let before = if after.is_none() {
@@ -1195,14 +1245,127 @@ impl AccountSession {
                 } else {
                     None
                 };
-                let _ = self
-                    .fetch_mam_internal(None, None, None, None, before, after, Some(50))
-                    .await;
+                match self
+                    .fetch_mam_internal(None, None, None, None, before, after.clone(), Some(50))
+                    .await
+                {
+                    Ok(fin) => {
+                        let advanced = fin
+                            .rsm
+                            .last
+                            .as_deref()
+                            .is_some_and(|last| after.as_deref() != Some(last));
+                        if after.is_some() && !fin.complete && pages_remaining > 1 && advanced {
+                            self.bg_bootstrap_queue
+                                .push_front(BgBootstrapTask::FetchMamCatchup {
+                                    pages_remaining: pages_remaining - 1,
+                                });
+                        }
+                    }
+                    Err(CoreError::Xmpp(yakyu_xmpp::XmppError::StanzaError(ref info)))
+                        if after.is_some() && info.condition == "item-not-found" =>
+                    {
+                        tracing::warn!(
+                            account = %self.account_jid,
+                            "personal MAM cursor expired (<item-not-found/>); resetting via newest-50 <before/> query"
+                        );
+                        let _ = self
+                            .fetch_mam_internal(
+                                None,
+                                None,
+                                None,
+                                None,
+                                Some(String::new()),
+                                None,
+                                Some(50),
+                            )
+                            .await;
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            account = %self.account_jid,
+                            "background MAM catchup failed: {err}"
+                        );
+                    }
+                }
             }
-            BgBootstrapTask::DiscoverMissingPeerKeys => {
-                let discovered_any = self.auto_discover_missing_peer_keys_bounded().await;
-                if discovered_any {
-                    let _ = self.redecrypt_pending_messages_scoped(None, false).await;
+            BgBootstrapTask::FetchMucMamCatchup {
+                room_jid,
+                pages_remaining,
+            } => {
+                let cursor = self.store.get_mam_cursor(&room_jid).await?;
+                let after = cursor.and_then(|c| c.newest_id);
+                let before = if after.is_none() {
+                    Some(String::new())
+                } else {
+                    None
+                };
+                match self
+                    .fetch_mam_internal(
+                        Some(room_jid.clone()),
+                        None,
+                        None,
+                        None,
+                        before,
+                        after.clone(),
+                        Some(50),
+                    )
+                    .await
+                {
+                    Ok(fin) => {
+                        let advanced = fin
+                            .rsm
+                            .last
+                            .as_deref()
+                            .is_some_and(|last| after.as_deref() != Some(last));
+                        if after.is_some() && !fin.complete && pages_remaining > 1 && advanced {
+                            self.bg_bootstrap_queue
+                                .push_front(BgBootstrapTask::FetchMucMamCatchup {
+                                    room_jid,
+                                    pages_remaining: pages_remaining - 1,
+                                });
+                        }
+                    }
+                    Err(CoreError::Xmpp(yakyu_xmpp::XmppError::StanzaError(ref info)))
+                        if after.is_some() && info.condition == "item-not-found" =>
+                    {
+                        tracing::warn!(
+                            account = %self.account_jid,
+                            room = %room_jid,
+                            "MUC MAM cursor expired (<item-not-found/>); resetting via newest-50 <before/> query"
+                        );
+                        let _ = self
+                            .fetch_mam_internal(
+                                Some(room_jid),
+                                None,
+                                None,
+                                None,
+                                Some(String::new()),
+                                None,
+                                Some(50),
+                            )
+                            .await;
+                    }
+                    Err(_) => {}
+                }
+            }
+            BgBootstrapTask::DiscoverMissingPeerKeys { remaining_peers } => {
+                let mut queue = match remaining_peers {
+                    Some(q) => q,
+                    None => self.collect_missing_peer_key_candidates().await,
+                };
+                if let Some(peer) = queue.pop_front() {
+                    if self.discover_peer_keys_if_needed(&peer).await {
+                        let _ = self
+                            .redecrypt_pending_messages_scoped(Some(&peer), false)
+                            .await;
+                    }
+                }
+                if !queue.is_empty() && self.is_connected() {
+                    self.bg_bootstrap_queue
+                        .push_back(BgBootstrapTask::DiscoverMissingPeerKeys {
+                            remaining_peers: Some(queue),
+                        });
                 }
             }
             BgBootstrapTask::RefreshRosterAndBookmarks => {
@@ -1249,7 +1412,12 @@ impl AccountSession {
 
     async fn drain_buffered_events(&mut self) -> CoreResult<()> {
         while let Some(ev) = self.client.as_mut().and_then(|c| c.pop_buffered_event()) {
-            Box::pin(self.handle_xmpp_event(ev)).await?;
+            if let Err(err) = Box::pin(self.handle_xmpp_event(ev)).await {
+                tracing::warn!(
+                    account = %self.account_jid,
+                    "error handling buffered XMPP event (continuing drain): {err}"
+                );
+            }
         }
         Ok(())
     }
@@ -1290,6 +1458,7 @@ impl AccountSession {
     /// Gracefully disconnect the XMPP stream (`</stream:stream>`) and clear persisted XEP-0198
     /// SM resume tokens so the next login opens a fresh stream cleanly.
     pub async fn disconnect(&mut self) -> CoreResult<()> {
+        let _ = self.flush_live_mam_cursor().await;
         if let Some(mut client) = self.client.take() {
             let _ = client.disconnect().await;
         }
@@ -1303,6 +1472,7 @@ impl AccountSession {
         self.own_resources.clear();
         self.bg_bootstrap_queue.clear();
         self.has_bootstrapped_in_process = false;
+        self.sm_session_dirty = false;
         let _ = self.clear_sm_state().await;
         self.set_status(ConnectionStatus::Disconnected);
         Ok(())
@@ -1313,6 +1483,8 @@ impl AccountSession {
     /// [`ConnectionStatus::Reconnecting`] (NEVER `Disconnected`) so UI hosts keep `<ChatLayout />`
     /// mounted with an inline reconnecting indicator instead of flashing `<LoginScreen />`.
     pub async fn drop_dead_connection_preserving_sm(&mut self) {
+        let _ = self.drain_buffered_events().await;
+        self.sm_session_dirty = true;
         let _ = self.persist_sm_state().await;
         self.client = None;
         self.set_status(ConnectionStatus::Reconnecting);
@@ -1363,7 +1535,7 @@ impl AccountSession {
                 match dispatch_res {
                     Ok(Some(ev)) => ev,
                     Ok(None) => {
-                        let _ = self.persist_sm_state().await;
+                        let _ = self.persist_sm_state_debounced().await;
                         return Ok(None);
                     }
                     Err(err) => {
@@ -1382,7 +1554,7 @@ impl AccountSession {
             other => other,
         };
         self.handle_xmpp_event(resolved.clone()).await?;
-        let _ = self.persist_sm_state().await;
+        let _ = self.persist_sm_state_debounced().await;
         Ok(Some(resolved))
     }
 
@@ -1467,33 +1639,40 @@ impl AccountSession {
                 if let Some(ref tok) = fast_token {
                     let _ = self.persist_fast_token(tok).await;
                 }
+                let fast_token_snap = self.build_connection_fast_token_snapshot().await;
                 self.status = ConnectionStatus::Connected;
                 self.events.emit(CoreEvent::ConnectionChanged {
                     account_jid: self.account_jid.clone(),
                     status: ConnectionStatus::Connected,
                     bound_jid: Some(bound_jid),
+                    fast_token: fast_token_snap,
                 });
             }
             XmppEvent::Resumed { bound_jid, .. } => {
+                let fast_token_snap = self.build_connection_fast_token_snapshot().await;
                 self.status = ConnectionStatus::Connected;
                 self.events.emit(CoreEvent::ConnectionChanged {
                     account_jid: self.account_jid.clone(),
                     status: ConnectionStatus::Connected,
                     bound_jid: Some(bound_jid),
+                    fast_token: fast_token_snap,
                 });
             }
             XmppEvent::Disconnected { .. } => {
+                self.sm_session_dirty = true;
                 let _ = self.persist_sm_state().await;
                 self.set_status(ConnectionStatus::Reconnecting);
             }
             XmppEvent::Message { message, raw } => {
-                if let Ok(xml) = element_to_xml(&raw) {
-                    self.events.emit(CoreEvent::RawStanza {
-                        account_jid: self.account_jid.clone(),
-                        direction: "in".into(),
-                        xml,
-                        timestamp_ms: now_ms(),
-                    });
+                if self.should_emit_inbound_raw_stanza(&raw) {
+                    if let Ok(xml) = element_to_xml(&raw) {
+                        self.events.emit(CoreEvent::RawStanza {
+                            account_jid: self.account_jid.clone(),
+                            direction: "in".into(),
+                            xml,
+                            timestamp_ms: now_ms(),
+                        });
+                    }
                 }
                 if let Some(vr) = parse_muc_voice_request(&raw) {
                     self.events.emit(CoreEvent::MucVoiceRequestReceived {
@@ -1555,13 +1734,15 @@ impl AccountSession {
                 self.apply_roster_items(&items, false).await?;
             }
             XmppEvent::Presence { presence, muc, raw } => {
-                if let Ok(xml) = element_to_xml(&raw) {
-                    self.events.emit(CoreEvent::RawStanza {
-                        account_jid: self.account_jid.clone(),
-                        direction: "in".into(),
-                        xml,
-                        timestamp_ms: now_ms(),
-                    });
+                if self.should_emit_inbound_raw_stanza(&raw) {
+                    if let Ok(xml) = element_to_xml(&raw) {
+                        self.events.emit(CoreEvent::RawStanza {
+                            account_jid: self.account_jid.clone(),
+                            direction: "in".into(),
+                            xml,
+                            timestamp_ms: now_ms(),
+                        });
+                    }
                 }
                 if presence.presence_type == PresenceType::Error {
                     if let Some(ref from_str) = presence.from {
@@ -1778,7 +1959,10 @@ impl AccountSession {
                                 room_jid: room_bare,
                                 nick: muc_p.nick,
                             });
-                            let _ = self.persist_sm_session_state().await;
+                            self.sm_session_dirty = true;
+                            if self.persist_sm_session_state().await.is_ok() {
+                                self.sm_session_dirty = false;
+                            }
                         } else if is_nick_change && is_self {
                             if let Some(ref next_nick) = muc_p.new_nick {
                                 self.muc_nicks.insert(room_bare.clone(), next_nick.clone());
@@ -1789,7 +1973,10 @@ impl AccountSession {
                                     room_jid: room_bare,
                                     nick: next_nick.clone(),
                                 });
-                                let _ = self.persist_sm_session_state().await;
+                                self.sm_session_dirty = true;
+                                if self.persist_sm_session_state().await.is_ok() {
+                                    self.sm_session_dirty = false;
+                                }
                             }
                         } else if is_self_leave {
                             self.joining_mucs.remove(&room_bare);
@@ -1803,7 +1990,10 @@ impl AccountSession {
                                 account_jid: self.account_jid.clone(),
                                 room_jid: room_bare,
                             });
-                            let _ = self.persist_sm_session_state().await;
+                            self.sm_session_dirty = true;
+                            if self.persist_sm_session_state().await.is_ok() {
+                                self.sm_session_dirty = false;
+                            }
                         }
                     }
                 } else if let Some(from) = presence.from {
@@ -1903,7 +2093,7 @@ impl AccountSession {
                 });
             }
             XmppEvent::SmAcked { .. } => {
-                let _ = self.persist_sm_state().await;
+                let _ = self.persist_sm_state_debounced().await;
             }
             XmppEvent::RawElement(_) => {}
             XmppEvent::Iq {
@@ -1912,13 +2102,15 @@ impl AccountSession {
                 from,
                 raw,
             } => {
-                if let Ok(xml) = element_to_xml(&raw) {
-                    self.events.emit(CoreEvent::RawStanza {
-                        account_jid: self.account_jid.clone(),
-                        direction: "in".into(),
-                        xml,
-                        timestamp_ms: now_ms(),
-                    });
+                if self.should_emit_inbound_raw_stanza(&raw) {
+                    if let Ok(xml) = element_to_xml(&raw) {
+                        self.events.emit(CoreEvent::RawStanza {
+                            account_jid: self.account_jid.clone(),
+                            direction: "in".into(),
+                            xml,
+                            timestamp_ms: now_ms(),
+                        });
+                    }
                 }
                 if iq_type == IqType::Get {
                     if let Some(query) = raw.get_child("query", ns::DISCO_INFO) {
@@ -2005,6 +2197,28 @@ impl AccountSession {
             CoreCommand::SetCsi { active, .. } => {
                 self.require_client_mut()?.set_csi(active).await?;
                 Ok(json!({ "active": active }))
+            }
+            CoreCommand::VerifyConnection { force_ping, .. } => {
+                if self.is_connected() && force_ping {
+                    if let Err(err) = self.send_keepalive_ping().await {
+                        self.drop_dead_connection_preserving_sm().await;
+                        return Ok(json!({
+                            "accountJid": self.account_jid,
+                            "connected": false,
+                            "status": self.status,
+                            "pingError": err.to_string(),
+                        }));
+                    }
+                }
+                Ok(json!({
+                    "accountJid": self.account_jid,
+                    "connected": self.is_connected(),
+                    "status": self.status,
+                }))
+            }
+            CoreCommand::SetRawStanzaCapture { enabled, .. } => {
+                self.raw_stanza_capture = enabled;
+                Ok(json!({ "ok": true, "enabled": enabled }))
             }
             CoreCommand::GetSnapshot {
                 recent_messages_limit,
@@ -2379,20 +2593,7 @@ impl AccountSession {
             } => {
                 if !is_groupchat && self.has_bootstrapped_in_process {
                     let to_bare = canonical_bare_jid(&to);
-                    let peer_has_presence_sub = self
-                        .store
-                        .list_roster()
-                        .await
-                        .ok()
-                        .is_some_and(|roster| {
-                            roster.into_iter().any(|entry| {
-                                canonical_bare_jid(&entry.jid) == to_bare
-                                    && matches!(
-                                        entry.subscription,
-                                        RosterSubscription::To | RosterSubscription::Both
-                                    )
-                            })
-                        });
+                    let peer_has_presence_sub = self.roster_bare_jids.contains(&to_bare);
                     if peer_has_presence_sub
                         && self
                             .contact_presences
@@ -2482,6 +2683,7 @@ impl AccountSession {
             CoreCommand::LoadMessages {
                 conversation_jid,
                 before_timestamp_ms,
+                before_id,
                 limit,
                 ..
             } => {
@@ -2490,7 +2692,7 @@ impl AccountSession {
                     .list_messages(&MessagePageQuery {
                         conversation_jid: canonical_bare_jid(&conversation_jid),
                         before_timestamp_ms,
-                        before_id: None,
+                        before_id,
                         limit,
                     })
                     .await?;
@@ -2555,6 +2757,7 @@ impl AccountSession {
                 };
                 self.store.upsert_roster_entry(&entry).await?;
                 let roster = self.store.list_roster().await?;
+                self.sync_roster_bare_jids(&roster);
                 self.events.emit(CoreEvent::RosterUpdated {
                     account_jid: self.account_jid.clone(),
                     roster,
@@ -2567,6 +2770,7 @@ impl AccountSession {
                 self.require_client_mut()?.send_iq(iq).await?;
                 let removed = self.store.remove_roster_entry(&bare).await?;
                 let roster = self.store.list_roster().await?;
+                self.sync_roster_bare_jids(&roster);
                 self.events.emit(CoreEvent::RosterUpdated {
                     account_jid: self.account_jid.clone(),
                     roster,
@@ -2951,7 +3155,10 @@ impl AccountSession {
                     account_jid: self.account_jid.clone(),
                     room_jid: room.clone(),
                 });
-                let _ = self.persist_sm_session_state().await;
+                self.sm_session_dirty = true;
+                if self.persist_sm_session_state().await.is_ok() {
+                    self.sm_session_dirty = false;
+                }
                 Ok(json!({ "roomJid": room, "left": true }))
             }
             CoreCommand::SendMucWhisper {
@@ -3083,7 +3290,10 @@ impl AccountSession {
                 let stanza = build_muc_subject_message(&room, &subject);
                 self.require_client_mut()?.send_stanza(stanza).await?;
                 self.muc_subjects.insert(room.clone(), subject.clone());
-                let _ = self.persist_sm_session_state().await;
+                self.sm_session_dirty = true;
+                if self.persist_sm_session_state().await.is_ok() {
+                    self.sm_session_dirty = false;
+                }
                 Ok(json!({ "roomJid": room, "subject": subject }))
             }
             CoreCommand::ModerateMessage {
@@ -4075,6 +4285,7 @@ impl AccountSession {
                 };
                 self.store.upsert_roster_entry(&entry).await?;
                 let roster = self.store.list_roster().await?;
+                self.sync_roster_bare_jids(&roster);
                 self.events.emit(CoreEvent::RosterUpdated {
                     account_jid: self.account_jid.clone(),
                     roster,
@@ -4265,7 +4476,7 @@ impl AccountSession {
                     self.events.emit(CoreEvent::MessageUpdated {
                         account_jid: self.account_jid.clone(),
                         conversation_jid: target_msg.conversation_jid.clone(),
-                        message: target_msg,
+                        message: strip_raw_xml_for_event(target_msg),
                     });
                 }
                 Ok(json!({ "ok": true, "targetId": target_id, "url": url }))
@@ -4657,7 +4868,7 @@ impl AccountSession {
                     self.events.emit(CoreEvent::MessageUpdated {
                         account_jid: self.account_jid.clone(),
                         conversation_jid: orig_poll.conversation_jid.clone(),
-                        message: orig_poll,
+                        message: strip_raw_xml_for_event(orig_poll),
                     });
                 }
                 if !is_groupchat {
@@ -4749,6 +4960,92 @@ impl AccountSession {
                     timestamp_ms: now_ms(),
                 });
                 Ok(json!({ "id": iq_id, "xml": reply_xml }))
+            }
+            CoreCommand::SendRawIqs {
+                iq_xmls,
+                timeout_ms,
+                ..
+            } => {
+                if iq_xmls.is_empty() {
+                    return Ok(json!({ "results": [] }));
+                }
+                let mut els = Vec::with_capacity(iq_xmls.len());
+                let mut iq_ids = Vec::with_capacity(iq_xmls.len());
+                for iq_xml in &iq_xmls {
+                    let mut el = parse_stanza_xml(iq_xml)?;
+                    if el.name() != "iq" {
+                        return Err(CoreError::InvalidArgument(format!(
+                            "SendRawIqs expects <iq> root elements, got <{}>",
+                            el.name()
+                        )));
+                    }
+                    let iq_id = match el.attr("id").filter(|s| !s.is_empty()) {
+                        Some(existing) => existing.to_owned(),
+                        None => {
+                            let generated = next_id("raw_iq");
+                            let raw = element_to_xml(&el).map_err(|e| {
+                                CoreError::Internal(format!("serialize raw IQ XML: {e}"))
+                            })?;
+                            let injected = if let Some(rest) = raw.strip_prefix("<iq") {
+                                format!("<iq id=\"{generated}\"{rest}")
+                            } else {
+                                return Err(CoreError::InvalidArgument(
+                                    "raw IQ XML must start with <iq".into(),
+                                ));
+                            };
+                            el = parse_stanza_xml(&injected)?;
+                            generated
+                        }
+                    };
+                    if self.raw_stanza_capture {
+                        if let Ok(out_xml) = element_to_xml(&el) {
+                            self.events.emit(CoreEvent::RawStanza {
+                                account_jid: self.account_jid.clone(),
+                                direction: "out".into(),
+                                xml: out_xml,
+                                timestamp_ms: now_ms(),
+                            });
+                        }
+                    }
+                    iq_ids.push(iq_id);
+                    els.push(el);
+                }
+                let clamped_timeout = timeout_ms.map(|ms| ms.clamp(500, 60_000));
+                let outcomes = self
+                    .require_client_mut()?
+                    .send_iqs_pipelined(els, clamped_timeout)
+                    .await?;
+                let mut results = Vec::with_capacity(outcomes.len());
+                for (iq_id, outcome) in iq_ids.into_iter().zip(outcomes) {
+                    match outcome {
+                        Ok(reply) => {
+                            let reply_xml = element_to_xml(&reply).map_err(|e| {
+                                CoreError::Internal(format!("serialize IQ reply XML: {e}"))
+                            })?;
+                            if self.raw_stanza_capture {
+                                self.events.emit(CoreEvent::RawStanza {
+                                    account_jid: self.account_jid.clone(),
+                                    direction: "in".into(),
+                                    xml: reply_xml.clone(),
+                                    timestamp_ms: now_ms(),
+                                });
+                            }
+                            results.push(json!({
+                                "id": iq_id,
+                                "ok": true,
+                                "xml": reply_xml,
+                            }));
+                        }
+                        Err(err) => {
+                            results.push(json!({
+                                "id": iq_id,
+                                "ok": false,
+                                "error": err.to_string(),
+                            }));
+                        }
+                    }
+                }
+                Ok(json!({ "results": results }))
             }
 
             // --- OpenPGP Full UI Lifecycle ---
@@ -5192,7 +5489,10 @@ impl AccountSession {
                 self.muc_nicks.insert(room.clone(), nick.clone());
                 self.muc_base_nicks.insert(room.clone(), nick.clone());
                 self.drain_buffered_events().await?;
-                let _ = self.persist_sm_session_state().await;
+                self.sm_session_dirty = true;
+                if self.persist_sm_session_state().await.is_ok() {
+                    self.sm_session_dirty = false;
+                }
                 let mut conv = self
                     .ensure_conversation_exists(&room, ConversationKind::Groupchat)
                     .await?;
@@ -5224,7 +5524,10 @@ impl AccountSession {
                     account_jid: self.account_jid.clone(),
                     room_jid: room.clone(),
                 });
-                let _ = self.persist_sm_session_state().await;
+                self.sm_session_dirty = true;
+                if self.persist_sm_session_state().await.is_ok() {
+                    self.sm_session_dirty = false;
+                }
                 Ok(json!({ "roomJid": room, "destroyed": true }))
             }
             CoreCommand::GetRoomInfo { room_jid, .. } => {
@@ -5507,7 +5810,96 @@ impl AccountSession {
             account_jid: self.account_jid.clone(),
             status,
             bound_jid: self.bound_jid().map(str::to_owned),
+            fast_token: None,
         });
+    }
+
+    async fn build_connection_fast_token_snapshot(&self) -> Option<FastTokenSnapshot> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let tok_opt = self
+                .store
+                .get_kv(KV_NS_AUTH, KV_FAST_TOKEN_JSON)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|bytes| serde_json::from_slice::<FastToken>(&bytes).ok());
+            let ua_opt = self
+                .store
+                .get_kv(KV_NS_AUTH, KV_USER_AGENT_ID)
+                .await
+                .ok()
+                .flatten()
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+                .filter(|s| !s.trim().is_empty());
+            tok_opt.map(|t| FastTokenSnapshot {
+                mechanism: yakyu_xmpp::sasl::FAST_MECHANISM_SHA256_NONE.to_owned(),
+                token: t.token,
+                expiry: t.expiry,
+                user_agent_id: ua_opt,
+            })
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            None
+        }
+    }
+
+    fn should_emit_inbound_raw_stanza(&self, el: &Element) -> bool {
+        if self.raw_stanza_capture {
+            return true;
+        }
+        if el.name() == "message" {
+            if el.get_child("easter-egg", "urn:fluux:easter-egg:0").is_some()
+                || el.get_child("displayed", ns::CHAT_MARKERS).is_some()
+            {
+                return true;
+            }
+            if el.attr("type") == Some("error") && el.get_child("x", ns::MUC_USER).is_some() {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn sync_roster_bare_jids(&mut self, roster: &[RosterEntry]) {
+        self.roster_bare_jids.clear();
+        for entry in roster {
+            if matches!(
+                entry.subscription,
+                RosterSubscription::To | RosterSubscription::Both
+            ) {
+                let bare = canonical_bare_jid(&entry.jid);
+                if !bare.is_empty() {
+                    self.roster_bare_jids.insert(bare);
+                }
+            }
+        }
+    }
+
+    async fn flush_live_mam_cursor(&mut self) -> CoreResult<()> {
+        if !self.mam_cursor_dirty {
+            return Ok(());
+        }
+        let Some(newest_id) = self.live_mam_newest_id.clone() else {
+            self.mam_cursor_dirty = false;
+            return Ok(());
+        };
+        let existing = self.store.get_mam_cursor(&self.account_jid).await?;
+        let cursor = MamCursorRecord {
+            account_jid: self.account_jid.clone(),
+            archive_jid: self.account_jid.clone(),
+            oldest_id: existing
+                .as_ref()
+                .and_then(|c| c.oldest_id.clone())
+                .or_else(|| Some(newest_id.clone())),
+            newest_id: Some(newest_id),
+            complete: existing.as_ref().map(|c| c.complete).unwrap_or(false),
+            updated_at_ms: now_ms(),
+        };
+        self.store.put_mam_cursor(&cursor).await?;
+        self.mam_cursor_dirty = false;
+        Ok(())
     }
 
     fn default_nick(&self) -> String {
@@ -6648,9 +7040,9 @@ impl AccountSession {
         self.discover_peer_keys_internal(&peer).await.is_ok()
     }
 
-    async fn auto_discover_missing_peer_keys_bounded(&mut self) -> bool {
+    async fn collect_missing_peer_key_candidates(&mut self) -> VecDeque<String> {
         if !self.is_connected() {
-            return false;
+            return VecDeque::new();
         }
         let mut candidates: BTreeSet<String> = std::mem::take(&mut self.pending_discovery_peers);
 
@@ -6702,19 +7094,15 @@ impl AccountSession {
             }
         }
 
-        let mut discovered_any = false;
-        for peer in candidates.into_iter().take(MAX_BOOTSTRAP_PEER_DISCOVERIES) {
-            if peer == self.account_jid {
-                continue;
-            }
-            if self.discover_peer_keys_if_needed(&peer).await {
-                discovered_any = true;
-            }
-        }
-        discovered_any
+        candidates
+            .into_iter()
+            .filter(|peer| peer != &self.account_jid)
+            .take(MAX_BOOTSTRAP_PEER_DISCOVERIES)
+            .collect()
     }
 
-    async fn persist_sm_state(&self) -> CoreResult<()> {
+    async fn persist_sm_state(&mut self) -> CoreResult<()> {
+        let _ = self.flush_live_mam_cursor().await;
         let Some(ref client) = self.client else {
             return Ok(());
         };
@@ -6732,7 +7120,26 @@ impl AccountSession {
             self.store
                 .put_kv(KV_NS_XMPP_SYNC, KV_SM_TOKEN_JSON, &json_bytes)
                 .await?;
-            let _ = self.persist_sm_session_state().await;
+            if self.sm_session_dirty
+                && self.has_bootstrapped_in_process
+                && self.persist_sm_session_state().await.is_ok()
+            {
+                self.sm_session_dirty = false;
+            }
+            self.sm_last_persisted_ms = now_ms();
+            self.sm_stanzas_since_persist = 0;
+        }
+        Ok(())
+    }
+
+    async fn persist_sm_state_debounced(&mut self) -> CoreResult<()> {
+        self.sm_stanzas_since_persist = self.sm_stanzas_since_persist.saturating_add(1);
+        let now = now_ms();
+        if self.sm_session_dirty
+            || self.sm_stanzas_since_persist >= 25
+            || now.saturating_sub(self.sm_last_persisted_ms) >= 500
+        {
+            self.persist_sm_state().await?;
         }
         Ok(())
     }
@@ -6823,6 +7230,7 @@ impl AccountSession {
             }
         }
         let roster = self.store.list_roster().await?;
+        self.sync_roster_bare_jids(&roster);
         self.events.emit(CoreEvent::RosterUpdated {
             account_jid: self.account_jid.clone(),
             roster: roster.clone(),
@@ -7731,7 +8139,7 @@ impl AccountSession {
             self.events.emit(CoreEvent::MessageUpdated {
                 account_jid: self.account_jid.clone(),
                 conversation_jid: updated.conversation_jid.clone(),
-                message: updated.clone(),
+                message: strip_raw_xml_for_event(updated.clone()),
             });
             return Ok(Some(updated));
         }
@@ -7823,13 +8231,17 @@ impl AccountSession {
             };
             let cursor = MamCursorRecord {
                 account_jid: self.account_jid.clone(),
-                archive_jid: target_archive,
+                archive_jid: target_archive.clone(),
                 oldest_id,
-                newest_id,
+                newest_id: newest_id.clone(),
                 complete,
                 updated_at_ms: now_ms(),
             };
             self.store.put_mam_cursor(&cursor).await?;
+            if target_archive == self.account_jid && !is_backward_page {
+                self.live_mam_newest_id = newest_id;
+                self.mam_cursor_dirty = false;
+            }
         }
         Ok(fin)
     }
@@ -8077,7 +8489,7 @@ impl AccountSession {
                                 self.events.emit(CoreEvent::MessageUpdated {
                                     account_jid: self.account_jid.clone(),
                                     conversation_jid: conv.jid.clone(),
-                                    message: existing,
+                                    message: strip_raw_xml_for_event(existing),
                                 });
                                 upgraded_count += 1;
                             }
@@ -8320,7 +8732,7 @@ impl AccountSession {
                         self.events.emit(CoreEvent::MessageUpdated {
                             account_jid: self.account_jid.clone(),
                             conversation_jid: conv.jid.clone(),
-                            message: existing,
+                            message: strip_raw_xml_for_event(existing),
                         });
                         upgraded_count += 1;
                         }
@@ -8770,7 +9182,7 @@ impl AccountSession {
                             self.events.emit(CoreEvent::MessageUpdated {
                                 account_jid: self.account_jid.clone(),
                                 conversation_jid: updated.conversation_jid.clone(),
-                                message: updated,
+                                message: strip_raw_xml_for_event(updated),
                             });
                         }
                     }
@@ -8920,7 +9332,7 @@ impl AccountSession {
                             self.events.emit(CoreEvent::MessageUpdated {
                                 account_jid: self.account_jid.clone(),
                                 conversation_jid,
-                                message: updated,
+                                message: strip_raw_xml_for_event(updated),
                             });
                         }
                     }
@@ -9012,7 +9424,10 @@ impl AccountSession {
         if is_groupchat && msg.subject.is_some() && msg.body.is_none() && msg.openpgp_payload.is_none() {
             if let Some(subj) = msg.subject {
                 self.muc_subjects.insert(conversation_jid.clone(), subj.clone());
-                let _ = self.persist_sm_session_state().await;
+                self.sm_session_dirty = true;
+                if self.persist_sm_session_state().await.is_ok() {
+                    self.sm_session_dirty = false;
+                }
                 let from_nick = jid_resource(&from_full).map(str::to_owned);
                 self.events.emit(CoreEvent::MucSubjectChanged {
                     account_jid: self.account_jid.clone(),
@@ -9342,7 +9757,7 @@ impl AccountSession {
                     self.events.emit(CoreEvent::MessageUpdated {
                         account_jid: self.account_jid.clone(),
                         conversation_jid: target.conversation_jid.clone(),
-                        message: target,
+                        message: strip_raw_xml_for_event(target),
                     });
                 }
             }
@@ -9477,7 +9892,7 @@ impl AccountSession {
                         self.events.emit(CoreEvent::MessageUpdated {
                             account_jid: self.account_jid.clone(),
                             conversation_jid: orig_poll.conversation_jid.clone(),
-                            message: orig_poll,
+                            message: strip_raw_xml_for_event(orig_poll),
                         });
                     } else {
                         unauthorized_poll_closed = true;
@@ -9727,9 +10142,20 @@ impl AccountSession {
                 self.refresh_conversation_preview_if_latest(&existing).await?;
                 self.events.emit(CoreEvent::MessageUpdated {
                     account_jid: self.account_jid.clone(),
-                    conversation_jid,
-                    message: existing,
+                    conversation_jid: conversation_jid.clone(),
+                    message: strip_raw_xml_for_event(existing),
                 });
+            }
+            if !from_archive
+                && !is_groupchat
+                && !is_room_message
+                && !self.joined_mucs.contains(&conversation_jid)
+                && !self.joining_mucs.contains(&conversation_jid)
+            {
+                if let Some(sid) = stanza_id {
+                    self.live_mam_newest_id = Some(sid);
+                    self.mam_cursor_dirty = true;
+                }
             }
             return Ok(());
         }
@@ -9863,6 +10289,17 @@ impl AccountSession {
         let increment_unread = !outgoing && !is_historical && !is_retracted;
         let mentioned = increment_unread && is_mention_self;
         self.store.upsert_message(&record).await?;
+        if !from_archive
+            && !is_groupchat
+            && !is_room_message
+            && !self.joined_mucs.contains(&conversation_jid)
+            && !self.joining_mucs.contains(&conversation_jid)
+        {
+            if let Some(ref sid) = record.stanza_id {
+                self.live_mam_newest_id = Some(sid.clone());
+                self.mam_cursor_dirty = true;
+            }
+        }
         if from_archive
             && incoming_is_encrypted
             && !permanent_ox_rejection
@@ -9895,7 +10332,7 @@ impl AccountSession {
 
         self.events.emit(CoreEvent::MessageReceived {
             account_jid: self.account_jid.clone(),
-            message: record.clone(),
+            message: strip_raw_xml_for_event(record.clone()),
             from_archive: is_historical,
         });
         self.events.emit(CoreEvent::ConversationUpdated {
@@ -10576,7 +11013,7 @@ impl AccountSession {
                 self.events.emit(CoreEvent::MessageUpdated {
                     account_jid: self.account_jid.clone(),
                     conversation_jid: conversation_jid.to_owned(),
-                    message: target,
+                    message: strip_raw_xml_for_event(target),
                 });
             }
             MessageUpdate::Retract { target_id } => {
@@ -10647,7 +11084,7 @@ impl AccountSession {
                 self.events.emit(CoreEvent::MessageUpdated {
                     account_jid: self.account_jid.clone(),
                     conversation_jid: conversation_jid.to_owned(),
-                    message: target,
+                    message: strip_raw_xml_for_event(target),
                 });
             }
             MessageUpdate::Reactions { target_id, emojis } => {
@@ -10769,7 +11206,7 @@ impl AccountSession {
         self.events.emit(CoreEvent::MessageUpdated {
             account_jid: self.account_jid.clone(),
             conversation_jid: msg.conversation_jid.clone(),
-            message: msg,
+            message: strip_raw_xml_for_event(msg),
         });
         Ok(())
     }
@@ -11000,6 +11437,7 @@ impl AccountSession {
         {
             if let Ok(info) = parse_disco_info(&reply) {
                 self.server_features = info.features;
+                self.sm_session_dirty = true;
             }
         }
         if let Ok(items_reply) = self
@@ -11046,6 +11484,7 @@ impl AccountSession {
                                         .features
                                         .iter()
                                         .any(|f| f == ns::HTTP_UPLOAD_RETENTION);
+                                    self.sm_session_dirty = true;
                                 }
                                 if self.muc_service_jid.is_none()
                                     && (info
@@ -11055,6 +11494,7 @@ impl AccountSession {
                                         || info.features.iter().any(|f| f == ns::MUC))
                                 {
                                     self.muc_service_jid = Some(item.jid.clone());
+                                    self.sm_session_dirty = true;
                                 }
                             }
                         }
@@ -11387,6 +11827,21 @@ impl AccountSnapshotMeta {
             _ => {}
         }
     }
+}
+
+/// Strip bulky `raw_xml` from emitted `MessageReceived`/`MessageUpdated` DTOs while keeping
+/// the full `raw_xml` intact in `AccountStore` for deferred OpenPGP re-decryption.
+/// Preserves `raw_xml` only when needed by frontend room poll/whisper/invite fallback parsers.
+fn strip_raw_xml_for_event(mut record: MessageRecord) -> MessageRecord {
+    if let Some(ref xml) = record.raw_xml {
+        let keep = xml.contains("urn:fluux:poll:0")
+            || xml.contains("muc#user")
+            || xml.contains("<invite");
+        if !keep {
+            record.raw_xml = None;
+        }
+    }
+    record
 }
 
 /// Build an [`AccountSnapshot`] directly from an [`AccountStore`] and [`AccountSnapshotMeta`]

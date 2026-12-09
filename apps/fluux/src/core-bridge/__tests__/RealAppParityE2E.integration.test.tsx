@@ -58,6 +58,8 @@ import {
   saveFastToken,
   type ConnectionStatus,
 } from '@fluux/sdk'
+import { clearAllMessages } from '@fluux/sdk/cache'
+import { applyEventToSdkStores } from '../adapter/projectToSdkStores'
 import App from '@/App'
 import { AccountRuntimeContext } from '@/accounts/AccountRuntimeContext'
 import { AccountRuntimeRegistry } from '@/accounts/AccountRuntimeRegistry'
@@ -1398,6 +1400,285 @@ describe('Real <App /> + Real yakyu-core-wasm P0 Parity E2E Regression Suite', (
           invalidate_fast_token: true,
         }),
       )
+    },
+    30_000,
+  )
+
+  // ---------------------------------------------------------------------------
+  // Scenario 7: Real-WASM regression suite for MAM <before/>, parked live-edge
+  // reset, Core-backed hydration on empty JS IDB, PWA foreground wake probe on
+  // silent half-open WebSocket, and no-op conversationUpdated deduplication
+  // ---------------------------------------------------------------------------
+  it(
+    'Scenario 7: MAM <before/> default, parked live-edge switch-away reset, Core hydration on empty IDB, PWA half-open WebSocket wake recovery, and single-render messageReceived + conversationUpdated',
+    async () => {
+      const mamIqs: string[] = []
+      const server = new MockXmppWebSocketServer({
+        domain: DOMAIN,
+        boundJid: ALICE_BOUND,
+        roster: [{ jid: BOB_JID, name: 'Bob', subscription: 'both' }],
+        mucRooms: {
+          [ROOM_JID]: {
+            name: 'Heishui',
+            occupants: [
+              {
+                nick: 'alice',
+                jid: ALICE_BOUND,
+                affiliation: 'owner',
+                role: 'moderator',
+                occupantId: 'occ-alice',
+              },
+              {
+                nick: 'bob',
+                jid: `${BOB_JID}/mobile`,
+                affiliation: 'member',
+                role: 'participant',
+                occupantId: 'occ-bob',
+              },
+            ],
+          },
+        },
+        onIq: (iqXml, id, reply) => {
+          if (iqXml.includes('urn:xmpp:mam:2')) {
+            mamIqs.push(iqXml)
+            reply(
+              `<iq type="result" id="${escapeXml(id)}">` +
+                `<fin xmlns="urn:xmpp:mam:2" complete="true">` +
+                `<set xmlns="http://jabber.org/protocol/rsm"/>` +
+                `</fin></iq>`,
+            )
+            return true
+          }
+          return false
+        },
+      })
+      server.install()
+      activeCleanup.push(() => server.uninstall())
+
+      const bridge = new DirectWasmCoreBridge()
+      activeCleanup.push(() => bridge.dispose())
+      const adapter = new CoreBridgeClientAdapter({ bridge })
+      activeCleanup.push(() => adapter.destroy())
+
+      await adapter.connect({
+        jid: ALICE_JID,
+        password: 'alice-secret',
+        server: WS_URL,
+      })
+
+      // 1. queryMAM({ with: bob }) omitting `before` MUST send `<before/>` (newest page, NEVER oldest).
+      await adapter.messages.queryMAM({ with: BOB_JID })
+      const fetchMamCmd = [...bridge.dispatchedCommands].reverse().find(c => c.type === 'fetchMam')
+      expect(fetchMamCmd).toMatchObject({
+        type: 'fetchMam',
+        with: BOB_JID,
+        before: '',
+      })
+      expect(mamIqs.length).toBeGreaterThanOrEqual(1)
+      const latestMamIq = mamIqs[mamIqs.length - 1]
+      expect(latestMamIq).toMatch(/<before(?:\s*\/>|><\/before>)/)
+
+      // 2. Parked (windowAtLiveEdge: false) chat & room reset live edge on switch-away,
+      //    so returning + receiving a live message renders immediately (never dropped/gated).
+      server.injectStanza(
+        `<message type="chat" from="${escapeXml(`${BOB_JID}/mobile`)}" to="${escapeXml(ALICE_BOUND)}" id="bob-msg-1">` +
+          `<stanza-id xmlns="urn:xmpp:sid:0" id="stanza-bob-1" by="${escapeXml(ALICE_JID)}"/>` +
+          `<body>Initial Bob message</body>` +
+          `</message>`,
+      )
+      await waitFor(
+        () => {
+          expect(
+            (adapter.sdkStores.chat.getState().messages.get(BOB_JID) ?? []).some(
+              m => m.body === 'Initial Bob message',
+            ),
+          ).toBe(true)
+        },
+        { timeout: 5_000 },
+      )
+
+      adapter.sdkStores.chat.getState().setActiveConversation(BOB_JID)
+      // Simulate scroll-back parking the conversation off live edge
+      adapter.sdkStores.chat.setState(state => ({
+        windowAtLiveEdge: new Map(state.windowAtLiveEdge).set(BOB_JID, false),
+      }))
+      expect(adapter.sdkStores.chat.getState().windowAtLiveEdge.get(BOB_JID)).toBe(false)
+
+      // Switching away must reset windowAtLiveEdge for the deactivated conversation
+      adapter.sdkStores.chat.getState().setActiveConversation(null)
+      expect(adapter.sdkStores.chat.getState().windowAtLiveEdge.get(BOB_JID)).not.toBe(false)
+
+      // Return to Bob and receive a new live message: must land in resident messages immediately!
+      adapter.sdkStores.chat.getState().setActiveConversation(BOB_JID)
+      server.injectStanza(
+        `<message type="chat" from="${escapeXml(`${BOB_JID}/mobile`)}" to="${escapeXml(ALICE_BOUND)}" id="bob-msg-2">` +
+          `<stanza-id xmlns="urn:xmpp:sid:0" id="stanza-bob-2" by="${escapeXml(ALICE_JID)}"/>` +
+          `<body>Live after unpark</body>` +
+          `</message>`,
+      )
+      await waitFor(
+        () => {
+          const msgs = adapter.sdkStores.chat.getState().messages.get(BOB_JID) ?? []
+          expect(msgs.some(m => m.body === 'Live after unpark')).toBe(true)
+        },
+        { timeout: 5_000 },
+      )
+
+      // Same live-edge reset verification for MUC rooms
+      await adapter.rooms.joinRoom(ROOM_JID, 'alice')
+      await adapter.rooms.joinResult(ROOM_JID)
+      adapter.sdkStores.room.getState().setActiveRoom(ROOM_JID)
+      adapter.sdkStores.room.setState(state => ({
+        windowAtLiveEdge: new Map(state.windowAtLiveEdge).set(ROOM_JID, false),
+      }))
+      expect(adapter.sdkStores.room.getState().windowAtLiveEdge.get(ROOM_JID)).toBe(false)
+
+      adapter.sdkStores.room.getState().setActiveRoom(null)
+      expect(adapter.sdkStores.room.getState().windowAtLiveEdge.get(ROOM_JID)).not.toBe(false)
+
+      adapter.sdkStores.room.getState().setActiveRoom(ROOM_JID)
+      server.injectStanza(
+        `<message type="groupchat" from="${escapeXml(`${ROOM_JID}/bob`)}" to="${escapeXml(ALICE_BOUND)}" id="room-unpark-1">` +
+          `<occupant-id xmlns="urn:xmpp:occupant-id:0" id="occ-bob"/>` +
+          `<stanza-id xmlns="urn:xmpp:sid:0" id="stanza-room-unpark-1" by="${escapeXml(ROOM_JID)}"/>` +
+          `<body>Room live after unpark</body>` +
+          `</message>`,
+      )
+      await waitFor(
+        () => {
+          const roomMsgs = adapter.sdkStores.room.getState().messages.get(ROOM_JID) ?? []
+          expect(roomMsgs.some(m => m.body === 'Room live after unpark')).toBe(true)
+        },
+        { timeout: 5_000 },
+      )
+
+      // 3. Switching away and back hydrates messages directly from Rust Core even if JS IndexedDB is empty!
+      adapter.sdkStores.chat.getState().setActiveConversation(null)
+      expect(adapter.sdkStores.chat.getState().messages.get(BOB_JID) ?? []).toHaveLength(0)
+      await clearAllMessages(ALICE_JID)
+
+      adapter.sdkStores.chat.getState().setActiveConversation(BOB_JID)
+      await waitFor(
+        () => {
+          const hydrated = adapter.sdkStores.chat.getState().messages.get(BOB_JID) ?? []
+          expect(hydrated.some(m => m.body === 'Initial Bob message')).toBe(true)
+          expect(hydrated.some(m => m.body === 'Live after unpark')).toBe(true)
+        },
+        { timeout: 5_000 },
+      )
+
+      // 4. PWA foreground wake while `connected === true` dispatches `verifyConnection` (`force_ping: true`),
+      //    detects a silent half-open WebSocket cleanly, and recovers!
+      expect(adapter.isConnected()).toBe(true)
+      const connCountBefore = server.connectionCount
+      server.blackholeActiveSocket()
+
+      await adapter.notifySystemState('visible')
+      expect(bridge.dispatchedCommands).toContainEqual({
+        type: 'verifyConnection',
+        account_jid: ALICE_JID,
+        force_ping: true,
+      })
+
+      await waitFor(
+        () => {
+          expect(server.connectionCount).toBeGreaterThan(connCountBefore)
+          expect(adapter.isConnected()).toBe(true)
+        },
+        { timeout: 15_000 },
+      )
+
+      // Confirm live traffic flows normally over the recovered connection
+      server.injectStanza(
+        `<message type="chat" from="${escapeXml(`${BOB_JID}/mobile`)}" to="${escapeXml(ALICE_BOUND)}" id="bob-after-wake">` +
+          `<stanza-id xmlns="urn:xmpp:sid:0" id="stanza-bob-after-wake" by="${escapeXml(ALICE_JID)}"/>` +
+          `<body>Arrived after half-open recovery</body>` +
+          `</message>`,
+      )
+      await waitFor(
+        () => {
+          const msgs = adapter.sdkStores.chat.getState().messages.get(BOB_JID) ?? []
+          expect(msgs.some(m => m.body === 'Arrived after half-open recovery')).toBe(true)
+        },
+        { timeout: 5_000 },
+      )
+
+      // 5. Consecutive `messageReceived` + identical `conversationUpdated` triggers ONLY 1 chatStore mutation!
+      const CAROL_JID = `carol@${DOMAIN}`
+      adapter.sdkStores.chat.getState().addConversation({
+        id: CAROL_JID,
+        name: 'Carol',
+        type: 'chat',
+        unreadCount: 0,
+      })
+      let chatMutations = 0
+      const unsubChat = adapter.sdkStores.chat.subscribe(() => {
+        chatMutations += 1
+      })
+      try {
+        const tsMs = Date.now()
+        applyEventToSdkStores(
+          {
+            type: 'messageReceived',
+            account_jid: ALICE_JID,
+            message: {
+              id: 'carol-single-render-1',
+              account_jid: ALICE_JID,
+              conversation_jid: CAROL_JID,
+              stanza_id: 'stanza-carol-1',
+              origin_id: null,
+              sender_jid: CAROL_JID,
+              sender_nick: null,
+              occupant_id: null,
+              outgoing: false,
+              body: 'No double render please',
+              timestamp_ms: tsMs,
+              edited_at_ms: null,
+              retracted: false,
+              reply_to_id: null,
+              reply_to_sender: null,
+              attachments: [],
+              reactions: [],
+              security: null,
+              delivery_state: 'sent',
+              raw_xml: null,
+            },
+          },
+          adapter.sdkStores,
+          ALICE_JID,
+        )
+        applyEventToSdkStores(
+          {
+            type: 'conversationUpdated',
+            account_jid: ALICE_JID,
+            conversation: {
+              account_jid: ALICE_JID,
+              jid: CAROL_JID,
+              kind: 'chat',
+              name: 'Carol',
+              avatar_hash: null,
+              last_message_id: 'carol-single-render-1',
+              last_message_preview: 'No double render please',
+              last_message_at: tsMs,
+              unread_count: 1,
+              mention_count: 0,
+              pinned: false,
+              muted: false,
+              archived: false,
+              room_require_openpgp: false,
+              draft_text: null,
+              isPqcPinned: false,
+              peerHasPqc: false,
+              occupantCount: 0,
+            },
+          },
+          adapter.sdkStores,
+          ALICE_JID,
+        )
+        expect(chatMutations).toBe(1)
+      } finally {
+        unsubChat()
+      }
     },
     30_000,
   )

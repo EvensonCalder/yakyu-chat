@@ -1,5 +1,5 @@
 // @scope.file sdk.history.cache_loaders
-// @hash sha256:038a21f8bb70687d
+// @hash sha256:6d800d0b625ca55d
 // @implements spec.message_identity sha256:34ceb15f66c9e804
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
 // @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
@@ -95,7 +95,16 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
   ): Promise<M[]> {
     const { scope, cacheArgs, isCurrent, refresh } = captureRead(entityId)
     return withMessageCacheOperation(scope, entityId, async () => {
-      if (!isCurrent() || unavailable()) return []
+      if (!isCurrent()) return []
+      if (unavailable()) {
+        if (!options.peek && !options.oldest && !options.before) {
+          set((state) => {
+            if (adapter.unknown?.(state, entityId) || adapter.parked(state, entityId)) return state
+            return adapter.reachLiveEdge(state, entityId, null) ?? state
+          })
+        }
+        return []
+      }
       try {
         const cached = await messageCache.getMessages(kind, entityId, {
           limit: options.limit ?? 100,
@@ -109,18 +118,25 @@ export function createCacheLoaders<M extends Row, S extends { messages: Map<stri
         // `peek` is a pure read, used to compute a catch-up cursor for a non-active entity
         // without pulling its history into RAM; `oldest` is always one too, since the cache
         // bottom must never become the resident window and tear the UI off the live edge.
-        if (!options.peek && !options.oldest && cached.length > 0) {
-          adapter.beforePublish?.(entityId)
+        if (!options.peek && !options.oldest) {
           // A `before`-anchored load does not establish the live edge.
           const recenter = !options.before
-          set((state) => {
-            // A parked window keeps its place; the latest slice waits in the cache for
-            // jump-to-latest (see recenterToLatest).
-            if (recenter && adapter.parked(state, entityId)) return state
-            const update = adapter.mergeLatest(state, entityId, cached)
-            if (!recenter) return update ?? state
-            return adapter.reachLiveEdge(state, entityId, update) ?? state
-          })
+          if (cached.length > 0) {
+            adapter.beforePublish?.(entityId)
+            set((state) => {
+              // A parked window keeps its place; the latest slice waits in the cache for
+              // jump-to-latest (see recenterToLatest).
+              if (recenter && adapter.parked(state, entityId)) return state
+              const update = adapter.mergeLatest(state, entityId, cached)
+              if (!recenter) return update ?? state
+              return adapter.reachLiveEdge(state, entityId, update) ?? state
+            })
+          } else if (recenter) {
+            set((state) => {
+              if (adapter.unknown?.(state, entityId) || adapter.parked(state, entityId)) return state
+              return adapter.reachLiveEdge(state, entityId, null) ?? state
+            })
+          }
         }
         return cached
       } catch (error) {

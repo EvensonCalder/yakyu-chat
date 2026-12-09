@@ -25,7 +25,7 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
-// @ref default fluux.core_bridge.adapter.client sha256:626e4c75f60988be
+// @ref default fluux.core_bridge.adapter.client sha256:bbd2c34683d525c3
 // Bind connection lifetimes to accounts rather than the foreground view.
 
 import {
@@ -81,7 +81,7 @@ type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => bool
 // @ref default app.accounts.native_proxy sha256:344a2c3b9fa42ac3
 // @ref default app.platform.capabilities sha256:be039ee13749e108
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default fluux.core_bridge.adapter.client sha256:626e4c75f60988be
+// @ref default fluux.core_bridge.adapter.client sha256:bbd2c34683d525c3
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // Wire each account's XMPPClient with its own native proxy owner, chat-state preference, room OpenPGP policy, and E2EE/SM configuration.

@@ -1,12 +1,12 @@
 // @scope.file yakyu_cli.tui
-// @hash sha256:f16a41f77987eaeb
+// @hash sha256:c5cc2bf1170dcfd3
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.cli sha256:9861d38b7dcec17b
 // @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
 // @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
-// @ref default yakyu_cli.tui_actor sha256:67a25623072db7be
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_cli.tui_actor sha256:d0c1b807b0b5078b
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // @ref default yakyu_core.lib sha256:9525944224642a3d
 // @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
@@ -1439,6 +1439,7 @@ impl TuiState {
                 account_jid,
                 status,
                 bound_jid,
+                ..
             } => {
                 let is_disconnected = status == ConnectionStatus::Disconnected;
                 if is_disconnected {

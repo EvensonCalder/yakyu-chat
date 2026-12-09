@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_platform_state
-// @hash sha256:65c5611bef3aecad
+// @hash sha256:553e0b4efd71867f
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.startup.reconnect_intent sha256:d547a1307eaefe1d
@@ -11,7 +11,7 @@
 // @ref default sdk.hooks.use_xmpp sha256:76968f310001964f
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
-// @ref default fluux.core_bridge.adapter.client sha256:626e4c75f60988be
+// @ref default fluux.core_bridge.adapter.client sha256:bbd2c34683d525c3
 // Coordinates OS idle detection, sleep/wake/keepalive reconnects, WKWebView long-sleep reload with post-reload cooldown, proxy-close diagnostics, and XState presence sync across web and Tauri. Distinguishes real sleep (>= 3 min) and active-display wakes from macOS DarkWake/PowerNap and background timer throttling.
 
 import { useEffect, useRef, useState, useCallback } from 'react'
@@ -52,6 +52,11 @@ const SLEEP_THRESHOLD_MS = 180_000
  * Matches SLEEP_THRESHOLD_MS — same "real sleep vs timer throttling"
  * definition. */
 const MIN_HIDDEN_TIME_MS = SLEEP_THRESHOLD_MS
+
+/** Shorter hidden threshold for Web/PWA tabs (ms): mobile/desktop browsers can
+ * silently freeze or drop WebSockets within seconds of backgrounding, so probe
+ * connection liveness when returning after >= 10s hidden. */
+const WEB_MIN_HIDDEN_TIME_MS = 10_000
 
 /** Debounce window to prevent duplicate wake handling (ms). */
 const WAKE_DEBOUNCE_MS = 2000
@@ -716,9 +721,12 @@ export function usePlatformState() {
         return
       }
 
-      // Skip if not hidden long enough (brief tab switches)
-      // But always notify when reconnecting (timers may have been suspended)
-      if (hiddenDuration < MIN_HIDDEN_TIME_MS && !getClients().some(target => target.status === 'reconnecting')) {
+      // Skip if not hidden long enough (brief tab switches).
+      // On Web/PWA, probe after >= 10s hidden so silent half-open WebSockets recover immediately.
+      // Always notify when reconnecting (timers may have been suspended).
+      const minHiddenTimeMs =
+        platform().shell === 'web' ? WEB_MIN_HIDDEN_TIME_MS : MIN_HIDDEN_TIME_MS
+      if (hiddenDuration < minHiddenTimeMs && !getClients().some(target => target.status === 'reconnecting')) {
         return
       }
 

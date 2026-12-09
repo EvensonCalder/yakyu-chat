@@ -4,7 +4,7 @@
 // @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
 // @ref default fluux.core_bridge.index sha256:82905eb84141989b
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:964f8832ba619752
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:3c919fed5d263a7c
 // @ref default sdk.utils.search_index sha256:23f1b0fe31bdcf55
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
 // Display and clear the native media cache size, and expose a troubleshooting disclosure for full-text search index rebuilding with live progress and opening the native logs folder on supported platforms.

@@ -1,8 +1,8 @@
 // @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
-// @hash sha256:964f8832ba619752
+// @hash sha256:3c919fed5d263a7c
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:451de549786872be
-// @ref default fluux.core_bridge.hydrate sha256:f609476f8ca9ef30
+// @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
+// @ref default fluux.core_bridge.hydrate sha256:5ea7ac6be974e673
 // @ref default sdk.stores.sdk_stores sha256:85d7e607ae7f8e65
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // Pure projection functions translating `yakyu-core` `AccountSnapshot` payloads and incremental `CoreEvent`s into vanilla Zustand `SDKStores` so existing React components render seamlessly on top of the Rust core without rewriting UI views.
@@ -23,7 +23,9 @@ import type {
   PollClosedData,
   PollData,
   PresenceShow,
+  PresenceStatus,
   ReadPointer,
+  ResourcePresence,
   Room,
   RoomAffiliation,
   RoomMessage as SdkRoomMessage,
@@ -41,6 +43,7 @@ import type {
   AccountSnapshot,
   AttachmentRecord,
   ConnectionStatus as CoreConnectionStatus,
+  ContactResourcePresence,
   ConversationSummary,
   CoreEvent,
   ForwardedCopyRecord,
@@ -58,6 +61,308 @@ import type {
 
 const GLOBAL_IGNORE_SCOPE = '*'
 const VALID_PRESENCE_SHOWS = new Set<PresenceShow>(['chat', 'away', 'xa', 'dnd'])
+
+const PRESENCE_SHOW_RANK: Record<string, number> = {
+  chat: 0,
+  '': 1,
+  away: 2,
+  xa: 3,
+  dnd: 4,
+}
+
+function presenceStatusFromShow(show?: PresenceShow | null): PresenceStatus {
+  switch (show) {
+    case 'away':
+    case 'xa':
+      return 'away'
+    case 'dnd':
+      return 'dnd'
+    default:
+      return 'online'
+  }
+}
+
+function aggregateContactResources(resources: Map<string, ResourcePresence>): {
+  presence: PresenceStatus
+  statusMessage?: string
+  lastInteraction?: Date
+} {
+  if (resources.size === 0) return { presence: 'offline' }
+  let best: ResourcePresence | null = null
+  for (const res of resources.values()) {
+    if (!best) {
+      best = res
+      continue
+    }
+    if (res.priority > best.priority) {
+      best = res
+    } else if (res.priority === best.priority) {
+      const rankRes = PRESENCE_SHOW_RANK[res.show ?? ''] ?? 1
+      const rankBest = PRESENCE_SHOW_RANK[best.show ?? ''] ?? 1
+      if (rankRes < rankBest) best = res
+    }
+  }
+  return {
+    presence: presenceStatusFromShow(best!.show),
+    statusMessage: best!.status,
+    lastInteraction: best!.lastInteraction,
+  }
+}
+
+function applySnapshotContactPresences(
+  contacts: Contact[],
+  contactPresences: Record<string, ContactResourcePresence[]>,
+  accountJid: string,
+): void {
+  const byJid = new Map<string, Contact>()
+  for (const c of contacts) {
+    byJid.set(c.jid, c)
+  }
+  for (const [contactJid, resources] of Object.entries(contactPresences)) {
+    const bareContact = bareJid(contactJid)
+    if (!bareContact || bareContact === accountJid) continue
+    const contact = byJid.get(bareContact)
+    if (!contact) continue
+    let resMap = contact.resources ? new Map(contact.resources) : new Map<string, ResourcePresence>()
+    let errored = false
+    for (const res of resources) {
+      const resKey = res.resource || ''
+      if (res.presenceType === 'available') {
+        errored = false
+        contact.presenceError = undefined
+        resMap.set(resKey, {
+          show: res.show ?? null,
+          priority: res.priority ?? 0,
+          status: res.status,
+          lastInteraction: parseOptionalDate(res.lastInteraction),
+        })
+      } else if (res.presenceType === 'unavailable') {
+        resMap.delete(resKey)
+      } else if (res.presenceType === 'error') {
+        errored = true
+        resMap = new Map()
+        contact.presence = 'offline'
+        contact.presenceError = res.status || 'Presence error'
+        contact.resources = undefined
+        contact.statusMessage = undefined
+        contact.lastInteraction = undefined
+      }
+    }
+    if (!errored) {
+      const agg = aggregateContactResources(resMap)
+      contact.presence = agg.presence
+      contact.statusMessage = agg.statusMessage
+      contact.lastInteraction = agg.lastInteraction
+      contact.resources = resMap.size > 0 ? resMap : undefined
+    }
+  }
+}
+
+function fnv1aHash(str: string): number {
+  let hash = 0x811c9dc5
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return hash >>> 0
+}
+
+function computeMessagesCacheSignature(msgs: readonly (SdkMessage | SdkRoomMessage)[]): string {
+  if (msgs.length === 0) return '0'
+  const parts: string[] = [String(msgs.length)]
+  for (let i = 0; i < msgs.length; i++) {
+    const m = msgs[i]
+    let rxCount = 0
+    if (m.reactions) {
+      for (const senders of Object.values(m.reactions)) {
+        rxCount += senders.length
+      }
+    }
+    parts.push(
+      `${m.id}|${m.stanzaId ?? ''}|${m.timestamp.getTime()}|${fnv1aHash(m.body)}|${m.isEdited ? 1 : 0}|${m.isRetracted ? 1 : 0}|${m.securityContext?.trust ?? ''}|${m.contentAvailability?.state ?? ''}|${rxCount}`,
+    )
+  }
+  return parts.join(';')
+}
+
+const savedChatSnapshotSignatures = new WeakMap<SDKStores['chat'], Map<string, string>>()
+const savedRoomSnapshotSignatures = new WeakMap<SDKStores['room'], Map<string, string>>()
+
+function getSignatureMap<K extends object>(wm: WeakMap<K, Map<string, string>>, key: K): Map<string, string> {
+  let map = wm.get(key)
+  if (!map) {
+    map = new Map<string, string>()
+    wm.set(key, map)
+  }
+  return map
+}
+
+/**
+ * Persist fresh/healed messages loaded directly from Rust Core into the JS IndexedDB
+ * message cache, deduplicated by content signature so repeated re-activations with
+ * unchanged history incur zero IndexedDB write I/O.
+ */
+export function persistMessagesToIndexedDbCache(
+  kind: 'chat' | 'room',
+  accountJid: string,
+  stores: SDKStores,
+  targetJid: string,
+  messages: readonly (SdkMessage | SdkRoomMessage)[],
+): void {
+  if (
+    messages.length === 0 ||
+    typeof isMessageCacheAvailable !== 'function' ||
+    !isMessageCacheAvailable() ||
+    typeof saveMessagesForScope !== 'function'
+  ) {
+    return
+  }
+  const sigMap =
+    kind === 'chat'
+      ? getSignatureMap(savedChatSnapshotSignatures, stores.chat)
+      : getSignatureMap(savedRoomSnapshotSignatures, stores.room)
+  const key = bareJid(targetJid)
+  const sig = computeMessagesCacheSignature(messages)
+  if (sigMap.get(key) === sig) return
+  sigMap.set(key, sig)
+  if (kind === 'chat') {
+    void saveMessagesForScope('chat', accountJid, messages as SdkMessage[]).catch(() => {
+      if (sigMap.get(key) === sig) sigMap.delete(key)
+    })
+  } else {
+    void saveMessagesForScope('room', accountJid, messages as SdkRoomMessage[]).catch(() => {
+      if (sigMap.get(key) === sig) sigMap.delete(key)
+    })
+  }
+}
+
+interface PendingOccupantUpdate {
+  targetAccount: string
+  occupant: MucOccupant
+}
+
+interface OccupantBatchState {
+  stores: SDKStores
+  byRoom: Map<string, Map<string, PendingOccupantUpdate>>
+  wrapFlush?: (roomJids: readonly string[], flush: () => void) => void
+  timer: ReturnType<typeof setTimeout> | null
+}
+
+const occupantBatches = new WeakMap<SDKStores['room'], OccupantBatchState>()
+
+function flushOccupantEntries(
+  stores: SDKStores,
+  roomEntries: Array<[string, Map<string, PendingOccupantUpdate>]>,
+): void {
+  const roomState = stores.room.getState()
+  for (const [roomJid, byNick] of roomEntries) {
+    if (byNick.size === 0) continue
+    let sampleAccount = ''
+    for (const entry of byNick.values()) {
+      sampleAccount = entry.targetAccount
+      break
+    }
+    if (!roomState.getRoom(roomJid)) {
+      roomState.addRoom(
+        buildRoomFromSummaryAndBookmark(sampleAccount, roomJid, undefined, undefined, [], [], undefined),
+      )
+    }
+    const currentRoom = stores.room.getState().getRoom(roomJid)
+    const onlineToAdd: RoomOccupant[] = []
+    const offlineNicks: string[] = []
+    for (const { occupant } of byNick.values()) {
+      if (occupant.online) {
+        const existingOcc = currentRoom?.occupants.get(occupant.nick)
+        onlineToAdd.push(mapMucOccupant(occupant, existingOcc))
+      } else {
+        offlineNicks.push(occupant.nick)
+      }
+    }
+    if (onlineToAdd.length > 0) {
+      if (typeof roomState.batchAddOccupants === 'function') {
+        roomState.batchAddOccupants(roomJid, onlineToAdd)
+      } else {
+        for (const occ of onlineToAdd) {
+          roomState.addOccupant(roomJid, occ)
+        }
+      }
+      const updatedRoom = stores.room.getState().getRoom(roomJid)
+      if (updatedRoom) {
+        const selfMatch = onlineToAdd.find(o => o.nick === updatedRoom.nickname)
+        if (selfMatch) {
+          roomState.updateRoom(roomJid, { selfOccupant: selfMatch })
+        }
+      }
+    }
+    for (const nick of offlineNicks) {
+      roomState.removeOccupant(roomJid, nick)
+    }
+  }
+}
+
+/** Flush buffered `mucOccupantUpdated` events immediately (for one room or all rooms). */
+export function flushPendingMucOccupants(stores: SDKStores, roomJid?: string): void {
+  const batch = occupantBatches.get(stores.room)
+  if (!batch || batch.byRoom.size === 0) return
+
+  if (roomJid) {
+    const clean = bareJid(roomJid)
+    const entries = batch.byRoom.get(clean)
+    if (!entries || entries.size === 0) return
+    batch.byRoom.delete(clean)
+    if (batch.byRoom.size === 0 && batch.timer !== null) {
+      clearTimeout(batch.timer)
+      batch.timer = null
+    }
+    flushOccupantEntries(stores, [[clean, entries]])
+    return
+  }
+
+  if (batch.timer !== null) {
+    clearTimeout(batch.timer)
+    batch.timer = null
+  }
+  const allEntries = Array.from(batch.byRoom.entries())
+  batch.byRoom.clear()
+  const roomJids = allEntries.map(([rid]) => rid)
+  if (batch.wrapFlush) {
+    batch.wrapFlush(roomJids, () => flushOccupantEntries(stores, allEntries))
+  } else {
+    flushOccupantEntries(stores, allEntries)
+  }
+}
+
+/** Discard buffered `mucOccupantUpdated` events (e.g. on room leave, disconnect, snapshot, or teardown). */
+export function clearPendingMucOccupants(stores: SDKStores, roomJid?: string): void {
+  const batch = occupantBatches.get(stores.room)
+  if (!batch) return
+  if (roomJid) {
+    batch.byRoom.delete(bareJid(roomJid))
+    if (batch.byRoom.size === 0 && batch.timer !== null) {
+      clearTimeout(batch.timer)
+      batch.timer = null
+    }
+    return
+  }
+  if (batch.timer !== null) {
+    clearTimeout(batch.timer)
+    batch.timer = null
+  }
+  batch.byRoom.clear()
+}
+
+function samePreviewMessage(
+  a: { id?: string; body?: string; timestamp?: Date } | undefined,
+  b: { id?: string; body?: string; timestamp?: Date } | undefined,
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.id === b.id &&
+    a.body === b.body &&
+    a.timestamp?.getTime() === b.timestamp?.getTime()
+  )
+}
 
 function normalizePresenceShow(show?: string | null): PresenceShow | undefined {
   if (!show) return undefined
@@ -825,28 +1130,152 @@ export function mapRosterEntry(
   }
 }
 
-function mergeChatMessagesNonTruncating(
+function reconcileSnapshotMessage<T extends SdkMessage | SdkRoomMessage>(
+  existing: T,
+  incoming: T,
+): T {
+  const existingFailed =
+    Boolean(existing.encryptedPayload) || existing.contentAvailability?.state === 'failed'
+  const incomingFailed =
+    Boolean(incoming.encryptedPayload) || incoming.contentAvailability?.state === 'failed'
+
+  // Incoming freshly decrypted message always heals a previously undecryptable placeholder.
+  if (existingFailed && !incomingFailed) {
+    return incoming
+  }
+
+  let merged: T = incoming
+  let changed = false
+
+  // Never regress a decrypted in-memory message back to an undecryptable snapshot row.
+  if (!existingFailed && incomingFailed) {
+    merged = {
+      ...merged,
+      body: existing.body,
+      securityContext: existing.securityContext,
+      contentAvailability: existing.contentAvailability,
+      encryptedPayload: existing.encryptedPayload,
+    }
+    changed = true
+  }
+
+  if (existing.isRetracted && !merged.isRetracted) {
+    merged = {
+      ...merged,
+      body: existing.body,
+      isRetracted: true,
+      retractedAt: existing.retractedAt,
+    }
+    changed = true
+  } else if (existing.isEdited && !merged.isEdited) {
+    merged = {
+      ...merged,
+      body: existing.body,
+      isEdited: true,
+      originalBody: existing.originalBody ?? merged.originalBody,
+    }
+    changed = true
+  }
+
+  const existingReactionKeys = existing.reactions ? Object.keys(existing.reactions) : []
+  const incomingReactionKeys = merged.reactions ? Object.keys(merged.reactions) : []
+  if (existingReactionKeys.length > 0 && incomingReactionKeys.length === 0) {
+    merged = { ...merged, reactions: existing.reactions }
+    changed = true
+  }
+
+  if (existing.securityContext && !merged.securityContext) {
+    merged = { ...merged, securityContext: existing.securityContext }
+    changed = true
+  }
+
+  return changed ? merged : incoming
+}
+
+export function mergeChatMessagesNonTruncating(
   existing: readonly SdkMessage[],
   incoming: readonly SdkMessage[],
+  options?: { preserveNewerInMemory?: boolean },
 ): SdkMessage[] {
   if (incoming.length === 0) return existing.slice()
   if (existing.length === 0) return incoming.slice()
+  const preserveNewer = Boolean(options?.preserveNewerInMemory)
+  const existingById = new Map<string, SdkMessage>()
+  const existingByStanzaId = new Map<string, SdkMessage>()
+  const existingByOriginId = new Map<string, SdkMessage>()
+  if (preserveNewer) {
+    for (const m of existing) {
+      existingById.set(m.id, m)
+      if (m.stanzaId) existingByStanzaId.set(m.stanzaId, m)
+      if (m.originId) existingByOriginId.set(m.originId, m)
+    }
+  }
   const incomingIds = new Set<string>()
   const incomingStanzaIds = new Set<string>()
   const incomingOriginIds = new Set<string>()
-  for (const m of incoming) {
+  const reconciledIncoming = incoming.map(m => {
     incomingIds.add(m.id)
     if (m.stanzaId) incomingStanzaIds.add(m.stanzaId)
     if (m.originId) incomingOriginIds.add(m.originId)
-  }
+    if (!preserveNewer) return m
+    const prev =
+      existingById.get(m.id) ??
+      (m.stanzaId ? existingByStanzaId.get(m.stanzaId) : undefined) ??
+      (m.originId ? existingByOriginId.get(m.originId) : undefined)
+    return prev ? reconcileSnapshotMessage(prev, m) : m
+  })
   const preservedOlder = existing.filter(
     m =>
       !incomingIds.has(m.id) &&
       !(m.stanzaId && incomingStanzaIds.has(m.stanzaId)) &&
       !(m.originId && incomingOriginIds.has(m.originId)),
   )
-  if (preservedOlder.length === 0) return incoming.slice()
-  return [...preservedOlder, ...incoming].sort(
+  if (preservedOlder.length === 0) return reconciledIncoming
+  return [...preservedOlder, ...reconciledIncoming].sort(
+    (a, b) => a.timestamp.getTime() - b.timestamp.getTime() || a.id.localeCompare(b.id),
+  )
+}
+
+export function mergeRoomMessagesNonTruncating(
+  existing: readonly SdkRoomMessage[],
+  incoming: readonly SdkRoomMessage[],
+  options?: { preserveNewerInMemory?: boolean },
+): SdkRoomMessage[] {
+  if (incoming.length === 0) return existing.slice()
+  if (existing.length === 0) return incoming.slice()
+  const preserveNewer = Boolean(options?.preserveNewerInMemory)
+  const existingById = new Map<string, SdkRoomMessage>()
+  const existingByStanzaId = new Map<string, SdkRoomMessage>()
+  const existingByOriginId = new Map<string, SdkRoomMessage>()
+  if (preserveNewer) {
+    for (const m of existing) {
+      existingById.set(m.id, m)
+      if (m.stanzaId) existingByStanzaId.set(m.stanzaId, m)
+      if (m.originId) existingByOriginId.set(m.originId, m)
+    }
+  }
+  const incomingIds = new Set<string>()
+  const incomingStanzaIds = new Set<string>()
+  const incomingOriginIds = new Set<string>()
+  const reconciledIncoming = incoming.map(m => {
+    incomingIds.add(m.id)
+    if (m.stanzaId) incomingStanzaIds.add(m.stanzaId)
+    if (m.originId) incomingOriginIds.add(m.originId)
+    if (!preserveNewer) return m
+    const prev =
+      existingById.get(m.id) ??
+      (m.stanzaId ? existingByStanzaId.get(m.stanzaId) : undefined) ??
+      (m.originId ? existingByOriginId.get(m.originId) : undefined)
+    return prev ? reconcileSnapshotMessage(prev, m) : m
+  })
+  const preservedOlder = existing.filter(
+    m =>
+      !incomingIds.has(m.id) &&
+      !(m.stanzaId && incomingStanzaIds.has(m.stanzaId)) &&
+      !(m.originId && incomingOriginIds.has(m.originId)),
+  )
+  if (preservedOlder.length === 0) return reconciledIncoming
+  return [...preservedOlder, ...reconciledIncoming].sort(
     (a, b) => a.timestamp.getTime() - b.timestamp.getTime() || a.id.localeCompare(b.id),
   )
 }
@@ -1088,42 +1517,25 @@ export function projectSnapshotToSdkStores(
     }
   }
 
-  // 2. Roster + live per-resource presence hydration
+  // 2. Roster + live per-resource presence hydration (single atomic store write)
   // Clear prior presence/resources whenever disconnected OR snapshot carries authoritative `contactPresences`
   // so contacts/devices that went offline while detached never remain stuck "online".
   const rosterState = stores.roster.getState()
   const existingContacts = rosterState.contacts
-  const preservePriorPresence =
-    snapshot.status.state !== 'disconnected' && snapshot.contactPresences === undefined
-  const contacts: Contact[] = snapshot.roster.map(entry =>
-    mapRosterEntry(entry, existingContacts.get(bareJid(entry.jid)), preservePriorPresence),
-  )
-  rosterState.setContacts(contacts, accountJid)
-  if (snapshot.status.state === 'disconnected') {
-    rosterState.resetAllPresence()
-  } else if (snapshot.contactPresences) {
-    const freshRoster = stores.roster.getState()
-    for (const [contactJid, resources] of Object.entries(snapshot.contactPresences)) {
-      const bareContact = bareJid(contactJid)
-      if (!bareContact || bareContact === accountJid) continue
-      for (const res of resources) {
-        const fullJid = res.resource ? `${bareContact}/${res.resource}` : bareContact
-        if (res.presenceType === 'available') {
-          freshRoster.updatePresence(
-            fullJid,
-            res.show ?? null,
-            res.priority ?? 0,
-            res.status,
-            parseOptionalDate(res.lastInteraction),
-          )
-        } else if (res.presenceType === 'unavailable') {
-          freshRoster.removePresence(fullJid)
-        } else if (res.presenceType === 'error') {
-          freshRoster.setPresenceError(bareContact, res.status || 'Presence error')
-        }
-      }
+  const isDisconnected = snapshot.status.state === 'disconnected'
+  const preservePriorPresence = !isDisconnected && snapshot.contactPresences === undefined
+  const contacts: Contact[] = snapshot.roster.map(entry => {
+    const existing = existingContacts.get(bareJid(entry.jid))
+    const mapped = mapRosterEntry(entry, existing, preservePriorPresence)
+    if (isDisconnected && existing?.presence && existing.presence !== 'offline') {
+      mapped.lastSeen = new Date()
     }
+    return mapped
+  })
+  if (!isDisconnected && snapshot.contactPresences) {
+    applySnapshotContactPresences(contacts, snapshot.contactPresences, accountJid)
   }
+  rosterState.setContacts(contacts, accountJid)
 
   // 3. Blocking
   stores.blocking.getState().setBlocklist(snapshot.blockedJids.map(bareJid))
@@ -1188,7 +1600,7 @@ export function projectSnapshotToSdkStores(
   }
 
   // 4a. 1:1 chats — batch entities, metadata, compat conversations, messages, archived flags,
-  // and drafts in ONE atomic `stores.chat.setState` update instead of O(C^2) Map clones.
+  // live-edge flags, and drafts in ONE atomic `stores.chat.setState` update instead of O(C^2) Map clones.
   if (chatSummaries.length > 0) {
     const rosterState = stores.roster.getState()
     const chatState = stores.chat.getState()
@@ -1196,12 +1608,16 @@ export function projectSnapshotToSdkStores(
     const nextConvs = new Map(chatState.conversations)
     const nextMeta = new Map(chatState.conversationMeta)
     const nextMessages = new Map(chatState.messages)
+    const nextLiveEdge = new Map(chatState.windowAtLiveEdge)
     const nextArchived = new Set(chatState.archivedConversations)
     const nextDrafts = new Map(chatState.drafts)
     let messagesChanged = false
+    let liveEdgeChanged = false
     let archivedChanged = false
     let draftsChanged = false
-    const allChatSnapshotMsgs: SdkMessage[] = []
+    const chatSigMap = getSignatureMap(savedChatSnapshotSignatures, stores.chat)
+    const changedChatSnapshotMsgs: SdkMessage[] = []
+    const changedChatSigKeys: Array<[string, string]> = []
 
     for (const conv of chatSummaries) {
       const convJid = bareJid(conv.jid)
@@ -1210,16 +1626,44 @@ export function projectSnapshotToSdkStores(
         .slice()
         .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
         .map(mapChatMessageRecord)
-      const latestMsg = mappedMsgs.length > 0 ? mappedMsgs[mappedMsgs.length - 1] : undefined
+
+      const existingMsgs = nextMessages.get(convJid) ?? []
+      let mergedMsgs: SdkMessage[] = existingMsgs
+      if (mappedMsgs.length > 0) {
+        mergedMsgs = mergeChatMessagesNonTruncating(existingMsgs, mappedMsgs, {
+          preserveNewerInMemory: true,
+        })
+        nextMessages.set(convJid, mergedMsgs)
+        messagesChanged = true
+        if (chatState.activeConversationId !== convJid && nextLiveEdge.get(convJid) === false) {
+          nextLiveEdge.set(convJid, true)
+          liveEdgeChanged = true
+        }
+        const sigKey = `${accountJid}::${convJid}`
+        const sig = computeMessagesCacheSignature(mappedMsgs)
+        if (chatSigMap.get(sigKey) !== sig) {
+          changedChatSigKeys.push([sigKey, sig])
+          changedChatSnapshotMsgs.push(...mappedMsgs)
+        }
+      }
+
+      const latestMsg = mergedMsgs.length > 0 ? mergedMsgs[mergedMsgs.length - 1] : undefined
       const contactName = rosterState.getContact(convJid)?.name
       const prevEntity = nextEntities.get(convJid)
       const prevConv = nextConvs.get(convJid)
       const prevMeta = nextMeta.get(convJid)
-      const lastMessage = buildSynthesizedChatPreview(conv, latestMsg)
+      const prevLast = prevMeta?.lastMessage ?? prevConv?.lastMessage
+      const snapshotLast = buildSynthesizedChatPreview(conv, latestMsg)
+      const lastMessage =
+        prevLast &&
+        snapshotLast &&
+        prevLast.timestamp.getTime() > snapshotLast.timestamp.getTime()
+          ? prevLast
+          : snapshotLast
       let readPointer: ReadPointer | undefined = prevMeta?.readPointer ?? prevConv?.readPointer
       const markerStanzaId = readMarkersNormalized.get(convJid)
       if (markerStanzaId) {
-        const markerMsg = mappedMsgs.find(
+        const markerMsg = mergedMsgs.find(
           m => m.stanzaId === markerStanzaId || m.id === markerStanzaId,
         )
         const prevArchiveId =
@@ -1280,13 +1724,6 @@ export function projectSnapshotToSdkStores(
       nextMeta.set(convJid, mergedMeta)
       nextConvs.set(convJid, baseConv)
 
-      if (mappedMsgs.length > 0) {
-        const existingMsgs = nextMessages.get(convJid) ?? []
-        nextMessages.set(convJid, mergeChatMessagesNonTruncating(existingMsgs, mappedMsgs))
-        messagesChanged = true
-        allChatSnapshotMsgs.push(...mappedMsgs)
-      }
-
       if (conv.archived) {
         if (!nextArchived.has(convJid)) {
           nextArchived.add(convJid)
@@ -1313,25 +1750,38 @@ export function projectSnapshotToSdkStores(
       conversations: nextConvs,
       conversationMeta: nextMeta,
       ...(messagesChanged ? { messages: nextMessages } : {}),
+      ...(liveEdgeChanged ? { windowAtLiveEdge: nextLiveEdge } : {}),
       ...(archivedChanged ? { archivedConversations: nextArchived } : {}),
       ...(draftsChanged ? { drafts: nextDrafts } : {}),
     })
     if (
-      allChatSnapshotMsgs.length > 0 &&
+      changedChatSnapshotMsgs.length > 0 &&
       typeof isMessageCacheAvailable === 'function' &&
       isMessageCacheAvailable() &&
       typeof saveMessagesForScope === 'function'
     ) {
+      for (const [k, v] of changedChatSigKeys) {
+        chatSigMap.set(k, v)
+      }
       // Forward-compatibility & dual-storage convergence: heal any stale pre-import
       // `key-unavailable` / legacy rows in IndexedDB `messageCache` with authoritative
       // decrypted rows from Rust SQLite so switching away and returning via
       // `activateConversation()` never resurrects old undecryptable placeholders.
-      void saveMessagesForScope('chat', accountJid, allChatSnapshotMsgs).catch(() => {})
+      void saveMessagesForScope('chat', accountJid, changedChatSnapshotMsgs).catch(() => {
+        for (const [k] of changedChatSigKeys) {
+          chatSigMap.delete(k)
+        }
+      })
     }
   }
 
   // 4b. MUC rooms (union of groupchat summaries + bookmarks + live joined/joining rooms) — batch in ONE atomic Zustand update.
+  clearPendingMucOccupants(stores)
   const roomState = stores.room.getState()
+  const roomSigMap = getSignatureMap(savedRoomSnapshotSignatures, stores.room)
+  const changedRoomSnapshotMsgs: SdkRoomMessage[] = []
+  const changedRoomSigKeys: Array<[string, string]> = []
+  const nonActiveRoomsToResetLiveEdge: string[] = []
   const roomEntries: Array<{ room: Room; resident: SdkRoomMessage[]; draft?: string | null }> = []
   for (const roomJid of allRoomJids) {
     const summary = roomSummaries.get(roomJid)
@@ -1354,6 +1804,20 @@ export function projectSnapshotToSdkStores(
       .slice()
       .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
       .map(m => mapRoomMessageRecordWithOwnNick(m, ownNick, occIdToNick))
+    if (mappedMsgs.length > 0) {
+      if (
+        roomState.activeRoomJid !== roomJid &&
+        roomState.windowAtLiveEdge.get(roomJid) === false
+      ) {
+        nonActiveRoomsToResetLiveEdge.push(roomJid)
+      }
+      const sigKey = `${accountJid}::${roomJid}`
+      const sig = computeMessagesCacheSignature(mappedMsgs)
+      if (roomSigMap.get(sigKey) !== sig) {
+        changedRoomSigKeys.push([sigKey, sig])
+        changedRoomSnapshotMsgs.push(...mappedMsgs)
+      }
+    }
     const room = buildRoomFromSummaryAndBookmark(
       accountJid,
       roomJid,
@@ -1392,14 +1856,33 @@ export function projectSnapshotToSdkStores(
       markBookmarksLoaded: shouldMarkLoaded,
     })
   }
-  const allRoomSnapshotMsgs = roomEntries.flatMap(entry => entry.resident)
+  if (nonActiveRoomsToResetLiveEdge.length > 0) {
+    stores.room.setState(state => {
+      const nextLiveEdge = new Map(state.windowAtLiveEdge)
+      let changed = false
+      for (const roomJid of nonActiveRoomsToResetLiveEdge) {
+        if (state.activeRoomJid !== roomJid && nextLiveEdge.get(roomJid) === false) {
+          nextLiveEdge.set(roomJid, true)
+          changed = true
+        }
+      }
+      return changed ? { windowAtLiveEdge: nextLiveEdge } : state
+    })
+  }
   if (
-    allRoomSnapshotMsgs.length > 0 &&
+    changedRoomSnapshotMsgs.length > 0 &&
     typeof isMessageCacheAvailable === 'function' &&
     isMessageCacheAvailable() &&
     typeof saveMessagesForScope === 'function'
   ) {
-    void saveMessagesForScope('room', accountJid, allRoomSnapshotMsgs).catch(() => {})
+    for (const [k, v] of changedRoomSigKeys) {
+      roomSigMap.set(k, v)
+    }
+    void saveMessagesForScope('room', accountJid, changedRoomSnapshotMsgs).catch(() => {
+      for (const [k] of changedRoomSigKeys) {
+        roomSigMap.delete(k)
+      }
+    })
   }
   if (readMarkersNormalized.size > 0) {
     const freshRoomState = stores.room.getState()
@@ -1437,8 +1920,8 @@ export function projectSnapshotToSdkStores(
 function isGroupchatMessage(record: MessageRecord, stores: SDKStores): boolean {
   const convJid = bareJid(record.conversation_jid)
   if (stores.room.getState().rooms.has(convJid)) return true
-  if (stores.chat.getState().hasConversation(convJid)) return false
   if (record.occupant_id !== null || record.sender_nick !== null) return true
+  if (stores.chat.getState().hasConversation(convJid)) return false
   return false
 }
 
@@ -1455,6 +1938,11 @@ function isSpoofedMucFor1to1Chat(roomJid: string, stores: SDKStores): boolean {
   return true
 }
 
+export interface ApplyEventOptions {
+  /** Optional wrapper around asynchronous `mucOccupantUpdated` batch flushes (for projection guarding + O(1) baseline sync + debounced read-marker updates). */
+  wrapOccupantFlush?: (roomJids: readonly string[], flush: () => void) => void
+}
+
 /**
  * Apply one incremental `CoreEvent` to an account's `SDKStores`.
  * Events belonging to other accounts are ignored cleanly.
@@ -1464,6 +1952,7 @@ export function applyEventToSdkStores(
   stores: SDKStores,
   accountJid: string,
   hasPendingDraft?: (convJid: string) => boolean,
+  options?: ApplyEventOptions,
 ): void {
   const targetAccount = bareJid(accountJid)
 
@@ -1512,6 +2001,7 @@ export function applyEventToSdkStores(
         conn.setJid(event.bound_jid)
       }
       if (event.status.state === 'disconnected') {
+        clearPendingMucOccupants(stores)
         stores.roster.getState().resetAllPresence()
         conn.clearOwnResources()
         const roomState = stores.room.getState()
@@ -1535,6 +2025,7 @@ export function applyEventToSdkStores(
         event.type === 'messageReceived' && !msg.outgoing && event.from_archive !== true
       if (isGroupchatMessage(msg, stores)) {
         const roomJid = bareJid(msg.conversation_jid)
+        flushPendingMucOccupants(stores, roomJid)
         const roomState = stores.room.getState()
         if (!roomState.getRoom(roomJid)) {
           roomState.addRoom(
@@ -1779,28 +2270,58 @@ export function applyEventToSdkStores(
             conv.last_message_id !== null
               ? residentMsgs.find(m => m.id === conv.last_message_id)
               : undefined
-          const nextLastMessage =
+          const candidateLast =
             conv.last_message_id === null
               ? undefined
               : buildSynthesizedRoomPreview(conv, residentLatest)
-          roomState.updateRoom(convJid, {
-            ...(conv.name ? { name: conv.name } : {}),
-            ...(conv.subject !== undefined ? { subject: conv.subject } : {}),
-            ...(conv.notifyLevel !== undefined
-              ? {
-                  notifyAllPersistent: conv.notifyLevel === 'all',
-                  notifyOffPersistent: conv.notifyLevel === 'off' || conv.notifyLevel === 'none',
-                }
-              : {}),
-            unreadCount: suppressActiveUnread ? 0 : conv.unread_count,
-            mentionsCount: suppressActiveUnread ? 0 : conv.mention_count,
-            muted: conv.muted,
-            lastMessage: nextLastMessage,
-          })
+          const nextLastMessage =
+            !residentLatest &&
+            existing.lastMessage &&
+            candidateLast &&
+            samePreviewMessage(existing.lastMessage, candidateLast)
+              ? existing.lastMessage
+              : candidateLast
+          const nextUnread = suppressActiveUnread ? 0 : conv.unread_count
+          const nextMentions = suppressActiveUnread ? 0 : conv.mention_count
+          const nextName = conv.name || existing.name
+          const nextSubject = conv.subject !== undefined ? conv.subject : existing.subject
+          const nextNotifyAll =
+            conv.notifyLevel !== undefined ? conv.notifyLevel === 'all' : existing.notifyAllPersistent
+          const nextNotifyOff =
+            conv.notifyLevel !== undefined
+              ? conv.notifyLevel === 'off' || conv.notifyLevel === 'none'
+              : existing.notifyOffPersistent
+          const roomChanged =
+            nextName !== existing.name ||
+            nextSubject !== existing.subject ||
+            nextNotifyAll !== existing.notifyAllPersistent ||
+            nextNotifyOff !== existing.notifyOffPersistent ||
+            nextUnread !== (existing.unreadCount ?? 0) ||
+            nextMentions !== (existing.mentionsCount ?? 0) ||
+            conv.muted !== Boolean(existing.muted) ||
+            !samePreviewMessage(existing.lastMessage, nextLastMessage)
+          if (roomChanged) {
+            roomState.updateRoom(convJid, {
+              ...(conv.name ? { name: conv.name } : {}),
+              ...(conv.subject !== undefined ? { subject: conv.subject } : {}),
+              ...(conv.notifyLevel !== undefined
+                ? {
+                    notifyAllPersistent: conv.notifyLevel === 'all',
+                    notifyOffPersistent: conv.notifyLevel === 'off' || conv.notifyLevel === 'none',
+                  }
+                : {}),
+              unreadCount: nextUnread,
+              mentionsCount: nextMentions,
+              muted: conv.muted,
+              lastMessage: nextLastMessage,
+            })
+          }
         }
         if (!hasPendingDraft?.(convJid)) {
           if (conv.draft_text !== null) {
-            roomState.setDraft(convJid, conv.draft_text)
+            if (roomState.drafts.get(convJid) !== conv.draft_text) {
+              roomState.setDraft(convJid, conv.draft_text)
+            }
           } else if (roomState.drafts.has(convJid)) {
             roomState.clearDraft(convJid)
           }
@@ -1816,7 +2337,10 @@ export function applyEventToSdkStores(
             lastMessage: buildSynthesizedChatPreview(conv),
           })
         } else {
-          if (conv.name) chatState.updateConversationName(convJid, conv.name)
+          const existingName = chatState.conversations.get(convJid)?.name
+          if (conv.name && conv.name !== existingName) {
+            chatState.updateConversationName(convJid, conv.name)
+          }
           stores.chat.setState(state => {
             const prevMeta = state.conversationMeta.get(convJid)
             const prevConv = state.conversations.get(convJid)
@@ -1831,10 +2355,28 @@ export function applyEventToSdkStores(
               conv.last_message_id !== null
                 ? chatState.getMessage(convJid, conv.last_message_id)
                 : undefined
-            const nextLastMessage =
+            const candidateLast =
               conv.last_message_id === null
                 ? undefined
                 : buildSynthesizedChatPreview(conv, residentLatest)
+            const prevLast = prevMeta?.lastMessage ?? prevConv.lastMessage
+            const nextLastMessage =
+              !residentLatest && prevLast && candidateLast && samePreviewMessage(prevLast, candidateLast)
+                ? prevLast
+                : candidateLast
+            const prevUnread = prevConv.unreadCount ?? 0
+            const prevMetaUnread = prevMeta?.unreadCount ?? prevUnread
+            const prevPinned = Boolean((prevConv as { pinned?: boolean }).pinned)
+            const prevMuted = Boolean((prevConv as { muted?: boolean }).muted)
+            if (
+              prevUnread === nextUnread &&
+              prevMetaUnread === nextUnread &&
+              prevPinned === conv.pinned &&
+              prevMuted === conv.muted &&
+              samePreviewMessage(prevLast, nextLastMessage)
+            ) {
+              return state
+            }
             const nextMeta = new Map(state.conversationMeta)
             nextMeta.set(convJid, {
               ...(prevMeta ?? {}),
@@ -1852,12 +2394,15 @@ export function applyEventToSdkStores(
             return { conversationMeta: nextMeta, conversations: nextConvs }
           })
         }
-        if (conv.archived) chatState.archiveConversation(convJid)
-        else if (stores.chat.getState().isArchived(convJid)) chatState.unarchiveConversation(convJid)
+        const currentlyArchived = stores.chat.getState().isArchived(convJid)
+        if (conv.archived && !currentlyArchived) chatState.archiveConversation(convJid)
+        else if (!conv.archived && currentlyArchived) chatState.unarchiveConversation(convJid)
         if (!hasPendingDraft?.(convJid)) {
           if (conv.draft_text !== null) {
-            chatState.setDraft(convJid, conv.draft_text)
-          } else if (chatState.drafts.has(convJid)) {
+            if (stores.chat.getState().drafts.get(convJid) !== conv.draft_text) {
+              chatState.setDraft(convJid, conv.draft_text)
+            }
+          } else if (stores.chat.getState().drafts.has(convJid)) {
             chatState.clearDraft(convJid)
           }
         }
@@ -1901,15 +2446,29 @@ export function applyEventToSdkStores(
       const canonicalFrom = fromRes ? `${fromBare}/${fromRes}` : fromBare
       const rosterState = stores.roster.getState()
       if (event.presence_type === 'unavailable') {
-        rosterState.removePresence(canonicalFrom)
+        if (typeof rosterState.queuePresenceRemoval === 'function') {
+          rosterState.queuePresenceRemoval(canonicalFrom)
+        } else {
+          rosterState.removePresence(canonicalFrom)
+        }
       } else if (event.presence_type === 'available') {
-        rosterState.updatePresence(
-          canonicalFrom,
-          event.show ?? null,
-          priority,
-          event.status,
-          lastInteraction,
-        )
+        if (typeof rosterState.queuePresence === 'function') {
+          rosterState.queuePresence(
+            canonicalFrom,
+            event.show ?? null,
+            priority,
+            event.status,
+            lastInteraction,
+          )
+        } else {
+          rosterState.updatePresence(
+            canonicalFrom,
+            event.show ?? null,
+            priority,
+            event.status,
+            lastInteraction,
+          )
+        }
       } else if (event.presence_type === 'error') {
         rosterState.setPresenceError(fromBare, event.status || 'Presence error')
       } else if (event.presence_type === 'subscribe') {
@@ -1948,6 +2507,7 @@ export function applyEventToSdkStores(
         break
       }
       evictRoomFromChatStore(stores, roomJid)
+      flushPendingMucOccupants(stores, roomJid)
       const roomState = stores.room.getState()
       const existing = roomState.getRoom(roomJid)
       if (!existing) {
@@ -1975,22 +2535,28 @@ export function applyEventToSdkStores(
         break
       }
       evictRoomFromChatStore(stores, roomJid)
-      const roomState = stores.room.getState()
-      if (!roomState.getRoom(roomJid)) {
-        roomState.addRoom(
-          buildRoomFromSummaryAndBookmark(targetAccount, roomJid, undefined, undefined, [], [], undefined),
-        )
-      }
-      if (event.occupant.online) {
-        const existingOcc = roomState.getRoom(roomJid)?.occupants.get(event.occupant.nick)
-        const mappedOcc = mapMucOccupant(event.occupant, existingOcc)
-        roomState.addOccupant(roomJid, mappedOcc)
-        const room = roomState.getRoom(roomJid)
-        if (room && mappedOcc.nick === room.nickname) {
-          roomState.updateRoom(roomJid, { selfOccupant: mappedOcc })
+      let batch = occupantBatches.get(stores.room)
+      if (!batch) {
+        batch = {
+          stores,
+          byRoom: new Map(),
+          wrapFlush: options?.wrapOccupantFlush,
+          timer: null,
         }
-      } else {
-        roomState.removeOccupant(roomJid, event.occupant.nick)
+        occupantBatches.set(stores.room, batch)
+      } else if (options?.wrapOccupantFlush) {
+        batch.wrapFlush = options.wrapOccupantFlush
+      }
+      let roomMap = batch.byRoom.get(roomJid)
+      if (!roomMap) {
+        roomMap = new Map()
+        batch.byRoom.set(roomJid, roomMap)
+      }
+      roomMap.set(event.occupant.nick, { targetAccount, occupant: event.occupant })
+      if (batch.timer === null) {
+        batch.timer = setTimeout(() => {
+          flushPendingMucOccupants(stores)
+        }, 16)
       }
       break
     }
@@ -2042,6 +2608,7 @@ export function applyEventToSdkStores(
 
     case 'mucLeft': {
       const roomJid = bareJid(event.room_jid)
+      clearPendingMucOccupants(stores, roomJid)
       const roomState = stores.room.getState()
       if (roomState.getRoom(roomJid)) {
         roomState.updateRoom(roomJid, {
@@ -2147,11 +2714,13 @@ export function applyEventToSdkStores(
     }
 
     case 'rawStanza': {
-      const dir =
-        event.direction === 'in' || event.direction === 'incoming'
-          ? 'incoming'
-          : 'outgoing'
-      stores.console.getState().addPacket(dir, event.xml)
+      if (stores.console.getState().isOpen) {
+        const dir =
+          event.direction === 'in' || event.direction === 'incoming'
+            ? 'incoming'
+            : 'outgoing'
+        stores.console.getState().addPacket(dir, event.xml)
+      }
       break
     }
 

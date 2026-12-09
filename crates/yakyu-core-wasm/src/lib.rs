@@ -1,15 +1,15 @@
 // @scope.file yakyu_core_wasm.lib
-// @hash sha256:2c8896f4874da7f1
+// @hash sha256:1df902abc193a9b5
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core_wasm.crypto sha256:e547fa7d277e6594
 // @ref default yakyu_core_wasm.error sha256:1bcbe7385f34d4fa
-// @ref default yakyu_core_wasm.pump sha256:55caa32e363d12f2
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
-// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
-// @ref default yakyu_store.indexeddb sha256:f556a41696ad5433
+// @ref default yakyu_core_wasm.pump sha256:e46783d22a5ae382
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
+// @ref default yakyu_core.runtime sha256:b633865158804d70
+// @ref default yakyu_store.indexeddb sha256:bf8e003ccdb6ce5a
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
 // @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
-// @ref default yakyu_core.session sha256:9323469aadc2ea7e
+// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
 // @ref.ignore yakyu_openpgp.crypto : Vec::as_slice name collision with ZeroizingBytes::as_slice
 // @ref.ignore yakyu_xmpp.mock : test-only MockXmppServer used in #[cfg(test)]
 // WebAssembly Web Worker CoreBridge wrapper around `yakyu-core`, exposing multi-account IndexedDB/InMemory registration, read-only legacy key-slot inspection, RFC 7395 WebSocket connection with cooperative `CoreEvent` streaming, unified `CoreCommand` RPC dispatch, `UiSnapshot` hydration, and pure-crypto parity helpers. Intentionally omits plaintext chat-history export (CLI-only per architecture contract).
@@ -39,7 +39,7 @@ use yakyu_store::IndexedDbAccountStore;
 use yakyu_xmpp::transport_wasm::WasmWebSocketTransport;
 
 #[cfg(target_arch = "wasm32")]
-use crate::pump::InterruptibleWasmTransport;
+use crate::pump::{sleep_ms, InterruptibleWasmTransport, ATTACH_BOOTSTRAP_TIMEOUT_MS};
 use crate::error::{to_js_error, WasmErrorPayload};
 use crate::pump::PumpControl;
 
@@ -144,6 +144,27 @@ fn canonical_bare_jid(jid: &str) -> String {
         .to_ascii_lowercase()
 }
 
+fn command_mutates_snapshot_meta(cmd: &CoreCommand) -> bool {
+    !matches!(
+        cmd,
+        CoreCommand::SendChatState { .. }
+            | CoreCommand::MarkConversationRead { .. }
+            | CoreCommand::MarkDisplayed { .. }
+            | CoreCommand::SendMessage { .. }
+            | CoreCommand::EditMessage { .. }
+            | CoreCommand::RetractMessage { .. }
+            | CoreCommand::SendReaction { .. }
+            | CoreCommand::LoadMessages { .. }
+            | CoreCommand::FetchMam { .. }
+            | CoreCommand::SendRawIq { .. }
+            | CoreCommand::SendRawIqs { .. }
+            | CoreCommand::SendRawXml { .. }
+            | CoreCommand::VerifyConnection { .. }
+            | CoreCommand::SetRawStanzaCapture { .. }
+            | CoreCommand::SetCsi { .. }
+    )
+}
+
 #[derive(Clone)]
 pub(crate) struct WasmFastHandles {
     pub(crate) store: Arc<dyn AccountStore>,
@@ -232,6 +253,7 @@ impl YakyuCoreWasm {
             (Arc::new(InMemoryAccountStore::new(&bare)), "memory", false)
         };
 
+        self.pump.prepare_account_replace(&bare);
         let account_jid = {
             let mut rt = self.runtime.lock().await;
             let jid = rt
@@ -308,10 +330,25 @@ impl YakyuCoreWasm {
                         "status": session.status(),
                     }));
                 }
-                session
-                    .connect_and_bootstrap(Box::new(transport))
-                    .await
-                    .map_err(|e| WasmErrorPayload::from_core(&e))?;
+                let connect_timed_out_or_res = {
+                    let connect_fut =
+                        std::pin::pin!(session.connect_and_bootstrap(Box::new(transport)));
+                    let timeout_fut = std::pin::pin!(sleep_ms(ATTACH_BOOTSTRAP_TIMEOUT_MS));
+                    match futures::future::select(connect_fut, timeout_fut).await {
+                        futures::future::Either::Left((r, _)) => Ok(r),
+                        futures::future::Either::Right(((), _)) => Err(()),
+                    }
+                };
+                let connect_res = match connect_timed_out_or_res {
+                    Ok(r) => r,
+                    Err(()) => {
+                        session.drop_dead_connection_preserving_sm().await;
+                        Err(CoreError::Internal(
+                            "connect/bootstrap timed out after 25s".into(),
+                        ))
+                    }
+                };
+                connect_res.map_err(|e| WasmErrorPayload::from_core(&e))?;
                 if self.pump.disconnect_generation(&bare) != gen_before {
                     let _ = session.disconnect().await;
                     return Err(WasmErrorPayload::from_core(&CoreError::NotConnected(bare)));
@@ -390,13 +427,14 @@ impl YakyuCoreWasm {
                 account_jid,
                 conversation_jid,
                 before_timestamp_ms,
+                before_id,
                 limit,
             } => {
                 let handles = self.fast_handles_for(account_jid)?;
                 let query = MessagePageQuery {
                     conversation_jid: canonical_bare_jid(conversation_jid),
                     before_timestamp_ms: *before_timestamp_ms,
-                    before_id: None,
+                    before_id: before_id.clone(),
                     limit: *limit,
                 };
                 let res = handles
@@ -525,9 +563,22 @@ impl YakyuCoreWasm {
         }
 
         #[cfg(target_arch = "wasm32")]
+        if let CoreCommand::VerifyConnection {
+            account_jid,
+            force_ping,
+        } = &cmd
+        {
+            let bare = canonical_bare_jid(account_jid);
+            self.pump.nudge_account(&bare, *force_ping);
+            return Ok(json!({ "ok": true, "accountJid": bare, "nudged": true }));
+        }
+
+        #[cfg(target_arch = "wasm32")]
         if let CoreCommand::Connect { account_jid } = cmd {
             return self.connect_account_inner(&account_jid).await;
         }
+
+        let should_refresh_handles = command_mutates_snapshot_meta(&cmd);
 
         let stop_pump_for = match &cmd {
             CoreCommand::Disconnect { account_jid, .. }
@@ -568,7 +619,7 @@ impl YakyuCoreWasm {
                 .await
                 .map_err(|e| WasmErrorPayload::from_core(&e));
             if let Some(ref bare) = refresh_account_jid {
-                if remove_handles_for.is_none() || res.is_err() {
+                if (should_refresh_handles && remove_handles_for.is_none()) || res.is_err() {
                     self.refresh_fast_handles_from_runtime(&rt, bare);
                 }
             }

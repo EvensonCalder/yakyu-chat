@@ -17,7 +17,7 @@
 // @ref default openpgp.sequoia_pgp_plugin sha256:6d8e4208e112653f
 // @ref default openpgp.web_open_pgpplugin sha256:4419f414c75a4881
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
-// @ref default fluux.core_bridge.adapter.client sha256:626e4c75f60988be
+// @ref default fluux.core_bridge.adapter.client sha256:bbd2c34683d525c3
 // @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
 // Publish the plugin, its per-account registration state, and its local key state to the owning account.
 

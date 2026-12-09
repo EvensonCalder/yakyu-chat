@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.types
-// @hash sha256:451de549786872be
+// @hash sha256:6edcd29376e9017b
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // Canonical TypeScript types mirroring `crates/yakyu-core/src/protocol.rs` (exact serde JSON wire format), unified `CoreBridge` interface, structured error normalization, and Web Worker RPC envelopes shared identically by Tauri desktop/mobile and Web/PWA builds. Intentionally excludes CLI-only plaintext history export.
 
 export type AccountTransportMode = 'auto' | 'directTls' | 'startTls' | 'webSocket'
@@ -579,6 +579,8 @@ export type CoreCommand =
     }
   | { type: 'connect'; account_jid: string }
   | { type: 'disconnect'; account_jid: string; invalidate_fast_token?: boolean }
+  | { type: 'verifyConnection'; account_jid: string; force_ping?: boolean }
+  | { type: 'setRawStanzaCapture'; account_jid: string; enabled: boolean }
   | {
       type: 'setPresence'
       account_jid: string
@@ -661,6 +663,7 @@ export type CoreCommand =
       account_jid: string
       conversation_jid: string
       before_timestamp_ms?: number | null
+      before_id?: string | null
       limit?: number
     }
   | {
@@ -1013,6 +1016,12 @@ export type CoreCommand =
       account_jid: string
       iq_xml: string
     }
+  | {
+      type: 'sendRawIqs'
+      account_jid: string
+      iq_xmls: string[]
+      timeout_ms?: number
+    }
   // OpenPGP Full UI Lifecycle
   | {
       type: 'unlockOpenPgp'
@@ -1143,6 +1152,7 @@ export type CoreEvent =
       account_jid: string
       status: ConnectionStatus
       bound_jid?: string
+      fast_token?: FastTokenSnapshot | null
     }
   | { type: 'snapshotReady'; snapshot: UiSnapshot }
   | {

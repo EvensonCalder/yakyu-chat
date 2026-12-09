@@ -1,8 +1,8 @@
 // @scope.file yakyu_core_wasm.pump
-// @hash sha256:55caa32e363d12f2
+// @hash sha256:e46783d22a5ae382
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
-// @ref default yakyu_core.session sha256:9323469aadc2ea7e
+// @ref default yakyu_core.runtime sha256:b633865158804d70
+// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
@@ -38,6 +38,14 @@ mod wasm_impl {
     /// Deadline after sending a fire-and-forget keepalive ping with no incoming traffic (15 seconds).
     const KEEPALIVE_PING_TIMEOUT_MS: f64 = 15_000.0;
 
+    /// Fast deadline after `VerifyConnection { force_ping: true }` probe (5 seconds) so a
+    /// half-open WebSocket after PWA backgrounding is detected and reconnected promptly.
+    const VERIFY_PING_TIMEOUT_MS: f64 = 5_000.0;
+
+    /// Outer safety timeout (25 seconds) guarding `connect_and_bootstrap` while holding
+    /// `runtime.lock()` so a stalled handshake can never wedge the Web Worker permanently.
+    pub(crate) const ATTACH_BOOTSTRAP_TIMEOUT_MS: i32 = 25_000;
+
     /// Initial exponential backoff delay on unexpected WebSocket drop (1 second).
     const RECONNECT_INITIAL_MS: i32 = 1_000;
 
@@ -60,6 +68,10 @@ mod wasm_impl {
         reconnecting_accounts: Rc<RefCell<HashSet<String>>>,
         last_activity_ms: Rc<RefCell<HashMap<String, f64>>>,
         ping_sent_at_ms: Rc<RefCell<HashMap<String, f64>>>,
+        ping_timeout_ms: Rc<RefCell<HashMap<String, f64>>>,
+        ping_due_now: Rc<RefCell<HashSet<String>>>,
+        reconnect_wake_wakers: Rc<RefCell<HashMap<String, Waker>>>,
+        reconnect_nudged: Rc<RefCell<HashSet<String>>>,
         pump_running: Rc<Cell<bool>>,
     }
 
@@ -84,6 +96,10 @@ mod wasm_impl {
                 reconnecting_accounts: Rc::new(RefCell::new(HashSet::new())),
                 last_activity_ms: Rc::new(RefCell::new(HashMap::new())),
                 ping_sent_at_ms: Rc::new(RefCell::new(HashMap::new())),
+                ping_timeout_ms: Rc::new(RefCell::new(HashMap::new())),
+                ping_due_now: Rc::new(RefCell::new(HashSet::new())),
+                reconnect_wake_wakers: Rc::new(RefCell::new(HashMap::new())),
+                reconnect_nudged: Rc::new(RefCell::new(HashSet::new())),
                 pump_running: Rc::new(Cell::new(false)),
             }
         }
@@ -106,8 +122,20 @@ mod wasm_impl {
             self.connected_accounts.borrow_mut().clear();
             self.reconnecting_accounts.borrow_mut().clear();
             self.ping_sent_at_ms.borrow_mut().clear();
+            self.ping_timeout_ms.borrow_mut().clear();
+            self.ping_due_now.borrow_mut().clear();
             self.last_activity_ms.borrow_mut().clear();
             self.reconnect_epochs.borrow_mut().clear();
+            self.reconnect_nudged.borrow_mut().clear();
+            let wakers: Vec<Waker> = self
+                .reconnect_wake_wakers
+                .borrow_mut()
+                .drain()
+                .map(|(_, w)| w)
+                .collect();
+            for w in wakers {
+                w.wake();
+            }
             self.wake_yield();
             self.wake_resume();
         }
@@ -128,8 +156,14 @@ mod wasm_impl {
             }
             self.explicitly_disconnected.borrow_mut().remove(account_jid);
             self.reconnecting_accounts.borrow_mut().remove(account_jid);
+            self.reconnect_nudged.borrow_mut().remove(account_jid);
+            if let Some(w) = self.reconnect_wake_wakers.borrow_mut().remove(account_jid) {
+                w.wake();
+            }
             self.bump_reconnect_epoch(account_jid);
             self.ping_sent_at_ms.borrow_mut().remove(account_jid);
+            self.ping_timeout_ms.borrow_mut().remove(account_jid);
+            self.ping_due_now.borrow_mut().remove(account_jid);
             self.last_activity_ms
                 .borrow_mut()
                 .insert(account_jid.to_owned(), js_sys::Date::now());
@@ -175,6 +209,60 @@ mod wasm_impl {
             next
         }
 
+        /// Clear any stale connected/reconnecting pump state before `add_account_inner`
+        /// replaces an existing session, WITHOUT marking the account explicitly disconnected.
+        pub(crate) fn prepare_account_replace(&self, account_jid: &str) {
+            self.bump_reconnect_epoch(account_jid);
+            self.connected_accounts
+                .borrow_mut()
+                .retain(|j| j != account_jid);
+            self.reconnecting_accounts.borrow_mut().remove(account_jid);
+            self.reconnect_nudged.borrow_mut().remove(account_jid);
+            if let Some(w) = self.reconnect_wake_wakers.borrow_mut().remove(account_jid) {
+                w.wake();
+            }
+            self.ping_sent_at_ms.borrow_mut().remove(account_jid);
+            self.ping_timeout_ms.borrow_mut().remove(account_jid);
+            self.ping_due_now.borrow_mut().remove(account_jid);
+            self.last_activity_ms.borrow_mut().remove(account_jid);
+            self.wake_yield();
+        }
+
+        /// Wake a sleeping reconnect backoff immediately (0ms delay, resetting backoff to 1s)
+        /// or, when connected with `force_ping == true`, arm an immediate keepalive ping with
+        /// the fast 5s verify timeout so half-open WebSockets recover promptly on wake.
+        pub(crate) fn nudge_account(&self, account_jid: &str, force_ping: bool) {
+            if !self.alive.get() {
+                return;
+            }
+            let is_reconnecting = self.reconnecting_accounts.borrow().contains(account_jid);
+            if is_reconnecting {
+                self.reconnect_nudged
+                    .borrow_mut()
+                    .insert(account_jid.to_owned());
+                if let Some(w) = self.reconnect_wake_wakers.borrow_mut().remove(account_jid) {
+                    w.wake();
+                }
+            }
+            let is_connected = self
+                .connected_accounts
+                .borrow()
+                .iter()
+                .any(|j| j == account_jid);
+            if is_connected && force_ping {
+                if self.ping_sent_at_ms.borrow().contains_key(account_jid) {
+                    self.ping_timeout_ms
+                        .borrow_mut()
+                        .insert(account_jid.to_owned(), VERIFY_PING_TIMEOUT_MS);
+                } else {
+                    self.ping_due_now
+                        .borrow_mut()
+                        .insert(account_jid.to_owned());
+                }
+                self.request_rotate();
+            }
+        }
+
         /// Mark `account_jid` as explicitly disconnected (called on `Disconnect` / `RemoveAccount`)
         /// so no automatic reconnect is attempted.
         pub(crate) fn remove_connected_account(&self, account_jid: &str) {
@@ -191,7 +279,13 @@ mod wasm_impl {
                 .borrow_mut()
                 .retain(|j| j != account_jid);
             self.ping_sent_at_ms.borrow_mut().remove(account_jid);
+            self.ping_timeout_ms.borrow_mut().remove(account_jid);
+            self.ping_due_now.borrow_mut().remove(account_jid);
             self.reconnecting_accounts.borrow_mut().remove(account_jid);
+            self.reconnect_nudged.borrow_mut().remove(account_jid);
+            if let Some(w) = self.reconnect_wake_wakers.borrow_mut().remove(account_jid) {
+                w.wake();
+            }
             self.last_activity_ms.borrow_mut().remove(account_jid);
             self.wake_yield();
         }
@@ -203,7 +297,13 @@ mod wasm_impl {
             self.reconnect_epochs.borrow_mut().remove(account_jid);
             self.explicitly_disconnected.borrow_mut().remove(account_jid);
             self.reconnecting_accounts.borrow_mut().remove(account_jid);
+            self.reconnect_nudged.borrow_mut().remove(account_jid);
+            if let Some(w) = self.reconnect_wake_wakers.borrow_mut().remove(account_jid) {
+                w.wake();
+            }
             self.ping_sent_at_ms.borrow_mut().remove(account_jid);
+            self.ping_timeout_ms.borrow_mut().remove(account_jid);
+            self.ping_due_now.borrow_mut().remove(account_jid);
             self.last_activity_ms.borrow_mut().remove(account_jid);
         }
 
@@ -245,17 +345,47 @@ mod wasm_impl {
                 .borrow_mut()
                 .insert(account_jid.to_owned(), js_sys::Date::now());
             self.ping_sent_at_ms.borrow_mut().remove(account_jid);
+            self.ping_timeout_ms.borrow_mut().remove(account_jid);
         }
 
-        fn mark_ping_sent(&self, account_jid: &str) {
+        fn mark_ping_sent(&self, account_jid: &str, timeout_ms: f64) {
             self.ping_sent_at_ms
                 .borrow_mut()
                 .insert(account_jid.to_owned(), js_sys::Date::now());
+            self.ping_timeout_ms
+                .borrow_mut()
+                .insert(account_jid.to_owned(), timeout_ms);
         }
 
         fn ping_elapsed_ms(&self, account_jid: &str) -> Option<f64> {
             let sent = *self.ping_sent_at_ms.borrow().get(account_jid)?;
             Some((js_sys::Date::now() - sent).max(0.0))
+        }
+
+        fn ping_timeout_ms(&self, account_jid: &str) -> f64 {
+            self.ping_timeout_ms
+                .borrow()
+                .get(account_jid)
+                .copied()
+                .unwrap_or(KEEPALIVE_PING_TIMEOUT_MS)
+        }
+
+        fn take_ping_due_now(&self, account_jid: &str) -> bool {
+            self.ping_due_now.borrow_mut().remove(account_jid)
+        }
+
+        fn register_reconnect_wake_waker(&self, account_jid: &str, waker: &Waker) {
+            self.reconnect_wake_wakers
+                .borrow_mut()
+                .insert(account_jid.to_owned(), waker.clone());
+        }
+
+        fn clear_reconnect_wake_waker(&self, account_jid: &str) {
+            self.reconnect_wake_wakers.borrow_mut().remove(account_jid);
+        }
+
+        fn take_reconnect_nudge(&self, account_jid: &str) -> bool {
+            self.reconnect_nudged.borrow_mut().remove(account_jid)
         }
 
         fn idle_ms(&self, account_jid: &str) -> f64 {
@@ -367,7 +497,7 @@ mod wasm_impl {
         }
     }
 
-    async fn sleep_ms(delay_ms: i32) {
+    pub(crate) async fn sleep_ms(delay_ms: i32) {
         let done = Rc::new(Cell::new(false));
         let waker_slot: Rc<RefCell<Option<Waker>>> = Rc::new(RefCell::new(None));
         let done_cb = Rc::clone(&done);
@@ -391,6 +521,42 @@ mod wasm_impl {
             }
         })
         .await;
+    }
+
+    /// Sleep for `delay_ms`, returning `true` immediately if woken early by `nudge_account`
+    /// or `shutdown` (or `false` if the timer elapsed normally).
+    async fn sleep_ms_or_nudge(delay_ms: i32, control: &PumpControl, account_jid: &str) -> bool {
+        if !control.is_alive() || control.take_reconnect_nudge(account_jid) {
+            return true;
+        }
+        let done = Rc::new(Cell::new(false));
+        let waker_slot: Rc<RefCell<Option<Waker>>> = Rc::new(RefCell::new(None));
+        let done_cb = Rc::clone(&done);
+        let waker_cb = Rc::clone(&waker_slot);
+        let _guard = TimeoutGuard::schedule(delay_ms, move || {
+            done_cb.set(true);
+            let w = waker_cb.borrow_mut().take();
+            if let Some(w) = w {
+                w.wake();
+            }
+        });
+        if _guard.is_none() {
+            return false;
+        }
+        let nudged = futures::future::poll_fn(|cx| {
+            if !control.is_alive() || control.take_reconnect_nudge(account_jid) {
+                Poll::Ready(true)
+            } else if done.get() {
+                Poll::Ready(false)
+            } else {
+                *waker_slot.borrow_mut() = Some(cx.waker().clone());
+                control.register_reconnect_wake_waker(account_jid, cx.waker());
+                Poll::Pending
+            }
+        })
+        .await;
+        control.clear_reconnect_wake_waker(account_jid);
+        nudged
     }
 
     /// Lightweight wrapper around [`WasmWebSocketTransport`] kept for API compatibility;
@@ -588,10 +754,12 @@ mod wasm_impl {
             }
 
             // Non-blocking periodic XEP-0199 ping + SM `<r/>` keepalive:
-            //   1. If a probe is already in flight and no traffic arrived within 15s, drop dead socket.
-            //   2. Otherwise, once idle >= 45s, fire-and-forget a ping without holding the mutex across RTT!
+            //   1. If a probe is already in flight and no traffic arrived within its timeout
+            //      (5s for `VerifyConnection`, 15s for periodic keepalive), drop dead socket.
+            //   2. Otherwise, if `VerifyConnection` requested a probe or idle >= 45s, fire-and-forget
+            //      a ping without holding the mutex across RTT!
             if let Some(elapsed) = control.ping_elapsed_ms(&account_jid) {
-                if elapsed >= KEEPALIVE_PING_TIMEOUT_MS {
+                if elapsed >= control.ping_timeout_ms(&account_jid) {
                     // Before declaring the socket dead (e.g. after browser tab suspension or a
                     // long IQ draining buffered events), check non-blockingly for an already-queued
                     // pong or stanza on the WebSocket stream.
@@ -654,24 +822,32 @@ mod wasm_impl {
                         }
                     }
                 }
-            } else if control.idle_ms(&account_jid) >= KEEPALIVE_PING_MS as f64 {
-                match rt.send_keepalive_ping(&account_jid).await {
-                    Ok(()) => {
-                        control.mark_ping_sent(&account_jid);
-                    }
-                    Err(err) => {
-                        let msg = err.to_string();
-                        if let Ok(acc) = rt.account_mut(&account_jid) {
-                            acc.drop_dead_connection_preserving_sm().await;
+            } else {
+                let verify_due = control.take_ping_due_now(&account_jid);
+                if verify_due || control.idle_ms(&account_jid) >= KEEPALIVE_PING_MS as f64 {
+                    let timeout_ms = if verify_due {
+                        VERIFY_PING_TIMEOUT_MS
+                    } else {
+                        KEEPALIVE_PING_TIMEOUT_MS
+                    };
+                    match rt.send_keepalive_ping(&account_jid).await {
+                        Ok(()) => {
+                            control.mark_ping_sent(&account_jid, timeout_ms);
                         }
-                        rt.event_bus().emit(CoreEvent::Error {
-                            account_jid: Some(account_jid.clone()),
-                            code: err.code().to_owned(),
-                            message: msg,
-                        });
-                        drop(rt);
-                        control.schedule_reconnect(&account_jid, &runtime, &fast_handles);
-                        continue;
+                        Err(err) => {
+                            let msg = err.to_string();
+                            if let Ok(acc) = rt.account_mut(&account_jid) {
+                                acc.drop_dead_connection_preserving_sm().await;
+                            }
+                            rt.event_bus().emit(CoreEvent::Error {
+                                account_jid: Some(account_jid.clone()),
+                                code: err.code().to_owned(),
+                                message: msg,
+                            });
+                            drop(rt);
+                            control.schedule_reconnect(&account_jid, &runtime, &fast_handles);
+                            continue;
+                        }
                     }
                 }
             }
@@ -734,9 +910,8 @@ mod wasm_impl {
                     let slice_ms = if account_count > 1 {
                         MULTI_ACCOUNT_ROTATE_MS
                     } else if let Some(elapsed) = control.ping_elapsed_ms(&account_jid) {
-                        (KEEPALIVE_PING_TIMEOUT_MS - elapsed)
-                            .clamp(1_000.0, KEEPALIVE_PING_TIMEOUT_MS)
-                            as i32
+                        let timeout_ms = control.ping_timeout_ms(&account_jid);
+                        (timeout_ms - elapsed).clamp(250.0, timeout_ms) as i32
                     } else {
                         let remaining = (KEEPALIVE_PING_MS as f64 - control.idle_ms(&account_jid))
                             .clamp(1_000.0, KEEPALIVE_PING_MS as f64);
@@ -894,7 +1069,10 @@ mod wasm_impl {
                 break;
             }
 
-            sleep_ms(backoff_ms).await;
+            let nudged = sleep_ms_or_nudge(backoff_ms, &control, &account_jid).await;
+            if nudged {
+                backoff_ms = RECONNECT_INITIAL_MS;
+            }
 
             if is_superseded() {
                 break;
@@ -943,7 +1121,24 @@ mod wasm_impl {
                                 if session.is_connected() {
                                     break;
                                 }
-                                let res = session.connect_and_bootstrap(Box::new(transport)).await;
+                                let connect_timed_out_or_res = {
+                                    let connect_fut =
+                                        pin!(session.connect_and_bootstrap(Box::new(transport)));
+                                    let timeout_fut = pin!(sleep_ms(ATTACH_BOOTSTRAP_TIMEOUT_MS));
+                                    match futures::future::select(connect_fut, timeout_fut).await {
+                                        futures::future::Either::Left((r, _)) => Ok(r),
+                                        futures::future::Either::Right(((), _)) => Err(()),
+                                    }
+                                };
+                                let res = match connect_timed_out_or_res {
+                                    Ok(r) => r,
+                                    Err(()) => {
+                                        session.drop_dead_connection_preserving_sm().await;
+                                        Err(yakyu_core::CoreError::Internal(
+                                            "reconnect bootstrap timed out after 25s".into(),
+                                        ))
+                                    }
+                                };
                                 if res.is_ok() && is_superseded() {
                                     let _ = session.disconnect().await;
                                     break;
@@ -1003,6 +1198,7 @@ mod wasm_impl {
                     account_jid: account_jid.clone(),
                     status: ConnectionStatus::Reconnecting,
                     bound_jid: None,
+                    fast_token: None,
                 });
             }
             backoff_ms = (backoff_ms.saturating_mul(2)).min(RECONNECT_MAX_MS);
@@ -1032,6 +1228,11 @@ mod native_stub {
 
         pub(crate) fn shutdown(&self) {}
 
+        pub(crate) fn prepare_account_replace(&self, _account_jid: &str) {}
+
+        #[allow(dead_code)]
+        pub(crate) fn nudge_account(&self, _account_jid: &str, _force_ping: bool) {}
+
         pub(crate) fn remove_connected_account(&self, _account_jid: &str) {}
 
         pub(crate) fn prune_removed_account(&self, _account_jid: &str) {}
@@ -1041,7 +1242,10 @@ mod native_stub {
 }
 
 #[cfg(target_arch = "wasm32")]
-pub(crate) use wasm_impl::{spawn_event_forwarder, InterruptibleWasmTransport, PumpControl};
+pub(crate) use wasm_impl::{
+    sleep_ms, spawn_event_forwarder, InterruptibleWasmTransport, PumpControl,
+    ATTACH_BOOTSTRAP_TIMEOUT_MS,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native_stub::PumpControl;

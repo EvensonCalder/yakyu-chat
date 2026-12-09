@@ -1,5 +1,5 @@
 // @scope.file yakyu_core.protocol
-// @hash sha256:91d00b966b34099e
+// @hash sha256:10777b4f82ac4976
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
@@ -512,6 +512,15 @@ pub enum CoreCommand {
         account_jid: String,
         active: bool,
     },
+    VerifyConnection {
+        account_jid: String,
+        #[serde(default)]
+        force_ping: bool,
+    },
+    SetRawStanzaCapture {
+        account_jid: String,
+        enabled: bool,
+    },
     GetSnapshot {
         #[serde(default)]
         account_jid: Option<String>,
@@ -606,6 +615,8 @@ pub enum CoreCommand {
         conversation_jid: String,
         #[serde(default)]
         before_timestamp_ms: Option<i64>,
+        #[serde(default)]
+        before_id: Option<String>,
         #[serde(default = "default_page_limit")]
         limit: usize,
     },
@@ -1044,6 +1055,12 @@ pub enum CoreCommand {
         account_jid: String,
         iq_xml: String,
     },
+    SendRawIqs {
+        account_jid: String,
+        iq_xmls: Vec<String>,
+        #[serde(default)]
+        timeout_ms: Option<u64>,
+    },
 
     // --- OpenPGP Full UI Lifecycle ---
     UnlockOpenPgp {
@@ -1364,6 +1381,8 @@ pub enum CoreEvent {
         status: ConnectionStatus,
         #[serde(skip_serializing_if = "Option::is_none")]
         bound_jid: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fast_token: Option<FastTokenSnapshot>,
     },
     SnapshotReady {
         snapshot: UiSnapshot,

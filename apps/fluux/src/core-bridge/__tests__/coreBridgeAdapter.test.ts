@@ -18,7 +18,9 @@ import {
   RoomJoinError,
   buildSavedMessage,
   currentViewportGeneration,
+  fetchFastToken,
   reportViewport,
+  saveFastToken,
 } from '@fluux/sdk'
 import {
   NoRecoveryAvailableError,
@@ -5602,5 +5604,294 @@ describe('CoreBridge P0/P1/P2 parity regressions', () => {
     expect(rmPreview?.body).toBe('Decrypted Room after import')
     expect(rmPreview?.contentAvailability).toEqual({ state: 'ready' })
     expect(rmPreview?.encryptedPayload).toBeUndefined()
+  })
+
+  it('fixes MAM default <before/>, backward before_id pagination, after maxAutoPages, isGroupchatMessage priority, rawStanzaCapture gating, fast_token without 3rd snapshot, occupant batching, and no-op conversationUpdated', async () => {
+    const alice = 'alice@example.com'
+    const bob = 'bob@example.com'
+    const room = 'dev@conference.example.com'
+    const bridge = new MockCoreBridge('wasm-worker')
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+
+    // 1. queryMAM / queryRoomMAM without cursor sends `before: ''` (<before/> = newest 50)
+    bridge.onCommand('fetchMam', () => ({ complete: true, first: 'f1', last: 'l1' }))
+    bridge.onCommand('loadMessages', () => [])
+    await adapter.messages.queryMAM({ with: bob })
+    expect(bridge.dispatched.find(c => c.type === 'fetchMam')).toMatchObject({
+      type: 'fetchMam',
+      with: bob,
+      before: '',
+      after: null,
+    })
+
+    bridge.dispatched.length = 0
+    await adapter.messages.queryRoomMAM({ roomJid: room })
+    expect(bridge.dispatched.find(c => c.type === 'fetchMam')).toMatchObject({
+      type: 'fetchMam',
+      archive_jid: room,
+      before: '',
+      after: null,
+    })
+
+    // 2. queryMAM backward pagination passes `before_id` to `loadMessages` so same-ms messages are never skipped
+    const sameMs = 1_700_000_005_000
+    projectSnapshotToSdkStores(
+      {
+        ...makeAccountSnapshot(alice),
+        conversations: [makeConversation(alice, bob, { kind: 'chat' })],
+        recentMessages: {
+          [bob]: [makeMessage(alice, bob, 'anchor-id', { stanza_id: 'sid-anchor', timestamp_ms: sameMs })],
+        },
+      },
+      adapter.sdkStores,
+    )
+    bridge.dispatched.length = 0
+    await adapter.messages.queryMAM({ with: bob, before: 'sid-anchor' })
+    expect(bridge.dispatched.find(c => c.type === 'loadMessages')).toMatchObject({
+      type: 'loadMessages',
+      conversation_jid: bob,
+      before_timestamp_ms: sameMs,
+      before_id: 'anchor-id',
+    })
+
+    // 3. queryMAM forward `after` honors `maxAutoPages` and filters rows strictly after anchor
+    let pageCalls = 0
+    bridge.onCommand('fetchMam', () => {
+      pageCalls += 1
+      return pageCalls === 1
+        ? { complete: false, first: 'sid-p1', last: 'sid-p1-end' }
+        : { complete: true, first: 'sid-p2', last: 'sid-p2-end' }
+    })
+    bridge.onCommand('loadMessages', () => [
+      makeMessage(alice, bob, 'anchor-id', { stanza_id: 'sid-anchor', timestamp_ms: sameMs }),
+      makeMessage(alice, bob, 'after-1', { stanza_id: 'sid-p1', body: 'After 1', timestamp_ms: sameMs + 100 }),
+      makeMessage(alice, bob, 'after-2', { stanza_id: 'sid-p2', body: 'After 2', timestamp_ms: sameMs + 200 }),
+    ])
+    const forwardRes = await adapter.messages.queryMAM({
+      with: bob,
+      after: 'sid-anchor',
+      maxAutoPages: 3,
+    })
+    expect(pageCalls).toBe(2)
+    expect(forwardRes.messages.map(m => m.id)).toEqual(['after-1', 'after-2'])
+
+    // 4. isGroupchatMessage checks occupant_id / sender_nick BEFORE chat.hasConversation
+    const dualJid = 'migrated@conference.example.com'
+    adapter.sdkStores.chat.getState().addConversation({
+      id: dualJid,
+      name: 'Migrated',
+      type: 'chat',
+      unreadCount: 0,
+    })
+    applyEventToSdkStores(
+      {
+        type: 'messageReceived',
+        account_jid: alice,
+        message: makeMessage(alice, dualJid, 'gc-1', {
+          sender_jid: `${dualJid}/bob`,
+          sender_nick: 'bob',
+          occupant_id: 'occ-bob',
+          body: 'Actually groupchat',
+        }),
+      },
+      adapter.sdkStores,
+      alice,
+    )
+    expect(adapter.sdkStores.room.getState().messages.get(dualJid)?.some(m => m.id === 'gc-1')).toBe(true)
+
+    // 5. setRawStanzaCapture is OFF by default and toggles with console.setOpen and onStanza
+    bridge.dispatched.length = 0
+    adapter.sdkStores.console.getState().setOpen(true)
+    expect(bridge.dispatched).toContainEqual({
+      type: 'setRawStanzaCapture',
+      account_jid: alice,
+      enabled: true,
+    })
+    bridge.dispatched.length = 0
+    adapter.sdkStores.console.getState().setOpen(false)
+    expect(bridge.dispatched).toContainEqual({
+      type: 'setRawStanzaCapture',
+      account_jid: alice,
+      enabled: false,
+    })
+    bridge.dispatched.length = 0
+    const offStanza = adapter.onStanza(() => {})
+    expect(bridge.dispatched).toContainEqual({
+      type: 'setRawStanzaCapture',
+      account_jid: alice,
+      enabled: true,
+    })
+    bridge.dispatched.length = 0
+    offStanza()
+    expect(bridge.dispatched).toContainEqual({
+      type: 'setRawStanzaCapture',
+      account_jid: alice,
+      enabled: false,
+    })
+
+    // 6. connectionChanged with `fast_token` persists FAST token WITHOUT calling redundant getSnapshot()
+    saveFastToken(alice, { mechanism: 'HT-SHA-256-NONE', token: 'old-tok' })
+    const getSnapshotSpy = vi.spyOn(bridge, 'getSnapshot')
+    bridge.emit({
+      type: 'connectionChanged',
+      account_jid: alice,
+      status: { state: 'connected' },
+      bound_jid: `${alice}/web`,
+      fast_token: {
+        mechanism: 'HT-SHA-256-NONE',
+        token: 'rotated-tok-99',
+        userAgentId: 'ua-rotated-99',
+      },
+    })
+    expect(getSnapshotSpy).not.toHaveBeenCalled()
+    expect(fetchFastToken(alice)?.token).toBe('rotated-tok-99')
+    expect(localStorage.getItem('fluux:user-agent-id')).toBe('ua-rotated-99')
+
+    // 7. window 'online' listener dispatches verifyConnection({ force_ping: true })
+    bridge.dispatched.length = 0
+    window.dispatchEvent(new Event('online'))
+    expect(bridge.dispatched).toContainEqual({
+      type: 'verifyConnection',
+      account_jid: alice,
+      force_ping: true,
+    })
+
+    // 8. Batched mucOccupantUpdated flushes multiple occupants in a single store write
+    let roomUpdates = 0
+    const unsubRoom = adapter.sdkStores.room.subscribe(() => {
+      roomUpdates += 1
+    })
+    bridge.emit({
+      type: 'mucOccupantUpdated',
+      account_jid: alice,
+      occupant: { roomJid: room, nick: 'u1', hats: [], online: true },
+    })
+    bridge.emit({
+      type: 'mucOccupantUpdated',
+      account_jid: alice,
+      occupant: { roomJid: room, nick: 'u2', hats: [], online: true },
+    })
+    bridge.emit({
+      type: 'mucOccupantUpdated',
+      account_jid: alice,
+      occupant: { roomJid: room, nick: 'u3', hats: [], online: true },
+    })
+    await vi.waitFor(() => {
+      expect(adapter.sdkStores.room.getState().getRoom(room)?.occupants.size).toBe(3)
+    })
+    // Room creation (if new) + 1 batched occupant add (NOT 3 separate addOccupant writes)
+    expect(roomUpdates).toBeLessThanOrEqual(2)
+    unsubRoom()
+
+    adapter.destroy()
+  })
+
+  it('pipelines admin.fetchServerStats in ONE sendRawIqs batch, skips service subdomains, and publishes primary stats immediately before Batch 2', async () => {
+    const alice = 'admin@example.com'
+    const bridge = new MockCoreBridge()
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+
+    bridge.emit({
+      type: 'connectionChanged',
+      account_jid: alice,
+      status: { state: 'connected' },
+      bound_jid: `${alice}/desktop`,
+    })
+
+    const sendRawIqsBatches: Array<{ iq_xmls: string[]; timeout_ms?: number }> = []
+    let releaseBatch2!: () => void
+    const batch2Gate = new Promise<void>(resolve => {
+      releaseBatch2 = resolve
+    })
+
+    bridge.onCommand('sendRawIqs', async cmd => {
+      const c = cmd as { iq_xmls: string[]; timeout_ms?: number }
+      sendRawIqsBatches.push({ iq_xmls: [...c.iq_xmls], timeout_ms: c.timeout_ms })
+      if (sendRawIqsBatches.length === 1) {
+        return {
+          results: c.iq_xmls.map(xml => {
+            if (xml.includes('get-registered-users-num')) {
+              return {
+                id: 'r1',
+                ok: true,
+                xml: `<iq type="result" from="example.com"><command xmlns="http://jabber.org/protocol/commands" node="http://jabber.org/protocol/admin#get-registered-users-num" status="completed"><x xmlns="jabber:x:data" type="result"><field var="registeredusersnum"><value>42</value></field></x></command></iq>`,
+              }
+            }
+            if (xml.includes('get-online-users-num')) {
+              return {
+                id: 'r2',
+                ok: true,
+                xml: `<iq type="result" from="example.com"><command xmlns="http://jabber.org/protocol/commands" node="http://jabber.org/protocol/admin#get-online-users-num" status="completed"><x xmlns="jabber:x:data" type="result"><field var="onlineusersnum"><value>7</value></field></x></command></iq>`,
+              }
+            }
+            if (xml.includes('get-online-users-list')) {
+              return {
+                id: 'r3',
+                ok: true,
+                xml: `<iq type="result" from="example.com"><command xmlns="http://jabber.org/protocol/commands" node="http://jabber.org/protocol/admin#get-online-users-list" status="completed"><x xmlns="jabber:x:data" type="result"><field var="onlineuserjids" type="jid-multi"><value>a@example.com/1</value><value>b@example.com/2</value></field></x></command></iq>`,
+              }
+            }
+            if (xml.includes('jabber:iq:last')) {
+              return {
+                id: 'r4',
+                ok: true,
+                xml: `<iq type="result" from="example.com"><query xmlns="jabber:iq:last" seconds="86400"/></iq>`,
+              }
+            }
+            if (xml.includes('jabber:iq:version')) {
+              return {
+                id: 'r5',
+                ok: true,
+                xml: `<iq type="result" from="example.com"><query xmlns="jabber:iq:version"><name>Prosody</name><version>0.12.4</version></query></iq>`,
+              }
+            }
+            if (xml.includes('disco#items')) {
+              return {
+                id: 'r6',
+                ok: true,
+                xml: `<iq type="result" from="example.com"><query xmlns="http://jabber.org/protocol/disco#items"><item jid="conference.example.com"/><item jid="push.example.com"/><item jid="webpush.example.com"/><item jid="share.example.com"/><item jid="alt.example.org"/></query></iq>`,
+              }
+            }
+            return { id: 'err', ok: false, error: 'feature-not-implemented' }
+          }),
+        }
+      }
+      // Batch 2 (alt.example.org vhost probe) pauses until we verify primary stats are ALREADY rendered!
+      await batch2Gate
+      return {
+        results: c.iq_xmls.map(() => ({
+          id: 'v2',
+          ok: true,
+          xml: `<iq type="result" from="alt.example.org"><query xmlns="http://jabber.org/protocol/disco#items" node="http://jabber.org/protocol/commands"><item jid="alt.example.org" node="http://jabber.org/protocol/admin#get-registered-users-num"/></query></iq>`,
+        })),
+      }
+    })
+
+    const statsPromise = adapter.admin.fetchServerStats()
+
+    // Primary stats MUST already be populated in adminStore while Batch 2 is still in flight!
+    await vi.waitFor(() => {
+      const s = adapter.sdkStores.admin.getState().serverStats
+      expect(s?.registeredUsers).toBe(42)
+      expect(s?.onlineSessions).toBe(7)
+      expect(s?.onlineUsers).toBe(2)
+      expect(s?.uptimeSeconds).toBe(86400)
+      expect(s?.version).toBe('Prosody 0.12.4')
+      expect(s?.vhostCount).toBe(1)
+    })
+
+    // Batch 2 must ONLY probe `alt.example.org`, skipping `conference.`, `push.`, `webpush.`, `share.`!
+    expect(sendRawIqsBatches).toHaveLength(2)
+    expect(sendRawIqsBatches[0].timeout_ms).toBeLessThanOrEqual(5_000)
+    expect(sendRawIqsBatches[1].iq_xmls).toHaveLength(1)
+    expect(sendRawIqsBatches[1].iq_xmls[0]).toContain('to="alt.example.org"')
+
+    releaseBatch2()
+    const finalStats = await statsPromise
+    expect(finalStats.vhostCount).toBe(2)
+    expect(adapter.sdkStores.admin.getState().serverStats?.vhostCount).toBe(2)
+    expect(adapter.sdkStores.admin.getState().vhosts).toEqual(['example.com', 'alt.example.org'])
+
+    adapter.destroy()
   })
 })

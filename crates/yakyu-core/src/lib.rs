@@ -2,10 +2,10 @@
 // @hash sha256:9525944224642a3d
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_core.session sha256:9323469aadc2ea7e
-// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
+// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
+// @ref default yakyu_core.runtime sha256:b633865158804d70
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // Crate root for `yakyu-core`, re-exporting the unified multi-account XMPP + post-quantum OpenPGP client runtime, bridge protocol, pluggable E2EE layer, session driver, and native-only CLI plaintext history exporter.
 

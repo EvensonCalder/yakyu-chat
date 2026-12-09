@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.wasm_worker_bridge
-// @hash sha256:061ed1e3de709828
+// @hash sha256:be56b81cc52190a4
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:451de549786872be
+// @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
 // @ref default fluux.core_bridge.worker sha256:5d08a1720503c29a
 // Web/PWA `CoreBridge` implementation backed by a dedicated `yakyu-core-wasm` Web Worker over correlated `postMessage` RPC with per-request timeouts, `CoreEvent` fan-out, and read-only legacy IndexedDB key-slot probing for Passkey/passphrase migration. Intentionally omits plaintext history export.
 
@@ -78,6 +78,7 @@ export class WasmWorkerCoreBridge implements CoreBridge {
   private readonly listeners = new Set<(event: CoreEvent) => void>()
   private nextRequestId = 1
   private initialized = false
+  private hasInitializedOnce = false
   private disposed = false
   private initPromise: Promise<void> | null = null
   private versionInfo: WasmBridgeVersion | null = null
@@ -118,6 +119,19 @@ export class WasmWorkerCoreBridge implements CoreBridge {
     const message =
       (rawEvent as { message?: string } | null)?.message || 'WASM Core Worker encountered an error'
     const error = new CoreBridgeError('worker_crashed', message, rawEvent)
+    this.initialized = false
+    this.versionInfo = null
+    if (this.worker) {
+      try {
+        this.worker.removeEventListener('message', this.boundOnMessage)
+        this.worker.removeEventListener('error', this.boundOnError)
+        this.worker.removeEventListener('messageerror', this.boundOnError)
+        this.worker.terminate()
+      } catch {
+        // Ignore termination failures on an already-crashed worker.
+      }
+      this.worker = null
+    }
     this.rejectAllPending(error)
     this.emit({ type: 'error', code: error.code, message: error.message })
   }
@@ -175,72 +189,77 @@ export class WasmWorkerCoreBridge implements CoreBridge {
 
     this.versionInfo = version ?? null
     this.initialized = true
+    this.hasInitializedOnce = true
   }
 
   /**
    * Register an account in the WASM worker backed by IndexedDB (or in-memory store),
    * probing legacy private-key/Passkey slots read-only for seamless migration.
    */
-  async addAccount(
+  addAccount(
     config: AccountConfig,
     useIndexedDb: boolean = this.defaultUseIndexedDb,
   ): Promise<AddAccountWasmResult> {
-    this.ensureReady()
-    return this.sendRequest<AddAccountWasmResult>({
-      kind: 'request',
-      id: this.allocateId(),
-      op: 'addAccount',
-      config,
-      useIndexedDb,
-    })
-  }
-
-  /** Connect a registered account over RFC 7395 WebSocket inside the WASM worker. */
-  async connectAccount<T = unknown>(accountJid: string): Promise<T> {
-    this.ensureReady()
-    return this.sendRequest<T>({
-      kind: 'request',
-      id: this.allocateId(),
-      op: 'connectAccount',
-      accountJid,
-    })
-  }
-
-  async dispatch<T = unknown>(command: CoreCommand): Promise<T> {
-    this.ensureReady()
-    assertAllowedWasmCommand(command)
-
-    if (command.type === 'addAccount') {
-      return (await this.addAccount(command.config, this.defaultUseIndexedDb)) as T
-    }
-    if (command.type === 'connect') {
-      return this.connectAccount<T>(command.account_jid)
-    }
-
-    const timeoutMs =
-      command.type === 'uploadFile'
-        ? Math.max(this.requestTimeoutMs, UPLOAD_FILE_REQUEST_TIMEOUT_MS)
-        : this.requestTimeoutMs
-
-    return this.sendRequest<T>(
-      {
+    return this.withReadyWorker(() =>
+      this.sendRequest<AddAccountWasmResult>({
         kind: 'request',
         id: this.allocateId(),
-        op: 'dispatch',
-        command,
-      },
-      timeoutMs,
+        op: 'addAccount',
+        config,
+        useIndexedDb,
+      }),
     )
   }
 
-  async getSnapshot(accountJid?: string): Promise<UiSnapshot> {
-    this.ensureReady()
-    return this.sendRequest<UiSnapshot>({
-      kind: 'request',
-      id: this.allocateId(),
-      op: 'snapshot',
-      accountJid,
+  /** Connect a registered account over RFC 7395 WebSocket inside the WASM worker. */
+  connectAccount<T = unknown>(accountJid: string): Promise<T> {
+    return this.withReadyWorker(() =>
+      this.sendRequest<T>({
+        kind: 'request',
+        id: this.allocateId(),
+        op: 'connectAccount',
+        accountJid,
+      }),
+    )
+  }
+
+  dispatch<T = unknown>(command: CoreCommand): Promise<T> {
+    return this.withReadyWorker(() => {
+      assertAllowedWasmCommand(command)
+
+      if (command.type === 'addAccount') {
+        return this.addAccount(command.config, this.defaultUseIndexedDb) as Promise<T>
+      }
+      if (command.type === 'connect') {
+        return this.connectAccount<T>(command.account_jid)
+      }
+
+      const timeoutMs =
+        command.type === 'uploadFile'
+          ? Math.max(this.requestTimeoutMs, UPLOAD_FILE_REQUEST_TIMEOUT_MS)
+          : this.requestTimeoutMs
+
+      return this.sendRequest<T>(
+        {
+          kind: 'request',
+          id: this.allocateId(),
+          op: 'dispatch',
+          command,
+        },
+        timeoutMs,
+      )
     })
+  }
+
+  getSnapshot(accountJid?: string): Promise<UiSnapshot> {
+    return this.withReadyWorker(() =>
+      this.sendRequest<UiSnapshot>({
+        kind: 'request',
+        id: this.allocateId(),
+        op: 'snapshot',
+        accountJid,
+      }),
+    )
   }
 
   /**
@@ -324,6 +343,30 @@ export class WasmWorkerCoreBridge implements CoreBridge {
     }
 
     this.listeners.clear()
+  }
+
+  private withReadyWorker<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.disposed) {
+      return Promise.reject(
+        new CoreBridgeError('disposed', 'WasmWorkerCoreBridge has been disposed'),
+      )
+    }
+    if (!this.worker || !this.initialized) {
+      if (this.hasInitializedOnce) {
+        return this.init().then(fn)
+      }
+      return Promise.reject(
+        new CoreBridgeError(
+          'not_initialized',
+          'WasmWorkerCoreBridge is not initialized; call init() first',
+        ),
+      )
+    }
+    try {
+      return fn()
+    } catch (err) {
+      return Promise.reject(err)
+    }
   }
 
   private ensureReady(): void {

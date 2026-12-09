@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.transport_native
-// @hash sha256:a29ab43b8ff10a8b
+// @hash sha256:0497d4637bb3e891
 // @ref default yakyu_xmpp.error sha256:146a04d222943891
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // Implement native Tokio + rustls XMPP TCP transport with RFC 6120 / XEP-0368 DNS SRV discovery (`_xmpps-client._tcp` Direct TLS and `_xmpp-client._tcp` STARTTLS), system + webpki root certs, and XEP-0363 HTTP PUT upload helper.
@@ -405,26 +405,39 @@ impl XmppTransport for NativeTcpTransport {
     }
 
     async fn send_raw(&mut self, xml: &str) -> Result<()> {
-        match &mut self.stream {
-            NativeStream::Plain(s) => {
-                s.write_all(xml.as_bytes())
+        const NATIVE_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+        let bytes = xml.as_bytes();
+        let outcome = match &mut self.stream {
+            NativeStream::Plain(s) => tokio::time::timeout(NATIVE_WRITE_TIMEOUT, async {
+                s.write_all(bytes)
                     .await
                     .map_err(|e| XmppError::Transport(format!("TCP write: {e}")))?;
                 s.flush()
                     .await
-                    .map_err(|e| XmppError::Transport(format!("TCP flush: {e}")))?;
-                Ok(())
-            }
-            NativeStream::Tls(s) => {
-                s.write_all(xml.as_bytes())
+                    .map_err(|e| XmppError::Transport(format!("TCP flush: {e}")))
+            })
+            .await
+            .map_err(|_| XmppError::Timeout("TCP write timed out".into())),
+            NativeStream::Tls(s) => tokio::time::timeout(NATIVE_WRITE_TIMEOUT, async {
+                s.write_all(bytes)
                     .await
                     .map_err(|e| XmppError::Transport(format!("TLS write: {e}")))?;
                 s.flush()
                     .await
-                    .map_err(|e| XmppError::Transport(format!("TLS flush: {e}")))?;
-                Ok(())
+                    .map_err(|e| XmppError::Transport(format!("TLS flush: {e}")))
+            })
+            .await
+            .map_err(|_| XmppError::Timeout("TLS write timed out".into())),
+            NativeStream::Closed => return Err(XmppError::Disconnected("transport closed".into())),
+        };
+        match outcome {
+            Ok(res) => res,
+            Err(timeout_err) => {
+                // Drop the stalled/half-open stream so a partial write can never corrupt
+                // subsequent XML/TLS framing.
+                self.stream = NativeStream::Closed;
+                Err(timeout_err)
             }
-            NativeStream::Closed => Err(XmppError::Disconnected("transport closed".into())),
         }
     }
 
@@ -489,12 +502,13 @@ impl XmppTransport for NativeTcpTransport {
     }
 
     async fn close(&mut self) -> Result<()> {
+        const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
         match std::mem::replace(&mut self.stream, NativeStream::Closed) {
             NativeStream::Plain(mut s) => {
-                let _ = s.shutdown().await;
+                let _ = tokio::time::timeout(CLOSE_TIMEOUT, s.shutdown()).await;
             }
             NativeStream::Tls(mut s) => {
-                let _ = s.shutdown().await;
+                let _ = tokio::time::timeout(CLOSE_TIMEOUT, s.shutdown()).await;
             }
             NativeStream::Closed => {}
         }

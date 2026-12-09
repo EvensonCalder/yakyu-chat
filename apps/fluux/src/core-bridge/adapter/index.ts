@@ -1,9 +1,9 @@
 // @scope.file fluux.core_bridge.adapter.index
 // @hash sha256:1087cb356cc55e7d
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:964f8832ba619752
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:3c919fed5d263a7c
 // @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
-// @ref default fluux.core_bridge.adapter.client sha256:626e4c75f60988be
+// @ref default fluux.core_bridge.adapter.client sha256:bbd2c34683d525c3
 // Barrel re-exporting the 2-layer strangler-fig `CoreBridge` adapter (`projectSnapshotToSdkStores`, `applyEventToSdkStores`, `CoreBridgeE2EEAdapter`, `CoreBridgeClientAdapter`, and `isCoreBridgeClientAdapter`).
 
 export {

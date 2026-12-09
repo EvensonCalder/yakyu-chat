@@ -1,11 +1,12 @@
 // @scope.file yakyu_store.indexeddb
-// @hash sha256:f556a41696ad5433
+// @hash sha256:bf8e003ccdb6ce5a
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
+// @ref default yakyu_store.message_index sha256:f32fd978e0bc73bb
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
 // @ref default yakyu_store.traits sha256:fa499829691f5920
 // Browser/Web-Worker IndexedDB implementation of `AccountStore` scoped to `yakyu-core:<jid>` so it never collides with legacy `fluux-e2ee-*` private-key databases while offering read-only legacy slot inspection.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
@@ -17,11 +18,14 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{
-    IdbDatabase, IdbFactory, IdbOpenDbRequest, IdbRequest, IdbTransaction, IdbTransactionMode,
-    WorkerGlobalScope,
+    IdbDatabase, IdbFactory, IdbKeyRange, IdbOpenDbRequest, IdbRequest, IdbTransaction,
+    IdbTransactionMode, WorkerGlobalScope,
 };
 
 use crate::error::{StoreError, StoreResult};
+use crate::message_index::{
+    encode_kv_key, encode_msg_key, utf16_prefix_upper_bound, MessageIndex,
+};
 use crate::models::{
     AccountRecord, ConversationRecord, DeliveryState, MamCursorRecord, MessagePageQuery,
     MessageRecord, MucBookmarkRecord, PeerCertCacheRecord, ReactionRecord, ReadMarkerRecord,
@@ -58,12 +62,6 @@ const META_KEY_SM_RESUME: &str = "sm_resume";
 const META_KEY_BLOCKED_JIDS: &str = "blocked_jids";
 
 const LEGACY_E2EE_STORE_NAME: &str = "kv";
-
-/// Length-prefixed encoding for `(namespace, key)` so arbitrary characters in either
-/// component never collide while preserving direct `starts_with` prefix matching.
-fn encode_kv_key(namespace: &str, key: &str) -> String {
-    format!("{}:{namespace}:{key}", namespace.len())
-}
 
 fn format_js_value(val: &JsValue) -> String {
     if let Some(text) = val.as_string() {
@@ -394,10 +392,6 @@ async fn open_existing_readonly(db_name: &str) -> StoreResult<Option<IdbDatabase
     Ok(Some(db))
 }
 
-fn encode_msg_key(conversation_jid: &str, id: &str) -> String {
-    encode_kv_key(conversation_jid, id)
-}
-
 fn legacy_e2ee_db_candidates(account_jid: &str) -> Vec<(String, bool)> {
     let sanitized: String = account_jid
         .chars()
@@ -426,15 +420,27 @@ impl Drop for IdbCloseGuard {
     }
 }
 
+#[derive(Default)]
+struct MessageCacheState {
+    loaded: bool,
+    generation: u64,
+    loading_promise: Option<Promise>,
+    index: MessageIndex,
+}
+
 /// Browser / Web Worker IndexedDB implementation of [`AccountStore`].
 ///
 /// Scoped to `yakyu-core:<account_jid>` so its object stores never collide with
 /// legacy `fluux-e2ee-*` or `fluux-e2ee:v2:*` OpenPGP private-key databases.
+/// Keeps the on-disk IndexedDB v1 format unchanged while maintaining a lazily
+/// hydrated in-memory [`MessageIndex`] cache so message lookups, pagination, and
+/// upserts never perform repeated O(M) full-store scans.
 #[derive(Clone)]
 pub struct IndexedDbAccountStore {
     account_jid: String,
     db_name: String,
     db: IdbDatabase,
+    message_cache: Rc<RefCell<MessageCacheState>>,
 }
 
 impl std::fmt::Debug for IndexedDbAccountStore {
@@ -461,6 +467,7 @@ impl IndexedDbAccountStore {
             account_jid,
             db_name,
             db,
+            message_cache: Rc::new(RefCell::new(MessageCacheState::default())),
         })
     }
 
@@ -487,6 +494,7 @@ impl IndexedDbAccountStore {
             account_jid,
             db_name,
             db: db.clone(),
+            message_cache: Rc::new(RefCell::new(MessageCacheState::default())),
         };
         let _close_guard = IdbCloseGuard(db);
         store.purge_account_data(preserve_openpgp_keys).await?;
@@ -668,6 +676,111 @@ impl IndexedDbAccountStore {
         }
         Ok(out)
     }
+
+    async fn load_all_messages_from_idb(&self) -> StoreResult<Vec<(String, MessageRecord)>> {
+        let tx = self.tx_single(STORE_MESSAGES, IdbTransactionMode::Readonly)?;
+        let store = tx
+            .object_store(STORE_MESSAGES)
+            .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+        let keys_req = store
+            .get_all_keys()
+            .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+        let vals_req = store
+            .get_all()
+            .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+
+        let (keys_promise, _keys_guard) = request_promise(&keys_req);
+        let (vals_promise, _vals_guard) = request_promise(&vals_req);
+
+        let keys_arr: Array = JsFuture::from(keys_promise)
+            .await
+            .map_err(|e| StoreError::Database(format_js_value(&e)))?
+            .dyn_into()
+            .map_err(|_| {
+                StoreError::Database(format!(
+                    "getAllKeys on '{STORE_MESSAGES}' was not an Array"
+                ))
+            })?;
+        let vals_arr: Array = JsFuture::from(vals_promise)
+            .await
+            .map_err(|e| StoreError::Database(format_js_value(&e)))?
+            .dyn_into()
+            .map_err(|_| {
+                StoreError::Database(format!("getAll on '{STORE_MESSAGES}' was not an Array"))
+            })?;
+
+        let len = keys_arr.length().min(vals_arr.length());
+        let mut out = Vec::with_capacity(len as usize);
+        for idx in 0..len {
+            let Some(raw_key) = keys_arr.get(idx).as_string() else {
+                continue;
+            };
+            if let Some(text) = vals_arr.get(idx).as_string() {
+                out.push((raw_key, serde_json::from_str(&text)?));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Lazily hydrate the in-memory [`MessageIndex`] from `STORE_MESSAGES` at most once per
+    /// store session, coalescing concurrent callers behind a single in-flight IndexedDB read.
+    async fn ensure_messages_loaded(&self) -> StoreResult<()> {
+        loop {
+            let maybe_wait = {
+                let state = self.message_cache.borrow();
+                if state.loaded {
+                    return Ok(());
+                }
+                state.loading_promise.clone()
+            };
+            if let Some(promise) = maybe_wait {
+                let _ = JsFuture::from(promise).await;
+                continue;
+            }
+
+            let mut resolve_slot: Option<Function> = None;
+            let promise = Promise::new(&mut |resolve, _reject| {
+                resolve_slot = Some(resolve);
+            });
+            let generation = {
+                let mut state = self.message_cache.borrow_mut();
+                state.loading_promise = Some(promise);
+                state.generation
+            };
+
+            struct HydrationGuard {
+                cache: Rc<RefCell<MessageCacheState>>,
+                resolve: Option<Function>,
+            }
+            impl Drop for HydrationGuard {
+                fn drop(&mut self) {
+                    self.cache.borrow_mut().loading_promise = None;
+                    if let Some(resolve) = self.resolve.take() {
+                        let _ = resolve.call1(&JsValue::NULL, &JsValue::UNDEFINED);
+                    }
+                }
+            }
+
+            let _guard = HydrationGuard {
+                cache: Rc::clone(&self.message_cache),
+                resolve: resolve_slot,
+            };
+
+            let records = self.load_all_messages_from_idb().await?;
+            {
+                let mut state = self.message_cache.borrow_mut();
+                if state.generation == generation {
+                    state.index.clear();
+                    for (raw_key, msg) in records {
+                        state.index.insert_from_storage(raw_key, msg);
+                    }
+                    state.loaded = true;
+                }
+            }
+            return Ok(());
+        }
+    }
+
     /// Atomically read-modify-put a single `ConversationRecord` synchronously inside
     /// `req.onsuccess` on one `Readwrite` IDBTransaction (avoiding Safari/WebKit
     /// `TransactionInactiveError` and preventing concurrent field clobbering).
@@ -772,36 +885,8 @@ impl AccountStore for IndexedDbAccountStore {
     }
 
     async fn upsert_message(&self, msg: &MessageRecord) -> StoreResult<()> {
-        let mut keys_to_delete: Vec<String> = Vec::new();
-        if let Some(ref sid) = msg.stanza_id {
-            let all: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-            for existing in all {
-                if existing.conversation_jid == msg.conversation_jid
-                    && existing.stanza_id.as_deref() == Some(sid.as_str())
-                    && existing.id != msg.id
-                {
-                    keys_to_delete.push(encode_msg_key(&existing.conversation_jid, &existing.id));
-                    if let Some(legacy) = self
-                        .get_json::<MessageRecord>(STORE_MESSAGES, &existing.id)
-                        .await?
-                    {
-                        if legacy.conversation_jid == msg.conversation_jid {
-                            keys_to_delete.push(existing.id);
-                        }
-                    }
-                }
-            }
-        }
-        // Clean up any legacy bare-ID record belonging to THIS conversation so `get_all_json`
-        // never returns duplicates and `get_message` never returns a stale copy.
-        if let Some(legacy) = self
-            .get_json::<MessageRecord>(STORE_MESSAGES, &msg.id)
-            .await?
-        {
-            if legacy.conversation_jid == msg.conversation_jid {
-                keys_to_delete.push(msg.id.clone());
-            }
-        }
+        self.ensure_messages_loaded().await?;
+        let keys_to_delete = self.message_cache.borrow().index.plan_upsert_deletes(msg);
 
         let composite_key = encode_msg_key(&msg.conversation_jid, &msg.id);
         let json = serde_json::to_string(msg)?;
@@ -820,22 +905,17 @@ impl AccountStore for IndexedDbAccountStore {
                 &JsValue::from_str(&composite_key),
             )
             .map_err(|e| StoreError::Database(format_js_value(&e)))?;
-        await_transaction(&tx).await
+        await_transaction(&tx).await?;
+        self.message_cache
+            .borrow_mut()
+            .index
+            .apply_upsert(msg.clone());
+        Ok(())
     }
 
     async fn get_message(&self, id: &str) -> StoreResult<Option<MessageRecord>> {
-        if let Some(m) = self.get_json::<MessageRecord>(STORE_MESSAGES, id).await? {
-            return Ok(Some(m));
-        }
-        let all: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-        Ok(all
-            .into_iter()
-            .filter(|m| m.id == id)
-            .max_by(|a, b| {
-                a.timestamp_ms
-                    .cmp(&b.timestamp_ms)
-                    .then_with(|| a.conversation_jid.cmp(&b.conversation_jid))
-            }))
+        self.ensure_messages_loaded().await?;
+        Ok(self.message_cache.borrow().index.get_message(id))
     }
 
     async fn get_message_in_conversation(
@@ -843,19 +923,12 @@ impl AccountStore for IndexedDbAccountStore {
         conversation_jid: &str,
         id: &str,
     ) -> StoreResult<Option<MessageRecord>> {
-        let composite_key = encode_msg_key(conversation_jid, id);
-        if let Some(m) = self
-            .get_json::<MessageRecord>(STORE_MESSAGES, &composite_key)
-            .await?
-        {
-            return Ok(Some(m));
-        }
-        if let Some(m) = self.get_json::<MessageRecord>(STORE_MESSAGES, id).await? {
-            if m.conversation_jid == conversation_jid {
-                return Ok(Some(m));
-            }
-        }
-        Ok(None)
+        self.ensure_messages_loaded().await?;
+        Ok(self
+            .message_cache
+            .borrow()
+            .index
+            .get_message_in_conversation(conversation_jid, id))
     }
 
     async fn get_message_by_stanza_id(
@@ -863,10 +936,12 @@ impl AccountStore for IndexedDbAccountStore {
         conversation_jid: &str,
         stanza_id: &str,
     ) -> StoreResult<Option<MessageRecord>> {
-        let all: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-        Ok(all.into_iter().find(|m| {
-            m.conversation_jid == conversation_jid && m.stanza_id.as_deref() == Some(stanza_id)
-        }))
+        self.ensure_messages_loaded().await?;
+        Ok(self
+            .message_cache
+            .borrow()
+            .index
+            .get_message_by_stanza_id(conversation_jid, stanza_id))
     }
 
     async fn get_message_by_origin_id(
@@ -874,44 +949,20 @@ impl AccountStore for IndexedDbAccountStore {
         conversation_jid: &str,
         origin_id: &str,
     ) -> StoreResult<Option<MessageRecord>> {
-        let all: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-        Ok(all
-            .into_iter()
-            .filter(|m| {
-                m.conversation_jid == conversation_jid && m.origin_id.as_deref() == Some(origin_id)
-            })
-            .max_by(|a, b| a.timestamp_ms.cmp(&b.timestamp_ms).then_with(|| a.id.cmp(&b.id))))
+        self.ensure_messages_loaded().await?;
+        Ok(self
+            .message_cache
+            .borrow()
+            .index
+            .get_message_by_origin_id(conversation_jid, origin_id))
     }
 
     async fn list_messages(&self, query: &MessagePageQuery) -> StoreResult<Vec<MessageRecord>> {
         if query.limit == 0 {
             return Ok(Vec::new());
         }
-        let all: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-        let mut matched: Vec<MessageRecord> = all
-            .into_iter()
-            .filter(|m| {
-                if m.conversation_jid != query.conversation_jid {
-                    return false;
-                }
-                match (query.before_timestamp_ms, query.before_id.as_deref()) {
-                    (Some(before_ts), Some(before_id)) => {
-                        m.timestamp_ms < before_ts
-                            || (m.timestamp_ms == before_ts && m.id.as_str() < before_id)
-                    }
-                    (Some(before_ts), None) => m.timestamp_ms < before_ts,
-                    (None, _) => true,
-                }
-            })
-            .collect();
-        matched.sort_by(|a, b| {
-            b.timestamp_ms
-                .cmp(&a.timestamp_ms)
-                .then_with(|| b.id.cmp(&a.id))
-        });
-        matched.truncate(query.limit);
-        matched.reverse();
-        Ok(matched)
+        self.ensure_messages_loaded().await?;
+        Ok(self.message_cache.borrow().index.list_messages(query))
     }
 
     async fn list_recent_messages_per_conversation(
@@ -921,24 +972,12 @@ impl AccountStore for IndexedDbAccountStore {
         if limit_per_conv == 0 {
             return Ok(BTreeMap::new());
         }
-        let all: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-        let mut grouped: BTreeMap<String, Vec<MessageRecord>> = BTreeMap::new();
-        for msg in all {
-            grouped
-                .entry(msg.conversation_jid.clone())
-                .or_default()
-                .push(msg);
-        }
-        for msgs in grouped.values_mut() {
-            msgs.sort_by(|a, b| {
-                b.timestamp_ms
-                    .cmp(&a.timestamp_ms)
-                    .then_with(|| b.id.cmp(&a.id))
-            });
-            msgs.truncate(limit_per_conv);
-            msgs.reverse();
-        }
-        Ok(grouped)
+        self.ensure_messages_loaded().await?;
+        Ok(self
+            .message_cache
+            .borrow()
+            .index
+            .list_recent_messages_per_conversation(limit_per_conv))
     }
 
     async fn search_messages(
@@ -947,40 +986,15 @@ impl AccountStore for IndexedDbAccountStore {
         conversation_jid: Option<&str>,
         limit: usize,
     ) -> StoreResult<Vec<MessageRecord>> {
-        if limit == 0 {
+        if limit == 0 || query_text.trim().is_empty() {
             return Ok(Vec::new());
         }
-        let tokens: Vec<String> = query_text
-            .split_whitespace()
-            .map(|t| t.to_lowercase())
-            .filter(|t| !t.is_empty())
-            .collect();
-        if tokens.is_empty() {
-            return Ok(Vec::new());
-        }
-        let all: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-        let mut matched: Vec<MessageRecord> = all
-            .into_iter()
-            .filter(|m| {
-                if m.retracted {
-                    return false;
-                }
-                if let Some(conv) = conversation_jid {
-                    if m.conversation_jid != conv {
-                        return false;
-                    }
-                }
-                let lower = m.body.to_lowercase();
-                tokens.iter().all(|tok| lower.contains(tok))
-            })
-            .collect();
-        matched.sort_by(|a, b| {
-            b.timestamp_ms
-                .cmp(&a.timestamp_ms)
-                .then_with(|| b.id.cmp(&a.id))
-        });
-        matched.truncate(limit);
-        Ok(matched)
+        self.ensure_messages_loaded().await?;
+        Ok(self
+            .message_cache
+            .borrow()
+            .index
+            .search_messages(query_text, conversation_jid, limit))
     }
 
     async fn mark_message_retracted(
@@ -1050,42 +1064,42 @@ impl AccountStore for IndexedDbAccountStore {
         conversation_jid: &str,
         id: &str,
     ) -> StoreResult<bool> {
-        let key = encode_msg_key(conversation_jid, id);
-        let mut deleted = self.delete_key(STORE_MESSAGES, &key).await?;
-        if let Some(legacy) = self.get_json::<MessageRecord>(STORE_MESSAGES, id).await? {
-            if legacy.conversation_jid == conversation_jid && self.delete_key(STORE_MESSAGES, id).await? {
-                deleted = true;
-            }
+        self.ensure_messages_loaded().await?;
+        let keys_to_delete = self
+            .message_cache
+            .borrow()
+            .index
+            .plan_delete_message(conversation_jid, id);
+        if keys_to_delete.is_empty() {
+            return Ok(false);
         }
-        Ok(deleted)
+        let tx = self.tx_single(STORE_MESSAGES, IdbTransactionMode::Readwrite)?;
+        let store = tx
+            .object_store(STORE_MESSAGES)
+            .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+        for key in keys_to_delete {
+            store
+                .delete(&JsValue::from_str(&key))
+                .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+        }
+        await_transaction(&tx).await?;
+        self.message_cache
+            .borrow_mut()
+            .index
+            .remove_in_conversation(conversation_jid, id);
+        Ok(true)
     }
 
     async fn list_pending_openpgp_messages(
         &self,
         conversation_jid: Option<&str>,
     ) -> StoreResult<Vec<MessageRecord>> {
-        let all: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-        let mut out: Vec<MessageRecord> = all
-            .into_iter()
-            .filter(|m| {
-                if m.retracted {
-                    return false;
-                }
-                if let Some(conv) = conversation_jid {
-                    if m.conversation_jid != conv {
-                        return false;
-                    }
-                }
-                m.security.as_ref().is_some_and(|s| {
-                    s.protocol_id == "openpgp"
-                        && (s.trust == crate::models::MessageTrust::Rejected
-                            || (s.trust == crate::models::MessageTrust::Untrusted
-                                && s.fingerprint.is_none()))
-                })
-            })
-            .collect();
-        out.sort_by(|a, b| a.timestamp_ms.cmp(&b.timestamp_ms).then_with(|| a.id.cmp(&b.id)));
-        Ok(out)
+        self.ensure_messages_loaded().await?;
+        Ok(self
+            .message_cache
+            .borrow()
+            .index
+            .list_pending_openpgp_messages(conversation_jid))
     }
 
     async fn upsert_conversation(&self, conv: &ConversationRecord) -> StoreResult<()> {
@@ -1133,17 +1147,13 @@ impl AccountStore for IndexedDbAccountStore {
     }
 
     async fn delete_conversation(&self, jid: &str) -> StoreResult<bool> {
+        self.ensure_messages_loaded().await?;
         let existed = self.key_exists(STORE_CONVERSATIONS, jid).await?;
-        let all_msgs: Vec<MessageRecord> = self.get_all_json(STORE_MESSAGES).await?;
-        let mut msg_keys: Vec<String> = Vec::new();
-        for m in all_msgs.into_iter().filter(|m| m.conversation_jid == jid) {
-            msg_keys.push(encode_msg_key(&m.conversation_jid, &m.id));
-            if let Some(legacy) = self.get_json::<MessageRecord>(STORE_MESSAGES, &m.id).await? {
-                if legacy.conversation_jid == jid {
-                    msg_keys.push(m.id);
-                }
-            }
-        }
+        let msg_keys = self
+            .message_cache
+            .borrow()
+            .index
+            .plan_delete_conversation_keys(jid);
 
         let tx = self.tx_multi(
             &[
@@ -1182,6 +1192,10 @@ impl AccountStore for IndexedDbAccountStore {
                 .map_err(|e| StoreError::Database(format_js_value(&e)))?;
         }
         await_transaction(&tx).await?;
+        self.message_cache
+            .borrow_mut()
+            .index
+            .remove_conversation(jid);
         Ok(existed)
     }
 
@@ -1339,15 +1353,27 @@ impl AccountStore for IndexedDbAccountStore {
     ) -> StoreResult<Vec<(String, Vec<u8>)>> {
         let ns_prefix = encode_kv_key(namespace, "");
         let full_prefix = encode_kv_key(namespace, prefix);
+        let lower = JsValue::from_str(&full_prefix);
+        let range = match utf16_prefix_upper_bound(&full_prefix) {
+            Some(upper) => IdbKeyRange::bound_with_lower_open_and_upper_open(
+                &lower,
+                &JsValue::from_str(&upper),
+                false,
+                true,
+            ),
+            None => IdbKeyRange::lower_bound(&lower),
+        }
+        .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+
         let tx = self.tx_single(STORE_KV, IdbTransactionMode::Readonly)?;
         let store = tx
             .object_store(STORE_KV)
             .map_err(|e| StoreError::Database(format_js_value(&e)))?;
         let keys_req = store
-            .get_all_keys()
+            .get_all_keys_with_key(range.as_ref())
             .map_err(|e| StoreError::Database(format_js_value(&e)))?;
         let vals_req = store
-            .get_all()
+            .get_all_with_key(range.as_ref())
             .map_err(|e| StoreError::Database(format_js_value(&e)))?;
 
         let (keys_promise, _keys_guard) = request_promise(&keys_req);
@@ -1513,6 +1539,12 @@ impl AccountStore for IndexedDbAccountStore {
         tx_res?;
         if let Some(err) = op_err.borrow_mut().take() {
             return Err(err);
+        }
+        {
+            let mut state = self.message_cache.borrow_mut();
+            state.generation = state.generation.wrapping_add(1);
+            state.index.clear();
+            state.loaded = true;
         }
         Ok(())
     }

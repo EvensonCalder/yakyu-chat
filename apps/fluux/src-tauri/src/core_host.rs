@@ -1,17 +1,17 @@
 // @scope.file tauri.core_host
-// @hash sha256:fd14126cc5a50b9b
+// @hash sha256:6c6c118d8a396572
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_core.runtime sha256:b633865158804d70
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default tauri.notifications.mod sha256:6f36ff2ef3b22a13
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.session sha256:9323469aadc2ea7e
+// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
-// @ref default yakyu_xmpp.transport_native sha256:a29ab43b8ff10a8b
+// @ref default yakyu_xmpp.transport_native sha256:0497d4637bb3e891
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
 // @ref.ignore yakyu_cli.config : AtomicU64::load is std::sync::atomic, not yakyu_cli.config.
@@ -63,8 +63,16 @@ pub const KEEPALIVE_PING_INTERVAL: Duration = Duration::from_secs(45);
 /// Maximum wall-clock time a single background keepalive ping may hold the runtime lock.
 const KEEPALIVE_PING_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Fast keepalive probe deadline (5 seconds) armed when `VerifyConnection` / wake nudge triggers
+/// an immediate liveness check on a potentially half-open socket.
+const VERIFY_PING_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Maximum wall-clock time a single background reconnect attempt may hold the runtime lock.
 const RECONNECT_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(12);
+
+/// Outer safety timeout (25 seconds) guarding `attach_and_bootstrap_native_account` so even if
+/// a lower layer stalls, `runtime.lock()` is never held indefinitely.
+const ATTACH_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// Default per-conversation message window returned by `yakyu_core_snapshot`.
 const DEFAULT_SNAPSHOT_RECENT_MESSAGES_LIMIT: usize = 50;
@@ -860,6 +868,27 @@ struct AccountFastHandles {
     synced_seq: u64,
 }
 
+fn command_mutates_snapshot_meta(cmd: &CoreCommand) -> bool {
+    !matches!(
+        cmd,
+        CoreCommand::SendChatState { .. }
+            | CoreCommand::MarkConversationRead { .. }
+            | CoreCommand::MarkDisplayed { .. }
+            | CoreCommand::SendMessage { .. }
+            | CoreCommand::EditMessage { .. }
+            | CoreCommand::RetractMessage { .. }
+            | CoreCommand::SendReaction { .. }
+            | CoreCommand::LoadMessages { .. }
+            | CoreCommand::FetchMam { .. }
+            | CoreCommand::SendRawIq { .. }
+            | CoreCommand::SendRawIqs { .. }
+            | CoreCommand::SendRawXml { .. }
+            | CoreCommand::VerifyConnection { .. }
+            | CoreCommand::SetRawStanzaCapture { .. }
+            | CoreCommand::SetCsi { .. }
+    )
+}
+
 /// Tauri managed state owning the resident `YakyuRuntime`, production OpenPGP [`TauriKeyVaultBackend`],
 /// desktop 30s idle WebView lifecycle controller, background XMPP pump coordinator, and OS
 /// badge/notification synchronization.
@@ -881,6 +910,7 @@ pub struct YakyuCoreHost {
     #[cfg(desktop)]
     window_created_hook: Arc<StdMutex<Option<WindowCreatedCallback>>>,
     unread_total: Arc<AtomicU32>,
+    last_synced_badge_total: Arc<AtomicU64>,
     unread_tracker: Arc<StdMutex<UnreadTracker>>,
     resident_accounts: Arc<AtomicUsize>,
     account_registry_epoch: Arc<AtomicU64>,
@@ -929,6 +959,7 @@ impl YakyuCoreHost {
             #[cfg(desktop)]
             window_created_hook: Arc::new(StdMutex::new(None)),
             unread_total: Arc::new(AtomicU32::new(0)),
+            last_synced_badge_total: Arc::new(AtomicU64::new(u64::MAX)),
             unread_tracker: Arc::new(StdMutex::new(UnreadTracker::new())),
             resident_accounts: Arc::new(AtomicUsize::new(0)),
             account_registry_epoch: Arc::new(AtomicU64::new(0)),
@@ -1084,13 +1115,14 @@ impl YakyuCoreHost {
                 account_jid,
                 conversation_jid,
                 before_timestamp_ms,
+                before_id,
                 limit,
             } => {
                 let handles = self.fast_handles_for(account_jid)?;
                 let query = MessagePageQuery {
                     conversation_jid: canonical_bare_jid(conversation_jid),
                     before_timestamp_ms: *before_timestamp_ms,
-                    before_id: None,
+                    before_id: before_id.clone(),
                     limit: *limit,
                 };
                 let res = handles
@@ -1203,6 +1235,24 @@ impl YakyuCoreHost {
         if let Some(fast_res) = self.try_dispatch_local_fast_path(&cmd).await {
             return fast_res;
         }
+
+        // Lock-free connection verification / wake nudge: immediately wakes any sleeping
+        // reconnect backoff and (when `force_ping`) arms a short-timeout liveness probe.
+        if let CoreCommand::VerifyConnection {
+            account_jid,
+            force_ping,
+        } = &cmd
+        {
+            let bare = canonical_bare_jid(account_jid);
+            if *force_ping {
+                self.nudge_reconnect("verify_connection");
+            } else {
+                self.nudge_reconnect_inner("verify_connection", false);
+            }
+            return Ok(json!({ "ok": true, "accountJid": bare, "nudged": true }));
+        }
+
+        let should_refresh_handles = command_mutates_snapshot_meta(&cmd);
 
         let connect_after = match &cmd {
             CoreCommand::AddAccount { config } if config.auto_connect => {
@@ -1327,10 +1377,23 @@ impl YakyuCoreHost {
                     self.refresh_fast_handles_from_runtime(&rt, &bare);
                     return Ok(json!({ "accountJid": bare }));
                 }
-                let res = rt
-                    .attach_and_bootstrap_native_account(&bare, transport)
-                    .await
-                    .map(|()| json!({ "accountJid": bare }));
+                let attach_res = tokio::time::timeout(
+                    ATTACH_BOOTSTRAP_TIMEOUT,
+                    rt.attach_and_bootstrap_native_account(&bare, transport),
+                )
+                .await;
+                let res = match attach_res {
+                    Ok(inner) => inner.map(|()| json!({ "accountJid": bare })),
+                    Err(_elapsed) => {
+                        if let Ok(acc) = rt.account_mut(&bare) {
+                            acc.drop_dead_connection_preserving_sm().await;
+                        }
+                        Err(CoreError::Internal(format!(
+                            "attach/bootstrap timed out after {}s for {bare}",
+                            ATTACH_BOOTSTRAP_TIMEOUT.as_secs()
+                        )))
+                    }
+                };
                 if self.disconnect_generation(&bare) != gen_before {
                     let _ = rt
                         .dispatch(CoreCommand::Disconnect {
@@ -1502,10 +1565,23 @@ impl YakyuCoreHost {
                     self.refresh_fast_handles_from_runtime(&rt, &bare);
                     return Ok(json!({ "connected": true, "accountJid": bare }));
                 }
-                let res = rt
-                    .attach_and_bootstrap_native_account(&bare, transport)
-                    .await
-                    .map(|()| json!({ "connected": true, "accountJid": bare }));
+                let attach_res = tokio::time::timeout(
+                    ATTACH_BOOTSTRAP_TIMEOUT,
+                    rt.attach_and_bootstrap_native_account(&bare, transport),
+                )
+                .await;
+                let res = match attach_res {
+                    Ok(inner) => inner.map(|()| json!({ "connected": true, "accountJid": bare })),
+                    Err(_elapsed) => {
+                        if let Ok(acc) = rt.account_mut(&bare) {
+                            acc.drop_dead_connection_preserving_sm().await;
+                        }
+                        Err(CoreError::Internal(format!(
+                            "attach/bootstrap timed out after {}s for {bare}",
+                            ATTACH_BOOTSTRAP_TIMEOUT.as_secs()
+                        )))
+                    }
+                };
                 if self.disconnect_generation(&bare) != gen_before {
                     let _ = rt
                         .dispatch(CoreCommand::Disconnect {
@@ -1563,7 +1639,7 @@ impl YakyuCoreHost {
                 .unwrap_or(0);
             let out = rt.dispatch(cmd).await;
             if let Some(ref bare) = target_account_jid {
-                if remove_state_after.is_none() || out.is_err() {
+                if (should_refresh_handles && remove_state_after.is_none()) || out.is_err() {
                     self.refresh_fast_handles_from_runtime(&rt, bare);
                 }
             }
@@ -1752,6 +1828,13 @@ impl YakyuCoreHost {
         }
     }
 
+    fn sync_unread_badge_if_changed(&self, app: &AppHandle, total: u32) {
+        let next = u64::from(total);
+        if self.last_synced_badge_total.swap(next, Ordering::Relaxed) != next {
+            sync_unread_badge(app, total);
+        }
+    }
+
     fn handle_core_event(&self, app: &AppHandle, ev_seq: u64, event: &CoreEvent) {
         match event {
             CoreEvent::SnapshotReady { snapshot } => {
@@ -1777,7 +1860,7 @@ impl YakyuCoreHost {
                     })
                     .unwrap_or(snapshot.unread_total);
                 self.unread_total.store(total, Ordering::Relaxed);
-                sync_unread_badge(app, total);
+                self.sync_unread_badge_if_changed(app, total);
             }
             CoreEvent::ConversationUpdated {
                 account_jid,
@@ -1795,7 +1878,7 @@ impl YakyuCoreHost {
                     })
                     .unwrap_or_else(|_| self.unread_total.load(Ordering::Relaxed));
                 self.unread_total.store(total, Ordering::Relaxed);
-                sync_unread_badge(app, total);
+                self.sync_unread_badge_if_changed(app, total);
             }
             CoreEvent::Notification(payload) => {
                 let total = self
@@ -1809,7 +1892,7 @@ impl YakyuCoreHost {
                     })
                     .unwrap_or(payload.unread_total);
                 self.unread_total.store(total, Ordering::Relaxed);
-                sync_unread_badge(app, total);
+                self.sync_unread_badge_if_changed(app, total);
 
                 #[cfg(desktop)]
                 {
@@ -1865,10 +1948,13 @@ impl YakyuCoreHost {
     }
 
     /// Cancel any active reconnect backoff timers and trigger an immediate keepalive liveness
-    /// check on live connections (called on OS sleep/wake, activation after wake, or network
-    /// change so headless/desktop sessions recover instantly without waiting out backoff).
-    #[cfg_attr(not(any(desktop, test)), allow(dead_code))]
+    /// check on live connections (called on OS sleep/wake, activation after wake, network
+    /// change, or `CoreCommand::VerifyConnection` on Desktop & Mobile).
     pub fn nudge_reconnect(&self, reason: &str) {
+        self.nudge_reconnect_inner(reason, true);
+    }
+
+    fn nudge_reconnect_inner(&self, reason: &str, force_ping: bool) {
         let now = Instant::now();
         let mut nudged_reconnecting = 0usize;
         let mut nudged_connected = 0usize;
@@ -1883,7 +1969,7 @@ impl YakyuCoreHost {
                     state.in_flight_dial_gen = None;
                     state.next_retry_at = Some(now);
                     nudged_reconnecting += 1;
-                } else {
+                } else if force_ping {
                     state.ping_due_now = true;
                     nudged_connected += 1;
                 }
@@ -2029,7 +2115,13 @@ impl YakyuCoreHost {
                 //    without blocking for the pong inside `tokio::select!`.
                 let ping_due_at = last_keepalive_at + KEEPALIVE_PING_INTERVAL;
                 if ping_due_now || now >= ping_due_at {
-                    self.send_keepalive_ping_for_account(&account_jid).await;
+                    let probe_timeout = if ping_due_now {
+                        VERIFY_PING_TIMEOUT
+                    } else {
+                        KEEPALIVE_PING_TIMEOUT
+                    };
+                    self.send_keepalive_ping_for_account(&account_jid, probe_timeout)
+                        .await;
                     tokio::task::yield_now().await;
                     continue;
                 }
@@ -2285,7 +2377,7 @@ impl YakyuCoreHost {
     /// Uncancellably send a fast `<r/>` + XEP-0199 ping write without blocking for the pong,
     /// arming `pending_ping_deadline` so `run_pump_loop` checks liveness asynchronously via
     /// cancel-safe `poll_account_event`.
-    async fn send_keepalive_ping_for_account(&self, account_jid: &str) {
+    async fn send_keepalive_ping_for_account(&self, account_jid: &str, timeout: Duration) {
         if self.pending_commands.load(Ordering::SeqCst) > 0
             || !self.is_desired_connected(account_jid)
         {
@@ -2301,7 +2393,7 @@ impl YakyuCoreHost {
 
         match rt.send_keepalive_ping(account_jid).await {
             Ok(()) => {
-                self.arm_pending_ping_deadline(account_jid, Instant::now() + KEEPALIVE_PING_TIMEOUT);
+                self.arm_pending_ping_deadline(account_jid, Instant::now() + timeout);
             }
             Err(CoreError::AccountNotFound(_)) => {
                 self.remove_account_state(account_jid);
@@ -2453,6 +2545,7 @@ impl YakyuCoreHost {
                     account_jid: account_jid.to_string(),
                     status: ConnectionStatus::Connected,
                     bound_jid,
+                    fast_token: None,
                 });
                 return;
             }
@@ -2535,6 +2628,7 @@ impl YakyuCoreHost {
                         account_jid: account_jid.clone(),
                         status: ConnectionStatus::Connected,
                         bound_jid,
+                        fast_token: None,
                     });
                     return;
                 }
@@ -2569,6 +2663,7 @@ impl YakyuCoreHost {
                         account_jid: account_jid.clone(),
                         status: ConnectionStatus::Connected,
                         bound_jid,
+                        fast_token: None,
                     });
                     return;
                 }
@@ -2599,15 +2694,32 @@ impl YakyuCoreHost {
                 account_jid: account_jid.clone(),
                 status: ConnectionStatus::Connected,
                 bound_jid,
+                fast_token: None,
             });
             return;
         }
 
-        match rt
-            .attach_and_bootstrap_native_account(&account_jid, transport)
-            .await
+        match tokio::time::timeout(
+            ATTACH_BOOTSTRAP_TIMEOUT,
+            rt.attach_and_bootstrap_native_account(&account_jid, transport),
+        )
+        .await
         {
-            Ok(()) => {
+            Err(_elapsed) => {
+                if let Ok(acc) = rt.account_mut(&account_jid) {
+                    acc.drop_dead_connection_preserving_sm().await;
+                }
+                self.refresh_fast_handles_from_runtime(&rt, &account_jid);
+                self.record_reconnect_failure(
+                    &rt,
+                    &account_jid,
+                    &format!(
+                        "attach/bootstrap timed out after {}s",
+                        ATTACH_BOOTSTRAP_TIMEOUT.as_secs()
+                    ),
+                );
+            }
+            Ok(Ok(())) => {
                 if self.disconnect_generation(&account_jid) != res.disconnect_gen
                     || !self.is_desired_connected(&account_jid)
                 {
@@ -2627,10 +2739,10 @@ impl YakyuCoreHost {
                     "yakyu-core: automatic reconnect succeeded; backoff reset to 1s"
                 );
             }
-            Err(CoreError::AccountNotFound(_)) => {
+            Ok(Err(CoreError::AccountNotFound(_))) => {
                 self.remove_account_state(&account_jid);
             }
-            Err(err) => {
+            Ok(Err(err)) => {
                 if let Some(reason) = err.auth_refused_reason() {
                     self.mark_user_disconnected(&account_jid);
                     rt.event_bus().emit(CoreEvent::Error {
@@ -2658,6 +2770,7 @@ impl YakyuCoreHost {
                 account_jid: account_jid.to_string(),
                 status: ConnectionStatus::Reconnecting,
                 bound_jid: None,
+                fast_token: None,
             });
         }
     }
@@ -2675,6 +2788,7 @@ impl YakyuCoreHost {
                 account_jid: account_jid.to_string(),
                 status: ConnectionStatus::Reconnecting,
                 bound_jid: None,
+                fast_token: None,
             });
         }
     }
@@ -3224,6 +3338,8 @@ impl YakyuCoreHost {
         }
 
         let unread = self.unread_total.load(Ordering::Relaxed);
+        self.last_synced_badge_total
+            .store(u64::from(unread), Ordering::Relaxed);
         sync_unread_badge(app, unread);
         self.idle_status()
     }
@@ -3460,7 +3576,7 @@ pub async fn yakyu_core_dispatch(
     match host.dispatch_command(cmd).await {
         Ok(value) => {
             if sync_badge_after {
-                sync_unread_badge(&app, host.unread_total.load(Ordering::Relaxed));
+                host.sync_unread_badge_if_changed(&app, host.unread_total.load(Ordering::Relaxed));
             }
             serde_json::to_string(&value).map_err(|e| {
                 format_bridge_error("internal_error", format!("serialize dispatch result: {e}"))
@@ -3508,7 +3624,7 @@ pub async fn yakyu_core_snapshot(
     if let Some(total) =
         host.apply_snapshot_metrics_if_current(epoch_before, account_jid.as_deref(), &snapshot)
     {
-        sync_unread_badge(&app, total);
+        host.sync_unread_badge_if_changed(&app, total);
     }
 
     serde_json::to_string(&snapshot)
@@ -4471,6 +4587,7 @@ mod tests {
                 account_jid: jid.into(),
                 conversation_jid: "peer@example.com".into(),
                 before_timestamp_ms: None,
+                before_id: None,
                 limit: 50,
             }),
         )
@@ -4673,6 +4790,7 @@ mod tests {
                 account_jid: account_jid.into(),
                 status: ConnectionStatus::Reconnecting,
                 bound_jid: None,
+                fast_token: None,
             },
         );
 
@@ -4954,6 +5072,7 @@ mod tests {
             account_jid: account_jid.into(),
             status: ConnectionStatus::Disconnected,
             bound_jid: None,
+            fast_token: None,
         });
 
         // 2. SM-resume reconnect succeeds and refreshes `fast_handles` from runtime (capturing
@@ -5053,6 +5172,7 @@ mod tests {
             account_jid: account_jid.into(),
             status: ConnectionStatus::Disconnected,
             bound_jid: None,
+            fast_token: None,
         });
         let (newer_seq, newer_ev) = sub.next().await.expect("newer Disconnected event queued");
         assert!(

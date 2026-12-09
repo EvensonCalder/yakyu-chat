@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.hydrate
-// @hash sha256:f609476f8ca9ef30
+// @hash sha256:5ea7ac6be974e673
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:451de549786872be
+// @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
 // Pure, framework-agnostic state adapter and Zustand store factory translating `UiSnapshot` hydration payloads and incremental `CoreEvent`s into normalized multi-account view models so React UI stays 100% identical across Tauri and Web/PWA WASM runtimes.
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
@@ -201,9 +201,21 @@ function upsertMessageList(
   }
 }
 
+function messageEffectiveTimestampMs(msg: MessageRecord): number {
+  let maxTs = msg.timestamp_ms
+  if (msg.edited_at_ms !== null && msg.edited_at_ms > maxTs) {
+    maxTs = msg.edited_at_ms
+  }
+  for (const r of msg.reactions) {
+    if (r.timestamp > maxTs) maxTs = r.timestamp
+  }
+  return maxTs
+}
+
 function normalizeAccountSnapshot(
   snap: AccountSnapshot,
   previous?: NormalizedAccountState,
+  snapshotGeneratedAtMs = 0,
 ): NormalizedAccountState {
   const conversationsByJid: Record<string, ConversationSummary> = {}
   for (const conv of snap.conversations) {
@@ -212,7 +224,59 @@ function normalizeAccountSnapshot(
 
   const messagesByConversation: Record<string, MessageRecord[]> = {}
   for (const [convJid, msgs] of Object.entries(snap.recentMessages)) {
-    messagesByConversation[convJid] = sortMessagesChronologically(msgs)
+    const merged = sortMessagesChronologically(msgs)
+    const prevMsgs = previous?.messagesByConversation[convJid]
+    if (prevMsgs && prevMsgs.length > 0 && snapshotGeneratedAtMs > 0) {
+      let modified = false
+      for (const prevMsg of prevMsgs) {
+        const prevEffectiveTs = messageEffectiveTimestampMs(prevMsg)
+        if (prevEffectiveTs <= snapshotGeneratedAtMs) continue
+        const existingIdx = merged.findIndex(item => sameMessageIdentity(item, prevMsg))
+        if (existingIdx < 0) {
+          merged.push(prevMsg)
+          modified = true
+        } else {
+          const snapMsg = merged[existingIdx]
+          const snapEffectiveTs = messageEffectiveTimestampMs(snapMsg)
+          if (
+            prevEffectiveTs > snapEffectiveTs ||
+            (prevMsg.retracted && !snapMsg.retracted) ||
+            prevMsg.reactions.length > snapMsg.reactions.length
+          ) {
+            merged[existingIdx] = prevMsg
+            modified = true
+          }
+        }
+      }
+      messagesByConversation[convJid] = modified ? sortMessagesChronologically(merged) : merged
+    } else {
+      messagesByConversation[convJid] = merged
+    }
+  }
+
+  // Preserve conversations & messages that arrived via live events AFTER this snapshot was generated.
+  if (previous && snapshotGeneratedAtMs > 0) {
+    for (const [convJid, prevMsgs] of Object.entries(previous.messagesByConversation)) {
+      if (convJid in messagesByConversation) continue
+      const newerMsgs = prevMsgs.filter(m => messageEffectiveTimestampMs(m) > snapshotGeneratedAtMs)
+      if (newerMsgs.length === 0) continue
+      messagesByConversation[convJid] = sortMessagesChronologically(newerMsgs)
+      if (!(convJid in conversationsByJid) && previous.conversationsByJid[convJid]) {
+        conversationsByJid[convJid] = previous.conversationsByJid[convJid]
+      }
+    }
+    for (const [convJid, msgs] of Object.entries(messagesByConversation)) {
+      const newest = msgs[msgs.length - 1]
+      const conv = conversationsByJid[convJid]
+      if (newest && conv && newest.timestamp_ms > (conv.last_message_at ?? -1)) {
+        conversationsByJid[convJid] = {
+          ...conv,
+          last_message_id: newest.id,
+          last_message_preview: newest.retracted ? null : newest.body,
+          last_message_at: newest.timestamp_ms,
+        }
+      }
+    }
   }
 
   const rosterByJid: Record<string, RosterEntry> = {}
@@ -297,6 +361,7 @@ export function hydrateSnapshot(
     nextAccounts[accSnap.accountJid] = normalizeAccountSnapshot(
       accSnap,
       base.accounts[accSnap.accountJid],
+      snapshot.generatedAtMs,
     )
   }
 
@@ -304,7 +369,7 @@ export function hydrateSnapshot(
   const unreadTotal = merge ? recomputeGlobalUnread(nextAccounts) : snapshot.unreadTotal
 
   return {
-    generatedAtMs: snapshot.generatedAtMs,
+    generatedAtMs: Math.max(base.generatedAtMs, snapshot.generatedAtMs),
     unreadTotal,
     accounts: nextAccounts,
     accountOrder,

@@ -1,11 +1,11 @@
 // @scope.file sdk.stores.room_store
-// @hash sha256:0281ca5f86ba1c65
+// @hash sha256:b08fcabdba4b3230
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
-// @ref default sdk.history.cache_loaders sha256:038a21f8bb70687d
+// @ref default sdk.history.cache_loaders sha256:6d800d0b625ca55d
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
@@ -1748,7 +1748,7 @@ function createRoomState(
 ): RoomState {
   const { captureCacheRead: captureRoomCacheRead, arrivals: roomMessageArrivals } = lifecycle
   const { getJid: getAccountJid, capture: captureAccountStorage } = scope.storage
-  const { connection: connectionStore, ignore: ignoreStore, saved, typing, findLastNonIgnoredMessage } = scope
+  const { ignore: ignoreStore, saved, typing, findLastNonIgnoredMessage } = scope
   const getPersistenceJid = () => roomPersistenceJid(scope)
   const operationScope = (accountScope: string | null) => scope.owned ? { kind: 'room' as const, accountScope } : 'room' as const
   const nonResidentRoomUpdateTail = new Map<string, Promise<void>>()
@@ -2792,7 +2792,7 @@ function createRoomState(
     const arrivalNote = roomReadTracker.beginArrival(
       roomJid,
       messageToAdd,
-      { isActive: get().activeRoomJid === roomJid, windowVisible: connectionStore.getState().windowVisible },
+      { isActive: get().activeRoomJid === roomJid, windowVisible: scope.connection.getState().windowVisible },
       { increment: incrementUnread, diagnosticKey: badgeMessageKey(message) },
     )
     let acceptedMessage = false
@@ -2859,7 +2859,7 @@ function createRoomState(
 
       // Delegate notification state to pure function
       const isActive = state.activeRoomJid === roomJid
-      const windowVisible = connectionStore.getState().windowVisible
+      const windowVisible = scope.connection.getState().windowVisible
       const existingMeta = state.roomMeta.get(roomJid)
       const read = roomReadTracker.arrivalCounts(arrivalNote, messageToAdd, { isActive, windowVisible }, {
         increment: incrementUnread,
@@ -3622,7 +3622,14 @@ function createRoomState(
     // Only the active room keeps a resident window; the durable copy stays in IndexedDB and is
     // rehydrated by activateRoom on return.
     if (prevJid && prevJid !== roomJid) {
-      set((state) => withRoomMessageWindow(state, prevJid, []) ?? state)
+      set((state) =>
+        withRoomMessageWindow(
+          state,
+          prevJid,
+          [],
+          state.windowAtLiveEdge.get(prevJid) === false ? { atLiveEdge: true } : undefined,
+        ) ?? state,
+      )
     }
     // The tracker marks the room active with the divider it derives, in one write.
     if (!roomJid || !roomReadTracker.activate(roomJid)) set({ activeRoomJid: roomJid })

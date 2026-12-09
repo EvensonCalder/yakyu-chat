@@ -1,6 +1,6 @@
 // @scope.file yakyu_xmpp.mock
-// @hash sha256:fcf710b45dae8a16
-// @ref default yakyu_xmpp.client sha256:8b64b68d5d023fad
+// @hash sha256:537f3332d51f90f3
+// @ref default yakyu_xmpp.client sha256:e34f4dbf4096ee6f
 // @ref default yakyu_xmpp.error sha256:146a04d222943891
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.sasl sha256:e2fb19e137e84ad6
@@ -1086,5 +1086,147 @@ mod tests {
         assert!(reply.get_child("real-reply", "urn:test").is_some());
 
         server_task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn handshake_timeout_on_blackhole_transport_before_stream_open() {
+        let (transport, mut server) = MockXmppServer::pair();
+        let mut cfg = XmppClientConfig::new("alice@example.com", "secret");
+        cfg.handshake_timeout_ms = 100;
+        let mut client = XmppClient::new(cfg, Box::new(transport));
+
+        let started = std::time::Instant::now();
+        let err = client
+            .connect()
+            .await
+            .expect_err("blackhole transport must time out instead of hanging");
+        let elapsed = started.elapsed();
+
+        assert!(
+            matches!(err, XmppError::Timeout(_)),
+            "expected XmppError::Timeout, got {err:?}"
+        );
+        assert!(!client.is_connected());
+        assert!(
+            elapsed < std::time::Duration::from_secs(2),
+            "handshake timeout took unexpectedly long: {elapsed:?}"
+        );
+
+        // Client sent initial stream open, then closed transport on timeout.
+        assert!(matches!(
+            server.next_client_frame().await.unwrap(),
+            Some(TransportFrame::StreamOpen(_))
+        ));
+        assert!(
+            server.next_client_frame().await.unwrap().is_none(),
+            "client must close transport after handshake timeout"
+        );
+    }
+
+    #[tokio::test]
+    async fn handshake_timeout_on_mid_sasl_and_sm_resume_stalls() {
+        // 1. Mid-SASL stall: server sends initial features, reads <auth>, then silently stalls.
+        {
+            let (transport, mut server) = MockXmppServer::pair();
+            let mut cfg = XmppClientConfig::new("alice@example.com", "secret");
+            cfg.handshake_timeout_ms = 100;
+            let mut client = XmppClient::new(cfg, Box::new(transport));
+
+            let (stalled_tx, stalled_rx) = tokio::sync::oneshot::channel::<()>();
+            let server_task = tokio::spawn(async move {
+                let _open = server.next_client_frame().await.unwrap();
+                server
+                    .send_raw(
+                        "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='example.com' id='s-stall-1' version='1.0'>\
+                         <stream:features><mechanisms xmlns='urn:ietf:params:xml:ns:xmpp-sasl'><mechanism>SCRAM-SHA-256</mechanism></mechanisms></stream:features>",
+                    )
+                    .unwrap();
+                let auth = server.expect_client_element().await.unwrap();
+                assert!(auth.is("auth", ns::SASL));
+                let _ = stalled_tx.send(());
+                // Hold server open without replying until client closes the transport on timeout.
+                assert!(server.next_client_frame().await.unwrap().is_none());
+            });
+
+            let started = std::time::Instant::now();
+            let err = client
+                .connect()
+                .await
+                .expect_err("mid-SASL stall must time out");
+            let elapsed = started.elapsed();
+
+            let _ = stalled_rx.await;
+            assert!(
+                matches!(err, XmppError::Timeout(_)),
+                "expected XmppError::Timeout on mid-SASL stall, got {err:?}"
+            );
+            assert!(!client.is_connected());
+            assert!(
+                elapsed < std::time::Duration::from_secs(2),
+                "mid-SASL timeout took unexpectedly long: {elapsed:?}"
+            );
+            server_task.await.unwrap();
+        }
+
+        // 2. Mid-SM-resume stall: server authenticates, advertises SM, reads <resume/>, then stalls.
+        {
+            let (transport, mut server) = MockXmppServer::pair();
+            let mut cfg = XmppClientConfig::new("alice@example.com", "secret");
+            cfg.handshake_timeout_ms = 100;
+            cfg.sm_resume_token = Some(crate::sm::SmResumeToken {
+                resume_id: "sm-stall-prev".into(),
+                resume_location: None,
+                bound_jid: Some("alice@example.com/res1".into()),
+                inbound_h: 3,
+                outbound_h: 1,
+                acked_outbound_h: 1,
+                max_resumption_time: Some(300),
+                unacked_xml: Vec::new(),
+            });
+            let mut client = XmppClient::new(cfg, Box::new(transport));
+
+            let server_task = tokio::spawn(async move {
+                let _open1 = server.next_client_frame().await.unwrap();
+                server
+                    .send_raw(
+                        "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='example.com' id='s-sm-1' version='1.0'>\
+                         <stream:features><mechanisms xmlns='urn:ietf:params:xml:ns:xmpp-sasl'><mechanism>PLAIN</mechanism></mechanisms></stream:features>",
+                    )
+                    .unwrap();
+                let _auth = server.expect_client_element().await.unwrap();
+                server
+                    .send_raw("<success xmlns='urn:ietf:params:xml:ns:xmpp-sasl'/>")
+                    .unwrap();
+                let _open2 = server.next_client_frame().await.unwrap();
+                server
+                    .send_raw(
+                        "<stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' from='example.com' id='s-sm-2' version='1.0'>\
+                         <stream:features><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/><sm xmlns='urn:xmpp:sm:3'/></stream:features>",
+                    )
+                    .unwrap();
+                let resume = server.expect_client_element().await.unwrap();
+                assert!(resume.is("resume", ns::SM));
+                // Silently stall without sending <resumed/> or <failed/>; wait for client close.
+                assert!(server.next_client_frame().await.unwrap().is_none());
+            });
+
+            let started = std::time::Instant::now();
+            let err = client
+                .connect()
+                .await
+                .expect_err("mid-SM-resume stall must time out");
+            let elapsed = started.elapsed();
+
+            assert!(
+                matches!(err, XmppError::Timeout(_)),
+                "expected XmppError::Timeout on mid-SM-resume stall, got {err:?}"
+            );
+            assert!(!client.is_connected());
+            assert!(
+                elapsed < std::time::Duration::from_secs(2),
+                "mid-SM-resume timeout took unexpectedly long: {elapsed:?}"
+            );
+            server_task.await.unwrap();
+        }
     }
 }

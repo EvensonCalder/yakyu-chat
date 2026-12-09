@@ -5,6 +5,20 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.0-yakyu.31] - 2026-12-09
+
+### Improved
+
+- Eliminate full-table IndexedDB message scans in Web/PWA with an in-memory `MessageIndex` (100% compatible with existing v1 IndexedDB databases) and `IdbKeyRange` prefix queries.
+- Cut per-message and per-keystroke overhead across Desktop and Web/PWA by debouncing XEP-0198 stream-management persistence, caching roster JIDs for typing indicators, gating `RawStanza` IPC events on XML console listeners, batching MUC occupant and presence updates, deduplicating unchanged cache writes, and avoiding double React renders on incoming messages.
+
+### Fixed
+
+- Enforce bounded XMPP handshake (20s), native TCP write (10s), and host bootstrap (25s) timeouts plus lock-free `VerifyConnection` liveness probing so Desktop no longer gets permanently stuck on "Connecting..." after sleep or silent network drops.
+- Fix Web/PWA conversations getting stuck in stale states or failing to load new messages: advance MAM cursors on live messages, paginate multi-page MAM catch-up with `<item-not-found/>` recovery and per-room MUC catch-up after expired SM resumes, drain buffered live stanzas before dropping dead sockets, default frontend MAM queries to `<before/>` (newest 50), hydrate active conversations directly from `yakyu-core`, reset parked `windowAtLiveEdge` flags on switch-away/snapshot, and probe half-open WebSockets within 5s on PWA foreground wake or `online` events.
+- Recover automatically from crashed Web/PWA WASM workers by terminating the dead worker and spawning a fresh worker on subsequent requests.
+- Pipeline Admin Server Overview statistics, vhost discovery, MUC service discovery, foreground room read-consent refreshes, admin last-activity queries, and logout push unregistration via `CoreCommand::SendRawIqs` with bounded timeouts, service-prefix filtering (`push.`, `webpush.`, `share.`, etc.), and progressive primary-card rendering so server statistics and foreground wakes appear immediately rather than stalling behind slow or unresponsive components.
+
 ## [0.19.0-yakyu.30] - 2026-12-08
 
 ### Fixed

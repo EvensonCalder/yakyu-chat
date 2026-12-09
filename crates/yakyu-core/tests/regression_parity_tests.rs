@@ -1898,3 +1898,1195 @@ async fn respond_subscription_approve_sends_reciprocal_subscribe_only_when_neede
         ]
     );
 }
+
+// ============================================================================
+// 8. Interleaved live message arriving mid-IQ survives `drop_dead_connection_preserving_sm`
+// ============================================================================
+
+#[tokio::test]
+async fn interleaved_live_message_during_iq_survives_disconnect_preserving_sm() {
+    let jid = "alice@example.com";
+    let store = Arc::new(InMemoryAccountStore::new(jid));
+    let bus = EventBus::new();
+    let mut events = bus.subscribe();
+    let mut session = AccountSession::new(AccountConfig::new(jid, Some("pw".into())), store.clone(), bus);
+
+    let (transport, mut server) = MockXmppServer::pair();
+    let srv_task = tokio::spawn(async move {
+        server
+            .accept_scram_session(
+                "example.com",
+                "alice",
+                "pw",
+                ScramMechanism::ScramSha256,
+                "alice@example.com/dev",
+                "sm-interleave-1",
+            )
+            .await
+            .unwrap();
+
+        // Client sends an IQ (e.g. QueryLastActivity); BEFORE replying, server pushes a live
+        // message and abruptly closes the socket so the IQ fails mid-flight.
+        let iq = expect_client_stanza(&mut server).await;
+        assert_eq!(iq.name(), "iq", "expected outgoing IQ, got {iq:?}");
+
+        server
+            .send_raw(
+                "<message xmlns='jabber:client' type='chat' from='bob@example.com/phone' \
+                    to='alice@example.com/dev' id='interleaved-live-1'>\
+                   <body>Do not lose me!</body>\
+                   <stanza-id xmlns='urn:xmpp:sid:0' id='srv-sid-interleaved-1' by='alice@example.com'/>\
+                 </message>",
+            )
+            .unwrap();
+        server.close();
+    });
+
+    session
+        .connect_with_transport(Box::new(transport))
+        .await
+        .unwrap();
+
+    // Execute an IQ command that will observe EOF mid-flight after the interleaved live message
+    // was buffered inside `XmppClient`. `execute_command` calls `drop_dead_connection_preserving_sm()`,
+    // which MUST drain buffered events BEFORE persisting SM and dropping `self.client`.
+    let iq_err = session
+        .execute_command(CoreCommand::QueryLastActivity {
+            account_jid: jid.into(),
+            target_jid: "bob@example.com".into(),
+        })
+        .await
+        .expect_err("IQ must fail when server closes socket before replying");
+    let _ = iq_err;
+    srv_task.await.unwrap();
+
+    assert_eq!(session.status(), &ConnectionStatus::Reconnecting);
+    assert!(
+        store.get_sm_resume().await.unwrap().is_some(),
+        "SM resume token must be preserved across drop_dead_connection_preserving_sm"
+    );
+
+    let stored = store
+        .get_message_in_conversation("bob@example.com", "interleaved-live-1")
+        .await
+        .unwrap()
+        .expect("interleaved live message must be drained and persisted before dropping dead client");
+    assert_eq!(stored.body, "Do not lose me!");
+    assert_eq!(stored.stanza_id.as_deref(), Some("srv-sid-interleaved-1"));
+
+    let mut saw_msg_event = false;
+    while let Ok(ev) = events.try_recv() {
+        if let CoreEvent::MessageReceived { message, .. } = ev {
+            if message.id == "interleaved-live-1" && message.body == "Do not lose me!" {
+                saw_msg_event = true;
+            }
+        }
+    }
+    assert!(
+        saw_msg_event,
+        "interleaved live message must emit CoreEvent::MessageReceived before client drop"
+    );
+}
+
+// ============================================================================
+// 9. Live messages advance `mam_cursor.newest_id`; `FetchMamCatchup` paginates
+//    past 1 page and recovers from `<item-not-found/>` via `<before/>` fallback.
+// ============================================================================
+
+#[allow(clippy::too_many_arguments)]
+fn build_mam_result_stanza(
+    to: &str,
+    query_id: &str,
+    archive_id: &str,
+    from: &str,
+    msg_id: &str,
+    body: &str,
+    msg_type: &str,
+    archive_by: Option<&str>,
+) -> String {
+    let from_attr = archive_by
+        .map(|b| format!(" from='{b}'"))
+        .unwrap_or_default();
+    format!(
+        "<message xmlns='jabber:client' to='{to}'{from_attr}>\
+           <result xmlns='urn:xmpp:mam:2' queryid='{query_id}' id='{archive_id}'>\
+             <forwarded xmlns='urn:xmpp:forward:0'>\
+               <delay xmlns='urn:xmpp:delay' stamp='2026-01-15T12:00:00Z'/>\
+               <message xmlns='jabber:client' type='{msg_type}' from='{from}' to='{to}' id='{msg_id}'>\
+                 <body>{body}</body>\
+               </message>\
+             </forwarded>\
+           </result>\
+         </message>"
+    )
+}
+
+fn build_mam_fin_iq(iq_id: &str, complete: bool, first: &str, last: &str, from: Option<&str>) -> String {
+    let from_attr = from.map(|f| format!(" from='{f}'")).unwrap_or_default();
+    format!(
+        "<iq xmlns='jabber:client' type='result' id='{iq_id}'{from_attr}>\
+           <fin xmlns='urn:xmpp:mam:2' complete='{complete}'>\
+             <set xmlns='http://jabber.org/protocol/rsm'>\
+               <first>{first}</first>\
+               <last>{last}</last>\
+             </set>\
+           </fin>\
+         </iq>"
+    )
+}
+
+#[tokio::test]
+async fn live_messages_advance_mam_cursor_and_catchup_paginates_and_recovers_from_item_not_found() {
+    let jid = "alice@example.com";
+    let store = Arc::new(InMemoryAccountStore::new(jid));
+    let bus = EventBus::new();
+
+    // --- Part A: Live personal message advances `mam_cursor.newest_id` ---
+    {
+        let mut session = AccountSession::new(
+            AccountConfig::new(jid, Some("pw".into())),
+            store.clone(),
+            bus.clone(),
+        );
+        let (transport, mut server) = MockXmppServer::pair();
+        let srv = tokio::spawn(async move {
+            server
+                .accept_scram_session(
+                    "example.com",
+                    "alice",
+                    "pw",
+                    ScramMechanism::ScramSha256,
+                    "alice@example.com/live",
+                    "sm-mam-a",
+                )
+                .await
+                .unwrap();
+            server
+                .send_raw(
+                    "<message xmlns='jabber:client' type='chat' from='bob@example.com/phone' \
+                        to='alice@example.com/live' id='live-m1'>\
+                       <body>Live 1</body>\
+                       <stanza-id xmlns='urn:xmpp:sid:0' id='mam-id-10' by='alice@example.com'/>\
+                     </message>",
+                )
+                .unwrap();
+            server
+        });
+        session
+            .connect_with_transport(Box::new(transport))
+            .await
+            .unwrap();
+        let _ev = session.pump_once().await.unwrap();
+        session.drop_dead_connection_preserving_sm().await;
+        let _server = srv.await.unwrap();
+
+        let cursor = store
+            .get_mam_cursor(jid)
+            .await
+            .unwrap()
+            .expect("live message must advance persisted personal mam_cursor");
+        assert_eq!(cursor.newest_id.as_deref(), Some("mam-id-10"));
+    }
+
+    // Clear SM token so Part B runs a fresh `connect_and_bootstrap` + `FetchMamCatchup`.
+    store.clear_sm_resume().await.unwrap();
+    let _ = store.delete_kv("xmpp-sync", "sm-resume-token").await;
+
+    // --- Part B: `FetchMamCatchup` paginates across 2 pages when `complete="false"` ---
+    {
+        let mut session = AccountSession::new(
+            AccountConfig::new(jid, Some("pw".into())),
+            store.clone(),
+            bus.clone(),
+        );
+        let (transport, mut server) = MockXmppServer::pair();
+        let srv = tokio::spawn(async move {
+            server
+                .accept_scram_session(
+                    "example.com",
+                    "alice",
+                    "pw",
+                    ScramMechanism::ScramSha256,
+                    "alice@example.com/page",
+                    "sm-mam-b",
+                )
+                .await
+                .unwrap();
+
+            let mut mam_afters: Vec<Option<String>> = Vec::new();
+            let mut mam_calls = 0usize;
+            while mam_calls < 2 {
+                let el = expect_client_stanza(&mut server).await;
+                if el.name() != "iq" {
+                    continue;
+                }
+                let iq_id = el.attr("id").unwrap_or("").to_owned();
+                if let Some(mam_q) = el.get_child("query", ns::MAM) {
+                    let qid = mam_q.attr("queryid").unwrap_or("").to_owned();
+                    let after_val = mam_q
+                        .get_child("set", ns::RSM)
+                        .and_then(|s| s.get_child("after", ns::RSM))
+                        .map(|a| a.text());
+                    mam_afters.push(after_val);
+                    mam_calls += 1;
+                    if mam_calls == 1 {
+                        server
+                            .send_raw(&build_mam_result_stanza(
+                                "alice@example.com/page",
+                                &qid,
+                                "mam-id-60",
+                                "bob@example.com/phone",
+                                "page1-msg",
+                                "Page 1 msg",
+                                "chat",
+                                None,
+                            ))
+                            .unwrap();
+                        server
+                            .send_raw(&build_mam_fin_iq(
+                                &iq_id,
+                                false,
+                                "mam-id-11",
+                                "mam-id-60",
+                                None,
+                            ))
+                            .unwrap();
+                    } else {
+                        server
+                            .send_raw(&build_mam_result_stanza(
+                                "alice@example.com/page",
+                                &qid,
+                                "mam-id-75",
+                                "bob@example.com/phone",
+                                "page2-msg",
+                                "Page 2 msg",
+                                "chat",
+                                None,
+                            ))
+                            .unwrap();
+                        server
+                            .send_raw(&build_mam_fin_iq(
+                                &iq_id,
+                                true,
+                                "mam-id-61",
+                                "mam-id-75",
+                                None,
+                            ))
+                            .unwrap();
+                    }
+                } else if el.get_child("pubsub", ns::PUBSUB).is_some() {
+                    server.send_element(&iq_item_not_found(&iq_id)).unwrap();
+                } else {
+                    server.send_element(&iq_empty_result(&iq_id)).unwrap();
+                }
+            }
+            // Answer any trailing PEP key discovery IQ gracefully until client disconnects.
+            while let Ok(el) = server.expect_client_element().await {
+                if el.name() == "iq" {
+                    let iq_id = el.attr("id").unwrap_or("");
+                    server.send_element(&iq_item_not_found(iq_id)).unwrap();
+                }
+            }
+            mam_afters
+        });
+
+        session
+            .connect_and_bootstrap(Box::new(transport))
+            .await
+            .unwrap();
+        session.flush_background_bootstrap().await.unwrap();
+        session.disconnect().await.unwrap();
+
+        let mam_afters = srv.await.unwrap();
+        assert_eq!(
+            mam_afters,
+            vec![Some("mam-id-10".to_owned()), Some("mam-id-60".to_owned())],
+            "FetchMamCatchup must start from live-advanced cursor and paginate page 2 after mam-id-60"
+        );
+        assert!(
+            store
+                .get_message_in_conversation("bob@example.com", "page1-msg")
+                .await
+                .unwrap()
+                .is_some(),
+            "page 1 MAM message must be stored"
+        );
+        assert!(
+            store
+                .get_message_in_conversation("bob@example.com", "page2-msg")
+                .await
+                .unwrap()
+                .is_some(),
+            "page 2 MAM message must be stored"
+        );
+        let cursor = store.get_mam_cursor(jid).await.unwrap().unwrap();
+        assert_eq!(cursor.newest_id.as_deref(), Some("mam-id-75"));
+    }
+
+    // --- Part C: Expired cursor `<item-not-found/>` recovers via `<before/>` fallback ---
+    store
+        .put_mam_cursor(&yakyu_store::MamCursorRecord {
+            account_jid: jid.into(),
+            archive_jid: jid.into(),
+            oldest_id: Some("mam-expired-1".into()),
+            newest_id: Some("mam-expired-999".into()),
+            complete: true,
+            updated_at_ms: 1_700_000_000_000,
+        })
+        .await
+        .unwrap();
+    store.clear_sm_resume().await.unwrap();
+    let _ = store.delete_kv("xmpp-sync", "sm-resume-token").await;
+
+    {
+        let mut session = AccountSession::new(
+            AccountConfig::new(jid, Some("pw".into())),
+            store.clone(),
+            bus.clone(),
+        );
+        let (transport, mut server) = MockXmppServer::pair();
+        let srv = tokio::spawn(async move {
+            server
+                .accept_scram_session(
+                    "example.com",
+                    "alice",
+                    "pw",
+                    ScramMechanism::ScramSha256,
+                    "alice@example.com/recover",
+                    "sm-mam-c",
+                )
+                .await
+                .unwrap();
+
+            let mut queries: Vec<(Option<String>, Option<String>)> = Vec::new();
+            while queries.len() < 2 {
+                let el = expect_client_stanza(&mut server).await;
+                if el.name() != "iq" {
+                    continue;
+                }
+                let iq_id = el.attr("id").unwrap_or("").to_owned();
+                if let Some(mam_q) = el.get_child("query", ns::MAM) {
+                    let qid = mam_q.attr("queryid").unwrap_or("").to_owned();
+                    let rsm = mam_q.get_child("set", ns::RSM);
+                    let before_val = rsm
+                        .and_then(|s| s.get_child("before", ns::RSM))
+                        .map(|b| b.text());
+                    let after_val = rsm
+                        .and_then(|s| s.get_child("after", ns::RSM))
+                        .map(|a| a.text());
+                    queries.push((before_val, after_val));
+                    if queries.len() == 1 {
+                        server.send_element(&iq_item_not_found(&iq_id)).unwrap();
+                    } else {
+                        server
+                            .send_raw(&build_mam_result_stanza(
+                                "alice@example.com/recover",
+                                &qid,
+                                "mam-fresh-1",
+                                "bob@example.com/phone",
+                                "recovered-msg",
+                                "Recovered after prune",
+                                "chat",
+                                None,
+                            ))
+                            .unwrap();
+                        server
+                            .send_raw(&build_mam_fin_iq(
+                                &iq_id,
+                                true,
+                                "mam-fresh-1",
+                                "mam-fresh-1",
+                                None,
+                            ))
+                            .unwrap();
+                    }
+                } else if el.get_child("pubsub", ns::PUBSUB).is_some() {
+                    server.send_element(&iq_item_not_found(&iq_id)).unwrap();
+                } else {
+                    server.send_element(&iq_empty_result(&iq_id)).unwrap();
+                }
+            }
+            while let Ok(el) = server.expect_client_element().await {
+                if el.name() == "iq" {
+                    let iq_id = el.attr("id").unwrap_or("");
+                    server.send_element(&iq_item_not_found(iq_id)).unwrap();
+                }
+            }
+            queries
+        });
+
+        session
+            .connect_and_bootstrap(Box::new(transport))
+            .await
+            .unwrap();
+        session.flush_background_bootstrap().await.unwrap();
+        session.disconnect().await.unwrap();
+
+        let queries = srv.await.unwrap();
+        assert_eq!(
+            queries,
+            vec![
+                (None, Some("mam-expired-999".to_owned())),
+                (Some(String::new()), None),
+            ],
+            "item-not-found on expired cursor must immediately fall back to newest-50 <before/> query"
+        );
+        let recovered = store
+            .get_message_in_conversation("bob@example.com", "recovered-msg")
+            .await
+            .unwrap()
+            .expect("recovered MAM message must be stored");
+        assert_eq!(recovered.body, "Recovered after prune");
+        let cursor = store.get_mam_cursor(jid).await.unwrap().unwrap();
+        assert_eq!(cursor.newest_id.as_deref(), Some("mam-fresh-1"));
+    }
+}
+
+// ============================================================================
+// 10. `CoreCommand::LoadMessages` with `before_id` never skips same-ms messages
+// ============================================================================
+
+#[tokio::test]
+async fn load_messages_with_before_id_never_skips_same_millisecond_messages() {
+    let jid = "alice@example.com";
+    let peer = "bob@example.com";
+    let store = Arc::new(InMemoryAccountStore::new(jid));
+    let same_ts = 1_700_000_000_000i64;
+
+    for (id, body) in [("msg-a", "First"), ("msg-b", "Second"), ("msg-c", "Third")] {
+        store
+            .upsert_message(&MessageRecord {
+                id: id.into(),
+                account_jid: jid.into(),
+                conversation_jid: peer.into(),
+                stanza_id: None,
+                origin_id: Some(id.into()),
+                sender_jid: peer.into(),
+                sender_nick: None,
+                occupant_id: None,
+                outgoing: false,
+                body: body.into(),
+                timestamp_ms: same_ts,
+                edited_at_ms: None,
+                retracted: false,
+                reply_to_id: None,
+                reply_to_sender: None,
+                attachments: Vec::new(),
+                reactions: Vec::new(),
+                security: None,
+                delivery_state: DeliveryState::Delivered,
+                raw_xml: None,
+                extras: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    let mut rt = YakyuRuntime::new();
+    rt.add_account_with_store(AccountConfig::new(jid, None), store)
+        .await
+        .unwrap();
+
+    // Page 1: newest 2 messages (`msg-b`, `msg-c`).
+    let page1_val = rt
+        .dispatch(CoreCommand::LoadMessages {
+            account_jid: jid.into(),
+            conversation_jid: peer.into(),
+            before_timestamp_ms: None,
+            before_id: None,
+            limit: 2,
+        })
+        .await
+        .unwrap();
+    let page1: Vec<MessageRecord> = serde_json::from_value(page1_val).unwrap();
+    let page1_ids: Vec<&str> = page1.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(page1_ids, vec!["msg-b", "msg-c"]);
+
+    // Page 2: keyset cursor using `(timestamp_ms, before_id = "msg-b")` MUST return `msg-a`!
+    let page2_val = rt
+        .dispatch(CoreCommand::LoadMessages {
+            account_jid: jid.into(),
+            conversation_jid: peer.into(),
+            before_timestamp_ms: Some(page1[0].timestamp_ms),
+            before_id: Some(page1[0].id.clone()),
+            limit: 2,
+        })
+        .await
+        .unwrap();
+    let page2: Vec<MessageRecord> = serde_json::from_value(page2_val).unwrap();
+    let page2_ids: Vec<&str> = page2.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(
+        page2_ids,
+        vec!["msg-a"],
+        "keyset pagination with before_id must NEVER skip same-millisecond messages"
+    );
+}
+
+// ============================================================================
+// 11. Stale SM resume rejoins MUC with history (`maxstanzas=50`) AND catches up via MUC MAM
+// ============================================================================
+
+#[tokio::test]
+async fn stale_sm_resume_rejoins_muc_with_history_and_catches_up() {
+    let jid = "alice@example.com";
+    let room = "team@conference.example.com";
+    let store = Arc::new(InMemoryAccountStore::new(jid));
+    let bus = EventBus::new();
+
+    // Seed an SM resume token + a stale `sm-session-state` (older than SM_RESUME_STALE_MS)
+    // indicating Alice had previously joined `team@conference.example.com`.
+    let sm_token = yakyu_xmpp::sm::SmResumeToken {
+        resume_id: "sm-muc-stale-1".into(),
+        resume_location: None,
+        bound_jid: Some("alice@example.com/dev".into()),
+        inbound_h: 0,
+        outbound_h: 0,
+        acked_outbound_h: 0,
+        max_resumption_time: Some(300),
+        unacked_xml: Vec::new(),
+    };
+    store
+        .put_kv(
+            "xmpp-sync",
+            "sm-resume-token",
+            &serde_json::to_vec(&sm_token).unwrap(),
+        )
+        .await
+        .unwrap();
+    let stale_session_state = json!({
+        "joinedMucs": [room],
+        "mucNicks": { "team@conference.example.com": "alice" },
+        "mucSubjects": {},
+        "serverFeatures": ["urn:xmpp:mam:2"],
+        "lastConnectedAtMs": 1_000
+    });
+    store
+        .put_kv(
+            "xmpp-sync",
+            "sm-session-state",
+            &serde_json::to_vec(&stale_session_state).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let mut session = AccountSession::new(
+        AccountConfig::new(jid, Some("pw".into())),
+        store.clone(),
+        bus,
+    );
+
+    let (transport, mut server) = MockXmppServer::pair();
+    let room_c = room.to_owned();
+    let srv = tokio::spawn(async move {
+        server
+            .accept_sm_resume_session(
+                "example.com",
+                "alice",
+                "pw",
+                ScramMechanism::ScramSha256,
+                "sm-muc-stale-1",
+                0,
+            )
+            .await
+            .unwrap();
+
+        let mut saw_muc_rejoin_max_stanzas: Option<String> = None;
+        let mut saw_muc_mam_query = false;
+
+        loop {
+            let Ok(el) = server.expect_client_element().await else {
+                break;
+            };
+            if el.is("r", ns::SM) || el.is("a", ns::SM) {
+                continue;
+            }
+            if el.name() == "presence" {
+                if let Some(to) = el.attr("to") {
+                    if to.starts_with(&room_c) {
+                        saw_muc_rejoin_max_stanzas = el
+                            .get_child("x", ns::MUC)
+                            .and_then(|x| x.get_child("history", ns::MUC))
+                            .and_then(|h| h.attr("maxstanzas"))
+                            .map(str::to_owned);
+                        // Send self-presence (110) + a delayed MUC history message.
+                        server
+                            .send_raw(&format!(
+                                "<presence xmlns='jabber:client' from='{room_c}/alice' to='alice@example.com/dev'>\
+                                   <x xmlns='http://jabber.org/protocol/muc#user'>\
+                                     <item affiliation='member' role='participant'/>\
+                                     <status code='110'/>\
+                                   </x>\
+                                 </presence>"
+                            ))
+                            .unwrap();
+                        server
+                            .send_raw(&format!(
+                                "<message xmlns='jabber:client' type='groupchat' from='{room_c}/bob' \
+                                    to='alice@example.com/dev' id='muc-hist-1'>\
+                                   <body>Missed room history</body>\
+                                   <delay xmlns='urn:xmpp:delay' stamp='2026-01-15T11:55:00Z'/>\
+                                   <stanza-id xmlns='urn:xmpp:sid:0' id='muc-sid-1' by='{room_c}'/>\
+                                 </message>"
+                            ))
+                            .unwrap();
+                    }
+                }
+            } else if el.name() == "iq" {
+                let iq_id = el.attr("id").unwrap_or("").to_owned();
+                if let Some(mam_q) = el.get_child("query", ns::MAM) {
+                    let qid = mam_q.attr("queryid").unwrap_or("").to_owned();
+                    let is_room_mam = el.attr("to") == Some(room_c.as_str());
+                    if is_room_mam {
+                        saw_muc_mam_query = true;
+                        server
+                            .send_raw(&build_mam_result_stanza(
+                                "alice@example.com/dev",
+                                &qid,
+                                "muc-mam-42",
+                                &format!("{room_c}/carol"),
+                                "muc-mam-msg-1",
+                                "Missed room MAM msg",
+                                "groupchat",
+                                Some(&room_c),
+                            ))
+                            .unwrap();
+                        server
+                            .send_raw(&build_mam_fin_iq(
+                                &iq_id,
+                                true,
+                                "muc-mam-42",
+                                "muc-mam-42",
+                                Some(&room_c),
+                            ))
+                            .unwrap();
+                    } else {
+                        server
+                            .send_raw(&build_mam_fin_iq(&iq_id, true, "", "", None))
+                            .unwrap();
+                    }
+                } else if el.get_child("pubsub", ns::PUBSUB).is_some() {
+                    server.send_element(&iq_item_not_found(&iq_id)).unwrap();
+                } else {
+                    server.send_element(&iq_empty_result(&iq_id)).unwrap();
+                }
+            }
+        }
+        (saw_muc_rejoin_max_stanzas, saw_muc_mam_query)
+    });
+
+    session
+        .connect_and_bootstrap(Box::new(transport))
+        .await
+        .unwrap();
+    session.flush_background_bootstrap().await.unwrap();
+    session.disconnect().await.unwrap();
+
+    let (max_stanzas, saw_muc_mam_query) = srv.await.unwrap();
+    assert_eq!(
+        max_stanzas.as_deref(),
+        Some("50"),
+        "stale SM resume MUC rejoin MUST request maxstanzas='50', NOT '0'"
+    );
+    assert!(
+        saw_muc_mam_query,
+        "stale SM resume MUST enqueue and execute FetchMucMamCatchup for rejoined rooms"
+    );
+
+    assert!(
+        store
+            .get_message_in_conversation(room, "muc-hist-1")
+            .await
+            .unwrap()
+            .is_some(),
+        "MUC rejoin history message must be stored"
+    );
+    assert!(
+        store
+            .get_message_in_conversation(room, "muc-mam-msg-1")
+            .await
+            .unwrap()
+            .is_some(),
+        "MUC MAM catch-up message must be stored"
+    );
+}
+
+// ============================================================================
+// 12. `SendChatState` uses cached roster (zero DB scan) & `persist_sm_state`
+//     debounces burst inbound stanza writes
+// ============================================================================
+
+struct CountingAccountStore {
+    inner: InMemoryAccountStore,
+    list_roster_calls: std::sync::atomic::AtomicUsize,
+    put_sm_resume_calls: std::sync::atomic::AtomicUsize,
+}
+
+impl CountingAccountStore {
+    fn new(account_jid: &str) -> Self {
+        Self {
+            inner: InMemoryAccountStore::new(account_jid),
+            list_roster_calls: std::sync::atomic::AtomicUsize::new(0),
+            put_sm_resume_calls: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl AccountStore for CountingAccountStore {
+    async fn get_account(&self) -> yakyu_store::StoreResult<Option<yakyu_store::AccountRecord>> {
+        self.inner.get_account().await
+    }
+    async fn put_account(&self, account: &yakyu_store::AccountRecord) -> yakyu_store::StoreResult<()> {
+        self.inner.put_account(account).await
+    }
+    async fn upsert_message(&self, msg: &MessageRecord) -> yakyu_store::StoreResult<()> {
+        self.inner.upsert_message(msg).await
+    }
+    async fn get_message(&self, id: &str) -> yakyu_store::StoreResult<Option<MessageRecord>> {
+        self.inner.get_message(id).await
+    }
+    async fn get_message_in_conversation(
+        &self,
+        conversation_jid: &str,
+        id: &str,
+    ) -> yakyu_store::StoreResult<Option<MessageRecord>> {
+        self.inner.get_message_in_conversation(conversation_jid, id).await
+    }
+    async fn get_message_by_stanza_id(
+        &self,
+        conversation_jid: &str,
+        stanza_id: &str,
+    ) -> yakyu_store::StoreResult<Option<MessageRecord>> {
+        self.inner.get_message_by_stanza_id(conversation_jid, stanza_id).await
+    }
+    async fn get_message_by_origin_id(
+        &self,
+        conversation_jid: &str,
+        origin_id: &str,
+    ) -> yakyu_store::StoreResult<Option<MessageRecord>> {
+        self.inner.get_message_by_origin_id(conversation_jid, origin_id).await
+    }
+    async fn list_messages(&self, query: &MessagePageQuery) -> yakyu_store::StoreResult<Vec<MessageRecord>> {
+        self.inner.list_messages(query).await
+    }
+    async fn list_pending_openpgp_messages(
+        &self,
+        conversation_jid: Option<&str>,
+    ) -> yakyu_store::StoreResult<Vec<MessageRecord>> {
+        self.inner.list_pending_openpgp_messages(conversation_jid).await
+    }
+    async fn search_messages(
+        &self,
+        query_text: &str,
+        conversation_jid: Option<&str>,
+        limit: usize,
+    ) -> yakyu_store::StoreResult<Vec<MessageRecord>> {
+        self.inner.search_messages(query_text, conversation_jid, limit).await
+    }
+    async fn mark_message_retracted(&self, conversation_jid: &str, id: &str) -> yakyu_store::StoreResult<bool> {
+        self.inner.mark_message_retracted(conversation_jid, id).await
+    }
+    async fn update_message_body(
+        &self,
+        conversation_jid: &str,
+        id: &str,
+        new_body: &str,
+        edited_at_ms: i64,
+    ) -> yakyu_store::StoreResult<bool> {
+        self.inner.update_message_body(conversation_jid, id, new_body, edited_at_ms).await
+    }
+    async fn set_message_reactions(
+        &self,
+        conversation_jid: &str,
+        id: &str,
+        reactions: &[yakyu_store::ReactionRecord],
+    ) -> yakyu_store::StoreResult<bool> {
+        self.inner.set_message_reactions(conversation_jid, id, reactions).await
+    }
+    async fn set_delivery_state(
+        &self,
+        conversation_jid: &str,
+        id: &str,
+        state: DeliveryState,
+    ) -> yakyu_store::StoreResult<bool> {
+        self.inner.set_delivery_state(conversation_jid, id, state).await
+    }
+    async fn delete_message(&self, conversation_jid: &str, id: &str) -> yakyu_store::StoreResult<bool> {
+        self.inner.delete_message(conversation_jid, id).await
+    }
+    async fn delete_message_in_conversation(
+        &self,
+        conversation_jid: &str,
+        id: &str,
+    ) -> yakyu_store::StoreResult<bool> {
+        self.inner.delete_message_in_conversation(conversation_jid, id).await
+    }
+    async fn upsert_conversation(&self, conv: &ConversationRecord) -> yakyu_store::StoreResult<()> {
+        self.inner.upsert_conversation(conv).await
+    }
+    async fn get_conversation(&self, jid: &str) -> yakyu_store::StoreResult<Option<ConversationRecord>> {
+        self.inner.get_conversation(jid).await
+    }
+    async fn list_conversations(&self) -> yakyu_store::StoreResult<Vec<ConversationRecord>> {
+        self.inner.list_conversations().await
+    }
+    async fn set_unread_count(
+        &self,
+        jid: &str,
+        unread_count: u32,
+        mention_count: u32,
+    ) -> yakyu_store::StoreResult<bool> {
+        self.inner.set_unread_count(jid, unread_count, mention_count).await
+    }
+    async fn set_conversation_draft(
+        &self,
+        jid: &str,
+        draft_text: Option<&str>,
+    ) -> yakyu_store::StoreResult<bool> {
+        self.inner.set_conversation_draft(jid, draft_text).await
+    }
+    async fn delete_conversation(&self, jid: &str) -> yakyu_store::StoreResult<bool> {
+        self.inner.delete_conversation(jid).await
+    }
+    async fn replace_roster(&self, entries: &[RosterEntry]) -> yakyu_store::StoreResult<()> {
+        self.inner.replace_roster(entries).await
+    }
+    async fn upsert_roster_entry(&self, entry: &RosterEntry) -> yakyu_store::StoreResult<()> {
+        self.inner.upsert_roster_entry(entry).await
+    }
+    async fn remove_roster_entry(&self, jid: &str) -> yakyu_store::StoreResult<bool> {
+        self.inner.remove_roster_entry(jid).await
+    }
+    async fn list_roster(&self) -> yakyu_store::StoreResult<Vec<RosterEntry>> {
+        self.list_roster_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.list_roster().await
+    }
+    async fn upsert_bookmark(&self, bookmark: &yakyu_store::MucBookmarkRecord) -> yakyu_store::StoreResult<()> {
+        self.inner.upsert_bookmark(bookmark).await
+    }
+    async fn remove_bookmark(&self, room_jid: &str) -> yakyu_store::StoreResult<bool> {
+        self.inner.remove_bookmark(room_jid).await
+    }
+    async fn list_bookmarks(&self) -> yakyu_store::StoreResult<Vec<yakyu_store::MucBookmarkRecord>> {
+        self.inner.list_bookmarks().await
+    }
+    async fn set_blocked_jids(&self, jids: &[String]) -> yakyu_store::StoreResult<()> {
+        self.inner.set_blocked_jids(jids).await
+    }
+    async fn list_blocked_jids(&self) -> yakyu_store::StoreResult<Vec<String>> {
+        self.inner.list_blocked_jids().await
+    }
+    async fn replace_peer_certs(
+        &self,
+        peer_jid: &str,
+        certs: &[PeerCertCacheRecord],
+    ) -> yakyu_store::StoreResult<()> {
+        self.inner.replace_peer_certs(peer_jid, certs).await
+    }
+    async fn get_peer_certs(&self, peer_jid: &str) -> yakyu_store::StoreResult<Vec<PeerCertCacheRecord>> {
+        self.inner.get_peer_certs(peer_jid).await
+    }
+    async fn list_all_peer_certs(&self) -> yakyu_store::StoreResult<Vec<PeerCertCacheRecord>> {
+        self.inner.list_all_peer_certs().await
+    }
+    async fn get_kv(&self, namespace: &str, key: &str) -> yakyu_store::StoreResult<Option<Vec<u8>>> {
+        self.inner.get_kv(namespace, key).await
+    }
+    async fn put_kv(&self, namespace: &str, key: &str, value: &[u8]) -> yakyu_store::StoreResult<()> {
+        self.inner.put_kv(namespace, key, value).await
+    }
+    async fn delete_kv(&self, namespace: &str, key: &str) -> yakyu_store::StoreResult<bool> {
+        self.inner.delete_kv(namespace, key).await
+    }
+    async fn list_kv_prefix(
+        &self,
+        namespace: &str,
+        prefix: &str,
+    ) -> yakyu_store::StoreResult<Vec<(String, Vec<u8>)>> {
+        self.inner.list_kv_prefix(namespace, prefix).await
+    }
+    async fn get_sm_resume(&self) -> yakyu_store::StoreResult<Option<yakyu_store::SmResumeRecord>> {
+        self.inner.get_sm_resume().await
+    }
+    async fn put_sm_resume(&self, record: &yakyu_store::SmResumeRecord) -> yakyu_store::StoreResult<()> {
+        self.put_sm_resume_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.put_sm_resume(record).await
+    }
+    async fn clear_sm_resume(&self) -> yakyu_store::StoreResult<()> {
+        self.inner.clear_sm_resume().await
+    }
+    async fn get_mam_cursor(&self, archive_jid: &str) -> yakyu_store::StoreResult<Option<yakyu_store::MamCursorRecord>> {
+        self.inner.get_mam_cursor(archive_jid).await
+    }
+    async fn put_mam_cursor(&self, cursor: &yakyu_store::MamCursorRecord) -> yakyu_store::StoreResult<()> {
+        self.inner.put_mam_cursor(cursor).await
+    }
+    async fn get_read_marker(
+        &self,
+        conversation_jid: &str,
+    ) -> yakyu_store::StoreResult<Option<yakyu_store::ReadMarkerRecord>> {
+        self.inner.get_read_marker(conversation_jid).await
+    }
+    async fn list_read_markers(&self) -> yakyu_store::StoreResult<Vec<yakyu_store::ReadMarkerRecord>> {
+        self.inner.list_read_markers().await
+    }
+    async fn put_read_marker(&self, marker: &yakyu_store::ReadMarkerRecord) -> yakyu_store::StoreResult<()> {
+        self.inner.put_read_marker(marker).await
+    }
+    async fn purge_account_data(&self, preserve_openpgp_keys: bool) -> yakyu_store::StoreResult<()> {
+        self.inner.purge_account_data(preserve_openpgp_keys).await
+    }
+}
+
+#[tokio::test]
+async fn send_chat_state_uses_cached_roster_without_db_scan_and_persist_sm_state_debounces_burst_writes() {
+    let jid = "alice@example.com";
+    let store = Arc::new(CountingAccountStore::new(jid));
+    let bus = EventBus::new();
+    let mut session = AccountSession::new(
+        AccountConfig::new(jid, Some("pw".into())),
+        store.clone(),
+        bus,
+    );
+
+    let (transport, mut server) = MockXmppServer::pair();
+    let srv = tokio::spawn(async move {
+        server
+            .accept_scram_session(
+                "example.com",
+                "alice",
+                "pw",
+                ScramMechanism::ScramSha256,
+                "alice@example.com/perf",
+                "sm-perf-1",
+            )
+            .await
+            .unwrap();
+
+        // Respond to Phase-A bootstrap (carbons, roster with bob@example.com subscription='both',
+        // bookmarks, blocklist) and absorb initial presence.
+        for _ in 0..4 {
+            let iq = expect_client_stanza(&mut server).await;
+            let iq_id = iq.attr("id").unwrap_or("").to_owned();
+            if iq.get_child("query", ns::ROSTER).is_some() {
+                server
+                    .send_raw(&format!(
+                        "<iq xmlns='jabber:client' type='result' id='{iq_id}'>\
+                           <query xmlns='jabber:iq:roster'>\
+                             <item jid='bob@example.com' subscription='both'/>\
+                           </query>\
+                         </iq>"
+                    ))
+                    .unwrap();
+            } else if iq.get_child("pubsub", ns::PUBSUB).is_some() {
+                server.send_element(&iq_item_not_found(&iq_id)).unwrap();
+            } else {
+                server.send_element(&iq_empty_result(&iq_id)).unwrap();
+            }
+        }
+        // Absorb initial presence.
+        let pres = expect_client_stanza(&mut server).await;
+        assert_eq!(pres.name(), "presence");
+
+        // Expect ONLY the chat state stanza sent to `stranger@example.com` (bob is offline + subscribed -> skipped!).
+        let cs = expect_client_stanza(&mut server).await;
+        assert_eq!(cs.name(), "message");
+        assert_eq!(cs.attr("to"), Some("stranger@example.com"));
+
+        // Now send a rapid burst of 15 live messages to test SM persistence debouncing.
+        for i in 1..=15 {
+            server
+                .send_raw(&format!(
+                    "<message xmlns='jabber:client' type='chat' from='bob@example.com/phone' \
+                        to='alice@example.com/perf' id='burst-{i}'>\
+                       <body>Burst {i}</body>\
+                     </message>"
+                ))
+                .unwrap();
+        }
+        server
+    });
+
+    session
+        .connect_and_bootstrap(Box::new(transport))
+        .await
+        .unwrap();
+
+    // Part A: Zero `list_roster()` DB scans during repeated `SendChatState` calls.
+    store
+        .list_roster_calls
+        .store(0, std::sync::atomic::Ordering::SeqCst);
+
+    for _ in 0..5 {
+        let skipped = session
+            .execute_command(CoreCommand::SendChatState {
+                account_jid: jid.into(),
+                to: "bob@example.com".into(),
+                state: yakyu_xmpp::stanza::message::ChatState::Composing,
+                is_groupchat: false,
+            })
+            .await
+            .unwrap();
+        assert_eq!(skipped["skipped"], true, "offline subscribed roster contact must skip chat state");
+    }
+    let sent = session
+        .execute_command(CoreCommand::SendChatState {
+            account_jid: jid.into(),
+            to: "stranger@example.com".into(),
+            state: yakyu_xmpp::stanza::message::ChatState::Composing,
+            is_groupchat: false,
+        })
+        .await
+        .unwrap();
+    assert!(sent.get("skipped").is_none());
+
+    assert_eq!(
+        store
+            .list_roster_calls
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "SendChatState MUST check cached roster_bare_jids in RAM with ZERO DB list_roster() scans"
+    );
+
+    // Part B: Rapid burst of 15 inbound stanzas must debounce `put_sm_resume()` writes!
+    store
+        .put_sm_resume_calls
+        .store(0, std::sync::atomic::Ordering::SeqCst);
+    for _ in 0..15 {
+        let ev = session.pump_once().await.unwrap();
+        assert!(ev.is_some());
+    }
+    let burst_writes = store
+        .put_sm_resume_calls
+        .load(std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        burst_writes <= 2,
+        "15 rapid inbound stanzas must be debounced (expected <= 2 put_sm_resume writes, got {burst_writes})"
+    );
+
+    // Disconnect unconditionally flushes final SM `inbound_h`!
+    session.drop_dead_connection_preserving_sm().await;
+    let after_drop_writes = store
+        .put_sm_resume_calls
+        .load(std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        after_drop_writes > burst_writes,
+        "drop_dead_connection_preserving_sm must unconditionally flush SM state"
+    );
+    let sm = store
+        .get_sm_resume()
+        .await
+        .unwrap()
+        .expect("SM resume must be persisted");
+    assert!(
+        sm.inbound_h >= 15,
+        "flushed SM inbound_h must include all 15 burst stanzas, got {}",
+        sm.inbound_h
+    );
+
+    let _server = srv.await.unwrap();
+}
+
+/// Regression: `CoreCommand::SendRawIqs` pipelines multiple IQs concurrently over one RTT
+/// with a bounded shared timeout so one unresponsive service/IQ never stalls sibling admin
+/// statistics queries for 15+ seconds.
+#[tokio::test]
+async fn send_raw_iqs_pipelines_and_isolates_timeout() {
+    let jid = "alice@example.com";
+    let store = Arc::new(InMemoryAccountStore::new(jid));
+    let bus = EventBus::new();
+    let mut session = AccountSession::new(
+        AccountConfig::new(jid, Some("pw".into())),
+        store,
+        bus,
+    );
+    let (transport, mut server) = MockXmppServer::pair();
+    let srv = tokio::spawn(async move {
+        server
+            .accept_scram_session(
+                "example.com",
+                "alice",
+                "pw",
+                ScramMechanism::ScramSha256,
+                "alice@example.com/admin",
+                "sm-pipe-1",
+            )
+            .await
+            .unwrap();
+        let mut replied = 0usize;
+        while replied < 3 {
+            let el = expect_client_stanza(&mut server).await;
+            if el.name() != "iq" {
+                continue;
+            }
+            let iq_id = el.attr("id").unwrap_or("").to_owned();
+            if iq_id == "iq-silent" {
+                // Deliberately never answer this IQ to simulate an unresponsive component!
+                continue;
+            }
+            if iq_id == "iq-ver" {
+                server
+                    .send_raw(&format!(
+                        "<iq type='result' from='example.com' id='{iq_id}'><query xmlns='jabber:iq:version'><name>Prosody</name><version>0.12</version></query></iq>"
+                    ))
+                    .unwrap();
+                replied += 1;
+            } else if iq_id == "iq-last" {
+                server
+                    .send_raw(&format!(
+                        "<iq type='result' from='example.com' id='{iq_id}'><query xmlns='jabber:iq:last' seconds='3600'/></iq>"
+                    ))
+                    .unwrap();
+                replied += 1;
+            } else if iq_id == "iq-err" {
+                server.send_element(&iq_item_not_found(&iq_id)).unwrap();
+                replied += 1;
+            } else {
+                server.send_element(&iq_empty_result(&iq_id)).unwrap();
+            }
+        }
+        server
+    });
+
+    session
+        .connect_and_bootstrap(Box::new(transport))
+        .await
+        .unwrap();
+
+    let started = std::time::Instant::now();
+    let out = session
+        .execute_command(CoreCommand::SendRawIqs {
+            account_jid: jid.into(),
+            iq_xmls: vec![
+                "<iq type='get' to='example.com' id='iq-ver'><query xmlns='jabber:iq:version'/></iq>".into(),
+                "<iq type='get' to='silent.example.com' id='iq-silent'><query xmlns='http://jabber.org/protocol/disco#items'/></iq>".into(),
+                "<iq type='get' to='example.com' id='iq-last'><query xmlns='jabber:iq:last'/></iq>".into(),
+                "<iq type='get' to='example.com' id='iq-err'><query xmlns='jabber:iq:private'/></iq>".into(),
+            ],
+            timeout_ms: Some(500),
+        })
+        .await
+        .unwrap();
+    let elapsed = started.elapsed();
+
+    assert!(
+        elapsed < std::time::Duration::from_secs(3),
+        "pipelined SendRawIqs with 500ms timeout must complete quickly, took {elapsed:?}"
+    );
+    let results = out["results"].as_array().expect("results array");
+    assert_eq!(results.len(), 4);
+    assert_eq!(results[0]["id"], "iq-ver");
+    assert_eq!(results[0]["ok"], true);
+    assert!(results[0]["xml"].as_str().unwrap().contains("Prosody"));
+    assert_eq!(results[1]["id"], "iq-silent");
+    assert_eq!(results[1]["ok"], false);
+    assert_eq!(results[2]["id"], "iq-last");
+    assert_eq!(results[2]["ok"], true);
+    assert!(results[2]["xml"].as_str().unwrap().contains("3600"));
+    assert_eq!(results[3]["id"], "iq-err");
+    assert_eq!(results[3]["ok"], false);
+
+    let _server = srv.await.unwrap();
+}

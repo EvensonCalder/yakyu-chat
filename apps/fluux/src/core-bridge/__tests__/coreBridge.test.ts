@@ -441,6 +441,51 @@ describe('CoreBridge state hydration and event reducer', () => {
     store.getState().reset()
     expect(store.getState().accountOrder).toEqual([])
   })
+
+  it('guards hydrateSnapshot so an older snapshot never wipes newer in-memory messagesByConversation', () => {
+    const alice = 'alice@example.com'
+    const bob = 'bob@example.com'
+    let state = hydrateSnapshot({
+      generatedAtMs: 1_000,
+      unreadTotal: 0,
+      accounts: [
+        makeAccountSnapshot(alice, {
+          conversations: [makeConversation(alice, bob, { last_message_at: 1_000, last_message_id: 'm1' })],
+          recentMessages: {
+            [bob]: [makeMessage(alice, bob, 'm1', { body: 'Old msg', timestamp_ms: 1_000 })],
+          },
+        }),
+      ],
+    })
+
+    // Live message arrives AFTER snapshot generation (ts = 2_000)
+    state = applyCoreEvent(state, {
+      type: 'messageReceived',
+      account_jid: alice,
+      message: makeMessage(alice, bob, 'm2', { body: 'Brand new live msg', timestamp_ms: 2_000 }),
+    })
+
+    // Stale snapshot (generatedAtMs = 1_500 < 2_000) arrives late
+    state = hydrateSnapshot(
+      {
+        generatedAtMs: 1_500,
+        unreadTotal: 0,
+        accounts: [
+          makeAccountSnapshot(alice, {
+            conversations: [makeConversation(alice, bob, { last_message_at: 1_000, last_message_id: 'm1' })],
+            recentMessages: {
+              [bob]: [makeMessage(alice, bob, 'm1', { body: 'Old msg', timestamp_ms: 1_000 })],
+            },
+          }),
+        ],
+      },
+      state,
+    )
+
+    expect(state.accounts[alice].messagesByConversation[bob].map(m => m.id)).toEqual(['m1', 'm2'])
+    expect(state.accounts[alice].conversationsByJid[bob].last_message_id).toBe('m2')
+    expect(state.accounts[alice].conversationsByJid[bob].last_message_preview).toBe('Brand new live msg')
+  })
 })
 
 describe('WasmWorkerCoreBridge RPC correlation and lifecycle', () => {
@@ -532,6 +577,67 @@ describe('WasmWorkerCoreBridge RPC correlation and lifecycle', () => {
     bridge.dispose()
     expect(mockWorker.terminated).toBe(true)
     await expect(pendingDispatch).rejects.toMatchObject({ code: 'disposed' })
+  })
+
+  it('recovers cleanly from a crashed worker by terminating it and spawning a fresh worker on next init()/dispatch()', async () => {
+    const createdWorkers: MockWorker[] = []
+    const bridge = new WasmWorkerCoreBridge({
+      workerFactory: () => {
+        const w = new MockWorker()
+        createdWorkers.push(w)
+        return w
+      },
+      requestTimeoutMs: 5_000,
+    })
+
+    // 1. Initial boot on worker #1
+    const init1 = bridge.init()
+    expect(createdWorkers).toHaveLength(1)
+    createdWorkers[0].emitMessage({
+      kind: 'response',
+      id: createdWorkers[0].posted[0].id,
+      ok: true,
+      result: { version: '0.1.0', capabilities: [] },
+    })
+    await init1
+
+    // 2. Crash worker #1 while an RPC is pending
+    const inflight = bridge.dispatch({ type: 'listAccounts' })
+    const receivedErrors: CoreEvent[] = []
+    bridge.subscribe(ev => receivedErrors.push(ev))
+    createdWorkers[0].emitError('OOM crash')
+
+    await expect(inflight).rejects.toMatchObject({ code: 'worker_crashed' })
+    expect(createdWorkers[0].terminated).toBe(true)
+    expect(receivedErrors).toContainEqual(
+      expect.objectContaining({ type: 'error', code: 'worker_crashed' }),
+    )
+
+    // 3. Next dispatch() transparently spawns worker #2, re-inits, and succeeds!
+    const recoveredCall = bridge.dispatch<string[]>({ type: 'listAccounts' })
+    expect(createdWorkers).toHaveLength(2)
+    // Reply to automatic init on worker #2
+    createdWorkers[1].emitMessage({
+      kind: 'response',
+      id: createdWorkers[1].posted[0].id,
+      ok: true,
+      result: { version: '0.1.0', capabilities: [] },
+    })
+    for (let i = 0; i < 5 && !createdWorkers[1].posted.some(r => r.op === 'dispatch'); i++) {
+      await Promise.resolve()
+    }
+    // Reply to listAccounts on worker #2
+    const listReq = createdWorkers[1].posted.find(r => r.op === 'dispatch')!
+    expect(listReq).toBeDefined()
+    createdWorkers[1].emitMessage({
+      kind: 'response',
+      id: listReq.id,
+      ok: true,
+      result: ['alice@example.com'],
+    })
+
+    await expect(recoveredCall).resolves.toEqual(['alice@example.com'])
+    bridge.dispose()
   })
 
   it('rejects timed-out RPC calls with CoreBridgeError("timeout") and blocks plaintext export', async () => {

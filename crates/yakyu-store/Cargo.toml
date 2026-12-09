@@ -20,7 +20,7 @@ tokio = { workspace = true }
 js-sys = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
-web-sys = { workspace = true, features = ["DomStringList", "DomException"] }
+web-sys = { workspace = true, features = ["DomStringList", "DomException", "IdbKeyRange"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 tempfile = "3"

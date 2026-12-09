@@ -1,19 +1,19 @@
 // @scope.file yakyu_core.runtime
-// @hash sha256:048c65ea8578c49a
+// @hash sha256:b633865158804d70
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_core.error sha256:2fd96c7c81a24b24
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_core.session sha256:9323469aadc2ea7e
+// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
 // @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
 // @ref default yakyu_xmpp.transport sha256:86a1b1c4d42e565f
 // @ref default yakyu_openpgp.storage sha256:4418d79895443dee
 // @ref default yakyu_store.sqlite sha256:3c30c1c38a51f2a8
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.transport_native sha256:a29ab43b8ff10a8b
+// @ref default yakyu_xmpp.transport_native sha256:0497d4637bb3e891
 // @ref default yakyu_xmpp.transport_wasm sha256:9f762a7f9cb02408
 // @ref default yakyu_core.lib sha256:9525944224642a3d
-// @ref default yakyu_store.indexeddb sha256:f556a41696ad5433
+// @ref default yakyu_store.indexeddb sha256:bf8e003ccdb6ce5a
 // Multi-account coordinator managing isolated `AccountSession` instances behind one unified `CoreCommand` dispatcher, `EventBus`, and `UiSnapshot` aggregator across Native and WebAssembly targets.
 
 use std::collections::HashMap;
@@ -575,6 +575,8 @@ pub fn command_account_jid(cmd: &CoreCommand) -> Option<String> {
         | CoreCommand::Disconnect { account_jid, .. }
         | CoreCommand::SetPresence { account_jid, .. }
         | CoreCommand::SetCsi { account_jid, .. }
+        | CoreCommand::VerifyConnection { account_jid, .. }
+        | CoreCommand::SetRawStanzaCapture { account_jid, .. }
         | CoreCommand::SendMessage { account_jid, .. }
         | CoreCommand::EditMessage { account_jid, .. }
         | CoreCommand::RetractMessage { account_jid, .. }
@@ -645,6 +647,7 @@ pub fn command_account_jid(cmd: &CoreCommand) -> Option<String> {
         | CoreCommand::ClosePoll { account_jid, .. }
         | CoreCommand::SendRawXml { account_jid, .. }
         | CoreCommand::SendRawIq { account_jid, .. }
+        | CoreCommand::SendRawIqs { account_jid, .. }
         | CoreCommand::UnlockOpenPgp { account_jid, .. }
         | CoreCommand::LockOpenPgp { account_jid }
         | CoreCommand::DeleteOpenPgpIdentity { account_jid }

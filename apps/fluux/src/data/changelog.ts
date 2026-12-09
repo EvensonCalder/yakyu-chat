@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:02cc31e3aa281eb5
+// @hash sha256:bc1eafd654372407
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,27 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.0-yakyu.31',
+    date: '2026-12-09',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Dramatically improve UI responsiveness and scrolling fluidity across Desktop and Web/PWA with an in-memory IndexedDB message index, debounced stream-management persistence, batched occupant/presence projection, O(1) typing/baseline tracking, and single-render incoming message updates.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Prevent Desktop clients from getting permanently stuck on "Connecting..." by enforcing bounded XMPP handshake/write/bootstrap timeouts and adding lock-free active connection verification on wake and reconnect.',
+          'Fix Web/PWA conversations getting stuck on stale state or missing new messages by paginating MAM catch-up to completion (including MUC catch-up after expired stream resumption and `<item-not-found/>` recovery), defaulting MAM queries to the newest page (`<before/>`), proactively hydrating active conversations from `yakyu-core`, resetting parked live-edge state, and probing half-open sockets on foreground wake or network recovery.',
+          'Automatically recover from crashed Web/PWA WASM workers by terminating the failed worker and spawning a fresh instance on the next request.',
+          'Pipeline admin server statistics, virtual-host discovery, MUC service discovery, foreground room read-consent refreshes, admin user last-activity queries, and logout push unregistration via `SendRawIqs` with bounded timeouts and progressive rendering so Admin Server Overview and foreground wakes no longer stall behind slow or unresponsive components.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.0-yakyu.30',
     date: '2026-12-08',

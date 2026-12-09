@@ -1,10 +1,10 @@
 // @scope.file fluux.core_bridge.adapter.client
-// @hash sha256:626e4c75f60988be
+// @hash sha256:bbd2c34683d525c3
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.connection sha256:695901b5840f8b1c
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref default fluux.core_bridge.types sha256:451de549786872be
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:964f8832ba619752
+// @ref default fluux.core_bridge.types sha256:6edcd29376e9017b
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:3c919fed5d263a7c
 // @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
 // @ref default sdk.core.xmppclient sha256:18694a358663fb4d
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
@@ -103,10 +103,14 @@ import { roomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { isOpenpgpEnabled, useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 import {
   applyEventToSdkStores,
+  clearPendingMucOccupants,
   mapChatMessageRecord,
   mapCoreConnectionStatus,
   mapRoomMessageRecordWithOwnNick,
   mapSavedMessageItem,
+  mergeChatMessagesNonTruncating,
+  mergeRoomMessagesNonTruncating,
+  persistMessagesToIndexedDbCache,
   projectSnapshotToSdkStores,
   type SDKStores,
 } from './projectToSdkStores'
@@ -185,6 +189,48 @@ const AVATAR_NETWORK_BATCH_SIZE = 6
 const ROOM_READ_CONSENT_PREFIX = 'yakyu-room-read-consent:'
 const WS_URL_CACHE_PREFIX = 'yakyu-xep0156-ws-url:'
 const WS_URL_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+const ADMIN_STATS_PRIMARY_TIMEOUT_MS = 4_000
+const ADMIN_STATS_FOLLOWUP_TIMEOUT_MS = 3_000
+const NON_VHOST_SERVICE_PREFIXES = [
+  'conference.',
+  'muc.',
+  'rooms.',
+  'channels.',
+  'pubsub.',
+  'upload.',
+  'share.',
+  'files.',
+  'http.',
+  'proxy.',
+  'proxy65.',
+  'multicast.',
+  'push.',
+  'webpush.',
+  'turn.',
+  'stun.',
+  'jingle.',
+  'call.',
+  'voip.',
+  'anon.',
+  'guest.',
+] as const
+
+function isLikelyNonVhostServiceJid(jid: string): boolean {
+  const lower = jid.toLowerCase()
+  return NON_VHOST_SERVICE_PREFIXES.some(prefix => lower.startsWith(prefix))
+}
+
+function isLikelyMucServiceJid(jid: string): boolean {
+  const lower = jid.toLowerCase()
+  return (
+    lower.startsWith('conference.') ||
+    lower.startsWith('muc.') ||
+    lower.startsWith('rooms.') ||
+    lower.startsWith('channels.') ||
+    lower.startsWith('chat.') ||
+    lower.startsWith('groupchat.')
+  )
+}
 
 interface AppearanceSettings {
   mode: string
@@ -947,6 +993,12 @@ export class CoreBridgeClientAdapter {
   private savedStoreUnsubscribe: (() => void) | null = null
   private encryptionSettingsUnsubscribe: (() => void) | null = null
   private roomOpenPgpPrefUnsubscribe: (() => void) | null = null
+  private consoleStoreUnsubscribe: (() => void) | null = null
+  private onlineListenerUnsubscribe: (() => void) | null = null
+  private rawStanzaCaptureEnabled = false
+  private trackedActiveChatId: string | null = null
+  private trackedActiveRoomJid: string | null = null
+  private readonly activeHydrationGeneration = new Map<string, number>()
   private readonly trackedRoomRequireOpenPgp = new Map<string, boolean>()
   private lastOpenpgpEnabled: boolean | null = null
   private readonly trackedChatIds = new Set<string>()
@@ -1286,9 +1338,26 @@ export class CoreBridgeClientAdapter {
 
   onStanza(listener: (direction: 'incoming' | 'outgoing', xml: string) => void): () => void {
     this.stanzaListeners.add(listener)
+    this.syncRawStanzaCapture()
     return () => {
       this.stanzaListeners.delete(listener)
+      this.syncRawStanzaCapture()
     }
+  }
+
+  private syncRawStanzaCapture(): void {
+    if (this.destroyed || !this.accountJid) return
+    const shouldCapture =
+      this.sdkStores.console.getState().isOpen || this.stanzaListeners.size > 0
+    if (shouldCapture === this.rawStanzaCaptureEnabled) return
+    this.rawStanzaCaptureEnabled = shouldCapture
+    void this.bridge
+      .dispatch({
+        type: 'setRawStanzaCapture',
+        account_jid: this.accountJid,
+        enabled: shouldCapture,
+      })
+      .catch(() => {})
   }
 
   /** Subscribe to notification fired as soon as the local SQLite/IndexedDB snapshot is hydrated during `connect()`. */
@@ -1560,6 +1629,10 @@ export class CoreBridgeClientAdapter {
         this.adminDiscoveryTimer = null
       }
       this.clearAllDraftTimers()
+      clearPendingMucOccupants(this.sdkStores)
+      this.trackedActiveChatId = null
+      this.trackedActiveRoomJid = null
+      this.activeHydrationGeneration.clear()
       this.runCoreProjection(() => {
         this.sdkStores.roster.getState().switchAccount(jid)
         this.sdkStores.chat.getState().switchAccount(jid)
@@ -1584,6 +1657,8 @@ export class CoreBridgeClientAdapter {
     await this.bridge.init()
     const config = await buildAccountConfig(options, this.bridge.kind, this.discoverWebSocketFn)
     await this.bridge.dispatch({ type: 'addAccount', config })
+    this.rawStanzaCaptureEnabled = false
+    this.syncRawStanzaCapture()
 
     // Run legacy desktop trust-state migration non-blocking in parallel so it never stalls
     // Frame 1 local snapshot hydration or XMPP connection establishment.
@@ -1674,6 +1749,10 @@ export class CoreBridgeClientAdapter {
       this.capsPushTimer = null
     }
     this.lastHydratedSnapshotRef = null
+    this.rawStanzaCaptureEnabled = false
+    this.trackedActiveChatId = null
+    this.trackedActiveRoomJid = null
+    this.activeHydrationGeneration.clear()
     this.rejectAllPendingRoomJoins('Disconnected')
     this.presenceActor.send({ type: 'DISCONNECT' })
     this.sdkStores.connection.getState().setStatus('disconnected')
@@ -1740,13 +1819,27 @@ export class CoreBridgeClientAdapter {
     state: 'awake' | 'sleeping' | 'asleep' | 'visible' | 'hidden' | 'foreground' | 'idle' | 'active',
     _durationMs?: number,
   ): Promise<void> {
-    if (!this.accountJid) return
+    if (!this.accountJid || this.destroyed) return
     if (state === 'hidden' || state === 'sleeping' || state === 'asleep') {
       this.setClientState('inactive')
     } else if (state === 'visible' || state === 'awake' || state === 'foreground' || state === 'active') {
       this.setClientState('active')
-      if (!this.connected && this.autoReconnectCheck?.() !== false) {
-        await this.bridge.dispatch({ type: 'connect', account_jid: this.accountJid }).catch(() => {})
+      if (this.autoReconnectCheck?.() !== false) {
+        // Always probe via `verifyConnection` (even while `this.connected === true`) so silent
+        // half-open WebSockets on PWA/mobile are detected within 5s and backoff timers wake immediately.
+        await this.bridge
+          .dispatch({
+            type: 'verifyConnection',
+            account_jid: this.accountJid,
+            force_ping: true,
+          })
+          .catch(async () => {
+            if (!this.connected && !this.destroyed && this.accountJid) {
+              await this.bridge
+                .dispatch({ type: 'connect', account_jid: this.accountJid })
+                .catch(() => {})
+            }
+          })
       }
     }
   }
@@ -1884,7 +1977,8 @@ export class CoreBridgeClientAdapter {
       }
       this.runCoreProjection(() => {
         this.sdkStores.room.getState().updateMessage(cleanRoom, target.id, updates)
-      })
+      }, false)
+      this.syncTrackedRoomBaseline(cleanRoom)
       this.emitSDK('room:message-updated', {
         roomJid: cleanRoom,
         messageId: target.stanzaId ?? target.id,
@@ -1954,6 +2048,14 @@ export class CoreBridgeClientAdapter {
     this.encryptionSettingsUnsubscribe = null
     this.roomOpenPgpPrefUnsubscribe?.()
     this.roomOpenPgpPrefUnsubscribe = null
+    this.consoleStoreUnsubscribe?.()
+    this.consoleStoreUnsubscribe = null
+    this.onlineListenerUnsubscribe?.()
+    this.onlineListenerUnsubscribe = null
+    clearPendingMucOccupants(this.sdkStores)
+    this.trackedActiveChatId = null
+    this.trackedActiveRoomJid = null
+    this.activeHydrationGeneration.clear()
     this.trackedRoomRequireOpenPgp.clear()
     this.checkedEncryptedMessageKeys.clear()
     this.inflightSavedOps.clear()
@@ -2421,66 +2523,160 @@ export class CoreBridgeClientAdapter {
       before?: string
       after?: string
       max?: number
+      maxAutoPages?: number
     } = {}) => {
       const targetJid = options.with ? canonicalBareJid(options.with) : null
       const max = options.max ?? 50
-      const res = await this.bridge.dispatch<{
+      const startIso = options.start instanceof Date ? options.start.toISOString() : (options.start ?? null)
+      const endIso = options.end instanceof Date ? options.end.toISOString() : (options.end ?? null)
+      // Match XEP-0313 / SDK MAM.ts default: when no cursor (`before`/`after`) or `start` is given,
+      // send `before: ''` (<before/>) so the server returns the NEWEST page instead of oldest!
+      const effectiveBefore =
+        options.before !== undefined
+          ? options.before
+          : options.after === undefined && options.start === undefined
+            ? ''
+            : null
+      const isForwardWalk = options.after !== undefined || (options.start !== undefined && effectiveBefore === null)
+      const maxAutoPages =
+        isForwardWalk && typeof options.maxAutoPages === 'number' && options.maxAutoPages > 1
+          ? Math.floor(options.maxAutoPages)
+          : 1
+
+      type MamFetchResp = {
         messages?: MessageRecord[]
         complete?: boolean
         first?: string
         last?: string
         rsm?: { first?: string | null; last?: string | null; count?: number | null }
-      }>({
-        type: 'fetchMam',
-        account_jid: this.accountJid,
-        with: targetJid,
-        start: options.start instanceof Date ? options.start.toISOString() : (options.start ?? null),
-        end: options.end instanceof Date ? options.end.toISOString() : (options.end ?? null),
-        before: options.before ?? null,
-        after: options.after ?? null,
-        max,
-      })
+      }
+
+      let currentAfter: string | null = options.after ?? null
+      let pagesFetched = 0
+      let res: MamFetchResp | undefined
+      let firstPageFirst: string | undefined
+      let lastPageLast: string | undefined
+      let collectedInlineMessages: MessageRecord[] | null = null
+
+      do {
+        res = await this.bridge.dispatch<MamFetchResp>({
+          type: 'fetchMam',
+          account_jid: this.accountJid,
+          with: targetJid,
+          start: startIso,
+          end: endIso,
+          before: effectiveBefore,
+          after: currentAfter,
+          max,
+        })
+        pagesFetched += 1
+        const pageFirst = res?.rsm?.first ?? res?.first ?? undefined
+        const pageLast = res?.rsm?.last ?? res?.last ?? undefined
+        if (firstPageFirst === undefined && pageFirst !== undefined) {
+          firstPageFirst = pageFirst
+        }
+        if (pageLast !== undefined) {
+          lastPageLast = pageLast
+        }
+        if (Array.isArray(res?.messages)) {
+          if (collectedInlineMessages === null) {
+            collectedInlineMessages = [...res.messages]
+          } else {
+            collectedInlineMessages.push(...res.messages)
+          }
+        }
+        if (
+          !isForwardWalk ||
+          res?.complete !== false ||
+          pagesFetched >= maxAutoPages ||
+          !pageLast ||
+          pageLast === currentAfter
+        ) {
+          break
+        }
+        currentAfter = pageLast
+      } while (pagesFetched < maxAutoPages)
+
       let rows: SdkMessage[]
-      if (Array.isArray(res?.messages)) {
-        rows = res.messages.map(mapChatMessageRecord)
+      if (collectedInlineMessages !== null) {
+        rows = collectedInlineMessages.map(mapChatMessageRecord)
       } else if (targetJid) {
         const startMs = parseTimestampMs(options.start)
         const endMs = parseTimestampMs(options.end)
-        let beforeTsMs: number | null = endMs !== null ? endMs + 1 : null
-        if (beforeTsMs === null && options.before) {
-          const existing = this.sdkStores.chat.getState().messages.get(targetJid) ?? []
+        const existing = this.sdkStores.chat.getState().messages.get(targetJid) ?? []
+        if (options.after) {
           const anchor = existing.find(
-            m => m.stanzaId === options.before || m.id === options.before,
+            m => m.stanzaId === options.after || m.id === options.after,
           )
-          if (anchor) {
-            beforeTsMs = anchor.timestamp.getTime()
-          } else if (existing.length > 0) {
-            beforeTsMs = existing[0].timestamp.getTime()
+          const anchorTsMs = anchor ? anchor.timestamp.getTime() : null
+          const fetchLimit = Math.max(max * pagesFetched + 50, 200)
+          const loaded = await this.messages
+            .loadMessages(targetJid, endMs !== null ? endMs + 1 : null, fetchLimit)
+            .catch(() => [] as MessageRecord[])
+          const sortedLoaded = loaded
+            .slice()
+            .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
+          let afterSlice = sortedLoaded
+          const anchorIdx = sortedLoaded.findIndex(
+            r => r.stanza_id === options.after || r.id === options.after,
+          )
+          if (anchorIdx >= 0) {
+            afterSlice = sortedLoaded.slice(anchorIdx + 1)
+          } else if (anchor && anchorTsMs !== null) {
+            afterSlice = sortedLoaded.filter(
+              r =>
+                r.id !== anchor.id &&
+                r.stanza_id !== options.after &&
+                (r.timestamp_ms > anchorTsMs ||
+                  (r.timestamp_ms === anchorTsMs && r.id.localeCompare(anchor.id) > 0)),
+            )
           }
+          rows = afterSlice
+            .filter(r => {
+              if (startMs !== null && r.timestamp_ms < startMs) return false
+              if (endMs !== null && r.timestamp_ms > endMs) return false
+              return true
+            })
+            .map(mapChatMessageRecord)
+        } else {
+          let beforeTsMs: number | null = endMs !== null ? endMs + 1 : null
+          let beforeId: string | null = null
+          if (beforeTsMs === null && options.before) {
+            const anchor = existing.find(
+              m => m.stanzaId === options.before || m.id === options.before,
+            )
+            if (anchor) {
+              beforeTsMs = anchor.timestamp.getTime()
+              beforeId = anchor.id
+            } else if (existing.length > 0) {
+              beforeTsMs = existing[0].timestamp.getTime()
+              beforeId = existing[0].id
+            }
+          }
+          const loaded = await this.messages
+            .loadMessages(targetJid, beforeTsMs, Math.max(max * pagesFetched, 100), beforeId)
+            .catch(() => [] as MessageRecord[])
+          rows = loaded
+            .filter(r => {
+              if (startMs !== null && r.timestamp_ms < startMs) return false
+              if (endMs !== null && r.timestamp_ms > endMs) return false
+              return true
+            })
+            .map(mapChatMessageRecord)
         }
-        const loaded = await this.messages
-          .loadMessages(targetJid, beforeTsMs, Math.max(max, 100))
-          .catch(() => [] as MessageRecord[])
-        rows = loaded
-          .filter(r => {
-            if (startMs !== null && r.timestamp_ms < startMs) return false
-            if (endMs !== null && r.timestamp_ms > endMs) return false
-            return true
-          })
-          .map(mapChatMessageRecord)
       } else {
         rows = []
       }
       const complete = res?.complete ?? true
       const page = {
-        first: res?.rsm?.first ?? res?.first ?? undefined,
-        last: res?.rsm?.last ?? res?.last ?? undefined,
+        first: firstPageFirst,
+        last: lastPageLast,
       }
       if (targetJid) {
         const isFetchLatest =
-          options.before === '' && !options.after && !options.start && !options.end
+          effectiveBefore === '' && !options.after && !options.start && !options.end
         const direction =
-          options.before !== undefined || (options.end !== undefined && !options.start && !options.after)
+          effectiveBefore !== null || (options.end !== undefined && !options.start && !options.after)
             ? 'backward'
             : 'forward'
         this.sdkStores.chat.getState().mergeMAMMessages(
@@ -2509,6 +2705,7 @@ export class CoreBridgeClientAdapter {
             before?: string
             after?: string
             max?: number
+            maxAutoPages?: number
           },
       maybeOptions?: {
         start?: Date | string
@@ -2516,6 +2713,7 @@ export class CoreBridgeClientAdapter {
         before?: string
         after?: string
         max?: number
+        maxAutoPages?: number
       },
     ) => {
       const roomJid =
@@ -2524,63 +2722,154 @@ export class CoreBridgeClientAdapter {
         typeof roomJidOrOptions === 'string' ? (maybeOptions ?? {}) : roomJidOrOptions
       const cleanRoom = canonicalBareJid(roomJid)
       const max = typeof options.max === 'number' ? options.max : 50
-      const res = await this.bridge.dispatch<{
+      const startIso = options.start instanceof Date ? options.start.toISOString() : (options.start ?? null)
+      const endIso = options.end instanceof Date ? options.end.toISOString() : (options.end ?? null)
+      const effectiveBefore =
+        options.before !== undefined
+          ? options.before
+          : options.after === undefined && options.start === undefined
+            ? ''
+            : null
+      const isForwardWalk = options.after !== undefined || (options.start !== undefined && effectiveBefore === null)
+      const maxAutoPages =
+        isForwardWalk && typeof options.maxAutoPages === 'number' && options.maxAutoPages > 1
+          ? Math.floor(options.maxAutoPages)
+          : 1
+
+      type MamFetchResp = {
         messages?: MessageRecord[]
         complete?: boolean
         first?: string
         last?: string
         rsm?: { first?: string | null; last?: string | null; count?: number | null }
-      }>({
-        type: 'fetchMam',
-        account_jid: this.accountJid,
-        archive_jid: cleanRoom,
-        start: options.start instanceof Date ? options.start.toISOString() : (options.start ?? null),
-        end: options.end instanceof Date ? options.end.toISOString() : (options.end ?? null),
-        before: options.before ?? null,
-        after: options.after ?? null,
-        max,
-      })
+      }
+
+      let currentAfter: string | null = options.after ?? null
+      let pagesFetched = 0
+      let res: MamFetchResp | undefined
+      let firstPageFirst: string | undefined
+      let lastPageLast: string | undefined
+      let collectedInlineMessages: MessageRecord[] | null = null
+
+      do {
+        res = await this.bridge.dispatch<MamFetchResp>({
+          type: 'fetchMam',
+          account_jid: this.accountJid,
+          archive_jid: cleanRoom,
+          start: startIso,
+          end: endIso,
+          before: effectiveBefore,
+          after: currentAfter,
+          max,
+        })
+        pagesFetched += 1
+        const pageFirst = res?.rsm?.first ?? res?.first ?? undefined
+        const pageLast = res?.rsm?.last ?? res?.last ?? undefined
+        if (firstPageFirst === undefined && pageFirst !== undefined) {
+          firstPageFirst = pageFirst
+        }
+        if (pageLast !== undefined) {
+          lastPageLast = pageLast
+        }
+        if (Array.isArray(res?.messages)) {
+          if (collectedInlineMessages === null) {
+            collectedInlineMessages = [...res.messages]
+          } else {
+            collectedInlineMessages.push(...res.messages)
+          }
+        }
+        if (
+          !isForwardWalk ||
+          res?.complete !== false ||
+          pagesFetched >= maxAutoPages ||
+          !pageLast ||
+          pageLast === currentAfter
+        ) {
+          break
+        }
+        currentAfter = pageLast
+      } while (pagesFetched < maxAutoPages)
+
       const existingRoom = this.sdkStores.room.getState().getRoom(cleanRoom)
       const mapRoomMsg = (r: MessageRecord) =>
         mapRoomMessageRecordWithOwnNick(r, existingRoom?.nickname, existingRoom?.occupantIdToNick)
       let rows: SdkRoomMessage[]
-      if (Array.isArray(res?.messages)) {
-        rows = res.messages.map(mapRoomMsg)
+      if (collectedInlineMessages !== null) {
+        rows = collectedInlineMessages.map(mapRoomMsg)
       } else {
         const startMs = parseTimestampMs(options.start)
         const endMs = parseTimestampMs(options.end)
-        let beforeTsMs: number | null = endMs !== null ? endMs + 1 : null
-        if (beforeTsMs === null && options.before) {
-          const existing = this.sdkStores.room.getState().messages.get(cleanRoom) ?? []
+        const existing = this.sdkStores.room.getState().messages.get(cleanRoom) ?? []
+        if (options.after) {
           const anchor = existing.find(
-            m => m.stanzaId === options.before || m.id === options.before,
+            m => m.stanzaId === options.after || m.id === options.after,
           )
-          if (anchor) {
-            beforeTsMs = anchor.timestamp.getTime()
-          } else if (existing.length > 0) {
-            beforeTsMs = existing[0].timestamp.getTime()
+          const anchorTsMs = anchor ? anchor.timestamp.getTime() : null
+          const fetchLimit = Math.max(max * pagesFetched + 50, 200)
+          const loaded = await this.messages
+            .loadMessages(cleanRoom, endMs !== null ? endMs + 1 : null, fetchLimit)
+            .catch(() => [] as MessageRecord[])
+          const sortedLoaded = loaded
+            .slice()
+            .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
+          let afterSlice = sortedLoaded
+          const anchorIdx = sortedLoaded.findIndex(
+            r => r.stanza_id === options.after || r.id === options.after,
+          )
+          if (anchorIdx >= 0) {
+            afterSlice = sortedLoaded.slice(anchorIdx + 1)
+          } else if (anchor && anchorTsMs !== null) {
+            afterSlice = sortedLoaded.filter(
+              r =>
+                r.id !== anchor.id &&
+                r.stanza_id !== options.after &&
+                (r.timestamp_ms > anchorTsMs ||
+                  (r.timestamp_ms === anchorTsMs && r.id.localeCompare(anchor.id) > 0)),
+            )
           }
+          rows = afterSlice
+            .filter(r => {
+              if (startMs !== null && r.timestamp_ms < startMs) return false
+              if (endMs !== null && r.timestamp_ms > endMs) return false
+              return true
+            })
+            .map(mapRoomMsg)
+        } else {
+          let beforeTsMs: number | null = endMs !== null ? endMs + 1 : null
+          let beforeId: string | null = null
+          if (beforeTsMs === null && options.before) {
+            const anchor = existing.find(
+              m => m.stanzaId === options.before || m.id === options.before,
+            )
+            if (anchor) {
+              beforeTsMs = anchor.timestamp.getTime()
+              beforeId = anchor.id
+            } else if (existing.length > 0) {
+              beforeTsMs = existing[0].timestamp.getTime()
+              beforeId = existing[0].id
+            }
+          }
+          const loaded = await this.messages
+            .loadMessages(cleanRoom, beforeTsMs, Math.max(max * pagesFetched, 100), beforeId)
+            .catch(() => [] as MessageRecord[])
+          rows = loaded
+            .filter(r => {
+              if (startMs !== null && r.timestamp_ms < startMs) return false
+              if (endMs !== null && r.timestamp_ms > endMs) return false
+              return true
+            })
+            .map(mapRoomMsg)
         }
-        const loaded = await this.messages
-          .loadMessages(cleanRoom, beforeTsMs, Math.max(max, 100))
-          .catch(() => [] as MessageRecord[])
-        rows = loaded
-          .filter(r => {
-            if (startMs !== null && r.timestamp_ms < startMs) return false
-            if (endMs !== null && r.timestamp_ms > endMs) return false
-            return true
-          })
-          .map(mapRoomMsg)
       }
       const complete = res?.complete ?? true
       const page = {
-        first: res?.rsm?.first ?? res?.first ?? undefined,
-        last: res?.rsm?.last ?? res?.last ?? undefined,
+        first: firstPageFirst,
+        last: lastPageLast,
       }
       const isFetchLatest =
-        options.before === '' && !options.after && !options.start && !options.end
+        effectiveBefore === '' && !options.after && !options.start && !options.end
       const direction =
-        options.before !== undefined || (options.end !== undefined && !options.start && !options.after)
+        effectiveBefore !== null || (options.end !== undefined && !options.start && !options.after)
           ? 'backward'
           : 'forward'
       this.sdkStores.room.getState().mergeRoomMAMMessages(
@@ -2609,6 +2898,7 @@ export class CoreBridgeClientAdapter {
             after?: string
             start?: Date | string
             end?: Date | string
+            maxAutoPages?: number
           },
     ) => {
       const targetJid = canonicalBareJid(conversationId)
@@ -2625,6 +2915,7 @@ export class CoreBridgeClientAdapter {
         ...(optsObj?.after !== undefined ? { after: optsObj.after } : {}),
         ...(optsObj?.start !== undefined ? { start: optsObj.start } : {}),
         ...(optsObj?.end !== undefined ? { end: optsObj.end } : {}),
+        ...(optsObj?.maxAutoPages !== undefined ? { maxAutoPages: optsObj.maxAutoPages } : {}),
       }
       if (this.sdkStores.room.getState().rooms.has(targetJid)) {
         return this.messages.queryRoomMAM(targetJid, paging)
@@ -2636,12 +2927,14 @@ export class CoreBridgeClientAdapter {
       conversationJid: string,
       beforeTimestampMs?: number | null,
       limit = 50,
+      beforeId?: string | null,
     ): Promise<MessageRecord[]> => {
       const res = await this.bridge.dispatch<MessageRecord[]>({
         type: 'loadMessages',
         account_jid: this.accountJid,
         conversation_jid: canonicalBareJid(conversationJid),
         before_timestamp_ms: beforeTimestampMs ?? null,
+        ...(beforeId ? { before_id: beforeId } : {}),
         limit,
       })
       return Array.isArray(res) ? res : []
@@ -3147,13 +3440,13 @@ export class CoreBridgeClientAdapter {
           ? new Date(atMs + 60 * 60 * 1000).toISOString()
           : undefined
         if (isRoom) {
-          const res = await this.messages.queryRoomMAM({ roomJid: convJid, end: endIso, max: size })
+          const res = await this.messages.queryRoomMAM({ roomJid: convJid, end: endIso, before: '', max: size })
           return {
             messages: res.messages.length > 0 ? res.messages : localMapped,
             complete: res.messages.length > 0 ? res.complete : false,
           }
         }
-        const res = await this.messages.queryMAM({ with: convJid, end: endIso, max: size })
+        const res = await this.messages.queryMAM({ with: convJid, end: endIso, before: '', max: size })
         return {
           messages: res.messages.length > 0 ? res.messages : localMapped,
           complete: res.messages.length > 0 ? res.complete : false,
@@ -3188,7 +3481,8 @@ export class CoreBridgeClientAdapter {
           for (const msg of items) {
             chatState.addMessage(msg, { isLiveArrival: false })
           }
-        })
+        }, false)
+        this.syncTrackedChatBaseline(convJid)
       }
 
       const resident = (this.sdkStores.chat.getState().messages.get(convJid) ?? []).find(matches)
@@ -3216,7 +3510,7 @@ export class CoreBridgeClientAdapter {
         const endIso =
           typeof ref.sentAt === 'number' ? new Date(ref.sentAt + 60_000).toISOString() : undefined
         const pageSize = 50
-        const archive = await this.messages.queryMAM({ with: convJid, end: endIso, max: pageSize })
+        const archive = await this.messages.queryMAM({ with: convJid, end: endIso, before: '', max: pageSize })
         const archiveHit = archive.messages.find(matches)
         if (archiveHit) {
           if (archiveHit.isRetracted) return { kind: 'absent' }
@@ -3258,7 +3552,8 @@ export class CoreBridgeClientAdapter {
               roomState.addMessage(cleanRoom, msg, { isLiveArrival: false, incrementUnread: false })
             }
           }
-        })
+        }, false)
+        this.syncTrackedRoomBaseline(cleanRoom)
       }
 
       const resident = (this.sdkStores.room.getState().messages.get(cleanRoom) ?? []).find(matches)
@@ -4817,6 +5112,49 @@ export class CoreBridgeClientAdapter {
       return ''
     },
 
+    sendRawIqs: async (
+      iqXmls: string[],
+      timeoutMs?: number,
+    ): Promise<Array<{ id: string; ok: boolean; xml?: string; error?: string }>> => {
+      if (iqXmls.length === 0) return []
+      try {
+        const res = await this.bridge.dispatch<{
+          results?: Array<{ id?: string; ok?: boolean; xml?: string; error?: string }>
+        } | null>({
+          type: 'sendRawIqs',
+          account_jid: this.accountJid,
+          iq_xmls: iqXmls,
+          ...(timeoutMs !== undefined ? { timeout_ms: timeoutMs } : {}),
+        })
+        if (res && Array.isArray(res.results)) {
+          return res.results.map(item => ({
+            id: typeof item?.id === 'string' ? item.id : '',
+            ok: Boolean(item?.ok),
+            ...(typeof item?.xml === 'string' ? { xml: item.xml } : {}),
+            ...(typeof item?.error === 'string' ? { error: item.error } : {}),
+          }))
+        }
+      } catch (err) {
+        if (!isUnsupportedCommandError(err)) {
+          throw err
+        }
+      }
+      return Promise.all(
+        iqXmls.map(async iqXml => {
+          try {
+            const xml = await this.server.sendRawIq(iqXml)
+            return { id: '', ok: Boolean(xml), xml }
+          } catch (err) {
+            return {
+              id: '',
+              ok: false,
+              error: err instanceof Error ? err.message : String(err),
+            }
+          }
+        }),
+      )
+    },
+
     sendRawXml: async (xml: string): Promise<void> => {
       await this.sendRawXml(xml)
     },
@@ -5116,11 +5454,17 @@ export class CoreBridgeClientAdapter {
     ): Promise<void> => {
       if (!this.accountJid || !registration) return
       const iqId = `push_disable_${Date.now()}_${generateRandomSlug(6)}`
-      const sendPromise = this.server.sendRawIq(
+      const iqXml =
         `<iq type="set" id="${iqId}">` +
-          `<disable xmlns="urn:xmpp:push:0" jid="${escapeXmlAttr(registration.jid)}" node="${escapeXmlAttr(registration.node)}"/>` +
-          `</iq>`,
-      )
+        `<disable xmlns="urn:xmpp:push:0" jid="${escapeXmlAttr(registration.jid)}" node="${escapeXmlAttr(registration.node)}"/>` +
+        `</iq>`
+      const sendPromise =
+        timeoutMs && timeoutMs > 0
+          ? this.server.sendRawIqs([iqXml], timeoutMs).then(([res]) => {
+              if (!res?.ok) throw new Error(res?.error || 'Push disable failed')
+              return res.xml ?? ''
+            })
+          : this.server.sendRawIq(iqXml)
       if (timeoutMs && timeoutMs > 0) {
         let timer: ReturnType<typeof setTimeout> | undefined
         try {
@@ -5182,15 +5526,17 @@ export class CoreBridgeClientAdapter {
       timeoutMs = 1500,
     ): Promise<void> => {
       if (!this.accountJid) return
+      const perStepTimeout = timeoutMs > 0 ? Math.max(500, Math.min(timeoutMs, 4_000)) : undefined
       const run = async (): Promise<void> => {
         let node = 'unregister-push'
         try {
           const discoId = `push_unreg_disco_${Date.now()}_${generateRandomSlug(6)}`
-          const discoXml = await this.server.sendRawIq(
+          const discoIq =
             `<iq type="get" to="${escapeXmlAttr(request.appServer)}" id="${discoId}">` +
-              `<query xmlns="${NS_DISCO_ITEMS}" node="${NS_COMMANDS}"/>` +
-              `</iq>`,
-          )
+            `<query xmlns="${NS_DISCO_ITEMS}" node="${NS_COMMANDS}"/>` +
+            `</iq>`
+          const [discoOutcome] = await this.server.sendRawIqs([discoIq], perStepTimeout)
+          const discoXml = discoOutcome?.ok ? (discoOutcome.xml ?? '') : ''
           const root = parseXmlElement(discoXml)
           const query = firstDirectChild(root, 'query', NS_DISCO_ITEMS) ?? firstDirectChild(root, 'query')
           const nodes = directChildrenByName(query, 'item')
@@ -5206,11 +5552,11 @@ export class CoreBridgeClientAdapter {
             'device-id': request.deviceId,
             ...(request.token ? { token: request.token } : {}),
           })
-          await this.server.sendRawIq(
+          const unregIq =
             `<iq type="set" to="${escapeXmlAttr(request.appServer)}" id="${iqId}">` +
-              `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute">` +
-              `${formXml}</command></iq>`,
-          )
+            `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute">` +
+            `${formXml}</command></iq>`
+          await this.server.sendRawIqs([unregIq], perStepTimeout)
         } catch {
           // Non-fatal on logout.
         }
@@ -5538,8 +5884,68 @@ export class CoreBridgeClientAdapter {
     },
     refreshForegroundConsent: async (): Promise<void> => {
       if (!this.accountJid || !this.connected) return
-      const rooms = [...this.sdkStores.room.getState().rooms.keys()].map(canonicalBareJid)
-      await Promise.allSettled(rooms.map(r => this.roomReadMarkers.refreshConsent(r)))
+      const rooms = [...this.sdkStores.room.getState().rooms.keys()]
+        .map(canonicalBareJid)
+        .filter(r => Boolean(r) && !this.roomReadSaving.has(r))
+      if (rooms.length === 0) return
+      if (rooms.length === 1) {
+        await this.roomReadMarkers.refreshConsent(rooms[0]).catch(() => {})
+        return
+      }
+      const targetAccount = this.accountJid
+      const entries: Array<{ room: string; iqXml: string }> = []
+      for (let i = 0; i < rooms.length; i += 1) {
+        const cleanRoom = rooms[i]
+        const node = await roomReadPreferenceNodeName(cleanRoom)
+        if (!node) continue
+        const itemId = roomReadPreferenceItemId(cleanRoom)
+        const iqId = `room-pref-get-${Date.now()}-${i}-${generateRandomSlug(6)}`
+        entries.push({
+          room: cleanRoom,
+          iqXml:
+            `<iq type="get" to="${escapeXmlAttr(targetAccount)}" id="${iqId}">` +
+            `<pubsub xmlns="${NS_PEP_PREFIX}">` +
+            `<items node="${escapeXmlAttr(node)}"><item id="${escapeXmlAttr(itemId)}"/></items>` +
+            `</pubsub></iq>`,
+        })
+      }
+      if (entries.length === 0 || this.destroyed || this.accountJid !== targetAccount || !this.connected) {
+        return
+      }
+      let outcomes: Array<{ id: string; ok: boolean; xml?: string; error?: string }> = []
+      try {
+        outcomes = await this.server.sendRawIqs(
+          entries.map(e => e.iqXml),
+          ADMIN_STATS_PRIMARY_TIMEOUT_MS,
+        )
+      } catch {
+        return
+      }
+      if (this.destroyed || this.accountJid !== targetAccount) return
+      let anyChanged = false
+      for (let i = 0; i < entries.length; i += 1) {
+        const cleanRoom = entries[i].room
+        if (this.roomReadSaving.has(cleanRoom)) continue
+        const outcome = outcomes[i]
+        const result = this.parseRoomReadPreferenceOutcome(cleanRoom, outcome)
+        if (result.status === 'unavailable') continue
+        const nextEnabled = result.status === 'confirmed' ? result.enabled : false
+        const wasEnabled = this.roomReadEnabledRooms.has(cleanRoom)
+        const hadError = this.roomReadErrors.delete(cleanRoom)
+        if (nextEnabled) {
+          this.roomReadEnabledRooms.add(cleanRoom)
+        } else {
+          this.roomReadEnabledRooms.delete(cleanRoom)
+        }
+        if (nextEnabled !== wasEnabled || hadError) {
+          anyChanged = true
+          this.roomReadMarkers.roomChanged(cleanRoom)
+        }
+      }
+      if (anyChanged) {
+        this.persistRoomReadConsent()
+        this.notifyRoomReadListeners()
+      }
     },
     suspendViewing: async (): Promise<void> => {},
     invalidateSession: async (clearSuppression = false): Promise<void> => {
@@ -5674,27 +6080,50 @@ export class CoreBridgeClientAdapter {
       if (!domain) return null
       try {
         const iqId = `muc-disco-${Date.now()}-${generateRandomSlug(6)}`
-        const replyXml = await this.server.sendRawIq(
-          `<iq type="get" to="${escapeXmlAttr(domain)}" id="${iqId}">` +
-            `<query xmlns="${NS_DISCO_ITEMS}"/></iq>`,
+        const [itemsOutcome] = await this.server.sendRawIqs(
+          [
+            `<iq type="get" to="${escapeXmlAttr(domain)}" id="${iqId}">` +
+              `<query xmlns="${NS_DISCO_ITEMS}"/></iq>`,
+          ],
+          ADMIN_STATS_PRIMARY_TIMEOUT_MS,
         )
+        const replyXml = itemsOutcome?.ok ? (itemsOutcome.xml ?? '') : ''
         const root = parseXmlElement(replyXml)
         const query = firstDirectChild(root, 'query', NS_DISCO_ITEMS) ?? firstDirectChild(root, 'query')
+        const candidateJids: string[] = []
         for (const item of directChildrenByName(query, 'item')) {
           const serviceJid = item.getAttribute('jid')
-          if (!serviceJid) continue
-          try {
-            const info = await this.server.queryDiscoInfo(serviceJid)
-            const isMuc =
-              info.identities.some(i => i.category === 'conference') ||
-              info.features.includes('http://jabber.org/protocol/muc')
-            if (isMuc) {
-              this.mucServiceJid = serviceJid
-              this.sdkStores.admin.getState().setMucServiceJid(serviceJid)
-              return serviceJid
-            }
-          } catch {
-            // Skip unreachable service items.
+          if (!serviceJid || candidateJids.includes(serviceJid)) continue
+          candidateJids.push(serviceJid)
+        }
+        if (candidateJids.length === 0) return null
+        // Prioritize likely MUC subdomains first and pipeline all disco#info probes in one RTT.
+        candidateJids.sort((a, b) => Number(isLikelyMucServiceJid(b)) - Number(isLikelyMucServiceJid(a)))
+        const infoIqs = candidateJids.map(
+          (serviceJid, idx) =>
+            `<iq type="get" to="${escapeXmlAttr(serviceJid)}" id="muc-info-${idx}-${generateRandomSlug(6)}">` +
+            `<query xmlns="${NS_DISCO_INFO}"/></iq>`,
+        )
+        const outcomes = await this.server.sendRawIqs(infoIqs, ADMIN_STATS_PRIMARY_TIMEOUT_MS)
+        for (let i = 0; i < candidateJids.length; i += 1) {
+          const outcome = outcomes[i]
+          if (!outcome?.ok || !outcome.xml) continue
+          const infoRoot = parseXmlElement(outcome.xml)
+          const infoQuery =
+            firstDirectChild(infoRoot, 'query', NS_DISCO_INFO) ?? firstDirectChild(infoRoot, 'query')
+          if (!infoQuery) continue
+          const isMuc =
+            directChildrenByName(infoQuery, 'identity').some(
+              el => el.getAttribute('category') === 'conference',
+            ) ||
+            directChildrenByName(infoQuery, 'feature').some(
+              el => el.getAttribute('var') === 'http://jabber.org/protocol/muc',
+            )
+          if (isMuc) {
+            const serviceJid = candidateJids[i]
+            this.mucServiceJid = serviceJid
+            this.sdkStores.admin.getState().setMucServiceJid(serviceJid)
+            return serviceJid
           }
         }
       } catch {
@@ -5887,37 +6316,46 @@ export class CoreBridgeClientAdapter {
       const vhosts: string[] = [currentDomain]
       try {
         const iqId = `admin-vhosts-${Date.now()}-${generateRandomSlug(6)}`
-        const replyXml = await this.server.sendRawIq(
-          `<iq type="get" to="${escapeXmlAttr(currentDomain)}" id="${iqId}">` +
-            `<query xmlns="${NS_DISCO_ITEMS}"/></iq>`,
+        const [itemsOutcome] = await this.server.sendRawIqs(
+          [
+            `<iq type="get" to="${escapeXmlAttr(currentDomain)}" id="${iqId}">` +
+              `<query xmlns="${NS_DISCO_ITEMS}"/></iq>`,
+          ],
+          ADMIN_STATS_PRIMARY_TIMEOUT_MS,
         )
+        const replyXml = itemsOutcome?.ok ? (itemsOutcome.xml ?? '') : ''
         const root = parseXmlElement(replyXml)
         const query = firstDirectChild(root, 'query', NS_DISCO_ITEMS) ?? firstDirectChild(root, 'query')
+        const candidateDomains: string[] = []
         for (const item of directChildrenByName(query, 'item')) {
           const jid = item.getAttribute('jid')
           const node = item.getAttribute('node')
           if (node || !jid) continue
           if (
             !jid.includes('@') &&
-            !jid.startsWith('conference.') &&
-            !jid.startsWith('pubsub.') &&
-            !jid.startsWith('upload.') &&
-            !jid.startsWith('multicast.') &&
-            !jid.startsWith('proxy.') &&
-            !jid.startsWith('muc.') &&
-            !vhosts.includes(jid)
+            !isLikelyNonVhostServiceJid(jid) &&
+            !vhosts.includes(jid) &&
+            !candidateDomains.includes(jid)
           ) {
-            try {
-              const checkXml = await this.server.sendRawIq(
-                `<iq type="get" to="${escapeXmlAttr(jid)}" id="vhost-chk-${generateRandomSlug(6)}">` +
-                  `<query xmlns="${NS_DISCO_ITEMS}" node="${NS_COMMANDS}"/></iq>`,
-              )
-              const { allNodes } = extractAdminCommandsFromDiscoXml(checkXml)
-              if (allNodes.size > 0) {
-                vhosts.push(jid)
-              }
-            } catch {
-              // Skip non-admin item.
+            candidateDomains.push(jid)
+          }
+        }
+        if (candidateDomains.length > 0) {
+          const probeIqs = candidateDomains.map(
+            (jid, idx) =>
+              `<iq type="get" to="${escapeXmlAttr(jid)}" id="vhost-chk-${idx}-${generateRandomSlug(6)}">` +
+              `<query xmlns="${NS_DISCO_ITEMS}" node="${NS_COMMANDS}"/></iq>`,
+          )
+          const probeOutcomes = await this.server.sendRawIqs(
+            probeIqs,
+            ADMIN_STATS_FOLLOWUP_TIMEOUT_MS,
+          )
+          for (let i = 0; i < candidateDomains.length; i += 1) {
+            const outcome = probeOutcomes[i]
+            if (!outcome?.ok || !outcome.xml) continue
+            const { allNodes } = extractAdminCommandsFromDiscoXml(outcome.xml)
+            if (allNodes.size > 0) {
+              vhosts.push(candidateDomains[i])
             }
           }
         }
@@ -5936,11 +6374,21 @@ export class CoreBridgeClientAdapter {
       const bare = canonicalBareJid(targetJid)
       try {
         const iqId = `admin-last-${Date.now()}-${generateRandomSlug(6)}`
-        const replyXml = await this.server.sendRawIq(
-          `<iq type="get" to="${escapeXmlAttr(bare)}" id="${iqId}">` +
-            `<query xmlns="${NS_LAST}"/></iq>`,
+        const [outcome] = await this.server.sendRawIqs(
+          [
+            `<iq type="get" to="${escapeXmlAttr(bare)}" id="${iqId}">` +
+              `<query xmlns="${NS_LAST}"/></iq>`,
+          ],
+          ADMIN_STATS_PRIMARY_TIMEOUT_MS,
         )
-        const root = parseXmlElement(replyXml)
+        if (!outcome?.ok || !outcome.xml) {
+          const msg = outcome?.error ?? ''
+          return {
+            seconds: null,
+            unsupported: msg.includes('feature-not-implemented'),
+          }
+        }
+        const root = parseXmlElement(outcome.xml)
         const query = firstDirectChild(root, 'query', NS_LAST) ?? firstDirectChild(root, 'query')
         const rawSeconds = query?.getAttribute('seconds')
         if (rawSeconds == null) return { seconds: null, unsupported: false }
@@ -6109,6 +6557,45 @@ export class CoreBridgeClientAdapter {
     }
   }
 
+  private parseRoomReadPreferenceOutcome(
+    cleanRoom: string,
+    outcome: { ok: boolean; xml?: string; error?: string } | undefined,
+  ): { status: 'confirmed'; enabled: boolean } | { status: 'absent' | 'unavailable' } {
+    if (!outcome) return { status: 'unavailable' }
+    if (!outcome.ok || !outcome.xml) {
+      return (outcome.error ?? '').includes('item-not-found')
+        ? { status: 'absent' }
+        : { status: 'unavailable' }
+    }
+    const root = parseXmlElement(outcome.xml)
+    if (!root) return { status: 'unavailable' }
+    if (root.getAttribute('type') === 'error') {
+      const errEl = firstDirectChild(root, 'error')
+      const notFound = errEl && firstDirectChild(errEl, 'item-not-found')
+      return notFound ? { status: 'absent' } : { status: 'unavailable' }
+    }
+    const pubsub = firstDirectChild(root, 'pubsub')
+    const itemsEl = firstDirectChild(pubsub, 'items')
+    if (!itemsEl) return { status: 'absent' }
+    const itemEl = firstDirectChild(itemsEl, 'item')
+    if (!itemEl) return { status: 'absent' }
+    const settingEl =
+      firstDirectChild(itemEl, 'setting', ROOM_READ_PREFERENCE_NS) ??
+      firstDirectChild(itemEl, 'setting')
+    if (!settingEl) return { status: 'unavailable' }
+    const roomAttr = settingEl.getAttribute('room')
+    const keyAttr = settingEl.getAttribute('key')
+    const valAttr = settingEl.getAttribute('value')
+    if (
+      roomAttr !== cleanRoom ||
+      keyAttr !== ROOM_READ_PREFERENCE_SETTING ||
+      (valAttr !== 'on' && valAttr !== 'off')
+    ) {
+      return { status: 'unavailable' }
+    }
+    return { status: 'confirmed', enabled: valAttr === 'on' }
+  }
+
   private async readRoomReadPreference(
     roomJid: string,
   ): Promise<{ status: 'confirmed'; enabled: boolean } | { status: 'absent' | 'unavailable' }> {
@@ -6124,33 +6611,7 @@ export class CoreBridgeClientAdapter {
           `<items node="${escapeXmlAttr(node)}"><item id="${escapeXmlAttr(itemId)}"/></items>` +
           `</pubsub></iq>`,
       )
-      const root = parseXmlElement(replyXml)
-      if (!root) return { status: 'unavailable' }
-      if (root.getAttribute('type') === 'error') {
-        const errEl = firstDirectChild(root, 'error')
-        const notFound = errEl && firstDirectChild(errEl, 'item-not-found')
-        return notFound ? { status: 'absent' } : { status: 'unavailable' }
-      }
-      const pubsub = firstDirectChild(root, 'pubsub')
-      const itemsEl = firstDirectChild(pubsub, 'items')
-      if (!itemsEl) return { status: 'absent' }
-      const itemEl = firstDirectChild(itemsEl, 'item')
-      if (!itemEl) return { status: 'absent' }
-      const settingEl =
-        firstDirectChild(itemEl, 'setting', ROOM_READ_PREFERENCE_NS) ??
-        firstDirectChild(itemEl, 'setting')
-      if (!settingEl) return { status: 'unavailable' }
-      const roomAttr = settingEl.getAttribute('room')
-      const keyAttr = settingEl.getAttribute('key')
-      const valAttr = settingEl.getAttribute('value')
-      if (
-        roomAttr !== cleanRoom ||
-        keyAttr !== ROOM_READ_PREFERENCE_SETTING ||
-        (valAttr !== 'on' && valAttr !== 'off')
-      ) {
-        return { status: 'unavailable' }
-      }
-      return { status: 'confirmed', enabled: valAttr === 'on' }
+      return this.parseRoomReadPreferenceOutcome(cleanRoom, { ok: true, xml: replyXml })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       return msg.includes('item-not-found') ? { status: 'absent' } : { status: 'unavailable' }
@@ -6293,23 +6754,6 @@ export class CoreBridgeClientAdapter {
     return !this.discoveredAdminNodes || this.discoveredAdminNodes.size === 0 || this.discoveredAdminNodes.has(node)
   }
 
-  private async executeSimpleAdminCommand(commandName: string): Promise<DataForm | null> {
-    const domain = this.getAdminDomain()
-    if (!domain) return null
-    const node = `${NS_ADMIN}#${commandName}`
-    try {
-      const iqId = `admin-simple-${Date.now()}-${generateRandomSlug(6)}`
-      const replyXml = await this.server.sendRawIq(
-        `<iq type="set" to="${escapeXmlAttr(domain)}" id="${iqId}">` +
-          `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute"/>` +
-          `</iq>`,
-      )
-      return parseAdminCommandResponseXml(replyXml, node)?.session.form ?? null
-    } catch {
-      return null
-    }
-  }
-
   private async executeTwoStepAdminCommand(
     node: string,
     overrides?: Record<string, string | string[]>,
@@ -6356,110 +6800,333 @@ export class CoreBridgeClientAdapter {
   private async collectAdminServerStats(gen: number): Promise<ServerStats> {
     const stats: ServerStats = { fetchedAt: Date.now() }
     const domain = this.getAdminDomain()
+    if (!domain) {
+      if (!this.destroyed && gen === this.adminRequestGeneration) {
+        this.sdkStores.admin.getState().setServerStats(stats)
+        this.emitSDK('admin:server-stats', { stats })
+      }
+      return stats
+    }
+
     const parseCount = (value: string | undefined): number | undefined => {
       if (value == null || value === '') return undefined
       const n = parseInt(value, 10)
       return Number.isNaN(n) ? undefined : n
     }
+    const buildStep2Submit = (
+      form: DataForm,
+      overrides?: Record<string, string | string[]>,
+    ): string => {
+      const submitData: Record<string, string | string[]> = {}
+      for (const field of form.fields) {
+        if (!field.var || field.type === 'fixed') continue
+        const val = overrides?.[field.var] !== undefined ? overrides[field.var] : field.value
+        if (val !== undefined) {
+          submitData[field.var] = val
+        }
+      }
+      return buildDataFormSubmitXml(submitData)
+    }
+    const parseOnlineUserCount = (form: DataForm | undefined): number | undefined => {
+      if (!form) return undefined
+      let jids = getDataFormFieldValues(form, 'onlineuserjids')
+      if (jids.length === 0) jids = getDataFormFieldValues(form, 'accountjids')
+      if (jids.length === 0) jids = getDataFormFieldValues(form, 'userjids')
+      const unique = new Set(jids.filter(Boolean).map(j => getBareJid(j)))
+      return unique.size > 0 ? unique.size : undefined
+    }
+    const parseUptimeFromApiForm = (form: DataForm | undefined): number | null => {
+      if (!form) return null
+      for (const field of form.fields) {
+        if (field.type === 'fixed' || field.type === 'hidden' || field.var === 'name') continue
+        const raw = Array.isArray(field.value) ? field.value[0] : field.value
+        const n = raw != null ? parseInt(raw, 10) : NaN
+        if (!Number.isNaN(n)) return n
+      }
+      return null
+    }
 
-    const regUsersPromise = this.isAdminCommandAdvertised(`${NS_ADMIN}#get-registered-users-num`)
-      ? this.executeSimpleAdminCommand('get-registered-users-num')
-          .then(form => parseCount(form ? getDataFormFieldValue(form, 'registeredusersnum') : undefined))
-          .catch(() => undefined)
-      : Promise.resolve(undefined)
+    // Batch 1: Pipeline ALL primary stats probes into ONE single network RTT with bounded timeout.
+    type Batch1Kind =
+      | 'regUsers'
+      | 'onlineSessions'
+      | 'onlineUsers'
+      | 'onlineRooms'
+      | 'apiUptime'
+      | 'lastActivity'
+      | 'version'
+      | 'vhostsDisco'
+    const batch1Kinds: Batch1Kind[] = []
+    const batch1Iqs: string[] = []
+    const pushBatch1 = (kind: Batch1Kind, xml: string) => {
+      batch1Kinds.push(kind)
+      batch1Iqs.push(xml)
+    }
 
-    const onlineSessionsPromise = this.isAdminCommandAdvertised(`${NS_ADMIN}#get-online-users-num`)
-      ? this.executeSimpleAdminCommand('get-online-users-num')
-          .then(form => parseCount(form ? getDataFormFieldValue(form, 'onlineusersnum') : undefined))
-          .catch(() => undefined)
-      : Promise.resolve(undefined)
+    if (this.isAdminCommandAdvertised(`${NS_ADMIN}#get-registered-users-num`)) {
+      const node = `${NS_ADMIN}#get-registered-users-num`
+      pushBatch1(
+        'regUsers',
+        `<iq type="set" to="${escapeXmlAttr(domain)}" id="admin-reg-${Date.now()}-${generateRandomSlug(6)}">` +
+          `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute"/></iq>`,
+      )
+    }
+    if (this.isAdminCommandAdvertised(`${NS_ADMIN}#get-online-users-num`)) {
+      const node = `${NS_ADMIN}#get-online-users-num`
+      pushBatch1(
+        'onlineSessions',
+        `<iq type="set" to="${escapeXmlAttr(domain)}" id="admin-sess-${Date.now()}-${generateRandomSlug(6)}">` +
+          `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute"/></iq>`,
+      )
+    }
+    if (this.isAdminCommandAdvertised(`${NS_ADMIN}#get-online-users-list`)) {
+      const node = `${NS_ADMIN}#get-online-users-list`
+      pushBatch1(
+        'onlineUsers',
+        `<iq type="set" to="${escapeXmlAttr(domain)}" id="admin-online-1-${Date.now()}-${generateRandomSlug(6)}">` +
+          `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute"/></iq>`,
+      )
+    }
+    if (this.isAdminCommandAdvertised('api-commands/muc_online_rooms_count')) {
+      const node = 'api-commands/muc_online_rooms_count'
+      pushBatch1(
+        'onlineRooms',
+        `<iq type="set" to="${escapeXmlAttr(domain)}" id="admin-rooms-1-${Date.now()}-${generateRandomSlug(6)}">` +
+          `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute"/></iq>`,
+      )
+    }
+    if (this.isAdminCommandAdvertised('api-commands/stats')) {
+      const node = 'api-commands/stats'
+      pushBatch1(
+        'apiUptime',
+        `<iq type="set" to="${escapeXmlAttr(domain)}" id="admin-uptime-1-${Date.now()}-${generateRandomSlug(6)}">` +
+          `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="execute"/></iq>`,
+      )
+    }
+    pushBatch1(
+      'lastActivity',
+      `<iq type="get" to="${escapeXmlAttr(domain)}" id="admin-last-${Date.now()}-${generateRandomSlug(6)}">` +
+        `<query xmlns="${NS_LAST}"/></iq>`,
+    )
+    pushBatch1(
+      'version',
+      `<iq type="get" to="${escapeXmlAttr(domain)}" id="admin-ver-${Date.now()}-${generateRandomSlug(6)}">` +
+        `<query xmlns="${NS_VERSION}"/></iq>`,
+    )
+    pushBatch1(
+      'vhostsDisco',
+      `<iq type="get" to="${escapeXmlAttr(domain)}" id="admin-vhosts-${Date.now()}-${generateRandomSlug(6)}">` +
+        `<query xmlns="${NS_DISCO_ITEMS}"/></iq>`,
+    )
 
-    const onlineUsersPromise = this.isAdminCommandAdvertised(`${NS_ADMIN}#get-online-users-list`)
-      ? this.admin
-          .fetchOnlineUserJids()
-          .then(jids => (jids.size > 0 ? jids.size : undefined))
-          .catch(() => undefined)
-      : Promise.resolve(undefined)
+    let batch1Outcomes: Array<{ id: string; ok: boolean; xml?: string; error?: string }> = []
+    try {
+      batch1Outcomes = await this.server.sendRawIqs(batch1Iqs, ADMIN_STATS_PRIMARY_TIMEOUT_MS)
+    } catch {
+      batch1Outcomes = []
+    }
+    if (this.destroyed || gen !== this.adminRequestGeneration) return stats
 
-    const onlineRoomsPromise = this.isAdminCommandAdvertised('api-commands/muc_online_rooms_count')
-      ? this.executeTwoStepAdminCommand('api-commands/muc_online_rooms_count', { service: 'global' })
-          .then(form => {
-            const v = form
-              ? (getDataFormFieldValue(form, 'count') ??
-                 getDataFormFieldValue(form, 'onlineroomsnum') ??
-                 getDataFormFieldValue(form, 'rooms'))
-              : undefined
-            return parseCount(v)
-          })
-          .catch(() => undefined)
-      : Promise.resolve(undefined)
+    type Batch2Task =
+      | { kind: 'onlineUsers2'; sessionId: string }
+      | { kind: 'onlineRooms2'; sessionId: string }
+      | { kind: 'apiUptime2'; sessionId: string }
+      | { kind: 'vhostProbe'; jid: string }
+    const batch2Tasks: Batch2Task[] = []
+    const batch2Iqs: string[] = []
+    const vhosts: string[] = [domain]
+    let apiUptimeSeconds: number | null = null
+    let lastActivitySeconds: number | null = null
+    let onlineUsersCount: number | undefined
 
-    const uptimePromise = (async (): Promise<number | null> => {
-      if (this.isAdminCommandAdvertised('api-commands/stats')) {
-        const form = await this.executeTwoStepAdminCommand('api-commands/stats', {
-          name: 'uptimeseconds',
-        }).catch(() => null)
-        if (form) {
-          for (const field of form.fields) {
-            if (field.type === 'fixed' || field.type === 'hidden' || field.var === 'name') continue
-            const raw = Array.isArray(field.value) ? field.value[0] : field.value
-            const n = raw != null ? parseInt(raw, 10) : NaN
-            if (!Number.isNaN(n)) return n
+    for (let i = 0; i < batch1Kinds.length; i += 1) {
+      const kind = batch1Kinds[i]
+      const outcome = batch1Outcomes[i]
+      if (!outcome?.ok || !outcome.xml) continue
+
+      if (kind === 'regUsers') {
+        const parsed = parseAdminCommandResponseXml(
+          outcome.xml,
+          `${NS_ADMIN}#get-registered-users-num`,
+        )
+        const count = parseCount(
+          parsed?.session.form
+            ? getDataFormFieldValue(parsed.session.form, 'registeredusersnum')
+            : undefined,
+        )
+        if (count !== undefined) stats.registeredUsers = count
+      } else if (kind === 'onlineSessions') {
+        const parsed = parseAdminCommandResponseXml(
+          outcome.xml,
+          `${NS_ADMIN}#get-online-users-num`,
+        )
+        const count = parseCount(
+          parsed?.session.form
+            ? getDataFormFieldValue(parsed.session.form, 'onlineusersnum')
+            : undefined,
+        )
+        if (count !== undefined) stats.onlineSessions = count
+      } else if (kind === 'onlineUsers') {
+        const node = `${NS_ADMIN}#get-online-users-list`
+        const parsed = parseAdminCommandResponseXml(outcome.xml, node)
+        if (parsed?.session.status === 'executing' && parsed.session.sessionId) {
+          batch2Tasks.push({ kind: 'onlineUsers2', sessionId: parsed.session.sessionId })
+          batch2Iqs.push(
+            `<iq type="set" to="${escapeXmlAttr(domain)}" id="admin-online-2-${Date.now()}-${generateRandomSlug(6)}">` +
+              `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="complete" sessionid="${escapeXmlAttr(parsed.session.sessionId)}">` +
+              `<x xmlns="${NS_DATA_FORMS}" type="submit"/></command></iq>`,
+          )
+        } else {
+          onlineUsersCount = parseOnlineUserCount(parsed?.session.form)
+        }
+      } else if (kind === 'onlineRooms') {
+        const node = 'api-commands/muc_online_rooms_count'
+        const parsed = parseAdminCommandResponseXml(outcome.xml, node)
+        if (parsed?.session.status === 'executing' && parsed.session.form && parsed.session.sessionId) {
+          batch2Tasks.push({ kind: 'onlineRooms2', sessionId: parsed.session.sessionId })
+          batch2Iqs.push(
+            `<iq type="set" to="${escapeXmlAttr(domain)}" id="admin-rooms-2-${Date.now()}-${generateRandomSlug(6)}">` +
+              `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="complete" sessionid="${escapeXmlAttr(parsed.session.sessionId)}">` +
+              `${buildStep2Submit(parsed.session.form, { service: 'global' })}</command></iq>`,
+          )
+        } else if (parsed?.session.form) {
+          const v =
+            getDataFormFieldValue(parsed.session.form, 'count') ??
+            getDataFormFieldValue(parsed.session.form, 'onlineroomsnum') ??
+            getDataFormFieldValue(parsed.session.form, 'rooms')
+          const count = parseCount(v)
+          if (count !== undefined) stats.onlineRooms = count
+        }
+      } else if (kind === 'apiUptime') {
+        const node = 'api-commands/stats'
+        const parsed = parseAdminCommandResponseXml(outcome.xml, node)
+        if (parsed?.session.status === 'executing' && parsed.session.form && parsed.session.sessionId) {
+          batch2Tasks.push({ kind: 'apiUptime2', sessionId: parsed.session.sessionId })
+          batch2Iqs.push(
+            `<iq type="set" to="${escapeXmlAttr(domain)}" id="admin-uptime-2-${Date.now()}-${generateRandomSlug(6)}">` +
+              `<command xmlns="${NS_COMMANDS}" node="${escapeXmlAttr(node)}" action="complete" sessionid="${escapeXmlAttr(parsed.session.sessionId)}">` +
+              `${buildStep2Submit(parsed.session.form, { name: 'uptimeseconds' })}</command></iq>`,
+          )
+        } else {
+          apiUptimeSeconds = parseUptimeFromApiForm(parsed?.session.form)
+        }
+      } else if (kind === 'lastActivity') {
+        const root = parseXmlElement(outcome.xml)
+        const query = firstDirectChild(root, 'query', NS_LAST) ?? firstDirectChild(root, 'query')
+        const rawSeconds = query?.getAttribute('seconds')
+        if (rawSeconds != null) {
+          const parsedSec = parseInt(rawSeconds, 10)
+          if (Number.isFinite(parsedSec) && parsedSec >= 0) {
+            lastActivitySeconds = parsedSec
+          }
+        }
+      } else if (kind === 'version') {
+        const root = parseXmlElement(outcome.xml)
+        const query = firstDirectChild(root, 'query', NS_VERSION) ?? firstDirectChild(root, 'query')
+        if (query) {
+          const name = firstDirectChild(query, 'name')?.textContent?.trim() ?? ''
+          const ver = firstDirectChild(query, 'version')?.textContent?.trim() ?? ''
+          const combined = [name, ver].filter(Boolean).join(' ').trim()
+          if (combined) stats.version = combined
+        }
+      } else if (kind === 'vhostsDisco') {
+        const root = parseXmlElement(outcome.xml)
+        const query =
+          firstDirectChild(root, 'query', NS_DISCO_ITEMS) ?? firstDirectChild(root, 'query')
+        const seenCandidates = new Set<string>(vhosts)
+        for (const item of directChildrenByName(query, 'item')) {
+          const jid = item.getAttribute('jid')
+          const node = item.getAttribute('node')
+          if (node || !jid || jid.includes('@') || seenCandidates.has(jid)) continue
+          if (isLikelyNonVhostServiceJid(jid)) continue
+          seenCandidates.add(jid)
+          batch2Tasks.push({ kind: 'vhostProbe', jid })
+          batch2Iqs.push(
+            `<iq type="get" to="${escapeXmlAttr(jid)}" id="vhost-chk-${batch2Tasks.length}-${generateRandomSlug(6)}">` +
+              `<query xmlns="${NS_DISCO_ITEMS}" node="${NS_COMMANDS}"/></iq>`,
+          )
+        }
+      }
+    }
+
+    if (stats.onlineSessions === 0) {
+      stats.onlineUsers = 0
+    } else if (onlineUsersCount !== undefined) {
+      stats.onlineUsers = onlineUsersCount
+    }
+    const primaryUptime = apiUptimeSeconds ?? lastActivitySeconds
+    if (primaryUptime != null) stats.uptimeSeconds = primaryUptime
+    stats.vhostCount = vhosts.length
+    stats.fetchedAt = Date.now()
+
+    // Publish primary stats IMMEDIATELY after Batch 1 (1 RTT!) so overview cards render
+    // right away without blocking behind step-2 commands or secondary vhost probes.
+    this.sdkStores.admin.getState().setVhosts(vhosts)
+    if (!this.sdkStores.admin.getState().selectedVhost && vhosts.length > 0) {
+      this.sdkStores.admin.getState().setSelectedVhost(vhosts[0])
+    }
+    this.sdkStores.admin.getState().setServerStats({ ...stats })
+
+    if (batch2Iqs.length > 0) {
+      let batch2Outcomes: Array<{ id: string; ok: boolean; xml?: string; error?: string }> = []
+      try {
+        batch2Outcomes = await this.server.sendRawIqs(batch2Iqs, ADMIN_STATS_FOLLOWUP_TIMEOUT_MS)
+      } catch {
+        batch2Outcomes = []
+      }
+      if (this.destroyed || gen !== this.adminRequestGeneration) return stats
+
+      for (let i = 0; i < batch2Tasks.length; i += 1) {
+        const task = batch2Tasks[i]
+        const outcome = batch2Outcomes[i]
+        if (!outcome?.ok || !outcome.xml) continue
+
+        if (task.kind === 'onlineUsers2') {
+          const parsed = parseAdminCommandResponseXml(
+            outcome.xml,
+            `${NS_ADMIN}#get-online-users-list`,
+            task.sessionId,
+          )
+          const count = parseOnlineUserCount(parsed?.session.form)
+          if (stats.onlineSessions !== 0 && count !== undefined) {
+            stats.onlineUsers = count
+          }
+        } else if (task.kind === 'onlineRooms2') {
+          const parsed = parseAdminCommandResponseXml(
+            outcome.xml,
+            'api-commands/muc_online_rooms_count',
+            task.sessionId,
+          )
+          if (parsed?.session.form) {
+            const v =
+              getDataFormFieldValue(parsed.session.form, 'count') ??
+              getDataFormFieldValue(parsed.session.form, 'onlineroomsnum') ??
+              getDataFormFieldValue(parsed.session.form, 'rooms')
+            const count = parseCount(v)
+            if (count !== undefined) stats.onlineRooms = count
+          }
+        } else if (task.kind === 'apiUptime2') {
+          const parsed = parseAdminCommandResponseXml(
+            outcome.xml,
+            'api-commands/stats',
+            task.sessionId,
+          )
+          const uptime = parseUptimeFromApiForm(parsed?.session.form)
+          if (uptime != null) stats.uptimeSeconds = uptime
+        } else if (task.kind === 'vhostProbe') {
+          const { allNodes } = extractAdminCommandsFromDiscoXml(outcome.xml)
+          if (allNodes.size > 0 && !vhosts.includes(task.jid)) {
+            vhosts.push(task.jid)
           }
         }
       }
-      if (!domain) return null
-      const last = await this.admin.fetchLastActivity(domain).catch(() => ({ seconds: null, unsupported: true }))
-      return last.seconds
-    })()
 
-    const versionPromise = (async (): Promise<string | null> => {
-      if (!domain) return null
-      try {
-        const iqId = `admin-ver-${Date.now()}-${generateRandomSlug(6)}`
-        const replyXml = await this.server.sendRawIq(
-          `<iq type="get" to="${escapeXmlAttr(domain)}" id="${iqId}">` +
-            `<query xmlns="${NS_VERSION}"/></iq>`,
-        )
-        const root = parseXmlElement(replyXml)
-        const query = firstDirectChild(root, 'query', NS_VERSION) ?? firstDirectChild(root, 'query')
-        if (!query) return null
-        const name = firstDirectChild(query, 'name')?.textContent?.trim() ?? ''
-        const ver = firstDirectChild(query, 'version')?.textContent?.trim() ?? ''
-        const combined = [name, ver].filter(Boolean).join(' ').trim()
-        return combined || null
-      } catch {
-        return null
-      }
-    })()
-
-    const vhostsPromise = this.admin.fetchVhosts().catch(() => [] as string[])
-
-    const [registeredUsers, onlineSessions, onlineUsers, onlineRooms, uptime, version, vhosts] =
-      await Promise.all([
-        regUsersPromise,
-        onlineSessionsPromise,
-        onlineUsersPromise,
-        onlineRoomsPromise,
-        uptimePromise,
-        versionPromise,
-        vhostsPromise,
-      ])
-
-    if (this.destroyed || gen !== this.adminRequestGeneration) return stats
-    if (registeredUsers !== undefined) stats.registeredUsers = registeredUsers
-    if (onlineSessions !== undefined) stats.onlineSessions = onlineSessions
-    if (stats.onlineSessions === 0) {
-      stats.onlineUsers = 0
-    } else if (onlineUsers !== undefined) {
-      stats.onlineUsers = onlineUsers
+      stats.vhostCount = vhosts.length
+      stats.fetchedAt = Date.now()
+      this.sdkStores.admin.getState().setVhosts(vhosts)
+      this.sdkStores.admin.getState().setServerStats({ ...stats })
     }
-    if (onlineRooms !== undefined) stats.onlineRooms = onlineRooms
-    if (uptime != null) stats.uptimeSeconds = uptime
-    if (version) stats.version = version
-    if (vhosts.length > 0) stats.vhostCount = vhosts.length
-    stats.fetchedAt = Date.now()
-    this.sdkStores.admin.getState().setServerStats(stats)
+
     this.emitSDK('admin:server-stats', { stats })
     return stats
   }
@@ -6935,6 +7602,162 @@ export class CoreBridgeClientAdapter {
     }
   }
 
+  private syncTrackedChatBaseline(rawJid: string): void {
+    const cid = canonicalBareJid(rawJid)
+    if (!cid) return
+    const chatState = this.sdkStores.chat.getState()
+    this.lastChatConversationsRef = chatState.conversations
+    this.lastChatMetaRef = chatState.conversationMeta
+    this.lastChatMessagesRef = chatState.messages
+    this.lastChatArchivedRef = chatState.archivedConversations
+    this.lastChatDraftsRef = chatState.drafts
+
+    const conv = chatState.conversations.get(cid)
+    if (conv) {
+      const meta = chatState.conversationMeta.get(cid)
+      const ptr = meta?.readPointer ?? conv.readPointer
+      this.trackedChatIds.add(cid)
+      this.trackedChatUnread.set(cid, conv.unreadCount ?? 0)
+      this.trackedChatReadPtr.set(cid, readPointerId(ptr))
+      this.trackedChatPinned.set(cid, Boolean((conv as { pinned?: boolean }).pinned))
+      this.trackedChatMuted.set(cid, Boolean((conv as { muted?: boolean }).muted))
+    } else {
+      this.trackedChatIds.delete(cid)
+      this.trackedChatUnread.delete(cid)
+      this.trackedChatReadPtr.delete(cid)
+      this.trackedChatPinned.delete(cid)
+      this.trackedChatMuted.delete(cid)
+    }
+
+    if (chatState.archivedConversations.has(cid)) {
+      this.trackedChatArchived.add(cid)
+    } else {
+      this.trackedChatArchived.delete(cid)
+    }
+
+    const draft = chatState.drafts.get(cid)
+    if (draft !== undefined) {
+      this.trackedChatDrafts.set(cid, draft)
+    } else {
+      this.trackedChatDrafts.delete(cid)
+    }
+  }
+
+  private syncTrackedRoomBaseline(rawJid: string): void {
+    const rid = canonicalBareJid(rawJid)
+    if (!rid) return
+    const roomState = this.sdkStores.room.getState()
+    this.lastRoomRoomsRef = roomState.rooms
+    this.lastRoomMetaRef = roomState.roomMeta
+    this.lastRoomMessagesRef = roomState.messages
+    this.lastRoomDraftsRef = roomState.drafts
+
+    const room = roomState.rooms.get(rid)
+    if (room) {
+      const meta = roomState.roomMeta.get(rid)
+      const ptr = meta?.readPointer ?? room.readPointer
+      this.trackedRoomIds.add(rid)
+      this.trackedRoomUnread.set(rid, room.unreadCount ?? 0)
+      this.trackedRoomReadPtr.set(rid, readPointerId(ptr))
+      this.trackedRoomMuted.set(rid, Boolean(room.muted))
+    } else {
+      this.trackedRoomIds.delete(rid)
+      this.trackedRoomUnread.delete(rid)
+      this.trackedRoomReadPtr.delete(rid)
+      this.trackedRoomMuted.delete(rid)
+    }
+
+    const draft = roomState.drafts.get(rid)
+    if (draft !== undefined) {
+      this.trackedRoomDrafts.set(rid, draft)
+    } else {
+      this.trackedRoomDrafts.delete(rid)
+    }
+  }
+
+  private hydrateActiveConversationFromCore(kind: 'chat' | 'room', rawTargetJid: string): void {
+    if (this.destroyed || !this.accountJid) return
+    const targetJid = canonicalBareJid(rawTargetJid)
+    if (!targetJid) return
+    const accountJid = this.accountJid
+    const key = `${kind}:${targetJid}`
+    const gen = (this.activeHydrationGeneration.get(key) ?? 0) + 1
+    this.activeHydrationGeneration.set(key, gen)
+
+    void this.messages
+      .loadMessages(targetJid, null, 50)
+      .then(records => {
+        if (
+          this.destroyed ||
+          this.accountJid !== accountJid ||
+          this.activeHydrationGeneration.get(key) !== gen ||
+          records.length === 0
+        ) {
+          return
+        }
+        const sorted = records
+          .slice()
+          .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
+
+        if (kind === 'chat') {
+          const activeNow = this.sdkStores.chat.getState().activeConversationId
+          if (!activeNow || canonicalBareJid(activeNow) !== targetJid) return
+          const mapped = sorted.map(mapChatMessageRecord)
+          this.runCoreProjection(() => {
+            this.sdkStores.chat.setState(state => {
+              const existing = state.messages.get(targetJid) ?? []
+              if (existing.length > 0 && state.windowAtLiveEdge.get(targetJid) === false) {
+                return state
+              }
+              const merged = mergeChatMessagesNonTruncating(existing, mapped, {
+                preserveNewerInMemory: true,
+              })
+              const nextMessages = new Map(state.messages).set(targetJid, merged)
+              const hadParked = state.windowAtLiveEdge.get(targetJid) === false
+              if (hadParked) {
+                const nextLiveEdge = new Map(state.windowAtLiveEdge)
+                nextLiveEdge.delete(targetJid)
+                return { messages: nextMessages, windowAtLiveEdge: nextLiveEdge }
+              }
+              return { messages: nextMessages }
+            })
+          }, false)
+          persistMessagesToIndexedDbCache('chat', accountJid, this.sdkStores, targetJid, mapped)
+          this.syncTrackedChatBaseline(targetJid)
+        } else {
+          const roomState = this.sdkStores.room.getState()
+          const activeNow = roomState.activeRoomJid
+          if (!activeNow || canonicalBareJid(activeNow) !== targetJid) return
+          const existingRoom = roomState.getRoom(targetJid)
+          if (!existingRoom) return
+          const mapped = sorted.map(r =>
+            mapRoomMessageRecordWithOwnNick(r, existingRoom.nickname, existingRoom.occupantIdToNick),
+          )
+          this.runCoreProjection(() => {
+            this.sdkStores.room.setState(state => {
+              const existing = state.messages.get(targetJid) ?? []
+              if (existing.length > 0 && state.windowAtLiveEdge.get(targetJid) === false) {
+                return state
+              }
+              const merged = mergeRoomMessagesNonTruncating(existing, mapped, {
+                preserveNewerInMemory: true,
+              })
+              const nextMessages = new Map(state.messages).set(targetJid, merged)
+              const hadParked = state.windowAtLiveEdge.get(targetJid) === false
+              if (hadParked) {
+                const nextLiveEdge = new Map(state.windowAtLiveEdge).set(targetJid, true)
+                return { messages: nextMessages, windowAtLiveEdge: nextLiveEdge }
+              }
+              return { messages: nextMessages }
+            })
+          }, false)
+          persistMessagesToIndexedDbCache('room', accountJid, this.sdkStores, targetJid, mapped)
+          this.syncTrackedRoomBaseline(targetJid)
+        }
+      })
+      .catch(() => {})
+  }
+
   private syncTrackedStoreBaselines(): void {
     const chatState = this.sdkStores.chat.getState()
     this.syncChatConversationsBaseline(chatState)
@@ -7100,7 +7923,12 @@ export class CoreBridgeClientAdapter {
               accountJid,
             )
           }
-        }, true)
+        }, false)
+        if (kind === 'room') {
+          this.syncTrackedRoomBaseline(cleanTarget)
+        } else {
+          this.syncTrackedChatBaseline(cleanTarget)
+        }
       })
       .catch(() => {})
   }
@@ -7108,6 +7936,15 @@ export class CoreBridgeClientAdapter {
   private handleChatStoreMutation(): void {
     if (this.coreProjectionDepth > 0 || this.destroyed || !this.accountJid) return
     const state = this.sdkStores.chat.getState()
+    const nextActiveChatId = state.activeConversationId
+      ? canonicalBareJid(state.activeConversationId)
+      : null
+    if (nextActiveChatId !== this.trackedActiveChatId) {
+      this.trackedActiveChatId = nextActiveChatId
+      if (nextActiveChatId) {
+        this.hydrateActiveConversationFromCore('chat', nextActiveChatId)
+      }
+    }
     const messagesChanged = state.messages !== this.lastChatMessagesRef
     if (messagesChanged) {
       this.lastChatMessagesRef = state.messages
@@ -7231,6 +8068,15 @@ export class CoreBridgeClientAdapter {
   private handleRoomStoreMutation(): void {
     if (this.coreProjectionDepth > 0 || this.destroyed || !this.accountJid) return
     const state = this.sdkStores.room.getState()
+    const nextActiveRoomJid = state.activeRoomJid
+      ? canonicalBareJid(state.activeRoomJid)
+      : null
+    if (nextActiveRoomJid !== this.trackedActiveRoomJid) {
+      this.trackedActiveRoomJid = nextActiveRoomJid
+      if (nextActiveRoomJid) {
+        this.hydrateActiveConversationFromCore('room', nextActiveRoomJid)
+      }
+    }
     const messagesChanged = state.messages !== this.lastRoomMessagesRef
     if (messagesChanged) {
       this.lastRoomMessagesRef = state.messages
@@ -7327,6 +8173,9 @@ export class CoreBridgeClientAdapter {
     this.savedStoreUnsubscribe = this.sdkStores.saved.subscribe(() => {
       this.handleSavedStoreMutation()
     })
+    this.consoleStoreUnsubscribe = this.sdkStores.console.subscribe(() => {
+      this.syncRawStanzaCapture()
+    })
     this.encryptionSettingsUnsubscribe = useEncryptionSettingsStore.subscribe(() => {
       if (this.destroyed || !this.accountJid) return
       const enabled = isOpenpgpEnabled(this.accountJid)
@@ -7334,6 +8183,22 @@ export class CoreBridgeClientAdapter {
       this.syncE2EEPluginRegistrationState(this.accountJid)
     })
     if (typeof window !== 'undefined') {
+      const handleOnline = () => {
+        if (this.destroyed || !this.accountJid) return
+        if (this.autoReconnectCheck?.() === false) return
+        void this.bridge
+          .dispatch({
+            type: 'verifyConnection',
+            account_jid: this.accountJid,
+            force_ping: true,
+          })
+          .catch(() => {})
+      }
+      window.addEventListener('online', handleOnline)
+      this.onlineListenerUnsubscribe = () => {
+        window.removeEventListener('online', handleOnline)
+      }
+
       const syncRoomOpenPgpPrefs = () => {
         if (this.destroyed || !this.accountJid) return
         for (const roomJid of this.sdkStores.room.getState().rooms.keys()) {
@@ -7411,20 +8276,6 @@ export class CoreBridgeClientAdapter {
       return
     }
 
-    const mutatesTrackedStore =
-      event.type === 'conversationUpdated' ||
-      event.type === 'messageReceived' ||
-      event.type === 'messageSent' ||
-      event.type === 'messageUpdated' ||
-      event.type === 'messageDeleted' ||
-      event.type === 'bookmarksUpdated' ||
-      event.type === 'mucJoining' ||
-      event.type === 'mucJoined' ||
-      event.type === 'mucLeft' ||
-      event.type === 'readMarkerUpdated' ||
-      event.type === 'savedMessagesUpdated' ||
-      event.type === 'connectionChanged'
-
     // Snapshot previous reactions before store projection so `messageUpdated` can emit
     // live `chat:reactions` / `room:reactions` notifications when a peer adds new emojis.
     let prevUpdatedReactions: Record<string, string[]> | undefined
@@ -7441,10 +8292,98 @@ export class CoreBridgeClientAdapter {
     }
 
     this.runCoreProjection(() => {
-      applyEventToSdkStores(event, this.sdkStores, this.accountJid, jid =>
-        this.draftTimers.has(jid),
+      applyEventToSdkStores(
+        event,
+        this.sdkStores,
+        this.accountJid,
+        jid => this.draftTimers.has(jid),
+        {
+          wrapOccupantFlush: (roomJids, flush) => {
+            if (this.destroyed) return
+            this.runCoreProjection(flush, false)
+            for (const rid of roomJids) {
+              this.syncTrackedRoomBaseline(rid)
+              this.roomReadMarkers.roomChanged(rid)
+            }
+          },
+        },
       )
-    }, mutatesTrackedStore)
+    }, false)
+
+    // O(1) incremental baseline updates for single-entity events (full sweep reserved for snapshots).
+    switch (event.type) {
+      case 'messageReceived':
+      case 'messageSent': {
+        const convJid = canonicalBareJid(event.message.conversation_jid)
+        if (this.sdkStores.room.getState().rooms.has(convJid)) {
+          this.syncTrackedRoomBaseline(convJid)
+          if (this.trackedChatIds.has(convJid)) this.syncTrackedChatBaseline(convJid)
+        } else {
+          this.syncTrackedChatBaseline(convJid)
+        }
+        break
+      }
+      case 'messageUpdated':
+      case 'messageDeleted': {
+        const convJid = canonicalBareJid(event.conversation_jid)
+        if (this.sdkStores.room.getState().rooms.has(convJid)) {
+          this.syncTrackedRoomBaseline(convJid)
+        } else {
+          this.syncTrackedChatBaseline(convJid)
+        }
+        break
+      }
+      case 'conversationUpdated': {
+        const convJid = canonicalBareJid(event.conversation.jid)
+        if (
+          event.conversation.kind === 'groupchat' ||
+          this.sdkStores.room.getState().rooms.has(convJid)
+        ) {
+          this.syncTrackedRoomBaseline(convJid)
+          if (this.trackedChatIds.has(convJid)) this.syncTrackedChatBaseline(convJid)
+        } else {
+          this.syncTrackedChatBaseline(convJid)
+        }
+        break
+      }
+      case 'readMarkerUpdated': {
+        const convJid = canonicalBareJid(event.marker.conversation_jid)
+        if (this.sdkStores.room.getState().rooms.has(convJid)) {
+          this.syncTrackedRoomBaseline(convJid)
+        } else {
+          this.syncTrackedChatBaseline(convJid)
+        }
+        break
+      }
+      case 'mucJoining':
+      case 'mucJoined':
+      case 'mucLeft':
+      case 'mucSubjectChanged':
+      case 'mucModerated': {
+        const roomJid = canonicalBareJid(event.room_jid)
+        this.syncTrackedRoomBaseline(roomJid)
+        if (this.trackedChatIds.has(roomJid)) this.syncTrackedChatBaseline(roomJid)
+        break
+      }
+      case 'bookmarksUpdated': {
+        this.syncRoomMetaBaseline()
+        this.syncChatConversationsBaseline()
+        break
+      }
+      case 'savedMessagesUpdated': {
+        this.syncSavedBaseline()
+        break
+      }
+      case 'connectionChanged': {
+        if (event.status.state === 'disconnected') {
+          this.syncRoomMetaBaseline()
+        }
+        break
+      }
+      default:
+        break
+    }
+
     this.e2ee.applyCoreEvent(event)
 
     switch (event.type) {
@@ -7576,8 +8515,8 @@ export class CoreBridgeClientAdapter {
       }
 
       case 'mucOccupantUpdated': {
-        const roomJid = canonicalBareJid(event.occupant.roomJid)
-        this.roomReadMarkers.roomChanged(roomJid)
+        // Batched in `projectToSdkStores` (16ms); `wrapOccupantFlush` invokes
+        // `roomReadMarkers.roomChanged(roomJid)` once per room per flush.
         break
       }
 
@@ -7609,26 +8548,21 @@ export class CoreBridgeClientAdapter {
           if (
             this.bridge.kind === 'wasm-worker' &&
             this.accountJid &&
+            event.fast_token?.token &&
             (this.rememberSession || hasFastToken(this.accountJid))
           ) {
-            const jid = this.accountJid
-            void this.bridge
-              .getSnapshot(jid)
-              .then(snap => {
-                if (this.destroyed || this.accountJid !== jid) return
-                const acc = snap.accounts.find(a => canonicalBareJid(a.accountJid) === jid)
-                if (acc?.fastToken?.token) {
-                  saveFastToken(jid, {
-                    mechanism: acc.fastToken.mechanism || 'HT-SHA-256-NONE',
-                    token: acc.fastToken.token,
-                    ...(acc.fastToken.expiry ? { expiry: acc.fastToken.expiry } : {}),
-                  })
-                  if (acc.fastToken.userAgentId && typeof localStorage !== 'undefined') {
-                    localStorage.setItem('fluux:user-agent-id', acc.fastToken.userAgentId)
-                  }
-                }
+            try {
+              saveFastToken(this.accountJid, {
+                mechanism: event.fast_token.mechanism || 'HT-SHA-256-NONE',
+                token: event.fast_token.token,
+                ...(event.fast_token.expiry ? { expiry: event.fast_token.expiry } : {}),
               })
-              .catch(() => {})
+              if (event.fast_token.userAgentId && typeof localStorage !== 'undefined') {
+                localStorage.setItem('fluux:user-agent-id', event.fast_token.userAgentId)
+              }
+            } catch {
+              // Ignore storage quota errors.
+            }
           }
           void this.hydrateSavedMessages()
           this.handleSavedStoreMutation()

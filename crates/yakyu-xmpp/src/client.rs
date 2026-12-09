@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.client
-// @hash sha256:8b64b68d5d023fad
+// @hash sha256:e34f4dbf4096ee6f
 // @ref default yakyu_xmpp.error sha256:146a04d222943891
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.sasl sha256:e2fb19e137e84ad6
@@ -65,6 +65,9 @@ pub struct XmppClientConfig {
     pub sm_resume_token: Option<SmResumeToken>,
     /// Timeout in milliseconds for correlated IQ requests (enforced on native targets).
     pub iq_timeout_ms: u64,
+    /// Overall timeout in milliseconds for the full XMPP connect handshake (stream open,
+    /// STARTTLS, SASL/SASL2, resource bind, and SM enable/resume).
+    pub handshake_timeout_ms: u64,
     /// Prefer XEP-0388 SASL2 when advertised by the server.
     pub prefer_sasl2: bool,
     /// Explicitly allow cleartext authentication on STARTTLS-capable transports when
@@ -87,6 +90,7 @@ impl std::fmt::Debug for XmppClientConfig {
             .field("sm_config", &self.sm_config)
             .field("sm_resume_token", &self.sm_resume_token)
             .field("iq_timeout_ms", &self.iq_timeout_ms)
+            .field("handshake_timeout_ms", &self.handshake_timeout_ms)
             .field("prefer_sasl2", &self.prefer_sasl2)
             .field("allow_plaintext_for_tests", &self.allow_plaintext_for_tests)
             .finish()
@@ -105,6 +109,7 @@ impl XmppClientConfig {
             sm_config: SmConfig::default(),
             sm_resume_token: None,
             iq_timeout_ms: 15_000,
+            handshake_timeout_ms: 20_000,
             prefer_sasl2: true,
             allow_plaintext_for_tests: false,
         }
@@ -241,7 +246,39 @@ impl XmppClient {
 
     /// Perform full XMPP connection negotiation: stream open, STARTTLS (if plaintext),
     /// SASL2/FAST or legacy SCRAM/PLAIN authentication, Resource Binding, and XEP-0198 SM resume/enable.
+    ///
+    /// Bounded end-to-end by `self.config.handshake_timeout_ms` on both native and WASM targets;
+    /// on timeout, marks the client disconnected, closes the transport best-effort, and returns
+    /// [`XmppError::Timeout`].
     pub async fn connect(&mut self) -> Result<XmppEvent> {
+        self.connected = false;
+        let timeout_ms = self.config.handshake_timeout_ms;
+
+        #[cfg(not(target_arch = "wasm32"))]
+        let outcome = match tokio::time::timeout(
+            std::time::Duration::from_millis(timeout_ms),
+            self.connect_inner(),
+        )
+        .await
+        {
+            Ok(res) => res,
+            Err(_) => Err(XmppError::Timeout(format!(
+                "XMPP handshake timed out after {timeout_ms}ms"
+            ))),
+        };
+        #[cfg(target_arch = "wasm32")]
+        let outcome = wasm_iq_timeout(timeout_ms, "xmpp-handshake", self.connect_inner()).await;
+
+        if matches!(outcome, Err(XmppError::Timeout(_))) {
+            self.connected = false;
+            let _ = self.transport.get_mut().close().await;
+        } else if outcome.is_err() {
+            self.connected = false;
+        }
+        outcome
+    }
+
+    async fn connect_inner(&mut self) -> Result<XmppEvent> {
         let bare = bare_jid(&self.config.jid).to_owned();
         let domain = jid_domain(&bare).to_owned();
         let username = jid_localpart(&bare)

@@ -156,6 +156,7 @@ interface MockSocketInstance {
   close(code?: number, reason?: string): void
   deliver(xml: string): void
   forceClose(code?: number, reason?: string): void
+  blackhole(): void
 }
 
 /**
@@ -228,6 +229,7 @@ export class MockXmppWebSocketServer {
 
       private authenticated = false
       private closed = false
+      private blackholed = false
 
       constructor(url: string, protocols?: string | string[]) {
         this.url = url
@@ -246,12 +248,17 @@ export class MockXmppWebSocketServer {
         if (this.closed) return
         const text = String(data)
         server.sentStanzas.push(text)
+        if (this.blackholed) return
         queueMicrotask(() => {
-          if (this.closed) return
+          if (this.closed || this.blackholed) return
           void server.handleClientFrame(this, text, () => this.authenticated, () => {
             this.authenticated = true
           })
         })
+      }
+
+      blackhole(): void {
+        this.blackholed = true
       }
 
       close(code = 1000, reason = ''): void {
@@ -310,6 +317,14 @@ export class MockXmppWebSocketServer {
   /** Abruptly close the active WebSocket to trigger disconnect / XEP-0198 resumption flows. */
   dropSocket(code = 1006, reason = 'simulated drop'): void {
     this.activeSocket?.forceClose(code, reason)
+  }
+
+  /**
+   * Silently drop all further client frames on the active WebSocket without emitting `onclose`,
+   * simulating a half-open network socket after mobile/PWA background suspension.
+   */
+  blackholeActiveSocket(): void {
+    this.activeSocket?.blackhole()
   }
 
   /** Push a stream-level `<stream:error>` and close the active WebSocket. */

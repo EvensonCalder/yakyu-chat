@@ -1,18 +1,18 @@
 // @scope.file yakyu_cli.tui_actor
-// @hash sha256:67a25623072db7be
+// @hash sha256:d0c1b807b0b5078b
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.config sha256:8bf048b9cb645e5c
 // @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
-// @ref default yakyu_core.runtime sha256:048c65ea8578c49a
-// @ref default yakyu_core.session sha256:9323469aadc2ea7e
-// @ref default yakyu_core.protocol sha256:91d00b966b34099e
+// @ref default yakyu_core.runtime sha256:b633865158804d70
+// @ref default yakyu_core.session sha256:b3900bb5c331ccaa
+// @ref default yakyu_core.protocol sha256:10777b4f82ac4976
 // @ref default yakyu_core.export sha256:12ac4ec819bcd865
 // @ref default yakyu_core.lib sha256:9525944224642a3d
 // @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
 // @ref default yakyu_store.models sha256:648a6c07a2cb5abd
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
 // @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
-// @ref default yakyu_xmpp.transport_native sha256:a29ab43b8ff10a8b
+// @ref default yakyu_xmpp.transport_native sha256:0497d4637bb3e891
 // Dedicated background Tokio actor owning `YakyuRuntime` for the ratatui TUI. Keeps the main UI loop 100% non-blocking, runs cancel-safe multi-account XMPP pumping (`poll_account_event` -> uncancellable `process_account_event`), manages XEP-0199 keepalive pings and exponential-backoff auto-reconnect, enforces restore-first PEP identity probing during login, and offloads media/clipboard/export I/O to independent worker tasks.
 
 use std::collections::{BTreeMap, HashMap};
@@ -749,6 +749,7 @@ async fn run_actor_loop(
                             account_jid: account_jid.clone(),
                             status: ConnectionStatus::Connecting,
                             bound_jid: None,
+                            fast_token: None,
                         }));
                         match runtime.prepare_native_transport_config(&account_jid) {
                             Ok(net_cfg) => {
@@ -797,6 +798,7 @@ async fn run_actor_loop(
                             account_jid: account_jid.clone(),
                             status: ConnectionStatus::Reconnecting,
                             bound_jid: None,
+                            fast_token: None,
                         }));
                         match runtime.prepare_native_transport_config(&account_jid) {
                             Ok(net_cfg) => {
@@ -1609,6 +1611,7 @@ async fn run_actor_loop(
                         account_jid: jid.clone(),
                         status: ConnectionStatus::Reconnecting,
                         bound_jid: None,
+                        fast_token: None,
                     }));
                     match runtime.prepare_native_transport_config(&jid) {
                         Ok(net_cfg) => {
@@ -1697,6 +1700,7 @@ fn schedule_reconnect(
         account_jid: jid.to_owned(),
         status: ConnectionStatus::Reconnecting,
         bound_jid: None,
+        fast_token: None,
     }));
     let _ = ui_tx.send(UiMessage::Flash {
         message: format!("Reconnecting {jid} in {delay}s ({reason})"),
@@ -2169,6 +2173,7 @@ async fn handle_actor_request(
                         account_jid: account_jid.clone(),
                         conversation_jid: conversation_jid.clone(),
                         before_timestamp_ms: Some(before_ts),
+                        before_id: None,
                         limit: 50,
                     })
                     .await
@@ -2244,6 +2249,7 @@ async fn handle_actor_request(
                             account_jid: account_jid.clone(),
                             conversation_jid: conversation_jid.clone(),
                             before_timestamp_ms: oldest_ts,
+                            before_id: None,
                             limit: 50,
                         })
                         .await
@@ -2364,6 +2370,7 @@ async fn handle_actor_request(
                         account_jid: account_jid.clone(),
                         conversation_jid: conversation_jid.clone(),
                         before_timestamp_ms: None,
+                        before_id: None,
                         limit: 50,
                     })
                     .await
@@ -3107,6 +3114,7 @@ async fn handle_actor_request(
                     account_jid: account_jid.clone(),
                     conversation_jid: conversation_jid.clone(),
                     before_timestamp_ms: Some(day_end_ms.saturating_add(1)),
+                    before_id: None,
                     limit: 100,
                 })
                 .await
@@ -3152,6 +3160,7 @@ async fn handle_actor_request(
                         account_jid: account_jid.clone(),
                         conversation_jid: conversation_jid.clone(),
                         before_timestamp_ms: Some(day_end_ms.saturating_add(1)),
+                        before_id: None,
                         limit: 100,
                     })
                     .await
@@ -3183,6 +3192,7 @@ async fn handle_actor_request(
                             account_jid: account_jid.clone(),
                             conversation_jid: conversation_jid.clone(),
                             before_timestamp_ms: Some(window_end_ms),
+                            before_id: None,
                             limit: 200,
                         })
                         .await
@@ -3195,6 +3205,7 @@ async fn handle_actor_request(
                                 account_jid: account_jid.clone(),
                                 conversation_jid: conversation_jid.clone(),
                                 before_timestamp_ms: None,
+                                before_id: None,
                                 limit: 200,
                             })
                             .await

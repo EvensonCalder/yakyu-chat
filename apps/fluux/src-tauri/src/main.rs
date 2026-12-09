@@ -1,6 +1,6 @@
 // @scope.file tauri.main
 // @hash sha256:8fe701a954187e62
-// @ref default tauri.core_host sha256:fd14126cc5a50b9b
+// @ref default tauri.core_host sha256:6c6c118d8a396572
 // @ref default tauri.credentials sha256:c7442b265ec7fc83
 // @ref default tauri.identity_migration sha256:2545745a9425b059
 // @ref default tauri.linux_deep_link sha256:8df09b1f0adc1c4e

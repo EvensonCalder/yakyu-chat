@@ -717,18 +717,34 @@ describe('usePlatformState', () => {
     })
 
     // Intent: brief foreground returns refresh room permission without reconnect heuristics.
-    it.each([{ shell: 'desktop', os: 'macos' }, { shell: 'web' }] as const)('refreshes consent after a brief hide on $shell without waking the connection', async host => {
+    it.each([
+      { shell: 'desktop' as const, os: 'macos' as const, briefMs: 20_000 },
+      { shell: 'web' as const, briefMs: 5_000 },
+    ])('refreshes consent after a brief hide on $shell without waking the connection', async ({ briefMs, ...host }) => {
       restorePlatform = setPlatformForTesting(host)
       const start = Date.now()
       renderHook(() => usePlatformState())
 
       await setHidden(true)
-      vi.setSystemTime(new Date(start + 20_000))
+      vi.setSystemTime(new Date(start + briefMs))
       await setHidden(false)
 
       expect(mockRefreshRoomConsent).toHaveBeenCalled()
       expect(mockClientNotifySystemState).not.toHaveBeenCalledWith('foreground', expect.any(Number))
       expect(mockClientNotifySystemState).not.toHaveBeenCalledWith('visible')
+    })
+
+    it('notifies visible on web/PWA when returning after >= 10s hidden so half-open WebSockets are probed', async () => {
+      restorePlatform = setPlatformForTesting({ shell: 'web' })
+      const start = Date.now()
+      renderHook(() => usePlatformState())
+
+      await setHidden(true)
+      vi.setSystemTime(new Date(start + 15_000))
+      await setHidden(false)
+
+      expect(mockRefreshRoomConsent).toHaveBeenCalled()
+      expect(mockClientNotifySystemState).toHaveBeenCalledWith('visible')
     })
 
     it('marks the client inactive while the page is hidden, whatever the connection status', async () => {

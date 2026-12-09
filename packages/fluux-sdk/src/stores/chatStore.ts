@@ -1,9 +1,9 @@
 // @scope.file sdk.stores.chat_store
-// @hash sha256:e8bf9400fa3e9364
+// @hash sha256:fa9faee90c68b612
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
-// @ref default sdk.history.cache_loaders sha256:038a21f8bb70687d
+// @ref default sdk.history.cache_loaders sha256:6d800d0b625ca55d
 // @ref default sdk.messages.history_arrays sha256:f2a20ee799f51aeb
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.timeline sha256:0cc0a8ec66974e6d
@@ -1983,7 +1983,7 @@ export function createChatStore(owner: {
         // IndexedDB and is rehydrated by activateConversation on return. Meta and preview are
         // untouched, so the sidebar is unaffected.
         if (prevId && prevId !== id) {
-          set((state) => withChatMessageWindow(state, prevId, { messages: null }) ?? state)
+          set((state) => withChatMessageWindow(state, prevId, { messages: null, atLiveEdge: null }) ?? state)
         }
         // The tracker marks the conversation active with the divider it derives, in one write.
         if (!id || !chatReadTracker.activate(id)) set({ activeConversationId: id })
