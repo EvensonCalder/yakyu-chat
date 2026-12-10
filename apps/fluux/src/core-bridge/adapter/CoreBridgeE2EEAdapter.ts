@@ -1,8 +1,8 @@
 // @scope.file fluux.core_bridge.adapter.e2ee
-// @hash sha256:a02f059ac4a3c64f
+// @hash sha256:861fb2650429bac9
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.openpgp_unlock sha256:184d69f9b5ca3872
-// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
+// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
 // @ref default fluux.core_bridge.wasm_worker_bridge sha256:196b8036b0c7404e
 // @ref default app.e2ee.openpgp_trust_view sha256:a9135c2f7ef2ce69
 // @ref default app.e2ee.local_storage_storage_backend sha256:f160550c7e0eec1e
@@ -2205,6 +2205,48 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
       return { fingerprint: fp }
     }
 
+    const selectKeyFromBackupCandidates = async (
+      candidates: KeyBundle[],
+      targetAccount: string,
+    ): Promise<{ selected: KeyBundle; needsPicker: boolean } | null> => {
+      if (candidates.length === 0) return null
+      if (candidates.length === 1) return { selected: candidates[0], needsPicker: false }
+
+      // Match upstream `OpenPGPPluginBase.selectKeyFromBackup` (XEP-0373):
+      // check our own advertised `urn:xmpp:openpgp:0:public-keys` first so multi-key
+      // backups (primary + archived decrypt-only secondary keys) auto-select the active
+      // advertised key without prompting the user on every fresh login.
+      try {
+        const published = await self.bridge.dispatch<ServerPublishedKeyInfo[]>({
+          type: 'listServerPublishedKeys',
+          account_jid: targetAccount,
+        })
+        if (self.isStaleAccount(targetAccount)) return null
+        const advertisedFps = new Set(
+          (Array.isArray(published) ? published : [])
+            .map(k => (k?.fingerprint ?? '').trim().toUpperCase())
+            .filter(Boolean),
+        )
+        if (advertisedFps.size > 0) {
+          const advertisedMatch = candidates.find(c =>
+            advertisedFps.has(c.fingerprint.toUpperCase()),
+          )
+          if (advertisedMatch) {
+            return { selected: advertisedMatch, needsPicker: false }
+          }
+        }
+      } catch {
+        // Server public-keys metadata unavailable — fall back to picker below.
+      }
+
+      const sortedByDate = [...candidates].sort((a, b) => {
+        const da = a.createdAt ? new Date(a.createdAt).getTime() : 0
+        const db = b.createdAt ? new Date(b.createdAt).getTime() : 0
+        return db - da
+      })
+      return { selected: sortedByDate[0] ?? candidates[0], needsPicker: true }
+    }
+
     const plugin: CoreBridgeOpenPgpPlugin = {
       descriptor: OPENPGP_DESCRIPTOR,
 
@@ -2857,13 +2899,21 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
               'Active account changed during recovery',
             )
           }
+          const targetAccount = self.accountJid
           const verified = await self.bridge.dispatch<
             VerifyBackupCodeResult & { candidates?: PublicKeyInfo[] }
           >({
             type: 'verifyBackupCode',
-            account_jid: self.accountJid,
+            account_jid: targetAccount,
             passphrase,
           })
+          if (self.isStaleAccount(targetAccount)) {
+            throw new E2EEPluginError(
+              'permanent',
+              'recovery-account-changed',
+              'Active account changed during recovery',
+            )
+          }
           const rawCandidates = Array.isArray(verified?.candidates) ? verified.candidates : []
           const candidates: KeyBundle[] =
             rawCandidates.length > 0
@@ -2890,9 +2940,17 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
               'Server backup contained no recoverable keys',
             )
           }
+          const selection = await selectKeyFromBackupCandidates(candidates, targetAccount)
+          if (self.isStaleAccount(targetAccount)) {
+            throw new E2EEPluginError(
+              'permanent',
+              'recovery-account-changed',
+              'Active account changed during recovery',
+            )
+          }
           return {
             needsPicker: true,
-            recommendedFingerprint: candidates[0].fingerprint,
+            recommendedFingerprint: selection?.selected.fingerprint ?? candidates[0].fingerprint,
             candidates,
             backupContext: {
               message: PEP_BACKUP_SENTINEL,
@@ -2917,14 +2975,22 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
               'Active account changed during recovery',
             )
           }
+          const targetAccount = self.accountJid
           const verified = await self.bridge.dispatch<
             VerifyBackupCodeResult & { candidates?: PublicKeyInfo[] }
           >({
             type: 'verifyBackupCode',
-            account_jid: self.accountJid,
+            account_jid: targetAccount,
             passphrase,
             armored,
           })
+          if (self.isStaleAccount(targetAccount)) {
+            throw new E2EEPluginError(
+              'permanent',
+              'recovery-account-changed',
+              'Active account changed during recovery',
+            )
+          }
           const rawCandidates = Array.isArray(verified?.candidates) ? verified.candidates : []
           const candidates: KeyBundle[] =
             rawCandidates.length > 0
@@ -2951,9 +3017,17 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
               'Key file contained no recoverable keys',
             )
           }
+          const selection = await selectKeyFromBackupCandidates(candidates, targetAccount)
+          if (self.isStaleAccount(targetAccount)) {
+            throw new E2EEPluginError(
+              'permanent',
+              'recovery-account-changed',
+              'Active account changed during recovery',
+            )
+          }
           return {
             needsPicker: true,
-            recommendedFingerprint: candidates[0].fingerprint,
+            recommendedFingerprint: selection?.selected.fingerprint ?? candidates[0].fingerprint,
             candidates,
             backupContext: {
               message: armored,
@@ -3417,23 +3491,48 @@ export class CoreBridgeE2EEAdapter implements ConversationSecuritySource {
                   publicArmored: '',
                   keychainBacked: self.bridge.kind === 'tauri',
                 }))
+          let selectedPrimaryFp: string | null = null
           if (candidates.length > 1) {
-            throw new KeyPickerRequiredError(candidates, {
-              message: PEP_BACKUP_SENTINEL,
-              passphrase,
-              typedPassphrase: passphrase,
-            })
+            const selection = await selectKeyFromBackupCandidates(candidates, targetAccount)
+            if (self.isStaleAccount(targetAccount)) return { recovered: false }
+            if (!selection || selection.needsPicker) {
+              throw new KeyPickerRequiredError(candidates, {
+                message: PEP_BACKUP_SENTINEL,
+                passphrase,
+                typedPassphrase: passphrase,
+              })
+            }
+            selectedPrimaryFp = selection.selected.fingerprint.toUpperCase()
           }
 
           self.suppressingEventKeyUnlocked += 1
           try {
-            await self.bridge.dispatch<{ fingerprint?: string; primaryKey?: PublicKeyInfo }>({
+            const restored = await self.bridge.dispatch<{
+              fingerprint?: string
+              primaryKey?: PublicKeyInfo
+            }>({
               type: 'restoreBackup',
               account_jid: targetAccount,
               passphrase,
               source: { kind: 'pep' },
             })
             if (self.isStaleAccount(targetAccount)) return { recovered: false }
+            const installedFp = (
+              restored?.primaryKey?.fingerprint ??
+              restored?.fingerprint ??
+              ''
+            )
+              .trim()
+              .toUpperCase()
+            if (selectedPrimaryFp && installedFp && installedFp !== selectedPrimaryFp) {
+              await self.bridge.dispatch({
+                type: 'promoteSecondaryKey',
+                account_jid: targetAccount,
+                fingerprint: selectedPrimaryFp,
+                publish: true,
+              })
+              if (self.isStaleAccount(targetAccount)) return { recovered: false }
+            }
             await self.refreshOpenPgpStatus(true).catch(() => {})
           } finally {
             self.suppressingEventKeyUnlocked -= 1

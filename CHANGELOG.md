@@ -5,6 +5,14 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.1-yakyu.3] - 2026-12-10
+
+### Fixed
+
+- **Prosody / XEP-0313 §3 1:1 chat history loading on fresh login**: Query `disco#info` on the account's own bare JID alongside the server domain (per XEP-0313 §3), emit `ServerCapabilitiesUpdated` immediately once Phase-B capability discovery completes, and invalidate legacy domain-only capability caches on upgrade so Prosody's account-scoped `urn:xmpp:mam:2` and `urn:xmpp:fulltext:0` features are reliably discovered.
+- **On-demand MAM fetch & signal-only pagination**: Trigger on-demand MAM loading in `finishConnectedSession` when an empty 1:1 chat or MUC room is already open as the connection comes online, and return `receivedCount` from `FetchMam` so backward pagination walks cleanly past reaction/retraction/receipt/chat-marker-only MAM pages.
+- **Automatic primary key selection for multi-key OpenPGP backup recovery**: When restoring a multi-key backup (primary key plus archived decrypt-only secondary keys) on a fresh login, match against the account's server-advertised `urn:xmpp:openpgp:0:public-keys` first and automatically restore (promoting the advertised key if needed) without forcing the key-picker dialog; only prompt when server metadata is unavailable or ambiguous.
+
 ## [0.19.1-yakyu.2] - 2026-12-10
 
 ### Improved

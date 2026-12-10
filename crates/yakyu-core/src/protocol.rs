@@ -1,5 +1,5 @@
 // @scope.file yakyu_core.protocol
-// @hash sha256:a467ec020c72a94a
+// @hash sha256:e19e8a0a3f19168e
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
 // @ref default yakyu_store.models sha256:51c023e139129147
@@ -1650,6 +1650,18 @@ pub enum CoreEvent {
         upserts: Vec<SavedMessageItem>,
         #[serde(default)]
         removed_ids: Vec<String>,
+    },
+    ServerCapabilitiesUpdated {
+        account_jid: String,
+        server_features: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        upload_service_jid: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        upload_max_file_size: Option<u64>,
+        #[serde(default)]
+        upload_supports_retention: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        muc_service_jid: Option<String>,
     },
     RawStanza {
         account_jid: String,

@@ -1,6 +1,6 @@
 // @scope.file tauri.lib
 // @hash sha256:8842f0234fb04d7c
-// @ref default tauri.core_host sha256:84775050f47e373a
+// @ref default tauri.core_host sha256:f7651cd063d0ed03
 // @ref default tauri.android.keyboard_insets sha256:f9c1f7e8fa825215
 // @ref default tauri.native_storage sha256:25787ad873c49d8f
 // @ref default tauri.openpgp sha256:da3984a371b8a1c2

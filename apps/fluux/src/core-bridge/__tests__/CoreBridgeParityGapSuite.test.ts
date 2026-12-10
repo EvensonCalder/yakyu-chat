@@ -2215,4 +2215,273 @@ describe('11. CoreBridge IPC deduplication, throttling, MDS coalescing, and proj
     expect(rooms.get('new2@conference.example.com')?.notifyOffPersistent).toBe(true)
     expect(adapter.sdkStores.room.getState().bookmarksLoaded).toBe(true)
   })
+
+  it('discovers XEP-0313 §3 urn:xmpp:mam:2 on Prosody bare JID when domain disco omits it and auto-fetches active empty 1:1 chat', async () => {
+    const bridge = new MockCoreBridge('wasm-worker')
+    const rawIqTargets: string[] = []
+    const mamCalls: Array<Record<string, unknown>> = []
+
+    bridge.onCommand('sendRawIq', cmd => {
+      const xml = String((cmd as { iq_xml?: string }).iq_xml ?? '')
+      const toMatch = xml.match(/to="([^"]+)"/)
+      const to = toMatch?.[1] ?? ''
+      rawIqTargets.push(to)
+      if (to === 'example.com') {
+        // Prosody domain disco#info: NO urn:xmpp:mam:2
+        return {
+          xml:
+            '<iq type="result" from="example.com">' +
+            '<query xmlns="http://jabber.org/protocol/disco#info">' +
+            '<identity category="server" type="im" name="Prosody"/>' +
+            '<feature var="urn:xmpp:carbons:2"/>' +
+            '<feature var="urn:xmpp:blocking"/>' +
+            '</query></iq>',
+        }
+      }
+      if (to === ALICE) {
+        // Prosody bare-JID disco#info: advertises urn:xmpp:mam:2 + urn:xmpp:fulltext:0
+        return {
+          xml:
+            `<iq type="result" from="${ALICE}">` +
+            '<query xmlns="http://jabber.org/protocol/disco#info">' +
+            '<feature var="urn:xmpp:mam:2"/>' +
+            '<feature var="urn:xmpp:mam:2#extended"/>' +
+            '<feature var="urn:xmpp:fulltext:0"/>' +
+            '</query></iq>',
+        }
+      }
+      return { xml: '<iq type="result"/>' }
+    })
+    bridge.onCommand('loadMessages', () => {
+      if (mamCalls.length > 0) {
+        return [makeMessage(ALICE, BOB, 'prosody-mam-1', { body: 'Recovered from Prosody MAM' })]
+      }
+      return []
+    })
+    bridge.onCommand('fetchMam', cmd => {
+      mamCalls.push(cmd as unknown as Record<string, unknown>)
+      return {
+        complete: true,
+        receivedCount: 1,
+        rsm: { first: 'prosody-mam-1', last: 'prosody-mam-1', count: 1 },
+      }
+    })
+    bridge.onCommand('listSavedMessages', () => [])
+    bridge.onCommand('fetchVcard', () => ({}))
+    bridge.onCommand('addAccount', () => ({ ok: true }))
+    bridge.onCommand('connect', () => ({ ok: true }))
+    bridge.onCommand('getSnapshot', () => ({
+      generatedAtMs: Date.now(),
+      unreadTotal: 0,
+      accounts: [
+        makeAccountSnapshot(ALICE, {
+          status: { state: 'connected' },
+          // Simulate stale domain-only features initially (without urn:xmpp:mam:2)
+          serverFeatures: ['urn:xmpp:carbons:2', 'urn:xmpp:blocking'],
+          conversations: [
+            {
+              account_jid: ALICE,
+              jid: BOB,
+              kind: 'chat',
+              name: 'Bob',
+              avatar_hash: null,
+              last_message_id: null,
+              last_message_preview: null,
+              last_message_at: null,
+              unread_count: 0,
+              mention_count: 0,
+              pinned: false,
+              muted: false,
+              archived: false,
+              room_require_openpgp: false,
+              draft_text: null,
+              isPqcPinned: false,
+              peerHasPqc: false,
+              occupantCount: 0,
+            },
+          ],
+          recentMessages: {},
+        }),
+      ],
+    }))
+
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: ALICE })
+    cleanupFns.push(() => adapter.destroy())
+
+    // User already opened BOB before bare-JID disco completed
+    const flushMicrotasks = () => Promise.resolve().then(() => Promise.resolve())
+    adapter.sdkStores.chat.getState().setActiveConversation(BOB)
+    await adapter.connect({ jid: ALICE, password: 'secret', server: 'wss://example.com/xmpp-websocket' })
+    await flushMicrotasks()
+    await new Promise(resolve => setTimeout(resolve, 20))
+    await flushMicrotasks()
+
+    expect(rawIqTargets).toContain(ALICE)
+    expect(adapter.supportsMAM()).toBe(true)
+    expect(adapter.sdkStores.connection.getState().serverInfo?.features).toContain('urn:xmpp:mam:2')
+    expect(adapter.sdkStores.connection.getState().mamFulltextSearch).toBe(true)
+    expect(mamCalls.some(c => c.with === BOB)).toBe(true)
+    expect(adapter.sdkStores.chat.getState().messages.get(BOB)?.[0]?.body).toBe(
+      'Recovered from Prosody MAM',
+    )
+  })
+
+  it('serverCapabilitiesUpdated event enables supportsMAM() and triggers active empty chat MAM fetch', async () => {
+    const bridge = new MockCoreBridge('tauri')
+    const mamCalls: Array<Record<string, unknown>> = []
+    bridge.onCommand('loadMessages', () =>
+      mamCalls.length > 0 ? [makeMessage(ALICE, BOB, 'caps-ev-1', { body: 'Loaded after caps event' })] : [],
+    )
+    bridge.onCommand('fetchMam', cmd => {
+      mamCalls.push(cmd as unknown as Record<string, unknown>)
+      return { complete: true, receivedCount: 1, rsm: { first: 'caps-ev-1', last: 'caps-ev-1' } }
+    })
+
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: ALICE })
+    cleanupFns.push(() => adapter.destroy())
+    adapter.hydrateFromSnapshot(
+      makeAccountSnapshot(ALICE, {
+        status: { state: 'connected' },
+        serverFeatures: ['urn:xmpp:carbons:2'],
+        recentMessages: {},
+      }),
+    )
+    expect(adapter.supportsMAM()).toBe(false)
+
+    const flushMicrotasks = () => Promise.resolve().then(() => Promise.resolve())
+    adapter.sdkStores.chat.getState().setActiveConversation(BOB)
+    await flushMicrotasks()
+    expect(mamCalls).toHaveLength(0)
+
+    bridge.emit({
+      type: 'serverCapabilitiesUpdated',
+      account_jid: ALICE,
+      server_features: ['urn:xmpp:carbons:2', 'urn:xmpp:mam:2', 'urn:xmpp:fulltext:0'],
+    })
+    await flushMicrotasks()
+    await flushMicrotasks()
+
+    expect(adapter.supportsMAM()).toBe(true)
+    expect(mamCalls).toHaveLength(1)
+    expect(mamCalls[0].with).toBe(BOB)
+  })
+
+  it('queryMAM walks backward past signal-only MAM pages using receivedCount=0 from Rust Core', async () => {
+    const bridge = new MockCoreBridge('tauri')
+    const beforeArgs: Array<string | null | undefined> = []
+    let page = 0
+    bridge.onCommand('fetchMam', cmd => {
+      beforeArgs.push((cmd as { before?: string | null }).before)
+      page += 1
+      if (page === 1) {
+        return { complete: false, receivedCount: 0, rsm: { first: 'sig-page-first', last: 'sig-page-last' } }
+      }
+      return { complete: true, receivedCount: 1, rsm: { first: 'real-1', last: 'real-1' } }
+    })
+    bridge.onCommand('loadMessages', () => [
+      makeMessage(ALICE, BOB, 'real-1', { body: 'Message behind signal-only page' }),
+    ])
+
+    const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: ALICE })
+    cleanupFns.push(() => adapter.destroy())
+    adapter.hydrateFromSnapshot(
+      makeAccountSnapshot(ALICE, {
+        status: { state: 'connected' },
+        serverFeatures: ['urn:xmpp:mam:2'],
+      }),
+    )
+
+    const res = await adapter.messages.queryMAM({ with: BOB, max: 50 })
+    expect(beforeArgs).toEqual(['', 'sig-page-first'])
+    expect(res.messages).toHaveLength(1)
+    expect(res.messages[0].body).toBe('Message behind signal-only page')
+  })
+
+  it('unlock() auto-selects server-advertised key from multi-key backup without raising KeyPickerRequiredError', async () => {
+    const fp1 = 'A'.repeat(64)
+    const fp2 = 'B'.repeat(64)
+    const baseKey = makeOpenPgpStatus({ hasKey: true, isLocked: false }).primaryKey!
+
+    // Case A: server advertises fp1 (index 0, primary) -> auto-restores with no picker and no promote
+    const bridgeA = new MockCoreBridge('wasm-worker')
+    const promotedA: string[] = []
+    bridgeA.onCommand('getOpenPgpStatus', () =>
+      makeOpenPgpStatus({ hasKey: false, isLocked: false, primaryKey: undefined }),
+    )
+    bridgeA.onCommand('probeRemoteIdentity', () => ({
+      publicKeys: [{ fingerprint: fp1 }],
+      hasSecretKeyBackup: true,
+      ownKeyConflict: null,
+    }))
+    bridgeA.onCommand('verifyBackupCode', () => ({
+      primaryFingerprint: fp1,
+      fingerprints: [fp1, fp2],
+      candidates: [
+        { ...baseKey, fingerprint: fp1 },
+        { ...baseKey, fingerprint: fp2 },
+      ],
+    }))
+    bridgeA.onCommand('listServerPublishedKeys', () => [{ fingerprint: fp1, isPostQuantum: true }])
+    bridgeA.onCommand('restoreBackup', () => ({
+      fingerprint: fp1,
+      primaryKey: { ...baseKey, fingerprint: fp1 },
+    }))
+    bridgeA.onCommand('promoteSecondaryKey', cmd => {
+      promotedA.push(String((cmd as { fingerprint?: string }).fingerprint ?? ''))
+      return { fingerprint: fp1 }
+    })
+
+    const e2eeA = new CoreBridgeE2EEAdapter({ bridge: bridgeA, accountJid: ALICE })
+    cleanupFns.push(() => e2eeA.destroy())
+    e2eeA.applyAccountSnapshot(
+      makeAccountSnapshot(ALICE, {
+        openpgp: makeOpenPgpStatus({ hasKey: false, isLocked: false, primaryKey: undefined }),
+      }),
+    )
+
+    const resA = await e2eeA.openpgpPlugin.unlock('backup-passphrase')
+    expect(resA).toEqual({ recovered: true })
+    expect(promotedA).toEqual([])
+
+    // Case B: server advertises fp2 (index 1) -> auto-restores AND promotes fp2 to primary with no picker
+    const bridgeB = new MockCoreBridge('wasm-worker')
+    const promotedB: string[] = []
+    bridgeB.onCommand('getOpenPgpStatus', () =>
+      makeOpenPgpStatus({ hasKey: false, isLocked: false, primaryKey: undefined }),
+    )
+    bridgeB.onCommand('probeRemoteIdentity', () => ({
+      publicKeys: [{ fingerprint: fp2 }],
+      hasSecretKeyBackup: true,
+      ownKeyConflict: null,
+    }))
+    bridgeB.onCommand('verifyBackupCode', () => ({
+      primaryFingerprint: fp1,
+      fingerprints: [fp1, fp2],
+      candidates: [
+        { ...baseKey, fingerprint: fp1 },
+        { ...baseKey, fingerprint: fp2 },
+      ],
+    }))
+    bridgeB.onCommand('listServerPublishedKeys', () => [{ fingerprint: fp2, isPostQuantum: true }])
+    bridgeB.onCommand('restoreBackup', () => ({
+      fingerprint: fp1,
+      primaryKey: { ...baseKey, fingerprint: fp1 },
+    }))
+    bridgeB.onCommand('promoteSecondaryKey', cmd => {
+      promotedB.push(String((cmd as { fingerprint?: string }).fingerprint ?? ''))
+      return { fingerprint: fp2 }
+    })
+
+    const e2eeB = new CoreBridgeE2EEAdapter({ bridge: bridgeB, accountJid: ALICE })
+    cleanupFns.push(() => e2eeB.destroy())
+    e2eeB.applyAccountSnapshot(
+      makeAccountSnapshot(ALICE, {
+        openpgp: makeOpenPgpStatus({ hasKey: false, isLocked: false, primaryKey: undefined }),
+      }),
+    )
+
+    const resB = await e2eeB.openpgpPlugin.unlock('backup-passphrase')
+    expect(resB).toEqual({ recovered: true })
+    expect(promotedB).toEqual([fp2])
+  })
 })

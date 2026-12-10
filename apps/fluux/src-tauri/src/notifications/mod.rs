@@ -1,11 +1,11 @@
 // @scope.file tauri.notifications.mod
 // @hash sha256:0d8c9ddff7829133
-// @ref default tauri.core_host sha256:84775050f47e373a
+// @ref default tauri.core_host sha256:f7651cd063d0ed03
 // @ref default tauri.notifications.backend sha256:99082b555f9d9b40
 // @ref default tauri.notifications.linux sha256:a0fd37c3f69ba1ae
 // @ref default tauri.notifications.macos sha256:3bac864d77b76b57
 // @ref default tauri.notifications.windows sha256:a8db41d08c463d3d
-// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
 // @ref default yakyu_store.models sha256:51c023e139129147
 // Coordinate cross-platform local notification posting (sync helper `post_notification_sync` for blocking-pool core callers and async `spawn_blocking` Tauri IPC command `post_notification` so OS notification I/O never stalls the main/UI thread), dismissal, permission commands, conversation-kind click routing (`ConversationKind::Groupchat` -> `"room"`, `ConversationKind::Chat` -> `"conversation"`), and listener-readiness resets across headless WebView destruction/recreation so notification activations are never lost.
 

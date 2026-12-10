@@ -3127,3 +3127,196 @@ async fn roster_ghost_cleanup_blocking_push_and_self_notes_dedup_and_poll_guards
         "poll-results tally must reflect Alice's vote for Pizza: {pr:?}"
     );
 }
+
+// ============================================================================
+// Test 13: XEP-0313 §3 Prosody-model bare-JID disco#info + legacy cache upgrade
+//          + CoreEvent::ServerCapabilitiesUpdated + FetchMam receivedCount
+// ============================================================================
+
+#[tokio::test]
+async fn prosody_model_bare_jid_disco_discovers_mam_and_fetch_mam_reports_received_count() {
+    let alice_jid = "alice@example.com";
+    let bob_jid = "bob@example.com";
+
+    // Seed a legacy ServerCapsCache (no `accountDiscoProbed` field) with domain-only features
+    // (missing `urn:xmpp:mam:2`), simulating an upgrade from v0.19.1-yakyu.2 on Prosody.
+    let store = Arc::new(InMemoryAccountStore::new(alice_jid));
+    let legacy_cache_json = serde_json::json!({
+        "serverFeatures": [ns::CARBONS, ns::BLOCKING],
+        "cachedAtMs": chrono::Utc::now().timestamp_millis(),
+    });
+    store
+        .put_kv(
+            "xmpp-sync",
+            "server-caps-cache",
+            &serde_json::to_vec(&legacy_cache_json).unwrap(),
+        )
+        .await
+        .unwrap();
+
+    // Strict Prosody model: domain `example.com` does NOT advertise `urn:xmpp:mam:2`,
+    // whereas the user's bare JID `alice@example.com` DOES advertise `urn:xmpp:mam:2` + `urn:xmpp:fulltext:0`.
+    let mut entity_disco_features = BTreeMap::new();
+    entity_disco_features.insert(
+        alice_jid.to_owned(),
+        vec![
+            ns::MAM.to_owned(),
+            ns::FULLTEXT.to_owned(),
+            "urn:xmpp:push:0".to_owned(),
+        ],
+    );
+    let state = MockServerState {
+        server_features: vec![ns::CARBONS.to_owned(), ns::BLOCKING.to_owned()],
+        entity_disco_features,
+        ..Default::default()
+    };
+
+    let (mut rt, mut events, server) = connect_strict_account(alice_jid, store.clone(), state).await;
+
+    // Legacy cache without `accountDiscoProbed: true` MUST be invalidated and re-probed on bare JID.
+    let sent_bare_jid_disco = server.stanzas().iter().any(|el| {
+        el.name() == "iq"
+            && el.attr("type") == Some("get")
+            && el.attr("to") == Some(alice_jid)
+            && el.get_child("query", ns::DISCO_INFO).is_some()
+    });
+    assert!(
+        sent_bare_jid_disco,
+        "discover_server_capabilities MUST query disco#info on the account bare JID per XEP-0313 §3"
+    );
+
+    // CoreEvent::ServerCapabilitiesUpdated MUST be emitted with the merged bare-JID + domain features.
+    let mut saw_caps_event = false;
+    while let Ok(ev) = events.try_recv() {
+        if let CoreEvent::ServerCapabilitiesUpdated {
+            account_jid,
+            server_features,
+            ..
+        } = ev
+        {
+            if account_jid == alice_jid {
+                assert!(
+                    server_features.iter().any(|f| f == ns::MAM),
+                    "ServerCapabilitiesUpdated must include urn:xmpp:mam:2 from bare-JID disco: {server_features:?}"
+                );
+                assert!(
+                    server_features.iter().any(|f| f == ns::FULLTEXT),
+                    "ServerCapabilitiesUpdated must include urn:xmpp:fulltext:0 from bare-JID disco: {server_features:?}"
+                );
+                assert!(
+                    server_features.iter().any(|f| f == ns::CARBONS),
+                    "ServerCapabilitiesUpdated must retain domain features like carbons: {server_features:?}"
+                );
+                saw_caps_event = true;
+            }
+        }
+    }
+    assert!(
+        saw_caps_event,
+        "discover_server_capabilities MUST emit CoreEvent::ServerCapabilitiesUpdated"
+    );
+
+    let snap = rt.snapshot(Some(alice_jid), 20).await.unwrap();
+    let acc_snap = snap
+        .accounts
+        .iter()
+        .find(|a| a.account_jid == alice_jid)
+        .unwrap();
+    assert!(
+        acc_snap.server_features.iter().any(|f| f == ns::MAM),
+        "AccountSnapshot.server_features must include urn:xmpp:mam:2 on Prosody: {:?}",
+        acc_snap.server_features
+    );
+
+    // Verify persisted cache now carries `accountDiscoProbed: true`.
+    let updated_cache_bytes = store
+        .get_kv("xmpp-sync", "server-caps-cache")
+        .await
+        .unwrap()
+        .expect("updated server-caps-cache must be persisted");
+    let updated_cache: serde_json::Value = serde_json::from_slice(&updated_cache_bytes).unwrap();
+    assert_eq!(updated_cache["accountDiscoProbed"], serde_json::json!(true));
+
+    // Verify CoreCommand::FetchMam returns `receivedCount: 0` on a signal-only MAM page
+    // (chat marker + receipt, 0 displayable messages) and `receivedCount: 1` when a real
+    // message is stored, enabling backward signal-only page walking in CoreBridge.
+    server.with_state(|st| {
+        st.mam_archive.insert(
+            alice_jid.into(),
+            vec![
+                MamEntrySpec {
+                    archive_id: "sig-only-1".into(),
+                    delay_stamp: "2026-06-03T10:00:00Z".into(),
+                    inner_message: parse_xml(&format!(
+                        "<message xmlns='jabber:client' type='chat' id='mk-1' from='{bob_jid}/phone' to='{alice_jid}'>\
+                           <displayed xmlns='urn:xmpp:chat-markers:0' id='old-msg-1'/>\
+                         </message>"
+                    ))
+                    .unwrap(),
+                },
+                MamEntrySpec {
+                    archive_id: "sig-only-2".into(),
+                    delay_stamp: "2026-06-03T10:01:00Z".into(),
+                    inner_message: parse_xml(&format!(
+                        "<message xmlns='jabber:client' type='chat' id='rcpt-1' from='{bob_jid}/phone' to='{alice_jid}'>\
+                           <received xmlns='urn:xmpp:receipts' id='old-msg-1'/>\
+                         </message>"
+                    ))
+                    .unwrap(),
+                },
+            ],
+        );
+    });
+    let sig_fin = rt
+        .dispatch(CoreCommand::FetchMam {
+            account_jid: alice_jid.into(),
+            archive_jid: None,
+            with: Some(bob_jid.into()),
+            start: None,
+            end: None,
+            before: Some(String::new()),
+            after: None,
+            max: Some(50),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        sig_fin["receivedCount"].as_u64(),
+        Some(0),
+        "signal-only MAM page must report receivedCount=0, got {sig_fin}"
+    );
+
+    server.with_state(|st| {
+        st.mam_archive.insert(
+            alice_jid.into(),
+            vec![MamEntrySpec {
+                archive_id: "real-msg-1".into(),
+                delay_stamp: "2026-06-03T10:02:00Z".into(),
+                inner_message: parse_xml(&format!(
+                    "<message xmlns='jabber:client' type='chat' id='chat-msg-1' from='{bob_jid}/phone' to='{alice_jid}'>\
+                       <body>Hello from Prosody bare-JID MAM!</body>\
+                     </message>"
+                ))
+                .unwrap(),
+            }],
+        );
+    });
+    let msg_fin = rt
+        .dispatch(CoreCommand::FetchMam {
+            account_jid: alice_jid.into(),
+            archive_jid: None,
+            with: Some(bob_jid.into()),
+            start: None,
+            end: None,
+            before: Some(String::new()),
+            after: None,
+            max: Some(50),
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        msg_fin["receivedCount"].as_u64(),
+        Some(1),
+        "displayable MAM page must report receivedCount=1, got {msg_fin}"
+    );
+}

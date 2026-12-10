@@ -2,7 +2,7 @@
 // @hash sha256:33d599a9f519f583
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
 // @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
 // @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
 // @ref default yakyu_store.models sha256:51c023e139129147

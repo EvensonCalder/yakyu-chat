@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.types
-// @hash sha256:5868f52e910d134f
+// @hash sha256:a992fe7517f10ba2
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
 // Canonical TypeScript types mirroring `crates/yakyu-core/src/protocol.rs` (exact serde JSON wire format), unified `CoreBridge` interface, structured error normalization, and Web Worker RPC envelopes shared identically by Tauri desktop/mobile and Web/PWA builds. Intentionally excludes CLI-only plaintext history export.
 
 import type { ConnectionSecurity } from '@fluux/sdk'
@@ -1308,6 +1308,15 @@ export type CoreEvent =
       account_jid: string
       upserts?: SavedMessageItem[]
       removed_ids?: string[]
+    }
+  | {
+      type: 'serverCapabilitiesUpdated'
+      account_jid: string
+      server_features: string[]
+      upload_service_jid?: string
+      upload_max_file_size?: number
+      upload_supports_retention?: boolean
+      muc_service_jid?: string
     }
   | {
       type: 'rawStanza'

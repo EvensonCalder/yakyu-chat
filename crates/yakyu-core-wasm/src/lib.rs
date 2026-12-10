@@ -3,14 +3,14 @@
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core_wasm.crypto sha256:e547fa7d277e6594
 // @ref default yakyu_core_wasm.error sha256:1bcbe7385f34d4fa
-// @ref default yakyu_core_wasm.pump sha256:c43fb8f47838d896
-// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core_wasm.pump sha256:f1c7204218ef198d
+// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
 // @ref default yakyu_core.runtime sha256:e7166ace747cd86c
 // @ref default yakyu_store.indexeddb sha256:a14a73dba692f748
 // @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.session sha256:8f86ab50811c6825
+// @ref default yakyu_core.session sha256:2951fa4485c81c59
 // @ref.ignore yakyu_openpgp.crypto : Vec::as_slice name collision with ZeroizingBytes::as_slice
 // @ref.ignore yakyu_xmpp.mock : test-only MockXmppServer used in #[cfg(test)]
 // @ref.ignore yakyu_xmpp.transport_native : #[cfg(not(target_arch = "wasm32"))] native fallback connect only

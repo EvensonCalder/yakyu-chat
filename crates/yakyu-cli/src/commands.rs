@@ -6,13 +6,13 @@
 // @ref default yakyu_cli.media sha256:94b1fec2e15e3eb9
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
 // @ref default yakyu_core.runtime sha256:e7166ace747cd86c
-// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
 // @ref default yakyu_core.export sha256:9c9643b8acbe27c0
 // @ref default yakyu_core.e2ee sha256:33d599a9f519f583
 // @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
 // @ref default yakyu_store.sqlite sha256:c3b7281a091b80b5
 // @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
-// @ref default yakyu_core.session sha256:8f86ab50811c6825
+// @ref default yakyu_core.session sha256:2951fa4485c81c59
 // @ref default yakyu_openpgp.trust sha256:1393532151b88382
 // @ref default yakyu_core.lib sha256:c36a23c847977692
 // Headless CLI command executor implementing all `yakyu` subcommands (`login`, `logout`, `accounts`, `status`, `send`, `listen`, `mam`, `muc`, `keys`, `backup`, `trust`, `upload`, `download`, `sync`, and `export`) with offline-first local SQLite/OpenPGP operations and clean online XMPP session lifecycle.

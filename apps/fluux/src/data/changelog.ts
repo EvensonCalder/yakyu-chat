@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:b68db75987229f2d
+// @hash sha256:0dc4f23dc0d31463
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,20 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.1-yakyu.3',
+    date: '2026-12-10',
+    sections: [
+      {
+        type: 'fixed',
+        items: [
+          'Prosody / XEP-0313 §3 1:1 history loading: query `disco#info` on the account bare JID alongside the server domain, push `ServerCapabilitiesUpdated` to the UI immediately, and re-probe legacy domain-only capability caches so Prosody `urn:xmpp:mam:2` and `urn:xmpp:fulltext:0` capabilities are discovered reliably.',
+          'On-demand MAM loading & signal-only pagination: trigger active empty conversation MAM loading when `finishConnectedSession` completes and report `receivedCount` from `FetchMam` so backward pagination walks cleanly past reaction/retraction/receipt/marker-only pages.',
+          'Multi-key OpenPGP backup recovery: automatically select and restore the server-advertised active key from `urn:xmpp:openpgp:0:public-keys` on fresh login (retaining older keys as decrypt-only) instead of forcing the key-picker dialog on every login.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.1-yakyu.2',
     date: '2026-12-10',

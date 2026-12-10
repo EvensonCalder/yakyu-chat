@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.wasm_worker_bridge
 // @hash sha256:196b8036b0c7404e
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
+// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
 // @ref default fluux.core_bridge.worker sha256:527fbf839388a74c
 // Web/PWA `CoreBridge` implementation backed by a dedicated `yakyu-core-wasm` Web Worker over correlated `postMessage` RPC with per-request timeouts, `CoreEvent` fan-out, and read-only legacy IndexedDB key-slot probing for Passkey/passphrase migration. Intentionally omits plaintext history export.
 

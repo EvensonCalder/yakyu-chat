@@ -1,11 +1,11 @@
 // @scope.file fluux.core_bridge.adapter.client
-// @hash sha256:915221238dcd0611
+// @hash sha256:6e83dceef5b87453
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.connection sha256:695901b5840f8b1c
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:a448a4f981125871
-// @ref default fluux.core_bridge.adapter.e2ee sha256:a02f059ac4a3c64f
+// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:6eead037e790b11c
+// @ref default fluux.core_bridge.adapter.e2ee sha256:861fb2650429bac9
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
@@ -1596,9 +1596,32 @@ export class CoreBridgeClientAdapter {
     if (this.destroyed || !accountJid || !this.connected) return
     const conn = this.sdkStores.connection.getState()
     let serverInfo = conn.serverInfo
-    if (!serverInfo || serverInfo.features.length === 0) {
-      const domain = getDomain(accountJid)
-      if (domain) {
+    const domain = getDomain(accountJid)
+    const parseDiscoReply = (replyXml: string) => {
+      const root = parseXmlElement(replyXml)
+      const query = firstDirectChild(root, 'query', NS_DISCO_INFO) ?? firstDirectChild(root, 'query')
+      if (!query) return null
+      const identities = directChildrenByName(query, 'identity').map(el => ({
+        category: el.getAttribute('category') ?? 'server',
+        type: el.getAttribute('type') ?? 'im',
+        name: el.getAttribute('name') ?? undefined,
+      }))
+      const features = directChildrenByName(query, 'feature')
+        .map(el => el.getAttribute('var') ?? '')
+        .filter(Boolean)
+      return { identities, features }
+    }
+    const needDomainDisco = !serverInfo || serverInfo.features.length === 0
+    const needAccountMamDisco = !serverInfo || !serverInfo.features.includes(NS_MAM_2)
+    if (domain && (needDomainDisco || needAccountMamDisco)) {
+      let identities =
+        serverInfo?.identities && serverInfo.identities.length > 0
+          ? [...serverInfo.identities]
+          : []
+      const featureSet = new Set<string>(serverInfo?.features ?? [])
+      let discoveredAny = false
+
+      if (needDomainDisco) {
         try {
           const iqId = `disco-srv-${Date.now()}-${generateRandomSlug(6)}`
           const replyXml = await this.server.sendRawIq(
@@ -1607,34 +1630,52 @@ export class CoreBridgeClientAdapter {
               `</iq>`,
           )
           if (this.destroyed || this.accountJid !== accountJid) return
-          const root = parseXmlElement(replyXml)
-          const query = firstDirectChild(root, 'query', NS_DISCO_INFO) ?? firstDirectChild(root, 'query')
-          if (query) {
-            const identities = directChildrenByName(query, 'identity').map(el => ({
-              category: el.getAttribute('category') ?? 'server',
-              type: el.getAttribute('type') ?? 'im',
-              name: el.getAttribute('name') ?? undefined,
-            }))
-            const features = directChildrenByName(query, 'feature')
-              .map(el => el.getAttribute('var') ?? '')
-              .filter(Boolean)
-            if (features.length > 0 || identities.length > 0) {
-              serverInfo = {
-                domain,
-                identities: identities.length > 0 ? identities : [{ category: 'server', type: 'im', name: domain }],
-                features,
-              }
-              this.sdkStores.connection.getState().setServerInfo(serverInfo)
-              if (
-                features.includes(NS_FULLTEXT) ||
-                features.some(f => f.includes('mam') && f.includes('fulltext'))
-              ) {
-                this.sdkStores.connection.getState().setMAMFulltextSearch(true)
-              }
-            }
+          const parsed = parseDiscoReply(replyXml)
+          if (parsed) {
+            if (parsed.identities.length > 0) identities = parsed.identities
+            for (const f of parsed.features) featureSet.add(f)
+            if (parsed.features.length > 0 || parsed.identities.length > 0) discoveredAny = true
           }
         } catch {
-          // Best-effort disco#info fallback; snapshot features may still arrive on next sync.
+          // Best-effort domain disco#info; still probe bare JID below per XEP-0313 §3.
+        }
+      }
+
+      // XEP-0313 §3: Personal archive (`urn:xmpp:mam:2`), fulltext search, and account-level
+      // capabilities are advertised on the user's bare JID (Prosody strictly scopes them there
+      // rather than on the server domain).
+      if (!featureSet.has(NS_MAM_2)) {
+        try {
+          const iqId = `disco-acct-${Date.now()}-${generateRandomSlug(6)}`
+          const replyXml = await this.server.sendRawIq(
+            `<iq type="get" to="${escapeXmlAttr(accountJid)}" id="${iqId}">` +
+              `<query xmlns="${NS_DISCO_INFO}"/>` +
+              `</iq>`,
+          )
+          if (this.destroyed || this.accountJid !== accountJid) return
+          const parsed = parseDiscoReply(replyXml)
+          if (parsed && parsed.features.length > 0) {
+            for (const f of parsed.features) featureSet.add(f)
+            discoveredAny = true
+          }
+        } catch {
+          // Best-effort bare-JID disco#info fallback; Rust Core Phase-B also probes bare JID.
+        }
+      }
+
+      const features = Array.from(featureSet).sort()
+      if (discoveredAny && (features.length > 0 || identities.length > 0)) {
+        serverInfo = {
+          domain,
+          identities: identities.length > 0 ? identities : [{ category: 'server', type: 'im', name: domain }],
+          features,
+        }
+        this.sdkStores.connection.getState().setServerInfo(serverInfo)
+        if (
+          features.includes(NS_FULLTEXT) ||
+          features.some(f => f.includes('mam') && f.includes('fulltext'))
+        ) {
+          this.sdkStores.connection.getState().setMAMFulltextSearch(true)
         }
       }
     }
@@ -1997,6 +2038,14 @@ export class CoreBridgeClientAdapter {
     this.deferServerCapabilitiesAndPushDiscovery()
     this.deferBackgroundAvatarHydration()
     void this.profile.fetchOwnProfile().catch(() => {})
+    const activeChat = this.sdkStores.chat.getState().activeConversationId
+    if (activeChat) {
+      this.maybeAutoFetchActiveMam('chat', activeChat)
+    }
+    const activeRoom = this.sdkStores.room.getState().activeRoomJid
+    if (activeRoom) {
+      this.maybeAutoFetchActiveMam('room', activeRoom)
+    }
   }
 
   private cancelStartupReconnect(): void {
@@ -2979,6 +3028,7 @@ export class CoreBridgeClientAdapter {
 
       type MamFetchResp = {
         messages?: MessageRecord[]
+        receivedCount?: number
         complete?: boolean
         first?: string
         last?: string
@@ -3090,10 +3140,14 @@ export class CoreBridgeClientAdapter {
             }
             currentAfter = pageLast
           } else {
+            const pageReturnedZeroMessages = Array.isArray(res?.messages)
+              ? res.messages.length === 0
+              : typeof res?.receivedCount === 'number'
+                ? res.receivedCount === 0
+                : false
             const isSignalOnlyPage =
-              Array.isArray(res?.messages) &&
-              res.messages.length === 0 &&
-              res.complete === false &&
+              pageReturnedZeroMessages &&
+              res?.complete === false &&
               Boolean(pageFirst) &&
               pageFirst !== currentBefore
             if (!isSignalOnlyPage || backwardSignalPages >= MAX_SIGNAL_ONLY_BACKWARD_PAGES) {
@@ -3264,6 +3318,7 @@ export class CoreBridgeClientAdapter {
 
       type MamFetchResp = {
         messages?: MessageRecord[]
+        receivedCount?: number
         complete?: boolean
         first?: string
         last?: string
@@ -3371,10 +3426,14 @@ export class CoreBridgeClientAdapter {
             }
             currentAfter = pageLast
           } else {
+            const pageReturnedZeroMessages = Array.isArray(res?.messages)
+              ? res.messages.length === 0
+              : typeof res?.receivedCount === 'number'
+                ? res.receivedCount === 0
+                : false
             const isSignalOnlyPage =
-              Array.isArray(res?.messages) &&
-              res.messages.length === 0 &&
-              res.complete === false &&
+              pageReturnedZeroMessages &&
+              res?.complete === false &&
               Boolean(pageFirst) &&
               pageFirst !== currentBefore
             if (!isSignalOnlyPage || backwardSignalPages >= MAX_SIGNAL_ONLY_BACKWARD_PAGES) {
@@ -10223,6 +10282,13 @@ export class CoreBridgeClientAdapter {
       case 'rosterUpdated':
       case 'bookmarksUpdated': {
         this.deferBackgroundAvatarHydration()
+        break
+      }
+
+      case 'serverCapabilitiesUpdated': {
+        if (event.muc_service_jid) {
+          this.mucServiceJid = event.muc_service_jid
+        }
         break
       }
 

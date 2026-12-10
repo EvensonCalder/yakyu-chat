@@ -1,9 +1,9 @@
 // @scope.file yakyu_core.session
-// @hash sha256:8f86ab50811c6825
+// @hash sha256:2951fa4485c81c59
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @implements spec.connection sha256:695901b5840f8b1c
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
 // @ref default yakyu_core.e2ee sha256:33d599a9f519f583
 // @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref default yakyu_xmpp.mock sha256:11f5177f0a026374
@@ -220,6 +220,17 @@ struct ServerCapsCache {
     muc_service_jid: Option<String>,
     #[serde(default)]
     cached_at_ms: i64,
+    /// True once XEP-0313 §3 account bare-JID `disco#info` has been merged alongside domain
+    /// features. Defaults to `false` on legacy caches so upgrades immediately re-probe Prosody
+    /// bare-JID MAM / fulltext / push features.
+    #[serde(default)]
+    account_disco_probed: bool,
+}
+
+#[derive(Debug, Clone)]
+struct ActiveMamQuery {
+    archive_jid: String,
+    stored_message_count: usize,
 }
 
 /// Subscription stream returned by [`EventBus::subscribe`], compatible with both Native and WASM.
@@ -320,6 +331,7 @@ pub struct AccountSession {
     upload_supports_retention: bool,
     muc_service_jid: Option<String>,
     server_caps_cached_at_ms: Option<i64>,
+    server_caps_account_disco_probed: bool,
     pending_subscriptions: BTreeSet<String>,
     pending_invitations: Vec<MucInvitationRecord>,
     ignored_users: Vec<String>,
@@ -329,7 +341,7 @@ pub struct AccountSession {
     peer_discovery_cooldown_ms: BTreeMap<String, i64>,
     pending_discovery_peers: BTreeSet<String>,
     stale_peer_keys_needing_refresh: BTreeSet<String>,
-    active_mam_queries: BTreeMap<String, String>,
+    active_mam_queries: BTreeMap<String, ActiveMamQuery>,
     muc_join_retries: BTreeMap<String, u8>,
     muc_join_passwords: BTreeMap<String, String>,
     bookmark_foreign_extensions: BTreeMap<String, Vec<String>>,
@@ -389,6 +401,7 @@ impl AccountSession {
             upload_supports_retention: false,
             muc_service_jid: None,
             server_caps_cached_at_ms: None,
+            server_caps_account_disco_probed: false,
             pending_subscriptions: BTreeSet::new(),
             pending_invitations: Vec::new(),
             ignored_users: Vec::new(),
@@ -607,6 +620,7 @@ impl AccountSession {
                         self.muc_service_jid = cache.muc_service_jid;
                     }
                     self.server_caps_cached_at_ms = Some(cache.cached_at_ms);
+                    self.server_caps_account_disco_probed = cache.account_disco_probed;
                 }
             }
         }
@@ -1997,7 +2011,8 @@ impl AccountSession {
                         });
                     }
                 }
-                Box::pin(self.handle_incoming_message(message, raw, false, None, None)).await?;
+                Box::pin(self.handle_incoming_message(message, raw, false, None, None, None))
+                    .await?;
                 self.emit_openpgp_status_if_pqc_pins_changed();
             }
             XmppEvent::MamResult(mam) => {
@@ -3420,8 +3435,13 @@ impl AccountSession {
                         }),
                     };
                     let (iq, _iq_id, query_id) = build_mam_query_iq(&mam_q);
-                    self.active_mam_queries
-                        .insert(query_id.clone(), target_archive);
+                    self.active_mam_queries.insert(
+                        query_id.clone(),
+                        ActiveMamQuery {
+                            archive_jid: target_archive,
+                            stored_message_count: 0,
+                        },
+                    );
                     let iq_res = self.require_client_mut()?.send_iq_with_timeout(iq, 3_500).await;
                     let _ = self.drain_buffered_events().await;
                     self.active_mam_queries.remove(&query_id);
@@ -3447,10 +3467,15 @@ impl AccountSession {
                 max,
                 ..
             } => {
-                let fin = self
-                    .fetch_mam_internal(archive_jid, with, start, end, before, after, max)
+                let (fin, received_count) = self
+                    .fetch_mam_internal_counted(archive_jid, with, start, end, before, after, max)
                     .await?;
-                Ok(serde_json::to_value(fin)?)
+                Ok(json!({
+                    "complete": fin.complete,
+                    "stable": fin.stable,
+                    "rsm": fin.rsm,
+                    "receivedCount": received_count,
+                }))
             }
             CoreCommand::DeleteConversation {
                 conversation_jid, ..
@@ -6940,7 +6965,8 @@ impl AccountSession {
     }
 
     fn is_server_caps_cache_fresh(&self) -> bool {
-        !self.server_features.is_empty()
+        self.server_caps_account_disco_probed
+            && !self.server_features.is_empty()
             && self
                 .server_caps_cached_at_ms
                 .is_some_and(|ts| now_ms().saturating_sub(ts) < SERVER_CAPS_CACHE_TTL_MS)
@@ -6956,6 +6982,7 @@ impl AccountSession {
             upload_supports_retention: self.upload_supports_retention,
             muc_service_jid: self.muc_service_jid.clone(),
             cached_at_ms: ts,
+            account_disco_probed: self.server_caps_account_disco_probed,
         };
         let bytes = serde_json::to_vec(&cache)?;
         self.store
@@ -10111,7 +10138,7 @@ impl AccountSession {
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn fetch_mam_internal(
+    async fn fetch_mam_internal_counted(
         &mut self,
         archive_jid: Option<String>,
         with: Option<String>,
@@ -10120,8 +10147,8 @@ impl AccountSession {
         before: Option<String>,
         after: Option<String>,
         max: Option<u32>,
-    ) -> CoreResult<yakyu_xmpp::stanza::mam::MamFin> {
-        self.fetch_mam_internal_with_timeout(
+    ) -> CoreResult<(yakyu_xmpp::stanza::mam::MamFin, usize)> {
+        self.fetch_mam_internal_with_timeout_counted(
             archive_jid,
             with,
             start,
@@ -10146,6 +10173,32 @@ impl AccountSession {
         max: Option<u32>,
         timeout_ms: Option<u64>,
     ) -> CoreResult<yakyu_xmpp::stanza::mam::MamFin> {
+        self.fetch_mam_internal_with_timeout_counted(
+            archive_jid,
+            with,
+            start,
+            end,
+            before,
+            after,
+            max,
+            timeout_ms,
+        )
+        .await
+        .map(|(fin, _)| fin)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn fetch_mam_internal_with_timeout_counted(
+        &mut self,
+        archive_jid: Option<String>,
+        with: Option<String>,
+        start: Option<String>,
+        end: Option<String>,
+        before: Option<String>,
+        after: Option<String>,
+        max: Option<u32>,
+        timeout_ms: Option<u64>,
+    ) -> CoreResult<(yakyu_xmpp::stanza::mam::MamFin, usize)> {
         let target_archive = archive_jid
             .as_deref()
             .map(canonical_bare_jid)
@@ -10177,8 +10230,13 @@ impl AccountSession {
             rsm,
         };
         let (iq, _iq_id, query_id) = build_mam_query_iq(&query);
-        self.active_mam_queries
-            .insert(query_id.clone(), target_archive.clone());
+        self.active_mam_queries.insert(
+            query_id.clone(),
+            ActiveMamQuery {
+                archive_jid: target_archive.clone(),
+                stored_message_count: 0,
+            },
+        );
         let reply_res = match timeout_ms {
             Some(ms) => self.require_client_mut()?.send_iq_with_timeout(iq, ms).await,
             None => self.require_client_mut()?.send_iq(iq).await,
@@ -10196,7 +10254,11 @@ impl AccountSession {
         // Always drain any MamResult / stanza events buffered while awaiting the MAM `<fin>` IQ
         // (even if `<fin>` parsing fails) so streamed messages are never stranded in the buffer.
         self.drain_buffered_events().await?;
-        self.active_mam_queries.remove(&query_id);
+        let received_count = self
+            .active_mam_queries
+            .remove(&query_id)
+            .map(|entry| entry.stored_message_count)
+            .unwrap_or(0);
         let fin = fin_res?;
 
         // Update MAM cursor watermark ONLY for unfiltered archive queries, preserving directionality:
@@ -10239,7 +10301,7 @@ impl AccountSession {
                 self.mam_cursor_dirty = false;
             }
         }
-        Ok(fin)
+        Ok((fin, received_count))
     }
 
     /// Re-attempt OpenPGP decryption & trust classification across ALL locally persisted
@@ -11146,7 +11208,8 @@ impl AccountSession {
                     == Some(room_bare)
         };
         if let Some(ref qid) = mam.query_id {
-            if let Some(expected_archive) = self.active_mam_queries.get(qid) {
+            if let Some(active_query) = self.active_mam_queries.get(qid) {
+                let expected_archive = &active_query.archive_jid;
                 let sender_ok = match outer_bare.as_deref() {
                     None => expected_archive == &self.account_jid,
                     Some(from_b) => from_b == expected_archive.as_str(),
@@ -11208,6 +11271,7 @@ impl AccountSession {
             true,
             Some(mam.archive_id),
             archive_ts,
+            mam.query_id.as_deref(),
         ))
         .await
     }
@@ -11219,6 +11283,7 @@ impl AccountSession {
         from_archive: bool,
         archive_id: Option<String>,
         archive_timestamp: Option<DateTime<Utc>>,
+        active_mam_query_id: Option<&str>,
     ) -> CoreResult<()> {
         // 0a. Handle `<message type='error'>` bounces without storing them as chat messages.
         if msg.msg_type == MessageType::Error {
@@ -12578,6 +12643,12 @@ impl AccountSession {
             )
             .await?;
 
+        if let Some(qid) = active_mam_query_id {
+            if let Some(entry) = self.active_mam_queries.get_mut(qid) {
+                entry.stored_message_count = entry.stored_message_count.saturating_add(1);
+            }
+        }
+
         self.events.emit(CoreEvent::MessageReceived {
             account_jid: self.account_jid.clone(),
             message: strip_raw_xml_for_event(record.clone()),
@@ -13835,8 +13906,14 @@ impl AccountSession {
 
     async fn discover_server_capabilities(&mut self) -> CoreResult<()> {
         let domain = jid_domain(&self.account_jid).to_owned();
+        let account_bare = self.account_jid.clone();
+        // XEP-0313 §3 / XEP-0357 / XEP-0431: personal archive (`urn:xmpp:mam:2`), fulltext search,
+        // push, and PEP capabilities are advertised on the user's own bare JID (Prosody strictly
+        // scopes them there rather than on the server domain). Pipeline domain `disco#info`,
+        // account bare-JID `disco#info`, and domain `disco#items` in a single RTT.
         let initial_iqs = vec![
             build_disco_info_get_iq(&domain, None, None),
+            build_disco_info_get_iq(&account_bare, None, None),
             build_disco_items_get_iq(&domain, None, None),
         ];
         if let Ok(replies) = self
@@ -13845,11 +13922,42 @@ impl AccountSession {
             .await
         {
             let mut it = replies.into_iter();
+            let mut merged_features: BTreeSet<String> = BTreeSet::new();
+            let mut any_info_parsed = false;
+
             if let Some(Ok(reply)) = it.next() {
                 if let Ok(info) = parse_disco_info(&reply) {
-                    self.server_features = info.features;
-                    self.sm_session_dirty = true;
+                    any_info_parsed = true;
+                    for feat in info.features {
+                        merged_features.insert(feat);
+                    }
                 }
+            }
+            if let Some(account_reply_res) = it.next() {
+                match account_reply_res {
+                    Ok(reply) => {
+                        if let Ok(info) = parse_disco_info(&reply) {
+                            any_info_parsed = true;
+                            self.server_caps_account_disco_probed = true;
+                            for feat in info.features {
+                                merged_features.insert(feat);
+                            }
+                        }
+                    }
+                    Err(yakyu_xmpp::XmppError::StanzaError(_)) => {
+                        // Server explicitly answered with a stanza error (e.g. feature-not-implemented
+                        // or service-unavailable on bare JID) — mark probed so we don't retry forever.
+                        self.server_caps_account_disco_probed = true;
+                    }
+                    Err(_) => {
+                        // Transient timeout/transport failure: keep `account_disco_probed` false so
+                        // the next session retries bare-JID capability discovery.
+                    }
+                }
+            }
+            if any_info_parsed && !merged_features.is_empty() {
+                self.server_features = merged_features.into_iter().collect();
+                self.sm_session_dirty = true;
             }
             if let Some(Ok(items_reply)) = it.next() {
                 if let Ok(mut items) = parse_disco_items(&items_reply) {
@@ -13912,6 +14020,19 @@ impl AccountSession {
         }
         let _ = self.persist_server_caps_cache().await;
         let _ = self.persist_sm_session_state().await;
+        if !self.server_features.is_empty()
+            || self.upload_service_jid.is_some()
+            || self.muc_service_jid.is_some()
+        {
+            self.events.emit(CoreEvent::ServerCapabilitiesUpdated {
+                account_jid: self.account_jid.clone(),
+                server_features: self.server_features.clone(),
+                upload_service_jid: self.upload_service_jid.clone(),
+                upload_max_file_size: self.upload_max_file_size,
+                upload_supports_retention: self.upload_supports_retention,
+                muc_service_jid: self.muc_service_jid.clone(),
+            });
+        }
         Ok(())
     }
 
@@ -14248,6 +14369,30 @@ impl AccountSnapshotMeta {
             }
             CoreEvent::IgnoredUsersUpdated { jids, .. } => {
                 self.ignored_users = jids.clone();
+            }
+            CoreEvent::ServerCapabilitiesUpdated {
+                server_features,
+                upload_service_jid,
+                upload_max_file_size,
+                upload_supports_retention,
+                muc_service_jid,
+                ..
+            } => {
+                if !server_features.is_empty() {
+                    self.server_features = server_features.clone();
+                }
+                if upload_service_jid.is_some() {
+                    self.upload_service_jid = upload_service_jid.clone();
+                }
+                if upload_max_file_size.is_some() {
+                    self.upload_max_file_size = *upload_max_file_size;
+                }
+                if *upload_supports_retention {
+                    self.upload_supports_retention = true;
+                }
+                if muc_service_jid.is_some() {
+                    self.muc_service_jid = muc_service_jid.clone();
+                }
             }
             CoreEvent::ConversationUpdated { conversation, .. } => {
                 let bare = canonical_bare_jid(&conversation.record.jid);
@@ -16520,7 +16665,7 @@ mod audit_regression_tests {
 
         let parsed = parse_message(&incoming).unwrap();
         alice
-            .handle_incoming_message(parsed, incoming, false, None, None)
+            .handle_incoming_message(parsed, incoming, false, None, None, None)
             .await
             .unwrap();
 

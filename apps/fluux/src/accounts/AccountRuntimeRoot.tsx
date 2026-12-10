@@ -24,7 +24,7 @@
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default fluux.core_bridge.index sha256:1439f9524931c2cd
-// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
+// @ref default fluux.core_bridge.adapter.client sha256:6e83dceef5b87453
 // Change the foreground presentation without replacing background clients.
 
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'

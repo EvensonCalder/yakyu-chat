@@ -1,8 +1,8 @@
 // @scope.file yakyu_core_wasm.pump
-// @hash sha256:c43fb8f47838d896
+// @hash sha256:f1c7204218ef198d
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core.runtime sha256:e7166ace747cd86c
-// @ref default yakyu_core.session sha256:8f86ab50811c6825
+// @ref default yakyu_core.session sha256:2951fa4485c81c59
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
@@ -775,6 +775,7 @@ mod wasm_impl {
                     | CoreEvent::SubscriptionRequested { account_jid, .. }
                     | CoreEvent::MucInvitationReceived { account_jid, .. }
                     | CoreEvent::IgnoredUsersUpdated { account_jid, .. }
+                    | CoreEvent::ServerCapabilitiesUpdated { account_jid, .. }
                     | CoreEvent::ConversationUpdated { account_jid, .. } => {
                         let bare = crate::canonical_bare_jid(account_jid);
                         if let Some(h) = fast_handles.borrow_mut().get_mut(&bare) {

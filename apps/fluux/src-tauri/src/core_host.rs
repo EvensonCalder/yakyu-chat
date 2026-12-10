@@ -1,11 +1,11 @@
 // @scope.file tauri.core_host
-// @hash sha256:84775050f47e373a
+// @hash sha256:f7651cd063d0ed03
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core.runtime sha256:e7166ace747cd86c
-// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
 // @ref default tauri.notifications.mod sha256:0d8c9ddff7829133
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.session sha256:8f86ab50811c6825
+// @ref default yakyu_core.session sha256:2951fa4485c81c59
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
 // @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
 // @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
@@ -2344,7 +2344,8 @@ impl YakyuCoreHost {
             | CoreEvent::MucSubjectChanged { account_jid, .. }
             | CoreEvent::SubscriptionRequested { account_jid, .. }
             | CoreEvent::MucInvitationReceived { account_jid, .. }
-            | CoreEvent::IgnoredUsersUpdated { account_jid, .. } => {
+            | CoreEvent::IgnoredUsersUpdated { account_jid, .. }
+            | CoreEvent::ServerCapabilitiesUpdated { account_jid, .. } => {
                 let bare = canonical_bare_jid(account_jid);
                 if let Ok(mut map) = self.fast_handles.lock() {
                     if let Some(handles) = map.get_mut(&bare) {

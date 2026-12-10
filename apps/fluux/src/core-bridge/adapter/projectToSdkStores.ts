@@ -1,8 +1,8 @@
 // @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
-// @hash sha256:a448a4f981125871
+// @hash sha256:6eead037e790b11c
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
-// @ref default fluux.core_bridge.hydrate sha256:984f16f3c5c85fb3
+// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
+// @ref default fluux.core_bridge.hydrate sha256:ca7c9966ecfc0df8
 // @ref default sdk.stores.sdk_stores sha256:85d7e607ae7f8e65
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
@@ -3359,6 +3359,57 @@ export function applyEventToSdkStores(
       const removedIds = event.removed_ids ?? []
       if (upserts.length > 0 || removedIds.length > 0) {
         stores.saved.getState().applyNotify({ upserts, removedIds })
+      }
+      break
+    }
+
+    case 'serverCapabilitiesUpdated': {
+      const connState = stores.connection.getState()
+      const domain = jidDomain(targetAccount)
+      const incomingFeatures = Array.isArray(event.server_features) ? event.server_features : []
+      if (incomingFeatures.length > 0) {
+        const prevInfo = connState.serverInfo
+        const merged = Array.from(
+          new Set([...(prevInfo?.features ?? []), ...incomingFeatures]),
+        ).sort()
+        const sameFeatures =
+          prevInfo !== null &&
+          prevInfo.domain === domain &&
+          prevInfo.features.length === merged.length &&
+          prevInfo.features.every((f, idx) => f === merged[idx])
+        if (!sameFeatures) {
+          connState.setServerInfo({
+            domain,
+            identities:
+              prevInfo?.identities && prevInfo.identities.length > 0
+                ? prevInfo.identities
+                : [{ category: 'server', type: 'im', name: domain }],
+            features: merged,
+          })
+        }
+        const hasFulltext = merged.some(
+          f => f === 'urn:xmpp:fulltext:0' || (f.includes('mam') && f.includes('fulltext')),
+        )
+        if (hasFulltext && !connState.mamFulltextSearch) {
+          connState.setMAMFulltextSearch(true)
+        }
+      }
+      if (event.upload_service_jid) {
+        const prevUpload = connState.httpUploadService
+        const nextMaxSize = event.upload_max_file_size
+        const nextRetention = event.upload_supports_retention ? true : undefined
+        if (
+          !prevUpload ||
+          prevUpload.jid !== event.upload_service_jid ||
+          prevUpload.maxFileSize !== nextMaxSize ||
+          prevUpload.supportsRetention !== nextRetention
+        ) {
+          connState.setHttpUploadService({
+            jid: event.upload_service_jid,
+            ...(nextMaxSize !== undefined ? { maxFileSize: nextMaxSize } : {}),
+            ...(nextRetention ? { supportsRetention: true } : {}),
+          })
+        }
       }
       break
     }

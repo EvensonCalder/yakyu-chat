@@ -2660,6 +2660,27 @@ async fn live_verified_tls_and_direct_tls_and_create_room_and_poll_and_blocking_
         mds_pep["xml"]
     );
 
+    // XEP-0313 §3 live Prosody 13.0 regression: Prosody advertises `urn:xmpp:mam:2` ONLY on
+    // the account's bare JID (not on the server domain). Verify `discover_server_capabilities()`
+    // merges bare-JID features so `AccountSnapshot.server_features` includes `urn:xmpp:mam:2`!
+    alice_rt
+        .account_mut(ALICE_JID)
+        .unwrap()
+        .flush_background_bootstrap()
+        .await
+        .expect("Phase-B background bootstrap must succeed on Prosody");
+    let caps_snap = alice_rt.snapshot(Some(ALICE_JID), 20).await.unwrap();
+    let alice_caps = caps_snap
+        .accounts
+        .iter()
+        .find(|a| a.account_jid == ALICE_JID)
+        .expect("Alice snapshot must exist");
+    assert!(
+        alice_caps.server_features.iter().any(|f| f == "urn:xmpp:mam:2"),
+        "XEP-0313 §3: AccountSnapshot.server_features on real Prosody MUST include urn:xmpp:mam:2 from bare-JID disco#info; got {:?}",
+        alice_caps.server_features
+    );
+
     clean_disconnect(&mut alice_rt, ALICE_JID).await;
     clean_disconnect(&mut bob_rt, BOB_JID).await;
 }

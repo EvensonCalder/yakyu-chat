@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.hydrate
-// @hash sha256:984f16f3c5c85fb3
+// @hash sha256:ca7c9966ecfc0df8
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
+// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
 // Pure, framework-agnostic state adapter and Zustand store factory translating `UiSnapshot` hydration payloads and incremental `CoreEvent`s into normalized multi-account view models so React UI stays 100% identical across Tauri and Web/PWA WASM runtimes.
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'
@@ -901,6 +901,16 @@ export function applyCoreEvent(
       return updateAccount(state, event.account_jid, acc => ({
         ...acc,
         ignoredUsers: [...event.jids],
+      }))
+
+    case 'serverCapabilitiesUpdated':
+      return updateAccount(state, event.account_jid, acc => ({
+        ...acc,
+        serverFeatures:
+          event.server_features.length > 0 ? [...event.server_features] : acc.serverFeatures,
+        uploadServiceJid: event.upload_service_jid ?? acc.uploadServiceJid,
+        uploadMaxFileSize: event.upload_max_file_size ?? acc.uploadMaxFileSize,
+        mucServiceJid: event.muc_service_jid ?? acc.mucServiceJid,
       }))
 
     case 'rawStanza':

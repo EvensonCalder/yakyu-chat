@@ -6698,8 +6698,9 @@ async fn mam_item_not_found_on_personal_cursor_resets_via_before_newest() {
             if el.name() == "iq" {
                 let id = el.attr("id").unwrap_or("iq");
                 if el.get_child("query", ns::DISCO_INFO).is_some() {
+                    let from = el.attr("to").unwrap_or("example.com");
                     s.send_raw(&format!(
-                        "<iq xmlns='jabber:client' type='result' from='example.com' id='{id}'>\
+                        "<iq xmlns='jabber:client' type='result' from='{from}' id='{id}'>\
                            <query xmlns='http://jabber.org/protocol/disco#info'><feature var='urn:xmpp:mam:2'/></query>\
                          </iq>"
                     ))
@@ -10414,8 +10415,9 @@ async fn muc_mam_item_not_found_cursor_resets_via_before_newest() {
                         .unwrap();
                     }
                 } else if el.get_child("query", ns::DISCO_INFO).is_some() {
+                    let from = el.attr("to").unwrap_or("example.com");
                     s.send_raw(&format!(
-                        "<iq xmlns='jabber:client' type='result' from='example.com' id='{id}'><query xmlns='http://jabber.org/protocol/disco#info'><feature var='urn:xmpp:mam:2'/></query></iq>"
+                        "<iq xmlns='jabber:client' type='result' from='{from}' id='{id}'><query xmlns='http://jabber.org/protocol/disco#info'><feature var='urn:xmpp:mam:2'/></query></iq>"
                     ))
                     .unwrap();
                 } else if el.get_child("query", ns::DISCO_ITEMS).is_some() {
