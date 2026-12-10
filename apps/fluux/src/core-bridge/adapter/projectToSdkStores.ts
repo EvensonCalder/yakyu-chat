@@ -1,14 +1,16 @@
 // @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
-// @hash sha256:bed62e11cc7b8855
+// @hash sha256:a448a4f981125871
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:e17110b358732e8e
-// @ref default fluux.core_bridge.hydrate sha256:759edad038e40bea
+// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
+// @ref default fluux.core_bridge.hydrate sha256:984f16f3c5c85fb3
 // @ref default sdk.stores.sdk_stores sha256:85d7e607ae7f8e65
+// @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.core.modules.transport_errors sha256:69b308da7d8526ca
+// @ref default sdk.stores.shared.read_pointer sha256:5bb0bab3025acf4a
 // Pure projection functions translating `yakyu-core` `AccountSnapshot` payloads and incremental `CoreEvent`s into vanilla Zustand `SDKStores` so existing React components render seamlessly on top of the Rust core without rewriting UI views.
 
-import { classifyConnectionError } from '@fluux/sdk'
+import { advance as advanceReadPointer, classifyConnectionError, isMessageFromIgnoredUser, withArchiveId } from '@fluux/sdk'
 import type {
   ConnectionErrorKind,
   ConnectionMethod,
@@ -236,6 +238,67 @@ function sameContentAvailability(
   return true
 }
 
+function sameStringArrays(a?: readonly string[], b?: readonly string[]): boolean {
+  if (a === b) return true
+  if (!a || !b) return (a?.length ?? 0) === 0 && (b?.length ?? 0) === 0
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function sameConnectionSecurity(
+  a: ConnectionSecurity | null,
+  b: ConnectionSecurity | null,
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  if (a.status !== b.status) return false
+  if (a.status === 'disconnected' || b.status === 'disconnected') return true
+  if (
+    a.route !== b.route ||
+    a.identity !== b.identity ||
+    a.version?.id !== b.version?.id ||
+    a.version?.name !== b.version?.name ||
+    a.group?.id !== b.group?.id ||
+    a.group?.name !== b.group?.name ||
+    a.suite?.id !== b.suite?.id ||
+    a.suite?.name !== b.suite?.name ||
+    a.obsolete.length !== b.obsolete.length
+  ) {
+    return false
+  }
+  for (let i = 0; i < a.obsolete.length; i++) {
+    const ao = a.obsolete[i]
+    const bo = b.obsolete[i]
+    if (ao.id !== bo.id || ao.kind !== bo.kind || ao.reason !== bo.reason) return false
+  }
+  return true
+}
+
+function sameOwnResources(
+  a: Map<string, ResourcePresence>,
+  b: Map<string, ResourcePresence>,
+): boolean {
+  if (a === b) return true
+  if (a.size !== b.size) return false
+  for (const [res, av] of a) {
+    const bv = b.get(res)
+    if (!bv) return false
+    if (
+      av.show !== bv.show ||
+      av.status !== bv.status ||
+      av.priority !== bv.priority ||
+      av.client !== bv.client ||
+      av.lastInteraction?.getTime() !== bv.lastInteraction?.getTime()
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 type ComparableProjectedMessage = Omit<SdkMessage, 'type'> & {
   type?: unknown
   senderNickname?: string
@@ -248,6 +311,12 @@ type ComparableProjectedMessage = Omit<SdkMessage, 'type'> & {
   poll?: unknown
   pollClosed?: unknown
   forwarded?: unknown
+  originalBody?: string
+  isMention?: boolean
+  isMentionAll?: boolean
+  noStyling?: boolean
+  linkPreview?: unknown
+  references?: unknown
 }
 
 /**
@@ -270,12 +339,17 @@ export function areProjectedMessageListsEquivalent(
       x.stanzaId !== y.stanzaId ||
       x.originId !== y.originId ||
       x.body !== y.body ||
+      x.originalBody !== y.originalBody ||
       x.timestamp.getTime() !== y.timestamp.getTime() ||
       x.from !== y.from ||
       x.isOutgoing !== y.isOutgoing ||
       x.isEdited !== y.isEdited ||
       x.isRetracted !== y.isRetracted ||
+      x.isMention !== y.isMention ||
+      x.isMentionAll !== y.isMentionAll ||
+      x.noStyling !== y.noStyling ||
       x.deliveryError?.condition !== y.deliveryError?.condition ||
+      x.deliveryError?.text !== y.deliveryError?.text ||
       x.senderNickname !== y.senderNickname ||
       x.senderJid !== y.senderJid ||
       x.occupantId !== y.occupantId ||
@@ -286,6 +360,8 @@ export function areProjectedMessageListsEquivalent(
       x.securityContext?.trust !== y.securityContext?.trust ||
       x.securityContext?.protocolId !== y.securityContext?.protocolId ||
       x.securityContext?.failureReason !== y.securityContext?.failureReason ||
+      x.securityContext?.fingerprint !== y.securityContext?.fingerprint ||
+      !sameStringArrays(x.securityContext?.notes, y.securityContext?.notes) ||
       !sameContentAvailability(x.contentAvailability, y.contentAvailability) ||
       x.replyTo?.id !== y.replyTo?.id ||
       x.replyTo?.to !== y.replyTo?.to ||
@@ -293,6 +369,12 @@ export function areProjectedMessageListsEquivalent(
       !sameAttachment(x.attachment, y.attachment) ||
       !sameReactionsMap(x.reactions, y.reactions)
     ) {
+      return false
+    }
+    if (x.linkPreview !== y.linkPreview && JSON.stringify(x.linkPreview) !== JSON.stringify(y.linkPreview)) {
+      return false
+    }
+    if (x.references !== y.references && JSON.stringify(x.references) !== JSON.stringify(y.references)) {
       return false
     }
     if (x.poll !== y.poll && JSON.stringify(x.poll) !== JSON.stringify(y.poll)) {
@@ -344,7 +426,7 @@ export function persistMessagesToIndexedDbCache(
     kind === 'chat'
       ? getSignatureMap(savedChatSnapshotSignatures, stores.chat)
       : getSignatureMap(savedRoomSnapshotSignatures, stores.room)
-  const key = bareJid(targetJid)
+  const key = `${bareJid(accountJid)}::${bareJid(targetJid)}`
   const sig = computeMessagesCacheSignature(messages)
   if (sigMap.get(key) === sig) return
   sigMap.set(key, sig)
@@ -357,6 +439,35 @@ export function persistMessagesToIndexedDbCache(
       if (sigMap.get(key) === sig) sigMap.delete(key)
     })
   }
+}
+
+interface LiveMucJoinTracker {
+  seq: number
+  roomSeq: Map<string, number>
+  roomJoinAt: Map<string, number>
+}
+
+const liveMucJoinTrackers = new WeakMap<SDKStores['room'], LiveMucJoinTracker>()
+
+function getOrCreateLiveMucJoinTracker(roomStore: SDKStores['room']): LiveMucJoinTracker {
+  let tracker = liveMucJoinTrackers.get(roomStore)
+  if (!tracker) {
+    tracker = { seq: 0, roomSeq: new Map(), roomJoinAt: new Map() }
+    liveMucJoinTrackers.set(roomStore, tracker)
+  }
+  return tracker
+}
+
+/** Capture the monotonic live-join sequence before dispatching a `getSnapshot()` IPC. */
+export function getLiveMucJoinSeq(stores: SDKStores): number {
+  return liveMucJoinTrackers.get(stores.room)?.seq ?? 0
+}
+
+export interface ProjectSnapshotOptions {
+  /** Monotonic live-join sequence captured before `getSnapshot()` started. */
+  snapshotStartedJoinSeq?: number
+  /** Snapshot generation timestamp (`UiSnapshot.generatedAtMs`) if available. */
+  snapshotGeneratedAtMs?: number
 }
 
 interface PendingOccupantUpdate {
@@ -437,7 +548,11 @@ export function flushPendingMucOccupants(stores: SDKStores, roomJid?: string): v
       clearTimeout(batch.timer)
       batch.timer = null
     }
-    flushOccupantEntries(stores, [[clean, entries]])
+    if (batch.wrapFlush) {
+      batch.wrapFlush([clean], () => flushOccupantEntries(stores, [[clean, entries]]))
+    } else {
+      flushOccupantEntries(stores, [[clean, entries]])
+    }
     return
   }
 
@@ -1045,6 +1160,17 @@ const NS_FLUUX_POLL = 'urn:fluux:poll:0'
 const NS_CARBONS = 'urn:xmpp:carbons:2'
 const NS_FORWARD = 'urn:xmpp:forward:0'
 const NS_OPENPGP = 'urn:xmpp:openpgp:0'
+const EMPTY_RAW_ROOM_EXTENSIONS: ParsedRawRoomExtensions = Object.freeze({ isPrivate: false })
+let sharedDomParser: DOMParser | null = null
+let sharedDomParserCtor: typeof DOMParser | null = null
+
+function getSharedDomParser(): DOMParser {
+  if (!sharedDomParser || sharedDomParserCtor !== DOMParser) {
+    sharedDomParser = new DOMParser()
+    sharedDomParserCtor = DOMParser
+  }
+  return sharedDomParser
+}
 
 function unwrapCarbonMessageElement(root: Element): Element {
   const children = Array.from(root.children)
@@ -1067,19 +1193,20 @@ function parseRawRoomExtensions(
   isEncrypted = false,
 ): ParsedRawRoomExtensions {
   if (!rawXml || typeof DOMParser === 'undefined') {
-    return { isPrivate: false }
+    return EMPTY_RAW_ROOM_EXTENSIONS
   }
-  // Fast-path short-circuit: avoid synchronous DOMParser XML parsing on 99% of ordinary messages.
+  // Fast-path short-circuit: ordinary type="groupchat" messages carry muc#user
+  // but are never whispers or Fluux polls, so skip DOMParser unless a poll
+  // namespace or type="chat" / type='chat' attribute is present.
   if (
-    !rawXml.includes('poll') &&
-    !rawXml.includes('muc#user') &&
+    !rawXml.includes(NS_FLUUX_POLL) &&
     !rawXml.includes("type='chat'") &&
     !rawXml.includes('type="chat"')
   ) {
-    return { isPrivate: false }
+    return EMPTY_RAW_ROOM_EXTENSIONS
   }
   try {
-    const doc = new DOMParser().parseFromString(rawXml, 'application/xml')
+    const doc = getSharedDomParser().parseFromString(rawXml, 'application/xml')
     if (doc.querySelector('parsererror')) {
       return { isPrivate: false }
     }
@@ -1536,6 +1663,9 @@ interface BuildRoomSnapshotOptions {
   hasAuthoritativeJoinedMucs?: boolean
   isJoining?: boolean
   hasOccupantsSnapshot?: boolean
+  snapshotConnected?: boolean
+  joinedSinceSnapshotStart?: boolean
+  suppressActiveUnread?: boolean
 }
 
 function buildRoomFromSummaryAndBookmark(
@@ -1566,11 +1696,29 @@ function buildRoomFromSummaryAndBookmark(
     }
   }
 
-  const joined = opts?.hasAuthoritativeJoinedMucs
-    ? opts.joinedNick !== undefined
-    : occupantMap.size > 0 || (summary?.occupantCount ?? 0) > 0 || existingRoom?.joined === true
+  // Guard against stale in-flight `getSnapshot()` races where a live `mucJoined` event
+  // already transitioned `existingRoom.joined` to `true` before the older snapshot (which
+  // either still listed the room in `joiningMucs`, or began before `joinMuc` was issued)
+  // arrived over IPC. Never regress a freshly-joined live room back to `joined: false`.
+  const staleJoiningRace =
+    opts?.hasAuthoritativeJoinedMucs === true &&
+    opts.snapshotConnected === true &&
+    opts.joinedNick === undefined &&
+    existingRoom?.joined === true &&
+    (opts.isJoining === true || opts.joinedSinceSnapshotStart === true)
 
-  if (!opts?.hasOccupantsSnapshot && joined && existingRoom && existingRoom.occupants.size > 0) {
+  const joined = staleJoiningRace
+    ? true
+    : opts?.hasAuthoritativeJoinedMucs
+      ? opts.joinedNick !== undefined
+      : occupantMap.size > 0 || (summary?.occupantCount ?? 0) > 0 || existingRoom?.joined === true
+
+  if (
+    (!opts?.hasOccupantsSnapshot || staleJoiningRace) &&
+    joined &&
+    existingRoom &&
+    existingRoom.occupants.size > 0
+  ) {
     for (const [occNick, occ] of existingRoom.occupants) {
       if (!occupantMap.has(occNick)) {
         occupantMap.set(occNick, occ)
@@ -1581,9 +1729,24 @@ function buildRoomFromSummaryAndBookmark(
   const isJoining = !joined && Boolean(opts?.isJoining)
 
   const latestMsg = residentMessages.length > 0 ? residentMessages[residentMessages.length - 1] : undefined
-  const lastMessage = summary
+  const snapshotLast = summary
     ? buildSynthesizedRoomPreview(summary, latestMsg)
     : (latestMsg ?? existingRoom?.lastMessage)
+  const prevLast = existingRoom?.lastMessage
+  const lastMessage =
+    prevLast &&
+    snapshotLast &&
+    prevLast.timestamp.getTime() > snapshotLast.timestamp.getTime()
+      ? prevLast
+      : snapshotLast
+  const lastMsgTs = lastMessage?.timestamp
+  const prevInteractedAt = existingRoom?.lastInteractedAt
+  const lastInteractedAt =
+    lastMsgTs && prevInteractedAt
+      ? lastMsgTs.getTime() > prevInteractedAt.getTime()
+        ? lastMsgTs
+        : prevInteractedAt
+      : (lastMsgTs ?? prevInteractedAt)
 
   const notifyLevel = summary?.notifyLevel ?? bookmark?.notify_level ?? undefined
   const notifyAllPersistent =
@@ -1632,8 +1795,8 @@ function buildRoomFromSummaryAndBookmark(
     isPrivate: existingRoom?.isPrivate,
     isMembersOnly: existingRoom?.isMembersOnly,
     muted: summary?.muted ?? existingRoom?.muted,
-    unreadCount: summary?.unread_count ?? existingRoom?.unreadCount ?? 0,
-    mentionsCount: summary?.mention_count ?? existingRoom?.mentionsCount ?? 0,
+    unreadCount: opts?.suppressActiveUnread ? 0 : (summary?.unread_count ?? existingRoom?.unreadCount ?? 0),
+    mentionsCount: opts?.suppressActiveUnread ? 0 : (summary?.mention_count ?? existingRoom?.mentionsCount ?? 0),
     typingUsers: existingRoom?.typingUsers ?? new Set<string>(),
     notifyAll: existingRoom?.notifyAll,
     notifyOff: existingRoom?.notifyOff,
@@ -1643,7 +1806,7 @@ function buildRoomFromSummaryAndBookmark(
     historyFloor: existingRoom?.historyFloor,
     pendingRemoteDisplayedStanzaId: existingRoom?.pendingRemoteDisplayedStanzaId,
     lastMessage,
-    lastInteractedAt: lastMessage?.timestamp ?? existingRoom?.lastInteractedAt,
+    lastInteractedAt,
     occupants: occupantMap,
     nickToJidCache,
     occupantIdToJidCache,
@@ -1672,6 +1835,25 @@ function setIgnoredUsersOnStore(stores: SDKStores, jids: readonly string[]): voi
   }
 }
 
+function areChatPreviewMessagesEquivalent(a: SdkMessage, b: SdkMessage): boolean {
+  if (a === b) return true
+  return (
+    a.id === b.id &&
+    a.stanzaId === b.stanzaId &&
+    a.originId === b.originId &&
+    a.body === b.body &&
+    a.timestamp.getTime() === b.timestamp.getTime() &&
+    a.isOutgoing === b.isOutgoing &&
+    a.isEdited === b.isEdited &&
+    a.isRetracted === b.isRetracted &&
+    a.isModerated === b.isModerated &&
+    a.attachment?.url === b.attachment?.url &&
+    a.securityContext?.trust === b.securityContext?.trust &&
+    sameContentAvailability(a.contentAvailability, b.contentAvailability) &&
+    a.deliveryError?.text === b.deliveryError?.text
+  )
+}
+
 /**
  * Project a complete `AccountSnapshot` into the target per-account `SDKStores`.
  * Safe to invoke repeatedly during initial boot and after Tauri 30s-idle WebView recreation.
@@ -1680,66 +1862,122 @@ export function projectSnapshotToSdkStores(
   snapshot: AccountSnapshot,
   stores: SDKStores,
   hasPendingDraft?: (convJid: string) => boolean,
+  options?: ProjectSnapshotOptions,
 ): void {
   const accountJid = bareJid(snapshot.accountJid)
+  const liveJoinTracker = liveMucJoinTrackers.get(stores.room)
+  if (snapshot.status.state !== 'connected' && liveJoinTracker) {
+    liveJoinTracker.roomSeq.clear()
+    liveJoinTracker.roomJoinAt.clear()
+  }
 
-  // 1. Connection & server capabilities
+  // 1. Connection & server capabilities (batched into a single atomic Zustand update)
   const conn = stores.connection.getState()
   const mappedStatus = mapCoreConnectionStatus(snapshot.status)
-  conn.setStatus(mappedStatus.status)
-  conn.setError(
-    mappedStatus.error,
-    mappedStatus.error !== null ? classifyCoreConnectionError(mappedStatus.error) : undefined,
-  )
-  conn.setConnectionSecurity(snapshot.connectionSecurity ?? null)
+  if (
+    mappedStatus.status !== 'online' &&
+    (conn.status === 'online' ||
+      conn.isCatchingUp ||
+      conn.replayOwners > 0 ||
+      conn.catchUpOwners > 0)
+  ) {
+    conn.resetCatchUp()
+  }
+  const latestConn = stores.connection.getState()
+  const nextErrorKind: ConnectionErrorKind | null =
+    mappedStatus.error !== null ? classifyCoreConnectionError(mappedStatus.error) : null
+  const nextSecurity: ConnectionSecurity | null = snapshot.connectionSecurity ?? null
   const methodFromSecurity = connectionMethodFromSecurity(snapshot.connectionSecurity)
-  if (methodFromSecurity !== null) {
-    conn.setConnectionMethod(methodFromSecurity)
+  const nextJid = snapshot.boundJid ?? accountJid
+
+  const connPatch: Partial<ReturnType<typeof stores.connection.getState>> = {}
+  if (latestConn.status !== mappedStatus.status) {
+    connPatch.status = mappedStatus.status
   }
-  conn.setJid(snapshot.boundJid ?? accountJid)
-  if (snapshot.ownNickname !== undefined) {
-    conn.setOwnNickname(snapshot.ownNickname)
+  if (latestConn.error !== mappedStatus.error || latestConn.errorKind !== nextErrorKind) {
+    connPatch.error = mappedStatus.error
+    connPatch.errorKind = nextErrorKind
   }
-  if (snapshot.ownAvatarHash !== undefined && conn.ownAvatarHash !== snapshot.ownAvatarHash) {
-    conn.setOwnAvatar(conn.ownAvatar, snapshot.ownAvatarHash)
+  if (!sameConnectionSecurity(latestConn.connectionSecurity, nextSecurity)) {
+    connPatch.connectionSecurity = nextSecurity
+  }
+  if (methodFromSecurity !== null && latestConn.connectionMethod !== methodFromSecurity) {
+    connPatch.connectionMethod = methodFromSecurity
+  }
+  if (latestConn.jid !== nextJid) {
+    connPatch.jid = nextJid
+  }
+  if (snapshot.ownNickname !== undefined && latestConn.ownNickname !== snapshot.ownNickname) {
+    connPatch.ownNickname = snapshot.ownNickname
+  }
+  if (
+    snapshot.ownAvatarHash !== undefined &&
+    latestConn.ownAvatarHash !== snapshot.ownAvatarHash
+  ) {
+    connPatch.ownAvatarHash = snapshot.ownAvatarHash ?? null
   }
   if (snapshot.serverFeatures && snapshot.serverFeatures.length > 0) {
     const domain = jidDomain(accountJid)
-    conn.setServerInfo({
-      domain,
-      identities: [{ category: 'server', type: 'im', name: domain }],
-      features: [...snapshot.serverFeatures],
-    })
-    const hasFulltext = snapshot.serverFeatures.some(f => f.includes('mam') && f.includes('fulltext'))
-    if (hasFulltext) {
-      conn.setMAMFulltextSearch(true)
+    const prevInfo = latestConn.serverInfo
+    const sameFeatures =
+      prevInfo !== null &&
+      prevInfo.domain === domain &&
+      prevInfo.features.length === snapshot.serverFeatures.length &&
+      prevInfo.features.every((f, idx) => f === snapshot.serverFeatures![idx])
+    if (!sameFeatures) {
+      connPatch.serverInfo = {
+        domain,
+        identities: [{ category: 'server', type: 'im', name: domain }],
+        features: [...snapshot.serverFeatures],
+      }
+    }
+    const hasFulltext = snapshot.serverFeatures.some(
+      f => f === 'urn:xmpp:fulltext:0' || (f.includes('mam') && f.includes('fulltext')),
+    )
+    if (hasFulltext && !latestConn.mamFulltextSearch) {
+      connPatch.mamFulltextSearch = true
     }
   }
   if (snapshot.uploadServiceJid) {
-    conn.setHttpUploadService({
-      jid: snapshot.uploadServiceJid,
-      ...(snapshot.uploadMaxFileSize !== undefined ? { maxFileSize: snapshot.uploadMaxFileSize } : {}),
-      ...(snapshot.uploadSupportsRetention ? { supportsRetention: true } : {}),
-    })
-  }
-  if (snapshot.mucServiceJid) {
-    stores.admin.getState().setMucServiceJid(snapshot.mucServiceJid)
+    const prevUpload = latestConn.httpUploadService
+    const nextMaxSize = snapshot.uploadMaxFileSize
+    const nextRetention = snapshot.uploadSupportsRetention ? true : undefined
+    if (
+      !prevUpload ||
+      prevUpload.jid !== snapshot.uploadServiceJid ||
+      prevUpload.maxFileSize !== nextMaxSize ||
+      prevUpload.supportsRetention !== nextRetention
+    ) {
+      connPatch.httpUploadService = {
+        jid: snapshot.uploadServiceJid,
+        ...(nextMaxSize !== undefined ? { maxFileSize: nextMaxSize } : {}),
+        ...(nextRetention ? { supportsRetention: true } : {}),
+      }
+    }
   }
   if (snapshot.ownResources !== undefined) {
-    conn.clearOwnResources()
+    const nextResources = new Map<string, ResourcePresence>()
     const ownBoundResource = snapshot.boundJid ? jidResource(snapshot.boundJid) : null
     for (const res of snapshot.ownResources) {
       if (!res.resource || res.resource === ownBoundResource) continue
       if (res.presenceType === 'available') {
-        conn.updateOwnResource(
-          res.resource,
-          res.show ?? null,
-          res.priority ?? 0,
-          res.status,
-          parseOptionalDate(res.lastInteraction),
-        )
+        nextResources.set(res.resource, {
+          show: res.show ?? null,
+          status: res.status,
+          priority: res.priority ?? 0,
+          lastInteraction: parseOptionalDate(res.lastInteraction),
+        })
       }
     }
+    if (!sameOwnResources(latestConn.ownResources, nextResources)) {
+      connPatch.ownResources = nextResources
+    }
+  }
+  if (Object.keys(connPatch).length > 0) {
+    stores.connection.setState(connPatch)
+  }
+  if (snapshot.mucServiceJid) {
+    stores.admin.getState().setMucServiceJid(snapshot.mucServiceJid)
   }
 
   // 2. Roster + live per-resource presence hydration (single atomic store write)
@@ -1836,6 +2074,9 @@ export function projectSnapshotToSdkStores(
     const nextLiveEdge = new Map(chatState.windowAtLiveEdge)
     const nextArchived = new Set(chatState.archivedConversations)
     const nextDrafts = new Map(chatState.drafts)
+    let entitiesChanged = false
+    let metaChanged = false
+    let convsChanged = false
     let messagesChanged = false
     let liveEdgeChanged = false
     let archivedChanged = false
@@ -1882,13 +2123,19 @@ export function projectSnapshotToSdkStores(
       const prevMeta = nextMeta.get(convJid)
       const prevLast = prevMeta?.lastMessage ?? prevConv?.lastMessage
       const snapshotLast = buildSynthesizedChatPreview(conv, latestMsg)
-      const lastMessage =
+      const candidateLast =
         prevLast &&
         snapshotLast &&
         prevLast.timestamp.getTime() > snapshotLast.timestamp.getTime()
           ? prevLast
           : snapshotLast
+      const lastMessage =
+        prevLast && candidateLast && areChatPreviewMessagesEquivalent(prevLast, candidateLast)
+          ? prevLast
+          : candidateLast
       let readPointer: ReadPointer | undefined = prevMeta?.readPointer ?? prevConv?.readPointer
+      let pendingRemoteDisplayedStanzaId: string | undefined =
+        prevMeta?.pendingRemoteDisplayedStanzaId ?? prevConv?.pendingRemoteDisplayedStanzaId
       const markerStanzaId = readMarkersNormalized.get(convJid)
       if (markerStanzaId) {
         const markerMsg = mergedMsgs.find(
@@ -1898,7 +2145,7 @@ export function projectSnapshotToSdkStores(
           readPointer?.identity.state === 'addressable' ? readPointer.identity.archiveId : undefined
         if (!readPointer || prevArchiveId !== markerStanzaId) {
           if (markerMsg) {
-            readPointer = {
+            const candidate: ReadPointer = {
               order: {
                 role: 'exact',
                 timestamp: markerMsg.timestamp.getTime(),
@@ -1910,47 +2157,107 @@ export function projectSnapshotToSdkStores(
                 archiveId: markerStanzaId,
               },
             }
-          } else {
-            readPointer = {
-              order: {
-                role: 'floor',
-                timestamp: latestMsg?.timestamp.getTime() ?? conv.last_message_at ?? Date.now(),
-              },
-              identity: {
-                state: 'addressable',
-                messageId: markerStanzaId,
-                archiveId: markerStanzaId,
-              },
+            if (!readPointer) {
+              readPointer = candidate
+            } else if (
+              readPointer.identity.state === 'local' &&
+              readPointer.identity.messageId === markerMsg.id
+            ) {
+              const advanced = advanceReadPointer(readPointer, candidate)
+              readPointer =
+                advanced !== readPointer ? advanced : withArchiveId(readPointer, markerStanzaId)
+            } else {
+              readPointer = advanceReadPointer(readPointer, candidate)
             }
+            if (pendingRemoteDisplayedStanzaId === markerStanzaId) {
+              pendingRemoteDisplayedStanzaId = undefined
+            }
+          } else {
+            // Marker is older than (or absent from) the snapshot's recent slice:
+            // never fabricate a forward-only floor at `latestMsg`/`Date.now()` — preserve
+            // any existing `readPointer` and queue `markerStanzaId` for honest resolution.
+            pendingRemoteDisplayedStanzaId = markerStanzaId
           }
         }
       }
-      const entity = {
-        id: convJid,
-        name: conv.name || contactName || prevEntity?.name || prevConv?.name || jidLocalOrBare(convJid),
-        type: 'chat' as const,
+      const nextName =
+        conv.name || contactName || prevEntity?.name || prevConv?.name || jidLocalOrBare(convJid)
+      const entity =
+        prevEntity &&
+        prevEntity.id === convJid &&
+        prevEntity.name === nextName &&
+        prevEntity.type === 'chat'
+          ? prevEntity
+          : {
+              id: convJid,
+              name: nextName,
+              type: 'chat' as const,
+            }
+      if (entity !== prevEntity) {
+        nextEntities.set(convJid, entity)
+        entitiesChanged = true
       }
-      const mergedMeta = {
-        ...(prevMeta ?? {}),
-        unreadCount: conv.unread_count,
-        lastMessage,
-        readPointer,
-        historyFloor: prevMeta?.historyFloor ?? prevConv?.historyFloor ?? new Date(),
-        ...(conv.archived
-          ? { archivedAt: prevMeta?.archivedAt ?? new Date() }
-          : { archivedAt: undefined }),
-      }
-      const baseConv = {
-        ...(prevConv ?? {}),
-        ...entity,
-        ...mergedMeta,
-        pinned: conv.pinned,
-        muted: conv.muted,
-      } as unknown as Conversation
 
-      nextEntities.set(convJid, entity)
-      nextMeta.set(convJid, mergedMeta)
-      nextConvs.set(convJid, baseConv)
+      const windowVisible = stores.connection.getState().windowVisible
+      const suppressActiveUnread =
+        windowVisible &&
+        chatState.activeConversationId === convJid &&
+        (prevMeta?.unreadCount ?? prevConv?.unreadCount ?? 0) === 0 &&
+        conv.unread_count > 0
+      const nextUnreadCount = suppressActiveUnread ? 0 : conv.unread_count
+      const nextHistoryFloor = prevMeta?.historyFloor ?? prevConv?.historyFloor ?? new Date()
+      const nextArchivedAt = conv.archived ? (prevMeta?.archivedAt ?? new Date()) : undefined
+      const metaUnchanged =
+        prevMeta !== undefined &&
+        prevMeta.unreadCount === nextUnreadCount &&
+        prevMeta.lastMessage === lastMessage &&
+        prevMeta.readPointer === readPointer &&
+        prevMeta.pendingRemoteDisplayedStanzaId === pendingRemoteDisplayedStanzaId &&
+        prevMeta.historyFloor === nextHistoryFloor &&
+        prevMeta.archivedAt === nextArchivedAt
+      const mergedMeta = metaUnchanged
+        ? prevMeta
+        : {
+            ...(prevMeta ?? {}),
+            unreadCount: nextUnreadCount,
+            lastMessage,
+            readPointer,
+            ...(pendingRemoteDisplayedStanzaId !== undefined
+              ? { pendingRemoteDisplayedStanzaId }
+              : { pendingRemoteDisplayedStanzaId: undefined }),
+            historyFloor: nextHistoryFloor,
+            ...(conv.archived ? { archivedAt: nextArchivedAt } : { archivedAt: undefined }),
+          }
+      if (mergedMeta !== prevMeta) {
+        nextMeta.set(convJid, mergedMeta)
+        metaChanged = true
+      }
+
+      const prevConvWithPrefs = prevConv as (Conversation & { pinned?: boolean; muted?: boolean }) | undefined
+      const convUnchanged =
+        prevConvWithPrefs !== undefined &&
+        entity === prevEntity &&
+        mergedMeta === prevMeta &&
+        prevConvWithPrefs.name === entity.name &&
+        prevConvWithPrefs.unreadCount === mergedMeta.unreadCount &&
+        prevConvWithPrefs.lastMessage === mergedMeta.lastMessage &&
+        prevConvWithPrefs.readPointer === mergedMeta.readPointer &&
+        prevConvWithPrefs.pendingRemoteDisplayedStanzaId === mergedMeta.pendingRemoteDisplayedStanzaId &&
+        prevConvWithPrefs.pinned === conv.pinned &&
+        prevConvWithPrefs.muted === conv.muted
+      const baseConv = convUnchanged
+        ? prevConvWithPrefs
+        : ({
+            ...(prevConv ?? {}),
+            ...entity,
+            ...mergedMeta,
+            pinned: conv.pinned,
+            muted: conv.muted,
+          } as unknown as Conversation)
+      if (baseConv !== prevConv) {
+        nextConvs.set(convJid, baseConv)
+        convsChanged = true
+      }
 
       if (conv.archived) {
         if (!nextArchived.has(convJid)) {
@@ -1973,15 +2280,25 @@ export function projectSnapshotToSdkStores(
       }
     }
 
-    stores.chat.setState({
-      conversationEntities: nextEntities,
-      conversations: nextConvs,
-      conversationMeta: nextMeta,
-      ...(messagesChanged ? { messages: nextMessages } : {}),
-      ...(liveEdgeChanged ? { windowAtLiveEdge: nextLiveEdge } : {}),
-      ...(archivedChanged ? { archivedConversations: nextArchived } : {}),
-      ...(draftsChanged ? { drafts: nextDrafts } : {}),
-    })
+    if (
+      entitiesChanged ||
+      convsChanged ||
+      metaChanged ||
+      messagesChanged ||
+      liveEdgeChanged ||
+      archivedChanged ||
+      draftsChanged
+    ) {
+      stores.chat.setState({
+        ...(entitiesChanged ? { conversationEntities: nextEntities } : {}),
+        ...(convsChanged ? { conversations: nextConvs } : {}),
+        ...(metaChanged ? { conversationMeta: nextMeta } : {}),
+        ...(messagesChanged ? { messages: nextMessages } : {}),
+        ...(liveEdgeChanged ? { windowAtLiveEdge: nextLiveEdge } : {}),
+        ...(archivedChanged ? { archivedConversations: nextArchived } : {}),
+        ...(draftsChanged ? { drafts: nextDrafts } : {}),
+      })
+    }
     if (
       changedChatSnapshotMsgs.length > 0 &&
       typeof isMessageCacheAvailable === 'function' &&
@@ -2046,31 +2363,50 @@ export function projectSnapshotToSdkStores(
         changedRoomSnapshotMsgs.push(...mappedMsgs)
       }
     }
+    const joinedSinceSnapshotStart =
+      snapshot.status.state === 'connected' &&
+      liveJoinTracker !== undefined &&
+      ((options?.snapshotStartedJoinSeq !== undefined &&
+        (liveJoinTracker.roomSeq.get(roomJid) ?? 0) > options.snapshotStartedJoinSeq) ||
+        (options?.snapshotGeneratedAtMs !== undefined &&
+          options.snapshotGeneratedAtMs > 0 &&
+          (liveJoinTracker.roomJoinAt.get(roomJid) ?? 0) > options.snapshotGeneratedAtMs))
+    const suppressRoomActiveUnread =
+      stores.connection.getState().windowVisible &&
+      roomState.activeRoomJid === roomJid &&
+      (existingRoom?.unreadCount ?? 0) === 0 &&
+      (summary?.unread_count ?? 0) > 0
+    const existingRoomMsgs = roomState.messages.get(roomJid) ?? []
+    let residentForUpsert: SdkRoomMessage[] = mappedMsgs
+    let candidateMerged: SdkRoomMessage[] = mappedMsgs.length > 0 ? mappedMsgs : existingRoomMsgs
+    if (mappedMsgs.length > 0 && existingRoomMsgs.length > 0) {
+      candidateMerged = mergeRoomMessagesNonTruncating(existingRoomMsgs, mappedMsgs, {
+        preserveNewerInMemory: true,
+      })
+      if (areProjectedMessageListsEquivalent(existingRoomMsgs, candidateMerged)) {
+        residentForUpsert = []
+      } else {
+        residentForUpsert = candidateMerged
+      }
+    }
     const room = buildRoomFromSummaryAndBookmark(
       accountJid,
       roomJid,
       summary,
       bookmark,
       occupants,
-      mappedMsgs,
+      candidateMerged,
       existingRoom,
       {
         joinedNick,
         hasAuthoritativeJoinedMucs,
         isJoining: joiningMucsSet.has(roomJid),
         hasOccupantsSnapshot,
+        snapshotConnected: snapshot.status.state === 'connected',
+        joinedSinceSnapshotStart,
+        suppressActiveUnread: suppressRoomActiveUnread,
       },
     )
-    const existingRoomMsgs = roomState.messages.get(roomJid) ?? []
-    let residentForUpsert: SdkRoomMessage[] = mappedMsgs
-    if (mappedMsgs.length > 0 && existingRoomMsgs.length > 0) {
-      const candidateMerged = mergeRoomMessagesNonTruncating(existingRoomMsgs, mappedMsgs, {
-        preserveNewerInMemory: true,
-      })
-      if (areProjectedMessageListsEquivalent(existingRoomMsgs, candidateMerged)) {
-        residentForUpsert = []
-      }
-    }
     roomEntries.push({
       room,
       resident: residentForUpsert,
@@ -2197,8 +2533,14 @@ export function applyEventToSdkStores(
   if (event.type === 'snapshotReady') {
     const matching = event.snapshot.accounts.find(a => bareJid(a.accountJid) === targetAccount)
     if (matching) {
-      projectSnapshotToSdkStores(matching, stores, hasPendingDraft)
+      projectSnapshotToSdkStores(matching, stores, hasPendingDraft, {
+        snapshotGeneratedAtMs: event.snapshot.generatedAtMs,
+      })
     }
+    return
+  }
+
+  if (event.type === 'workerRestarted') {
     return
   }
 
@@ -2234,6 +2576,12 @@ export function applyEventToSdkStores(
       const conn = stores.connection.getState()
       const mapped = mapCoreConnectionStatus(event.status)
       conn.setStatus(mapped.status)
+      if (
+        event.status.state !== 'connected' &&
+        (conn.isCatchingUp || conn.replayOwners > 0 || conn.catchUpOwners > 0)
+      ) {
+        conn.resetCatchUp()
+      }
       conn.setError(
         mapped.error,
         mapped.error !== null ? classifyCoreConnectionError(mapped.error) : undefined,
@@ -2252,17 +2600,29 @@ export function applyEventToSdkStores(
       }
       if (event.status.state === 'disconnected') {
         clearPendingMucOccupants(stores)
+        const joinTracker = liveMucJoinTrackers.get(stores.room)
+        if (joinTracker) {
+          joinTracker.roomSeq.clear()
+          joinTracker.roomJoinAt.clear()
+        }
         stores.roster.getState().resetAllPresence()
         conn.clearOwnResources()
         const roomState = stores.room.getState()
-        for (const [roomJid, room] of roomState.rooms) {
+        const disconnectedEntries: Array<{ room: Room }> = []
+        for (const room of roomState.rooms.values()) {
           if (room.joined || room.isJoining || room.occupants.size > 0) {
-            roomState.updateRoom(roomJid, {
-              joined: false,
-              isJoining: false,
-              occupants: new Map(),
+            disconnectedEntries.push({
+              room: {
+                ...room,
+                joined: false,
+                isJoining: false,
+                occupants: new Map(),
+              },
             })
           }
+        }
+        if (disconnectedEntries.length > 0) {
+          roomState.batchUpsertRooms(disconnectedEntries)
         }
       }
       break
@@ -2285,10 +2645,22 @@ export function applyEventToSdkStores(
         const existingRoom = roomState.getRoom(roomJid)
         const ownNick = existingRoom?.nickname
         const mapped = mapRoomMessageRecordWithOwnNick(msg, ownNick, existingRoom?.occupantIdToNick)
+        const ignoreState = stores.ignore.getState()
+        const roomIgnored = ignoreState.getIgnoredForRoom(roomJid)
+        const globalIgnored = ignoreState.getIgnoredForRoom(GLOBAL_IGNORE_SCOPE)
+        const isIgnoredSender =
+          (roomIgnored.length > 0 &&
+            isMessageFromIgnoredUser(roomIgnored, mapped, existingRoom?.nickToJidCache)) ||
+          (globalIgnored.length > 0 &&
+            isMessageFromIgnoredUser(globalIgnored, mapped, existingRoom?.nickToJidCache))
+        const shouldIncrementMentions =
+          isLiveArrival &&
+          !isIgnoredSender &&
+          Boolean(mapped.isPrivate || mapped.isMention || mapped.isMentionAll)
         roomState.addMessage(roomJid, mapped, {
           isLiveArrival,
-          incrementUnread: isLiveArrival,
-          ...(mapped.isPrivate && isLiveArrival ? { incrementMentions: true } : {}),
+          incrementUnread: isLiveArrival && !isIgnoredSender,
+          ...(shouldIncrementMentions ? { incrementMentions: true } : {}),
         })
       } else {
         const convJid = bareJid(msg.conversation_jid)
@@ -2756,6 +3128,10 @@ export function applyEventToSdkStores(
       if (isSpoofedMucFor1to1Chat(roomJid, stores)) {
         break
       }
+      const joinTracker = getOrCreateLiveMucJoinTracker(stores.room)
+      joinTracker.seq += 1
+      joinTracker.roomSeq.set(roomJid, joinTracker.seq)
+      joinTracker.roomJoinAt.set(roomJid, Date.now())
       evictRoomFromChatStore(stores, roomJid)
       flushPendingMucOccupants(stores, roomJid)
       const roomState = stores.room.getState()
@@ -2858,6 +3234,11 @@ export function applyEventToSdkStores(
 
     case 'mucLeft': {
       const roomJid = bareJid(event.room_jid)
+      const joinTracker = liveMucJoinTrackers.get(stores.room)
+      if (joinTracker) {
+        joinTracker.roomSeq.delete(roomJid)
+        joinTracker.roomJoinAt.delete(roomJid)
+      }
       clearPendingMucOccupants(stores, roomJid)
       const roomState = stores.room.getState()
       if (roomState.getRoom(roomJid)) {
@@ -2873,14 +3254,23 @@ export function applyEventToSdkStores(
     case 'bookmarksUpdated': {
       const roomState = stores.room.getState()
       const activeBookmarkJids = new Set(event.bookmarks.map(bm => bareJid(bm.room_jid)))
+      const entries: Array<{ room: Room }> = []
       for (const bm of event.bookmarks) {
         const roomJid = bareJid(bm.room_jid)
         evictRoomFromChatStore(stores, roomJid)
         const existing = roomState.getRoom(roomJid)
         if (!existing) {
-          roomState.addRoom(
-            buildRoomFromSummaryAndBookmark(targetAccount, roomJid, undefined, bm, [], [], undefined),
-          )
+          entries.push({
+            room: buildRoomFromSummaryAndBookmark(
+              targetAccount,
+              roomJid,
+              undefined,
+              bm,
+              [],
+              [],
+              undefined,
+            ),
+          })
         } else {
           const rawLevel = bm.notify_level?.trim().toLowerCase()
           const normalizedNotifyLevel: 'all' | 'mentions' | 'none' | undefined =
@@ -2891,22 +3281,32 @@ export function applyEventToSdkStores(
                 : rawLevel === 'mentions'
                   ? 'mentions'
                   : undefined
-          roomState.setBookmark(roomJid, {
-            name: bm.name || existing.name,
-            nick: bm.nick || existing.nickname,
-            bookmarkNick: bm.nick ?? undefined,
-            autojoin: bm.autojoin,
-            password: bm.password ?? undefined,
-            notifyLevel: normalizedNotifyLevel,
+          const inRoom = existing.joined || !!existing.isJoining
+          entries.push({
+            room: {
+              ...existing,
+              name: bm.name || existing.name,
+              nickname: inRoom ? existing.nickname : (bm.nick || existing.nickname),
+              isBookmarked: true,
+              autojoin: bm.autojoin,
+              password: bm.password ?? undefined,
+              bookmarkNick: bm.nick ?? undefined,
+              notifyAllPersistent: normalizedNotifyLevel === 'all',
+              notifyOffPersistent: normalizedNotifyLevel === 'none',
+            },
           })
         }
       }
-      for (const [roomJid, existing] of [...stores.room.getState().rooms.entries()]) {
+      const removeBookmarks: string[] = []
+      for (const [roomJid, existing] of roomState.rooms.entries()) {
         if (existing.isBookmarked && !activeBookmarkJids.has(bareJid(roomJid))) {
-          roomState.removeBookmark(roomJid)
+          removeBookmarks.push(roomJid)
         }
       }
-      roomState.markBookmarksLoaded()
+      roomState.batchUpsertRooms(entries, {
+        removeBookmarks,
+        markBookmarksLoaded: true,
+      })
       break
     }
 

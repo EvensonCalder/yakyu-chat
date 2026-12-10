@@ -8,7 +8,7 @@
 // @ref default sdk.core.modules.entity_time sha256:aa661340b372456f
 // @ref default sdk.core.modules.last_activity sha256:b8ed6c0eb9c85319
 // @ref default sdk.privacy.presence_request sha256:87928d498a4227b2
-// @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+// @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
 // @ref default sdk.utils.xmpp_error sha256:d9e554d6d865e591
 // Implements RFC 6121 roster management, presence broadcasting/probing, XEP-0115 entity capabilities, and subscription/presence-sharing controls, delegating timezone and last-seen lookups to `EntityTime` and `LastActivity`. Exports broad `ROSTER_CLAIMS` intentionally outranked by MUC's narrower presence claims regardless of registration order.

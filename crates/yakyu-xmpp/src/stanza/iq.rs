@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.stanza.iq
-// @hash sha256:37fb026283f9a8a7
+// @hash sha256:b501f0e2eb86c04d
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
@@ -621,10 +621,24 @@ pub fn parse_blocklist_iq(iq: &Element) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Build an XEP-0191 §3.3 `<block xmlns='urn:xmpp:blocking'>` IQ set stanza.
+///
+/// # Panics
+/// Panics if `jids` contains no non-empty JIDs, because XEP-0191 §3.3 forbids
+/// emitting an empty `<block/>` element without `<item/>` children.
 pub fn build_block_iq(jids: &[String], iq_id: Option<&str>) -> Element {
+    let valid_jids: Vec<&str> = jids
+        .iter()
+        .map(|j| j.trim())
+        .filter(|j| !j.is_empty())
+        .collect();
+    assert!(
+        !valid_jids.is_empty(),
+        "XEP-0191 §3.3: build_block_iq requires at least one non-empty JID item"
+    );
     let mut blk = Element::builder("block", ns::BLOCKING);
-    for j in jids {
-        blk = blk.append(Element::builder("item", ns::BLOCKING).attr(crate::nc("jid"), j.as_str()).build());
+    for j in valid_jids {
+        blk = blk.append(Element::builder("item", ns::BLOCKING).attr(crate::nc("jid"), j).build());
     }
     Element::builder("iq", ns::JABBER_CLIENT)
         .attr(crate::nc("type"), "set")
@@ -702,8 +716,12 @@ pub fn build_upload_slot_request_iq(
 ) -> Element {
     let mut req = Element::builder("request", ns::HTTP_UPLOAD)
         .attr(crate::nc("filename"), filename)
-        .attr(crate::nc("size"), size.to_string())
-        .attr(crate::nc("content-type"), content_type);
+        .attr(crate::nc("size"), size.to_string());
+    // XEP-0363 §4: `content-type` is optional and MUST be omitted when empty.
+    let trimmed_content_type = content_type.trim();
+    if !trimmed_content_type.is_empty() {
+        req = req.attr(crate::nc("content-type"), trimmed_content_type);
+    }
     if let Some(sec) = suggested_retention_seconds {
         req = req.append(
             Element::builder("retention", ns::HTTP_UPLOAD_RETENTION)

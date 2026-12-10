@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.room_store
-// @hash sha256:f5f61b25d9cf3382
+// @hash sha256:b669e8816a5b102c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.notify_level sha256:aa8f886f98b4081b
@@ -135,7 +135,7 @@ import { getResidentWindowSize } from './shared/residentWindow'
 import { withoutRowsPastSlice } from './shared/aroundTail'
 import { createCacheLoaders, type CacheLoaderAdapter } from './shared/cacheLoaders'
 import { lastMessageTimestamp, clearCoverageEntry, clearGapAnchor } from './shared/keyedMapEdits'
-import { sortMessagesByTimestamp } from './shared/messageArrayUtils'
+import { sortMessagesByArchivePosition, sortMessagesByTimestamp } from './shared/messageArrayUtils'
 import { savedStore } from './savedStore'
 import { timedActivation } from '../utils/measure'
 
@@ -1898,16 +1898,156 @@ function createRoomState(
   },
 
   batchUpsertRooms: (entries, options) => {
+    const sameStringMap = (a?: Map<string, string>, b?: Map<string, string>): boolean => {
+      if (a === b) return true
+      if (!a || !b) return (a?.size ?? 0) === 0 && (b?.size ?? 0) === 0
+      if (a.size !== b.size) return false
+      for (const [k, v] of a) {
+        if (b.get(k) !== v) return false
+      }
+      return true
+    }
+    const sameStringSet = (a?: Set<string>, b?: Set<string>): boolean => {
+      if (a === b) return true
+      if (!a || !b) return (a?.size ?? 0) === 0 && (b?.size ?? 0) === 0
+      if (a.size !== b.size) return false
+      for (const v of a) {
+        if (!b.has(v)) return false
+      }
+      return true
+    }
+    const sameOccupant = (a?: RoomOccupant, b?: RoomOccupant): boolean => {
+      if (a === b) return true
+      if (!a || !b) return false
+      if (
+        a.nick !== b.nick ||
+        a.jid !== b.jid ||
+        a.occupantId !== b.occupantId ||
+        a.affiliation !== b.affiliation ||
+        a.role !== b.role ||
+        a.show !== b.show ||
+        a.avatar !== b.avatar ||
+        a.avatarHash !== b.avatarHash
+      ) {
+        return false
+      }
+      const aHats = a.hats
+      const bHats = b.hats
+      if (aHats !== bHats) {
+        if ((aHats?.length ?? 0) !== (bHats?.length ?? 0)) return false
+        if (aHats && bHats) {
+          for (let i = 0; i < aHats.length; i++) {
+            if (
+              aHats[i].uri !== bHats[i].uri ||
+              aHats[i].title !== bHats[i].title ||
+              aHats[i].hue !== bHats[i].hue
+            ) {
+              return false
+            }
+          }
+        }
+      }
+      return true
+    }
+    const sameOccupantsMap = (
+      a?: Map<string, RoomOccupant>,
+      b?: Map<string, RoomOccupant>,
+    ): boolean => {
+      if (a === b) return true
+      if (!a || !b) return (a?.size ?? 0) === 0 && (b?.size ?? 0) === 0
+      if (a.size !== b.size) return false
+      for (const [k, v] of a) {
+        if (!sameOccupant(v, b.get(k))) return false
+      }
+      return true
+    }
+    const sameRoomPreview = (a?: RoomMessage, b?: RoomMessage): boolean => {
+      if (a === b) return true
+      if (!a || !b) return false
+      return (
+        a.id === b.id &&
+        a.stanzaId === b.stanzaId &&
+        a.originId === b.originId &&
+        a.body === b.body &&
+        a.timestamp.getTime() === b.timestamp.getTime() &&
+        a.nick === b.nick &&
+        a.from === b.from &&
+        a.isOutgoing === b.isOutgoing &&
+        a.isEdited === b.isEdited &&
+        a.isRetracted === b.isRetracted &&
+        a.isModerated === b.isModerated &&
+        a.attachment?.url === b.attachment?.url &&
+        a.securityContext?.trust === b.securityContext?.trust &&
+        a.contentAvailability?.state === b.contentAvailability?.state &&
+        a.deliveryError?.text === b.deliveryError?.text
+      )
+    }
+    const sameRoomEntity = (a: RoomEntity, b: RoomEntity): boolean =>
+      a.jid === b.jid &&
+      a.name === b.name &&
+      a.nickname === b.nickname &&
+      a.joined === b.joined &&
+      a.isJoining === b.isJoining &&
+      a.subject === b.subject &&
+      a.avatar === b.avatar &&
+      a.avatarHash === b.avatarHash &&
+      a.avatarFromPresence === b.avatarFromPresence &&
+      a.isBookmarked === b.isBookmarked &&
+      a.autojoin === b.autojoin &&
+      a.password === b.password &&
+      a.bookmarkNick === b.bookmarkNick &&
+      a.bookmarkExtensions === b.bookmarkExtensions &&
+      a.isQuickChat === b.isQuickChat &&
+      a.supportsMAM === b.supportsMAM &&
+      a.supportsReactions === b.supportsReactions &&
+      a.supportsHats === b.supportsHats &&
+      a.supportsModeration === b.supportsModeration &&
+      a.isIrcGateway === b.isIrcGateway &&
+      a.isNonAnonymous === b.isNonAnonymous &&
+      a.isPrivate === b.isPrivate &&
+      a.isMembersOnly === b.isMembersOnly &&
+      a.muted === b.muted
+    const sameRoomMeta = (a: RoomMetadata, b: RoomMetadata): boolean =>
+      a.unreadCount === b.unreadCount &&
+      a.mentionsCount === b.mentionsCount &&
+      sameStringSet(a.typingUsers, b.typingUsers) &&
+      a.notifyAll === b.notifyAll &&
+      a.notifyAllPersistent === b.notifyAllPersistent &&
+      a.notifyOff === b.notifyOff &&
+      a.notifyOffPersistent === b.notifyOffPersistent &&
+      a.readPointer === b.readPointer &&
+      a.pendingRemoteDisplayedStanzaId === b.pendingRemoteDisplayedStanzaId &&
+      a.historyFloor?.getTime() === b.historyFloor?.getTime() &&
+      sameRoomPreview(a.lastMessage, b.lastMessage) &&
+      a.lastInteractedAt?.getTime() === b.lastInteractedAt?.getTime()
+    const sameRoomRuntime = (a: RoomRuntime, b: RoomRuntime): boolean =>
+      sameOccupantsMap(a.occupants, b.occupants) &&
+      sameStringMap(a.nickToJidCache, b.nickToJidCache) &&
+      sameStringMap(a.occupantIdToJidCache, b.occupantIdToJidCache) &&
+      sameStringMap(a.occupantIdToNick, b.occupantIdToNick) &&
+      sameStringMap(a.nickToAvatarCache, b.nickToAvatarCache) &&
+      sameStringMap(a.occupantIdToAvatarCache, b.occupantIdToAvatarCache) &&
+      a.affiliatedMembers === b.affiliatedMembers &&
+      sameOccupant(a.selfOccupant, b.selfOccupant)
+
     set((state) => {
-      const newRooms = new Map(state.rooms)
-      const newEntities = new Map(state.roomEntities)
-      const newMeta = new Map(state.roomMeta)
-      const newRuntime = new Map(state.roomRuntime)
-      const newMessages = new Map(state.messages)
+      let newRooms: Map<string, Room> | undefined
+      let newEntities: Map<string, RoomEntity> | undefined
+      let newMeta: Map<string, RoomMetadata> | undefined
+      let newRuntime: Map<string, RoomRuntime> | undefined
+      let newMessages: Map<string, RoomMessage[]> | undefined
+      let newLiveEdge: Map<string, boolean> | undefined
       let newDrafts: Map<string, string> | undefined
       let newOrdinaryDrafts: Set<string> | undefined
       let newMamStates = state.mamQueryStates
       let mamStatesChanged = false
+
+      const ensureRooms = () => (newRooms ??= new Map(state.rooms))
+      const ensureEntities = () => (newEntities ??= new Map(state.roomEntities))
+      const ensureMeta = () => (newMeta ??= new Map(state.roomMeta))
+      const ensureRuntime = () => (newRuntime ??= new Map(state.roomRuntime))
+      const ensureMessages = () => (newMessages ??= new Map(state.messages))
+      const ensureLiveEdge = () => (newLiveEdge ??= new Map(state.windowAtLiveEdge))
 
       for (const { room, resident = [], draft } of entries) {
         const entity: RoomEntity = {
@@ -1936,9 +2076,12 @@ function createRoomState(
           isMembersOnly: room.isMembersOnly,
           muted: room.muted,
         }
-        const existingMeta = newMeta.get(room.jid)
+        const existingRoom = (newRooms ?? state.rooms).get(room.jid)
+        const existingEntity = (newEntities ?? state.roomEntities).get(room.jid)
+        const existingMeta = (newMeta ?? state.roomMeta).get(room.jid)
+        const existingRuntime = (newRuntime ?? state.roomRuntime).get(room.jid)
         const restoredReadState = lifecycle.restoredReadState(room.jid)
-        const existingMsgs = state.messages.get(room.jid) ?? []
+        const existingMsgs = (newMessages ?? state.messages).get(room.jid) ?? []
         let mergedMessages: RoomMessage[]
         if (resident.length === 0) {
           mergedMessages = existingMsgs
@@ -1962,9 +2105,7 @@ function createRoomState(
           mergedMessages =
             preservedOlder.length === 0
               ? resident
-              : [...preservedOlder, ...resident].sort(
-                  (a, b) => a.timestamp.getTime() - b.timestamp.getTime() || a.id.localeCompare(b.id),
-                )
+              : sortMessagesByArchivePosition([...preservedOlder, ...resident], 'room')
         }
         const occupantIdToNick = room.occupantIdToNick ?? (() => {
           const index = new Map<string, string>()
@@ -1973,10 +2114,22 @@ function createRoomState(
           }
           return index.size > 0 ? index : undefined
         })()
-        const resolvedLastMessage =
+        const mergedLast =
           mergedMessages.length > 0
-            ? (findLastNonIgnoredMessage(mergedMessages, room.jid, room.nickToJidCache) ?? room.lastMessage)
-            : (room.lastMessage ?? existingMeta?.lastMessage)
+            ? findLastNonIgnoredMessage(mergedMessages, room.jid, room.nickToJidCache)
+            : undefined
+        const resolvedLastMessage =
+          mergedLast && room.lastMessage
+            ? room.lastMessage.timestamp.getTime() > mergedLast.timestamp.getTime()
+              ? room.lastMessage
+              : mergedLast
+            : (mergedLast ?? room.lastMessage ?? existingMeta?.lastMessage)
+        const stableLastMessage =
+          existingMeta?.lastMessage &&
+          resolvedLastMessage &&
+          sameRoomPreview(existingMeta.lastMessage, resolvedLastMessage)
+            ? existingMeta.lastMessage
+            : resolvedLastMessage
         const meta: RoomMetadata = {
           unreadCount: room.unreadCount,
           mentionsCount: room.mentionsCount,
@@ -1987,10 +2140,14 @@ function createRoomState(
           notifyOffPersistent: room.notifyOffPersistent,
           ...resolveRoomReadPosition(existingMeta, room, restoredReadState),
           historyFloor: existingMeta?.historyFloor ?? restoredReadState?.historyFloor ?? new Date(),
-          lastMessage: resolvedLastMessage,
-          lastInteractedAt: room.lastInteractedAt,
+          lastMessage: stableLastMessage,
+          lastInteractedAt:
+            existingMeta?.lastInteractedAt &&
+            room.lastInteractedAt &&
+            existingMeta.lastInteractedAt.getTime() === room.lastInteractedAt.getTime()
+              ? existingMeta.lastInteractedAt
+              : room.lastInteractedAt,
         }
-        const existingRuntime = newRuntime.get(room.jid)
         const runtime: RoomRuntime = {
           occupants: room.occupants,
           nickToJidCache: room.nickToJidCache,
@@ -2001,19 +2158,38 @@ function createRoomState(
           affiliatedMembers: room.affiliatedMembers ?? existingRuntime?.affiliatedMembers,
           selfOccupant: room.selfOccupant,
         }
-        newRooms.set(room.jid, {
-          ...room,
-          ...(occupantIdToNick && { occupantIdToNick }),
-          ...(runtime.affiliatedMembers && { affiliatedMembers: runtime.affiliatedMembers }),
-          lastMessage: resolvedLastMessage,
-          readPointer: meta.readPointer,
-          historyFloor: meta.historyFloor,
-        })
-        newEntities.set(room.jid, entity)
-        newMeta.set(room.jid, meta)
-        newRuntime.set(room.jid, runtime)
-        if (mergedMessages.length > 0 || !state.messages.has(room.jid)) {
-          newMessages.set(room.jid, mergedMessages)
+        const entityChanged = !existingEntity || !sameRoomEntity(existingEntity, entity)
+        const metaChanged = !existingMeta || !sameRoomMeta(existingMeta, meta)
+        const runtimeChanged = !existingRuntime || !sameRoomRuntime(existingRuntime, runtime)
+        const finalEntity = entityChanged ? entity : existingEntity
+        const finalMeta = metaChanged ? meta : existingMeta
+        const finalRuntime = runtimeChanged ? runtime : existingRuntime
+
+        if (entityChanged) {
+          ensureEntities().set(room.jid, finalEntity)
+        }
+        if (metaChanged) {
+          ensureMeta().set(room.jid, finalMeta)
+        }
+        if (runtimeChanged) {
+          ensureRuntime().set(room.jid, finalRuntime)
+        }
+        if (!existingRoom || entityChanged || metaChanged || runtimeChanged) {
+          ensureRooms().set(room.jid, {
+            ...room,
+            ...finalEntity,
+            ...finalMeta,
+            ...finalRuntime,
+            ...(finalRuntime.occupantIdToNick && { occupantIdToNick: finalRuntime.occupantIdToNick }),
+            ...(finalRuntime.affiliatedMembers && { affiliatedMembers: finalRuntime.affiliatedMembers }),
+            lastMessage: finalMeta.lastMessage,
+            readPointer: finalMeta.readPointer,
+            historyFloor: finalMeta.historyFloor,
+          })
+        }
+        const hasMessagesEntry = (newMessages ?? state.messages).has(room.jid)
+        if (mergedMessages !== existingMsgs || !hasMessagesEntry) {
+          ensureMessages().set(room.jid, mergedMessages)
         }
         if (!room.joined) {
           const nextMam = clearEmptyRoomArchiveProof(newMamStates, room.jid)
@@ -2046,10 +2222,10 @@ function createRoomState(
 
       if (options?.removeBookmarks) {
         for (const roomJid of options.removeBookmarks) {
-          const existing = newRooms.get(roomJid)
+          const existing = (newRooms ?? state.rooms).get(roomJid)
           if (!existing) continue
           if (existing.joined) {
-            newRooms.set(roomJid, {
+            ensureRooms().set(roomJid, {
               ...existing,
               isBookmarked: false,
               autojoin: undefined,
@@ -2059,9 +2235,9 @@ function createRoomState(
               notifyAllPersistent: undefined,
               notifyOffPersistent: undefined,
             })
-            const existingEntity = newEntities.get(roomJid)
+            const existingEntity = (newEntities ?? state.roomEntities).get(roomJid)
             if (existingEntity) {
-              newEntities.set(roomJid, {
+              ensureEntities().set(roomJid, {
                 ...existingEntity,
                 isBookmarked: false,
                 autojoin: undefined,
@@ -2070,24 +2246,46 @@ function createRoomState(
                 bookmarkExtensions: [],
               })
             }
-            const existingMeta = newMeta.get(roomJid)
+            const existingMeta = (newMeta ?? state.roomMeta).get(roomJid)
             if (existingMeta) {
-              newMeta.set(roomJid, {
+              ensureMeta().set(roomJid, {
                 ...existingMeta,
                 notifyAllPersistent: undefined,
                 notifyOffPersistent: undefined,
               })
             }
           } else {
-            newRooms.delete(roomJid)
-            newEntities.delete(roomJid)
-            newMeta.delete(roomJid)
-            newRuntime.delete(roomJid)
+            ensureRooms().delete(roomJid)
+            ensureEntities().delete(roomJid)
+            ensureMeta().delete(roomJid)
+            ensureRuntime().delete(roomJid)
+            if ((newMessages ?? state.messages).has(roomJid)) {
+              ensureMessages().delete(roomJid)
+            }
+            if ((newLiveEdge ?? state.windowAtLiveEdge).has(roomJid)) {
+              ensureLiveEdge().delete(roomJid)
+            }
           }
         }
       }
 
-      if (entries.length > 0) {
+      const bookmarksLoadedChanged = Boolean(options?.markBookmarksLoaded && !state.bookmarksLoaded)
+      if (
+        !newRooms &&
+        !newEntities &&
+        !newMeta &&
+        !newRuntime &&
+        !newMessages &&
+        !newLiveEdge &&
+        !newDrafts &&
+        !newOrdinaryDrafts &&
+        !mamStatesChanged &&
+        !bookmarksLoadedChanged
+      ) {
+        return state
+      }
+
+      if (newMeta) {
         lifecycle.persistReadState(newMeta)
       }
       if (newDrafts || newOrdinaryDrafts) {
@@ -2099,15 +2297,16 @@ function createRoomState(
       }
 
       return {
-        rooms: newRooms,
-        roomEntities: newEntities,
-        roomMeta: newMeta,
-        roomRuntime: newRuntime,
-        messages: newMessages,
+        ...(newRooms ? { rooms: newRooms } : {}),
+        ...(newEntities ? { roomEntities: newEntities } : {}),
+        ...(newMeta ? { roomMeta: newMeta } : {}),
+        ...(newRuntime ? { roomRuntime: newRuntime } : {}),
+        ...(newMessages ? { messages: newMessages } : {}),
+        ...(newLiveEdge ? { windowAtLiveEdge: newLiveEdge } : {}),
         ...(newDrafts ? { drafts: newDrafts } : {}),
         ...(newOrdinaryDrafts ? { ordinaryDrafts: newOrdinaryDrafts } : {}),
         ...(mamStatesChanged ? { mamQueryStates: newMamStates } : {}),
-        ...(options?.markBookmarksLoaded ? { bookmarksLoaded: true } : {}),
+        ...(bookmarksLoadedChanged ? { bookmarksLoaded: true } : {}),
       }
     })
   },
@@ -3657,16 +3856,36 @@ function createRoomState(
 
   activateRoom: timedActivation('roomOpen:room', async (roomJid) => {
     const token = ++activationToken
-    set({ activationTarget: roomJid })
     if (roomJid) {
       const isCurrent = captureRoomCacheRead(roomJid)
-      // Signal the hydration window so the UI can hold a neutral surface
-      // instead of flashing the empty state while the cache read is in flight.
-      set({ activationPending: true, pendingActivation: { roomJid } })
-      await get().loadMessagesFromCache(roomJid, { limit: 100 })
-      // A newer activation started while the cache read was in flight: it owns
-      // the pending flag now, so bail without clearing it.
-      if (token !== activationToken || !isCurrent()) return
+      const preState = get()
+      const existingResident = preState.messages.get(roomJid)
+      // Only skip IndexedDB cache hydration when this room is ALREADY active and at the
+      // live edge; inactive rooms evict their slice on switch, so a single background live
+      // message would otherwise truncate history to 1 row.
+      const alreadyResident =
+        preState.activeRoomJid === roomJid &&
+        Boolean(existingResident && existingResident.length > 0) &&
+        preState.windowAtLiveEdge.get(roomJid) !== false
+      if (alreadyResident) {
+        set({ activationTarget: roomJid })
+      } else {
+        // Signal the hydration window so the UI can hold a neutral surface
+        // instead of flashing the empty state while the cache read is in flight.
+        set({ activationTarget: roomJid, activationPending: true, pendingActivation: { roomJid } })
+        await get().loadMessagesFromCache(roomJid, { limit: 100 })
+        // A newer activation started while the cache read was in flight: it owns
+        // the pending flag now, so bail without clearing it.
+        if (token !== activationToken) return
+        // The room was removed mid-hydration with no newer activation:
+        // clear the pending flags before bailing so the UI does not stay stuck.
+        if (!isCurrent()) {
+          if (get().activationPending || get().pendingActivation !== null) {
+            set({ activationPending: false, pendingActivation: null })
+          }
+          return
+        }
+      }
       // XEP-0490: fold any pending remote read position into the read pointer
       // BEFORE setActiveRoom derives the new-message divider (parity with
       // chatStore.activateConversation). Forward-only against the loaded
@@ -3718,18 +3937,31 @@ function createRoomState(
       if (pointerRow) {
         const loaded = get().messages.get(roomJid) ?? []
         if (findMessageRowIndex(loaded, pointerRow) === -1) {
+          if (!get().activationPending) {
+            set({ activationPending: true, pendingActivation: { roomJid } })
+          }
           await get().loadMessagesAroundFromCache(roomJid, pointerRow)
-          if (token !== activationToken || !isCurrent()) return
+          if (token !== activationToken) return
+          if (!isCurrent()) {
+            if (get().activationPending || get().pendingActivation !== null) {
+              set({ activationPending: false, pendingActivation: null })
+            }
+            return
+          }
           // Retry against the post-load slice: it may now contain both the
           // local pointer and remote marker needed for archive-index ordering.
           foldOnce('around slice')
         }
       }
+    } else {
+      set({ activationTarget: roomJid })
     }
     // Set active and clear pending atomically (same React commit) so the view
     // swaps straight from loading surface to content with no empty-state frame.
     get().setActiveRoom(roomJid)
-    set({ activationPending: false, pendingActivation: null })
+    if (get().activationPending || get().pendingActivation !== null) {
+      set({ activationPending: false, pendingActivation: null })
+    }
   }),
 
   getActiveRoomJid: () => get().activeRoomJid,

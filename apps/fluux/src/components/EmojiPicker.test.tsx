@@ -237,4 +237,21 @@ describe('EmojiPicker focus preservation on press', () => {
     search.dispatchEvent(searchDown)
     expect(searchDown.defaultPrevented).toBe(false)
   })
+
+  it('does not close the skin-tone popover on Escape during IME composition', () => {
+    const onClose = vi.fn()
+    render(<EmojiPicker onSelect={vi.fn()} onClose={onClose} />)
+    const skinTrigger = screen.getByRole('button', { name: /skin tone/i })
+    fireEvent.click(skinTrigger)
+    expect(screen.getByRole('radiogroup', { name: /skin tone/i })).toBeInTheDocument()
+
+    fireEvent.keyDown(document.body, { key: 'Escape', isComposing: true })
+    fireEvent.keyDown(document.body, { key: 'Escape', keyCode: 229 })
+    expect(screen.getByRole('radiogroup', { name: /skin tone/i })).toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.queryByRole('radiogroup', { name: /skin tone/i })).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })

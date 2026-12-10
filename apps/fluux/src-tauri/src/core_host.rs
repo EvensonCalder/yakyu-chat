@@ -1,27 +1,28 @@
 // @scope.file tauri.core_host
-// @hash sha256:2c2ae782b9102bb5
+// @hash sha256:84775050f47e373a
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
-// @ref default tauri.notifications.mod sha256:6f36ff2ef3b22a13
+// @ref default yakyu_core.runtime sha256:e7166ace747cd86c
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default tauri.notifications.mod sha256:0d8c9ddff7829133
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.session sha256:62869c18fe881afc
+// @ref default yakyu_core.session sha256:8f86ab50811c6825
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
-// @ref default yakyu_openpgp.storage sha256:4418d79895443dee
+// @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
 // @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
-// @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
-// @ref default yakyu_xmpp.transport_native sha256:c35e3a5a3705dd91
-// @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
-// @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
+// @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
+// @ref default yakyu_xmpp.transport_native sha256:092acd6f8828b303
+// @ref default yakyu_store.memory sha256:23afb688f629281a
+// @ref default yakyu_core.e2ee sha256:33d599a9f519f583
 // @ref.ignore yakyu_cli.config : AtomicU64::load is std::sync::atomic, not yakyu_cli.config.
-// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
-// Native Tauri host managing the multi-account `YakyuRuntime`, zero-migration OpenPGP key vault bridge (`TauriKeyVaultBackend` over `<app_data>/openpgp/<sanitized_jid>.tsk.asc` + OS keychain), cancel-safe XMPP event polling with uncancellable event processing, periodic keepalive pings and exponential-backoff auto-reconnect with sleep/wake nudging, native OS notification delivery for unfocused/minimized/headless windows, headless macOS Dock & tray unread badge synchronization, IPC commands, and resident-account-gated desktop 30-second idle WebView destruction & on-demand recreation.
+// @ref.ignore yakyu_xmpp.mock : test-only MockXmppServer used in #[cfg(test)] concurrency tests
+// @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
+// Native Tauri host managing per-account isolated `AccountSession` slots with independent cancel-safe XMPP pump tasks (16-stanza burst draining, MUC join priority window deferring Phase-B bootstrap until `110`, buffered-event/50ms keepalive timeout grace, and non-blocking background reconnect dials), zero-migration OpenPGP key vault bridge (`TauriKeyVaultBackend` over `<app_data>/openpgp/<sanitized_jid>.tsk.asc` + OS keychain), lightweight lock-free local-read fast paths, `spawn_blocking` native OS notification delivery for unfocused/minimized/headless windows, headless macOS Dock & tray unread badge synchronization, IPC commands, and resident-account-gated desktop 30-second idle WebView destruction & on-demand recreation.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex as StdMutex};
+use std::sync::{Arc, Mutex as StdMutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Context};
@@ -32,9 +33,9 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::{mpsc, watch, Mutex as AsyncMutex, Notify};
 use yakyu_core::{
-    build_account_snapshot_from_store, prepare_upload_payload, AccountSnapshotMeta,
-    ConnectionStatus, CoreCommand, CoreError, CoreEvent, CoreResult, EventBus,
-    OpenPgpAccountStatus, UiSnapshot, YakyuRuntime, KV_NS_AVATAR_CACHE,
+    build_account_snapshot_from_store, prepare_upload_payload, AccountSession,
+    AccountSnapshotMeta, ConnectionStatus, CoreCommand, CoreError, CoreEvent, CoreResult,
+    EventBus, OpenPgpAccountStatus, UiSnapshot, YakyuRuntime, KV_NS_AVATAR_CACHE,
 };
 use yakyu_store::{AccountStore, MessagePageQuery};
 use yakyu_openpgp::{
@@ -78,8 +79,12 @@ const ATTACH_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(25);
 /// Default per-conversation message window returned by `yakyu_core_snapshot`.
 const DEFAULT_SNAPSHOT_RECENT_MESSAGES_LIMIT: usize = 50;
 
-/// Multi-account round-robin slice used only when 2+ accounts are connected simultaneously.
-const MULTI_ACCOUNT_PUMP_SLICE: Duration = Duration::from_millis(200);
+/// Maximum immediately-ready inbound stanzas drained in one burst per account before yielding.
+const MAX_BURST_EVENTS: usize = 16;
+
+/// Short grace poll before declaring a keepalive-timed-out socket dead so a partial TLS/XML
+/// frame or queued pong can finish arriving cleanly.
+const KEEPALIVE_TIMEOUT_GRACE: Duration = Duration::from_millis(50);
 
 /// Tray icon identifier registered by `main.rs` on Linux and Windows.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -111,16 +116,73 @@ fn cert_to_key_bundle(cert: &Cert, keychain_backed: bool) -> anyhow::Result<KeyB
     Ok(bundle)
 }
 
+/// Maximum lifetime of an unconsumed startup-prewarmed OpenPGP key bundle in RAM.
+const PREWARM_CACHE_TTL: Duration = Duration::from_secs(60);
+
+struct PrewarmedVaultEntry {
+    primary: Option<KeyBundle>,
+    secondary: Option<Vec<KeyBundle>>,
+    inserted_at: Instant,
+}
+
+#[derive(Default)]
+struct PrewarmCacheState {
+    entries: HashMap<String, PrewarmedVaultEntry>,
+    mutation_epoch: u64,
+    in_flight_writes: usize,
+}
+
+impl PrewarmCacheState {
+    fn prune_expired(&mut self, now: Instant) {
+        self.entries
+            .retain(|_, entry| now.saturating_duration_since(entry.inserted_at) < PREWARM_CACHE_TTL);
+    }
+}
+
+/// RAII guard marking an in-flight key-vault write (`save_primary`, `save_secondary`, or
+/// `forget`) so concurrent startup prewarming can never observe a stale on-disk key before
+/// the write finishes and insert it into [`PrewarmCacheState`].
+struct PrewarmWriteGuard<'a> {
+    cache: &'a StdMutex<PrewarmCacheState>,
+    bare: String,
+}
+
+impl<'a> PrewarmWriteGuard<'a> {
+    fn new(cache: &'a StdMutex<PrewarmCacheState>, jid: &str) -> Self {
+        let bare = canonical_bare_jid(jid);
+        if let Ok(mut state) = cache.lock() {
+            state.in_flight_writes = state.in_flight_writes.saturating_add(1);
+            state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+            state.entries.remove(&bare);
+            state.prune_expired(Instant::now());
+        }
+        Self { cache, bare }
+    }
+}
+
+impl Drop for PrewarmWriteGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut state) = self.cache.lock() {
+            state.in_flight_writes = state.in_flight_writes.saturating_sub(1);
+            state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+            state.entries.remove(&self.bare);
+            state.prune_expired(Instant::now());
+        }
+    }
+}
+
 /// Adapter implementing [`KeyVaultBackend`] over Tauri's production
 /// [`crate::openpgp_storage::KeyStorage`] (`<app_data>/openpgp/<sanitized_jid>.tsk.asc` + OS
 /// keychain), giving existing desktop and mobile users 100% zero-migration OpenPGP key continuity
 /// when running `yakyu-core`. Tracks keychain backing per canonical bare JID so multi-account
-/// vaults never bleed backing state across accounts.
+/// vaults never bleed backing state across accounts, and supports one-shot startup prewarming so
+/// `AddAccount` avoids duplicate macOS Keychain / Argon2id unlocks.
 pub struct TauriKeyVaultBackend {
     inner: Arc<LegacyKeyStorage>,
     vault_dir: PathBuf,
     default_keychain_backed: bool,
     keychain_backed_by_jid: StdMutex<HashMap<String, bool>>,
+    prewarm_cache: StdMutex<PrewarmCacheState>,
     write_lock: StdMutex<()>,
 }
 
@@ -135,6 +197,7 @@ impl TauriKeyVaultBackend {
             vault_dir,
             default_keychain_backed: cfg!(any(target_os = "macos", target_os = "ios")),
             keychain_backed_by_jid: StdMutex::new(HashMap::new()),
+            prewarm_cache: StdMutex::new(PrewarmCacheState::default()),
             write_lock: StdMutex::new(()),
         }
     }
@@ -148,7 +211,73 @@ impl TauriKeyVaultBackend {
             vault_dir,
             default_keychain_backed: false,
             keychain_backed_by_jid: StdMutex::new(HashMap::new()),
+            prewarm_cache: StdMutex::new(PrewarmCacheState::default()),
             write_lock: StdMutex::new(()),
+        }
+    }
+
+    #[cfg(test)]
+    fn invalidate_prewarm(&self, jid: &str) {
+        let bare = canonical_bare_jid(jid);
+        if let Ok(mut state) = self.prewarm_cache.lock() {
+            state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+            state.entries.remove(&bare);
+            state.prune_expired(Instant::now());
+        }
+    }
+
+    /// Speculatively unlock a persisted OpenPGP key (primary + secondary) on a blocking thread
+    /// during app startup so the first `AddAccount` call hits an in-memory cache in 0ms instead
+    /// of paying macOS Keychain + Argon2id latency serially after React mounts.
+    pub fn prewarm_account_if_persisted(&self, jid: &str) {
+        self.prewarm_account_if_persisted_inner(jid, || {});
+    }
+
+    fn prewarm_account_if_persisted_inner(&self, jid: &str, before_insert_hook: impl FnOnce()) {
+        let bare = canonical_bare_jid(jid);
+        if bare.is_empty() {
+            return;
+        }
+        let epoch_before = {
+            let Ok(mut state) = self.prewarm_cache.lock() else {
+                return;
+            };
+            state.prune_expired(Instant::now());
+            if state.in_flight_writes > 0 {
+                return;
+            }
+            state.mutation_epoch
+        };
+        let primary = match self.inner.load(&bare) {
+            Ok(Some(persisted)) => {
+                let backed = matches!(persisted.backing, PassphraseBacking::Keychain);
+                self.record_account_keychain_backed(&bare, backed);
+                cert_to_key_bundle(&persisted.cert, backed).ok()
+            }
+            _ => return,
+        };
+        let backed = self.is_account_keychain_backed(&bare);
+        let secondary = self.inner.load_secondary(&bare).ok().map(|certs| {
+            certs
+                .iter()
+                .filter_map(|c| cert_to_key_bundle(c, backed).ok())
+                .collect::<Vec<_>>()
+        });
+        before_insert_hook();
+        if let Ok(mut state) = self.prewarm_cache.lock() {
+            let now = Instant::now();
+            state.prune_expired(now);
+            if state.in_flight_writes > 0 || state.mutation_epoch != epoch_before {
+                return;
+            }
+            state.entries.insert(
+                bare,
+                PrewarmedVaultEntry {
+                    primary,
+                    secondary,
+                    inserted_at: now,
+                },
+            );
         }
     }
 
@@ -179,6 +308,21 @@ impl TauriKeyVaultBackend {
 
 impl KeyVaultBackend for TauriKeyVaultBackend {
     fn load_primary(&self, jid: &str) -> anyhow::Result<Option<KeyBundle>> {
+        let bare = canonical_bare_jid(jid);
+        if let Ok(mut state) = self.prewarm_cache.lock() {
+            state.prune_expired(Instant::now());
+            if state.in_flight_writes == 0 {
+                if let Some(entry) = state.entries.get_mut(&bare) {
+                    if let Some(bundle) = entry.primary.take() {
+                        if entry.secondary.is_none() {
+                            state.entries.remove(&bare);
+                        }
+                        return Ok(Some(bundle));
+                    }
+                }
+            }
+            state.mutation_epoch = state.mutation_epoch.wrapping_add(1);
+        }
         let Some(persisted) = self.inner.load(jid)? else {
             return Ok(None);
         };
@@ -193,6 +337,7 @@ impl KeyVaultBackend for TauriKeyVaultBackend {
             .write_lock
             .lock()
             .map_err(|_| anyhow!("TauriKeyVaultBackend write lock poisoned"))?;
+        let _prewarm_write_guard = PrewarmWriteGuard::new(&self.prewarm_cache, jid);
         let cert = Cert::from_bytes(secret_armored.as_bytes())
             .context("parse primary TSK for Tauri key vault")?;
         if !cert.is_tsk() {
@@ -218,6 +363,20 @@ impl KeyVaultBackend for TauriKeyVaultBackend {
     }
 
     fn load_secondary(&self, jid: &str) -> anyhow::Result<Vec<KeyBundle>> {
+        let bare = canonical_bare_jid(jid);
+        if let Ok(mut state) = self.prewarm_cache.lock() {
+            state.prune_expired(Instant::now());
+            if state.in_flight_writes == 0 {
+                if let Some(entry) = state.entries.get_mut(&bare) {
+                    if let Some(bundles) = entry.secondary.take() {
+                        if entry.primary.is_none() {
+                            state.entries.remove(&bare);
+                        }
+                        return Ok(bundles);
+                    }
+                }
+            }
+        }
         let certs = self.inner.load_secondary(jid)?;
         let backed = self.is_account_keychain_backed(jid);
         let mut bundles = Vec::with_capacity(certs.len());
@@ -232,6 +391,7 @@ impl KeyVaultBackend for TauriKeyVaultBackend {
             .write_lock
             .lock()
             .map_err(|_| anyhow!("TauriKeyVaultBackend write lock poisoned"))?;
+        let _prewarm_write_guard = PrewarmWriteGuard::new(&self.prewarm_cache, jid);
         let mut certs = Vec::with_capacity(secret_armoreds.len());
         for (idx, armored) in secret_armoreds.iter().enumerate() {
             let cert = Cert::from_bytes(armored.as_bytes())
@@ -251,6 +411,7 @@ impl KeyVaultBackend for TauriKeyVaultBackend {
             .write_lock
             .lock()
             .map_err(|_| anyhow!("TauriKeyVaultBackend write lock poisoned"))?;
+        let _prewarm_write_guard = PrewarmWriteGuard::new(&self.prewarm_cache, jid);
         self.inner.forget(jid)?;
         let bare = canonical_bare_jid(jid);
         if let Ok(mut map) = self.keychain_backed_by_jid.lock() {
@@ -828,8 +989,9 @@ pub struct CoreIdleStatus {
 #[cfg(desktop)]
 type WindowCreatedCallback = Arc<dyn Fn(&tauri::WebviewWindow) + Send + Sync>;
 
-/// RAII guard signalling an active IPC command so the background XMPP pump task yields the
-/// runtime lock immediately and resumes once all pending commands finish.
+/// RAII guard signalling an active IPC command on one account so ONLY that account's
+/// background XMPP pump task yields its session lock immediately and resumes once all
+/// pending commands on that account finish.
 struct CommandPriorityGuard {
     pending_commands: Arc<AtomicUsize>,
     command_cleared: Arc<Notify>,
@@ -841,6 +1003,83 @@ impl Drop for CommandPriorityGuard {
         if prev == 1 {
             self.command_cleared.notify_waiters();
         }
+    }
+}
+
+/// Per-account isolated runtime slot owning one [`AccountSession`] behind its own async
+/// mutex and command-priority coordination so slow operations (`Connect`, `FetchMam`,
+/// `FetchAvatar`, Phase-B bootstrap) on Account A NEVER stall Account B.
+struct AccountSlot {
+    jid: String,
+    session: Arc<AsyncMutex<Option<AccountSession>>>,
+    pending_commands: Arc<AtomicUsize>,
+    command_notify: Arc<Notify>,
+    command_cleared: Arc<Notify>,
+    pump_notify: Arc<Notify>,
+    /// Active per-account pump task generation (`0` means no pump task is currently running).
+    pump_task_gen: AtomicU64,
+    pump_abort: StdMutex<Option<tokio::task::AbortHandle>>,
+}
+
+impl AccountSlot {
+    fn new(jid: String, session: AccountSession) -> Self {
+        Self {
+            jid,
+            session: Arc::new(AsyncMutex::new(Some(session))),
+            pending_commands: Arc::new(AtomicUsize::new(0)),
+            command_notify: Arc::new(Notify::new()),
+            command_cleared: Arc::new(Notify::new()),
+            pump_notify: Arc::new(Notify::new()),
+            pump_task_gen: AtomicU64::new(0),
+            pump_abort: StdMutex::new(None),
+        }
+    }
+
+    fn enter_command(&self) -> CommandPriorityGuard {
+        self.pending_commands.fetch_add(1, Ordering::SeqCst);
+        self.command_notify.notify_waiters();
+        CommandPriorityGuard {
+            pending_commands: Arc::clone(&self.pending_commands),
+            command_cleared: Arc::clone(&self.command_cleared),
+        }
+    }
+
+    fn notify_pump(&self) {
+        self.pump_notify.notify_waiters();
+    }
+
+    fn abort_pump_task(&self) {
+        self.pump_task_gen.store(0, Ordering::SeqCst);
+        if let Ok(mut guard) = self.pump_abort.lock() {
+            if let Some(handle) = guard.take() {
+                handle.abort();
+            }
+        }
+        self.pump_notify.notify_waiters();
+        self.command_cleared.notify_waiters();
+    }
+}
+
+impl Drop for AccountSlot {
+    fn drop(&mut self) {
+        self.abort_pump_task();
+    }
+}
+
+/// RAII guard clearing `slot.pump_task_gen` when a per-account pump task exits or is aborted.
+struct PumpTaskExitGuard {
+    slot: Arc<AccountSlot>,
+    my_gen: u64,
+}
+
+impl Drop for PumpTaskExitGuard {
+    fn drop(&mut self) {
+        let _ = self.slot.pump_task_gen.compare_exchange(
+            self.my_gen,
+            0,
+            Ordering::SeqCst,
+            Ordering::Relaxed,
+        );
     }
 }
 
@@ -869,6 +1108,36 @@ struct AccountFastHandles {
     synced_seq: u64,
 }
 
+fn event_mutates_snapshot_meta(ev: &yakyu_core::runtime::XmppEvent) -> bool {
+    match ev {
+        yakyu_core::runtime::XmppEvent::Presence { .. }
+        | yakyu_core::runtime::XmppEvent::Connected { .. }
+        | yakyu_core::runtime::XmppEvent::Resumed { .. }
+        | yakyu_core::runtime::XmppEvent::Disconnected { .. }
+        | yakyu_core::runtime::XmppEvent::PepEvent(_)
+        | yakyu_core::runtime::XmppEvent::BlockingPush { .. } => true,
+        yakyu_core::runtime::XmppEvent::Message { message, raw } => {
+            message.subject.is_some()
+                || message.openpgp_payload.is_some()
+                || raw
+                    .children()
+                    .any(|c| matches!(c.name(), "subject" | "event" | "x" | "openpgp"))
+        }
+        yakyu_core::runtime::XmppEvent::RawElement(el) => {
+            el.name() == "presence"
+                || (el.name() == "message"
+                    && el
+                        .children()
+                        .any(|c| matches!(c.name(), "subject" | "event" | "x" | "openpgp")))
+                || (el.name() == "iq"
+                    && el
+                        .children()
+                        .any(|c| matches!(c.name(), "block" | "unblock")))
+        }
+        _ => false,
+    }
+}
+
 fn command_mutates_snapshot_meta(cmd: &CoreCommand) -> bool {
     !matches!(
         cmd,
@@ -890,11 +1159,13 @@ fn command_mutates_snapshot_meta(cmd: &CoreCommand) -> bool {
     )
 }
 
-/// Tauri managed state owning the resident `YakyuRuntime`, production OpenPGP [`TauriKeyVaultBackend`],
-/// desktop 30s idle WebView lifecycle controller, background XMPP pump coordinator, and OS
-/// badge/notification synchronization.
+/// Tauri managed state owning per-account isolated [`AccountSession`] slots, production OpenPGP
+/// [`TauriKeyVaultBackend`], desktop 30s idle WebView lifecycle controller, independent per-account
+/// background XMPP pump tasks, and OS badge/notification synchronization.
 pub struct YakyuCoreHost {
-    runtime: Arc<AsyncMutex<YakyuRuntime>>,
+    accounts: Arc<StdMutex<HashMap<String, Arc<AccountSlot>>>>,
+    self_weak: OnceLock<Weak<YakyuCoreHost>>,
+    pump_gen_counter: AtomicU64,
     event_bus: EventBus,
     fast_handles: Arc<StdMutex<HashMap<String, AccountFastHandles>>>,
     data_dir: PathBuf,
@@ -920,11 +1191,17 @@ pub struct YakyuCoreHost {
     dial_gen_counter: Arc<AtomicU64>,
     nudge_tx: watch::Sender<u64>,
     jitter_counter: Arc<AtomicU64>,
-    pump_notify: Arc<Notify>,
-    command_notify: Arc<Notify>,
-    command_cleared: Arc<Notify>,
-    pending_commands: Arc<AtomicUsize>,
     background_started: AtomicBool,
+}
+
+impl Drop for YakyuCoreHost {
+    fn drop(&mut self) {
+        if let Ok(mut map) = self.accounts.lock() {
+            for (_, slot) in map.drain() {
+                slot.abort_pump_task();
+            }
+        }
+    }
 }
 
 impl YakyuCoreHost {
@@ -934,16 +1211,26 @@ impl YakyuCoreHost {
         Self::with_key_vault(data_dir, Arc::new(TauriKeyVaultBackend::new(app_data_dir)))
     }
 
+    /// Pre-warm the OpenPGP key vault for `jid` (and OS native TLS root certificates) during
+    /// desktop startup so the first `AddAccount` + `Connect` avoid serial Keychain / Argon2id /
+    /// Security.framework root-cert scan delays.
+    pub fn prewarm_startup_caches(&self, jid: Option<&str>) {
+        yakyu_core::prewarm_native_root_certs();
+        if let Some(account_jid) = jid {
+            self.key_vault.prewarm_account_if_persisted(account_jid);
+        }
+    }
+
     fn with_key_vault(data_dir: PathBuf, key_vault: Arc<TauriKeyVaultBackend>) -> Self {
         #[cfg(any(desktop, test))]
         let idle_destroy_opt_in = std::env::var("YAKYU_IDLE_WEBVIEW_DESTROY")
             .is_ok_and(|v| matches!(v.trim(), "1" | "true" | "TRUE"));
         let (nudge_tx, _nudge_rx) = watch::channel(0u64);
-        let mut runtime = YakyuRuntime::new();
-        runtime.set_default_data_dir(&data_dir);
-        let event_bus = runtime.event_bus().clone();
+        let event_bus = EventBus::new();
         Self {
-            runtime: Arc::new(AsyncMutex::new(runtime)),
+            accounts: Arc::new(StdMutex::new(HashMap::new())),
+            self_weak: OnceLock::new(),
+            pump_gen_counter: AtomicU64::new(0),
             event_bus,
             fast_handles: Arc::new(StdMutex::new(HashMap::new())),
             data_dir,
@@ -969,12 +1256,120 @@ impl YakyuCoreHost {
             dial_gen_counter: Arc::new(AtomicU64::new(1)),
             nudge_tx,
             jitter_counter: Arc::new(AtomicU64::new(1)),
-            pump_notify: Arc::new(Notify::new()),
-            command_notify: Arc::new(Notify::new()),
-            command_cleared: Arc::new(Notify::new()),
-            pending_commands: Arc::new(AtomicUsize::new(0)),
             background_started: AtomicBool::new(false),
         }
+    }
+
+    /// Test-only helper enabling per-account background pump spawning without a Tauri `AppHandle`.
+    #[cfg(test)]
+    fn enable_pumps_for_tests(self: &Arc<Self>) {
+        let _ = self.self_weak.set(Arc::downgrade(self));
+        self.background_started.store(true, Ordering::Release);
+    }
+
+    fn get_slot(&self, account_jid: &str) -> Option<Arc<AccountSlot>> {
+        let bare = canonical_bare_jid(account_jid);
+        self.accounts
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&bare).cloned())
+    }
+
+    fn require_slot(&self, account_jid: &str) -> CoreResult<Arc<AccountSlot>> {
+        let bare = canonical_bare_jid(account_jid);
+        self.accounts
+            .lock()
+            .map_err(|_| CoreError::Internal("accounts lock poisoned".into()))?
+            .get(&bare)
+            .cloned()
+            .ok_or(CoreError::AccountNotFound(bare))
+    }
+
+    fn sorted_slots(&self) -> Vec<(String, Arc<AccountSlot>)> {
+        let Ok(map) = self.accounts.lock() else {
+            return Vec::new();
+        };
+        let mut pairs: Vec<(String, Arc<AccountSlot>)> =
+            map.iter().map(|(k, v)| (k.clone(), Arc::clone(v))).collect();
+        pairs.sort_by(|a, b| a.0.cmp(&b.0));
+        pairs
+    }
+
+    fn insert_slot(&self, bare: String, session: AccountSession) -> Arc<AccountSlot> {
+        let synced_seq = self.event_bus.current_seq();
+        let snapshot_meta = session.export_snapshot_meta();
+        let handles = AccountFastHandles {
+            store: Arc::clone(session.store()),
+            openpgp_status: Some(snapshot_meta.openpgp.clone()),
+            snapshot_meta,
+            synced_seq,
+        };
+        let slot = Arc::new(AccountSlot::new(bare.clone(), session));
+        // Maintain consistent lock order (`accounts` -> `fast_handles`) so slot installation
+        // and fast-handle registration are atomic with respect to concurrent removal/refresh.
+        let (prev, count) = if let Ok(mut map) = self.accounts.lock() {
+            let prev = map.insert(bare.clone(), Arc::clone(&slot));
+            if let Ok(mut fh) = self.fast_handles.lock() {
+                fh.insert(bare.clone(), handles);
+            }
+            (prev, map.len())
+        } else {
+            (None, 0)
+        };
+        if let Some(old_slot) = prev {
+            old_slot.abort_pump_task();
+            self.remove_account_state(&bare);
+        }
+        self.account_registry_epoch.fetch_add(1, Ordering::SeqCst);
+        self.resident_accounts.store(count, Ordering::Relaxed);
+        slot
+    }
+
+    fn ensure_account_pump_running(&self, account_jid: &str) {
+        let canonical = canonical_bare_jid(account_jid);
+        let Some(slot) = self.get_slot(&canonical) else {
+            return;
+        };
+        slot.notify_pump();
+        let Some(host_weak) = self.self_weak.get().cloned() else {
+            return;
+        };
+        if host_weak.upgrade().is_none() {
+            return;
+        }
+        let next_gen = self
+            .pump_gen_counter
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1);
+        let next_gen = if next_gen == 0 { 1 } else { next_gen };
+        if slot
+            .pump_task_gen
+            .compare_exchange(0, next_gen, Ordering::SeqCst, Ordering::Acquire)
+            .is_err()
+        {
+            return;
+        }
+        let slot_for_task = Arc::clone(&slot);
+        let abort_handle = if let Ok(rt_handle) = tokio::runtime::Handle::try_current() {
+            rt_handle
+                .spawn(async move {
+                    run_single_account_pump_loop(host_weak, slot_for_task, next_gen).await;
+                })
+                .abort_handle()
+        } else {
+            tauri::async_runtime::spawn(async move {
+                run_single_account_pump_loop(host_weak, slot_for_task, next_gen).await;
+            })
+            .inner()
+            .abort_handle()
+        };
+        if let Ok(mut guard) = slot.pump_abort.lock() {
+            if slot.pump_task_gen.load(Ordering::Acquire) == next_gen {
+                *guard = Some(abort_handle);
+            } else {
+                abort_handle.abort();
+            }
+        };
     }
 
     /// Test-only constructor injecting a test [`TauriKeyVaultBackend`] (no OS keychain dialogs).
@@ -1026,23 +1421,129 @@ impl YakyuCoreHost {
             )
     }
 
-    fn refresh_fast_handles_from_runtime(&self, rt: &YakyuRuntime, account_jid: &str) {
-        let bare = canonical_bare_jid(account_jid);
-        if let Ok(session) = rt.account(&bare) {
-            let synced_seq = rt.event_bus().current_seq();
-            let snapshot_meta = session.export_snapshot_meta();
-            let handles = AccountFastHandles {
-                store: Arc::clone(session.store()),
-                openpgp_status: Some(snapshot_meta.openpgp.clone()),
-                snapshot_meta,
-                synced_seq,
-            };
-            if let Ok(mut map) = self.fast_handles.lock() {
-                map.insert(bare, handles);
+    fn refresh_fast_handles_from_session(
+        &self,
+        slot: &Arc<AccountSlot>,
+        session: &AccountSession,
+    ) {
+        let bare = canonical_bare_jid(session.account_jid());
+        let synced_seq = self.event_bus.current_seq();
+        let snapshot_meta = session.export_snapshot_meta();
+        let handles = AccountFastHandles {
+            store: Arc::clone(session.store()),
+            openpgp_status: Some(snapshot_meta.openpgp.clone()),
+            snapshot_meta,
+            synced_seq,
+        };
+        // Always lock `accounts` before `fast_handles` and verify slot identity via `Arc::ptr_eq`
+        // so a removed or replaced `AccountSlot` can never resurrect or overwrite `fast_handles`.
+        let Ok(accounts) = self.accounts.lock() else {
+            return;
+        };
+        if !accounts.get(&bare).is_some_and(|cur| Arc::ptr_eq(cur, slot)) {
+            return;
+        }
+        if let Ok(mut map) = self.fast_handles.lock() {
+            map.insert(bare, handles);
+        }
+    }
+
+    #[cfg(test)]
+    async fn refresh_fast_handles_for_account(&self, account_jid: &str) {
+        if let Some(slot) = self.get_slot(account_jid) {
+            let guard = slot.session.lock().await;
+            if let Some(session) = guard.as_ref() {
+                self.refresh_fast_handles_from_session(&slot, session);
             }
         }
     }
 
+    async fn build_snapshot_preferring_live(
+        &self,
+        account_jid: Option<&str>,
+        recent_limit: usize,
+    ) -> CoreResult<UiSnapshot> {
+        let targets: Vec<(String, Option<Arc<AccountSlot>>)> = if let Some(target) = account_jid {
+            let bare = canonical_bare_jid(target);
+            let slot = self.get_slot(&bare);
+            if slot.is_none()
+                && !self
+                    .fast_handles
+                    .lock()
+                    .map(|m| m.contains_key(&bare))
+                    .unwrap_or(false)
+            {
+                return Err(CoreError::AccountNotFound(bare));
+            }
+            vec![(bare, slot)]
+        } else {
+            self.sorted_slots()
+                .into_iter()
+                .map(|(jid, slot)| (jid, Some(slot)))
+                .collect()
+        };
+
+        let mut accounts = Vec::with_capacity(targets.len());
+        let mut unread_total: u32 = 0;
+
+        for (bare, slot_opt) in targets {
+            let live_inputs = if let Some(slot) = slot_opt {
+                let guard = slot.enter_command();
+                // Allow an idle per-account pump loop (woken immediately by `enter_command()`)
+                // up to 25ms to hand over `slot.session.lock()` ONLY to refresh fast handles and
+                // clone `(store, snapshot_meta)` — NEVER holding `slot.session.lock()` across
+                // SQLite I/O!
+                match tokio::time::timeout(Duration::from_millis(25), slot.session.lock()).await {
+                    Ok(session_guard) => {
+                        let extracted = session_guard.as_ref().map(|session| {
+                            self.refresh_fast_handles_from_session(&slot, session);
+                            (Arc::clone(session.store()), session.export_snapshot_meta())
+                        });
+                        drop(session_guard);
+                        drop(guard);
+                        extracted
+                    }
+                    Err(_) => {
+                        drop(guard);
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+
+            let (store, meta) = match live_inputs {
+                Some(pair) => pair,
+                None => {
+                    let h = {
+                        let map = self.fast_handles.lock().map_err(|_| {
+                            CoreError::Internal("fast_handles lock poisoned".into())
+                        })?;
+                        map.get(&bare)
+                            .cloned()
+                            .ok_or_else(|| CoreError::AccountNotFound(bare.clone()))?
+                    };
+                    (h.store, h.snapshot_meta)
+                }
+            };
+            let snap =
+                build_account_snapshot_from_store(store.as_ref(), meta, recent_limit).await?;
+            unread_total = unread_total.saturating_add(snap.unread_total);
+            accounts.push(snap);
+        }
+
+        let generated_at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as i64)
+            .unwrap_or(0);
+        Ok(UiSnapshot {
+            generated_at_ms,
+            unread_total,
+            accounts,
+        })
+    }
+
+    #[cfg(test)]
     async fn build_snapshot_from_fast_handles(
         &self,
         account_jid: Option<&str>,
@@ -1087,6 +1588,23 @@ impl YakyuCoreHost {
         })
     }
 
+    fn store_for(&self, account_jid: &str) -> Option<Arc<dyn AccountStore>> {
+        let bare = canonical_bare_jid(account_jid);
+        self.fast_handles
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&bare).map(|h| Arc::clone(&h.store)))
+    }
+
+    fn openpgp_status_for(&self, account_jid: &str) -> Option<OpenPgpAccountStatus> {
+        let bare = canonical_bare_jid(account_jid);
+        self.fast_handles
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&bare).and_then(|h| h.openpgp_status.clone()))
+    }
+
+    #[cfg(test)]
     fn fast_handles_for(&self, account_jid: &str) -> Option<AccountFastHandles> {
         let bare = canonical_bare_jid(account_jid);
         self.fast_handles
@@ -1095,21 +1613,19 @@ impl YakyuCoreHost {
             .and_then(|map| map.get(&bare).cloned())
     }
 
-    /// Execute pure-local vault & SQLite commands WITHOUT acquiring `self.runtime.lock().await`
-    /// so UI reads (`ListSecondaryKeys`, `GetOpenPgpStatus`, `LoadMessages`, `SearchMessages`,
-    /// `ListBookmarks { cache_only: true }`, `GetCachedAvatars`, `FetchAvatar { cache_only: true }`,
-    /// `SetDraft`) never stall behind slow server IQs (`ListServerPublishedKeys`, `FetchMam`,
-    /// `DiscoverPeerKeys`, `Connect`).
+    /// Execute pure-local vault & SQLite commands WITHOUT acquiring any account session mutex
+    /// or cloning `AccountSnapshotMeta`, so UI reads (`ListSecondaryKeys`, `GetOpenPgpStatus`,
+    /// `LoadMessages`, `SearchMessages`, `ListBookmarks { cache_only: true }`,
+    /// `GetCachedAvatars`, `FetchAvatar { cache_only: true }`, `SetDraft`) never stall behind
+    /// slow server IQs (`ListServerPublishedKeys`, `FetchMam`, `DiscoverPeerKeys`, `Connect`).
     async fn try_dispatch_local_fast_path(&self, cmd: &CoreCommand) -> Option<CoreResult<Value>> {
         match cmd {
             CoreCommand::ListSecondaryKeys { account_jid } => {
-                let handles = self.fast_handles_for(account_jid)?;
-                let status = handles.openpgp_status?;
+                let status = self.openpgp_status_for(account_jid)?;
                 Some(serde_json::to_value(status.secondary_keys).map_err(CoreError::from))
             }
             CoreCommand::GetOpenPgpStatus { account_jid } => {
-                let handles = self.fast_handles_for(account_jid)?;
-                let status = handles.openpgp_status?;
+                let status = self.openpgp_status_for(account_jid)?;
                 Some(serde_json::to_value(status).map_err(CoreError::from))
             }
             CoreCommand::LoadMessages {
@@ -1119,15 +1635,14 @@ impl YakyuCoreHost {
                 before_id,
                 limit,
             } => {
-                let handles = self.fast_handles_for(account_jid)?;
+                let store = self.store_for(account_jid)?;
                 let query = MessagePageQuery {
                     conversation_jid: canonical_bare_jid(conversation_jid),
                     before_timestamp_ms: *before_timestamp_ms,
                     before_id: before_id.clone(),
                     limit: *limit,
                 };
-                let res = handles
-                    .store
+                let res = store
                     .list_messages(&query)
                     .await
                     .map_err(CoreError::from)
@@ -1140,10 +1655,9 @@ impl YakyuCoreHost {
                 conversation_jid,
                 limit,
             } => {
-                let handles = self.fast_handles_for(account_jid)?;
+                let store = self.store_for(account_jid)?;
                 let conv = conversation_jid.as_deref().map(canonical_bare_jid);
-                let res = handles
-                    .store
+                let res = store
                     .search_messages(query, conv.as_deref(), *limit)
                     .await
                     .map_err(CoreError::from)
@@ -1154,9 +1668,8 @@ impl YakyuCoreHost {
                 account_jid,
                 cache_only: true,
             } => {
-                let handles = self.fast_handles_for(account_jid)?;
-                let res = handles
-                    .store
+                let store = self.store_for(account_jid)?;
+                let res = store
                     .list_bookmarks()
                     .await
                     .map_err(CoreError::from)
@@ -1169,14 +1682,13 @@ impl YakyuCoreHost {
                 draft_text,
                 is_groupchat: _,
             } => {
-                let handles = self.fast_handles_for(account_jid)?;
+                let store = self.store_for(account_jid)?;
                 let bare = canonical_bare_jid(conversation_jid);
                 let normalized = draft_text.as_ref().filter(|s| !s.is_empty()).cloned();
                 // `set_conversation_draft` only updates an existing conversation row; when no
-                // row existed yet (`Ok(false)`), fall through to `YakyuRuntime` so `is_groupchat`
+                // row existed yet (`Ok(false)`), fall through to `AccountSession` so `is_groupchat`
                 // creates the row with the right `ConversationKind`.
-                match handles
-                    .store
+                match store
                     .set_conversation_draft(&bare, normalized.as_deref())
                     .await
                 {
@@ -1186,13 +1698,10 @@ impl YakyuCoreHost {
                 }
             }
             CoreCommand::GetCachedAvatars { account_jid, jids } => {
-                let handles = self.fast_handles_for(account_jid)?;
-                let res = yakyu_core::session::get_cached_avatars_from_store(
-                    handles.store.as_ref(),
-                    jids,
-                )
-                .await
-                .and_then(|val| serde_json::to_value(val).map_err(CoreError::from));
+                let store = self.store_for(account_jid)?;
+                let res = yakyu_core::session::get_cached_avatars_from_store(store.as_ref(), jids)
+                    .await
+                    .and_then(|val| serde_json::to_value(val).map_err(CoreError::from));
                 Some(res)
             }
             CoreCommand::FetchAvatar {
@@ -1201,7 +1710,7 @@ impl YakyuCoreHost {
                 cache_only: true,
                 force: false,
             } => {
-                let handles = self.fast_handles_for(account_jid)?;
+                let store = self.store_for(account_jid)?;
                 let target_key = jid.trim().to_ascii_lowercase();
                 let bare = canonical_bare_jid(jid);
                 let cache_key = if target_key.contains('/') {
@@ -1210,7 +1719,7 @@ impl YakyuCoreHost {
                     bare.clone()
                 };
                 let res: CoreResult<Value> = async {
-                    if let Some(raw) = handles.store.get_kv(KV_NS_AVATAR_CACHE, &cache_key).await? {
+                    if let Some(raw) = store.get_kv(KV_NS_AVATAR_CACHE, &cache_key).await? {
                         if let Ok(val) = serde_json::from_slice::<Value>(&raw) {
                             if val.get("cachedMissAtMs").is_some() {
                                 return Ok(json!({ "jid": cache_key, "avatar": null }));
@@ -1227,85 +1736,34 @@ impl YakyuCoreHost {
         }
     }
 
-    /// Dispatch a parsed `CoreCommand` to the resident `YakyuRuntime`, wiring
+    /// Dispatch a parsed `CoreCommand` to its isolated per-account [`AccountSession`], wiring
     /// `CoreCommand::AddAccount` to Tauri's [`TauriKeyVaultBackend`] for zero-migration
     /// OpenPGP key continuity (`<app_data>/openpgp/<sanitized_jid>.tsk.asc` + OS keychain).
     pub async fn dispatch_command(&self, cmd: CoreCommand) -> CoreResult<Value> {
-        // Fast path: pure local vault & SQLite commands bypass `self.runtime.lock().await`
-        // completely so UI reads/drafts never block behind slow network IQs!
+        // Fast path: pure local vault & SQLite commands bypass every session mutex completely
+        // so UI reads/drafts never block behind slow network IQs!
         if let Some(fast_res) = self.try_dispatch_local_fast_path(&cmd).await {
             return fast_res;
         }
 
-        // Lock-free connection verification / wake nudge: immediately wakes any sleeping
-        // reconnect backoff and (when `force_ping`) arms a short-timeout liveness probe.
+        // Lock-free per-account connection verification / wake nudge: wakes ONLY the target
+        // account's sleeping reconnect backoff or arms/clamps a short-timeout liveness probe
+        // without disrupting sibling accounts.
         if let CoreCommand::VerifyConnection {
             account_jid,
             force_ping,
         } = &cmd
         {
             let bare = canonical_bare_jid(account_jid);
-            if *force_ping {
-                self.nudge_reconnect("verify_connection");
-            } else {
-                self.nudge_reconnect_inner("verify_connection", false);
-            }
-            return Ok(json!({ "ok": true, "accountJid": bare, "nudged": true }));
-        }
-
-        let should_refresh_handles = command_mutates_snapshot_meta(&cmd);
-
-        let connect_after = match &cmd {
-            CoreCommand::AddAccount { config } if config.auto_connect => {
-                Some(canonical_bare_jid(&config.jid))
-            }
-            CoreCommand::Connect { account_jid } => Some(canonical_bare_jid(account_jid)),
-            _ => None,
-        };
-        let target_account_jid = yakyu_core::runtime::command_account_jid(&cmd)
-            .map(|j| canonical_bare_jid(&j));
-        let disconnect_before = match &cmd {
-            CoreCommand::Disconnect { account_jid, .. }
-            | CoreCommand::RemoveAccount { account_jid, .. } => {
-                Some(canonical_bare_jid(account_jid))
-            }
-            _ => None,
-        };
-        let remove_state_after = match &cmd {
-            CoreCommand::RemoveAccount { account_jid, .. } => Some(canonical_bare_jid(account_jid)),
-            _ => None,
-        };
-        let delete_conv_after = match &cmd {
-            CoreCommand::DeleteConversation {
-                account_jid,
-                conversation_jid,
-            } => Some((
-                canonical_bare_jid(account_jid),
-                canonical_bare_jid(conversation_jid),
-            )),
-            _ => None,
-        };
-        let forget_openpgp_after = match &cmd {
-            CoreCommand::RemoveAccount {
-                account_jid,
-                purge_data: true,
-                preserve_openpgp_keys: false,
-                ..
-            } => Some(canonical_bare_jid(account_jid)),
-            _ => None,
-        };
-
-        // Suppress auto-reconnect BEFORE disconnecting so the pump loop can never race
-        // to reconnect an account the user explicitly disconnected or removed.
-        if let Some(ref bare) = disconnect_before {
-            self.mark_user_disconnected(bare);
+            let nudged = self.nudge_single_account(&bare, "verify_connection", *force_ping);
+            return Ok(json!({ "ok": true, "accountJid": bare, "nudged": nudged }));
         }
 
         // 3-phase prepare + dial-outside-lock for `CoreCommand::AddAccount`:
-        // Phase 1 opens SQLite (`spawn_blocking`) and unlocks OpenPGP keys outside `runtime.lock()`.
-        // Phase 2 inserts the session and populates `fast_handles` immediately so local reads
-        // (`ListSecondaryKeys`, `LoadMessages`, `GetOpenPgpStatus`) never block behind network dial.
-        // Phase 3 (when `auto_connect`) dials TCP/TLS outside `runtime.lock()` before attaching.
+        // Phase 1 opens SQLite (`spawn_blocking`) and unlocks OpenPGP keys off-lock.
+        // Phase 2 inserts the isolated `AccountSlot` and populates `fast_handles` immediately
+        // so local reads (`ListSecondaryKeys`, `LoadMessages`, `GetOpenPgpStatus`) never block.
+        // Phase 3 (when `auto_connect`) dials TCP/TLS completely off-lock before attaching.
         if let CoreCommand::AddAccount { mut config } = cmd {
             let bare_pre = canonical_bare_jid(&config.jid);
             let gen_before = self.disconnect_generation(&bare_pre);
@@ -1319,7 +1777,7 @@ impl YakyuCoreHost {
             let vault: Arc<dyn KeyVaultBackend> = self.key_vault.clone();
             let (bare, session) = YakyuRuntime::prepare_native_session_with_vault(
                 config,
-                dir_buf.clone(),
+                dir_buf,
                 vault,
                 self.event_bus.clone(),
             )
@@ -1330,25 +1788,12 @@ impl YakyuCoreHost {
                     "addAccount cancelled by disconnect/remove for {bare}"
                 )));
             }
-            let dial_cfg = {
-                let _guard = self.enter_command();
-                let mut rt = self.runtime.lock().await;
-                if self.disconnect_generation(&bare) != gen_before {
-                    return Err(CoreError::NotConnected(format!(
-                        "addAccount cancelled by disconnect/remove for {bare}"
-                    )));
-                }
-                rt.insert_prepared_session(bare.clone(), dir_buf, session);
-                self.account_registry_epoch.fetch_add(1, Ordering::SeqCst);
-                self.refresh_fast_handles_from_runtime(&rt, &bare);
-                self.resident_accounts
-                    .store(rt.list_accounts().len(), Ordering::Relaxed);
-                if auto_connect {
-                    Some(rt.prepare_native_transport_config(&bare)?)
-                } else {
-                    None
-                }
+            let dial_cfg = if auto_connect {
+                Some(yakyu_core::runtime::build_native_transport_config(&session)?)
+            } else {
+                None
             };
+            let slot = self.insert_slot(bare.clone(), session);
 
             let Some(net_cfg) = dial_cfg else {
                 return Ok(json!({ "accountJid": bare }));
@@ -1362,33 +1807,30 @@ impl YakyuCoreHost {
                     "connect cancelled by disconnect for {bare}"
                 )));
             }
-            let _guard = self.enter_command();
+            let _guard = slot.enter_command();
             let result = {
-                let mut rt = self.runtime.lock().await;
+                let mut session_guard = slot.session.lock().await;
                 if self.disconnect_generation(&bare) != gen_before {
                     return Err(CoreError::NotConnected(format!(
                         "connect cancelled by disconnect for {bare}"
                     )));
                 }
-                if rt
-                    .account(&bare)
-                    .map(|acc| acc.is_connected())
-                    .unwrap_or(false)
-                {
-                    self.refresh_fast_handles_from_runtime(&rt, &bare);
+                let session = session_guard
+                    .as_mut()
+                    .ok_or_else(|| CoreError::AccountNotFound(bare.clone()))?;
+                if session.is_connected() {
+                    self.refresh_fast_handles_from_session(&slot, session);
                     return Ok(json!({ "accountJid": bare }));
                 }
                 let attach_res = tokio::time::timeout(
                     ATTACH_BOOTSTRAP_TIMEOUT,
-                    rt.attach_and_bootstrap_native_account(&bare, transport),
+                    yakyu_core::runtime::attach_and_bootstrap_native_session(session, transport),
                 )
                 .await;
                 let res = match attach_res {
                     Ok(inner) => inner.map(|()| json!({ "accountJid": bare })),
                     Err(_elapsed) => {
-                        if let Ok(acc) = rt.account_mut(&bare) {
-                            acc.drop_dead_connection_preserving_sm().await;
-                        }
+                        session.drop_dead_connection_preserving_sm().await;
                         Err(CoreError::Internal(format!(
                             "attach/bootstrap timed out after {}s for {bare}",
                             ATTACH_BOOTSTRAP_TIMEOUT.as_secs()
@@ -1396,22 +1838,13 @@ impl YakyuCoreHost {
                     }
                 };
                 if self.disconnect_generation(&bare) != gen_before {
-                    let _ = rt
-                        .dispatch(CoreCommand::Disconnect {
-                            account_jid: bare.clone(),
-                            invalidate_fast_token: false,
-                        })
-                        .await;
-                    self.refresh_fast_handles_from_runtime(&rt, &bare);
-                    self.resident_accounts
-                        .store(rt.list_accounts().len(), Ordering::Relaxed);
+                    let _ = session.disconnect().await;
+                    self.refresh_fast_handles_from_session(&slot, session);
                     return Err(CoreError::NotConnected(format!(
                         "connect cancelled by disconnect for {bare}"
                     )));
                 }
-                self.refresh_fast_handles_from_runtime(&rt, &bare);
-                self.resident_accounts
-                    .store(rt.list_accounts().len(), Ordering::Relaxed);
+                self.refresh_fast_handles_from_session(&slot, session);
                 if res.is_ok() {
                     self.register_connected_account(&bare);
                 }
@@ -1422,8 +1855,8 @@ impl YakyuCoreHost {
 
         // 3-phase upload-outside-lock for `CoreCommand::UploadFile`:
         // Phase 1 base64-decodes and (optionally) AES-GCM encrypts on `spawn_blocking`.
-        // Phase 2 acquires `runtime.lock()` ONLY for the short XEP-0363 `RequestUploadSlot` IQ.
-        // Phase 3 performs the HTTP PUT transfer completely outside `runtime.lock()`.
+        // Phase 2 acquires ONLY this account's `slot.session` lock for the short XEP-0363 IQ.
+        // Phase 3 performs the HTTP PUT transfer completely outside every lock.
         if let CoreCommand::UploadFile {
             account_jid,
             filename,
@@ -1443,32 +1876,33 @@ impl YakyuCoreHost {
             let size = prepared.size();
             let upload_ct = prepared.upload_content_type.clone();
             let bare = canonical_bare_jid(&account_jid);
+            let slot = self.require_slot(&bare)?;
 
             let (slot_val, allow_loopback) = {
-                let _guard = self.enter_command();
-                let mut rt = self.runtime.lock().await;
-                let allow_loopback = rt.account(&bare)?.allows_loopback_upload();
-                let rx_before = rt
-                    .account(&bare)
-                    .ok()
-                    .map(|acc| acc.inbound_frame_count())
-                    .unwrap_or(0);
-                let out = rt
-                    .dispatch(CoreCommand::RequestUploadSlot {
-                        account_jid: bare.clone(),
-                        filename: prepared.filename.clone(),
-                        size,
-                        content_type: upload_ct,
-                        upload_service_jid,
-                        suggested_retention_seconds: None,
-                    })
-                    .await?;
-                let advanced = rt
-                    .account(&bare)
-                    .ok()
-                    .map(|acc| acc.is_connected() && acc.inbound_frame_count() > rx_before)
-                    .unwrap_or(false);
-                if advanced {
+                let _guard = slot.enter_command();
+                let mut session_guard = slot.session.lock().await;
+                let session = session_guard
+                    .as_mut()
+                    .ok_or_else(|| CoreError::AccountNotFound(bare.clone()))?;
+                let allow_loopback = session.allows_loopback_upload();
+                let rx_before = session.inbound_frame_count();
+                let out = Box::pin(session.execute_command(CoreCommand::RequestUploadSlot {
+                    account_jid: bare.clone(),
+                    filename: prepared.filename.clone(),
+                    size,
+                    content_type: upload_ct,
+                    upload_service_jid,
+                    suggested_retention_seconds: None,
+                }))
+                .await;
+                let out = match out {
+                    Ok(v) => v,
+                    Err(err) => {
+                        self.refresh_fast_handles_from_session(&slot, session);
+                        return Err(err);
+                    }
+                };
+                if session.is_connected() && session.inbound_frame_count() > rx_before {
                     self.record_keepalive_activity(&bare);
                 }
                 (out, allow_loopback)
@@ -1506,24 +1940,23 @@ impl YakyuCoreHost {
         }
 
         // 3-phase dial-outside-lock for `CoreCommand::Connect` so DNS/TCP/TLS connect
-        // NEVER stalls other accounts or local IPC commands!
-        // Crucially, do NOT call `register_connected_account(&bare)` before dialing —
-        // otherwise the pump loop wakes mid-dial, sees `!is_connected()`, emits a spurious
-        // `Reconnecting`, and loops forever on dial/auth errors. Instead, snapshot
-        // `disconnect_generation(&bare)` to detect any Disconnect/RemoveAccount during Phase 2.
+        // NEVER stalls sibling accounts or local IPC commands!
         if let CoreCommand::Connect { ref account_jid } = cmd {
             enum ConnectPlan {
                 AlreadyConnected(Value),
                 Dial(yakyu_core::NativeTransportConfig),
             }
             let bare = canonical_bare_jid(account_jid);
+            let slot = self.require_slot(&bare)?;
             let gen_before = self.disconnect_generation(&bare);
             let plan = {
-                let _guard = self.enter_command();
-                let rt = self.runtime.lock().await;
-                let acc = rt.account(&bare)?;
+                let _guard = slot.enter_command();
+                let session_guard = slot.session.lock().await;
+                let acc = session_guard
+                    .as_ref()
+                    .ok_or_else(|| CoreError::AccountNotFound(bare.clone()))?;
                 if acc.is_connected() {
-                    self.refresh_fast_handles_from_runtime(&rt, &bare);
+                    self.refresh_fast_handles_from_session(&slot, acc);
                     if self.disconnect_generation(&bare) == gen_before {
                         self.register_connected_account(&bare);
                     }
@@ -1534,7 +1967,7 @@ impl YakyuCoreHost {
                         "status": acc.status(),
                     }))
                 } else {
-                    ConnectPlan::Dial(rt.prepare_native_transport_config(&bare)?)
+                    ConnectPlan::Dial(yakyu_core::runtime::build_native_transport_config(acc)?)
                 }
             };
             let net_cfg = match plan {
@@ -1549,34 +1982,31 @@ impl YakyuCoreHost {
                     "connect cancelled by disconnect for {bare}"
                 )));
             }
-            let _guard = self.enter_command();
+            let _guard = slot.enter_command();
             let result = {
-                let mut rt = self.runtime.lock().await;
+                let mut session_guard = slot.session.lock().await;
                 if self.disconnect_generation(&bare) != gen_before {
                     return Err(CoreError::NotConnected(format!(
                         "connect cancelled by disconnect for {bare}"
                     )));
                 }
-                if rt
-                    .account(&bare)
-                    .map(|acc| acc.is_connected())
-                    .unwrap_or(false)
-                {
+                let session = session_guard
+                    .as_mut()
+                    .ok_or_else(|| CoreError::AccountNotFound(bare.clone()))?;
+                if session.is_connected() {
                     // Concurrent Connect already succeeded; drop duplicate transport cleanly.
-                    self.refresh_fast_handles_from_runtime(&rt, &bare);
+                    self.refresh_fast_handles_from_session(&slot, session);
                     return Ok(json!({ "connected": true, "accountJid": bare }));
                 }
                 let attach_res = tokio::time::timeout(
                     ATTACH_BOOTSTRAP_TIMEOUT,
-                    rt.attach_and_bootstrap_native_account(&bare, transport),
+                    yakyu_core::runtime::attach_and_bootstrap_native_session(session, transport),
                 )
                 .await;
                 let res = match attach_res {
                     Ok(inner) => inner.map(|()| json!({ "connected": true, "accountJid": bare })),
                     Err(_elapsed) => {
-                        if let Ok(acc) = rt.account_mut(&bare) {
-                            acc.drop_dead_connection_preserving_sm().await;
-                        }
+                        session.drop_dead_connection_preserving_sm().await;
                         Err(CoreError::Internal(format!(
                             "attach/bootstrap timed out after {}s for {bare}",
                             ATTACH_BOOTSTRAP_TIMEOUT.as_secs()
@@ -1584,22 +2014,13 @@ impl YakyuCoreHost {
                     }
                 };
                 if self.disconnect_generation(&bare) != gen_before {
-                    let _ = rt
-                        .dispatch(CoreCommand::Disconnect {
-                            account_jid: bare.clone(),
-                            invalidate_fast_token: false,
-                        })
-                        .await;
-                    self.refresh_fast_handles_from_runtime(&rt, &bare);
-                    self.resident_accounts
-                        .store(rt.list_accounts().len(), Ordering::Relaxed);
+                    let _ = session.disconnect().await;
+                    self.refresh_fast_handles_from_session(&slot, session);
                     return Err(CoreError::NotConnected(format!(
                         "connect cancelled by disconnect for {bare}"
                     )));
                 }
-                self.refresh_fast_handles_from_runtime(&rt, &bare);
-                self.resident_accounts
-                    .store(rt.list_accounts().len(), Ordering::Relaxed);
+                self.refresh_fast_handles_from_session(&slot, session);
                 if res.is_ok() {
                     self.register_connected_account(&bare);
                 }
@@ -1608,74 +2029,86 @@ impl YakyuCoreHost {
             return result;
         }
 
-        let connect_after_gen = connect_after
-            .as_deref()
-            .map(|bare| self.disconnect_generation(bare));
-        let track_activity_for = if disconnect_before.is_none()
-            && remove_state_after.is_none()
-            && connect_after.is_none()
+        // RemoveAccount: suppress auto-reconnect, evict fast handles & slot, and purge
+        // SQLite files off-thread via `spawn_blocking` without stalling sibling accounts!
+        if let CoreCommand::RemoveAccount {
+            account_jid,
+            purge_data,
+            preserve_openpgp_keys,
+            invalidate_fast_token,
+        } = cmd
         {
-            yakyu_core::runtime::command_account_jid(&cmd).map(|j| canonical_bare_jid(&j))
-        } else {
-            None
-        };
-
-        let _guard = self.enter_command();
-        let result = {
-            let mut rt = self.runtime.lock().await;
-            // Evict `fast_handles` and bump `account_registry_epoch` BEFORE awaiting
-            // `RemoveAccount` (which disconnects & purges SQLite) so no concurrent lock-free
-            // `yakyu_core_snapshot` can read a half-purged store or resurrect the deleted account
-            // into `unread_tracker` / `resident_accounts`.
-            if let Some(ref bare) = remove_state_after {
-                if let Ok(mut map) = self.fast_handles.lock() {
-                    map.remove(bare);
+            let bare = canonical_bare_jid(&account_jid);
+            self.mark_user_disconnected(&bare);
+            let (removed_slot, remaining_count) = if let Ok(mut map) = self.accounts.lock() {
+                let removed = map.remove(&bare);
+                if let Ok(mut fh) = self.fast_handles.lock() {
+                    fh.remove(&bare);
                 }
-                self.account_registry_epoch.fetch_add(1, Ordering::SeqCst);
-            }
-            let rx_before = track_activity_for
-                .as_deref()
-                .and_then(|bare| rt.account(bare).ok())
-                .map(|acc| acc.inbound_frame_count())
-                .unwrap_or(0);
-            let out = rt.dispatch(cmd).await;
-            if let Some(ref bare) = target_account_jid {
-                if (should_refresh_handles && remove_state_after.is_none()) || out.is_err() {
-                    self.refresh_fast_handles_from_runtime(&rt, bare);
+                (removed, map.len())
+            } else {
+                if let Ok(mut fh) = self.fast_handles.lock() {
+                    fh.remove(&bare);
                 }
-            }
+                (None, 0)
+            };
+            self.account_registry_epoch.fetch_add(1, Ordering::SeqCst);
             self.resident_accounts
-                .store(rt.list_accounts().len(), Ordering::Relaxed);
-            // Synchronize pump/disconnect state INSIDE `rt.lock()` so Disconnect/RemoveAccount
-            // can never race with Connect/AddAccount(auto_connect=true)!
-            if out.is_ok() {
-                if let Some(ref bare) = track_activity_for {
-                    let advanced = rt
-                        .account(bare)
-                        .ok()
-                        .map(|acc| acc.is_connected() && acc.inbound_frame_count() > rx_before)
-                        .unwrap_or(false);
-                    if advanced {
-                        self.record_keepalive_activity(bare);
-                    }
-                }
-                if let (Some(ref bare), Some(gen_before)) = (&connect_after, connect_after_gen) {
-                    if self.disconnect_generation(bare) == gen_before {
-                        self.register_connected_account(bare);
-                    }
-                }
-                if let Some(ref bare) = disconnect_before {
-                    self.mark_user_disconnected(bare);
-                }
-                if let Some(ref bare) = remove_state_after {
-                    self.remove_account_state(bare);
-                }
-            }
-            out
-        };
+                .store(remaining_count, Ordering::Relaxed);
 
-        if result.is_ok() {
-            if let Some(bare) = remove_state_after {
+            let had_slot = removed_slot.is_some();
+            let result = if let Some(slot) = removed_slot {
+                slot.abort_pump_task();
+                let _guard = slot.enter_command();
+                let owned_sess = {
+                    let mut session_guard = slot.session.lock().await;
+                    session_guard.take()
+                };
+                // Re-evict `fast_handles` after taking `owned_sess` (unless a replacement slot
+                // has already been installed) so any `Arc<dyn AccountStore>` clone is dropped
+                // before `remove_and_purge_session` deletes SQLite files.
+                if let Ok(accounts) = self.accounts.lock() {
+                    if !accounts
+                        .get(&bare)
+                        .is_some_and(|cur| !Arc::ptr_eq(cur, &slot))
+                    {
+                        if let Ok(mut map) = self.fast_handles.lock() {
+                            map.remove(&bare);
+                        }
+                    }
+                }
+                if let Some(sess) = owned_sess {
+                    yakyu_core::runtime::remove_and_purge_session(
+                        sess,
+                        Some(self.data_dir.clone()),
+                        purge_data,
+                        preserve_openpgp_keys,
+                        invalidate_fast_token,
+                    )
+                    .await
+                } else if purge_data {
+                    yakyu_core::runtime::purge_orphaned_account_data(
+                        &bare,
+                        Some(self.data_dir.clone()),
+                        preserve_openpgp_keys,
+                    )
+                    .await
+                } else {
+                    Err(CoreError::AccountNotFound(bare.clone()))
+                }
+            } else if purge_data {
+                yakyu_core::runtime::purge_orphaned_account_data(
+                    &bare,
+                    Some(self.data_dir.clone()),
+                    preserve_openpgp_keys,
+                )
+                .await
+            } else {
+                Err(CoreError::AccountNotFound(bare.clone()))
+            };
+
+            if had_slot || result.is_ok() {
+                self.remove_account_state(&bare);
                 let new_total = self
                     .unread_tracker
                     .lock()
@@ -1683,15 +2116,7 @@ impl YakyuCoreHost {
                     .unwrap_or(0);
                 self.unread_total.store(new_total, Ordering::Relaxed);
             }
-            if let Some((acc, conv)) = delete_conv_after {
-                let new_total = self
-                    .unread_tracker
-                    .lock()
-                    .map(|mut tracker| tracker.remove_conversation(&acc, &conv))
-                    .unwrap_or_else(|_| self.unread_total.load(Ordering::Relaxed));
-                self.unread_total.store(new_total, Ordering::Relaxed);
-            }
-            if let Some(bare) = forget_openpgp_after {
+            if result.is_ok() && purge_data && !preserve_openpgp_keys {
                 let vault = Arc::clone(&self.key_vault);
                 let bare_for_err = bare.clone();
                 match tokio::task::spawn_blocking(move || vault.forget(&bare)).await {
@@ -1707,6 +2132,115 @@ impl YakyuCoreHost {
                         )));
                     }
                 }
+            }
+            return result;
+        }
+
+        if let CoreCommand::ListAccounts = cmd {
+            let slots = self.sorted_slots();
+            let mut items = Vec::with_capacity(slots.len());
+            for (jid, slot) in slots {
+                if let Ok(guard) = slot.session.try_lock() {
+                    if let Some(sess) = guard.as_ref() {
+                        items.push(json!({
+                            "accountJid": sess.account_jid(),
+                            "boundJid": sess.bound_jid(),
+                            "status": sess.status(),
+                        }));
+                        continue;
+                    }
+                }
+                if let Ok(map) = self.fast_handles.lock() {
+                    if let Some(h) = map.get(&jid) {
+                        items.push(json!({
+                            "accountJid": h.snapshot_meta.account_jid,
+                            "boundJid": h.snapshot_meta.bound_jid,
+                            "status": h.snapshot_meta.status,
+                        }));
+                    }
+                }
+            }
+            return Ok(Value::Array(items));
+        }
+
+        if let CoreCommand::GetSnapshot {
+            account_jid,
+            recent_messages_limit,
+        } = cmd
+        {
+            let snap = self
+                .build_snapshot_preferring_live(
+                    account_jid.as_deref(),
+                    recent_messages_limit.unwrap_or(DEFAULT_SNAPSHOT_RECENT_MESSAGES_LIMIT),
+                )
+                .await?;
+            self.event_bus.emit(CoreEvent::SnapshotReady {
+                snapshot: snap.clone(),
+            });
+            return serde_json::to_value(snap).map_err(CoreError::from);
+        }
+
+        let should_refresh_handles = command_mutates_snapshot_meta(&cmd);
+        let is_disconnect = matches!(&cmd, CoreCommand::Disconnect { .. });
+        let delete_conv_after = match &cmd {
+            CoreCommand::DeleteConversation {
+                account_jid,
+                conversation_jid,
+            } => Some((
+                canonical_bare_jid(account_jid),
+                canonical_bare_jid(conversation_jid),
+            )),
+            _ => None,
+        };
+        let bare = yakyu_core::runtime::command_account_jid(&cmd)
+            .map(|j| canonical_bare_jid(&j))
+            .ok_or_else(|| CoreError::InvalidArgument("command missing accountJid".into()))?;
+
+        // Suppress auto-reconnect BEFORE disconnecting so the account's pump loop can never
+        // race to reconnect an account the user explicitly disconnected.
+        if is_disconnect {
+            self.mark_user_disconnected(&bare);
+        }
+
+        let slot = self.require_slot(&bare)?;
+        let _guard = slot.enter_command();
+        let result = {
+            let mut session_guard = slot.session.lock().await;
+            let session = session_guard
+                .as_mut()
+                .ok_or_else(|| CoreError::AccountNotFound(bare.clone()))?;
+            let rx_before = session.inbound_frame_count();
+            let out = Box::pin(session.execute_command(cmd)).await;
+            if let Err(ref err) = out {
+                self.event_bus.emit(CoreEvent::Error {
+                    account_jid: Some(bare.clone()),
+                    code: err.code().to_string(),
+                    message: err.to_string(),
+                });
+            }
+            if should_refresh_handles || out.is_err() {
+                self.refresh_fast_handles_from_session(&slot, session);
+            }
+            if out.is_ok() {
+                if !is_disconnect && session.is_connected() && session.inbound_frame_count() > rx_before
+                {
+                    self.record_keepalive_activity(&bare);
+                }
+                if is_disconnect {
+                    self.mark_user_disconnected(&bare);
+                }
+            }
+            out
+        };
+
+        if result.is_ok() {
+            if let Some((acc, conv)) = delete_conv_after {
+                let new_total = self
+                    .unread_tracker
+                    .lock()
+                    .map(|mut tracker| tracker.remove_conversation(&acc, &conv))
+                    .unwrap_or_else(|_| self.unread_total.load(Ordering::Relaxed));
+                self.unread_total.store(new_total, Ordering::Relaxed);
             }
         }
         result
@@ -1724,43 +2258,39 @@ impl YakyuCoreHost {
         }
     }
 
-    /// Spawn the background `CoreEvent` forwarder and cooperative XMPP account pump loop.
-    /// Idempotent — calling more than once is a no-op.
+    /// Spawn the background `CoreEvent` forwarder and enable independent per-account XMPP pump
+    /// tasks for every connected/reconnecting account. Idempotent — calling more than once is a no-op.
     pub fn start_background_tasks(self: &Arc<Self>, app: AppHandle) {
         if self.background_started.swap(true, Ordering::AcqRel) {
             return;
         }
+        let _ = self.self_weak.set(Arc::downgrade(self));
 
         // 1. EventBus consumer: streams JSON `CoreEvent`s to the active WebView, keeps
         //    unread counters + Dock/Tray badges synchronized, and posts native desktop OS
         //    notifications with already-decrypted OpenPGP previews while hidden or headless.
         let host_for_events = Arc::clone(self);
         let app_for_events = app.clone();
+        let mut sub = self.event_bus.subscribe_sequenced();
         tauri::async_runtime::spawn(async move {
-            let mut sub = {
-                let rt = host_for_events.runtime.lock().await;
-                rt.event_bus().subscribe_sequenced()
-            };
-
             while let Some((ev_seq, event)) = sub.next().await {
                 host_for_events.handle_core_event(&app_for_events, ev_seq, &event);
             }
         });
 
-        // 2. Cooperative multi-account XMPP pump loop: sleeps at 0% CPU when no accounts
-        //    are connected and yields instantaneously whenever a Tauri IPC command arrives.
-        let host_for_pump = Arc::clone(self);
-        tauri::async_runtime::spawn(async move {
-            host_for_pump.run_pump_loop().await;
-        });
-    }
-
-    fn enter_command(&self) -> CommandPriorityGuard {
-        self.pending_commands.fetch_add(1, Ordering::SeqCst);
-        self.command_notify.notify_waiters();
-        CommandPriorityGuard {
-            pending_commands: Arc::clone(&self.pending_commands),
-            command_cleared: Arc::clone(&self.command_cleared),
+        // 2. Spawn independent per-account pump tasks for any accounts already desired-connected.
+        let desired_jids: Vec<String> = self
+            .account_states
+            .lock()
+            .map(|map| {
+                map.iter()
+                    .filter(|(_, st)| st.backoff.should_reconnect())
+                    .map(|(jid, _)| jid.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        for jid in desired_jids {
+            self.ensure_account_pump_running(&jid);
         }
     }
 
@@ -1926,13 +2456,18 @@ impl YakyuCoreHost {
                     };
 
                     if deliver_natively {
-                        if let Err(err) = crate::notifications::post_core_notification(payload) {
-                            tracing::warn!(
-                                error = %err,
-                                account = %payload.account_jid,
-                                "yakyu-core: failed to post native OS notification"
-                            );
-                        }
+                        let payload_owned = payload.clone();
+                        tauri::async_runtime::spawn_blocking(move || {
+                            if let Err(err) =
+                                crate::notifications::post_core_notification(&payload_owned)
+                            {
+                                tracing::warn!(
+                                    error = %err,
+                                    account = %payload_owned.account_jid,
+                                    "yakyu-core: failed to post native OS notification"
+                                );
+                            }
+                        });
                     }
                 }
             }
@@ -1949,19 +2484,58 @@ impl YakyuCoreHost {
     }
 
     /// Cancel any active reconnect backoff timers and trigger an immediate keepalive liveness
-    /// check on live connections (called on OS sleep/wake, activation after wake, network
-    /// change, or `CoreCommand::VerifyConnection` on Desktop & Mobile).
+    /// check on live connections across ALL desired-connected accounts (called on OS sleep/wake,
+    /// activation after wake, or system network change).
     pub fn nudge_reconnect(&self, reason: &str) {
         self.nudge_reconnect_inner(reason, true);
+    }
+
+    /// Wake a single account's sleeping reconnect backoff or (when `force_ping`) arm/clamp a
+    /// fast [`VERIFY_PING_TIMEOUT`] liveness probe WITHOUT disrupting sibling accounts.
+    pub fn nudge_single_account(&self, account_jid: &str, reason: &str, force_ping: bool) -> bool {
+        let canonical = canonical_bare_jid(account_jid);
+        let now = Instant::now();
+        let mut nudged = false;
+
+        if let Ok(mut map) = self.account_states.lock() {
+            if let Some(state) = map.get_mut(&canonical) {
+                if state.backoff.should_reconnect() {
+                    if !state.live_connected {
+                        state.in_flight_dial_gen = None;
+                        state.next_retry_at = Some(now);
+                        nudged = true;
+                    } else if force_ping {
+                        if let Some(dl) = state.pending_ping_deadline {
+                            state.pending_ping_deadline = Some(dl.min(now + VERIFY_PING_TIMEOUT));
+                        } else {
+                            state.ping_due_now = true;
+                        }
+                        nudged = true;
+                    }
+                }
+            }
+        }
+
+        if nudged {
+            tracing::info!(
+                account = %canonical,
+                reason,
+                force_ping,
+                "yakyu-core: single-account verify/wake nudge triggered"
+            );
+            self.ensure_account_pump_running(&canonical);
+        }
+        nudged
     }
 
     fn nudge_reconnect_inner(&self, reason: &str, force_ping: bool) {
         let now = Instant::now();
         let mut nudged_reconnecting = 0usize;
         let mut nudged_connected = 0usize;
+        let mut nudged_jids: Vec<String> = Vec::new();
 
         if let Ok(mut map) = self.account_states.lock() {
-            for state in map.values_mut() {
+            for (jid, state) in map.iter_mut() {
                 if !state.backoff.should_reconnect() {
                     continue;
                 }
@@ -1970,9 +2544,15 @@ impl YakyuCoreHost {
                     state.in_flight_dial_gen = None;
                     state.next_retry_at = Some(now);
                     nudged_reconnecting += 1;
+                    nudged_jids.push(jid.clone());
                 } else if force_ping {
-                    state.ping_due_now = true;
+                    if let Some(dl) = state.pending_ping_deadline {
+                        state.pending_ping_deadline = Some(dl.min(now + VERIFY_PING_TIMEOUT));
+                    } else {
+                        state.ping_due_now = true;
+                    }
                     nudged_connected += 1;
+                    nudged_jids.push(jid.clone());
                 }
             }
         }
@@ -1985,343 +2565,112 @@ impl YakyuCoreHost {
                 "yakyu-core: wake/network nudge triggered immediate reconnect/keepalive check"
             );
             self.nudge_tx.send_modify(|seq| *seq = seq.wrapping_add(1));
-            self.pump_notify.notify_waiters();
+            for jid in nudged_jids {
+                self.ensure_account_pump_running(&jid);
+            }
         }
     }
 
-    async fn run_pump_loop(&self) {
-        let mut cursor: usize = 0;
-        let mut nudge_rx = self.nudge_tx.subscribe();
-        let (dial_tx, mut dial_rx) = mpsc::unbounded_channel::<DialResult>();
+    /// Snapshot the pump schedule state for one account.
+    fn snapshot_single_account_state(&self, account_jid: &str) -> Option<AccountPumpState> {
+        let canonical = canonical_bare_jid(account_jid);
+        self.account_states
+            .lock()
+            .ok()
+            .and_then(|map| map.get(&canonical).cloned())
+    }
 
-        loop {
-            // Enable `command_cleared` BEFORE reading `pending_commands` (SeqCst Dekker ordering)
-            // so a concurrent `CommandPriorityGuard::drop` can never cause a lost wakeup deadlock.
-            loop {
-                let cleared = self.command_cleared.notified();
-                tokio::pin!(cleared);
-                cleared.as_mut().enable();
-                if self.pending_commands.load(Ordering::SeqCst) == 0 {
-                    break;
-                }
-                cleared.await;
-            }
-
-            // Drain any completed background TCP/TLS dials immediately before inspecting schedules.
-            let mut processed_dial = false;
-            while let Ok(dial_res) = dial_rx.try_recv() {
-                self.finish_background_dial(dial_res).await;
-                processed_dial = true;
-                if self.pending_commands.load(Ordering::SeqCst) > 0 {
-                    break;
-                }
-            }
-            if processed_dial {
-                tokio::task::yield_now().await;
-                continue;
-            }
-
-            // Enable `pump_notify` BEFORE reading `account_states` so a concurrent
-            // `register_connected_account` / `mark_reconnected` / `nudge_reconnect` can never
-            // cause a lost wakeup deadlock.
-            let pump_notified = self.pump_notify.notified();
-            tokio::pin!(pump_notified);
-            pump_notified.as_mut().enable();
-
-            // Mark the latest wake/network nudge generation as observed before reading schedules.
-            let _ = nudge_rx.borrow_and_update();
-
-            let now = Instant::now();
-            let (
-                due_reconnects,
-                earliest_retry,
-                earliest_ping_deadline,
-                live_accounts,
-                any_desired,
-            ) = self.snapshot_pump_schedule(now);
-
-            if !any_desired {
-                tokio::select! {
-                    _ = &mut pump_notified => {}
-                    _ = nudge_rx.changed() => {}
-                    Some(dial_res) = dial_rx.recv() => {
-                        self.finish_background_dial(dial_res).await;
-                    }
-                }
-                continue;
-            }
-
-            // Spawn non-blocking background TCP/TLS dial tasks for all due reconnecting accounts
-            // without stalling `run_pump_loop` or starving healthy live sibling accounts!
-            for account_jid in due_reconnects {
-                if self.pending_commands.load(Ordering::SeqCst) > 0 {
-                    break;
-                }
-                self.spawn_background_dial(&account_jid, dial_tx.clone())
-                    .await;
-            }
-
-            // When all desired accounts are currently waiting in backoff or dialing in background,
-            // sleep without holding the runtime lock so IPC commands, completed dials, and wake
-            // nudges interrupt instantaneously.
-            if live_accounts.is_empty() {
-                let cmd_notified = self.command_notify.notified();
-                tokio::pin!(cmd_notified);
-                cmd_notified.as_mut().enable();
-                if self.pending_commands.load(Ordering::SeqCst) > 0 {
-                    continue;
-                }
-
-                if let Some(retry_at) = earliest_retry {
-                    tokio::select! {
-                        biased;
-                        _ = &mut cmd_notified => {}
-                        Some(dial_res) = dial_rx.recv() => {
-                            self.finish_background_dial(dial_res).await;
+    /// Process one already-polled XMPP event on `session` uncancellably.
+    /// Returns `true` if the session remains connected, or `false` if reconnect was scheduled.
+    async fn process_polled_event(
+        &self,
+        slot: &Arc<AccountSlot>,
+        session: &mut AccountSession,
+        account_jid: &str,
+        res: CoreResult<Option<yakyu_core::runtime::XmppEvent>>,
+    ) -> bool {
+        match res {
+            Ok(Some(xmpp_event)) => {
+                let mutates_snapshot_meta = event_mutates_snapshot_meta(&xmpp_event);
+                self.record_keepalive_activity(account_jid);
+                let process_res = Box::pin(session.process_xmpp_event(xmpp_event)).await;
+                match process_res {
+                    Ok(()) => {
+                        if mutates_snapshot_meta || !session.is_connected() {
+                            self.refresh_fast_handles_from_session(slot, session);
                         }
-                        _ = nudge_rx.changed() => {}
-                        _ = &mut pump_notified => {}
-                        _ = tokio::time::sleep_until(tokio::time::Instant::from_std(retry_at)) => {}
-                    }
-                } else {
-                    tokio::select! {
-                        biased;
-                        _ = &mut cmd_notified => {}
-                        Some(dial_res) = dial_rx.recv() => {
-                            self.finish_background_dial(dial_res).await;
+                        if !session.is_connected() {
+                            self.handle_unexpected_disconnect(
+                                account_jid,
+                                "XMPP session transitioned to disconnected",
+                            );
+                            return false;
                         }
-                        _ = nudge_rx.changed() => {}
-                        _ = &mut pump_notified => {}
-                    }
-                }
-                continue;
-            }
-
-            let account_count = live_accounts.len();
-            let (account_jid, last_keepalive_at, ping_due_now, pending_ping_deadline) =
-                live_accounts[cursor % account_count].clone();
-            cursor = cursor.wrapping_add(1);
-
-            // 1. If a non-blocking keepalive ping expired with zero inbound traffic, tear down
-            //    the dead socket cleanly via `drop_dead_connection` (preserving SM) and reconnect.
-            if let Some(deadline) = pending_ping_deadline {
-                if now >= deadline {
-                    self.handle_keepalive_ping_timeout(&account_jid).await;
-                    tokio::task::yield_now().await;
-                    continue;
-                }
-            } else {
-                // 2. Otherwise, if keepalive interval elapsed (or wake nudge requested a probe),
-                //    write `<r/>` + XEP-0199 ping uncancellably and arm `pending_ping_deadline`
-                //    without blocking for the pong inside `tokio::select!`.
-                let ping_due_at = last_keepalive_at + KEEPALIVE_PING_INTERVAL;
-                if ping_due_now || now >= ping_due_at {
-                    let probe_timeout = if ping_due_now {
-                        VERIFY_PING_TIMEOUT
-                    } else {
-                        KEEPALIVE_PING_TIMEOUT
-                    };
-                    self.send_keepalive_ping_for_account(&account_jid, probe_timeout)
-                        .await;
-                    tokio::task::yield_now().await;
-                    continue;
-                }
-            }
-
-            let mut rt = self.runtime.lock().await;
-            let cmd_notified = self.command_notify.notified();
-            tokio::pin!(cmd_notified);
-            cmd_notified.as_mut().enable();
-            if self.pending_commands.load(Ordering::SeqCst) > 0 {
-                drop(rt);
-                continue;
-            }
-
-            let still_connected = rt
-                .account(&account_jid)
-                .map(|acc| acc.is_connected())
-                .unwrap_or(false);
-            if !still_connected {
-                self.handle_unexpected_disconnect(
-                    &rt,
-                    &account_jid,
-                    "account session is no longer connected",
-                );
-                drop(rt);
-                continue;
-            }
-
-            // Run at most ONE cooperative background bootstrap step per pump iteration when no
-            // interactive IPC commands are pending and no inbound XMPP event is already buffered,
-            // refreshing `fast_handles` immediately before dropping `runtime.lock()` and yielding.
-            let has_pending_bootstrap = rt
-                .account(&account_jid)
-                .map(|acc| acc.has_pending_background_bootstrap())
-                .unwrap_or(false);
-            let mut polled = None;
-            let mut handled_before_select = false;
-            if has_pending_bootstrap && self.pending_commands.load(Ordering::SeqCst) == 0 {
-                let immediate = { std::pin::pin!(rt.poll_account_event(&account_jid)).now_or_never() };
-                if let Some(immediate_res) = immediate {
-                    polled = Some(immediate_res);
-                    handled_before_select = true;
-                } else {
-                    match self
-                        .run_background_bootstrap_step_for_account(&mut rt, &account_jid)
-                        .await
-                    {
-                        BootstrapStepOutcome::Stepped | BootstrapStepOutcome::Disconnected => {
-                            drop(rt);
-                            tokio::task::yield_now().await;
-                            continue;
-                        }
-                        BootstrapStepOutcome::Idle => {}
-                    }
-                }
-            }
-
-            if !handled_before_select {
-                let mut wake_at = pending_ping_deadline
-                    .unwrap_or_else(|| last_keepalive_at + KEEPALIVE_PING_INTERVAL);
-                if let Some(ping_dl) = earliest_ping_deadline {
-                    wake_at = wake_at.min(ping_dl);
-                }
-                if let Some(retry_at) = earliest_retry {
-                    wake_at = wake_at.min(retry_at);
-                }
-                if account_count > 1 {
-                    wake_at = wake_at.min(Instant::now() + MULTI_ACCOUNT_PUMP_SLICE);
-                }
-
-                // ONLY the cancel-safe `poll_account_event` is polled inside `tokio::select!`.
-                // `process_account_event` executes completely outside `select!` so incoming messages,
-                // OpenPGP decryption, SM counters, and SQLite writes can never be cancelled mid-flight.
-                let mut completed_dial: Option<DialResult> = None;
-                polled = tokio::select! {
-                    biased;
-                    _ = &mut cmd_notified => None,
-                    Some(dial_res) = dial_rx.recv() => {
-                        completed_dial = Some(dial_res);
-                        None
-                    }
-                    _ = nudge_rx.changed() => None,
-                    res = rt.poll_account_event(&account_jid) => Some(res),
-                    _ = tokio::time::sleep_until(tokio::time::Instant::from_std(wake_at)) => None,
-                };
-                if let Some(dial_res) = completed_dial {
-                    drop(rt);
-                    self.finish_background_dial(dial_res).await;
-                    tokio::task::yield_now().await;
-                    continue;
-                }
-            }
-
-            if let Some(res) = polled {
-                match res {
-                    Ok(Some(xmpp_event)) => {
-                        self.record_keepalive_activity(&account_jid);
-                        let process_res = rt.process_account_event(&account_jid, xmpp_event).await;
-                        match process_res {
-                            Ok(()) => {
-                                let disconnected = !rt
-                                    .account(&account_jid)
-                                    .map(|acc| acc.is_connected())
-                                    .unwrap_or(false);
-                                if disconnected {
-                                    self.handle_unexpected_disconnect(
-                                        &rt,
-                                        &account_jid,
-                                        "XMPP session transitioned to disconnected",
-                                    );
-                                }
-                            }
-                            Err(err) => {
-                                tracing::warn!(
-                                    account = %account_jid,
-                                    error = %err,
-                                    "yakyu-core: process_account_event failed"
-                                );
-                                let disconnected = !rt
-                                    .account(&account_jid)
-                                    .map(|acc| acc.is_connected())
-                                    .unwrap_or(false);
-                                if disconnected {
-                                    self.handle_unexpected_disconnect(
-                                        &rt,
-                                        &account_jid,
-                                        &err.to_string(),
-                                    );
-                                } else {
-                                    rt.event_bus().emit(CoreEvent::Error {
-                                        account_jid: Some(account_jid.clone()),
-                                        code: err.code().to_owned(),
-                                        message: err.to_string(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                    Ok(None) => {
-                        let _ = rt.drop_dead_connection(&account_jid).await;
-                        self.handle_unexpected_disconnect(
-                            &rt,
-                            &account_jid,
-                            "XMPP stream closed (EOF)",
-                        );
+                        true
                     }
                     Err(err) => {
-                        let still_connected = rt
-                            .account(&account_jid)
-                            .map(|acc| acc.is_connected())
-                            .unwrap_or(false);
-                        if still_connected {
-                            tracing::warn!(
-                                account = %account_jid,
-                                error = %err,
-                                "yakyu-core: non-fatal poll_account_event error while still connected"
-                            );
-                            rt.event_bus().emit(CoreEvent::Error {
-                                account_jid: Some(account_jid.clone()),
+                        tracing::warn!(
+                            account = %account_jid,
+                            error = %err,
+                            "yakyu-core: process_xmpp_event failed"
+                        );
+                        self.refresh_fast_handles_from_session(slot, session);
+                        if !session.is_connected() {
+                            self.handle_unexpected_disconnect(account_jid, &err.to_string());
+                            false
+                        } else {
+                            self.event_bus.emit(CoreEvent::Error {
+                                account_jid: Some(account_jid.to_owned()),
                                 code: err.code().to_owned(),
                                 message: err.to_string(),
                             });
-                        } else {
-                            let _ = rt.drop_dead_connection(&account_jid).await;
-                            self.handle_unexpected_disconnect(
-                                &rt,
-                                &account_jid,
-                                &err.to_string(),
-                            );
+                            true
                         }
                     }
                 }
             }
-
-            drop(rt);
-            tokio::task::yield_now().await;
+            Ok(None) => {
+                session.drop_dead_connection_preserving_sm().await;
+                self.refresh_fast_handles_from_session(slot, session);
+                self.handle_unexpected_disconnect(account_jid, "XMPP stream closed (EOF)");
+                false
+            }
+            Err(err) => {
+                if session.is_connected() {
+                    tracing::warn!(
+                        account = %account_jid,
+                        error = %err,
+                        "yakyu-core: non-fatal poll_next_xmpp_event error while still connected"
+                    );
+                    self.event_bus.emit(CoreEvent::Error {
+                        account_jid: Some(account_jid.to_owned()),
+                        code: err.code().to_owned(),
+                        message: err.to_string(),
+                    });
+                    true
+                } else {
+                    session.drop_dead_connection_preserving_sm().await;
+                    self.refresh_fast_handles_from_session(slot, session);
+                    self.handle_unexpected_disconnect(account_jid, &err.to_string());
+                    false
+                }
+            }
         }
     }
 
-    /// Execute one cooperative background bootstrap step for `account_jid`, closing any dead
-    /// socket and persisting SM counters (`drop_dead_connection`) before scheduling exponential
-    /// backoff reconnect if the session disconnected during the step.
-    async fn run_background_bootstrap_step_for_account(
+    /// Execute one cooperative background bootstrap step on an already-locked `session`,
+    /// closing any dead socket and persisting SM counters before scheduling exponential backoff
+    /// reconnect if the session disconnected during the step.
+    async fn run_background_bootstrap_step_for_session(
         &self,
-        rt: &mut YakyuRuntime,
+        slot: &Arc<AccountSlot>,
+        session: &mut AccountSession,
         account_jid: &str,
     ) -> BootstrapStepOutcome {
-        let rx_before = rt
-            .account(account_jid)
-            .map(|acc| acc.inbound_frame_count())
-            .unwrap_or(0);
-        let step_res = match rt.account_mut(account_jid) {
-            Ok(session) => session.run_next_background_bootstrap_step().await,
-            Err(err) => Err(err),
-        };
-        let (connected_after, rx_after) = rt
-            .account(account_jid)
-            .map(|acc| (acc.is_connected(), acc.inbound_frame_count()))
-            .unwrap_or((false, rx_before));
+        let rx_before = session.inbound_frame_count();
+        let step_res = session.run_next_background_bootstrap_step().await;
+        let connected_after = session.is_connected();
+        let rx_after = session.inbound_frame_count();
         if rx_after > rx_before {
             self.record_keepalive_activity(account_jid);
         }
@@ -2329,25 +2678,20 @@ impl YakyuCoreHost {
         match step_res {
             Ok(did_step) => {
                 if !connected_after {
-                    let _ = rt.drop_dead_connection(account_jid).await;
-                    self.refresh_fast_handles_from_runtime(rt, account_jid);
+                    session.drop_dead_connection_preserving_sm().await;
+                    self.refresh_fast_handles_from_session(slot, session);
                     self.handle_unexpected_disconnect(
-                        rt,
                         account_jid,
                         "XMPP session transitioned to disconnected during background bootstrap",
                     );
                     return BootstrapStepOutcome::Disconnected;
                 }
-                self.refresh_fast_handles_from_runtime(rt, account_jid);
+                self.refresh_fast_handles_from_session(slot, session);
                 if did_step {
                     BootstrapStepOutcome::Stepped
                 } else {
                     BootstrapStepOutcome::Idle
                 }
-            }
-            Err(CoreError::AccountNotFound(_)) => {
-                self.remove_account_state(account_jid);
-                BootstrapStepOutcome::Disconnected
             }
             Err(err) => {
                 tracing::warn!(
@@ -2356,17 +2700,13 @@ impl YakyuCoreHost {
                     "yakyu-core: background bootstrap step failed"
                 );
                 if !connected_after {
-                    let _ = rt.drop_dead_connection(account_jid).await;
-                    self.refresh_fast_handles_from_runtime(rt, account_jid);
-                    self.handle_unexpected_disconnect(rt, account_jid, &err.to_string());
+                    session.drop_dead_connection_preserving_sm().await;
+                    self.refresh_fast_handles_from_session(slot, session);
+                    self.handle_unexpected_disconnect(account_jid, &err.to_string());
                     return BootstrapStepOutcome::Disconnected;
                 }
-                self.refresh_fast_handles_from_runtime(rt, account_jid);
-                let still_pending = rt
-                    .account(account_jid)
-                    .map(|acc| acc.has_pending_background_bootstrap())
-                    .unwrap_or(false);
-                if still_pending {
+                self.refresh_fast_handles_from_session(slot, session);
+                if session.has_pending_background_bootstrap() {
                     BootstrapStepOutcome::Stepped
                 } else {
                     BootstrapStepOutcome::Idle
@@ -2375,29 +2715,50 @@ impl YakyuCoreHost {
         }
     }
 
+    #[cfg(test)]
+    async fn run_background_bootstrap_step_for_account(
+        &self,
+        account_jid: &str,
+    ) -> BootstrapStepOutcome {
+        let Some(slot) = self.get_slot(account_jid) else {
+            self.remove_account_state(account_jid);
+            return BootstrapStepOutcome::Disconnected;
+        };
+        let mut session_guard = slot.session.lock().await;
+        let Some(session) = session_guard.as_mut() else {
+            self.remove_account_state(account_jid);
+            return BootstrapStepOutcome::Disconnected;
+        };
+        self.run_background_bootstrap_step_for_session(&slot, session, account_jid)
+            .await
+    }
+
     /// Uncancellably send a fast `<r/>` + XEP-0199 ping write without blocking for the pong,
-    /// arming `pending_ping_deadline` so `run_pump_loop` checks liveness asynchronously via
-    /// cancel-safe `poll_account_event`.
-    async fn send_keepalive_ping_for_account(&self, account_jid: &str, timeout: Duration) {
-        if self.pending_commands.load(Ordering::SeqCst) > 0
+    /// arming `pending_ping_deadline` so the account's pump task checks liveness asynchronously
+    /// via cancel-safe `poll_next_xmpp_event`.
+    async fn send_keepalive_ping_for_slot(&self, slot: &Arc<AccountSlot>, timeout: Duration) {
+        let account_jid = slot.jid.as_str();
+        if slot.pending_commands.load(Ordering::SeqCst) > 0
             || !self.is_desired_connected(account_jid)
         {
             return;
         }
 
-        let mut rt = self.runtime.lock().await;
-        if self.pending_commands.load(Ordering::SeqCst) > 0
+        let mut session_guard = slot.session.lock().await;
+        if slot.pending_commands.load(Ordering::SeqCst) > 0
             || !self.is_desired_connected(account_jid)
         {
             return;
         }
 
-        match rt.send_keepalive_ping(account_jid).await {
+        let Some(session) = session_guard.as_mut() else {
+            self.remove_account_state(account_jid);
+            return;
+        };
+
+        match session.send_keepalive_ping().await {
             Ok(()) => {
                 self.arm_pending_ping_deadline(account_jid, Instant::now() + timeout);
-            }
-            Err(CoreError::AccountNotFound(_)) => {
-                self.remove_account_state(account_jid);
             }
             Err(err) => {
                 tracing::warn!(
@@ -2405,20 +2766,25 @@ impl YakyuCoreHost {
                     error = %err,
                     "yakyu-core: keepalive ping send failed; dropping dead socket and reconnecting"
                 );
-                let _ = rt.drop_dead_connection(account_jid).await;
-                self.handle_unexpected_disconnect(&rt, account_jid, &err.to_string());
+                session.drop_dead_connection_preserving_sm().await;
+                self.refresh_fast_handles_from_session(slot, session);
+                self.handle_unexpected_disconnect(account_jid, &err.to_string());
             }
         }
     }
 
-    /// Tear down a socket whose non-blocking keepalive ping timed out (`drop_dead_connection`
+    /// Tear down a socket whose non-blocking keepalive ping timed out (`drop_dead_connection_preserving_sm`
     /// persists the SM token and clears `is_connected()`) and schedule exponential backoff reconnect.
     async fn handle_keepalive_ping_timeout(&self, account_jid: &str) {
         if !self.is_desired_connected(account_jid) {
             return;
         }
+        let Some(slot) = self.get_slot(account_jid) else {
+            self.remove_account_state(account_jid);
+            return;
+        };
 
-        let mut rt = self.runtime.lock().await;
+        let mut session_guard = slot.session.lock().await;
         if !self.is_desired_connected(account_jid) {
             return;
         }
@@ -2426,33 +2792,73 @@ impl YakyuCoreHost {
         if !self.is_ping_deadline_expired(account_jid, Instant::now()) {
             return;
         }
-
-        // Before declaring the socket dead, perform a non-blocking poll: the server's pong or
-        // SM `<a/>` may already be waiting in `buffered_events` or the TCP receive buffer after
-        // a long command (`UploadFile` / `FetchMam`) held `runtime.lock()`.
-        let immediate = std::pin::pin!(rt.poll_account_event(account_jid)).now_or_never();
-        if let Some(Ok(Some(event))) = immediate {
-            self.record_keepalive_activity(account_jid);
-            let process_res = rt.process_account_event(account_jid, event).await;
-            let still_connected = rt
-                .account(account_jid)
-                .map(|acc| acc.is_connected())
-                .unwrap_or(false);
-            if still_connected && process_res.is_ok() {
-                return;
-            }
-            if !still_connected {
-                self.handle_unexpected_disconnect(
-                    &rt,
-                    account_jid,
-                    &process_res
-                        .err()
-                        .map(|e| e.to_string())
-                        .unwrap_or_else(|| "XMPP session transitioned to disconnected".into()),
-                );
-                return;
-            }
+        let Some(session) = session_guard.as_mut() else {
+            self.remove_account_state(account_jid);
             return;
+        };
+
+        // Before declaring the socket dead, drain any already-buffered event or allow a short
+        // 50ms grace window so a partial TLS/XML frame or queued pong finishes arriving cleanly.
+        let poll_res = if session.has_buffered_events() {
+            Some(session.poll_next_xmpp_event().await)
+        } else {
+            tokio::time::timeout(KEEPALIVE_TIMEOUT_GRACE, session.poll_next_xmpp_event())
+                .await
+                .ok()
+        };
+        match poll_res {
+            Some(Ok(Some(event))) => {
+                self.record_keepalive_activity(account_jid);
+                let mutates_snapshot_meta = event_mutates_snapshot_meta(&event);
+                let process_res = Box::pin(session.process_xmpp_event(event)).await;
+                let still_connected = session.is_connected();
+                if mutates_snapshot_meta || !still_connected || process_res.is_err() {
+                    self.refresh_fast_handles_from_session(&slot, session);
+                }
+                if !still_connected {
+                    self.handle_unexpected_disconnect(
+                        account_jid,
+                        &process_res
+                            .err()
+                            .map(|e| e.to_string())
+                            .unwrap_or_else(|| "XMPP session transitioned to disconnected".into()),
+                    );
+                } else if let Err(err) = process_res {
+                    tracing::warn!(
+                        account = %account_jid,
+                        error = %err,
+                        "yakyu-core: keepalive grace poll process_xmpp_event failed"
+                    );
+                    self.event_bus.emit(CoreEvent::Error {
+                        account_jid: Some(account_jid.to_owned()),
+                        code: err.code().to_owned(),
+                        message: err.to_string(),
+                    });
+                }
+                return;
+            }
+            Some(Ok(None)) => {
+                tracing::warn!(
+                    account = %account_jid,
+                    "yakyu-core: XMPP stream closed (EOF) during keepalive timeout grace poll; dropping socket and reconnecting"
+                );
+                session.drop_dead_connection_preserving_sm().await;
+                self.refresh_fast_handles_from_session(&slot, session);
+                self.handle_unexpected_disconnect(account_jid, "XMPP stream closed (EOF)");
+                return;
+            }
+            Some(Err(err)) => {
+                tracing::warn!(
+                    account = %account_jid,
+                    error = %err,
+                    "yakyu-core: poll error during keepalive timeout grace poll; dropping socket and reconnecting"
+                );
+                session.drop_dead_connection_preserving_sm().await;
+                self.refresh_fast_handles_from_session(&slot, session);
+                self.handle_unexpected_disconnect(account_jid, &err.to_string());
+                return;
+            }
+            None => {}
         }
 
         tracing::warn!(
@@ -2460,17 +2866,9 @@ impl YakyuCoreHost {
             timeout_secs = KEEPALIVE_PING_TIMEOUT.as_secs(),
             "yakyu-core: keepalive ping timed out; dropping dead socket (preserving SM) and reconnecting"
         );
-        match rt.drop_dead_connection(account_jid).await {
-            Ok(()) => {
-                self.handle_unexpected_disconnect(&rt, account_jid, "keepalive ping timed out");
-            }
-            Err(CoreError::AccountNotFound(_)) => {
-                self.remove_account_state(account_jid);
-            }
-            Err(err) => {
-                self.handle_unexpected_disconnect(&rt, account_jid, &err.to_string());
-            }
-        }
+        session.drop_dead_connection_preserving_sm().await;
+        self.refresh_fast_handles_from_session(&slot, session);
+        self.handle_unexpected_disconnect(account_jid, "keepalive ping timed out");
     }
 
     /// Mark `account_jid` as having an active background TCP/TLS dial generation, returning the
@@ -2507,47 +2905,40 @@ impl YakyuCoreHost {
         }
     }
 
-    /// Spawn a non-blocking per-account TCP/TLS dial task outside `run_pump_loop` so a dead or
-    /// blackholed Account A can NEVER stall or starve healthy Account B's inbound XMPP pumping
-    /// (even under heavy IPC).
-    async fn spawn_background_dial(
+    /// Spawn a non-blocking per-account TCP/TLS dial task for `slot` so dialing runs outside
+    /// every session lock and never blocks sibling accounts or local commands.
+    async fn spawn_background_dial_for_slot(
         &self,
-        account_jid: &str,
+        slot: &Arc<AccountSlot>,
         dial_tx: mpsc::UnboundedSender<DialResult>,
     ) {
-        if self.pending_commands.load(Ordering::SeqCst) > 0
+        let account_jid = slot.jid.as_str();
+        if slot.pending_commands.load(Ordering::SeqCst) > 0
             || !self.is_desired_connected(account_jid)
         {
             return;
         }
 
         let disconnect_gen = self.disconnect_generation(account_jid);
-        // Phase 1: Prepare transport config under a brief lock, then drop lock before dialing.
+        // Phase 1: Prepare transport config under a brief per-account lock, then drop lock.
         let net_cfg = {
-            let rt = self.runtime.lock().await;
-            if self.pending_commands.load(Ordering::SeqCst) > 0
+            let session_guard = slot.session.lock().await;
+            if slot.pending_commands.load(Ordering::SeqCst) > 0
                 || !self.is_desired_connected(account_jid)
                 || self.disconnect_generation(account_jid) != disconnect_gen
             {
                 return;
             }
-
-            if rt
-                .account(account_jid)
-                .map(|acc| acc.is_connected())
-                .unwrap_or(false)
-            {
-                let bound_jid = rt
-                    .account(account_jid)
-                    .ok()
-                    .and_then(|acc| acc.bound_jid().map(str::to_owned));
-                let connection_security = rt
-                    .account(account_jid)
-                    .ok()
-                    .and_then(|acc| acc.connection_security());
+            let Some(acc) = session_guard.as_ref() else {
+                self.remove_account_state(account_jid);
+                return;
+            };
+            if acc.is_connected() {
+                let bound_jid = acc.bound_jid().map(str::to_owned);
+                let connection_security = acc.connection_security();
                 self.mark_reconnected(account_jid);
-                rt.event_bus().emit(CoreEvent::ConnectionChanged {
-                    account_jid: account_jid.to_string(),
+                self.event_bus.emit(CoreEvent::ConnectionChanged {
+                    account_jid: account_jid.to_owned(),
                     status: ConnectionStatus::Connected,
                     bound_jid,
                     fast_token: None,
@@ -2556,14 +2947,10 @@ impl YakyuCoreHost {
                 return;
             }
 
-            match rt.prepare_native_transport_config(account_jid) {
+            match yakyu_core::runtime::build_native_transport_config(acc) {
                 Ok(cfg) => cfg,
-                Err(CoreError::AccountNotFound(_)) => {
-                    self.remove_account_state(account_jid);
-                    return;
-                }
                 Err(err) => {
-                    self.record_reconnect_failure(&rt, account_jid, &err.to_string());
+                    self.record_reconnect_failure(account_jid, &err.to_string());
                     return;
                 }
             }
@@ -2573,14 +2960,14 @@ impl YakyuCoreHost {
             return;
         };
         let jid_owned = canonical_bare_jid(account_jid);
-        let pump_notify = Arc::clone(&self.pump_notify);
+        let pump_notify = Arc::clone(&slot.pump_notify);
 
         tracing::info!(
             account = %jid_owned,
             dial_gen,
             "yakyu-core: spawning non-blocking background native XMPP dial task (preserving SM token)"
         );
-        tauri::async_runtime::spawn(async move {
+        let dial_fut = async move {
             let outcome = tokio::select! {
                 res = yakyu_core::NativeTcpTransport::connect(&net_cfg) => match res {
                     Ok(transport) => BackgroundDialOutcome::Connected(transport),
@@ -2595,13 +2982,18 @@ impl YakyuCoreHost {
                 outcome,
             });
             pump_notify.notify_waiters();
-        });
+        };
+        if let Ok(rt_handle) = tokio::runtime::Handle::try_current() {
+            rt_handle.spawn(dial_fut);
+        } else {
+            tauri::async_runtime::spawn(dial_fut);
+        }
     }
 
-    /// Complete a background TCP/TLS dial result received from a spawned dial task:
-    /// discards stale/superseded dials cleanly, records backoff on failure/timeout, or
-    /// attaches & bootstraps the transport uncancellably under `runtime.lock()`.
-    async fn finish_background_dial(&self, res: DialResult) {
+    /// Complete a background TCP/TLS dial result for `slot`: discards stale/superseded dials,
+    /// records backoff on failure/timeout, or attaches & bootstraps uncancellably under ONLY
+    /// this account's `slot.session` lock.
+    async fn finish_background_dial_for_slot(&self, slot: &Arc<AccountSlot>, res: DialResult) {
         let account_jid = res.account_jid;
         if !self.take_matching_in_flight_dial(&account_jid, res.dial_gen) {
             return;
@@ -2614,37 +3006,28 @@ impl YakyuCoreHost {
 
         let transport = match res.outcome {
             BackgroundDialOutcome::TimedOut => {
-                let rt = self.runtime.lock().await;
+                let session_guard = slot.session.lock().await;
                 if self.disconnect_generation(&account_jid) != res.disconnect_gen
                     || !self.is_desired_connected(&account_jid)
                 {
                     return;
                 }
-                if rt
-                    .account(&account_jid)
-                    .map(|acc| acc.is_connected())
-                    .unwrap_or(false)
-                {
-                    let bound_jid = rt
-                        .account(&account_jid)
-                        .ok()
-                        .and_then(|acc| acc.bound_jid().map(str::to_owned));
-                    let connection_security = rt
-                        .account(&account_jid)
-                        .ok()
-                        .and_then(|acc| acc.connection_security());
-                    self.mark_reconnected(&account_jid);
-                    rt.event_bus().emit(CoreEvent::ConnectionChanged {
-                        account_jid: account_jid.clone(),
-                        status: ConnectionStatus::Connected,
-                        bound_jid,
-                        fast_token: None,
-                        connection_security,
-                    });
-                    return;
+                if let Some(acc) = session_guard.as_ref() {
+                    if acc.is_connected() {
+                        let bound_jid = acc.bound_jid().map(str::to_owned);
+                        let connection_security = acc.connection_security();
+                        self.mark_reconnected(&account_jid);
+                        self.event_bus.emit(CoreEvent::ConnectionChanged {
+                            account_jid: account_jid.clone(),
+                            status: ConnectionStatus::Connected,
+                            bound_jid,
+                            fast_token: None,
+                            connection_security,
+                        });
+                        return;
+                    }
                 }
                 self.record_reconnect_failure(
-                    &rt,
                     &account_jid,
                     &format!(
                         "reconnect TCP/TLS dial timed out after {}s",
@@ -2654,63 +3037,49 @@ impl YakyuCoreHost {
                 return;
             }
             BackgroundDialOutcome::Failed(err_msg) => {
-                let rt = self.runtime.lock().await;
+                let session_guard = slot.session.lock().await;
                 if self.disconnect_generation(&account_jid) != res.disconnect_gen
                     || !self.is_desired_connected(&account_jid)
                 {
                     return;
                 }
-                if rt
-                    .account(&account_jid)
-                    .map(|acc| acc.is_connected())
-                    .unwrap_or(false)
-                {
-                    let bound_jid = rt
-                        .account(&account_jid)
-                        .ok()
-                        .and_then(|acc| acc.bound_jid().map(str::to_owned));
-                    let connection_security = rt
-                        .account(&account_jid)
-                        .ok()
-                        .and_then(|acc| acc.connection_security());
-                    self.mark_reconnected(&account_jid);
-                    rt.event_bus().emit(CoreEvent::ConnectionChanged {
-                        account_jid: account_jid.clone(),
-                        status: ConnectionStatus::Connected,
-                        bound_jid,
-                        fast_token: None,
-                        connection_security,
-                    });
-                    return;
+                if let Some(acc) = session_guard.as_ref() {
+                    if acc.is_connected() {
+                        let bound_jid = acc.bound_jid().map(str::to_owned);
+                        let connection_security = acc.connection_security();
+                        self.mark_reconnected(&account_jid);
+                        self.event_bus.emit(CoreEvent::ConnectionChanged {
+                            account_jid: account_jid.clone(),
+                            status: ConnectionStatus::Connected,
+                            bound_jid,
+                            fast_token: None,
+                            connection_security,
+                        });
+                        return;
+                    }
                 }
-                self.record_reconnect_failure(&rt, &account_jid, &err_msg);
+                self.record_reconnect_failure(&account_jid, &err_msg);
                 return;
             }
             BackgroundDialOutcome::Connected(transport) => transport,
         };
 
-        // Phase 3: Re-acquire runtime lock and run XMPP/SM/MAM bootstrap UNCANCELLABLY.
-        let mut rt = self.runtime.lock().await;
+        // Phase 3: Re-acquire ONLY this account's session lock and run XMPP/SM/MAM bootstrap.
+        let mut session_guard = slot.session.lock().await;
         if self.disconnect_generation(&account_jid) != res.disconnect_gen
             || !self.is_desired_connected(&account_jid)
         {
             return;
         }
-        if rt
-            .account(&account_jid)
-            .map(|acc| acc.is_connected())
-            .unwrap_or(false)
-        {
-            let bound_jid = rt
-                .account(&account_jid)
-                .ok()
-                .and_then(|acc| acc.bound_jid().map(str::to_owned));
-            let connection_security = rt
-                .account(&account_jid)
-                .ok()
-                .and_then(|acc| acc.connection_security());
+        let Some(session) = session_guard.as_mut() else {
+            self.remove_account_state(&account_jid);
+            return;
+        };
+        if session.is_connected() {
+            let bound_jid = session.bound_jid().map(str::to_owned);
+            let connection_security = session.connection_security();
             self.mark_reconnected(&account_jid);
-            rt.event_bus().emit(CoreEvent::ConnectionChanged {
+            self.event_bus.emit(CoreEvent::ConnectionChanged {
                 account_jid: account_jid.clone(),
                 status: ConnectionStatus::Connected,
                 bound_jid,
@@ -2722,17 +3091,14 @@ impl YakyuCoreHost {
 
         match tokio::time::timeout(
             ATTACH_BOOTSTRAP_TIMEOUT,
-            rt.attach_and_bootstrap_native_account(&account_jid, transport),
+            yakyu_core::runtime::attach_and_bootstrap_native_session(session, transport),
         )
         .await
         {
             Err(_elapsed) => {
-                if let Ok(acc) = rt.account_mut(&account_jid) {
-                    acc.drop_dead_connection_preserving_sm().await;
-                }
-                self.refresh_fast_handles_from_runtime(&rt, &account_jid);
+                session.drop_dead_connection_preserving_sm().await;
+                self.refresh_fast_handles_from_session(slot, session);
                 self.record_reconnect_failure(
-                    &rt,
                     &account_jid,
                     &format!(
                         "attach/bootstrap timed out after {}s",
@@ -2744,16 +3110,11 @@ impl YakyuCoreHost {
                 if self.disconnect_generation(&account_jid) != res.disconnect_gen
                     || !self.is_desired_connected(&account_jid)
                 {
-                    let _ = rt
-                        .dispatch(CoreCommand::Disconnect {
-                            account_jid: account_jid.clone(),
-                            invalidate_fast_token: false,
-                        })
-                        .await;
-                    self.refresh_fast_handles_from_runtime(&rt, &account_jid);
+                    let _ = session.disconnect().await;
+                    self.refresh_fast_handles_from_session(slot, session);
                     return;
                 }
-                self.refresh_fast_handles_from_runtime(&rt, &account_jid);
+                self.refresh_fast_handles_from_session(slot, session);
                 self.mark_reconnected(&account_jid);
                 tracing::info!(
                     account = %account_jid,
@@ -2764,28 +3125,29 @@ impl YakyuCoreHost {
                 self.remove_account_state(&account_jid);
             }
             Ok(Err(err)) => {
+                self.refresh_fast_handles_from_session(slot, session);
                 if let Some(reason) = err.auth_refused_reason() {
                     self.mark_user_disconnected(&account_jid);
-                    rt.event_bus().emit(CoreEvent::Error {
+                    self.event_bus.emit(CoreEvent::Error {
                         account_jid: Some(account_jid.clone()),
                         code: "auth_refused".to_owned(),
                         message: reason.to_owned(),
                     });
                 } else if err.is_fatal_security_error() {
                     self.mark_user_disconnected(&account_jid);
-                    rt.event_bus().emit(CoreEvent::Error {
+                    self.event_bus.emit(CoreEvent::Error {
                         account_jid: Some(account_jid.clone()),
                         code: err.code().to_owned(),
                         message: err.to_string(),
                     });
                 } else {
-                    self.record_reconnect_failure(&rt, &account_jid, &err.to_string());
+                    self.record_reconnect_failure(&account_jid, &err.to_string());
                 }
             }
         }
     }
 
-    fn record_reconnect_failure(&self, rt: &YakyuRuntime, account_jid: &str, reason: &str) {
+    fn record_reconnect_failure(&self, account_jid: &str, reason: &str) {
         if let Some((delay, attempt)) = self.schedule_reconnect_if_desired(account_jid) {
             tracing::warn!(
                 account = %account_jid,
@@ -2794,7 +3156,7 @@ impl YakyuCoreHost {
                 error = %reason,
                 "yakyu-core: reconnect attempt failed; scheduling exponential backoff retry"
             );
-            rt.event_bus().emit(CoreEvent::ConnectionChanged {
+            self.event_bus.emit(CoreEvent::ConnectionChanged {
                 account_jid: account_jid.to_string(),
                 status: ConnectionStatus::Reconnecting,
                 bound_jid: None,
@@ -2804,7 +3166,7 @@ impl YakyuCoreHost {
         }
     }
 
-    fn handle_unexpected_disconnect(&self, rt: &YakyuRuntime, account_jid: &str, reason: &str) {
+    fn handle_unexpected_disconnect(&self, account_jid: &str, reason: &str) {
         if let Some((delay, attempt)) = self.schedule_reconnect_if_desired(account_jid) {
             tracing::warn!(
                 account = %account_jid,
@@ -2813,7 +3175,7 @@ impl YakyuCoreHost {
                 reason,
                 "yakyu-core: connection lost; preserving desired session and scheduling reconnect"
             );
-            rt.event_bus().emit(CoreEvent::ConnectionChanged {
+            self.event_bus.emit(CoreEvent::ConnectionChanged {
                 account_jid: account_jid.to_string(),
                 status: ConnectionStatus::Reconnecting,
                 bound_jid: None,
@@ -2823,6 +3185,7 @@ impl YakyuCoreHost {
         }
     }
 
+    #[cfg(test)]
     fn snapshot_pump_schedule(
         &self,
         now: Instant,
@@ -2978,14 +3341,14 @@ impl YakyuCoreHost {
                 }
             }
         }
-        self.pump_notify.notify_waiters();
+        self.ensure_account_pump_running(&canonical);
     }
 
     fn register_connected_account(&self, account_jid: &str) {
         let canonical = canonical_bare_jid(account_jid);
         let now = Instant::now();
         if let Ok(mut map) = self.account_states.lock() {
-            let entry = map.entry(canonical).or_insert_with(|| AccountPumpState {
+            let entry = map.entry(canonical.clone()).or_insert_with(|| AccountPumpState {
                 backoff: ReconnectBackoff::new(),
                 live_connected: false,
                 next_retry_at: None,
@@ -3002,7 +3365,7 @@ impl YakyuCoreHost {
             entry.pending_ping_deadline = None;
             entry.in_flight_dial_gen = None;
         }
-        self.pump_notify.notify_waiters();
+        self.ensure_account_pump_running(&canonical);
     }
 
     fn disconnect_generation(&self, account_jid: &str) -> u64 {
@@ -3030,7 +3393,9 @@ impl YakyuCoreHost {
                 state.in_flight_dial_gen = None;
             }
         }
-        self.pump_notify.notify_waiters();
+        if let Some(slot) = self.get_slot(&canonical) {
+            slot.notify_pump();
+        }
     }
 
     fn remove_account_state(&self, account_jid: &str) {
@@ -3038,7 +3403,9 @@ impl YakyuCoreHost {
         if let Ok(mut map) = self.account_states.lock() {
             map.remove(&canonical);
         }
-        self.pump_notify.notify_waiters();
+        if let Some(slot) = self.get_slot(&canonical) {
+            slot.notify_pump();
+        }
     }
 
     /// Build the current lifecycle status payload.
@@ -3275,26 +3642,21 @@ impl YakyuCoreHost {
         }
     }
 
-    /// Gracefully disconnect all resident `yakyu-core` XMPP sessions (called on app quit).
+    /// Gracefully disconnect all resident `yakyu-core` XMPP sessions concurrently (called on app quit).
     #[cfg(desktop)]
     pub async fn disconnect_all(&self) {
-        let _guard = self.enter_command();
-        let jids = {
-            let rt = self.runtime.lock().await;
-            rt.list_accounts()
-        };
-        for jid in &jids {
+        let slots = self.sorted_slots();
+        for (jid, _) in &slots {
             self.mark_user_disconnected(jid);
         }
-        for jid in jids {
-            let mut rt = self.runtime.lock().await;
-            let _ = rt
-                .dispatch(CoreCommand::Disconnect {
-                    account_jid: jid,
-                    invalidate_fast_token: false,
-                })
-                .await;
-        }
+        let futs = slots.into_iter().map(|(_, slot)| async move {
+            let _guard = slot.enter_command();
+            let mut session_guard = slot.session.lock().await;
+            if let Some(session) = session_guard.as_mut() {
+                let _ = session.disconnect().await;
+            }
+        });
+        futures_util::future::join_all(futs).await;
     }
 
     /// Apply `snapshot`'s unread counts and resident account count ONLY if the account registry
@@ -3372,6 +3734,294 @@ impl YakyuCoreHost {
             .store(u64::from(unread), Ordering::Relaxed);
         sync_unread_badge(app, unread);
         self.idle_status()
+    }
+}
+
+/// Independent per-account XMPP pump task: drains inbound stanza bursts (up to 16 per yield)
+/// with zero cross-account rotation throttling, defers Phase-B background bootstrap during the
+/// MUC join priority window until `110` self-presence arrives (or its grace deadline expires),
+/// manages per-account keepalive pings & non-blocking background reconnect dials, and yields
+/// instantaneously when an IPC command targets THIS account (never pausing sibling accounts).
+async fn run_single_account_pump_loop(
+    host_weak: Weak<YakyuCoreHost>,
+    slot: Arc<AccountSlot>,
+    my_gen: u64,
+) {
+    let _exit_guard = PumpTaskExitGuard {
+        slot: Arc::clone(&slot),
+        my_gen,
+    };
+    let mut nudge_rx = match host_weak.upgrade() {
+        Some(h) => h.nudge_tx.subscribe(),
+        None => return,
+    };
+    let (dial_tx, mut dial_rx) = mpsc::unbounded_channel::<DialResult>();
+    let account_jid = slot.jid.clone();
+
+    loop {
+        if slot.pump_task_gen.load(Ordering::Acquire) != my_gen {
+            break;
+        }
+        let Some(host) = host_weak.upgrade() else {
+            break;
+        };
+
+        // Enable `command_cleared` BEFORE reading `pending_commands` (SeqCst Dekker ordering)
+        // so a concurrent `CommandPriorityGuard::drop` can never cause a lost wakeup deadlock.
+        loop {
+            let cleared = slot.command_cleared.notified();
+            tokio::pin!(cleared);
+            cleared.as_mut().enable();
+            if slot.pending_commands.load(Ordering::SeqCst) == 0
+                || slot.pump_task_gen.load(Ordering::Acquire) != my_gen
+            {
+                break;
+            }
+            cleared.await;
+        }
+        if slot.pump_task_gen.load(Ordering::Acquire) != my_gen {
+            break;
+        }
+
+        // Drain any completed background TCP/TLS dial for THIS account immediately.
+        let mut processed_dial = false;
+        while let Ok(dial_res) = dial_rx.try_recv() {
+            host.finish_background_dial_for_slot(&slot, dial_res).await;
+            processed_dial = true;
+            if slot.pending_commands.load(Ordering::SeqCst) > 0 {
+                break;
+            }
+        }
+        if processed_dial {
+            tokio::task::yield_now().await;
+            continue;
+        }
+
+        // Enable `pump_notify` BEFORE reading `account_states` so a concurrent state update
+        // can never cause a lost wakeup deadlock.
+        let pump_notified = slot.pump_notify.notified();
+        tokio::pin!(pump_notified);
+        pump_notified.as_mut().enable();
+        let _ = nudge_rx.borrow_and_update();
+
+        let now = Instant::now();
+        let Some(state) = host.snapshot_single_account_state(&account_jid) else {
+            break;
+        };
+        if !state.backoff.should_reconnect() {
+            break;
+        }
+
+        // Disconnected & desired-connected: spawn a non-blocking dial when due, or sleep until
+        // backoff retry / dial completion / wake nudge / command.
+        if !state.live_connected {
+            if state.in_flight_dial_gen.is_none() {
+                let retry_at = state.next_retry_at.unwrap_or(now);
+                if retry_at <= now {
+                    host.spawn_background_dial_for_slot(&slot, dial_tx.clone())
+                        .await;
+                    continue;
+                }
+                let cmd_notified = slot.command_notify.notified();
+                tokio::pin!(cmd_notified);
+                cmd_notified.as_mut().enable();
+                if slot.pending_commands.load(Ordering::SeqCst) > 0 {
+                    continue;
+                }
+                tokio::select! {
+                    biased;
+                    _ = &mut cmd_notified => {}
+                    Some(dial_res) = dial_rx.recv() => {
+                        host.finish_background_dial_for_slot(&slot, dial_res).await;
+                    }
+                    _ = nudge_rx.changed() => {}
+                    _ = &mut pump_notified => {}
+                    _ = tokio::time::sleep_until(tokio::time::Instant::from_std(retry_at)) => {}
+                }
+            } else {
+                let cmd_notified = slot.command_notify.notified();
+                tokio::pin!(cmd_notified);
+                cmd_notified.as_mut().enable();
+                if slot.pending_commands.load(Ordering::SeqCst) > 0 {
+                    continue;
+                }
+                tokio::select! {
+                    biased;
+                    _ = &mut cmd_notified => {}
+                    Some(dial_res) = dial_rx.recv() => {
+                        host.finish_background_dial_for_slot(&slot, dial_res).await;
+                    }
+                    _ = nudge_rx.changed() => {}
+                    _ = &mut pump_notified => {}
+                }
+            }
+            continue;
+        }
+
+        // 1. If a non-blocking keepalive ping expired with zero inbound traffic, verify via
+        //    buffered events / 50ms grace poll before tearing down the dead socket.
+        if let Some(deadline) = state.pending_ping_deadline {
+            if now >= deadline {
+                host.handle_keepalive_ping_timeout(&account_jid).await;
+                tokio::task::yield_now().await;
+                continue;
+            }
+        } else {
+            // 2. Otherwise, if keepalive interval elapsed (or wake nudge requested a probe),
+            //    write `<r/>` + XEP-0199 ping uncancellably and arm `pending_ping_deadline`.
+            let ping_due_at = state.last_keepalive_at + KEEPALIVE_PING_INTERVAL;
+            if state.ping_due_now || now >= ping_due_at {
+                let probe_timeout = if state.ping_due_now {
+                    VERIFY_PING_TIMEOUT
+                } else {
+                    KEEPALIVE_PING_TIMEOUT
+                };
+                host.send_keepalive_ping_for_slot(&slot, probe_timeout)
+                    .await;
+                tokio::task::yield_now().await;
+                continue;
+            }
+        }
+
+        let mut session_guard = slot.session.lock().await;
+        let cmd_notified = slot.command_notify.notified();
+        tokio::pin!(cmd_notified);
+        cmd_notified.as_mut().enable();
+        if slot.pending_commands.load(Ordering::SeqCst) > 0 {
+            drop(session_guard);
+            continue;
+        }
+        let Some(session) = session_guard.as_mut() else {
+            host.remove_account_state(&account_jid);
+            break;
+        };
+        if !session.is_connected() {
+            host.refresh_fast_handles_from_session(&slot, session);
+            host.handle_unexpected_disconnect(
+                &account_jid,
+                "account session is no longer connected",
+            );
+            drop(session_guard);
+            continue;
+        }
+
+        // Drain up to `MAX_BURST_EVENTS` immediately-ready inbound stanzas before running
+        // Phase-B background bootstrap or parking in `tokio::select!`.
+        let mut drained_any = false;
+        let mut disconnected = false;
+        for _ in 0..MAX_BURST_EVENTS {
+            if slot.pending_commands.load(Ordering::SeqCst) > 0
+                || slot.pump_task_gen.load(Ordering::Acquire) != my_gen
+            {
+                break;
+            }
+            let Some(immediate_res) =
+                std::pin::pin!(session.poll_next_xmpp_event()).now_or_never()
+            else {
+                break;
+            };
+            drained_any = true;
+            if !host
+                .process_polled_event(&slot, session, &account_jid, immediate_res)
+                .await
+            {
+                disconnected = true;
+                break;
+            }
+        }
+        if disconnected || drained_any {
+            drop(session_guard);
+            tokio::task::yield_now().await;
+            continue;
+        }
+
+        // Cooperative Phase-B background bootstrap: run at most ONE step when no interactive
+        // command is pending on THIS account AND no freshly-joined MUC room is waiting for
+        // `110` self-presence (defers until `110` arrives or `next_joining_muc_grace_deadline_ms`).
+        let mut muc_grace_wake_at: Option<Instant> = None;
+        if session.has_pending_background_bootstrap()
+            && slot.pending_commands.load(Ordering::SeqCst) == 0
+        {
+            if session.has_fresh_joining_mucs() {
+                muc_grace_wake_at =
+                    session.next_joining_muc_grace_deadline_ms().map(|deadline_ms| {
+                        let now_ms = yakyu_core::runtime::current_timestamp_ms();
+                        let remaining_ms = (deadline_ms - now_ms).max(1) as u64;
+                        Instant::now() + Duration::from_millis(remaining_ms)
+                    });
+            } else {
+                match host
+                    .run_background_bootstrap_step_for_session(&slot, session, &account_jid)
+                    .await
+                {
+                    BootstrapStepOutcome::Stepped | BootstrapStepOutcome::Disconnected => {
+                        drop(session_guard);
+                        tokio::task::yield_now().await;
+                        continue;
+                    }
+                    BootstrapStepOutcome::Idle => {}
+                }
+            }
+        }
+
+        let mut wake_at = state
+            .pending_ping_deadline
+            .unwrap_or_else(|| state.last_keepalive_at + KEEPALIVE_PING_INTERVAL);
+        if let Some(grace_dl) = muc_grace_wake_at {
+            wake_at = wake_at.min(grace_dl);
+        }
+
+        // ONLY the cancel-safe `poll_next_xmpp_event` is polled inside `tokio::select!`.
+        // `process_xmpp_event` executes completely outside `select!` so incoming messages,
+        // OpenPGP decryption, SM counters, and SQLite writes can never be cancelled mid-flight.
+        let mut completed_dial: Option<DialResult> = None;
+        let polled = tokio::select! {
+            biased;
+            _ = &mut cmd_notified => None,
+            Some(dial_res) = dial_rx.recv() => {
+                completed_dial = Some(dial_res);
+                None
+            }
+            _ = nudge_rx.changed() => None,
+            _ = &mut pump_notified => None,
+            res = session.poll_next_xmpp_event() => Some(res),
+            _ = tokio::time::sleep_until(tokio::time::Instant::from_std(wake_at)) => None,
+        };
+        if let Some(dial_res) = completed_dial {
+            drop(session_guard);
+            host.finish_background_dial_for_slot(&slot, dial_res).await;
+            tokio::task::yield_now().await;
+            continue;
+        }
+
+        if let Some(res) = polled {
+            if host
+                .process_polled_event(&slot, session, &account_jid, res)
+                .await
+            {
+                for _ in 1..MAX_BURST_EVENTS {
+                    if slot.pending_commands.load(Ordering::SeqCst) > 0
+                        || slot.pump_task_gen.load(Ordering::Acquire) != my_gen
+                    {
+                        break;
+                    }
+                    let Some(next_res) =
+                        std::pin::pin!(session.poll_next_xmpp_event()).now_or_never()
+                    else {
+                        break;
+                    };
+                    if !host
+                        .process_polled_event(&slot, session, &account_jid, next_res)
+                        .await
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        drop(session_guard);
+        tokio::task::yield_now().await;
     }
 }
 
@@ -3624,32 +4274,14 @@ pub async fn yakyu_core_snapshot(
     host: State<'_, Arc<YakyuCoreHost>>,
     account_jid: Option<String>,
 ) -> Result<String, String> {
-    let _guard = host.enter_command();
     let epoch_before = host.account_registry_epoch.load(Ordering::SeqCst);
-    // Allow an idle background pump loop (woken immediately by `enter_command()`) up to 10ms
-    // to hand over `runtime.lock()` for an authoritative live snapshot; if a slow network IQ
-    // (bootstrap, MAM, avatar fetch) holds the lock longer, serve a lock-free snapshot directly
-    // from SQLite + live cached session metadata without stalling the WebView!
-    let snapshot = match tokio::time::timeout(Duration::from_millis(10), host.runtime.lock()).await {
-        Ok(rt) => {
-            let snap = rt
-                .snapshot(account_jid.as_deref(), DEFAULT_SNAPSHOT_RECENT_MESSAGES_LIMIT)
-                .await
-                .map_err(|err| format_bridge_error(err.code(), err.to_string()))?;
-            for acc in &snap.accounts {
-                host.refresh_fast_handles_from_runtime(&rt, &acc.account_jid);
-            }
-            snap
-        }
-        Err(_) => {
-            host.build_snapshot_from_fast_handles(
-                account_jid.as_deref(),
-                DEFAULT_SNAPSHOT_RECENT_MESSAGES_LIMIT,
-            )
-            .await
-            .map_err(|err| format_bridge_error(err.code(), err.to_string()))?
-        }
-    };
+    let snapshot = host
+        .build_snapshot_preferring_live(
+            account_jid.as_deref(),
+            DEFAULT_SNAPSHOT_RECENT_MESSAGES_LIMIT,
+        )
+        .await
+        .map_err(|err| format_bridge_error(err.code(), err.to_string()))?;
 
     if let Some(total) =
         host.apply_snapshot_metrics_if_current(epoch_before, account_jid.as_deref(), &snapshot)
@@ -4345,12 +4977,9 @@ mod tests {
         assert!(live_after_activity[0].3.is_none());
 
         // Arm an already-expired deadline -> `handle_keepalive_ping_timeout` invokes
-        // `rt.drop_dead_connection(jid)` (clearing `is_connected`), keeps account desired,
+        // `drop_dead_connection_preserving_sm` (clearing `is_connected`), keeps account desired,
         // clears `pending_ping_deadline`, and schedules exponential-backoff reconnect!
-        let mut sub = {
-            let rt = host.runtime.lock().await;
-            rt.subscribe()
-        };
+        let mut sub = host.event_bus.subscribe();
         let expired = Instant::now() - Duration::from_millis(1);
         host.arm_pending_ping_deadline(jid, expired);
         assert!(host.is_ping_deadline_expired(jid, Instant::now()));
@@ -4367,8 +4996,9 @@ mod tests {
             "exponential backoff reconnect retry must be scheduled"
         );
         {
-            let rt = host.runtime.lock().await;
-            assert!(!rt.account(jid).unwrap().is_connected());
+            let slot = host.require_slot(jid).unwrap();
+            let guard = slot.session.lock().await;
+            assert!(!guard.as_ref().unwrap().is_connected());
         }
 
         // Verify `ConnectionStatus::Reconnecting` was emitted on the event bus.
@@ -4584,9 +5214,10 @@ mod tests {
             .await
             .expect("add account");
 
-        // Hold `host.runtime.lock()` to simulate a slow in-flight network IQ
+        // Hold the account's session lock to simulate a slow in-flight network IQ
         // (such as `ListServerPublishedKeys` or `FetchMam`).
-        let _runtime_blocker = host.runtime.lock().await;
+        let blocker_slot = host.require_slot(jid).unwrap();
+        let _runtime_blocker = blocker_slot.session.lock().await;
 
         let started = Instant::now();
         let secondary = tokio::time::timeout(
@@ -4727,12 +5358,14 @@ mod tests {
             .unwrap();
 
         {
-            let mut rt = host.runtime.lock().await;
             let cfg = yakyu_core::AccountConfig::new(account_jid, None);
-            rt.add_account_with_store(cfg, Arc::clone(&store) as Arc<dyn AccountStore>)
-                .await
-                .expect("add in-memory account");
-            host.refresh_fast_handles_from_runtime(&rt, account_jid);
+            let mut session = AccountSession::new(
+                cfg,
+                Arc::clone(&store) as Arc<dyn AccountStore>,
+                host.event_bus.clone(),
+            );
+            session.initialize().await.expect("initialize in-memory account");
+            host.insert_slot(account_jid.to_string(), session);
         }
 
         // 2. Emit MucJoining, MucJoined, 3 MucOccupantUpdated, and multi-resource PresenceUpdated
@@ -4825,8 +5458,9 @@ mod tests {
             },
         );
 
-        // 3. Hold `host.runtime.lock().await` to simulate a busy network IQ / 30s-idle recreate.
-        let _runtime_blocker = host.runtime.lock().await;
+        // 3. Hold the account's session lock to simulate a busy network IQ / 30s-idle recreate.
+        let blocker_slot = host.require_slot(account_jid).unwrap();
+        let _runtime_blocker = blocker_slot.session.lock().await;
 
         // 4a. Lock-free batch GetCachedAvatars returns both cached avatars in 1 call without blocking.
         let cached_avatars = tokio::time::timeout(
@@ -4982,11 +5616,7 @@ mod tests {
         host.register_connected_account(jid);
 
         let mut sub = host.event_bus.subscribe();
-        let outcome = {
-            let mut rt = host.runtime.lock().await;
-            host.run_background_bootstrap_step_for_account(&mut rt, jid)
-                .await
-        };
+        let outcome = host.run_background_bootstrap_step_for_account(jid).await;
         assert_eq!(
             outcome,
             BootstrapStepOutcome::Disconnected,
@@ -5009,10 +5639,11 @@ mod tests {
             "exponential backoff retry deadline must be scheduled"
         );
         {
-            let rt = host.runtime.lock().await;
+            let slot = host.require_slot(jid).unwrap();
+            let guard = slot.session.lock().await;
             assert!(
-                !rt.account(jid).unwrap().is_connected(),
-                "dead connection must remain closed after drop_dead_connection"
+                !guard.as_ref().unwrap().is_connected(),
+                "dead connection must remain closed after drop_dead_connection_preserving_sm"
             );
         }
 
@@ -5051,14 +5682,10 @@ mod tests {
         ));
         let host = YakyuCoreHost::new_for_tests(app_data_dir.join("yakyu-core"), vault);
 
-        // Pump still tracks the account even though it was removed from YakyuRuntime.
+        // Pump still tracks the account even though it was removed from the host.
         host.register_connected_account(jid);
 
-        let outcome = {
-            let mut rt = host.runtime.lock().await;
-            host.run_background_bootstrap_step_for_account(&mut rt, jid)
-                .await
-        };
+        let outcome = host.run_background_bootstrap_step_for_account(jid).await;
         assert_eq!(outcome, BootstrapStepOutcome::Disconnected);
 
         let (due_reconnects, earliest_retry, earliest_ping, live_accounts, any_desired) =
@@ -5087,17 +5714,20 @@ mod tests {
 
         let store = Arc::new(yakyu_store::InMemoryAccountStore::new(account_jid));
         {
-            let mut rt = host.runtime.lock().await;
             let cfg = yakyu_core::AccountConfig::new(account_jid, None);
-            rt.add_account_with_store(cfg, Arc::clone(&store) as Arc<dyn AccountStore>)
-                .await
-                .expect("add account");
+            let mut session = AccountSession::new(
+                cfg,
+                Arc::clone(&store) as Arc<dyn AccountStore>,
+                host.event_bus.clone(),
+            );
+            session.initialize().await.expect("add account");
+            host.insert_slot(account_jid.to_string(), session);
         }
 
         // Subscribe to the sequenced EventBus just like `start_background_tasks` does.
         let mut sub = host.event_bus.subscribe_sequenced();
 
-        // 1. A pre-reconnect Disconnected event is emitted BEFORE `refresh_fast_handles_from_runtime`
+        // 1. A pre-reconnect Disconnected event is emitted BEFORE `refresh_fast_handles_for_account`
         //    (e.g. from `drop_dead_connection_preserving_sm`), sitting unread in the forwarder queue.
         host.event_bus.emit(CoreEvent::ConnectionChanged {
             account_jid: account_jid.into(),
@@ -5107,13 +5737,10 @@ mod tests {
             connection_security: Some(yakyu_core::ConnectionSecurityReport::disconnected()),
         });
 
-        // 2. SM-resume reconnect succeeds and refreshes `fast_handles` from runtime (capturing
+        // 2. SM-resume reconnect succeeds and refreshes `fast_handles` from the session (capturing
         //    `synced_seq == current_seq()`, which is >= the queued Disconnected event's seq),
         //    with live joined_mucs / occupants_by_room / contact_presences intact.
-        {
-            let rt = host.runtime.lock().await;
-            host.refresh_fast_handles_from_runtime(&rt, account_jid);
-        }
+        host.refresh_fast_handles_for_account(account_jid).await;
         let refreshed_seq = {
             let mut map = host.fast_handles.lock().unwrap();
             let handles = map.get_mut(account_jid).expect("fast handles refreshed");
@@ -5695,4 +6322,710 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&app_data_dir);
     }
+
+    async fn connect_mock_account_for_test(
+        host: &Arc<YakyuCoreHost>,
+        jid: &str,
+        resource: &str,
+    ) -> yakyu_core::runtime::MockXmppServer {
+        let localpart = jid.split('@').next().unwrap();
+        let domain = jid.split('@').nth(1).unwrap();
+        let bound = format!("{jid}/{resource}");
+        let sm_id = format!("sm-{localpart}");
+        let store: Arc<dyn AccountStore> = Arc::new(yakyu_store::InMemoryAccountStore::new(jid));
+        let cfg = yakyu_core::AccountConfig::new(jid, Some("pw".into()));
+        let (transport, mut server) = yakyu_core::runtime::MockXmppServer::pair();
+
+        let client_fut = async {
+            let mut session = AccountSession::new(cfg, store, host.event_bus.clone());
+            session.initialize().await.expect("init session");
+            session
+                .connect_with_transport(Box::new(transport))
+                .await
+                .expect("connect mock transport");
+            host.insert_slot(jid.to_string(), session);
+        };
+        let server_fut = async {
+            server
+                .accept_scram_session(
+                    domain,
+                    localpart,
+                    "pw",
+                    yakyu_core::runtime::ScramMechanism::ScramSha256,
+                    &bound,
+                    &sm_id,
+                )
+                .await
+                .expect("accept SCRAM session");
+        };
+        futures_util::join!(client_fut, server_fut);
+        host.register_connected_account(jid);
+        server
+    }
+
+    #[tokio::test]
+    async fn per_account_isolation_slow_operation_on_account_a_does_not_stall_account_b_commands_or_muc_110(
+    ) {
+        let app_data_dir = fresh_tmp_dir("per-account-isolation");
+        let legacy_storage = Arc::new(LegacyKeyStorage::for_testing(app_data_dir.clone()));
+        let vault = Arc::new(TauriKeyVaultBackend::from_storage(
+            legacy_storage,
+            app_data_dir.join("openpgp"),
+        ));
+        let host = Arc::new(YakyuCoreHost::new_for_tests(
+            app_data_dir.join("yakyu-core"),
+            vault,
+        ));
+        host.enable_pumps_for_tests();
+
+        let alice = "alice@example.com";
+        let bob = "bob@example.com";
+        let room = "dev@conference.example.com";
+
+        let _server_a = connect_mock_account_for_test(&host, alice, "desk").await;
+        let mut server_b = connect_mock_account_for_test(&host, bob, "desk").await;
+        let mut sub = host.event_bus.subscribe();
+
+        // Hold Account A's session lock to simulate a slow in-flight FetchMam / Connect / FetchAvatar.
+        let slot_a = host.require_slot(alice).unwrap();
+        let _slow_a = slot_a.session.lock().await;
+
+        // While Account A is blocked, Account B MUST still dispatch JoinMuc immediately!
+        tokio::time::timeout(
+            Duration::from_millis(250),
+            host.dispatch_command(CoreCommand::JoinMuc {
+                account_jid: bob.into(),
+                room_jid: room.into(),
+                nick: "bob".into(),
+                password: None,
+                max_stanzas: Some(0),
+            }),
+        )
+        .await
+        .expect("JoinMuc on Account B must not stall behind Account A")
+        .expect("JoinMuc on Account B must succeed");
+
+        let join_presence = tokio::time::timeout(Duration::from_millis(250), async {
+            loop {
+                let el = server_b
+                    .expect_client_element()
+                    .await
+                    .expect("valid client stanza");
+                if el.name() == "r" || el.name() == "a" {
+                    continue;
+                }
+                break el;
+            }
+        })
+        .await
+        .expect("server B must receive MUC join presence");
+        assert_eq!(join_presence.name(), "presence");
+
+        // Server B sends MUC 110 self-presence; Account B's isolated pump MUST deliver MucJoined
+        // immediately even while Account A's session lock is still held!
+        server_b
+            .send_raw(&format!(
+                "<presence xmlns='jabber:client' from='{room}/bob' to='{bob}/desk'>\
+                    <x xmlns='http://jabber.org/protocol/muc#user'>\
+                        <item affiliation='member' role='participant'/>\
+                        <status code='110'/>\
+                    </x>\
+                </presence>"
+            ))
+            .unwrap();
+
+        let saw_muc_joined = tokio::time::timeout(Duration::from_millis(250), async {
+            while let Some(ev) = sub.next().await {
+                if matches!(
+                    ev,
+                    CoreEvent::MucJoined {
+                        ref account_jid,
+                        ref room_jid,
+                        ..
+                    } if account_jid == bob && room_jid == room
+                ) {
+                    return true;
+                }
+            }
+            false
+        })
+        .await
+        .expect("Account B must receive MucJoined within 250ms while Account A is blocked");
+        assert!(saw_muc_joined);
+
+        drop(_slow_a);
+        let _ = std::fs::remove_dir_all(&app_data_dir);
+    }
+
+    #[tokio::test]
+    async fn two_account_burst_drains_50_stanzas_immediately_without_rotation_throttle() {
+        let app_data_dir = fresh_tmp_dir("two-account-burst-drain");
+        let legacy_storage = Arc::new(LegacyKeyStorage::for_testing(app_data_dir.clone()));
+        let vault = Arc::new(TauriKeyVaultBackend::from_storage(
+            legacy_storage,
+            app_data_dir.join("openpgp"),
+        ));
+        let host = Arc::new(YakyuCoreHost::new_for_tests(
+            app_data_dir.join("yakyu-core"),
+            vault,
+        ));
+        host.enable_pumps_for_tests();
+
+        let alice = "alice@example.com";
+        let bob = "bob@example.com";
+        let server_a = connect_mock_account_for_test(&host, alice, "desk").await;
+        let _idle_server_b = connect_mock_account_for_test(&host, bob, "desk").await;
+        let mut sub = host.event_bus.subscribe();
+
+        // Push a burst of 50 inbound messages to Account A while Account B is completely idle.
+        // Previously, 2-account round-robin with 200ms slice took 50 * 200ms = 10 seconds!
+        let started = Instant::now();
+        for i in 0..50usize {
+            server_a
+                .send_raw(&format!(
+                    "<message xmlns='jabber:client' type='chat' id='burst-{i}' \
+                        from='peer@example.com/res' to='{alice}/desk'>\
+                        <body>burst message {i}</body>\
+                    </message>"
+                ))
+                .unwrap();
+        }
+
+        let received = tokio::time::timeout(Duration::from_millis(250), async {
+            let mut count = 0usize;
+            while let Some(ev) = sub.next().await {
+                if matches!(
+                    ev,
+                    CoreEvent::MessageReceived {
+                        ref account_jid,
+                        ..
+                    } if account_jid == alice
+                ) {
+                    count += 1;
+                    if count == 50 {
+                        break;
+                    }
+                }
+            }
+            count
+        })
+        .await
+        .expect("all 50 burst stanzas on Account A must drain within 250ms (not 10s!)");
+
+        assert_eq!(received, 50);
+        assert!(
+            started.elapsed() < Duration::from_millis(250),
+            "50-stanza burst took {:?}, expected <250ms",
+            started.elapsed()
+        );
+
+        let _ = std::fs::remove_dir_all(&app_data_dir);
+    }
+
+    #[tokio::test]
+    async fn muc_join_priority_window_defers_background_bootstrap_until_110_arrives() {
+        let app_data_dir = fresh_tmp_dir("muc-join-priority-window");
+        let legacy_storage = Arc::new(LegacyKeyStorage::for_testing(app_data_dir.clone()));
+        let vault = Arc::new(TauriKeyVaultBackend::from_storage(
+            legacy_storage,
+            app_data_dir.join("openpgp"),
+        ));
+        let host = Arc::new(YakyuCoreHost::new_for_tests(
+            app_data_dir.join("yakyu-core"),
+            vault,
+        ));
+        host.enable_pumps_for_tests();
+
+        let alice = "alice@example.com";
+        let room = "team@conference.example.com";
+        let store = Arc::new(yakyu_store::InMemoryAccountStore::new(alice));
+        store
+            .upsert_bookmark(&yakyu_store::MucBookmarkRecord {
+                room_jid: room.to_string(),
+                name: Some("Team".to_string()),
+                nick: Some("alice".to_string()),
+                autojoin: true,
+                password: None,
+                notify_level: None,
+            })
+            .await
+            .unwrap();
+
+        let cfg = yakyu_core::AccountConfig::new(alice, Some("pw".into()));
+        let (transport, mut server) = yakyu_core::runtime::MockXmppServer::pair();
+
+        // Run connect_and_bootstrap: Phase-A sends 4 pipelined IQs, initial presence, room
+        // disco#info, and MUC join presence, then queues Phase-B background bootstrap tasks.
+        let client_fut = async {
+            let mut session = AccountSession::new(
+                cfg,
+                Arc::clone(&store) as Arc<dyn AccountStore>,
+                host.event_bus.clone(),
+            );
+            session.initialize().await.expect("init session");
+            session
+                .connect_and_bootstrap(Box::new(transport))
+                .await
+                .expect("connect_and_bootstrap");
+            assert!(
+                session.has_pending_background_bootstrap(),
+                "Phase-B background bootstrap queue must be populated after connect_and_bootstrap"
+            );
+            assert!(
+                session.has_fresh_joining_mucs(),
+                "autojoined MUC room must be in the fresh joining priority window"
+            );
+            host.insert_slot(alice.to_string(), session);
+        };
+        let server_fut = async {
+            server
+                .accept_scram_session(
+                    "example.com",
+                    "alice",
+                    "pw",
+                    yakyu_core::runtime::ScramMechanism::ScramSha256,
+                    "alice@example.com/desk",
+                    "sm-prio-1",
+                )
+                .await
+                .expect("accept SCRAM");
+
+            // Handle Phase-A IQs & presences until we observe the MUC join presence to `room`.
+            loop {
+                let el = server.expect_client_element().await.expect("Phase-A stanza");
+                if el.name() == "iq" {
+                    let id = el.attr("id").unwrap_or("iq");
+                    let to = el.attr("to").unwrap_or("");
+                    if to == room {
+                        // Room disco#info reply: semi-anonymous so autojoin proceeds.
+                        server
+                            .send_raw(&format!(
+                                "<iq xmlns='jabber:client' type='result' id='{id}' from='{room}'>\
+                                    <query xmlns='http://jabber.org/protocol/disco#info'>\
+                                        <feature var='muc_semianonymous'/>\
+                                    </query>\
+                                </iq>"
+                            ))
+                            .unwrap();
+                    } else if el.children().any(|c| c.name() == "pubsub") {
+                        // Return item-not-found for PEP bookmarks so session falls back to stored bookmark.
+                        server
+                            .send_raw(&format!(
+                                "<iq xmlns='jabber:client' type='error' id='{id}'>\
+                                    <error type='cancel'><item-not-found xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error>\
+                                </iq>"
+                            ))
+                            .unwrap();
+                    } else {
+                        server
+                            .send_raw(&format!(
+                                "<iq xmlns='jabber:client' type='result' id='{id}'/>"
+                            ))
+                            .unwrap();
+                    }
+                } else if el.name() == "presence"
+                    && el.attr("to").is_some_and(|t| t.starts_with(room))
+                {
+                    break;
+                }
+            }
+        };
+        futures_util::join!(client_fut, server_fut);
+
+        let mut sub = host.event_bus.subscribe();
+        // Start Alice's isolated pump loop now that Phase-A is done and MUC 110 is pending.
+        host.register_connected_account(alice);
+
+        // While MUC `110` has NOT arrived yet (inside the 2.5s priority window), Phase-B
+        // background bootstrap MUST remain deferred — zero bootstrap `<iq>` sent for 120ms!
+        let premature_iq = tokio::time::timeout(Duration::from_millis(120), async {
+            loop {
+                let el = server.expect_client_element().await.expect("client stanza");
+                if el.name() == "r" || el.name() == "a" {
+                    continue;
+                }
+                break el;
+            }
+        })
+        .await;
+        assert!(
+            premature_iq.is_err(),
+            "Phase-B background bootstrap must be deferred while awaiting MUC 110; got {:?}",
+            premature_iq.ok()
+        );
+
+        // Deliver MUC `110` self-presence!
+        server
+            .send_raw(&format!(
+                "<presence xmlns='jabber:client' from='{room}/alice' to='{alice}/desk'>\
+                    <x xmlns='http://jabber.org/protocol/muc#user'>\
+                        <item affiliation='member' role='participant'/>\
+                        <status code='110'/>\
+                    </x>\
+                </presence>"
+            ))
+            .unwrap();
+
+        // 1. MucJoined arrives immediately.
+        let saw_joined = tokio::time::timeout(Duration::from_millis(250), async {
+            while let Some(ev) = sub.next().await {
+                if matches!(
+                    ev,
+                    CoreEvent::MucJoined {
+                        ref account_jid,
+                        ref room_jid,
+                        ..
+                    } if account_jid == alice && room_jid == room
+                ) {
+                    return true;
+                }
+            }
+            false
+        })
+        .await
+        .expect("MucJoined must arrive immediately upon 110 self-presence");
+        assert!(saw_joined);
+
+        // 2. Immediately after 110 clears `joining_mucs`, Phase-B background bootstrap resumes
+        //    and sends its first IQ (server capabilities disco#info) without waiting 2.5s!
+        let resumed_iq = tokio::time::timeout(Duration::from_millis(250), async {
+            loop {
+                let el = server.expect_client_element().await.expect("Phase-B stanza");
+                if el.name() == "r" || el.name() == "a" {
+                    continue;
+                }
+                break el;
+            }
+        })
+        .await
+        .expect("Phase-B background bootstrap must resume immediately after MUC 110");
+        assert_eq!(resumed_iq.name(), "iq");
+
+        let _ = std::fs::remove_dir_all(&app_data_dir);
+    }
+
+    #[test]
+    fn prewarm_cache_rejects_stale_insert_on_epoch_change_and_expires_after_ttl() {
+        let app_data_dir = fresh_tmp_dir("prewarm-epoch-ttl");
+        let legacy_storage = Arc::new(LegacyKeyStorage::for_testing(app_data_dir.clone()));
+        let vault = TauriKeyVaultBackend::from_storage(legacy_storage, app_data_dir.join("openpgp"));
+        let jid = "alice@example.com";
+
+        let key_v1 = yakyu_openpgp::generate_key(
+            "xmpp:alice@example.com",
+            yakyu_openpgp::KeyProfile::V4Cv25519,
+        )
+        .expect("generate v1 key");
+        let key_v2 = yakyu_openpgp::generate_key(
+            "xmpp:alice@example.com",
+            yakyu_openpgp::KeyProfile::V4Cv25519,
+        )
+        .expect("generate v2 key");
+        assert_ne!(key_v1.fingerprint, key_v2.fingerprint);
+
+        vault
+            .save_primary(jid, key_v1.secret_armored.as_str())
+            .expect("save v1");
+
+        // 1. Race test: simulate `save_primary(key_v2)` completing while `prewarm` was reading `key_v1`.
+        //    Because `mutation_epoch` advanced before insert, the stale `key_v1` must NOT be cached!
+        vault.prewarm_account_if_persisted_inner(jid, || {
+            vault
+                .save_primary(jid, key_v2.secret_armored.as_str())
+                .expect("concurrent save v2");
+        });
+        {
+            let state = vault.prewarm_cache.lock().unwrap();
+            assert!(
+                !state.entries.contains_key(jid),
+                "stale prewarm entry must not be inserted after concurrent mutation"
+            );
+        }
+        let loaded = vault.load_primary(jid).expect("load primary").expect("some");
+        assert_eq!(
+            loaded.fingerprint, key_v2.fingerprint,
+            "load_primary must return the newer key_v2, not stale prewarmed key_v1"
+        );
+
+        // 2. TTL expiry test: a cached entry older than PREWARM_CACHE_TTL must be pruned and
+        //    never served from RAM.
+        vault.prewarm_account_if_persisted(jid);
+        {
+            let mut state = vault.prewarm_cache.lock().unwrap();
+            let entry = state.entries.get_mut(jid).expect("prewarmed entry present");
+            entry.inserted_at = Instant::now() - PREWARM_CACHE_TTL - Duration::from_secs(1);
+        }
+        // Delete on disk so a cache hit would still return `Some`, whereas TTL expiry misses to `None`.
+        // Note: use `inner.forget` directly to avoid `vault.forget` clearing the cache itself.
+        vault.inner.forget(jid).expect("forget inner storage");
+        let after_ttl = vault.load_primary(jid).expect("load after ttl");
+        assert!(
+            after_ttl.is_none(),
+            "expired prewarm cache entry must not be served after PREWARM_CACHE_TTL"
+        );
+
+        let _ = std::fs::remove_dir_all(&app_data_dir);
+    }
+
+    #[tokio::test]
+    async fn verify_connection_nudges_only_target_account_and_clamps_pending_ping_deadline() {
+        let app_data_dir = fresh_tmp_dir("verify-single-account");
+        let legacy_storage = Arc::new(LegacyKeyStorage::for_testing(app_data_dir.clone()));
+        let vault = Arc::new(TauriKeyVaultBackend::from_storage(
+            legacy_storage,
+            app_data_dir.join("openpgp"),
+        ));
+        let host = YakyuCoreHost::new_for_tests(app_data_dir.join("yakyu-core"), vault);
+
+        let alice = "alice@example.com";
+        let bob = "bob@example.com";
+        host.register_connected_account(alice);
+        host.register_connected_account(bob);
+
+        // Put Alice in live-connected state with a long 10s pending ping deadline,
+        // and put Bob in reconnecting state with an in-flight dial and future retry timer.
+        let far_deadline = Instant::now() + Duration::from_secs(10);
+        let bob_retry = Instant::now() + Duration::from_secs(30);
+        {
+            let mut map = host.account_states.lock().unwrap();
+            let st_a = map.get_mut(alice).unwrap();
+            st_a.pending_ping_deadline = Some(far_deadline);
+            let st_b = map.get_mut(bob).unwrap();
+            st_b.live_connected = false;
+            st_b.in_flight_dial_gen = Some(42);
+            st_b.next_retry_at = Some(bob_retry);
+        }
+
+        // VerifyConnection(force_ping: true) on Alice must clamp Alice's pending_ping_deadline
+        // to <= now + VERIFY_PING_TIMEOUT without disturbing Bob's in_flight_dial_gen or retry!
+        let res = host
+            .dispatch_command(CoreCommand::VerifyConnection {
+                account_jid: alice.into(),
+                force_ping: true,
+            })
+            .await
+            .expect("VerifyConnection ok");
+        assert_eq!(res["ok"], true);
+        assert_eq!(res["nudged"], true);
+
+        let st_a = host.snapshot_single_account_state(alice).unwrap();
+        let clamped = st_a
+            .pending_ping_deadline
+            .expect("Alice pending_ping_deadline preserved & clamped");
+        assert!(
+            clamped < far_deadline,
+            "Alice pending_ping_deadline must be clamped to <= now + VERIFY_PING_TIMEOUT"
+        );
+        assert!(
+            clamped <= Instant::now() + VERIFY_PING_TIMEOUT + Duration::from_millis(50),
+            "clamped deadline exceeds VERIFY_PING_TIMEOUT"
+        );
+
+        let st_b = host.snapshot_single_account_state(bob).unwrap();
+        assert_eq!(
+            st_b.in_flight_dial_gen,
+            Some(42),
+            "Verifying Alice must NOT cancel Bob's in-flight dial"
+        );
+        assert_eq!(
+            st_b.next_retry_at,
+            Some(bob_retry),
+            "Verifying Alice must NOT disturb Bob's reconnect backoff timer"
+        );
+        assert!(
+            !st_b.ping_due_now,
+            "Verifying Alice must NOT arm a ping on Bob"
+        );
+
+        let _ = std::fs::remove_dir_all(&app_data_dir);
+    }
+
+    #[test]
+    fn prewarm_cache_bails_when_write_in_flight_before_or_during_read() {
+        let app_data_dir = fresh_tmp_dir("prewarm-inflight-write");
+        let legacy_storage = Arc::new(LegacyKeyStorage::for_testing(app_data_dir.clone()));
+        let vault = TauriKeyVaultBackend::from_storage(legacy_storage, app_data_dir.join("openpgp"));
+        let jid = "alice@example.com";
+
+        let key_v1 = yakyu_openpgp::generate_key(
+            "xmpp:alice@example.com",
+            yakyu_openpgp::KeyProfile::V4Cv25519,
+        )
+        .expect("generate v1 key");
+        let key_v2 = yakyu_openpgp::generate_key(
+            "xmpp:alice@example.com",
+            yakyu_openpgp::KeyProfile::V4Cv25519,
+        )
+        .expect("generate v2 key");
+
+        vault
+            .save_primary(jid, key_v1.secret_armored.as_str())
+            .expect("save v1");
+        {
+            let state = vault.prewarm_cache.lock().unwrap();
+            assert_eq!(state.in_flight_writes, 0);
+        }
+
+        // 1. Write already in flight BEFORE prewarm starts -> bail immediately without reading/inserting.
+        let mut hook_ran = false;
+        {
+            let _guard = PrewarmWriteGuard::new(&vault.prewarm_cache, jid);
+            {
+                let state = vault.prewarm_cache.lock().unwrap();
+                assert_eq!(state.in_flight_writes, 1);
+            }
+            vault.prewarm_account_if_persisted_inner(jid, || {
+                hook_ran = true;
+            });
+            let state = vault.prewarm_cache.lock().unwrap();
+            assert!(!hook_ran, "prewarm must bail before disk read when write is in flight");
+            assert!(
+                !state.entries.contains_key(jid),
+                "prewarm must not populate cache while write is in flight"
+            );
+        }
+        {
+            let state = vault.prewarm_cache.lock().unwrap();
+            assert_eq!(state.in_flight_writes, 0);
+        }
+
+        // 2. Write STARTS (and stays in flight!) between prewarm disk read and insert.
+        //    Even before the writer drops its guard, prewarm must refuse to insert stale data.
+        let active_guard: std::cell::RefCell<Option<PrewarmWriteGuard<'_>>> =
+            std::cell::RefCell::new(None);
+        vault.prewarm_account_if_persisted_inner(jid, || {
+            *active_guard.borrow_mut() = Some(PrewarmWriteGuard::new(&vault.prewarm_cache, jid));
+        });
+        {
+            let state = vault.prewarm_cache.lock().unwrap();
+            assert_eq!(state.in_flight_writes, 1);
+            assert!(
+                !state.entries.contains_key(jid),
+                "prewarm must refuse to insert stale data when a write started mid-read"
+            );
+        }
+        drop(active_guard);
+        {
+            let state = vault.prewarm_cache.lock().unwrap();
+            assert_eq!(state.in_flight_writes, 0);
+        }
+
+        // 3. `save_secondary` and `forget` both release `in_flight_writes` and clear cached entries.
+        vault.prewarm_account_if_persisted(jid);
+        assert!(vault.prewarm_cache.lock().unwrap().entries.contains_key(jid));
+        vault
+            .save_secondary(jid, &[key_v2.secret_armored.as_str()])
+            .expect("save secondary");
+        {
+            let state = vault.prewarm_cache.lock().unwrap();
+            assert_eq!(state.in_flight_writes, 0);
+            assert!(!state.entries.contains_key(jid));
+        }
+
+        vault.prewarm_account_if_persisted(jid);
+        assert!(vault.prewarm_cache.lock().unwrap().entries.contains_key(jid));
+        vault.forget(jid).expect("forget");
+        {
+            let state = vault.prewarm_cache.lock().unwrap();
+            assert_eq!(state.in_flight_writes, 0);
+            assert!(!state.entries.contains_key(jid));
+        }
+
+        let _ = std::fs::remove_dir_all(&app_data_dir);
+    }
+
+    #[tokio::test]
+    async fn stale_removed_or_replaced_slot_cannot_resurrect_or_overwrite_fast_handles() {
+        let app_data_dir = fresh_tmp_dir("stale-slot-fast-handles");
+        let legacy_storage = Arc::new(LegacyKeyStorage::for_testing(app_data_dir.clone()));
+        let vault = Arc::new(TauriKeyVaultBackend::from_storage(
+            legacy_storage,
+            app_data_dir.join("openpgp"),
+        ));
+        let host = YakyuCoreHost::new_for_tests(app_data_dir.join("yakyu-core"), vault);
+        let jid = "alice@example.com";
+
+        // 1. Add account and keep a clone of the original `Arc<AccountSlot>` plus a standalone
+        //    session simulating an in-flight task that still holds the old slot lock.
+        let mut cfg1 = yakyu_core::AccountConfig::new(jid, None);
+        cfg1.auto_connect = false;
+        host.dispatch_command(CoreCommand::AddAccount { config: cfg1 })
+            .await
+            .expect("initial AddAccount ok");
+        let old_slot = host.require_slot(jid).expect("old slot present");
+        assert!(host.fast_handles_for(jid).is_some());
+
+        // Construct a detached session for `jid` representing the old slot's session data.
+        let stale_store: Arc<dyn yakyu_store::AccountStore> =
+            Arc::new(yakyu_store::InMemoryAccountStore::new(jid));
+        let mut stale_cfg = yakyu_core::AccountConfig::new(jid, None);
+        stale_cfg.auto_connect = false;
+        let stale_session = AccountSession::new(
+            stale_cfg,
+            Arc::clone(&stale_store),
+            host.event_bus.clone(),
+        );
+
+        // 2. RemoveAccount removes the account and evicts `fast_handles`.
+        host.dispatch_command(CoreCommand::RemoveAccount {
+            account_jid: jid.into(),
+            purge_data: false,
+            preserve_openpgp_keys: true,
+            invalidate_fast_token: false,
+        })
+        .await
+        .expect("RemoveAccount ok");
+        assert!(host.get_slot(jid).is_none());
+        assert!(host.fast_handles_for(jid).is_none());
+
+        // Stale old_slot trying to refresh MUST NOT resurrect `fast_handles`.
+        host.refresh_fast_handles_from_session(&old_slot, &stale_session);
+        assert!(
+            host.fast_handles_for(jid).is_none(),
+            "removed AccountSlot must never resurrect fast_handles after RemoveAccount"
+        );
+
+        // 3. Re-add account with a brand-new `AccountSlot` (and distinct OpenPGP key).
+        let mut cfg2 = yakyu_core::AccountConfig::new(jid, None);
+        cfg2.auto_connect = false;
+        host.dispatch_command(CoreCommand::AddAccount { config: cfg2 })
+            .await
+            .expect("replacement AddAccount ok");
+        let new_slot = host.require_slot(jid).expect("new slot present");
+        assert!(!Arc::ptr_eq(&old_slot, &new_slot));
+
+        // Mutate the new account's OpenPGP state so its `fast_handles` has `has_key == true`
+        // whereas `stale_session` has `has_key == false`.
+        host.dispatch_command(CoreCommand::GenerateOrUpgradeKey {
+            account_jid: jid.into(),
+            profile: yakyu_openpgp::KeyProfile::V4Cv25519,
+            publish: false,
+            passphrase: None,
+        })
+        .await
+        .expect("generate key on replacement slot");
+        assert!(
+            host.fast_handles_for(jid)
+                .expect("new fast handles")
+                .snapshot_meta
+                .openpgp
+                .has_key
+        );
+
+        // Stale old_slot trying to refresh MUST NOT overwrite the replacement slot's `fast_handles`!
+        host.refresh_fast_handles_from_session(&old_slot, &stale_session);
+        let current_fh = host
+            .fast_handles_for(jid)
+            .expect("replacement fast handles must remain intact");
+        assert!(
+            current_fh.snapshot_meta.openpgp.has_key,
+            "stale AccountSlot must never overwrite replacement slot's fast_handles"
+        );
+
+        let _ = std::fs::remove_dir_all(&app_data_dir);
+    }
 }
+
+#[cfg(test)]
+#[path = "core_host_e2e_tests.rs"]
+mod core_host_e2e_tests;

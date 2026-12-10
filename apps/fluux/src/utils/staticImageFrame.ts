@@ -1,5 +1,5 @@
 // @scope.file ui.static_image_frame
-// @hash sha256:834e11c52f1c82ad
+// @hash sha256:702ab599a55d08df
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // Byte-sniffed animated-image first-frame extractor (GIF / APNG / animated WebP) with a
 // bounded LRU cache and unmount-resilient in-flight deduplication shared by Avatar and GIF attachments.
@@ -167,8 +167,13 @@ export function useStaticFrame(url: string | undefined): string | null {
   return useStaticFrameState(url, Boolean(url)).frame
 }
 
-/** Test-only helper to reset caches between isolated unit tests. */
-export function clearStaticFrameCacheForTests(): void {
+/** Drop cached animated-image first frames and in-flight entries. */
+export function clearStaticFrameCache(): void {
   staticFrameCache.clear()
   inFlightFrames.clear()
+}
+
+/** Test-only helper to reset caches between isolated unit tests. */
+export function clearStaticFrameCacheForTests(): void {
+  clearStaticFrameCache()
 }

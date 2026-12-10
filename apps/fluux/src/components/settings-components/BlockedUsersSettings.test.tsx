@@ -223,6 +223,22 @@ describe('BlockedUsersSettings', () => {
       const blockButton = screen.getByRole('button', { name: /Block/i })
       expect(blockButton).toBeDisabled()
     })
+
+    it('should ignore Enter and Escape during IME composition', () => {
+      render(<BlockedUsersSettings />)
+
+      fireEvent.click(screen.getByText('Block a user by JID'))
+      const input = screen.getByPlaceholderText('user@example.com')
+      fireEvent.change(input, { target: { value: 'spam@example.com' } })
+
+      fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+      fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })
+      fireEvent.keyDown(input, { key: 'Escape', isComposing: true })
+      fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 })
+
+      expect(mockBlockJid).not.toHaveBeenCalled()
+      expect(screen.getByPlaceholderText('user@example.com')).toBeInTheDocument()
+    })
   })
 
   describe('blocked users list', () => {

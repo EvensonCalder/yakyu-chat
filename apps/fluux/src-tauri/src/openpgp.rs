@@ -1,6 +1,6 @@
 // @scope.file tauri.openpgp
-// @hash sha256:78b3f22157ad2c6f
-// @ref default tauri.macos_secrets sha256:8256290742931f22
+// @hash sha256:da3984a371b8a1c2
+// @ref default tauri.macos_secrets sha256:3ecf673862497f2b
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
 // @ref default tauri.openpgp_backup sha256:70c41a78ed6b9f4d
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
@@ -512,19 +512,6 @@ impl OpenpgpState {
         drop(turn);
 
         outcome
-    }
-
-    /// Safe boot-time prewarm: only kicks off the unlock when a key
-    /// file already exists on disk. Used from `main.rs` setup so we
-    /// can overlap the Argon2id KDF with Tauri window creation / React
-    /// boot without speculatively generating a key for a user who
-    /// hasn't actually enabled E2EE. No-op when there's no persisted
-    /// key for `account_jid`.
-    pub fn prewarm_if_persisted(self: &Arc<Self>, account_jid: String, user_id: String) {
-        if !self.storage.has_persisted_key(&account_jid) {
-            return;
-        }
-        self.prewarm(account_jid, user_id);
     }
 
     /// Fire-and-forget unlock: starts the KDF on a background task if no

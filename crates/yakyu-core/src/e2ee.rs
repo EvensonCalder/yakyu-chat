@@ -1,21 +1,21 @@
 // @scope.file yakyu_core.e2ee
-// @hash sha256:a343f7e139cf8a69
+// @hash sha256:33d599a9f519f583
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
-// @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
-// @ref default yakyu_store.traits sha256:fa499829691f5920
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
+// @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
+// @ref default yakyu_store.models sha256:51c023e139129147
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
-// @ref default yakyu_xmpp.stanza.pep sha256:9bc4c5374d7f2abf
+// @ref default yakyu_xmpp.stanza.pep sha256:24c00b5fbe1c6174
 // @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
-// @ref default yakyu_openpgp.media sha256:392698f391659f30
-// @ref default yakyu_openpgp.signcrypt sha256:a7be50abd83ce93a
-// @ref default yakyu_openpgp.storage sha256:4418d79895443dee
-// @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
-// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
-// @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
+// @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
+// @ref default yakyu_openpgp.signcrypt sha256:22afc51d402008d0
+// @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
+// @ref default yakyu_openpgp.trust sha256:1393532151b88382
+// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref.ignore tauri.core_host : Calls KeyVaultBackend::is_account_keychain_backed trait method in yakyu_openpgp.storage.
 // Pluggable E2EE abstraction (`E2eeProvider`) and first-class `OpenPgpProvider` implementing XEP-0373/0374 OX signcrypt, RFC 9980 post-quantum anti-downgrade pins (`pqcPeers`), TrustStateSeal v2 tamper detection, cross-device verification sync (`urn:xmpp:fluux:verifications:1`), XEP-0373 §5 multi-key backup/restore, and XEP-0454 `aesgcm://` media crypto.
 
@@ -30,11 +30,12 @@ use minidom::Element;
 use serde::{Deserialize, Serialize};
 
 use yakyu_openpgp::{
-    base64_decode_openpgp_block, base64_encode_openpgp_block, decrypt_all_tsks_with_legacy_fallback,
-    decrypt_and_verify, decrypt_media_bytes, empty_trust_records, encode_verification_sets_payload,
-    encrypt_and_sign, encrypt_media_bytes, encrypt_tsks_with_passphrase, ensure_uid_and_clear_expiry,
-    fingerprints_equal, generate_key, inspect_key_fingerprint, key_standing, lock_secret_key,
-    parse_payload_envelope, parse_trust_records, parse_tsks_from_input, plan_verified_sets_update,
+    base64_decode_openpgp_block, base64_encode_openpgp_block, clear_cert_cache,
+    decrypt_all_tsks_with_legacy_fallback, decrypt_and_verify, decrypt_media_bytes,
+    empty_trust_records, encode_verification_sets_payload, encrypt_and_sign, encrypt_media_bytes,
+    encrypt_tsks_with_passphrase, ensure_uid_and_clear_expiry, fingerprints_equal, generate_key,
+    inspect_key_fingerprint, key_standing, lock_secret_key, parse_payload_envelope,
+    parse_trust_records, parse_tsks_from_input, plan_verified_sets_update,
     rotate_encryption_subkey, seal_trust_state_armored, serialize_payload_envelope,
     serialize_trust_records, to_xep0373_fingerprint, union_key_lists, unwrap_signcrypt,
     validate_cert, validate_signcrypt_envelope_any, verify_trust_state_seal_armored,
@@ -68,6 +69,9 @@ const KV_PRIMARY_KEY: &str = "primary-tsk";
 const KV_SECONDARY_KEYS: &str = "secondary-tsks";
 /// Canonical security note attached to live classical OX messages from a PQC-pinned peer.
 pub const PQC_DOWNGRADE_NOTE: &str = "Post-quantum downgrade detected for PQC-pinned peer";
+/// Clock-skew tolerance (60 seconds) applied when checking a message timestamp against a
+/// retired peer certificate's `inactive_at` timestamp.
+const INACTIVE_CERT_GRACE_MS: i64 = 60_000;
 
 /// Request passed to [`E2eeProvider::encrypt_message`].
 #[derive(Debug, Clone)]
@@ -162,6 +166,8 @@ pub struct VerificationSyncOutcome {
     pub sync_version: i64,
     pub changed_decisions: usize,
     pub pqc_peers_count: usize,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed_peers: Vec<String>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -191,11 +197,15 @@ where
 /// PEP publish descriptor `(node, item_id, payload, publish_options)`.
 pub type PepPublishItem = (String, Option<String>, Element, PublishOptions);
 
+const MAX_REJECTIONS_PER_PEER: usize = 10;
+const MAX_NEGATIVE_PEER_CACHE_ENTRIES: usize = 2048;
+
 /// First-class XEP-0373/0374 + RFC 9980 post-quantum OpenPGP provider.
 pub struct OpenPgpProvider {
     account_jid: String,
     primary_key: Option<KeyBundle>,
     secondary_keys: Vec<KeyBundle>,
+    preserved_locked_secondary_armors: Vec<(Option<String>, String)>,
     peer_certs: BTreeMap<String, Vec<PeerCertCacheRecord>>,
     trust_records: TrustRecordsData,
     trust_verdict: TrustStateVerdict,
@@ -208,6 +218,10 @@ pub struct OpenPgpProvider {
     recovery_needed: bool,
     pqc_pins_changed: bool,
     loaded: bool,
+    peer_certs_checked_empty: BTreeSet<String>,
+    incomplete_peer_keysets: BTreeSet<String>,
+    confirmed_no_key_peers: BTreeSet<String>,
+    fresh_peer_keys: BTreeSet<String>,
     #[cfg(not(target_arch = "wasm32"))]
     key_vault: Option<Arc<dyn KeyVaultBackend>>,
 }
@@ -219,6 +233,7 @@ impl OpenPgpProvider {
             account_jid: canonical_bare_jid(&account_jid.into()),
             primary_key: None,
             secondary_keys: Vec::new(),
+            preserved_locked_secondary_armors: Vec::new(),
             peer_certs: BTreeMap::new(),
             trust_records: empty_trust_records(),
             trust_verdict: TrustStateVerdict {
@@ -234,6 +249,10 @@ impl OpenPgpProvider {
             recovery_needed: false,
             pqc_pins_changed: false,
             loaded: false,
+            peer_certs_checked_empty: BTreeSet::new(),
+            incomplete_peer_keysets: BTreeSet::new(),
+            confirmed_no_key_peers: BTreeSet::new(),
+            fresh_peer_keys: BTreeSet::new(),
             #[cfg(not(target_arch = "wasm32"))]
             key_vault: None,
         }
@@ -304,6 +323,91 @@ impl OpenPgpProvider {
 
     pub fn trust_verdict(&self) -> &TrustStateVerdict {
         &self.trust_verdict
+    }
+
+    /// Returns `true` when the local trust-state integrity seal is `Compromised`.
+    pub fn is_trust_state_compromised(&self) -> bool {
+        self.trust_verdict.status == TrustStateStatus::Compromised
+    }
+
+    /// Returns `true` once cross-device verification sets v1 (`urn:xmpp:fluux:verifications:1`)
+    /// have been adopted so callers never revert to legacy v0.
+    pub fn is_sets_adopted(&self) -> bool {
+        self.trust_records.sets_adopted
+    }
+
+    /// Mark `peer_jid`'s discovered OpenPGP keyset as incomplete (e.g. a PEP fetch failed with
+    /// a transient or server error) so outbound encryption fails closed until a complete refresh.
+    pub fn mark_peer_keyset_incomplete(&mut self, peer_jid: &str) {
+        let peer = canonical_bare_jid(peer_jid);
+        if !peer.is_empty() {
+            self.incomplete_peer_keysets.insert(peer);
+        }
+    }
+
+    /// Clear the incomplete-keyset marker for `peer_jid` after a complete PEP refresh succeeds.
+    pub fn clear_peer_keyset_incomplete(&mut self, peer_jid: &str) {
+        let peer = canonical_bare_jid(peer_jid);
+        self.incomplete_peer_keysets.remove(&peer);
+    }
+
+    /// Returns `true` when `peer_jid`'s last OpenPGP key discovery was incomplete.
+    pub fn is_peer_keyset_incomplete(&self, peer_jid: &str) -> bool {
+        let peer = canonical_bare_jid(peer_jid);
+        self.incomplete_peer_keysets.contains(&peer)
+    }
+
+    /// Record that `peer_jid` was explicitly confirmed by PEP (`item-not-found` / empty list)
+    /// to have no published OpenPGP keys (allowing MUC fan-out to skip them while still failing
+    /// closed on incomplete discovery or 1:1 DMs).
+    pub fn mark_peer_confirmed_no_keys(&mut self, peer_jid: &str) {
+        let peer = canonical_bare_jid(peer_jid);
+        if !peer.is_empty() {
+            if self.confirmed_no_key_peers.len() >= MAX_NEGATIVE_PEER_CACHE_ENTRIES
+                && !self.confirmed_no_key_peers.contains(&peer)
+            {
+                let _ = self.confirmed_no_key_peers.pop_first();
+            }
+            self.confirmed_no_key_peers.insert(peer);
+        }
+    }
+
+    /// Clear the confirmed-no-keys marker for `peer_jid`.
+    pub fn clear_peer_confirmed_no_keys(&mut self, peer_jid: &str) {
+        let peer = canonical_bare_jid(peer_jid);
+        self.confirmed_no_key_peers.remove(&peer);
+    }
+
+    /// Returns `true` when `peer_jid` is explicitly confirmed without published OpenPGP keys.
+    pub fn is_peer_confirmed_no_keys(&self, peer_jid: &str) -> bool {
+        let peer = canonical_bare_jid(peer_jid);
+        self.confirmed_no_key_peers.contains(&peer)
+    }
+
+    /// Invalidate cached peer key freshness across all peers (e.g. on non-resumed XMPP reconnect)
+    /// so the next outbound encrypted send refreshes PEP keys before encrypting.
+    pub fn invalidate_all_peer_key_freshness(&mut self) {
+        self.fresh_peer_keys.clear();
+    }
+
+    /// Invalidate cached peer key freshness for a single `peer_jid`.
+    pub fn invalidate_peer_key_freshness(&mut self, peer_jid: &str) {
+        let peer = canonical_bare_jid(peer_jid);
+        self.fresh_peer_keys.remove(&peer);
+    }
+
+    /// Mark `peer_jid`'s cached OpenPGP keys as freshly verified against live PEP in this session.
+    pub fn mark_peer_key_fresh(&mut self, peer_jid: &str) {
+        let peer = canonical_bare_jid(peer_jid);
+        if !peer.is_empty() {
+            self.fresh_peer_keys.insert(peer);
+        }
+    }
+
+    /// Returns `true` if `peer_jid`'s cached OpenPGP keys were freshly synced in this connection.
+    pub fn is_peer_key_fresh(&self, peer_jid: &str) -> bool {
+        let peer = canonical_bare_jid(peer_jid);
+        self.fresh_peer_keys.contains(&peer)
     }
 
     pub fn mark_published_on_server(&mut self, published: bool) {
@@ -426,7 +530,15 @@ impl OpenPgpProvider {
             if let Some(bytes) = store.get_kv(KV_NS_OPENPGP_KEYS, KV_PRIMARY_KEY).await? {
                 let armored = String::from_utf8(bytes)
                     .map_err(|e| CoreError::OpenPgp(format!("invalid UTF-8 in stored primary key: {e}")))?;
-                match parse_tsks_from_input(&armored, "") {
+                let armored_owned = ZeroizingString::from(armored);
+                let parsed = run_blocking_crypto("openpgp load primary key task failed", move || {
+                    match parse_tsks_from_input(armored_owned.as_str(), "") {
+                        Ok(bundles) => Ok(bundles),
+                        Err(_) => Err(inspect_key_fingerprint(armored_owned.as_str()).ok()),
+                    }
+                })
+                .await?;
+                match parsed {
                     Ok(bundles) => {
                         if let Some(bundle) = bundles.into_iter().next() {
                             self.primary_key = Some(bundle);
@@ -435,11 +547,11 @@ impl OpenPgpProvider {
                             self.locked_fingerprint = None;
                         }
                     }
-                    Err(_) => {
+                    Err(locked_fp) => {
                         // Secret key is passphrase-protected at rest (e.g. Web/WASM locked vault).
                         self.primary_key = None;
                         self.is_locked = true;
-                        self.locked_fingerprint = inspect_key_fingerprint(&armored).ok();
+                        self.locked_fingerprint = locked_fp;
                     }
                 }
             }
@@ -448,21 +560,38 @@ impl OpenPgpProvider {
         if self.secondary_keys.is_empty() && !self.is_locked {
             if let Some(bytes) = store.get_kv(KV_NS_OPENPGP_KEYS, KV_SECONDARY_KEYS).await? {
                 if let Ok(armoreds) = serde_json::from_slice::<Vec<String>>(&bytes) {
-                    let mut loaded = Vec::new();
-                    for armored in armoreds {
-                        if let Ok(mut bundles) = parse_tsks_from_input(&armored, "") {
-                            if let Some(b) = bundles.drain(..).next() {
-                                loaded.push(b);
-                            }
+                    if !armoreds.is_empty() {
+                        let (loaded, still_locked) = run_blocking_crypto(
+                            "openpgp load secondary keys task failed",
+                            move || {
+                                let mut out = Vec::with_capacity(armoreds.len());
+                                let mut locked_out: Vec<(Option<String>, String)> = Vec::new();
+                                for armored in armoreds {
+                                    if let Ok(mut bundles) = parse_tsks_from_input(&armored, "") {
+                                        if let Some(b) = bundles.drain(..).next() {
+                                            out.push(b);
+                                            continue;
+                                        }
+                                    }
+                                    let fp_opt = inspect_key_fingerprint(&armored).ok();
+                                    locked_out.push((fp_opt, armored));
+                                }
+                                (out, locked_out)
+                            },
+                        )
+                        .await?;
+                        self.secondary_keys = loaded;
+                        for (fp_opt, armored) in still_locked {
+                            self.preserve_locked_secondary_armor(fp_opt, armored);
                         }
                     }
-                    self.secondary_keys = loaded;
                 }
             }
         }
 
         // 2. Hydrate all cached peer OpenPGP certificates from store so startup snapshots
         // and signature verification work immediately without redundant PEP round-trips.
+        self.peer_certs_checked_empty.clear();
         let cached_certs = store.list_all_peer_certs().await?;
         let mut grouped: BTreeMap<String, Vec<PeerCertCacheRecord>> = BTreeMap::new();
         for cert in cached_certs {
@@ -531,25 +660,64 @@ impl OpenPgpProvider {
             let pass_opt = self
                 .storage_passphrase
                 .as_ref()
-                .map(|s| s.as_str())
-                .filter(|s| !s.is_empty());
-            if let Some(ref primary) = self.primary_key {
-                let to_store = if let Some(pw) = pass_opt {
-                    lock_secret_key(primary.secret_armored.as_str(), pw)?
-                } else {
-                    primary.secret_armored.as_str().to_owned()
-                };
+                .filter(|s| !s.as_str().is_empty())
+                .cloned();
+            let (primary_to_store, mut sec_armors) = if let Some(pw) = pass_opt {
+                let primary_secret = self
+                    .primary_key
+                    .as_ref()
+                    .map(|p| ZeroizingString::from(p.secret_armored.as_str()));
+                let sec_secrets: Vec<ZeroizingString> = self
+                    .secondary_keys
+                    .iter()
+                    .map(|k| ZeroizingString::from(k.secret_armored.as_str()))
+                    .collect();
+                run_blocking_crypto(
+                    "openpgp lock stored keys task failed",
+                    move || -> CoreResult<(Option<String>, Vec<String>)> {
+                        let primary_locked = match primary_secret {
+                            Some(s) => Some(lock_secret_key(s.as_str(), pw.as_str())?),
+                            None => None,
+                        };
+                        let mut locked_secs = Vec::with_capacity(sec_secrets.len());
+                        for s in sec_secrets {
+                            locked_secs.push(lock_secret_key(s.as_str(), pw.as_str())?);
+                        }
+                        Ok((primary_locked, locked_secs))
+                    },
+                )
+                .await??
+            } else {
+                let primary_plain = self
+                    .primary_key
+                    .as_ref()
+                    .map(|p| p.secret_armored.as_str().to_owned());
+                let sec_plain: Vec<String> = self
+                    .secondary_keys
+                    .iter()
+                    .map(|k| k.secret_armored.as_str().to_owned())
+                    .collect();
+                (primary_plain, sec_plain)
+            };
+            for (fp_opt, armored) in &self.preserved_locked_secondary_armors {
+                let dup_primary = fp_opt.as_deref().is_some_and(|fp| {
+                    self.primary_key
+                        .as_ref()
+                        .is_some_and(|p| fingerprints_equal(&p.fingerprint, fp))
+                });
+                let dup_secondary = fp_opt.as_deref().is_some_and(|fp| {
+                    self.secondary_keys
+                        .iter()
+                        .any(|k| fingerprints_equal(&k.fingerprint, fp))
+                });
+                if !dup_primary && !dup_secondary && !sec_armors.iter().any(|s| s == armored) {
+                    sec_armors.push(armored.clone());
+                }
+            }
+            if let Some(to_store) = primary_to_store {
                 store
                     .put_kv(KV_NS_OPENPGP_KEYS, KV_PRIMARY_KEY, to_store.as_bytes())
                     .await?;
-            }
-            let mut sec_armors: Vec<String> = Vec::with_capacity(self.secondary_keys.len());
-            for k in &self.secondary_keys {
-                if let Some(pw) = pass_opt {
-                    sec_armors.push(lock_secret_key(k.secret_armored.as_str(), pw)?);
-                } else {
-                    sec_armors.push(k.secret_armored.as_str().to_owned());
-                }
             }
             let serialized = serde_json::to_vec(&sec_armors)?;
             store
@@ -686,13 +854,16 @@ impl OpenPgpProvider {
             .is_some();
 
         let Some(ref primary) = self.primary_key else {
-            let empty = self.trust_records.decisions().is_empty()
-                && self.trust_records.pqc_peers_map().is_empty();
+            let has_state = !self.trust_records.decisions().is_empty()
+                || !self.trust_records.pqc_peers_map().is_empty()
+                || !self.trust_records.account_holds_map().is_empty()
+                || seal_str.is_some()
+                || seal_written;
             self.trust_verdict = TrustStateVerdict {
-                status: if empty {
-                    TrustStateStatus::Uninitialized
-                } else {
+                status: if has_state {
                     TrustStateStatus::AwaitingKey
+                } else {
+                    TrustStateStatus::Uninitialized
                 },
                 details: None,
             };
@@ -827,7 +998,14 @@ impl OpenPgpProvider {
         let before = self.secondary_keys.len();
         self.secondary_keys
             .retain(|k| !fingerprints_equal(&k.fingerprint, fingerprint));
-        let removed = self.secondary_keys.len() < before;
+        let before_preserved = self.preserved_locked_secondary_armors.len();
+        self.preserved_locked_secondary_armors.retain(|(fp_opt, _)| {
+            !fp_opt
+                .as_deref()
+                .is_some_and(|fp| fingerprints_equal(fp, fingerprint))
+        });
+        let removed = self.secondary_keys.len() < before
+            || self.preserved_locked_secondary_armors.len() < before_preserved;
         if removed {
             self.save_keys_to_store(store).await?;
         }
@@ -1049,20 +1227,29 @@ impl OpenPgpProvider {
             let armored = String::from_utf8(bytes).map_err(|e| {
                 CoreError::OpenPgp(format!("invalid UTF-8 in stored primary key: {e}"))
             })?;
-            let (bundles, matched_pw) = match parse_tsks_from_input(&armored, passphrase) {
-                Ok(b) => (b, passphrase),
-                Err(first_err) => {
-                    let trimmed = passphrase.trim();
-                    if trimmed != passphrase {
-                        match parse_tsks_from_input(&armored, trimmed) {
-                            Ok(b) => (b, trimmed),
-                            Err(_) => return Err(first_err.into()),
+            let armored_owned = ZeroizingString::from(armored);
+            let pass_owned = ZeroizingString::from(passphrase);
+            let (bundles, matched_pw) = run_blocking_crypto(
+                "openpgp unlock primary key task failed",
+                move || -> CoreResult<(Vec<KeyBundle>, ZeroizingString)> {
+                    let pw = pass_owned.as_str();
+                    match parse_tsks_from_input(armored_owned.as_str(), pw) {
+                        Ok(b) => Ok((b, ZeroizingString::from(pw))),
+                        Err(first_err) => {
+                            let trimmed = pw.trim();
+                            if trimmed != pw {
+                                match parse_tsks_from_input(armored_owned.as_str(), trimmed) {
+                                    Ok(b) => Ok((b, ZeroizingString::from(trimmed))),
+                                    Err(_) => Err(first_err.into()),
+                                }
+                            } else {
+                                Err(first_err.into())
+                            }
                         }
-                    } else {
-                        return Err(first_err.into());
                     }
-                }
-            };
+                },
+            )
+            .await??;
             let primary = bundles.into_iter().next().ok_or_else(|| {
                 CoreError::OpenPgp("stored primary key contained no secret key packets".into())
             })?;
@@ -1070,8 +1257,8 @@ impl OpenPgpProvider {
             self.is_locked = false;
             self.recovery_needed = false;
             self.locked_fingerprint = None;
-            if !matched_pw.is_empty() {
-                self.storage_passphrase = Some(ZeroizingString::from(matched_pw));
+            if !matched_pw.as_str().is_empty() {
+                self.storage_passphrase = Some(matched_pw);
             }
         } else if self.primary_key.is_none() {
             return Err(CoreError::OpenPgp(
@@ -1088,25 +1275,60 @@ impl OpenPgpProvider {
 
         if let Some(bytes) = store.get_kv(KV_NS_OPENPGP_KEYS, KV_SECONDARY_KEYS).await? {
             if let Ok(armoreds) = serde_json::from_slice::<Vec<String>>(&bytes) {
-                let effective_pw = self.storage_passphrase.as_deref().unwrap_or(passphrase);
-                let mut loaded = Vec::new();
-                for armored in armoreds {
-                    let parsed = parse_tsks_from_input(&armored, effective_pw)
-                        .or_else(|_| {
-                            if effective_pw != passphrase {
-                                parse_tsks_from_input(&armored, passphrase)
-                            } else {
-                                Err(anyhow::anyhow!("skip duplicate passphrase attempt"))
+                if !armoreds.is_empty() {
+                    let effective_pw = ZeroizingString::from(
+                        self.storage_passphrase.as_deref().unwrap_or(passphrase),
+                    );
+                    let raw_pw = ZeroizingString::from(passphrase);
+                    let (loaded, still_locked) = run_blocking_crypto(
+                        "openpgp unlock secondary keys task failed",
+                        move || {
+                            let mut out = Vec::with_capacity(armoreds.len());
+                            let mut locked_out: Vec<(Option<String>, String)> = Vec::new();
+                            for armored in armoreds {
+                                let parsed =
+                                    parse_tsks_from_input(&armored, effective_pw.as_str())
+                                        .or_else(|_| {
+                                            if effective_pw.as_str() != raw_pw.as_str() {
+                                                parse_tsks_from_input(&armored, raw_pw.as_str())
+                                            } else {
+                                                Err(anyhow::anyhow!(
+                                                    "skip duplicate passphrase attempt"
+                                                ))
+                                            }
+                                        })
+                                        .or_else(|_| parse_tsks_from_input(&armored, ""));
+                                if let Ok(mut bundles) = parsed {
+                                    if let Some(b) = bundles.drain(..).next() {
+                                        out.push(b);
+                                        continue;
+                                    }
+                                }
+                                let fp_opt = inspect_key_fingerprint(&armored).ok();
+                                locked_out.push((fp_opt, armored));
                             }
-                        })
-                        .or_else(|_| parse_tsks_from_input(&armored, ""));
-                    if let Ok(mut bundles) = parsed {
-                        if let Some(b) = bundles.drain(..).next() {
-                            loaded.push(b);
-                        }
+                            (out, locked_out)
+                        },
+                    )
+                    .await?;
+                    self.secondary_keys = loaded;
+                    self.preserved_locked_secondary_armors.retain(|(fp_opt, _)| {
+                        let matches_primary = fp_opt.as_deref().is_some_and(|fp| {
+                            self.primary_key
+                                .as_ref()
+                                .is_some_and(|p| fingerprints_equal(&p.fingerprint, fp))
+                        });
+                        let matches_secondary = fp_opt.as_deref().is_some_and(|fp| {
+                            self.secondary_keys
+                                .iter()
+                                .any(|k| fingerprints_equal(&k.fingerprint, fp))
+                        });
+                        !matches_primary && !matches_secondary
+                    });
+                    for (fp_opt, armored) in still_locked {
+                        self.preserve_locked_secondary_armor(fp_opt, armored);
                     }
                 }
-                self.secondary_keys = loaded;
             }
         }
 
@@ -1124,7 +1346,9 @@ impl OpenPgpProvider {
         }
         self.primary_key = None;
         self.secondary_keys.clear();
+        self.preserved_locked_secondary_armors.clear();
         self.storage_passphrase = None;
+        clear_cert_cache();
         let kv_primary = store.get_kv(KV_NS_OPENPGP_KEYS, KV_PRIMARY_KEY).await?;
         let has_kv = kv_primary.is_some();
         if self.locked_fingerprint.is_none() {
@@ -1176,7 +1400,9 @@ impl OpenPgpProvider {
     ) -> CoreResult<OpenPgpAccountStatus> {
         self.primary_key = None;
         self.secondary_keys.clear();
+        self.preserved_locked_secondary_armors.clear();
         self.storage_passphrase = None;
+        clear_cert_cache();
         self.is_locked = false;
         self.recovery_needed = false;
         self.locked_fingerprint = None;
@@ -1271,19 +1497,34 @@ impl OpenPgpProvider {
         // and `trust_seal_written == false`!
         if let Some(ref primary) = self.primary_key {
             if imported_seal.is_some() {
-                let records_to_verify = imported_records.as_ref().unwrap_or(&self.trust_records);
-                let mut secret_refs: Vec<&str> = vec![primary.secret_armored.as_str()];
+                let records_to_verify = imported_records
+                    .as_ref()
+                    .unwrap_or(&self.trust_records)
+                    .clone();
+                let mut secret_owned: Vec<ZeroizingString> =
+                    vec![primary.secret_armored.clone()];
                 for sec in &self.secondary_keys {
-                    secret_refs.push(sec.secret_armored.as_str());
+                    secret_owned.push(sec.secret_armored.clone());
                 }
-                let pre_verdict = verify_trust_state_seal_armored(
-                    imported_seal,
-                    true,
-                    records_to_verify,
-                    &secret_refs,
-                    &primary.public_armored,
-                    &primary.fingerprint,
-                );
+                let seal_owned = imported_seal.map(str::to_owned);
+                let pub_owned = primary.public_armored.clone();
+                let fp_owned = primary.fingerprint.clone();
+                let pre_verdict = run_blocking_crypto(
+                    "verify legacy trust seal task failed",
+                    move || {
+                        let secret_refs: Vec<&str> =
+                            secret_owned.iter().map(|s| s.as_str()).collect();
+                        verify_trust_state_seal_armored(
+                            seal_owned.as_deref(),
+                            true,
+                            &records_to_verify,
+                            &secret_refs,
+                            &pub_owned,
+                            &fp_owned,
+                        )
+                    },
+                )
+                .await?;
                 if pre_verdict.status == TrustStateStatus::Compromised {
                     let _ = store
                         .delete_kv(KV_NS_OPENPGP_TRUST, TRUST_SEAL_STORAGE_KEY)
@@ -1575,6 +1816,7 @@ impl OpenPgpProvider {
                 self.trust_verdict.status,
                 TrustStateStatus::Sealed | TrustStateStatus::PendingSeal
             );
+        let was_locked_or_recovery = self.is_locked || self.recovery_needed;
         let canonical_uid = format!("xmpp:{}", self.account_jid);
         let first_secret = ZeroizingString::from(first.secret_armored.as_str());
         let normalized = run_blocking_crypto("openpgp normalize uid task failed", move || {
@@ -1582,6 +1824,11 @@ impl OpenPgpProvider {
         })
         .await?
         .unwrap_or(first);
+        if !normalized.has_encryption_subkey {
+            return Err(CoreError::OpenPgp(
+                "imported primary OpenPGP secret key has no valid encryption subkey".into(),
+            ));
+        }
         if let Some(old) = self.primary_key.take() {
             if !fingerprints_equal(&old.fingerprint, &normalized.fingerprint) {
                 self.push_secondary_dedup(old);
@@ -1617,6 +1864,10 @@ impl OpenPgpProvider {
             {
                 self.push_secondary_dedup(extra);
             }
+        }
+        if was_locked_or_recovery {
+            self.merge_persisted_secondary_keys_on_recovery(passphrase, store)
+                .await?;
         }
         self.published_on_server = false;
         self.save_keys_to_store(store).await?;
@@ -1789,28 +2040,38 @@ impl OpenPgpProvider {
             .collect();
 
         let mut missing = Vec::new();
-        let cached = self.peer_certs.entry(peer.clone()).or_default();
         let mut changed = false;
 
-        for cert in cached.iter_mut() {
-            let now_active = announced_fps.contains(&to_xep0373_fingerprint(&cert.fingerprint));
-            if cert.is_active != now_active {
-                cert.is_active = now_active;
-                changed = true;
+        if let Some(cached) = self.peer_certs.get_mut(&peer) {
+            let retired_now = now_ms();
+            for cert in cached.iter_mut() {
+                let now_active =
+                    announced_fps.contains(&to_xep0373_fingerprint(&cert.fingerprint));
+                if cert.is_active != now_active {
+                    cert.is_active = now_active;
+                    if now_active {
+                        cert.inactive_at = None;
+                    } else if cert.inactive_at.is_none() {
+                        cert.inactive_at = Some(retired_now);
+                    }
+                    changed = true;
+                }
             }
-        }
 
-        for fp in &announced_fps {
-            let have = cached
-                .iter()
-                .any(|c| fingerprints_equal(&c.fingerprint, fp));
-            if !have {
-                missing.push(fp.clone());
+            for fp in &announced_fps {
+                let have = cached
+                    .iter()
+                    .any(|c| fingerprints_equal(&c.fingerprint, fp));
+                if !have {
+                    missing.push(fp.clone());
+                }
             }
-        }
 
-        if changed {
-            store.replace_peer_certs(&peer, cached).await?;
+            if changed {
+                store.replace_peer_certs(&peer, cached).await?;
+            }
+        } else {
+            missing.extend(announced_fps);
         }
         Ok(missing)
     }
@@ -1832,7 +2093,13 @@ impl OpenPgpProvider {
             _ => base64_decode_openpgp_block(&B64.encode(raw_or_armored), OpenPgpBlockKind::PublicKey)?,
         };
 
-        let validation = match validate_cert(&public_armored) {
+        let validation_armor = public_armored.clone();
+        let validation = match run_blocking_crypto(
+            "openpgp validate peer cert task failed",
+            move || validate_cert(&validation_armor),
+        )
+        .await?
+        {
             Ok(v) => v,
             Err(err) => {
                 if let Some(fp) = expected_fp {
@@ -1855,6 +2122,7 @@ impl OpenPgpProvider {
         let canonical_fp = to_xep0373_fingerprint(&validation.fingerprint);
         if let Some(exp) = expected_fp {
             if !fingerprints_equal(exp, &canonical_fp) {
+                self.deactivate_cached_peer_cert(&peer, exp, store).await?;
                 self.record_rejection(
                     &peer,
                     &canonical_fp,
@@ -1880,6 +2148,8 @@ impl OpenPgpProvider {
                     .is_some_and(|inner| inner.trim().eq_ignore_ascii_case(&expected_uid))
         });
         if !has_matching_uid {
+            self.deactivate_cached_peer_cert(&peer, &canonical_fp, store)
+                .await?;
             self.record_rejection(
                 &peer,
                 &canonical_fp,
@@ -1915,6 +2185,7 @@ impl OpenPgpProvider {
             public_armored,
             created_at: Some(validation.created_at),
             is_active: true,
+            inactive_at: None,
             is_post_quantum: validation.is_post_quantum,
             version: validation.version,
             primary_algorithm: validation.primary_algorithm,
@@ -1922,6 +2193,7 @@ impl OpenPgpProvider {
             fetched_at_ms: now_ms(),
         };
 
+        self.peer_certs_checked_empty.remove(&peer);
         let list = self.peer_certs.entry(peer.clone()).or_default();
         if let Some(existing) = list
             .iter_mut()
@@ -1932,6 +2204,7 @@ impl OpenPgpProvider {
             list.push(record.clone());
         }
         store.replace_peer_certs(&peer, list).await?;
+        self.confirmed_no_key_peers.remove(&peer);
 
         // If the peer already has verified keys (and is not self), hold newly introduced keys awaiting user decision.
         let holds_new_keys = peer != self.account_jid && self.trust_records.has_verified(&peer);
@@ -1979,6 +2252,8 @@ impl OpenPgpProvider {
                 let fp = to_xep0373_fingerprint(&c.fingerprint);
                 let dec = self.decision_for(&peer, &fp);
                 let standing = key_standing(dec, holds_new_keys, false);
+                let public_armored = (!c.public_armored.trim().is_empty())
+                    .then_some(c.public_armored);
                 PeerKeySummary {
                     peer_jid: peer.clone(),
                     fingerprint: fp,
@@ -1989,9 +2264,45 @@ impl OpenPgpProvider {
                     encryption_algorithms: c.encryption_algorithms,
                     standing,
                     created_at: c.created_at,
+                    public_armored,
                 }
             })
             .collect())
+    }
+
+    /// Return all canonical peer bare JIDs currently cached in memory without cloning armor.
+    pub fn cached_peer_jids(&self) -> Vec<String> {
+        self.peer_certs.keys().cloned().collect()
+    }
+
+    /// Return `true` when any validated certificate (active or inactive) for `(peer_jid, fp)`
+    /// is already cached in memory, allowing a transient key-node fetch blip to reuse it
+    /// (matching upstream `OpenPGPPluginBase.refetchAndCachePeerKey`).
+    pub fn has_cached_cert_for_fp(&self, peer_jid: &str, fp: &str) -> bool {
+        let peer = canonical_bare_jid(peer_jid);
+        self.peer_certs
+            .get(&peer)
+            .is_some_and(|list| list.iter().any(|c| fingerprints_equal(&c.fingerprint, fp)))
+    }
+
+    /// Returns `true` after [`Self::load_from_store`] has completed.
+    pub fn is_loaded(&self) -> bool {
+        self.loaded
+    }
+
+    /// Check whether `peer_jid` has an active OpenPGP certificate in memory or store,
+    /// caching negative misses in memory so repeated lookups do not hit SQLite/IndexedDB.
+    pub async fn has_active_peer_cert_cached_or_store(
+        &mut self,
+        peer_jid: &str,
+        store: &dyn AccountStore,
+    ) -> bool {
+        let peer = canonical_bare_jid(peer_jid);
+        if self.has_cached_active_peer_key(&peer) {
+            return true;
+        }
+        let _ = self.ensure_peer_certs_loaded(&peer, store).await;
+        self.has_cached_active_peer_key(&peer)
     }
 
     /// Return all cached peer key summaries across every known peer (used for `UiSnapshot`).
@@ -2016,6 +2327,8 @@ impl OpenPgpProvider {
                         encryption_algorithms: c.encryption_algorithms.clone(),
                         standing,
                         created_at: c.created_at.clone(),
+                        public_armored: (!c.public_armored.trim().is_empty())
+                            .then(|| c.public_armored.clone()),
                     }
                 })
                 .collect();
@@ -2108,6 +2421,34 @@ impl OpenPgpProvider {
         let decision: KeyDecision = action.into();
         let now_iso = now_utc().to_rfc3339_opts(SecondsFormat::Secs, true);
 
+        // When verifying a peer's first key, snapshot any other active undecided TOFU keys
+        // for that peer as explicit `KeyDecision::Tofu` so flipping `has_verified = true` does
+        // not retroactively demote existing active devices into `AwaitingDecision` (`used: false`).
+        if decision == KeyDecision::Verified
+            && peer != self.account_jid
+            && !self.trust_records.has_verified(&peer)
+        {
+            self.ensure_peer_certs_loaded(&peer, store).await?;
+            let other_active_fps: Vec<String> = self
+                .peer_certs
+                .get(&peer)
+                .map(|list| {
+                    list.iter()
+                        .filter(|c| c.is_active)
+                        .map(|c| to_xep0373_fingerprint(&c.fingerprint))
+                        .filter(|other_fp| !fingerprints_equal(other_fp, &fp))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let peer_map = self.trust_records.peers.entry(peer.clone()).or_default();
+            for other_fp in other_active_fps {
+                peer_map.entry(other_fp).or_insert_with(|| KeyTrustRecord {
+                    decision: KeyDecision::Tofu,
+                    decided_at: now_iso.clone(),
+                });
+            }
+        }
+
         self.trust_records
             .peers
             .entry(peer.clone())
@@ -2119,6 +2460,9 @@ impl OpenPgpProvider {
                     decided_at: now_iso,
                 },
             );
+
+        // Clear any cross-device account hold on `(peer, fp)` once resolved by explicit decision.
+        self.remove_account_hold(&peer, &fp);
 
         // If verifying a PQC cert, pin the peer in `pqcPeers`.
         if decision == KeyDecision::Verified {
@@ -2148,6 +2492,11 @@ impl OpenPgpProvider {
         store: &dyn AccountStore,
     ) -> CoreResult<(Element, PublishOptions)> {
         self.ensure_loaded(store).await?;
+        if self.is_trust_state_compromised() {
+            return Err(CoreError::OpenPgp(
+                "refusing to publish verification sync while trust state is Compromised".into(),
+            ));
+        }
         let primary = self
             .primary_key
             .as_ref()
@@ -2238,6 +2587,11 @@ impl OpenPgpProvider {
         store: &dyn AccountStore,
     ) -> CoreResult<VerificationSyncOutcome> {
         self.ensure_loaded(store).await?;
+        if self.is_trust_state_compromised() {
+            return Err(CoreError::OpenPgp(
+                "refusing to apply verification sync while local trust state is Compromised".into(),
+            ));
+        }
         let primary = self
             .primary_key
             .as_ref()
@@ -2246,6 +2600,15 @@ impl OpenPgpProvider {
         let (armored, is_legacy) = parse_verifications_data_element(payload_el).ok_or_else(|| {
             CoreError::OpenPgp("invalid <verifications-data> PEP payload".into())
         })?;
+        if is_legacy && self.trust_records.sets_adopted {
+            return Ok(VerificationSyncOutcome {
+                applied: false,
+                sync_version: self.trust_records.sync_version,
+                changed_decisions: 0,
+                pqc_peers_count: self.trust_records.pqc_peers_map().len(),
+                changed_peers: Vec::new(),
+            });
+        }
 
         let secret_owned: Vec<ZeroizingString> = self
             .primary_key
@@ -2293,24 +2656,32 @@ impl OpenPgpProvider {
                 sync_version: self.trust_records.sync_version,
                 changed_decisions: 0,
                 pqc_peers_count: self.trust_records.pqc_peers_map().len(),
+                changed_peers: Vec::new(),
             });
         }
 
         let now_iso = now_utc().to_rfc3339_opts(SecondsFormat::Secs, true);
         let mut changed_decisions = 0usize;
+        let mut changed_peers_set: BTreeSet<String> = BTreeSet::new();
+        let mut state_mutated = false;
 
         // Merge account-held keys on equal or newer version, and mark undecided held keys as `Held`.
         if let Some(remote_held) = &snapshot.held {
-            let merged = union_key_lists(&self.trust_records.account_holds_map(), remote_held);
+            let prev_holds = self.trust_records.account_holds_map();
+            let merged = union_key_lists(&prev_holds, remote_held);
             for (peer, fps) in remote_held {
                 let peer_bare = canonical_bare_jid(peer);
-                let map = self.trust_records.peers.entry(peer_bare).or_default();
+                let map = self.trust_records.peers.entry(peer_bare.clone()).or_default();
                 for fp in fps {
                     let canon_fp = to_xep0373_fingerprint(fp);
-                    map.entry(canon_fp).or_insert_with(|| KeyTrustRecord {
-                        decision: KeyDecision::Held,
-                        decided_at: now_iso.clone(),
-                    });
+                    if let std::collections::btree_map::Entry::Vacant(entry) = map.entry(canon_fp) {
+                        entry.insert(KeyTrustRecord {
+                            decision: KeyDecision::Held,
+                            decided_at: now_iso.clone(),
+                        });
+                        changed_peers_set.insert(peer_bare.clone());
+                        state_mutated = true;
+                    }
                 }
             }
             self.trust_records.account_holds = if merged.is_empty() {
@@ -2318,25 +2689,33 @@ impl OpenPgpProvider {
             } else {
                 Some(merged)
             };
+            // Never retain already-verified keys inside account_holds.
+            let already_verified = self.trust_records.verified_sets();
+            for (peer, fps) in &already_verified {
+                for fp in fps {
+                    self.remove_account_hold(peer, fp);
+                }
+            }
+            let after_holds = self.trust_records.account_holds_map();
+            if after_holds != prev_holds {
+                state_mutated = true;
+                for peer in prev_holds.keys().chain(after_holds.keys()) {
+                    if prev_holds.get(peer) != after_holds.get(peer) {
+                        changed_peers_set.insert(canonical_bare_jid(peer));
+                    }
+                }
+            }
         }
 
         // Apply PQC anti-downgrade pins: on strictly newer version replace with remote snapshot
         // (when present) so explicit un-pins propagate; on equal version merge earliest timestamps.
         if let Some(remote_pqc) = &snapshot.pqc_peers {
             let before_pins = self.trust_records.pqc_peers_map();
-            if snapshot.version > self.trust_records.sync_version {
-                let normalized: BTreeMap<String, String> = remote_pqc
+            let next_pins = if snapshot.version > self.trust_records.sync_version {
+                remote_pqc
                     .iter()
                     .map(|(p, ts)| (canonical_bare_jid(p), ts.clone()))
-                    .collect();
-                if normalized != before_pins {
-                    self.pqc_pins_changed = true;
-                }
-                self.trust_records.pqc_peers = if normalized.is_empty() {
-                    None
-                } else {
-                    Some(normalized)
-                };
+                    .collect::<BTreeMap<String, String>>()
             } else {
                 let mut merged_pins = before_pins.clone();
                 for (peer, seen_at) in remote_pqc {
@@ -2350,35 +2729,57 @@ impl OpenPgpProvider {
                         })
                         .or_insert_with(|| seen_at.clone());
                 }
-                if merged_pins != before_pins {
-                    self.pqc_pins_changed = true;
+                merged_pins
+            };
+            if next_pins != before_pins {
+                self.pqc_pins_changed = true;
+                state_mutated = true;
+                for peer in before_pins.keys().chain(next_pins.keys()) {
+                    if before_pins.get(peer) != next_pins.get(peer) {
+                        changed_peers_set.insert(peer.clone());
+                    }
                 }
-                self.trust_records.pqc_peers = if merged_pins.is_empty() {
-                    None
-                } else {
-                    Some(merged_pins)
-                };
             }
+            self.trust_records.pqc_peers = if next_pins.is_empty() {
+                None
+            } else {
+                Some(next_pins)
+            };
         }
 
         // Apply verified-sets diff only when remote version is strictly newer.
         if snapshot.version > self.trust_records.sync_version {
+            state_mutated = true;
             let local_sets = self.trust_records.verified_sets();
             let changes = plan_verified_sets_update(&snapshot.sets, &local_sets);
             changed_decisions = changes.len();
             for ch in changes {
                 if let Some(decision) = ch.decision {
+                    let peer_bare = canonical_bare_jid(&ch.peer);
+                    let canon_fp = to_xep0373_fingerprint(&ch.fingerprint);
                     self.trust_records
                         .peers
-                        .entry(ch.peer)
+                        .entry(peer_bare.clone())
                         .or_default()
                         .insert(
-                            ch.fingerprint,
+                            canon_fp.clone(),
                             KeyTrustRecord {
                                 decision,
                                 decided_at: now_iso.clone(),
                             },
                         );
+                    if decision == KeyDecision::Verified {
+                        self.remove_account_hold(&peer_bare, &canon_fp);
+                    }
+                    changed_peers_set.insert(peer_bare);
+                }
+            }
+            // Clear any remaining account_holds for keys confirmed verified in the newer snapshot.
+            for (peer, fps) in &snapshot.sets {
+                let peer_bare = canonical_bare_jid(peer);
+                for fp in fps {
+                    let canon_fp = to_xep0373_fingerprint(fp);
+                    self.remove_account_hold(&peer_bare, &canon_fp);
                 }
             }
             self.trust_records.sync_version = snapshot.version;
@@ -2387,12 +2788,15 @@ impl OpenPgpProvider {
             }
         }
 
-        let _ = self.save_and_seal_trust_state(store).await?;
+        if state_mutated {
+            let _ = self.save_and_seal_trust_state(store).await?;
+        }
         Ok(VerificationSyncOutcome {
             applied: true,
             sync_version: self.trust_records.sync_version,
             changed_decisions,
             pqc_peers_count: self.trust_records.pqc_peers_map().len(),
+            changed_peers: changed_peers_set.into_iter().collect(),
         })
     }
 
@@ -2497,45 +2901,50 @@ impl OpenPgpProvider {
         store: &dyn AccountStore,
     ) -> CoreResult<RestoreBackupResult> {
         self.ensure_loaded(store).await?;
-        #[cfg(not(target_arch = "wasm32"))]
-        let (armored_tsks, used_legacy) = {
-            let armored_owned = backup_armored.to_owned();
-            let pass_owned = passphrase.to_owned();
-            run_blocking_crypto("openpgp backup decrypt task failed", move || {
-                decrypt_all_tsks_with_legacy_fallback(&armored_owned, &pass_owned)
-            })
-            .await??
-        };
-        #[cfg(target_arch = "wasm32")]
-        let (armored_tsks, used_legacy) =
-            decrypt_all_tsks_with_legacy_fallback(backup_armored, passphrase)?;
-
-        let mut recovered: Vec<KeyBundle> = Vec::new();
-        let trimmed_pw = passphrase.trim();
-        for tsk in armored_tsks {
-            let mut parsed = match parse_tsks_from_input(&tsk, trimmed_pw) {
-                Ok(b) => b,
-                Err(first_err) if trimmed_pw != passphrase => {
-                    parse_tsks_from_input(&tsk, passphrase).map_err(|_| first_err)?
-                }
-                Err(first_err) => return Err(first_err.into()),
-            };
-            recovered.append(&mut parsed);
-        }
-        let mut iter = recovered.into_iter();
-        let raw_primary = iter
-            .next()
-            .ok_or_else(|| CoreError::OpenPgp("backup contained no valid secret keys".into()))?;
+        let armored_owned = ZeroizingString::from(backup_armored);
+        let pass_owned = ZeroizingString::from(passphrase);
         let canonical_uid = format!("xmpp:{}", self.account_jid);
-        let primary =
-            ensure_uid_and_clear_expiry(raw_primary.secret_armored.as_str(), &canonical_uid)
+        let (primary, rest_secondaries, used_legacy) = run_blocking_crypto(
+            "openpgp restore backup task failed",
+            move || -> CoreResult<(KeyBundle, Vec<KeyBundle>, bool)> {
+                let (armored_tsks, used_legacy) = decrypt_all_tsks_with_legacy_fallback(
+                    armored_owned.as_str(),
+                    pass_owned.as_str(),
+                )?;
+                let mut recovered: Vec<KeyBundle> = Vec::new();
+                let raw_pw = pass_owned.as_str();
+                let trimmed_pw = raw_pw.trim();
+                for tsk in armored_tsks {
+                    let mut parsed = match parse_tsks_from_input(&tsk, trimmed_pw) {
+                        Ok(b) => b,
+                        Err(first_err) if trimmed_pw != raw_pw => {
+                            parse_tsks_from_input(&tsk, raw_pw).map_err(|_| first_err)?
+                        }
+                        Err(first_err) => return Err(first_err.into()),
+                    };
+                    recovered.append(&mut parsed);
+                }
+                let mut iter = recovered.into_iter();
+                let raw_primary = iter.next().ok_or_else(|| {
+                    CoreError::OpenPgp("backup contained no valid secret keys".into())
+                })?;
+                let primary = ensure_uid_and_clear_expiry(
+                    raw_primary.secret_armored.as_str(),
+                    &canonical_uid,
+                )
                 .unwrap_or(raw_primary);
+                Ok((primary, iter.collect(), used_legacy))
+            },
+        )
+        .await??;
+        let iter = rest_secondaries.into_iter();
 
         let had_verified_intact_trust = self.primary_key.is_some()
             && matches!(
                 self.trust_verdict.status,
                 TrustStateStatus::Sealed | TrustStateStatus::PendingSeal
             );
+        let was_locked_or_recovery = self.is_locked || self.recovery_needed;
         let primary_info = PublicKeyInfo::from(&primary);
         if let Some(old_primary) = self.primary_key.take() {
             if !fingerprints_equal(&old_primary.fingerprint, &primary_info.fingerprint) {
@@ -2562,6 +2971,10 @@ impl OpenPgpProvider {
                 self.push_secondary_dedup(sec);
                 sec_count += 1;
             }
+        }
+        if was_locked_or_recovery {
+            self.merge_persisted_secondary_keys_on_recovery(passphrase, store)
+                .await?;
         }
 
         self.save_keys_to_store(store).await?;
@@ -2605,46 +3018,37 @@ impl OpenPgpProvider {
         let is_raw_tsk = armored.contains("-----BEGIN PGP PRIVATE KEY BLOCK-----")
             && !armored.contains("-----BEGIN PGP MESSAGE-----");
         let bundles: Vec<KeyBundle> = if is_raw_tsk {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                let arm_owned = armored.to_owned();
-                let pw_owned = ZeroizingString::from(passphrase);
-                run_blocking_crypto("openpgp verify tsk file task failed", move || {
-                    parse_tsks_from_input(&arm_owned, pw_owned.as_str())
-                })
-                .await??
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                parse_tsks_from_input(armored, passphrase)?
-            }
+            let arm_owned = ZeroizingString::from(armored);
+            let pw_owned = ZeroizingString::from(passphrase);
+            run_blocking_crypto("openpgp verify tsk file task failed", move || {
+                parse_tsks_from_input(arm_owned.as_str(), pw_owned.as_str())
+            })
+            .await??
         } else {
-            #[cfg(not(target_arch = "wasm32"))]
-            let (armored_tsks, _used_legacy) = {
-                let backup_owned = armored.to_owned();
-                let pw_owned = ZeroizingString::from(passphrase);
-                run_blocking_crypto("openpgp verify backup task failed", move || {
-                    decrypt_all_tsks_with_legacy_fallback(&backup_owned, pw_owned.as_str())
-                })
-                .await??
-            };
-            #[cfg(target_arch = "wasm32")]
-            let (armored_tsks, _used_legacy) =
-                decrypt_all_tsks_with_legacy_fallback(armored, passphrase)?;
-
-            let mut out = Vec::new();
-            let trimmed_pw = passphrase.trim();
-            for tsk in armored_tsks {
-                let parsed = match parse_tsks_from_input(&tsk, trimmed_pw) {
-                    Ok(b) => b,
-                    Err(first_err) if trimmed_pw != passphrase => {
-                        parse_tsks_from_input(&tsk, passphrase).map_err(|_| first_err)?
+            let backup_owned = ZeroizingString::from(armored);
+            let pw_owned = ZeroizingString::from(passphrase);
+            run_blocking_crypto(
+                "openpgp verify backup task failed",
+                move || -> CoreResult<Vec<KeyBundle>> {
+                    let raw_pw = pw_owned.as_str();
+                    let (armored_tsks, _used_legacy) =
+                        decrypt_all_tsks_with_legacy_fallback(backup_owned.as_str(), raw_pw)?;
+                    let mut out = Vec::new();
+                    let trimmed_pw = raw_pw.trim();
+                    for tsk in armored_tsks {
+                        let parsed = match parse_tsks_from_input(&tsk, trimmed_pw) {
+                            Ok(b) => b,
+                            Err(first_err) if trimmed_pw != raw_pw => {
+                                parse_tsks_from_input(&tsk, raw_pw).map_err(|_| first_err)?
+                            }
+                            Err(first_err) => return Err(first_err.into()),
+                        };
+                        out.extend(parsed);
                     }
-                    Err(first_err) => return Err(first_err.into()),
-                };
-                out.extend(parsed);
-            }
-            out
+                    Ok(out)
+                },
+            )
+            .await??
         };
 
         let mut candidates: Vec<PublicKeyInfo> = Vec::new();
@@ -2750,16 +3154,28 @@ impl OpenPgpProvider {
         let mut recipient_fps: Vec<String> = Vec::new();
         let mut used_pqc = primary.is_post_quantum;
         let mut newly_pqc_peers: Vec<String> = Vec::new();
+        let is_muc_fanout = !bare_envelope_to.is_empty()
+            && !bare_envelope_to
+                .iter()
+                .all(|addr| bare_recipients.contains(addr));
 
         for peer in &bare_recipients {
             if peer == &self.account_jid {
                 continue;
+            }
+            if self.incomplete_peer_keysets.contains(peer) {
+                return Err(CoreError::EncryptionRequired(format!(
+                    "refusing to encrypt to {peer}: peer OpenPGP key discovery was incomplete"
+                )));
             }
             self.ensure_peer_certs_loaded(peer, store).await?;
             let certs = self.peer_certs.get(peer).cloned().unwrap_or_default();
             let active_certs: Vec<&PeerCertCacheRecord> =
                 certs.iter().filter(|c| c.is_active).collect();
             if active_certs.is_empty() {
+                if is_muc_fanout && self.confirmed_no_key_peers.contains(peer) {
+                    continue;
+                }
                 return Err(CoreError::EncryptionRequired(format!(
                     "no active OpenPGP public key discovered for {peer}"
                 )));
@@ -2821,35 +3237,57 @@ impl OpenPgpProvider {
         let has_pqc_pinned_recipient = bare_recipients
             .iter()
             .any(|p| p != &own_jid && self.trust_records.pqc_peers_map().contains_key(p));
-        if let Some(own_certs) = self.peer_certs.get(&own_jid) {
-            for cert in own_certs {
-                if !cert.is_active || fingerprints_equal(&cert.fingerprint, &primary.fingerprint) {
-                    continue;
-                }
-                let fp = to_xep0373_fingerprint(&cert.fingerprint);
-                // Enforce `key_standing`: exclude BOTH `KeyDecision::Held` and `KeyDecision::Untrusted`.
-                if !key_standing(self.decision_for(&own_jid, &fp), false, false).used {
-                    continue;
-                }
-                let Ok(validated) = validate_cert(&cert.public_armored) else {
-                    continue;
-                };
-                if !validated.has_encryption_subkey {
-                    continue;
-                }
+        let own_sibling_candidates: Vec<(String, String)> = self
+            .peer_certs
+            .get(&own_jid)
+            .map(|own_certs| {
+                own_certs
+                    .iter()
+                    .filter(|cert| {
+                        cert.is_active && !fingerprints_equal(&cert.fingerprint, &primary.fingerprint)
+                    })
+                    .filter_map(|cert| {
+                        let fp = to_xep0373_fingerprint(&cert.fingerprint);
+                        // Enforce `key_standing`: exclude BOTH `KeyDecision::Held` and `KeyDecision::Untrusted`.
+                        if !key_standing(self.decision_for(&own_jid, &fp), false, false).used {
+                            return None;
+                        }
+                        Some((fp, cert.public_armored.clone()))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !own_sibling_candidates.is_empty() {
+            let validated_siblings = run_blocking_crypto(
+                "openpgp validate own sibling certs task failed",
+                move || {
+                    own_sibling_candidates
+                        .into_iter()
+                        .filter_map(|(fp, armor)| {
+                            let validated = validate_cert(&armor).ok()?;
+                            if !validated.has_encryption_subkey {
+                                return None;
+                            }
+                            Some((fp, armor, validated.is_post_quantum))
+                        })
+                        .collect::<Vec<(String, String, bool)>>()
+                },
+            )
+            .await?;
+            for (fp, armor, is_pqc) in validated_siblings {
                 // Never silently downgrade PQC to a classical own-sibling key when encrypting to
                 // a PQC-pinned recipient unless downgrade was explicitly permitted.
-                if !validated.is_post_quantum && has_pqc_pinned_recipient && !allow_pqc_downgrade {
+                if !is_pqc && has_pqc_pinned_recipient && !allow_pqc_downgrade {
                     continue;
                 }
                 if !recipient_fps
                     .iter()
                     .any(|existing| fingerprints_equal(existing, &fp))
                 {
-                    if !validated.is_post_quantum {
+                    if !is_pqc {
                         used_pqc = false;
                     }
-                    recipient_armors.push(cert.public_armored.clone());
+                    recipient_armors.push(armor);
                     recipient_fps.push(fp);
                 }
             }
@@ -2932,7 +3370,22 @@ impl OpenPgpProvider {
             .get(&sender_bare)
             .map(|list| {
                 list.iter()
-                    .filter(|c| allow_retired_certs || c.is_active)
+                    .filter(|c| {
+                        if c.is_active {
+                            return true;
+                        }
+                        if let Some(retired_ms) = c.inactive_at {
+                            if !(validation_ctx.from_archive || validation_ctx.from_retry) {
+                                return false;
+                            }
+                            validation_ctx.archive_timestamp.is_none_or(|ts| {
+                                ts.timestamp_millis()
+                                    <= retired_ms.saturating_add(INACTIVE_CERT_GRACE_MS)
+                            })
+                        } else {
+                            allow_retired_certs
+                        }
+                    })
                     .map(|c| c.public_armored.clone())
                     .collect()
             })
@@ -3028,10 +3481,50 @@ impl OpenPgpProvider {
             CoreError::OpenPgp("signcrypt <payload/> could not be parsed".into())
         })?;
 
+        let mut signature_status = output.signature_status;
+        let mut signature_verified = output.signature_verified;
+        let mut signer_fingerprint = output
+            .signer_fingerprint
+            .map(|fp| to_xep0373_fingerprint(&fp));
+
+        // Enforce `inactive_at` retirement cutoff against signed `<time/>` (and archive timestamp)
+        // so retired peer keys verify messages authored before retirement (both archived and
+        // deferred live retries) but NEVER messages stamped after retirement.
+        if signature_status == SignatureStatus::Verified && sender_bare != self.account_jid {
+            if let Some(ref signer_fp) = signer_fingerprint {
+                let retired_cutoff_exceeded = self
+                    .peer_certs
+                    .get(&sender_bare)
+                    .and_then(|list| {
+                        list.iter()
+                            .find(|c| fingerprints_equal(&c.fingerprint, signer_fp))
+                    })
+                    .is_some_and(|cert| {
+                        !cert.is_active
+                            && cert.inactive_at.is_some_and(|retired_ms| {
+                                let cutoff = retired_ms.saturating_add(INACTIVE_CERT_GRACE_MS);
+                                envelope.timestamp.timestamp_millis() > cutoff
+                                    || validation_ctx
+                                        .archive_timestamp
+                                        .is_some_and(|ts| ts.timestamp_millis() > cutoff)
+                            })
+                    });
+                if retired_cutoff_exceeded {
+                    signature_status = SignatureStatus::MissingKey;
+                    signature_verified = false;
+                    signer_fingerprint = None;
+                    trust = MessageTrust::Untrusted;
+                    notes.clear();
+                    notes.push(
+                        "Sender OpenPGP key was retired before this message timestamp".into(),
+                    );
+                }
+            }
+        }
+
         // PQC pin & live downgrade detection for verified peer messages.
-        if output.signature_status == SignatureStatus::Verified && sender_bare != self.account_jid {
-            let signer_is_pqc = output
-                .signer_fingerprint
+        if signature_status == SignatureStatus::Verified && sender_bare != self.account_jid {
+            let signer_is_pqc = signer_fingerprint
                 .as_deref()
                 .and_then(|fp| {
                     self.peer_certs.get(&sender_bare).and_then(|list| {
@@ -3045,16 +3538,31 @@ impl OpenPgpProvider {
                 if matches!(trust, MessageTrust::Verified | MessageTrust::Tofu) {
                     self.pin_pqc_peer_if_needed(&sender_bare, store).await?;
                 }
-            } else if !allow_retired_certs && self.is_peer_pqc_pinned(&sender_bare) {
-                trust = MessageTrust::Untrusted;
-                notes.push(PQC_DOWNGRADE_NOTE.to_string());
+            } else if self.is_peer_pqc_pinned(&sender_bare) {
+                let is_pqc_downgrade = if allow_retired_certs {
+                    self.trust_records
+                        .pqc_peers_map()
+                        .get(&sender_bare)
+                        .and_then(|pinned_since| DateTime::parse_from_rfc3339(pinned_since).ok())
+                        .is_some_and(|pinned_dt| {
+                            let grace_cutoff =
+                                pinned_dt.with_timezone(&Utc) + chrono::Duration::minutes(5);
+                            envelope.timestamp > grace_cutoff
+                        })
+                } else {
+                    true
+                };
+                if is_pqc_downgrade {
+                    trust = MessageTrust::Untrusted;
+                    notes.push(PQC_DOWNGRADE_NOTE.to_string());
+                }
             }
         }
 
         let security = MessageSecurity {
             protocol_id: "openpgp".to_string(),
             trust,
-            fingerprint: output.signer_fingerprint.map(|fp| to_xep0373_fingerprint(&fp)),
+            fingerprint: signer_fingerprint,
             notes,
             decrypted_with_pqc: output.decrypted_with_pqc,
         };
@@ -3063,8 +3571,8 @@ impl OpenPgpProvider {
             children,
             envelope_timestamp: envelope.timestamp,
             security,
-            signature_status: output.signature_status,
-            signature_verified: output.signature_verified,
+            signature_status,
+            signature_verified,
         })
     }
 
@@ -3079,6 +3587,125 @@ impl OpenPgpProvider {
     }
 
     // --- Internal helpers ---
+
+    async fn merge_persisted_secondary_keys_on_recovery(
+        &mut self,
+        passphrase: &str,
+        store: &dyn AccountStore,
+    ) -> CoreResult<()> {
+        let primary_fp = self
+            .primary_key
+            .as_ref()
+            .map(|p| p.fingerprint.clone());
+
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(vault) = self.key_vault.clone() {
+            let jid = self.account_jid.clone();
+            if let Ok(Ok(vault_secs)) =
+                run_blocking_crypto("openpgp recover vault secondary keys", move || {
+                    vault.load_secondary(&jid)
+                })
+                .await
+            {
+                for sec in vault_secs {
+                    if !primary_fp
+                        .as_deref()
+                        .is_some_and(|pfp| fingerprints_equal(pfp, &sec.fingerprint))
+                    {
+                        self.push_secondary_dedup(sec);
+                    }
+                }
+            }
+        }
+
+        if let Some(bytes) = store.get_kv(KV_NS_OPENPGP_KEYS, KV_SECONDARY_KEYS).await? {
+            if let Ok(armoreds) = serde_json::from_slice::<Vec<String>>(&bytes) {
+                if !armoreds.is_empty() {
+                    let effective_pw = ZeroizingString::from(
+                        self.storage_passphrase.as_deref().unwrap_or(passphrase),
+                    );
+                    let raw_pw = ZeroizingString::from(passphrase);
+                    let (unlocked, still_locked) = run_blocking_crypto(
+                        "openpgp recover kv secondary keys",
+                        move || {
+                            let mut unlocked_out = Vec::new();
+                            let mut locked_out: Vec<(Option<String>, String)> = Vec::new();
+                            for armored in armoreds {
+                                let trimmed = raw_pw.as_str().trim();
+                                let parsed = parse_tsks_from_input(&armored, effective_pw.as_str())
+                                    .or_else(|_| {
+                                        if effective_pw.as_str() != raw_pw.as_str() {
+                                            parse_tsks_from_input(&armored, raw_pw.as_str())
+                                        } else {
+                                            Err(anyhow::anyhow!("skip duplicate passphrase"))
+                                        }
+                                    })
+                                    .or_else(|_| {
+                                        if trimmed != raw_pw.as_str()
+                                            && trimmed != effective_pw.as_str()
+                                        {
+                                            parse_tsks_from_input(&armored, trimmed)
+                                        } else {
+                                            Err(anyhow::anyhow!("skip duplicate trimmed"))
+                                        }
+                                    })
+                                    .or_else(|_| parse_tsks_from_input(&armored, ""));
+                                if let Ok(mut bundles) = parsed {
+                                    if let Some(b) = bundles.drain(..).next() {
+                                        unlocked_out.push(b);
+                                        continue;
+                                    }
+                                }
+                                let fp_opt = inspect_key_fingerprint(&armored).ok();
+                                locked_out.push((fp_opt, armored));
+                            }
+                            (unlocked_out, locked_out)
+                        },
+                    )
+                    .await?;
+                    for sec in unlocked {
+                        if !primary_fp
+                            .as_deref()
+                            .is_some_and(|pfp| fingerprints_equal(pfp, &sec.fingerprint))
+                        {
+                            self.push_secondary_dedup(sec);
+                        }
+                    }
+                    for (fp_opt, armored) in still_locked {
+                        self.preserve_locked_secondary_armor(fp_opt, armored);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn preserve_locked_secondary_armor(&mut self, fp_opt: Option<String>, armored: String) {
+        let dup_primary = fp_opt.as_deref().is_some_and(|fp| {
+            self.primary_key
+                .as_ref()
+                .is_some_and(|p| fingerprints_equal(&p.fingerprint, fp))
+        });
+        let dup_secondary = fp_opt.as_deref().is_some_and(|fp| {
+            self.secondary_keys
+                .iter()
+                .any(|k| fingerprints_equal(&k.fingerprint, fp))
+        });
+        let dup_preserved = self.preserved_locked_secondary_armors.iter().any(
+            |(existing_fp, existing_armored)| {
+                existing_armored == &armored
+                    || fp_opt.as_deref().is_some_and(|fp| {
+                        existing_fp
+                            .as_deref()
+                            .is_some_and(|efp| fingerprints_equal(efp, fp))
+                    })
+            },
+        );
+        if !dup_primary && !dup_secondary && !dup_preserved {
+            self.preserved_locked_secondary_armors
+                .push((fp_opt, armored));
+        }
+    }
 
     fn all_secret_armored_refs(&self) -> Vec<&str> {
         let mut refs = Vec::with_capacity(
@@ -3111,16 +3738,46 @@ impl OpenPgpProvider {
             .map(|rec| rec.decision)
     }
 
+    fn remove_account_hold(&mut self, peer_bare: &str, canonical_fp: &str) {
+        if let Some(ref mut holds) = self.trust_records.account_holds {
+            let mut empty_keys = Vec::new();
+            for (k, fps) in holds.iter_mut() {
+                if canonical_bare_jid(k) == peer_bare {
+                    fps.retain(|existing| !fingerprints_equal(existing, canonical_fp));
+                    if fps.is_empty() {
+                        empty_keys.push(k.clone());
+                    }
+                }
+            }
+            for k in empty_keys {
+                holds.remove(&k);
+            }
+            if holds.is_empty() {
+                self.trust_records.account_holds = None;
+            }
+        }
+    }
+
     async fn ensure_peer_certs_loaded(
         &mut self,
         peer_bare: &str,
         store: &dyn AccountStore,
     ) -> CoreResult<()> {
-        if !self.peer_certs.contains_key(peer_bare) {
-            let cached = store.get_peer_certs(peer_bare).await?;
-            if !cached.is_empty() {
-                self.peer_certs.insert(peer_bare.to_owned(), cached);
+        if self.peer_certs.contains_key(peer_bare)
+            || self.peer_certs_checked_empty.contains(peer_bare)
+        {
+            return Ok(());
+        }
+        let cached = store.get_peer_certs(peer_bare).await?;
+        if !cached.is_empty() {
+            self.peer_certs.insert(peer_bare.to_owned(), cached);
+        } else {
+            if self.peer_certs_checked_empty.len() >= MAX_NEGATIVE_PEER_CACHE_ENTRIES
+                && !self.peer_certs_checked_empty.contains(peer_bare)
+            {
+                let _ = self.peer_certs_checked_empty.pop_first();
             }
+            self.peer_certs_checked_empty.insert(peer_bare.to_owned());
         }
         Ok(())
     }
@@ -3156,10 +3813,14 @@ impl OpenPgpProvider {
         store: &dyn AccountStore,
     ) -> CoreResult<()> {
         if let Some(list) = self.peer_certs.get_mut(peer_bare) {
+            let retired_now = now_ms();
             let mut changed = false;
             for cert in list.iter_mut() {
                 if fingerprints_equal(&cert.fingerprint, fp) && cert.is_active {
                     cert.is_active = false;
+                    if cert.inactive_at.is_none() {
+                        cert.inactive_at = Some(retired_now);
+                    }
                     changed = true;
                 }
             }
@@ -3178,17 +3839,23 @@ impl OpenPgpProvider {
         detail: String,
         store: &dyn AccountStore,
     ) -> CoreResult<()> {
+        let norm_fp = to_xep0373_fingerprint(fp);
         let entry = self
             .trust_records
             .rejections
             .entry(peer_bare.to_owned())
             .or_default();
+        entry.retain(|r| !(fingerprints_equal(&r.fingerprint, &norm_fp) && r.code == code));
         entry.push(CertRejection {
-            fingerprint: to_xep0373_fingerprint(fp),
+            fingerprint: norm_fp,
             code,
             detail,
             observed_at: now_utc().to_rfc3339_opts(SecondsFormat::Secs, true),
         });
+        if entry.len() > MAX_REJECTIONS_PER_PEER {
+            let excess = entry.len() - MAX_REJECTIONS_PER_PEER;
+            entry.drain(..excess);
+        }
         let raw_records = serialize_trust_records(&self.trust_records)?;
         store
             .put_kv(KV_NS_OPENPGP_TRUST, TRUST_RECORDS_STORAGE_KEY, &raw_records)
@@ -3342,5 +4009,419 @@ mod tests {
             .await
             .expect("non-empty passphrase must succeed");
         assert!(exported.contains("-----BEGIN PGP PRIVATE KEY BLOCK-----"));
+    }
+
+    #[tokio::test]
+    async fn import_and_restore_while_locked_preserve_persisted_secondary_keys() {
+        let store = InMemoryAccountStore::new("alice@example.com");
+        let mut provider = OpenPgpProvider::new("alice@example.com");
+        let k1 = provider
+            .generate_or_upgrade_key_with_passphrase(
+                KeyProfile::V6Pqc,
+                Some("vault-pass-1"),
+                &store,
+            )
+            .await
+            .unwrap();
+        // Rotate to a new primary so k1 becomes a persisted secondary key.
+        let k2 = provider
+            .generate_or_upgrade_key_with_passphrase(
+                KeyProfile::V6Pqc,
+                Some("vault-pass-1"),
+                &store,
+            )
+            .await
+            .unwrap();
+        assert_ne!(k1.fingerprint, k2.fingerprint);
+        assert_eq!(provider.account_status().secondary_keys.len(), 1);
+
+        let k2_exported = provider
+            .export_secret_key_async(None, "vault-pass-1")
+            .await
+            .unwrap();
+        let backup = provider
+            .create_backup_armored_async("vault-pass-1", true)
+            .await
+            .unwrap();
+
+        // Simulate reload in locked state (secondary_keys empty in RAM while locked).
+        let mut locked_provider = OpenPgpProvider::new("alice@example.com");
+        locked_provider.load_from_store(&store).await.unwrap();
+        assert!(locked_provider.account_status().is_locked);
+        assert!(locked_provider.secondary_keys.is_empty());
+
+        // Path 1: import_secret_key while locked MUST preserve persisted secondary key k1!
+        locked_provider
+            .import_secret_key(&k2_exported, "vault-pass-1", false, &store)
+            .await
+            .unwrap();
+        assert!(
+            locked_provider
+                .account_status()
+                .secondary_keys
+                .iter()
+                .any(|s| fingerprints_equal(&s.fingerprint, &k1.fingerprint)),
+            "import_secret_key while locked must preserve persisted secondary keys"
+        );
+
+        // Path 2: restore_backup_armored while locked with a different primary-only backup
+        // must also preserve persisted secondary key k1 (or merge cleanly)!
+        let mut fresh_other = OpenPgpProvider::new("alice@example.com");
+        let other_store = InMemoryAccountStore::new("alice@example.com");
+        let k3 = fresh_other
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, &other_store)
+            .await
+            .unwrap();
+        let k3_backup = fresh_other
+            .create_backup_armored_async("other-pass", true)
+            .await
+            .unwrap();
+
+        let mut locked2 = OpenPgpProvider::new("alice@example.com");
+        locked2.load_from_store(&store).await.unwrap();
+        assert!(locked2.account_status().is_locked);
+        locked2
+            .restore_backup_armored(&k3_backup, "other-pass", &store)
+            .await
+            .unwrap();
+        assert!(fingerprints_equal(
+            &locked2.account_status().primary_key.unwrap().fingerprint,
+            &k3.fingerprint
+        ));
+        // Even when passphrase differs ("other-pass" vs "vault-pass-1"), KV_SECONDARY_KEYS must NOT be wiped to []!
+        let kv_sec_bytes = store
+            .get_kv(KV_NS_OPENPGP_KEYS, KV_SECONDARY_KEYS)
+            .await
+            .unwrap()
+            .expect("KV_SECONDARY_KEYS must remain present");
+        let kv_secs: Vec<String> = serde_json::from_slice(&kv_sec_bytes).unwrap();
+        assert!(
+            !kv_secs.is_empty(),
+            "persisted locked secondary keys must not be wiped to [] on locked restore"
+        );
+
+        // Restoring with matching passphrase recovers both primary and secondary cleanly.
+        let mut locked3 = OpenPgpProvider::new("alice@example.com");
+        locked3.load_from_store(&store).await.unwrap();
+        locked3
+            .restore_backup_armored(&backup, "vault-pass-1", &store)
+            .await
+            .unwrap();
+        assert!(locked3
+            .account_status()
+            .secondary_keys
+            .iter()
+            .any(|s| fingerprints_equal(&s.fingerprint, &k1.fingerprint)));
+    }
+
+    #[tokio::test]
+    async fn post_pin_classical_mam_message_triggers_pqc_downgrade_while_pre_pin_is_allowed() {
+        let alice_store = InMemoryAccountStore::new("alice@example.com");
+        let bob_store = InMemoryAccountStore::new("bob@example.com");
+        let mut alice = OpenPgpProvider::new("alice@example.com");
+        let mut bob_pqc = OpenPgpProvider::new("bob@example.com");
+        let mut bob_v4 = OpenPgpProvider::new("bob@example.com");
+        let bob_v4_store = InMemoryAccountStore::new("bob@example.com");
+
+        let alice_key = alice
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, &alice_store)
+            .await
+            .unwrap();
+        let bob_pqc_key = bob_pqc
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, &bob_store)
+            .await
+            .unwrap();
+        let bob_v4_key = bob_v4
+            .generate_or_upgrade_key(KeyProfile::V4Cv25519, &bob_v4_store)
+            .await
+            .unwrap();
+
+        // Exchange keys: Alice caches Bob's V6Pqc (active) and V4Cv25519 (active so both verify).
+        let alice_pub = alice.export_public_key().unwrap();
+        let bob_pqc_pub = bob_pqc.export_public_key().unwrap();
+        let bob_v4_pub = bob_v4.export_public_key().unwrap();
+
+        alice
+            .ingest_peer_pubkey("bob@example.com", Some(&bob_pqc_key.fingerprint), bob_pqc_pub.as_bytes(), &alice_store)
+            .await
+            .unwrap();
+        alice
+            .ingest_peer_pubkey("bob@example.com", Some(&bob_v4_key.fingerprint), bob_v4_pub.as_bytes(), &alice_store)
+            .await
+            .unwrap();
+        alice
+            .ingest_peer_key_list(
+                "bob@example.com",
+                &[
+                    OxPublicKeyMetadata {
+                        fingerprint: bob_pqc_key.fingerprint.clone(),
+                        date: String::new(),
+                        is_v6: true,
+                    },
+                    OxPublicKeyMetadata {
+                        fingerprint: bob_v4_key.fingerprint.clone(),
+                        date: String::new(),
+                        is_v6: false,
+                    },
+                ],
+                &alice_store,
+            )
+            .await
+            .unwrap();
+        bob_v4
+            .ingest_peer_pubkey("alice@example.com", Some(&alice_key.fingerprint), alice_pub.as_bytes(), &bob_v4_store)
+            .await
+            .unwrap();
+        bob_v4
+            .ingest_peer_key_list(
+                "alice@example.com",
+                &[OxPublicKeyMetadata {
+                    fingerprint: alice_key.fingerprint.clone(),
+                    date: String::new(),
+                    is_v6: true,
+                }],
+                &bob_v4_store,
+            )
+            .await
+            .unwrap();
+
+        // Encrypt a classical V4 message from Bob to Alice (envelope timestamp = now).
+        let classical = bob_v4
+            .encrypt_ox_message(
+                &["alice@example.com".to_string()],
+                &[build_ox_body_element("classical payload")],
+                true,
+                &bob_v4_store,
+            )
+            .await
+            .unwrap();
+
+        // Pin Bob as PQC with `pinned_since` = now - 10 minutes -> message timestamp is strictly > pinned_since + 5m!
+        let mut pins = BTreeMap::new();
+        pins.insert(
+            "bob@example.com".to_string(),
+            (now_utc() - chrono::Duration::minutes(10))
+                .to_rfc3339_opts(SecondsFormat::Secs, true),
+        );
+        alice.trust_records.pqc_peers = Some(pins);
+
+        let mam_ctx = SigncryptValidationContext {
+            from_retry: false,
+            from_archive: true,
+            archive_timestamp: Some(now_utc()),
+        };
+        let post_pin = alice
+            .decrypt_ox_message(
+                "bob@example.com",
+                "alice@example.com",
+                &classical.raw_bytes,
+                &mam_ctx,
+                &alice_store,
+            )
+            .await
+            .unwrap();
+        assert_eq!(post_pin.security.trust, MessageTrust::Untrusted);
+        assert!(
+            post_pin.security.notes.iter().any(|n| n == PQC_DOWNGRADE_NOTE),
+            "post-pin classical MAM message must flag PQC_DOWNGRADE_NOTE, got {:?}",
+            post_pin.security.notes
+        );
+
+        // Now set `pinned_since` = now + 10 minutes (message predates the PQC pin!) -> must NOT flag downgrade!
+        let mut future_pins = BTreeMap::new();
+        future_pins.insert(
+            "bob@example.com".to_string(),
+            (now_utc() + chrono::Duration::minutes(10))
+                .to_rfc3339_opts(SecondsFormat::Secs, true),
+        );
+        alice.trust_records.pqc_peers = Some(future_pins);
+        let pre_pin = alice
+            .decrypt_ox_message(
+                "bob@example.com",
+                "alice@example.com",
+                &classical.raw_bytes,
+                &mam_ctx,
+                &alice_store,
+            )
+            .await
+            .unwrap();
+        assert!(
+            !pre_pin.security.notes.iter().any(|n| n == PQC_DOWNGRADE_NOTE),
+            "historical pre-pin classical MAM message must NOT flag PQC_DOWNGRADE_NOTE"
+        );
+    }
+
+    #[tokio::test]
+    async fn e2ee_hygiene_bounds_rejections_no_empty_peer_certs_and_caps_negative_caches() {
+        let store = InMemoryAccountStore::new("alice@example.com");
+        let mut provider = OpenPgpProvider::new("alice@example.com");
+
+        // 1. ingest_peer_key_list with no cached certs MUST NOT insert empty Vec into peer_certs.
+        let missing = provider
+            .ingest_peer_key_list("ghost@example.com", &[], &store)
+            .await
+            .unwrap();
+        assert!(missing.is_empty());
+        assert!(!provider.peer_certs.contains_key("ghost@example.com"));
+
+        // 2. record_rejection deduplicates by (fingerprint, code) and caps at MAX_REJECTIONS_PER_PEER (10).
+        for i in 0..15u32 {
+            let fp = format!("{i:040X}");
+            provider
+                .record_rejection(
+                    "peer@example.com",
+                    &fp,
+                    CertRejectionCode::ValidationFailed,
+                    format!("err-{i}"),
+                    &store,
+                )
+                .await
+                .unwrap();
+        }
+        // Duplicate of last fp+code should update without growing past cap.
+        let dup_fp = format!("{:040X}", 14u32);
+        provider
+            .record_rejection(
+                "peer@example.com",
+                &dup_fp,
+                CertRejectionCode::ValidationFailed,
+                "err-14-updated".into(),
+                &store,
+            )
+            .await
+            .unwrap();
+        let list = &provider.trust_records.rejections["peer@example.com"];
+        assert_eq!(list.len(), MAX_REJECTIONS_PER_PEER);
+        assert_eq!(list.last().unwrap().detail, "err-14-updated");
+
+        // 3. confirmed_no_key_peers is bounded at MAX_NEGATIVE_PEER_CACHE_ENTRIES.
+        for i in 0..(MAX_NEGATIVE_PEER_CACHE_ENTRIES + 25) {
+            provider.mark_peer_confirmed_no_keys(&format!("u{i:05}@example.com"));
+        }
+        assert!(provider.confirmed_no_key_peers.len() <= MAX_NEGATIVE_PEER_CACHE_ENTRIES);
+    }
+
+    #[tokio::test]
+    async fn reload_and_unlock_preserve_still_locked_secondary_keys_across_saves() {
+        let store = InMemoryAccountStore::new("alice@example.com");
+        let mut provider = OpenPgpProvider::new("alice@example.com");
+
+        // Primary k2 + secondary k1 locked under "pass-1".
+        let k1 = provider
+            .generate_or_upgrade_key_with_passphrase(
+                KeyProfile::V6Pqc,
+                Some("pass-1"),
+                &store,
+            )
+            .await
+            .unwrap();
+        let k2 = provider
+            .generate_or_upgrade_key_with_passphrase(
+                KeyProfile::V6Pqc,
+                Some("pass-1"),
+                &store,
+            )
+            .await
+            .unwrap();
+        assert_ne!(k1.fingerprint, k2.fingerprint);
+
+        // Prepare k3 backup encrypted under a different passphrase "pass-2".
+        let other_store = InMemoryAccountStore::new("alice@example.com");
+        let mut other = OpenPgpProvider::new("alice@example.com");
+        let k3 = other
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, &other_store)
+            .await
+            .unwrap();
+        let k3_backup = other
+            .create_backup_armored_async("pass-2", true)
+            .await
+            .unwrap();
+
+        // Reload in locked state and recover k3 under "pass-2".
+        let mut recovered = OpenPgpProvider::new("alice@example.com");
+        recovered.load_from_store(&store).await.unwrap();
+        assert!(recovered.account_status().is_locked);
+        recovered
+            .restore_backup_armored(&k3_backup, "pass-2", &store)
+            .await
+            .unwrap();
+
+        // Fresh restart: load_from_store + unlock_with_passphrase("pass-2") -> save_keys_to_store().
+        let mut restarted = OpenPgpProvider::new("alice@example.com");
+        restarted.load_from_store(&store).await.unwrap();
+        assert!(restarted.account_status().is_locked);
+        let status = restarted
+            .unlock_with_passphrase("pass-2", &store)
+            .await
+            .unwrap();
+        assert!(!status.is_locked);
+        assert!(fingerprints_equal(
+            &status.primary_key.unwrap().fingerprint,
+            &k3.fingerprint
+        ));
+
+        restarted.save_keys_to_store(&store).await.unwrap();
+        let kv_bytes = store
+            .get_kv(KV_NS_OPENPGP_KEYS, KV_SECONDARY_KEYS)
+            .await
+            .unwrap()
+            .expect("KV_SECONDARY_KEYS must remain present after unlock + save");
+        let kv_armors: Vec<String> = serde_json::from_slice(&kv_bytes).unwrap();
+        assert!(
+            kv_armors.iter().any(|armored| {
+                inspect_key_fingerprint(armored)
+                    .ok()
+                    .as_deref()
+                    .is_some_and(|fp| fingerprints_equal(fp, &k1.fingerprint))
+            }),
+            "k1 armored entry must still be preserved in KV_SECONDARY_KEYS after unlock + save"
+        );
+
+        // Also cover the load_from_store unlocked-primary path with a locked secondary entry.
+        let unlocked_primary_store = InMemoryAccountStore::new("alice@example.com");
+        unlocked_primary_store
+            .put_kv(
+                KV_NS_OPENPGP_KEYS,
+                KV_PRIMARY_KEY,
+                restarted
+                    .primary_key
+                    .as_ref()
+                    .unwrap()
+                    .secret_armored
+                    .as_str()
+                    .as_bytes(),
+            )
+            .await
+            .unwrap();
+        unlocked_primary_store
+            .put_kv(KV_NS_OPENPGP_KEYS, KV_SECONDARY_KEYS, &kv_bytes)
+            .await
+            .unwrap();
+
+        let mut loaded_unlocked = OpenPgpProvider::new("alice@example.com");
+        loaded_unlocked
+            .load_from_store(&unlocked_primary_store)
+            .await
+            .unwrap();
+        assert!(!loaded_unlocked.account_status().is_locked);
+        loaded_unlocked
+            .save_keys_to_store(&unlocked_primary_store)
+            .await
+            .unwrap();
+        let kv_bytes_after = unlocked_primary_store
+            .get_kv(KV_NS_OPENPGP_KEYS, KV_SECONDARY_KEYS)
+            .await
+            .unwrap()
+            .expect("KV_SECONDARY_KEYS must remain present after load_from_store + save");
+        let kv_armors_after: Vec<String> = serde_json::from_slice(&kv_bytes_after).unwrap();
+        assert!(
+            kv_armors_after.iter().any(|armored| {
+                inspect_key_fingerprint(armored)
+                    .ok()
+                    .as_deref()
+                    .is_some_and(|fp| fingerprints_equal(fp, &k1.fingerprint))
+            }),
+            "k1 armored entry must still be preserved in KV_SECONDARY_KEYS after load_from_store + save"
+        );
     }
 }

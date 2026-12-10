@@ -1,6 +1,7 @@
 // @scope.file app.components.room_hats_modal
-// @hash sha256:fd8ecb2edd612d99
+// @hash sha256:0487914224492efc
 // @ref default app.utils.hat_command_error_message sha256:c9de63621ec3489d
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.room_suggestions sha256:fca83271fba23e29
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -27,6 +28,7 @@ import { ContactSelector } from './ContactSelector'
 import { buildRoomContactSuggestions } from '@/utils/roomSuggestions'
 import { useToastStore } from '@/stores/toastStore'
 import { getHatCommandErrorMessage } from '@/utils/hatCommandErrorMessage'
+import { isImeComposingKey } from '@/utils/ime'
 import { Loader2, Search, X, Plus, Trash2, ChevronDown } from 'lucide-react'
 
 // ---------------------------------------------------------------------------
@@ -470,7 +472,10 @@ export function RoomHatsModal({ room, onClose }: RoomHatsModalProps) {
                 type="text"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') void handleCreate() }}
+                onKeyDown={(e) => {
+                  if (isImeComposingKey(e)) return
+                  if (e.key === 'Enter') void handleCreate()
+                }}
                 placeholder={t('rooms.hatTitlePlaceholder')}
                 className="w-full px-3 py-1.5 text-sm bg-fluux-hover/50 rounded-lg border border-transparent
                            text-fluux-text placeholder-fluux-muted"
@@ -484,7 +489,10 @@ export function RoomHatsModal({ room, onClose }: RoomHatsModalProps) {
                 type="text"
                 value={newUri}
                 onChange={(e) => setNewUri(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') void handleCreate() }}
+                onKeyDown={(e) => {
+                  if (isImeComposingKey(e)) return
+                  if (e.key === 'Enter') void handleCreate()
+                }}
                 placeholder={t('rooms.hatUriPlaceholder')}
                 className="w-full px-3 py-1.5 text-sm bg-fluux-hover/50 rounded-lg border border-transparent
                            text-fluux-text placeholder-fluux-muted"

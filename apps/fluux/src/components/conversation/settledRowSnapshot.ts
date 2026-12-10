@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.settled_row_snapshot
 // @hash sha256:c5422b11288418c4
-// @ref default app.components.conversation.message_height_cache sha256:fa7d7bd39a8c7c9d
+// @ref default app.components.conversation.message_height_cache sha256:df49f7d9e543c5fe
 // Snapshots settled DOM offsetHeight values for mounted virtualizer rows on unmount or pagehide to overcome delayed WebKit ResizeObserver updates. Skips malformed indices, zero heights, and isFirstNew rows whose transient unread divider would poison future opens.
 
 import { heightCacheKey } from './messageHeightCache'

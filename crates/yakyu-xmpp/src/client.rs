@@ -1,16 +1,16 @@
 // @scope.file yakyu_xmpp.client
-// @hash sha256:7e3a64394c35d59f
+// @hash sha256:240fee25dec75923
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
-// @ref default yakyu_xmpp.sasl sha256:10d56a3685ffc86d
-// @ref default yakyu_xmpp.sm sha256:855bf3fcf3a9bf53
+// @ref default yakyu_xmpp.sasl sha256:8ddf995c0e0688d5
+// @ref default yakyu_xmpp.sm sha256:3b10852f7f41893c
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
-// @ref default yakyu_xmpp.stanza.mam sha256:dd1a7f31684132a3
-// @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.stanza.muc sha256:8aacd61ebbc2707c
-// @ref default yakyu_xmpp.stanza.pep sha256:9bc4c5374d7f2abf
-// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
+// @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
+// @ref default yakyu_xmpp.stanza.mam sha256:b710b2a06cfdcec6
+// @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
+// @ref default yakyu_xmpp.stanza.muc sha256:219b2a2c0e802dae
+// @ref default yakyu_xmpp.stanza.pep sha256:24c00b5fbe1c6174
+// @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // Drive an asynchronous XMPP client session over any `XmppTransport`: stream negotiation, STARTTLS upgrade, SASL2/FAST and legacy SCRAM/PLAIN authentication, Resource Bind, XEP-0198 Stream Management enable/resume with unacked replay, correlated IQ round-trips, and automatic `<r/>` ack and XEP-0199 ping replies.
 // Buffers unrelated stanzas arriving during an IQ wait so no messages, MAM results, or PEP events are ever dropped, and stays fully compatible with both native Tokio and single-threaded WASM executors.
 
@@ -196,6 +196,7 @@ pub struct XmppClient {
     fast_token: Option<FastToken>,
     buffered_events: VecDeque<XmppEvent>,
     connected: bool,
+    csi_supported: bool,
     inbound_frame_count: u64,
 }
 
@@ -215,6 +216,7 @@ impl XmppClient {
             fast_token,
             buffered_events: VecDeque::new(),
             connected: false,
+            csi_supported: false,
             inbound_frame_count: 0,
         }
     }
@@ -261,6 +263,7 @@ impl XmppClient {
     /// [`XmppError::Timeout`].
     pub async fn connect(&mut self) -> Result<XmppEvent> {
         self.connected = false;
+        self.csi_supported = false;
         let timeout_ms = self.config.handshake_timeout_ms;
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -341,32 +344,55 @@ impl XmppClient {
                 parse_sasl2_capabilities(&features),
                 self.config.user_agent_id.clone(),
             ) {
-                if caps.supports_bind2 || (caps.supports_sm && self.config.sm_resume_token.is_some()) {
-                    let (authzid, bound, inline_resumed_h, attempted_resume) = self
+                let supports_fast = caps
+                    .fast_mechanisms
+                    .iter()
+                    .any(|m| m == FAST_MECHANISM_SHA256_NONE);
+                if caps.supports_bind2
+                    || (caps.supports_sm && self.config.sm_resume_token.is_some())
+                    || supports_fast
+                {
+                    let outcome = self
                         .authenticate_sasl2(&username, &caps, &ua_id)
                         .await?;
                     authenticated = true;
                     sasl2_supports_sm = caps.supports_sm;
-                    sasl2_attempted_resume = attempted_resume;
-                    self.bound_jid = Some(authzid.clone());
-                    self.sm.set_bound_jid(authzid.clone());
-                    already_bound = bound;
+                    sasl2_attempted_resume = outcome.attempted_resume;
+                    self.bound_jid = Some(outcome.authzid.clone());
+                    self.sm.set_bound_jid(outcome.authzid.clone());
+                    already_bound = outcome.bound;
 
-                    if let Some(server_h) = inline_resumed_h {
-                        let resumed_el = Element::builder("resumed", ns::SM)
-                            .attr(crate::nc("h"), server_h.to_string())
-                            .build();
+                    if let Some((server_h, resumed_previd)) = outcome.inline_resumed {
+                        let resumed_bound_jid = if crate::stanza::jid_resource(&outcome.authzid).is_some() {
+                            outcome.authzid
+                        } else {
+                            self.config
+                                .sm_resume_token
+                                .as_ref()
+                                .and_then(|t| t.bound_jid.clone())
+                                .filter(|s| !s.is_empty())
+                                .unwrap_or(outcome.authzid)
+                        };
+                        self.bound_jid = Some(resumed_bound_jid.clone());
+                        self.sm.set_bound_jid(resumed_bound_jid.clone());
+                        let mut resumed_builder = Element::builder("resumed", ns::SM)
+                            .attr(crate::nc("h"), server_h.to_string());
+                        if let Some(previd) = resumed_previd {
+                            resumed_builder = resumed_builder.attr(crate::nc("previd"), previd);
+                        }
+                        let resumed_el = resumed_builder.build();
                         if let SmEvent::Resumed { replay, .. } = self.sm.handle_resumed(&resumed_el)? {
                             let replayed = replay.len();
                             for stanza in replay {
                                 self.transport.get_mut().send_element(&stanza).await?;
                             }
+                            self.csi_supported = features_advertise_csi(&features);
                             self.connected = true;
                             let token = self.sm.resume_token().ok_or_else(|| {
                                 XmppError::Protocol("resumed SM session missing token".into())
                             })?;
                             resumed_event = Some(XmppEvent::Resumed {
-                                bound_jid: authzid,
+                                bound_jid: resumed_bound_jid,
                                 sm_resume_token: token,
                                 replayed,
                             });
@@ -395,18 +421,7 @@ impl XmppClient {
                 .read_required_element("post-SASL2 stream:features")
                 .await?;
             if el.is("error", ns::STREAM) {
-                let cond = el
-                    .children()
-                    .next()
-                    .map(|c| c.name().to_owned())
-                    .unwrap_or_else(|| "undefined-condition".into());
-                return Err(XmppError::StreamError {
-                    condition: cond,
-                    text: el
-                        .children()
-                        .find(|c| c.name() == "text")
-                        .map(|t| t.text()),
-                });
+                return Err(parse_stream_error(&el));
             }
             if !el.is("features", ns::STREAM) {
                 return Err(XmppError::Protocol(format!(
@@ -418,6 +433,8 @@ impl XmppClient {
         } else {
             features
         };
+
+        self.csi_supported = features_advertise_csi(&post_auth_features);
 
         let server_supports_sm = post_auth_features.get_child("sm", ns::SM).is_some()
             || (authenticated && sasl2_supports_sm);
@@ -489,21 +506,31 @@ impl XmppClient {
             }
         }
 
-        // 6. XEP-0198 Stream Management Enable (loop up to 64 frames, buffering interleaved stanzas).
+        // 6. XEP-0198 Stream Management Enable (bounded by handshake_timeout_ms and a 4096-frame
+        //    interleaved stanza ceiling, buffering interleaved stanzas).
         if server_supports_sm && !self.sm.is_enabled() {
+            const MAX_SM_ENABLE_INTERLEAVED_FRAMES: usize = 4096;
             let enable = self.sm.build_enable();
             self.transport.get_mut().send_element(&enable).await?;
-            for _ in 0..64 {
+            let mut sm_negotiated = false;
+            for _ in 0..MAX_SM_ENABLE_INTERLEAVED_FRAMES {
                 let reply = self.read_required_element("SM enable reply").await?;
                 if reply.is("enabled", ns::SM) {
                     let _ = self.sm.handle_enabled(&reply)?;
+                    sm_negotiated = true;
                     break;
                 } else if reply.is("failed", ns::SM) {
                     let _ = self.sm.handle_failed(&reply);
+                    sm_negotiated = true;
                     break;
                 } else if let Some(ev) = self.dispatch_incoming_element(reply).await? {
                     self.buffered_events.push_back(ev);
                 }
+            }
+            if !sm_negotiated {
+                return Err(XmppError::Protocol(format!(
+                    "exceeded {MAX_SM_ENABLE_INTERLEAVED_FRAMES} interleaved frames waiting for SM <enabled/> or <failed/>"
+                )));
             }
         }
 
@@ -617,7 +644,7 @@ impl XmppClient {
         let deadline = tokio::time::Instant::now()
             + std::time::Duration::from_millis(total_timeout_ms);
         #[cfg(target_arch = "wasm32")]
-        let deadline_ms = js_sys::Date::now() + total_timeout_ms as f64;
+        let wasm_deadline = WasmDeadline::new(total_timeout_ms);
 
         while !pending.is_empty() {
             let frame_opt = {
@@ -634,11 +661,11 @@ impl XmppClient {
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
-                    let rem = (deadline_ms - js_sys::Date::now()).ceil() as i64;
-                    if rem <= 0 {
+                    if wasm_deadline.is_expired() {
                         break;
                     }
-                    match wasm_iq_timeout(rem as u64, "pipelined-iqs", self.next_transport_frame())
+                    match wasm_deadline
+                        .race("pipelined-iqs", self.next_transport_frame())
                         .await
                     {
                         Ok(f) => Ok(f),
@@ -737,6 +764,12 @@ impl XmppClient {
             .collect())
     }
 
+    /// Returns `true` if unrelated [`XmppEvent`]s arrived during an IQ wait or handshake
+    /// and are buffered waiting to be drained.
+    pub fn has_buffered_events(&self) -> bool {
+        !self.buffered_events.is_empty()
+    }
+
     /// Pop an already-buffered [`XmppEvent`] received while awaiting an IQ response or handshake,
     /// without blocking on the underlying transport.
     pub fn pop_buffered_event(&mut self) -> Option<XmppEvent> {
@@ -832,8 +865,13 @@ impl XmppClient {
         Ok(())
     }
 
-    /// Send an XEP-0352 Client State Indication `<active/>` or `<inactive/>` nonza.
+    /// Send an XEP-0352 Client State Indication `<active/>` or `<inactive/>` nonza
+    /// when the server advertised `<csi xmlns='urn:xmpp:csi:0'/>` in `<stream:features>`.
+    /// Per XEP-0352 §4.1, silently no-ops when the server did not advertise CSI support.
     pub async fn set_csi(&mut self, active: bool) -> Result<()> {
+        if !self.csi_supported {
+            return Ok(());
+        }
         let el = if active {
             build_csi_active()
         } else {
@@ -1088,7 +1126,7 @@ impl XmppClient {
                 }
             }
             SaslMechanism::Scram(scram_mech) => {
-                let mut scram = ScramClient::new(scram_mech, username, &self.config.password);
+                let scram = ScramClient::new(scram_mech, username, &self.config.password);
                 let first = scram.client_first_message();
                 let auth = build_sasl_auth_element(scram_mech.as_str(), Some(first.as_bytes()));
                 self.transport.get_mut().send_element(&auth).await?;
@@ -1109,7 +1147,7 @@ impl XmppClient {
                 let server_first = String::from_utf8(challenge_bytes)
                     .map_err(|e| XmppError::Auth(format!("non-UTF8 SCRAM server-first: {e}")))?;
 
-                let client_final = scram.process_server_first(&server_first)?;
+                let (scram, client_final) = run_scram_server_first(scram, server_first).await?;
                 let resp_el = build_sasl_response_element(client_final.as_bytes());
                 self.transport.get_mut().send_element(&resp_el).await?;
 
@@ -1146,7 +1184,7 @@ impl XmppClient {
         username: &str,
         caps: &crate::sasl::Sasl2Capabilities,
         ua_id: &str,
-    ) -> Result<(String, bool, Option<u32>, bool)> {
+    ) -> Result<Sasl2AuthOutcome> {
         let supports_fast = caps
             .fast_mechanisms
             .iter()
@@ -1193,6 +1231,7 @@ impl XmppClient {
                         fast_token,
                         bound,
                         resumed_h,
+                        resumed_previd,
                     } => {
                         if let Err(err) =
                             verify_fast_server_proof(&tok.token, additional_data.as_deref())
@@ -1203,7 +1242,12 @@ impl XmppClient {
                         if let Some(rotated) = fast_token {
                             self.fast_token = Some(rotated);
                         }
-                        return Ok((authorization_identifier, bound, resumed_h, attempted_resume));
+                        return Ok(Sasl2AuthOutcome {
+                            authzid: authorization_identifier,
+                            bound,
+                            inline_resumed: resumed_h.map(|h| (h, resumed_previd)),
+                            attempted_resume,
+                        });
                     }
                     Sasl2Reply::Failure { condition, .. } => {
                         let is_transient = condition == "temporary-auth-failure"
@@ -1251,12 +1295,18 @@ impl XmppClient {
                         fast_token,
                         bound,
                         resumed_h,
+                        resumed_previd,
                         ..
                     } => {
                         if let Some(t) = fast_token {
                             self.fast_token = Some(t);
                         }
-                        Ok((authorization_identifier, bound, resumed_h, attempted_resume))
+                        Ok(Sasl2AuthOutcome {
+                            authzid: authorization_identifier,
+                            bound,
+                            inline_resumed: resumed_h.map(|h| (h, resumed_previd)),
+                            attempted_resume,
+                        })
                     }
                     Sasl2Reply::Failure { condition, .. } => Err(XmppError::AuthRefused(condition)),
                     Sasl2Reply::Challenge(_) => {
@@ -1265,7 +1315,7 @@ impl XmppClient {
                 }
             }
             SaslMechanism::Scram(scram_mech) => {
-                let mut scram = ScramClient::new(scram_mech, username, &self.config.password);
+                let scram = ScramClient::new(scram_mech, username, &self.config.password);
                 let opts = Sasl2AuthenticateOptions {
                     mechanism: scram_mech.as_str().into(),
                     initial_response: scram.client_first_message().into_bytes(),
@@ -1293,7 +1343,7 @@ impl XmppClient {
                         return Err(XmppError::Auth("premature SASL2 SCRAM success".into()))
                     }
                 };
-                let client_final = scram.process_server_first(&challenge)?;
+                let (scram, client_final) = run_scram_server_first(scram, challenge).await?;
                 self.transport.get_mut()
                     .send_element(&build_sasl2_response(client_final.as_bytes()))
                     .await?;
@@ -1306,6 +1356,7 @@ impl XmppClient {
                         fast_token,
                         bound,
                         resumed_h,
+                        resumed_previd,
                     } => {
                         let ad = additional_data
                             .filter(|b| !b.is_empty())
@@ -1321,7 +1372,12 @@ impl XmppClient {
                         if let Some(t) = fast_token {
                             self.fast_token = Some(t);
                         }
-                        Ok((authorization_identifier, bound, resumed_h, attempted_resume))
+                        Ok(Sasl2AuthOutcome {
+                            authzid: authorization_identifier,
+                            bound,
+                            inline_resumed: resumed_h.map(|h| (h, resumed_previd)),
+                            attempted_resume,
+                        })
                     }
                     Sasl2Reply::Failure { condition, .. } => Err(XmppError::AuthRefused(condition)),
                     Sasl2Reply::Challenge(_) => {
@@ -1391,7 +1447,7 @@ impl XmppClient {
         #[cfg(not(target_arch = "wasm32"))]
         let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
         #[cfg(target_arch = "wasm32")]
-        let deadline_ms = js_sys::Date::now() + timeout_ms as f64;
+        let wasm_deadline = WasmDeadline::new(timeout_ms);
 
         loop {
             let frame_res = {
@@ -1410,11 +1466,12 @@ impl XmppClient {
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
-                    let rem = (deadline_ms - js_sys::Date::now()).ceil() as i64;
-                    if rem <= 0 {
+                    if wasm_deadline.is_expired() {
                         return Err(XmppError::Timeout(format!("IQ '{iq_id}' timed out")));
                     }
-                    wasm_iq_timeout(rem as u64, iq_id, self.next_transport_frame()).await
+                    wasm_deadline
+                        .race(iq_id, self.next_transport_frame())
+                        .await
                 }
             };
             let frame = match frame_res {
@@ -1498,9 +1555,19 @@ impl XmppClient {
     ) -> Result<Option<XmppEvent>> {
         // XEP-0198 Stream Management nonzas
         if SmState::is_sm_element(&el) {
+            if self.connected && matches!(el.name(), "enabled" | "resumed") {
+                tracing::warn!(
+                    "ignoring unexpected SM <{}/> on already-connected stream",
+                    el.name()
+                );
+                return Ok(None);
+            }
             match self.sm.handle_element(&el)? {
                 SmEvent::AckRequested { reply } => {
-                    self.transport.get_mut().send_element(&reply).await?;
+                    if let Err(err) = self.transport.get_mut().send_element(&reply).await {
+                        self.connected = false;
+                        return Err(err);
+                    }
                     return Ok(None);
                 }
                 SmEvent::Acked {
@@ -1527,24 +1594,51 @@ impl XmppClient {
 
         match el.name() {
             "message" => {
-                if let Some(mam) = parse_mam_result(&el)? {
-                    return Ok(Some(XmppEvent::MamResult(mam)));
+                match parse_mam_result(&el) {
+                    Ok(Some(mam)) => return Ok(Some(XmppEvent::MamResult(mam))),
+                    Ok(None) => {}
+                    Err(err) => {
+                        tracing::warn!(
+                            "dropping malformed MAM result stanza from={:?} id={:?}: {err}",
+                            el.attr("from"),
+                            el.attr("id")
+                        );
+                        return Ok(None);
+                    }
                 }
                 if let Some(pep) = parse_pep_event(&el) {
                     return Ok(Some(XmppEvent::PepEvent(pep)));
                 }
-                let message = parse_message(&el)?;
-                Ok(Some(XmppEvent::Message { message, raw: el }))
+                match parse_message(&el) {
+                    Ok(message) => Ok(Some(XmppEvent::Message { message, raw: el })),
+                    Err(err) => {
+                        tracing::warn!(
+                            "dropping malformed <message> stanza from={:?} id={:?}: {err}",
+                            el.attr("from"),
+                            el.attr("id")
+                        );
+                        Ok(None)
+                    }
+                }
             }
-            "presence" => {
-                let presence = parse_presence(&el)?;
-                let muc = parse_muc_presence(&el);
-                Ok(Some(XmppEvent::Presence {
-                    presence,
-                    muc,
-                    raw: el,
-                }))
-            }
+            "presence" => match parse_presence(&el) {
+                Ok(presence) => {
+                    let muc = parse_muc_presence(&el);
+                    Ok(Some(XmppEvent::Presence {
+                        presence,
+                        muc,
+                        raw: el,
+                    }))
+                }
+                Err(err) => {
+                    tracing::warn!(
+                        "dropping malformed <presence> stanza from={:?} id={:?}: {err}",
+                        el.attr("from"),
+                        el.attr("id")
+                    );
+                    Ok(None)
+                }
+            },
             "iq" => {
                 let id = el.attr("id").unwrap_or_default().to_owned();
                 let iq_type = IqType::parse(el.attr("type").unwrap_or("get")).unwrap_or(IqType::Get);
@@ -1590,11 +1684,13 @@ impl XmppClient {
                             let _ = self.send_stanza(err_iq).await;
                             return Ok(None);
                         }
-                        let ack = Element::builder("iq", ns::JABBER_CLIENT)
+                        let mut ack = Element::builder("iq", ns::JABBER_CLIENT)
                             .attr(crate::nc("type"), "result")
-                            .attr(crate::nc("id"), id.as_str())
-                            .build();
-                        self.send_stanza(ack).await?;
+                            .attr(crate::nc("id"), id.as_str());
+                        if let Some(sender) = from.as_deref().filter(|s| !s.is_empty()) {
+                            ack = ack.attr(crate::nc("to"), sender);
+                        }
+                        self.send_stanza(ack.build()).await?;
                         return Ok(Some(XmppEvent::RosterPush { id, items }));
                     }
                     if let Some(push) = parse_blocking_push(&el) {
@@ -1613,11 +1709,13 @@ impl XmppClient {
                             let _ = self.send_stanza(err_iq).await;
                             return Ok(None);
                         }
-                        let ack = Element::builder("iq", ns::JABBER_CLIENT)
+                        let mut ack = Element::builder("iq", ns::JABBER_CLIENT)
                             .attr(crate::nc("type"), "result")
-                            .attr(crate::nc("id"), id.as_str())
-                            .build();
-                        self.send_stanza(ack).await?;
+                            .attr(crate::nc("id"), id.as_str());
+                        if let Some(sender) = from.as_deref().filter(|s| !s.is_empty()) {
+                            ack = ack.attr(crate::nc("to"), sender);
+                        }
+                        self.send_stanza(ack.build()).await?;
                         return Ok(Some(XmppEvent::BlockingPush { id, push }));
                     }
                 }
@@ -1634,6 +1732,38 @@ impl XmppClient {
     }
 }
 
+struct Sasl2AuthOutcome {
+    authzid: String,
+    bound: bool,
+    inline_resumed: Option<(u32, Option<String>)>,
+    attempted_resume: bool,
+}
+
+fn features_advertise_csi(features: &Element) -> bool {
+    if features.get_child("csi", ns::CSI).is_some() {
+        return true;
+    }
+    // Also detect XEP-0352 advertised inline inside XEP-0388 SASL2 / XEP-0386 Bind 2.
+    if let Some(auth) = features.get_child("authentication", ns::SASL2) {
+        if let Some(inline) = auth.get_child("inline", ns::SASL2) {
+            if inline.get_child("csi", ns::CSI).is_some() {
+                return true;
+            }
+            if let Some(bind) = inline.get_child("bind", ns::BIND2) {
+                if let Some(bind_inline) = bind.get_child("inline", ns::BIND2) {
+                    if bind_inline
+                        .children()
+                        .any(|c| c.is("feature", ns::BIND2) && c.attr("var") == Some(ns::CSI))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 fn is_fatal_stream_error(err: &XmppError) -> bool {
     matches!(
         err,
@@ -1645,6 +1775,27 @@ fn is_fatal_stream_error(err: &XmppError) -> bool {
     )
 }
 
+async fn run_scram_server_first(
+    mut scram: ScramClient,
+    server_first: String,
+) -> Result<(ScramClient, String)> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let (scram, res) = tokio::task::spawn_blocking(move || {
+            let out = scram.process_server_first(&server_first);
+            (scram, out)
+        })
+        .await
+        .map_err(|e| XmppError::Auth(format!("SCRAM computation task failed: {e}")))?;
+        Ok((scram, res?))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let client_final = scram.process_server_first(&server_first)?;
+        Ok((scram, client_final))
+    }
+}
+
 fn extract_sasl_failure(el: &Element) -> String {
     el.children()
         .find(|c| c.ns() == ns::SASL && c.name() != "text")
@@ -1653,78 +1804,116 @@ fn extract_sasl_failure(el: &Element) -> String {
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn wasm_iq_timeout<F, T>(timeout_ms: u64, iq_id: &str, fut: F) -> Result<T>
-where
-    F: std::future::Future<Output = Result<T>>,
-{
-    use std::cell::{Cell, RefCell};
-    use std::pin::pin;
-    use std::rc::Rc;
-    use std::task::{Poll, Waker};
-    use wasm_bindgen::closure::Closure;
-    use wasm_bindgen::{JsCast, JsValue};
+struct ClearTimeoutGuard {
+    timer_id: Option<wasm_bindgen::JsValue>,
+    _closure: wasm_bindgen::closure::Closure<dyn FnMut()>,
+}
 
-    struct ClearTimeoutGuard {
-        timer_id: Option<JsValue>,
-        _closure: Closure<dyn FnMut()>,
-    }
-
-    impl Drop for ClearTimeoutGuard {
-        fn drop(&mut self) {
-            if let Some(id) = self.timer_id.take() {
-                let global = js_sys::global();
-                if let Ok(clear_fn) =
-                    js_sys::Reflect::get(&global, &JsValue::from_str("clearTimeout"))
-                {
-                    if let Ok(func) = clear_fn.dyn_into::<js_sys::Function>() {
-                        let _ = func.call1(&global, &id);
-                    }
+#[cfg(target_arch = "wasm32")]
+impl Drop for ClearTimeoutGuard {
+    fn drop(&mut self) {
+        use wasm_bindgen::{JsCast, JsValue};
+        if let Some(id) = self.timer_id.take() {
+            let global = js_sys::global();
+            if let Ok(clear_fn) =
+                js_sys::Reflect::get(&global, &JsValue::from_str("clearTimeout"))
+            {
+                if let Ok(func) = clear_fn.dyn_into::<js_sys::Function>() {
+                    let _ = func.call1(&global, &id);
                 }
             }
         }
     }
+}
 
-    let timed_out = Rc::new(Cell::new(false));
-    let waker_slot: Rc<RefCell<Option<Waker>>> = Rc::new(RefCell::new(None));
-    let delay_ms = (timeout_ms.min(i32::MAX as u64)) as f64;
-    let _timer_guard = {
-        let global = js_sys::global();
-        let timed_out_cb = Rc::clone(&timed_out);
-        let waker_cb = Rc::clone(&waker_slot);
-        let closure = Closure::wrap(Box::new(move || {
-            timed_out_cb.set(true);
-            let w = waker_cb.borrow_mut().take();
-            if let Some(w) = w {
-                w.wake();
+/// Reusable single-allocation JS `setTimeout` deadline shared across all frame reads of
+/// one IQ or pipelined IQ batch while keeping post-read SM/event dispatch uncancellable.
+#[cfg(target_arch = "wasm32")]
+struct WasmDeadline {
+    timed_out: std::rc::Rc<std::cell::Cell<bool>>,
+    waker_slot: std::rc::Rc<std::cell::RefCell<Option<std::task::Waker>>>,
+    _timer_guard: Option<ClearTimeoutGuard>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl WasmDeadline {
+    fn new(timeout_ms: u64) -> Self {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use std::task::Waker;
+        use wasm_bindgen::closure::Closure;
+        use wasm_bindgen::{JsCast, JsValue};
+
+        let timed_out = Rc::new(Cell::new(false));
+        let waker_slot: Rc<RefCell<Option<Waker>>> = Rc::new(RefCell::new(None));
+        let delay_ms = (timeout_ms.min(i32::MAX as u64)) as f64;
+        let timer_guard = {
+            let global = js_sys::global();
+            let timed_out_cb = Rc::clone(&timed_out);
+            let waker_cb = Rc::clone(&waker_slot);
+            let closure = Closure::wrap(Box::new(move || {
+                timed_out_cb.set(true);
+                let w = waker_cb.borrow_mut().take();
+                if let Some(w) = w {
+                    w.wake();
+                }
+            }) as Box<dyn FnMut()>);
+            js_sys::Reflect::get(&global, &JsValue::from_str("setTimeout"))
+                .ok()
+                .and_then(|v| v.dyn_into::<js_sys::Function>().ok())
+                .and_then(|set_fn| {
+                    set_fn
+                        .call2(&global, closure.as_ref(), &JsValue::from_f64(delay_ms))
+                        .ok()
+                })
+                .map(|timer_id| ClearTimeoutGuard {
+                    timer_id: Some(timer_id),
+                    _closure: closure,
+                })
+        };
+        Self {
+            timed_out,
+            waker_slot,
+            _timer_guard: timer_guard,
+        }
+    }
+
+    fn is_expired(&self) -> bool {
+        self.timed_out.get()
+    }
+
+    async fn race<F, T>(&self, iq_id: &str, fut: F) -> Result<T>
+    where
+        F: std::future::Future<Output = Result<T>>,
+    {
+        use std::pin::pin;
+        use std::task::Poll;
+
+        let mut pinned = pin!(fut);
+        let iq_id_owned = iq_id.to_owned();
+        futures::future::poll_fn(|cx| {
+            if let Poll::Ready(res) = pinned.as_mut().poll(cx) {
+                *self.waker_slot.borrow_mut() = None;
+                return Poll::Ready(res);
             }
-        }) as Box<dyn FnMut()>);
-        js_sys::Reflect::get(&global, &JsValue::from_str("setTimeout"))
-            .ok()
-            .and_then(|v| v.dyn_into::<js_sys::Function>().ok())
-            .and_then(|set_fn| {
-                set_fn
-                    .call2(&global, closure.as_ref(), &JsValue::from_f64(delay_ms))
-                    .ok()
-            })
-            .map(|timer_id| ClearTimeoutGuard {
-                timer_id: Some(timer_id),
-                _closure: closure,
-            })
-    };
+            if self.timed_out.get() {
+                *self.waker_slot.borrow_mut() = None;
+                return Poll::Ready(Err(XmppError::Timeout(format!(
+                    "IQ '{iq_id_owned}' timed out"
+                ))));
+            }
+            *self.waker_slot.borrow_mut() = Some(cx.waker().clone());
+            Poll::Pending
+        })
+        .await
+    }
+}
 
-    let mut pinned = pin!(fut);
-    let iq_id_owned = iq_id.to_owned();
-    futures::future::poll_fn(|cx| {
-        if let Poll::Ready(res) = pinned.as_mut().poll(cx) {
-            return Poll::Ready(res);
-        }
-        if timed_out.get() {
-            return Poll::Ready(Err(XmppError::Timeout(format!(
-                "IQ '{iq_id_owned}' timed out"
-            ))));
-        }
-        *waker_slot.borrow_mut() = Some(cx.waker().clone());
-        Poll::Pending
-    })
-    .await
+#[cfg(target_arch = "wasm32")]
+async fn wasm_iq_timeout<F, T>(timeout_ms: u64, iq_id: &str, fut: F) -> Result<T>
+where
+    F: std::future::Future<Output = Result<T>>,
+{
+    let deadline = WasmDeadline::new(timeout_ms);
+    deadline.race(iq_id, fut).await
 }

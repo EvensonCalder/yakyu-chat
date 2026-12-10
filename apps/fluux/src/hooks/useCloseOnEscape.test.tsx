@@ -83,6 +83,20 @@ describe('useCloseOnEscape', () => {
       window.removeEventListener('keydown', windowKeydown)
     }
   })
+
+  it('ignores Escape during IME composition (isComposing or keyCode 229)', () => {
+    const onClose = vi.fn()
+    render(<Harness onClose={onClose} />)
+
+    const composingEvent = new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })
+    document.body.dispatchEvent(composingEvent)
+    expect(onClose).not.toHaveBeenCalled()
+
+    const processEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    Object.defineProperty(processEvent, 'keyCode', { value: 229 })
+    document.body.dispatchEvent(processEvent)
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })
 
 // The captain's ruling on review R3: with stacked overlays, Escape closes only the one on top.

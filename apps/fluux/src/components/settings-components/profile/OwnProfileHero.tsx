@@ -1,5 +1,6 @@
 // @scope.file app.components.settings_components.profile.own_profile_hero
-// @hash sha256:66e6af488f1507b3
+// @hash sha256:db506f7bbff6448a
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // Render the own-profile header with editable avatar, inline PEP nickname editing/reset, bare JID, live presence indicator, and status message. Disables mutations while offline and resets local edit state whenever the external nickname or local-part changes.
 import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +10,7 @@ import { Avatar } from '../../Avatar'
 import { Tooltip } from '../../Tooltip'
 import { TextInput } from '../../ui/TextInput'
 import { APP_OFFLINE_PRESENCE_COLOR, PRESENCE_COLORS } from '@/constants/ui'
+import { isImeComposingKey } from '@/utils/ime'
 
 interface OwnProfileHeroProps {
   jid: string
@@ -100,6 +102,7 @@ export function OwnProfileHero({
   }
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeComposingKey(e)) return
     if (e.key === 'Enter') {
       e.preventDefault()
       void handleSaveEdit()

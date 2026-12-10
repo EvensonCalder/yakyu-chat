@@ -1,6 +1,6 @@
 // @scope.file yakyu_openpgp.trust
-// @hash sha256:8e75554f8817aafa
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
+// @hash sha256:1393532151b88382
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
 // Wire-compatible TrustRecords v1, TrustStateSeal v2 (with backward-compatible optional pqcPeers), and VerificationSync v1 (`urn:xmpp:fluux:verifications:1`) JSON codecs, canonical JSON serializer, key-standing derivation, verified-set reconciliation planner, and own-key seal/verify helpers.
 
 use anyhow::{Context, Result};
@@ -653,7 +653,7 @@ pub fn verify_trust_state_seal_payload(
         };
     }
 
-    let payload_decisions: BTreeMap<String, BTreeMap<String, KeyDecision>> =
+    let raw_decisions: BTreeMap<String, BTreeMap<String, KeyDecision>> =
         match serde_json::from_value(obj["decisions"].clone()) {
             Ok(d) => d,
             Err(_) => {
@@ -663,14 +663,22 @@ pub fn verify_trust_state_seal_payload(
                 };
             }
         };
+    let payload_decisions: BTreeMap<String, BTreeMap<String, KeyDecision>> = raw_decisions
+        .into_iter()
+        .map(|(peer, keys)| {
+            let normalized = keys
+                .into_iter()
+                .map(|(fp, decision)| (canonical_fingerprint(&fp).unwrap_or(fp), decision))
+                .collect();
+            (peer, normalized)
+        })
+        .collect();
 
     let mut details = Vec::new();
     let local_decisions = records.decisions();
     let sealed_decisions = without_holds_added_since(&local_decisions, &payload_decisions);
 
-    if canonical_json(&serde_json::to_value(&payload_decisions).unwrap_or(Value::Null))
-        != canonical_json(&serde_json::to_value(&sealed_decisions).unwrap_or(Value::Null))
-    {
+    if payload_decisions != sealed_decisions {
         details.push("trust decisions differ".to_string());
     }
 
@@ -688,9 +696,7 @@ pub fn verify_trust_state_seal_payload(
         .get("accountHolds")
         .map(parse_key_lists)
         .unwrap_or_default();
-    if canonical_json(&serde_json::to_value(&payload_holds).unwrap_or(Value::Null))
-        != canonical_json(&serde_json::to_value(records.account_holds_map()).unwrap_or(Value::Null))
-    {
+    if payload_holds != records.account_holds_map() {
         details.push("keys held on the account's devices differ".to_string());
     }
 
@@ -701,9 +707,7 @@ pub fn verify_trust_state_seal_payload(
     };
     if !legacy_seal_without_pqc_peers {
         let payload_pqc_peers = parse_pqc_peers(&obj["pqcPeers"]);
-        if canonical_json(&serde_json::to_value(&payload_pqc_peers).unwrap_or(Value::Null))
-            != canonical_json(&serde_json::to_value(&local_pqc_peers).unwrap_or(Value::Null))
-        {
+        if payload_pqc_peers != local_pqc_peers {
             details.push("PQC downgrade pins differ".to_string());
         }
     }
@@ -715,9 +719,7 @@ pub fn verify_trust_state_seal_payload(
         };
     }
 
-    let holds_added = canonical_json(
-        &serde_json::to_value(&sealed_decisions).unwrap_or(Value::Null),
-    ) != canonical_json(&serde_json::to_value(&local_decisions).unwrap_or(Value::Null));
+    let holds_added = sealed_decisions != local_decisions;
     let needs_upgrade_seal = holds_added || (legacy_seal_without_pqc_peers && !local_pqc_peers.is_empty());
 
     TrustStateVerdict {
@@ -783,12 +785,6 @@ pub fn verify_trust_state_seal_armored(
     ) {
         Ok(d) => d,
         Err(_) => {
-            if !seal_written && empty {
-                return TrustStateVerdict {
-                    status: TrustStateStatus::PendingSeal,
-                    details: None,
-                };
-            }
             return TrustStateVerdict {
                 status: TrustStateStatus::Compromised,
                 details: Some(vec!["Trust state seal could not be decrypted".to_string()]),
@@ -803,12 +799,6 @@ pub fn verify_trust_state_seal_armored(
             .map(|fp| fingerprints_equal(fp, own_fingerprint))
             .unwrap_or(false);
     if !valid_signer {
-        if !seal_written && empty {
-            return TrustStateVerdict {
-                status: TrustStateStatus::PendingSeal,
-                details: None,
-            };
-        }
         return TrustStateVerdict {
             status: TrustStateStatus::Compromised,
             details: Some(vec![

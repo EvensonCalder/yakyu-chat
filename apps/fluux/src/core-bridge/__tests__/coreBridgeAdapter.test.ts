@@ -3,8 +3,8 @@
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default fluux.core_bridge.index sha256:a0562d11c5cd697b
 // @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:8e60a236ff013705
-// @ref default fluux.core_bridge.adapter.client sha256:f44897301ec7b1a8
-// @ref default fluux.core_bridge.adapter.e2ee sha256:12bfd65298cdceee
+// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
+// @ref default fluux.core_bridge.adapter.e2ee sha256:5d34721a5ae998cb
 // @ref default fluux.core_bridge.runtime_singleton sha256:104cd16f4e6786fd
 // Vitest unit test suite validating the 2-layer strangler-fig `CoreBridge` adapter: `projectSnapshotToSdkStores`, `applyEventToSdkStores`, `CoreBridgeClientAdapter`, `CoreBridgeE2EEAdapter` (including PQC, backup/restore, own-key conflict, and Web legacy IndexedDB key-slot migration), `hydrate.ts` new events, and `runtimeSingleton` selection.
 
@@ -44,6 +44,7 @@ import {
   CORE_ENGINE_STORAGE_KEY,
   CoreBridgeClientAdapter,
   CoreBridgeE2EEAdapter,
+  CoreBridgeError,
   OUTER_SIGNATURE_NOTE,
   WasmWorkerCoreBridge,
   applyCoreEvent,
@@ -6294,5 +6295,913 @@ describe('CoreBridge P0/P1/P2 parity regressions', () => {
 
     adapter.destroy()
     adapterManual.destroy()
+  })
+
+  it('narrows workerRestarted suppression to bridge.init() and recovers from mid-connect or finishConnectedSession crashes', async () => {
+    const alice = 'alice@example.com'
+    const room = 'general@conference.example.com'
+
+    // 1. workerRestarted during bridge.init() inside connect() rejects pending room joins
+    //    and suppresses re-entry so connect() completes once on the newly spawned worker.
+    const bridgeInit = new MockCoreBridge('wasm-worker')
+    let resolveInit: (() => void) | null = null
+    bridgeInit.init = async () => {
+      bridgeInit.initCalls += 1
+      await new Promise<void>(resolve => {
+        resolveInit = resolve
+      })
+    }
+    const adapterInit = new CoreBridgeClientAdapter({ bridge: bridgeInit, accountJid: alice })
+    await adapterInit.rooms.joinRoom(room, 'alice')
+    const pendingJoin = adapterInit.rooms.joinResult(room)
+
+    const connectDuringInit = adapterInit.connect({
+      jid: alice,
+      password: 'pw',
+      server: 'wss://example.com/xmpp-websocket',
+    })
+    await vi.waitFor(() => {
+      expect(resolveInit).not.toBeNull()
+    })
+
+    bridgeInit.emit({ type: 'workerRestarted' })
+    await expect(pendingJoin).rejects.toThrow(/Worker restarted/)
+    expect(bridgeInit.initCalls).toBe(1)
+    expect(bridgeInit.dispatched.filter(c => c.type === 'addAccount')).toHaveLength(0)
+
+    resolveInit!()
+    await connectDuringInit
+    expect(bridgeInit.dispatched.filter(c => c.type === 'addAccount')).toHaveLength(1)
+    expect(bridgeInit.dispatched.filter(c => c.type === 'connect')).toHaveLength(1)
+    expect(adapterInit.sdkStores.connection.getState().status).toBe('online')
+    adapterInit.destroy()
+
+    // 2. workerRestarted AFTER bridge.init() (while dispatch('connect') is in flight)
+    //    MUST NOT be suppressed — it re-runs connect(), bumps connectGeneration, and re-sends addAccount + connect.
+    const bridgeMidConnect = new MockCoreBridge('wasm-worker')
+    let resolveFirstConnect: (() => void) | null = null
+    let connectCallCount = 0
+    bridgeMidConnect.onCommand('connect', () => {
+      connectCallCount += 1
+      if (connectCallCount === 1) {
+        return new Promise<void>(resolve => {
+          resolveFirstConnect = resolve
+        })
+      }
+      return { connected: true }
+    })
+    const adapterMid = new CoreBridgeClientAdapter({ bridge: bridgeMidConnect, accountJid: alice })
+    const firstConnectPromise = adapterMid.connect({
+      jid: alice,
+      password: 'pw',
+      server: 'wss://example.com/xmpp-websocket',
+    })
+    await vi.waitFor(() => {
+      expect(resolveFirstConnect).not.toBeNull()
+    })
+
+    bridgeMidConnect.emit({ type: 'workerRestarted' })
+    await vi.waitFor(() => {
+      expect(bridgeMidConnect.dispatched.filter(c => c.type === 'addAccount')).toHaveLength(2)
+      expect(bridgeMidConnect.dispatched.filter(c => c.type === 'connect')).toHaveLength(2)
+      expect(adapterMid.sdkStores.connection.getState().status).toBe('online')
+    })
+    resolveFirstConnect!()
+    await firstConnectPromise
+    expect(adapterMid.sdkStores.connection.getState().status).toBe('online')
+    adapterMid.destroy()
+
+    // 3. worker_crashed during finishConnectedSession's getSnapshot MUST return early
+    //    WITHOUT marking status 'online'; subsequent workerRestarted recovers cleanly.
+    const bridgeCrashSnap = new MockCoreBridge('wasm-worker')
+    let snapCall = 0
+    bridgeCrashSnap.getSnapshot = async () => {
+      snapCall += 1
+      if (snapCall === 2) {
+        // Call 1 = pre-connect local snapshot, Call 2 = finishConnectedSession snapshot
+        throw new CoreBridgeError('worker_crashed', 'WASM Core Worker crashed')
+      }
+      return { generatedAtMs: 1000, accounts: [], unreadTotal: 0 }
+    }
+    const adapterCrashSnap = new CoreBridgeClientAdapter({ bridge: bridgeCrashSnap, accountJid: alice })
+    await adapterCrashSnap.connect({
+      jid: alice,
+      password: 'pw',
+      server: 'wss://example.com/xmpp-websocket',
+    })
+    expect(adapterCrashSnap.sdkStores.connection.getState().status).not.toBe('online')
+    expect(adapterCrashSnap.isConnected()).toBe(false)
+
+    bridgeCrashSnap.emit({ type: 'workerRestarted' })
+    await vi.waitFor(() => {
+      expect(adapterCrashSnap.sdkStores.connection.getState().status).toBe('online')
+      expect(adapterCrashSnap.isConnected()).toBe(true)
+    })
+    adapterCrashSnap.destroy()
+  })
+
+  it('guards all 10 OpenPGP lifecycle methods against post-await account switches (and re-locks stale unlockWithPasskey)', async () => {
+    const alice = 'alice@example.com'
+    const bob = 'bob@example.com'
+    const fpAlice = 'A'.repeat(64)
+    const fpBob = 'B'.repeat(64)
+    const fpOther = 'C'.repeat(64)
+    const rawTsk =
+      '-----BEGIN PGP PRIVATE KEY BLOCK-----\nFAKE_KEY_DATA\n-----END PGP PRIVATE KEY BLOCK-----'
+
+    const makePrimaryKey = (fp: string) => ({
+      fingerprint: fp,
+      publicArmored: `-----BEGIN PGP PUBLIC KEY BLOCK-----\n${fp}\n-----END PGP PUBLIC KEY BLOCK-----`,
+      keychainBacked: false,
+      createdAt: '2026-01-01T00:00:00Z',
+      componentFingerprints: [fp],
+      version: 6,
+      primaryAlgorithm: 'Ed25519',
+      encryptionAlgorithms: ['Cv25519'],
+      isPostQuantum: false,
+      hasEncryptionSubkey: true,
+    })
+
+    const makeDeferred = <T,>() => {
+      let resolve!: (value: T) => void
+      let reject!: (reason?: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+
+    try {
+      localStorage.clear()
+      webPassphraseSession(alice).clear()
+      webPassphraseSession(bob).clear()
+
+      // 1. restoreBackupInternal (via restoreBackup)
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<{ fingerprint: string }>()
+        bridge.onCommand('restoreBackup', () => deferred.promise)
+        const onUnlocked = vi.fn()
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice, onEmitKeyUnlocked: onUnlocked })
+
+        const op = e2ee.openpgpPlugin.restoreBackup('alice-pass', { kind: 'pep' })
+        e2ee.setAccountJid(bob)
+        deferred.resolve({ fingerprint: fpAlice })
+        await op
+
+        expect(webPassphraseSession(alice).get()).toBeNull()
+        expect(webPassphraseSession(bob).get()).toBeNull()
+        expect(localStorage.getItem(`fluux:openpgp:backed-up-fp:${bob}`)).toBeNull()
+        expect(onUnlocked).not.toHaveBeenCalled()
+        void e2ee.shutdown()
+      }
+
+      // 2. importRawTskFileInternal (via importKeyFromFile)
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<ReturnType<typeof makePrimaryKey>>()
+        bridge.onCommand('importSecretKey', () => deferred.promise)
+        const onUnlocked = vi.fn()
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice, onEmitKeyUnlocked: onUnlocked })
+
+        const op = e2ee.openpgpPlugin.importKeyFromFile(rawTsk, 'alice-pass')
+        e2ee.setAccountJid(bob)
+        deferred.resolve(makePrimaryKey(fpAlice))
+        await op
+
+        expect(webPassphraseSession(alice).get()).toBeNull()
+        expect(webPassphraseSession(bob).get()).toBeNull()
+        expect(bridge.dispatched.some(c => c.type === 'publishPublicKey')).toBe(false)
+        expect(onUnlocked).not.toHaveBeenCalled()
+        void e2ee.shutdown()
+      }
+
+      // 3. retireAndGenerateIdentity
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<ReturnType<typeof makePrimaryKey>>()
+        bridge.onCommand('generateOrUpgradeKey', () => deferred.promise)
+        const onUnlocked = vi.fn()
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice, onEmitKeyUnlocked: onUnlocked })
+
+        const op = e2ee.openpgpPlugin.retireAndGenerateIdentity('alice-pass')
+        await vi.waitFor(() => {
+          expect(bridge.dispatched.some(c => c.type === 'generateOrUpgradeKey')).toBe(true)
+        })
+        e2ee.setAccountJid(bob)
+        deferred.resolve(makePrimaryKey(fpAlice))
+        await op
+
+        expect(webPassphraseSession(alice).get()).toBeNull()
+        expect(webPassphraseSession(bob).get()).toBeNull()
+        expect(onUnlocked).not.toHaveBeenCalled()
+        void e2ee.shutdown()
+      }
+
+      // 4. retractSecretKeyBackup
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<string>()
+        bridge.onCommand('sendRawIq', () => deferred.promise)
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+
+        localStorage.setItem(`fluux:openpgp:backed-up-fp:${bob}`, fpBob)
+        const op = e2ee.openpgpPlugin.retractSecretKeyBackup()
+        e2ee.setAccountJid(bob)
+        deferred.resolve('<iq type="result"/>')
+        await op
+
+        expect(localStorage.getItem(`fluux:openpgp:backed-up-fp:${bob}`)).toBe(fpBob)
+        localStorage.removeItem(`fluux:openpgp:backed-up-fp:${bob}`)
+        void e2ee.shutdown()
+      }
+
+      // 5. deleteIdentity
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<void>()
+        bridge.onCommand('deleteOpenPgpIdentity', () => deferred.promise)
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+
+        const op = e2ee.openpgpPlugin.deleteIdentity()
+        e2ee.setAccountJid(bob)
+        webPassphraseSession(bob).set('bob-pass')
+        e2ee.applyAccountSnapshot(
+          makeAccountSnapshot(bob, {
+            openpgp: {
+              hasKey: true,
+              isLocked: false,
+              publishedOnServer: true,
+              pqcPinnedPeers: [],
+              secondaryKeys: [],
+              trustVerdict: { status: 'sealed' },
+              primaryKey: makePrimaryKey(fpBob),
+            },
+          }),
+        )
+        deferred.resolve(undefined)
+        await op
+
+        expect(webPassphraseSession(bob).get()?.passphrase).toBe('bob-pass')
+        expect(e2ee.openpgpPlugin.getOwnFingerprint()).toBe(fpBob)
+        webPassphraseSession(bob).clear()
+        void e2ee.shutdown()
+      }
+
+      // 6. installSelectedKey
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<{ fingerprint: string }>()
+        bridge.onCommand('restoreBackup', () => deferred.promise)
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+
+        const op = e2ee.openpgpPlugin.installSelectedKey(
+          '__yakyu_core_pep_backup__',
+          'alice-pass',
+          fpAlice,
+        )
+        e2ee.setAccountJid(bob)
+        deferred.resolve({ fingerprint: fpAlice })
+        await op
+
+        expect(webPassphraseSession(alice).get()).toBeNull()
+        expect(webPassphraseSession(bob).get()).toBeNull()
+        expect(localStorage.getItem(`fluux:openpgp:backed-up-fp:${bob}`)).toBeNull()
+        expect(bridge.dispatched.some(c => c.type === 'publishPublicKey')).toBe(false)
+        void e2ee.shutdown()
+      }
+
+      // 7. checkBackupWithCode
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<{
+          fingerprints: string[]
+          primaryFingerprint: string
+          packetsSha256: string
+        }>()
+        bridge.onCommand('verifyBackupCode', () => deferred.promise)
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+        localStorage.setItem(`fluux:openpgp:backed-up-fp:${bob}`, fpBob)
+
+        const op = e2ee.openpgpPlugin.checkBackupWithCode('alice-pass')
+        e2ee.setAccountJid(bob)
+        deferred.resolve({
+          fingerprints: [fpOther],
+          primaryFingerprint: fpOther,
+          packetsSha256: '1'.repeat(64),
+        })
+        await op
+
+        expect(localStorage.getItem(`fluux:openpgp:backed-up-fp:${bob}`)).toBe(fpBob)
+        localStorage.removeItem(`fluux:openpgp:backed-up-fp:${bob}`)
+        void e2ee.shutdown()
+      }
+
+      // 8. unlock
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<ReturnType<typeof makePrimaryKey>>()
+        bridge.onCommand('getOpenPgpStatus', () => ({
+          hasKey: false,
+          isLocked: false,
+          publishedOnServer: false,
+          pqcPinnedPeers: [],
+          secondaryKeys: [],
+          trustVerdict: { status: 'uninitialized' },
+        }))
+        bridge.onCommand('probeRemoteIdentity', () => ({
+          publicKeys: [],
+          hasSecretKeyBackup: false,
+          ownKeyConflict: null,
+        }))
+        bridge.onCommand('generateOrUpgradeKey', () => deferred.promise)
+        const onUnlocked = vi.fn()
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice, onEmitKeyUnlocked: onUnlocked })
+
+        const op = e2ee.openpgpPlugin.unlock('alice-pass')
+        await vi.waitFor(() => {
+          expect(bridge.dispatched.some(c => c.type === 'generateOrUpgradeKey')).toBe(true)
+        })
+        e2ee.setAccountJid(bob)
+        deferred.resolve(makePrimaryKey(fpAlice))
+        const result = await op
+
+        expect(result).toEqual({ recovered: false })
+        expect(webPassphraseSession(alice).get()).toBeNull()
+        expect(webPassphraseSession(bob).get()).toBeNull()
+        expect(onUnlocked).not.toHaveBeenCalled()
+        void e2ee.shutdown()
+      }
+
+      // 9. unlockWithPasskey — MUST re-lock targetAccount when stale, leave Bob untouched, and reject with AbortError
+      {
+        const bridge = new MockCoreBridge('wasm-worker')
+        const deferred = makeDeferred<AccountSnapshot['openpgp']>()
+        bridge.onCommand('unlockOpenPgp', () => deferred.promise)
+        const onUnlocked = vi.fn()
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice, onEmitKeyUnlocked: onUnlocked })
+        e2ee.applyAccountSnapshot(
+          makeAccountSnapshot(alice, {
+            openpgp: {
+              hasKey: false,
+              isLocked: true,
+              lockedFingerprint: fpAlice,
+              publishedOnServer: true,
+              pqcPinnedPeers: [],
+              secondaryKeys: [],
+              trustVerdict: { status: 'uninitialized' },
+            },
+          }),
+        )
+
+        const op = e2ee.openpgpPlugin.unlockWithPasskey('alice-pass')
+        e2ee.setAccountJid(bob)
+        e2ee.applyAccountSnapshot(
+          makeAccountSnapshot(bob, {
+            openpgp: {
+              hasKey: true,
+              isLocked: false,
+              publishedOnServer: true,
+              pqcPinnedPeers: [],
+              secondaryKeys: [],
+              trustVerdict: { status: 'sealed' },
+              primaryKey: makePrimaryKey(fpBob),
+            },
+          }),
+        )
+        deferred.resolve({
+          hasKey: true,
+          isLocked: false,
+          publishedOnServer: true,
+          pqcPinnedPeers: [],
+          secondaryKeys: [],
+          trustVerdict: { status: 'sealed' },
+          primaryKey: makePrimaryKey(fpAlice),
+        })
+
+        await expect(op).rejects.toMatchObject({ name: 'AbortError' })
+        expect(bridge.dispatched).toContainEqual({ type: 'lockOpenPgp', account_jid: alice })
+        expect(e2ee.openpgpPlugin.getOwnFingerprint()).toBe(fpBob)
+        expect(webPassphraseSession(alice).get()).toBeNull()
+        expect(webPassphraseSession(bob).get()).toBeNull()
+        expect(onUnlocked).not.toHaveBeenCalled()
+        void e2ee.shutdown()
+      }
+
+      // 10. retryKeychainAccess (both refusal error guard and success guard)
+      {
+        const bridge = new MockCoreBridge('tauri')
+        const deferredErr = makeDeferred<AccountSnapshot['openpgp']>()
+        bridge.onCommand('unlockOpenPgp', () => deferredErr.promise)
+        const onUnlocked = vi.fn()
+        const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice, onEmitKeyUnlocked: onUnlocked })
+        e2ee.applyAccountSnapshot(
+          makeAccountSnapshot(alice, {
+            openpgp: {
+              hasKey: false,
+              isLocked: true,
+              recoveryNeeded: true,
+              lockedFingerprint: fpAlice,
+              publishedOnServer: true,
+              pqcPinnedPeers: [],
+              secondaryKeys: [],
+              trustVerdict: { status: 'uninitialized' },
+            },
+          }),
+        )
+
+        const opErr = e2ee.openpgpPlugin.retryKeychainAccess()
+        e2ee.setAccountJid(bob)
+        deferredErr.reject(new Error('Keychain access refused by user'))
+        await expect(opErr).rejects.toBeInstanceOf(E2EEPluginError)
+        expect(e2ee.openpgpPlugin.isKeyStorageUnavailable()).toBe(false)
+        expect(onUnlocked).not.toHaveBeenCalled()
+
+        // Success path after account switch must not overwrite Bob's status or fire onUnlocked
+        const deferredOk = makeDeferred<AccountSnapshot['openpgp']>()
+        bridge.onCommand('unlockOpenPgp', () => deferredOk.promise)
+        e2ee.setAccountJid(alice)
+        e2ee.applyAccountSnapshot(
+          makeAccountSnapshot(alice, {
+            openpgp: {
+              hasKey: false,
+              isLocked: true,
+              recoveryNeeded: true,
+              lockedFingerprint: fpAlice,
+              publishedOnServer: true,
+              pqcPinnedPeers: [],
+              secondaryKeys: [],
+              trustVerdict: { status: 'uninitialized' },
+            },
+          }),
+        )
+        const opOk = e2ee.openpgpPlugin.retryKeychainAccess()
+        e2ee.setAccountJid(bob)
+        deferredOk.resolve({
+          hasKey: true,
+          isLocked: false,
+          publishedOnServer: true,
+          pqcPinnedPeers: [],
+          secondaryKeys: [],
+          trustVerdict: { status: 'sealed' },
+          primaryKey: makePrimaryKey(fpAlice),
+        })
+        await opOk
+        expect(e2ee.openpgpPlugin.getOwnFingerprint()).toBeNull()
+        expect(bridge.dispatched.some(c => c.type === 'publishPublicKey')).toBe(false)
+        expect(onUnlocked).not.toHaveBeenCalled()
+        void e2ee.shutdown()
+      }
+    } finally {
+      localStorage.clear()
+      webPassphraseSession(alice).clear()
+      webPassphraseSession(bob).clear()
+    }
+  })
+
+  it('guards secondary async adapter methods (drafts, cache avatars, discoverMucService, private MDS, two-phase avatar hydration) across account switch', async () => {
+    const alice = 'alice@example.com'
+    const bob = 'bob@example.com'
+    const sharedPeer = 'peer@example.com'
+    const sharedRoom = 'shared@conference.example.com'
+
+    const makeDeferred = <T,>() => {
+      let resolve!: (value: T) => void
+      let reject!: (reason?: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+
+    // 1. messages.setDraft & flushPendingDrafts MUST NOT decrement Account B's inFlightDraftCounts
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const aliceDirectDraft = makeDeferred<void>()
+      const aliceFlushedDraft = makeDeferred<void>()
+      const bobDraft = makeDeferred<void>()
+      let aliceSetDraftCalls = 0
+      bridge.onCommand('setDraft', (cmd) => {
+        if (cmd.type === 'setDraft' && cmd.account_jid === alice) {
+          aliceSetDraftCalls += 1
+          return aliceSetDraftCalls === 1 ? aliceDirectDraft.promise : aliceFlushedDraft.promise
+        }
+        return bobDraft.promise
+      })
+      const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+      await adapter.connect({ jid: alice, password: 'pw', server: 'wss://example.com/ws' })
+
+      const directPromise = adapter.messages.setDraft(sharedPeer, 'alice-direct')
+      // Schedule a debounced draft on Alice so switching to Bob exercises flushPendingDrafts()
+      adapter.sdkStores.chat.getState().setDraft(sharedPeer, 'alice-debounced')
+
+      await adapter.connect({ jid: bob, password: 'pw', server: 'wss://example.com/ws' })
+      // Seed Bob's local draft via snapshot projection (so no draftTimer exists — ONLY inFlightDraftCounts protects it)
+      adapter.hydrateFromSnapshot(
+        makeAccountSnapshot(bob, {
+          status: { state: 'connected' },
+          conversations: [makeConversation(bob, sharedPeer, { draft_text: 'bob-local-draft' })],
+        }),
+      )
+      const bobDraftPromise = adapter.messages.setDraft(sharedPeer, 'bob-local-draft')
+
+      // Resolve BOTH of Alice's stale setDraft calls while Bob's draft is still in flight
+      aliceDirectDraft.resolve(undefined)
+      aliceFlushedDraft.resolve(undefined)
+      await directPromise
+      await Promise.resolve()
+
+      // Hydrating a Bob snapshot with draft_text: null MUST NOT clobber Bob's local draft,
+      // proving Bob's inFlightDraftCounts was NOT prematurely decremented by Alice!
+      adapter.hydrateFromSnapshot(
+        makeAccountSnapshot(bob, {
+          status: { state: 'connected' },
+          conversations: [makeConversation(bob, sharedPeer, { draft_text: null })],
+        }),
+      )
+      expect(adapter.sdkStores.chat.getState().getDraft(sharedPeer)).toBe('bob-local-draft')
+
+      bobDraft.resolve(undefined)
+      await bobDraftPromise
+      adapter.destroy()
+    }
+
+    // 2. profile.restoreOwnAvatarFromCache / restoreContactAvatarFromCache / restoreRoomAvatarFromCache
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const ownDef = makeDeferred<{ dataUrl: string; hash: string }>()
+      const contactDef = makeDeferred<{ dataUrl: string; hash: string }>()
+      const roomDef = makeDeferred<{ dataUrl: string; hash: string }>()
+      bridge.onCommand('fetchAvatar', (cmd) => {
+        if (cmd.type === 'fetchAvatar' && cmd.jid === alice) return ownDef.promise
+        if (cmd.type === 'fetchAvatar' && cmd.jid === sharedPeer) return contactDef.promise
+        return roomDef.promise
+      })
+      const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+      await adapter.connect({ jid: alice, password: 'pw', server: 'wss://example.com/ws' })
+
+      const ownP = adapter.profile.restoreOwnAvatarFromCache()
+      const contactP = adapter.profile.restoreContactAvatarFromCache(sharedPeer)
+      const roomP = adapter.profile.restoreRoomAvatarFromCache(sharedRoom)
+
+      await adapter.connect({ jid: bob, password: 'pw', server: 'wss://example.com/ws' })
+      adapter.hydrateFromSnapshot(
+        makeAccountSnapshot(bob, {
+          status: { state: 'connected' },
+          roster: [{ jid: sharedPeer, name: 'Peer', subscription: 'both', ask_subscribe: false, groups: [], avatar_hash: null }],
+          bookmarks: [{ room_jid: sharedRoom, name: 'Shared', nick: 'bob', autojoin: true, password: null, notify_level: null }],
+          conversations: [makeConversation(bob, sharedRoom, { kind: 'groupchat' })],
+        }),
+      )
+
+      ownDef.resolve({ dataUrl: 'data:image/png;base64,QUFB', hash: 'alice-own-hash' })
+      contactDef.resolve({ dataUrl: 'data:image/png;base64,QkJC', hash: 'alice-contact-hash' })
+      roomDef.resolve({ dataUrl: 'data:image/png;base64,Q0ND', hash: 'alice-room-hash' })
+
+      expect(await ownP).toBe(false)
+      expect(await contactP).toBe(false)
+      expect(await roomP).toBe(false)
+      expect(adapter.sdkStores.connection.getState().ownAvatar).toBeNull()
+      expect(adapter.sdkStores.roster.getState().getContact(sharedPeer)?.avatar).toBeUndefined()
+      expect(adapter.sdkStores.room.getState().getRoom(sharedRoom)?.avatar).toBeUndefined()
+      adapter.destroy()
+    }
+
+    // 3. admin.discoverMucService MUST NOT write Account A's MUC service into Account B's adminStore
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const discoInfoDef = makeDeferred<string>()
+      bridge.onCommand('sendRawIq', (cmd) => {
+        if (cmd.type === 'sendRawIq' && cmd.iq_xml.includes('disco#items')) {
+          return '<iq type="result"><query xmlns="http://jabber.org/protocol/disco#items"><item jid="conference.alice.example"/></query></iq>'
+        }
+        return discoInfoDef.promise
+      })
+      const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+      await adapter.connect({ jid: alice, password: 'pw', server: 'wss://example.com/ws' })
+
+      const discoPromise = adapter.admin.discoverMucService()
+      await vi.waitFor(() => {
+        expect(
+          bridge.dispatched.some(c => c.type === 'sendRawIq' && c.iq_xml.includes('disco#info')),
+        ).toBe(true)
+      })
+      await adapter.connect({ jid: bob, password: 'pw', server: 'wss://other.example/ws' })
+
+      discoInfoDef.resolve(
+        '<iq type="result"><query xmlns="http://jabber.org/protocol/disco#info"><identity category="conference" type="text"/></query></iq>',
+      )
+      expect(await discoPromise).toBeNull()
+      expect(adapter.sdkStores.admin.getState().getMucServiceJid()).toBeNull()
+      adapter.destroy()
+    }
+
+    // 4. publishPrivateMdsDisplayed catch rollback MUST NOT erase Account B's lastPublishedPrivateMds
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const aliceMdsDef = makeDeferred<string>()
+      bridge.onCommand('sendRawIq', (cmd) => {
+        if (cmd.type === 'sendRawIq' && cmd.iq_xml.includes('urn:xmpp:mds:displayed:0')) {
+          if (cmd.account_jid === alice) return aliceMdsDef.promise
+          return '<iq type="result"/>'
+        }
+        return '<iq type="result"/>'
+      })
+      const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+      await adapter.connect({ jid: alice, password: 'pw', server: 'wss://example.com/ws' })
+      adapter.hydrateFromSnapshot(
+        makeAccountSnapshot(alice, {
+          status: { state: 'connected' },
+          bookmarks: [{ room_jid: sharedRoom, name: 'Shared', nick: 'alice', autojoin: true, password: null, notify_level: null }],
+          conversations: [
+            makeConversation(alice, sharedRoom, {
+              kind: 'groupchat',
+              unread_count: 1,
+              last_message_id: 'shared-stanza-1',
+            }),
+          ],
+          recentMessages: {
+            [sharedRoom]: [
+              makeMessage(alice, sharedRoom, 'm1', {
+                stanza_id: 'shared-stanza-1',
+                sender_jid: `${sharedRoom}/nick`,
+                sender_nick: 'nick',
+              }),
+            ],
+          },
+        }),
+      )
+      adapter.sdkStores.room.getState().markAsRead(sharedRoom)
+      await vi.waitFor(() => {
+        expect(
+          bridge.dispatched.some(
+            c => c.type === 'sendRawIq' && c.account_jid === alice && c.iq_xml.includes('shared-stanza-1'),
+          ),
+        ).toBe(true)
+      })
+
+      // Switch to Bob and publish the SAME stanzaId for the same room
+      await adapter.connect({ jid: bob, password: 'pw', server: 'wss://example.com/ws' })
+      adapter.hydrateFromSnapshot(
+        makeAccountSnapshot(bob, {
+          status: { state: 'connected' },
+          bookmarks: [{ room_jid: sharedRoom, name: 'Shared', nick: 'bob', autojoin: true, password: null, notify_level: null }],
+          conversations: [
+            makeConversation(bob, sharedRoom, {
+              kind: 'groupchat',
+              unread_count: 1,
+              last_message_id: 'shared-stanza-1',
+            }),
+          ],
+          recentMessages: {
+            [sharedRoom]: [
+              makeMessage(bob, sharedRoom, 'm1', {
+                stanza_id: 'shared-stanza-1',
+                sender_jid: `${sharedRoom}/nick`,
+                sender_nick: 'nick',
+              }),
+            ],
+          },
+        }),
+      )
+      adapter.sdkStores.room.getState().markAsRead(sharedRoom)
+      await vi.waitFor(() => {
+        expect(
+          bridge.dispatched.filter(
+            c => c.type === 'sendRawIq' && c.account_jid === bob && c.iq_xml.includes('shared-stanza-1'),
+          ),
+        ).toHaveLength(1)
+      })
+
+      // Reject Alice's stale MDS IQ; Bob's dedup cache MUST remain intact!
+      aliceMdsDef.reject(new Error('network timeout'))
+      await new Promise(resolve => setTimeout(resolve, 10))
+
+      // Re-mark Bob unread -> read with the same stanzaId; if Bob's cache stayed intact, no 2nd IQ is sent
+      adapter.hydrateFromSnapshot(
+        makeAccountSnapshot(bob, {
+          status: { state: 'connected' },
+          bookmarks: [{ room_jid: sharedRoom, name: 'Shared', nick: 'bob', autojoin: true, password: null, notify_level: null }],
+          conversations: [
+            makeConversation(bob, sharedRoom, {
+              kind: 'groupchat',
+              unread_count: 1,
+              last_message_id: 'shared-stanza-1',
+            }),
+          ],
+          recentMessages: {
+            [sharedRoom]: [
+              makeMessage(bob, sharedRoom, 'm1', {
+                stanza_id: 'shared-stanza-1',
+                sender_jid: `${sharedRoom}/nick`,
+                sender_nick: 'nick',
+              }),
+            ],
+          },
+        }),
+      )
+      adapter.sdkStores.room.getState().markAsRead(sharedRoom)
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect(
+        bridge.dispatched.filter(
+          c => c.type === 'sendRawIq' && c.account_jid === bob && c.iq_xml.includes('shared-stanza-1'),
+        ),
+      ).toHaveLength(1)
+      adapter.destroy()
+    }
+
+    // 5. runTwoPhaseAvatarHydration catch/finally MUST NOT pollute Account B's retry targets or clear Bob's in-flight set
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const aliceBatch = makeDeferred<unknown>()
+      const bobBatch = makeDeferred<unknown>()
+      bridge.onCommand('getCachedAvatars', () => ({ entries: {}, cachedMisses: [] }))
+      bridge.onCommand('fetchAvatarsBatch', (cmd) => {
+        if (cmd.type === 'fetchAvatarsBatch' && cmd.account_jid === alice) {
+          return aliceBatch.promise
+        }
+        return bobBatch.promise
+      })
+      const adapter = new CoreBridgeClientAdapter({ bridge, accountJid: alice })
+      await adapter.connect({ jid: alice, password: 'pw', server: 'wss://example.com/ws' })
+      const runHydration = (acct: string, jids: string[]) =>
+        (adapter as unknown as {
+          runTwoPhaseAvatarHydration: (a: string, c: string[]) => Promise<void>
+        }).runTwoPhaseAvatarHydration(acct, jids)
+
+      const aliceHydrationP = runHydration(alice, [sharedPeer])
+      await vi.waitFor(() => {
+        expect(
+          bridge.dispatched.some(c => c.type === 'fetchAvatarsBatch' && c.account_jid === alice),
+        ).toBe(true)
+      })
+
+      await adapter.connect({ jid: bob, password: 'pw', server: 'wss://example.com/ws' })
+      const bobHydrationP = runHydration(bob, [sharedPeer])
+      const sharedPeerBatchesForBob = () =>
+        bridge.dispatched.filter(
+          c =>
+            c.type === 'fetchAvatarsBatch' &&
+            c.account_jid === bob &&
+            c.jids.includes(sharedPeer),
+        )
+      await vi.waitFor(() => {
+        expect(sharedPeerBatchesForBob()).toHaveLength(1)
+      })
+
+      // Reject Alice's stale fetchAvatarsBatch -> must neither add to Bob's avatarRetryTargets
+      // nor remove sharedPeer from Bob's avatarNetworkInFlight!
+      aliceBatch.reject(new Error('transport closed'))
+      await aliceHydrationP
+
+      // Calling resumeAvatarRetries() on Bob MUST be a no-op (no polluted retry targets)
+      adapter.profile.resumeAvatarRetries()
+      // Starting another hydration for Bob while Bob's batch is still in flight MUST be deduped
+      // (proving Bob's avatarNetworkInFlight still contains sharedPeer)
+      await runHydration(bob, [sharedPeer])
+      expect(sharedPeerBatchesForBob()).toHaveLength(1)
+
+      bobBatch.resolve({ entries: {}, cachedMisses: [] })
+      await bobHydrationP
+      adapter.destroy()
+    }
+  })
+
+  it('guards migrateLegacyWebKeySlot and multi-step OpenPGP key mutations against mid-flight account switch', async () => {
+    const alice = 'alice@example.com'
+    const bob = 'bob@example.com'
+    const fpAlice = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+    const fpOld = 'CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC'
+    const makeDeferred = <T>() => {
+      let resolve!: (val: T) => void
+      let reject!: (err: unknown) => void
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res
+        reject = rej
+      })
+      return { promise, resolve, reject }
+    }
+    const makePrimaryKey = (fingerprint: string) => ({
+      fingerprint,
+      publicArmored: '-----BEGIN PGP PUBLIC KEY BLOCK-----\nfake\n-----END PGP PUBLIC KEY BLOCK-----',
+      createdAt: '2026-01-01T00:00:00Z',
+      version: 6,
+      primaryAlgorithm: 'Ed25519',
+      encryptionAlgorithms: ['ML-KEM-768+X25519'],
+      isPostQuantum: true,
+      keychainBacked: false,
+      componentFingerprints: [fingerprint],
+      hasEncryptionSubkey: true,
+    })
+
+    // 1. migrateLegacyWebKeySlot aborts cleanly if account switches while reading legacy IndexedDB
+    {
+      const bridge = Object.create(WasmWorkerCoreBridge.prototype) as WasmWorkerCoreBridge & {
+        dispatched: CoreCommand[]
+      }
+      const dispatched: CoreCommand[] = []
+      const readSlotDeferred = makeDeferred<Uint8Array | null>()
+      Object.assign(bridge, {
+        kind: 'wasm-worker',
+        dispatched,
+        init: vi.fn().mockResolvedValue(undefined),
+        dispatch: vi.fn(async (cmd: CoreCommand) => {
+          dispatched.push(cmd)
+          return {}
+        }),
+        getSnapshot: vi.fn().mockResolvedValue({ generatedAtMs: 0, accounts: [], unreadTotal: 0 }),
+        subscribe: vi.fn(() => () => {}),
+        dispose: vi.fn().mockResolvedValue(undefined),
+        readLegacyKeySlot: vi.fn(() => readSlotDeferred.promise),
+        verifyExclusiveTskUid: vi.fn().mockResolvedValue(true),
+      })
+
+      const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+      const migrateP = e2ee.openpgpPlugin.migrateLegacyWebKeySlot('alice-pass')
+      e2ee.setAccountJid(bob)
+      readSlotDeferred.resolve(
+        new TextEncoder().encode('-----BEGIN PGP PRIVATE KEY BLOCK-----\nfake\n-----END PGP PRIVATE KEY BLOCK-----'),
+      )
+      const migrated = await migrateP
+      expect(migrated).toBe(false)
+      expect(dispatched.some(c => c.type === 'importSecretKey')).toBe(false)
+      expect(dispatched.some(c => c.type === 'importLegacyTrustState')).toBe(false)
+      void e2ee.shutdown()
+    }
+
+    // 2. rotateEncryptionKey, rotatePrimaryKey, deletePrimaryKeyPromotingSecondary, importDecryptOnlyKey
+    //    do not issue follow-up commands on Bob after an account switch mid-flight
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const rotSubDeferred = makeDeferred<ReturnType<typeof makePrimaryKey>>()
+      bridge.onCommand('rotateEncryptionSubkey', () => rotSubDeferred.promise)
+      const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+      const p1 = e2ee.openpgpPlugin.rotateEncryptionKey('alice-backup-pass', true)
+      e2ee.setAccountJid(bob)
+      rotSubDeferred.resolve(makePrimaryKey(fpAlice))
+      await p1
+      expect(bridge.dispatched.some(c => c.type === 'createBackup')).toBe(false)
+      void e2ee.shutdown()
+    }
+
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const rotPrimDeferred = makeDeferred<ReturnType<typeof makePrimaryKey>>()
+      bridge.onCommand('rotatePrimaryKey', () => rotPrimDeferred.promise)
+      const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+      const p2 = e2ee.openpgpPlugin.rotatePrimaryKey('alice-backup-pass', true)
+      e2ee.setAccountJid(bob)
+      rotPrimDeferred.resolve(makePrimaryKey(fpAlice))
+      await p2
+      expect(bridge.dispatched.some(c => c.type === 'createBackup')).toBe(false)
+      void e2ee.shutdown()
+    }
+
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const listSecDeferred = makeDeferred<Array<{ fingerprint: string }>>()
+      bridge.onCommand('listSecondaryKeys', () => listSecDeferred.promise)
+      const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+      e2ee.applyAccountSnapshot(
+        makeAccountSnapshot(alice, {
+          openpgp: {
+            hasKey: true,
+            isLocked: false,
+            publishedOnServer: true,
+            pqcPinnedPeers: [],
+            secondaryKeys: [],
+            trustVerdict: { status: 'sealed' },
+            primaryKey: makePrimaryKey(fpOld),
+          },
+        }),
+      )
+      const p3 = e2ee.openpgpPlugin.deletePrimaryKeyPromotingSecondary()
+      e2ee.setAccountJid(bob)
+      listSecDeferred.resolve([{ fingerprint: fpAlice }])
+      await p3
+      expect(bridge.dispatched.some(c => c.type === 'promoteSecondaryKey')).toBe(false)
+      expect(bridge.dispatched.some(c => c.type === 'removeSecondaryKey')).toBe(false)
+      expect(bridge.dispatched.some(c => c.type === 'retractServerPublishedKey')).toBe(false)
+      void e2ee.shutdown()
+    }
+
+    {
+      const bridge = new MockCoreBridge('wasm-worker')
+      const listSecDeferred = makeDeferred<Array<{ fingerprint: string }>>()
+      bridge.onCommand('listSecondaryKeys', () => listSecDeferred.promise)
+      const e2ee = new CoreBridgeE2EEAdapter({ bridge, accountJid: alice })
+      const p4 = e2ee.openpgpPlugin.importDecryptOnlyKey(
+        '-----BEGIN PGP PRIVATE KEY BLOCK-----\nfake\n-----END PGP PRIVATE KEY BLOCK-----',
+        'alice-pass',
+      )
+      e2ee.setAccountJid(bob)
+      listSecDeferred.resolve([])
+      const imported = await p4
+      expect(imported).toEqual([])
+      expect(bridge.dispatched.some(c => c.type === 'importSecretKey')).toBe(false)
+      void e2ee.shutdown()
+    }
   })
 })

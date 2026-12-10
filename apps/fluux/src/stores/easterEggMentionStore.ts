@@ -1,5 +1,5 @@
 // @scope.file app.stores.easter_egg_mention_store
-// @hash sha256:4bdd2ab7d07b245b
+// @hash sha256:8c29736f534eb51b
 // In-memory Zustand store tracking at most one pending animated easter-egg mention per conversation.
 // Replaces older entries with `played: false` on new arrivals so each animation auto-plays once until dismissed.
 
@@ -18,6 +18,7 @@ interface EasterEggMentionState {
   add: (egg: Omit<PendingEasterEgg, 'played'>) => void
   markPlayed: (conversationId: string) => void
   dismiss: (conversationId: string) => void
+  clearAll: () => void
 }
 
 export const useEasterEggMentionStore = create<EasterEggMentionState>((set) => ({
@@ -42,6 +43,7 @@ export const useEasterEggMentionStore = create<EasterEggMentionState>((set) => (
     next.delete(conversationId)
     return { mentions: next }
   }),
+  clearAll: () => set((s) => (s.mentions.size === 0 ? s : { mentions: new Map() })),
 }))
 
 export const easterEggMentionStore = useEasterEggMentionStore

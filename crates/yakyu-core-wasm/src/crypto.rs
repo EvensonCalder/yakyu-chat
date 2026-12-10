@@ -2,9 +2,9 @@
 // @hash sha256:e547fa7d277e6594
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core_wasm.error sha256:1bcbe7385f34d4fa
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
-// @ref default yakyu_openpgp.media sha256:392698f391659f30
-// @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
+// @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
+// @ref default yakyu_openpgp.trust sha256:1393532151b88382
 // Standalone pure-crypto WebAssembly helpers backed directly by `yakyu-openpgp` for Web Worker golden-vector parity checks (certificate inspection, XEP-0454 AES-256-GCM media crypto, and TrustStateSeal v2 verification).
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};

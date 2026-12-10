@@ -144,3 +144,27 @@ describe('LinkPreviewCard onMediaLoad notify gating', () => {
     expect(onLoad).not.toHaveBeenCalled()
   })
 })
+
+describe('LinkPreviewCard URL and image safety', () => {
+  it('renders inline raster base64 data:image previews (e.g. GIF/PNG)', () => {
+    const dataGif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+    const { container } = render(
+      <LinkPreviewCard preview={{ ...preview, image: dataGif }} />,
+    )
+    const img = container.querySelector('img')
+    expect(img).not.toBeNull()
+    expect(img).toHaveAttribute('src', dataGif)
+  })
+
+  it('rejects SVG data URIs and non-http(s) image/link schemes', () => {
+    const { container: svgContainer } = render(
+      <LinkPreviewCard preview={{ ...preview, image: 'data:image/svg+xml;base64,PHN2Zy8+' }} />,
+    )
+    expect(svgContainer.querySelector('img')).toBeNull()
+
+    const { container: jsUrlContainer } = render(
+      <LinkPreviewCard preview={{ ...preview, url: 'javascript:alert(1)' }} />,
+    )
+    expect(jsUrlContainer.firstChild).toBeNull()
+  })
+})

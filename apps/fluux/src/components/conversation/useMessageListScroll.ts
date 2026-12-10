@@ -1,8 +1,8 @@
 // @scope.file app.components.conversation.use_message_list_scroll
-// @hash sha256:3b935ce2da19de05
+// @hash sha256:5db7baa0ba155ea5
 // @ref default app.components.conversation.arrival_baseline sha256:35d6d31e318615f1
 // @ref default app.components.conversation.commit_plan sha256:438891d413bbaa69
-// @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
+// @ref default app.components.conversation.date_pill_focus sha256:1cef77f8ea978033
 // @ref default app.components.conversation.directional_history_window_coordinator sha256:5649f11268c791e9
 // @ref default app.components.conversation.entry_arbitration sha256:6ccdc10a74871f9e
 // @ref default app.components.conversation.fab_visibility sha256:abeb7fcb9a5df35a
@@ -1390,16 +1390,18 @@ export function useMessageListScroll({
       const pinHeld = pinBottomClaim().isHeld()
       const active = controller?.snapshot().active
       const spacerGrewAtLiveEdge =
+        !pinHeld &&
         scroller !== null &&
         scroller.scrollHeight > heightBefore &&
         getDistanceFromBottom(scroller) > 1 &&
-        active?.request.desired.kind === 'live-edge' &&
-        active.phase.kind !== 'paused-user-input'
-      if (pinHeld || spacerGrewAtLiveEdge) {
-        // Re-pin synchronously before paint when a newly mounted/measured row grows the spacer
-        // while the reader is following the live edge (covering both in-flight pin loops and
-        // post-settle virtualizer measurements, since ResizeObserver on the spacer is bypassed
-        // in virtualized mode).
+        active?.request.conversationId === id &&
+        active.request.desired.kind === 'live-edge' &&
+        active.phase.kind === 'settled'
+      if (spacerGrewAtLiveEdge) {
+        // Re-pin synchronously before paint ONLY after an active live-edge pin has already
+        // settled and a post-settle virtualizer measurement grows the spacer (ResizeObserver
+        // on the spacer is bypassed in virtualized mode). Never restart an in-flight pin loop,
+        // which already tracks scrollHeight changes until settled.
         live.reconcileLiveEdge('row-growth', true)
       }
     }

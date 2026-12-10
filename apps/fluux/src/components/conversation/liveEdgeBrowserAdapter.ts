@@ -1,12 +1,13 @@
 // @scope.file app.components.conversation.live_edge_browser_adapter
-// @hash sha256:0526ea11c9fb453c
+// @hash sha256:9e6d955b091ec754
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
-// @ref default app.components.conversation.pin_bottom_run sha256:bd288accbe1ed279
+// @ref default app.components.conversation.pin_bottom_run sha256:3c3825b40f6fd117
 // @ref default app.components.conversation.pin_repaint_burst sha256:a1afde3445b2da26
 // @ref default app.components.conversation.scroll_animation_step sha256:44451a2edef5f936
 // @ref default app.components.conversation.scroll_position_facts sha256:e08e19a3929af6cb
 // @ref default app.utils.anomaly_observation sha256:4959323c01f480ad
 // @ref default app.utils.render_cost_probe sha256:9c8af215315db589
+// @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Browser-side LiveEdgeExecutor and emergency bottom-write adapter implementing WebKit tail-layout flushes, BOTTOM_PIN_TOLERANCE missed-frame self-healing, adapter-scoped repaint-burst coalescing for content arrivals, background-MAM repaint suppression, and overflowY stale-paint repair under a controller lease.
 import { noteScrollOverlap, noteScrollWrite } from './scrollGestureTelemetry'
 import { createScrollAnimation } from './scrollAnimationStep'
@@ -21,10 +22,12 @@ import type { LiveEdgeRequest } from './scrollPositionModel'
 import { deriveReachabilityForDesired } from './scrollPositionFacts'
 import {
   createPinRunTracker,
+  defaultPinRepaintMode,
   readPinRepaintMode,
   shouldForceRepaint,
   type PinRepaintMode,
 } from './pinBottomRun'
+import { platform } from '@/platform'
 import { hasAnomalyObservationHandler, observeAnomaly } from '../../utils/anomalyObservation'
 import {
   createPinRepaintBurst,
@@ -157,10 +160,12 @@ export class LiveEdgeBrowserAdapter {
     const now = options.now ?? (() => performance.now())
     const burst = (this.burst ??= createPinRepaintBurst())
     const run = createPinRunTracker()
+    const currentPlatform = platform()
     const repaintMode = options.readRepaintMode
       ? options.readRepaintMode()
       : readPinRepaintMode(
           typeof window === 'undefined' ? undefined : window.localStorage,
+          defaultPinRepaintMode(currentPlatform.os, currentPlatform.shell),
         )
     const animate = createScrollAnimation()
     let initialized = false
@@ -336,9 +341,11 @@ export class LiveEdgeBrowserAdapter {
       complete: (request, outcome) => {
         if (options.getActiveConversationId() !== request.conversationId) return
         const scroller = options.getScroller()
-        if (outcome === 'user-takeover' || outcome === 'superseded') {
-          // Cancellation abandons this executor's paint obligation. Carrying the debt into a newer
-          // generation could repaint after genuine user takeover or charge unrelated content.
+        if (outcome === 'user-takeover') {
+          // Genuine user takeover abandons this executor's paint obligation.
+          // Do NOT reset on 'superseded': a superseding content-arrival pin belongs
+          // to the same burst and must inherit the adapter-scoped burst state so
+          // rapid arrivals stay coalesced instead of re-triggering an immediate repaint.
           burst.reset()
         } else if (outcome === 'best-effort' && scroller) {
           flushTailLayout()

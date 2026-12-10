@@ -1,7 +1,8 @@
 // @scope.file app.components.sidebar_components.contact_list
-// @hash sha256:008ae872fb7d5aaa
+// @hash sha256:77af5cb68634a052
 // @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
 // @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.status_text sha256:3b2fc0783063177f
@@ -30,6 +31,7 @@ import { useSettingsStore } from '@/stores/settingsStore'
 import { getTranslatedStatusText } from '@/utils/statusText'
 import { getObservableContactPresence } from '@/utils/presence'
 import { detectRenderLoop } from '@/utils/renderLoopDetector'
+import { isImeComposingKey } from '@/utils/ime'
 import { MessageCircle, Trash2, Pencil, Server, Users, Search } from 'lucide-react'
 import { TextInput } from '../ui/TextInput'
 import { ListEmpty } from '../ui/ListEmpty'
@@ -273,6 +275,7 @@ export function ContactList({ onStartChat, onSelectContact, onManageUser, active
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           onKeyDown={(e) => {
+            if (isImeComposingKey(e)) return
             if (e.key === 'Escape') {
               e.currentTarget.blur()
             }

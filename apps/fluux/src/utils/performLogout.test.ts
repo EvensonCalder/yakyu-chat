@@ -7,6 +7,14 @@ import { deleteCredentials } from '@/utils/keychain'
 import { setPlatformForTesting } from '@/platform'
 import { getReconnectIntent } from './reconnectIntent'
 import { saveSession, getSession } from '@/utils/sessionStorage'
+import { approveMediaUrl, isMediaUrlApproved } from '@/utils/mediaAutoload'
+import {
+  hasFailedImageUrl,
+  markFailedImageUrl,
+  getMediaLoadFailure,
+  setMediaLoadFailure,
+} from '@/utils/mediaFailureCache'
+import { attachmentDrafts } from '@/hooks/pendingAttachmentDrafts'
 
 // Keep real reconnectIntent / clearAutoReconnectCredentials / clearSession (the
 // behaviours under test). Only stub the heavy/native edges.
@@ -207,6 +215,24 @@ describe('performLogout', () => {
       await logout
       expect(getReconnectIntent()).toBe('logged-out')
     } finally { vi.useRealTimers(); restore() }
+  })
+
+  it('clears in-memory attachment drafts, approved media URLs, and media failure caches even on keep-data logout', async () => {
+    attachmentDrafts.set(`${JID}|peer@example.com`, { generation: 1, attachment: null, urls: [] })
+    approveMediaUrl('https://cdn.example.com/private.jpg')
+    markFailedImageUrl('https://cdn.example.com/failed.jpg')
+    setMediaLoadFailure('https://cdn.example.com/failed.mp4', 'unavailable')
+
+    await performLogout({
+      disconnect: vi.fn().mockResolvedValue(undefined),
+      jid: JID,
+      shouldCleanLocalData: false,
+    })
+
+    expect(attachmentDrafts.size).toBe(0)
+    expect(isMediaUrlApproved('https://cdn.example.com/private.jpg')).toBe(false)
+    expect(hasFailedImageUrl('https://cdn.example.com/failed.jpg')).toBe(false)
+    expect(getMediaLoadFailure('https://cdn.example.com/failed.mp4')).toBeUndefined()
   })
 
 })

@@ -2244,6 +2244,168 @@ describe('searchStore', () => {
       expect(state.inPrefixSuggestions).toEqual([])
     })
   })
+
+  // ===========================================================================
+  // Round 2 Chunk 4 Fix 7: monotonic localSearchGeneration stale commit guard
+  // ===========================================================================
+
+  describe('localSearchGeneration stale commit guards', () => {
+    it('discards stale executeSearch results when setSearchScope toggles A -> B -> A with the same query', async () => {
+      let resolveFirst!: (rows: SearchIndexResult[]) => void
+      let resolveSecond!: (rows: SearchIndexResult[]) => void
+      let resolveThird!: (rows: SearchIndexResult[]) => void
+      const first = new Promise<SearchIndexResult[]>(r => { resolveFirst = r })
+      const second = new Promise<SearchIndexResult[]>(r => { resolveSecond = r })
+      const third = new Promise<SearchIndexResult[]>(r => { resolveThird = r })
+
+      vi.mocked(searchIndex.search)
+        .mockReturnValueOnce(first)
+        .mockReturnValueOnce(second)
+        .mockReturnValueOnce(third)
+
+      searchStore.setState({ query: 'hello', searchScope: null })
+      // Trigger scope A -> scope B -> back to scope A (same query, same final scope!)
+      searchStore.getState().setSearchScope('alice@example.com')
+      searchStore.getState().setSearchScope('bob@example.com')
+      searchStore.getState().setSearchScope('alice@example.com')
+
+      // Resolve newest (3rd) first, then resolve stale 1st & 2nd out of order
+      resolveThird([{
+        indexId: 'chat:fresh-3',
+        stanzaId: undefined,
+        originId: undefined,
+        occupantId: undefined,
+        messageId: 'fresh-3',
+        conversationId: 'alice@example.com',
+        from: 'alice@example.com',
+        timestamp: 3000,
+        isRoom: false,
+        body: 'Fresh hello from Alice',
+      }])
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+
+      resolveFirst([{
+        indexId: 'chat:stale-1',
+        stanzaId: undefined,
+        originId: undefined,
+        occupantId: undefined,
+        messageId: 'stale-1',
+        conversationId: 'alice@example.com',
+        from: 'alice@example.com',
+        timestamp: 1000,
+        isRoom: false,
+        body: 'Stale hello 1',
+      }])
+      resolveSecond([{
+        indexId: 'chat:stale-2',
+        stanzaId: undefined,
+        originId: undefined,
+        occupantId: undefined,
+        messageId: 'stale-2',
+        conversationId: 'bob@example.com',
+        from: 'bob@example.com',
+        timestamp: 2000,
+        isRoom: false,
+        body: 'Stale hello 2',
+      }])
+      await vi.runAllTimersAsync()
+
+      expect(searchStore.getState().results.map(r => r.messageId)).toEqual(['fresh-3'])
+    })
+
+    it('discards stale executeSearch results when setSearchFilter or setPickedFilters changes with the same query', async () => {
+      let resolveSlow!: (rows: SearchIndexResult[]) => void
+      const slow = new Promise<SearchIndexResult[]>(r => { resolveSlow = r })
+      vi.mocked(searchIndex.search)
+        .mockReturnValueOnce(slow)
+        .mockResolvedValueOnce([{
+          indexId: 'chat:filtered-2',
+          stanzaId: undefined,
+          originId: undefined,
+          occupantId: undefined,
+          messageId: 'filtered-2',
+          conversationId: 'alice@example.com',
+          from: 'alice@example.com',
+          timestamp: 2000,
+          isRoom: false,
+          body: 'Filtered result',
+        }])
+
+      searchStore.setState({ query: 'hello', searchFilter: 'all' })
+      searchStore.getState().setSearchFilter('rooms')
+      searchStore.getState().setSearchFilter('conversations')
+
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+
+      // Slow first search resolves AFTER filter switched — must NOT overwrite
+      resolveSlow([{
+        indexId: 'room:stale-room',
+        stanzaId: undefined,
+        originId: undefined,
+        occupantId: undefined,
+        messageId: 'stale-room',
+        conversationId: 'room@conference.example.com',
+        from: 'room@conference.example.com/bob',
+        timestamp: 1000,
+        isRoom: true,
+        body: 'Stale room result',
+      }])
+      await vi.runAllTimersAsync()
+
+      expect(searchStore.getState().results.map(r => r.messageId)).toEqual(['filtered-2'])
+    })
+
+    it('discards stale loadResultContexts when setSearchFilter runs while context fetch is in flight', async () => {
+      let resolveCtx!: (msgs: Message[]) => void
+      chatGetMessages.mockReturnValueOnce(new Promise<Message[]>(r => { resolveCtx = r }))
+      chatGetMessages.mockResolvedValue([])
+
+      vi.mocked(searchIndex.search)
+        .mockResolvedValueOnce([{
+          indexId: 'chat:ctx-1',
+          stanzaId: undefined,
+          originId: undefined,
+          occupantId: undefined,
+          messageId: 'ctx-1',
+          conversationId: 'alice@example.com',
+          from: 'alice@example.com',
+          timestamp: 5000,
+          isRoom: false,
+          body: 'Hello context',
+        }])
+        .mockResolvedValueOnce([])
+
+      searchStore.getState().search('hello')
+      vi.advanceTimersByTime(300)
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+
+      // Switch filter while loadResultContexts for ctx-1 is still awaiting chatGetMessages
+      searchStore.getState().setSearchFilter('rooms')
+      await Promise.resolve()
+      await Promise.resolve()
+
+      resolveCtx([{
+        type: 'chat',
+        id: 'before-1',
+        stanzaId: undefined,
+        originId: undefined,
+        conversationId: 'alice@example.com',
+        from: 'alice@example.com',
+        body: 'Stale context before',
+        timestamp: new Date(4000),
+        isOutgoing: false,
+      }])
+      await vi.runAllTimersAsync()
+
+      expect(searchStore.getState().resultContext.size).toBe(0)
+    })
+  })
 })
 
 // ===========================================================================

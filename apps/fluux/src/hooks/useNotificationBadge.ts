@@ -1,11 +1,11 @@
 // @scope.file app.hooks.use_notification_badge
-// @hash sha256:c847a5a4e5fbc26d
+// @hash sha256:9948990a17870d98
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.app_badge sha256:f8fe60f65303097a
 // @ref default app.utils.push_badge sha256:256777c6b49fb7b2
-// @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
-// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
+// @ref default app.utils.unread_widget sha256:11b2a5d6288c4a7b
+// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
 // @ref default fluux.core_bridge.index sha256:1439f9524931c2cd
 // @ref default sdk.hooks.use_events sha256:bccd4e72aee7cc41
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
@@ -20,7 +20,7 @@ import { useAccountRuntime } from '@/accounts/AccountRuntimeContext'
 import { notificationDebug } from '@/utils/notificationDebug'
 import { setWebAppBadge } from '@/utils/appBadge'
 import { pushBadgeState, sharePushBadge } from '@/utils/pushBadge'
-import { DESKTOP_WIDGET_HEARTBEAT_MS, startUnreadWidgetPublisher } from '@/utils/unreadWidget'
+import { DESKTOP_WIDGET_HEARTBEAT_MS, rescheduleUnreadWidgetPublisher, startUnreadWidgetPublisher } from '@/utils/unreadWidget'
 import { platform } from '@/platform'
 import { isCoreBridgeClientAdapter, isTauriRuntime } from '@/core-bridge'
 
@@ -155,14 +155,26 @@ export function useNotificationBadge(): void {
   })
 
   const faviconBadgeRef = useRef<FaviconBadge | null>(null)
+  const eventsPendingCountRef = useRef(eventsPendingCount)
+  eventsPendingCountRef.current = eventsPendingCount
 
   // The home-screen widget lists the conversations this badge counts. It reads
   // the stores itself, since a new message in a listed conversation changes the
   // list without changing any count above.
   useEffect(() => {
     if (!platform().publishesUnreadWidget) return
-    return startUnreadWidgetPublisher(() => eventsPendingCount, platform().os === 'macos' ? DESKTOP_WIDGET_HEARTBEAT_MS : undefined, ownedStores)
-  }, [eventsPendingCount, ownedStores])
+    return startUnreadWidgetPublisher(() => eventsPendingCountRef.current, platform().os === 'macos' ? DESKTOP_WIDGET_HEARTBEAT_MS : undefined, ownedStores)
+  }, [ownedStores])
+
+  const didMountEventsRef = useRef(false)
+  useEffect(() => {
+    if (!didMountEventsRef.current) {
+      didMountEventsRef.current = true
+      return
+    }
+    if (!platform().publishesUnreadWidget) return
+    rescheduleUnreadWidgetPublisher()
+  }, [eventsPendingCount])
 
   // Initialize favicon badge handler (browser only)
   useEffect(() => {

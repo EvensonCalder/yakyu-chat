@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.stanza.pep
-// @hash sha256:9bc4c5374d7f2abf
+// @hash sha256:24c00b5fbe1c6174
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
@@ -233,11 +233,11 @@ pub fn build_pep_query_iq(
     iq_id: Option<&str>,
 ) -> Element {
     let mut items = Element::builder("items", ns::PUBSUB).attr(crate::nc("node"), node);
-    if let Some(max) = max_items {
-        items = items.attr(crate::nc("max_items"), max.to_string());
-    }
+    // XEP-0060 §6.5.8.2: `<items>` MUST NOT carry both `max_items` and an explicit `<item id='...'/>`.
     if let Some(id) = item_id {
         items = items.append(Element::builder("item", ns::PUBSUB).attr(crate::nc("id"), id).build());
+    } else if let Some(max) = max_items {
+        items = items.attr(crate::nc("max_items"), max.to_string());
     }
     let mut iq = Element::builder("iq", ns::JABBER_CLIENT)
         .attr(crate::nc("type"), "get")
@@ -514,8 +514,16 @@ pub fn parse_ox_pubkey(el: &Element) -> Result<Vec<u8>> {
         .get_child("data", ns::OPENPGP)
         .ok_or_else(|| XmppError::Protocol("<pubkey> missing <data> child".into()))?;
     let cleaned: String = data.text().chars().filter(|c| !c.is_whitespace()).collect();
-    B64.decode(&cleaned)
-        .map_err(|e| XmppError::Protocol(format!("invalid base64 in OX <pubkey>: {e}")))
+    if cleaned.is_empty() {
+        return Err(XmppError::Protocol("empty OX <pubkey><data> payload".into()));
+    }
+    let bytes = B64
+        .decode(&cleaned)
+        .map_err(|e| XmppError::Protocol(format!("invalid base64 in OX <pubkey>: {e}")))?;
+    if bytes.is_empty() {
+        return Err(XmppError::Protocol("empty decoded OX <pubkey> payload".into()));
+    }
+    Ok(bytes)
 }
 
 /// Build `<secretkey xmlns='urn:xmpp:openpgp:0'>base64</secretkey>` (XEP-0373 §5).
@@ -533,8 +541,18 @@ pub fn parse_ox_secretkey(el: &Element) -> Result<Vec<u8>> {
         ));
     }
     let cleaned: String = el.text().chars().filter(|c| !c.is_whitespace()).collect();
-    B64.decode(&cleaned)
-        .map_err(|e| XmppError::Protocol(format!("invalid base64 in OX <secretkey>: {e}")))
+    if cleaned.is_empty() {
+        return Err(XmppError::Protocol("empty OX <secretkey> payload".into()));
+    }
+    let bytes = B64
+        .decode(&cleaned)
+        .map_err(|e| XmppError::Protocol(format!("invalid base64 in OX <secretkey>: {e}")))?;
+    if bytes.is_empty() {
+        return Err(XmppError::Protocol(
+            "empty decoded OX <secretkey> payload".into(),
+        ));
+    }
+    Ok(bytes)
 }
 
 // --- XEP-0084 User Avatar ---

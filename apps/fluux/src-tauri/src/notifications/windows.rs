@@ -1,5 +1,5 @@
 // @scope.file tauri.notifications.windows
-// @hash sha256:5a08ce548b64dcde
+// @hash sha256:a8db41d08c463d3d
 // Present Windows WinRT toast notifications with in-process activation callbacks that restore and route clicks while the app is running. Leaves selective Action Center dismissal as an intentional no-op rather than clearing unrelated toasts.
 
 //! Windows WinRT notifications with in-process activation routing.
@@ -19,7 +19,7 @@ pub fn post(n: NativeNotification) -> Result<(), String> {
     let identifier = super::APP_HANDLE
         .get()
         .map(|app| app.config().identifier.clone())
-        .unwrap_or_else(|| "net.processone.fluux".to_string());
+        .unwrap_or_else(|| "me.yakyu.chat".to_string());
     let target = n.target;
     let mut toast = Toast::new(&identifier)
         .title(&n.title)

@@ -291,4 +291,29 @@ describe('imported shares', () => {
     fireEvent.click(send)
     await waitFor(() => expect(api.remove).toHaveBeenCalledOnce())
   })
+
+  it('aborts sending after upload if encryption transitions to blocked mid-upload', async () => {
+    let finishUpload!: (attachment: { url: string }) => void
+    mocks.upload.mockReturnValue(new Promise(resolve => { finishUpload = resolve }))
+    mocks.encryption = { kind: 'unsupported', needsDecision: false }
+    const api = inbox()
+    vi.mocked(api.file).mockResolvedValue(new File(['x'], 'doc.pdf'))
+    const { rerender } = render(<ShareInbox api={api} />)
+    fireEvent.click(await screen.findByText('Friend'))
+    const send = await screen.findByRole('button', { name: 'Send https://fluux.io' })
+    await waitFor(() => expect(send).toBeEnabled())
+
+    fireEvent.click(send)
+    await waitFor(() => expect(mocks.upload).toHaveBeenCalledOnce())
+
+    // Same encryption.kind ('unsupported'), but needsDecision flips to true while uploading.
+    // The post-upload check must evaluate live.encryption rather than the stale render-time closure.
+    mocks.encryption = { kind: 'unsupported', needsDecision: true }
+    rerender(<ShareInbox api={api} />)
+
+    finishUpload({ url: 'https://upload.example/doc.pdf' })
+    await screen.findByRole('alert')
+    expect(mocks.send).not.toHaveBeenCalled()
+    expect(api.remove).not.toHaveBeenCalled()
+  })
 })

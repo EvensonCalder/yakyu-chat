@@ -1,10 +1,12 @@
 // @scope.file app.components.conversation.find_on_page_bar
-// @hash sha256:5cea435878e76977
+// @hash sha256:86f1d59cc27d6187
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // Floating in-conversation find bar handling Enter/Shift+Enter match navigation, Escape dismissal, and 2-character minimum match counts. Layered at z-[31] to sit above timeline date pills while remaining beneath side-panel backdrops.
 import { useRef, useEffect } from 'react'
 import { TextInput } from '../ui/TextInput'
 import { useTranslation } from 'react-i18next'
 import { ChevronUp, ChevronDown, X } from 'lucide-react'
+import { isImeComposingKey } from '@/utils/ime'
 
 interface FindOnPageBarProps {
   searchText: string
@@ -33,6 +35,7 @@ export function FindOnPageBar({
   }, [])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeComposingKey(e)) return
     if (e.key === 'Escape') {
       e.preventDefault()
       e.stopPropagation()

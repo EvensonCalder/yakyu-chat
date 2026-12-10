@@ -1,7 +1,7 @@
 // @scope.file app.components.chat_layout
 // @ref default app.components.toast_container sha256:e66cb89544bff10f
 // @ref default app.hooks.use_window_visibility sha256:dd7dfb344cb9659b
-// @hash sha256:2eafa4c7ed5ce349
+// @hash sha256:590e64380ba07af9
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
 // @ref default app.components.settings_components.encryption_pages sha256:1efc7d1f55f5e506
@@ -12,9 +12,9 @@
 // @ref default app.hooks.use_events_desktop_notifications sha256:d9af606ef722f0a5
 // @ref default app.hooks.use_events_sound_notification sha256:02397c86eb714224
 // @ref default app.hooks.use_ios_pane_navigation sha256:75051265fd0a0fcf
-// @ref default app.hooks.use_keyboard_shortcuts sha256:80f5c9c68285ab20
+// @ref default app.hooks.use_keyboard_shortcuts sha256:9fb31aab41ae8e8d
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.hooks.use_notification_badge sha256:c847a5a4e5fbc26d
+// @ref default app.hooks.use_notification_badge sha256:9948990a17870d98
 // @ref default app.hooks.use_push_sender_names sha256:db4f3a1740b126a8
 // @ref default app.hooks.use_reaction_notifications sha256:90d83b30c572b7dd
 // @ref default app.hooks.use_saved_opener sha256:1ceb944ae984ffa6
@@ -1177,13 +1177,13 @@ function ChatLayoutContent() {
   }
 
   // Handle fetching contact nickname (PEP XEP-0172)
-  const handleFetchContactNickname = async (jid: string) => {
+  const handleFetchContactNickname = useCallback(async (jid: string) => {
     return fetchContactNickname(jid)
-  }
+  }, [fetchContactNickname])
 
-  const handleFetchProfileDetails = async (jid: string) => {
+  const handleFetchProfileDetails = useCallback(async (jid: string) => {
     return fetchProfileDetails(jid)
-  }
+  }, [fetchProfileDetails])
 
   // Handle admin category change from sidebar
   const handleAdminCategoryChange = (category: AdminCategory | null) => {

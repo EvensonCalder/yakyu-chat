@@ -1,5 +1,5 @@
 // @scope.file sdk.utils.avatar_cache
-// @hash sha256:c4db9566663615e8
+// @hash sha256:5cb3af3ed1bcba78
 // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
 // @ref default sdk.avatar.read_verified_blob sha256:10e1b087fda9e035
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -459,6 +459,21 @@ async function removeAvatarHash(jid: string, version: AvatarVersion): Promise<vo
       transaction.oncomplete = () => resolve()
       transaction.onerror = () => reject(transaction.error)
     })
+
+    if (occupantMappingsByRoomPromise) {
+      const parsed = parseOccupantHashMappingKey(jid)
+      if (parsed) {
+        const byRoom = await occupantMappingsByRoomPromise
+        if (!version.current()) return
+        const roomMappings = byRoom.get(parsed.roomJid)
+        if (roomMappings) {
+          roomMappings.delete(parsed.occupantId)
+          if (roomMappings.size === 0) {
+            byRoom.delete(parsed.roomJid)
+          }
+        }
+      }
+    }
   } catch (error) {
     if (isIndexedDBAvailable()) console.warn('Failed to delete avatar hash mapping:', error)
   }

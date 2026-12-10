@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.pin_bottom_run
-// @hash sha256:bd288accbe1ed279
+// @hash sha256:3c3825b40f6fd117
 // Pure per-run timing, repaint-gating, and probe-formatting helpers for the controller-owned live-edge executor on WebKitGTK. Skips costly full-scroller overflow repaints when scrollTop did not move or during background MAM loads unless overridden via localStorage.
 
 /**
@@ -34,16 +34,29 @@
  */
 export type PinRepaintMode = 'on-write' | 'always' | 'off'
 
+/**
+ * Platform default for the `overflowY` stale-paint repair:
+ * - macOS desktop (CoreAnimation-backed WKWebView) and Windows desktop (WebView2 Chromium):
+ *   `'off'` — skipping the forced `overflowY` toggle + `offsetHeight` reflow eliminates
+ *   unnecessary main-thread layout thrash.
+ * - Linux desktop (WebKitGTK) and Web/Mobile WebKit shells: `'on-write'`.
+ */
+export function defaultPinRepaintMode(os: string, shell: string): PinRepaintMode {
+  if (shell === 'desktop' && (os === 'macos' || os === 'windows')) return 'off'
+  return 'on-write'
+}
+
 export function readPinRepaintMode(
-  storage: Pick<Storage, 'getItem'> | undefined
+  storage: Pick<Storage, 'getItem'> | undefined,
+  defaultMode: PinRepaintMode = 'on-write'
 ): PinRepaintMode {
   try {
     const value = storage?.getItem('fluux:pin-repaint')
-    if (value === 'always' || value === 'off') return value
+    if (value === 'always' || value === 'off' || value === 'on-write') return value
   } catch {
     // storage unavailable (privacy mode) — fall through to the default
   }
-  return 'on-write'
+  return defaultMode
 }
 
 export function shouldForceRepaint(

@@ -155,7 +155,7 @@ for (const [label, viewport] of [
     test('FLM-361 keeps the reading anchor and saved draft without stealing focus', async ({ page }, info) => {
       await page.emulateMedia({ reducedMotion: 'reduce' })
       const main = page.getByRole('main')
-      const headerControl = main.getByRole('button', { name: /^Show room info: Team Chat/ })
+      const headerControl = main.getByRole('button', { name: 'Room actions', exact: true })
       let anchor: Awaited<ReturnType<typeof waitForTopVisibleSettled>> = null
       await openJoiningRoom(page, TEAM, async () => {
         const composer = main.getByRole('combobox')

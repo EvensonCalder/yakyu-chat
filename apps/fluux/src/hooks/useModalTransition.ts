@@ -1,8 +1,8 @@
 // @scope.file app.hooks.use_modal_transition
-// @hash sha256:92969ad0ca5a9e57
+// @hash sha256:8fa5f234b666d549
 // Coordinates CSS enter/exit animation classes and timed onClose invocation (MODAL_EXIT_MS) for modals, skipping exit delays when data-motion="reduced" or OS reduced-motion preference is active.
-// Guards requestClose with a ref so repeated close triggers fire onClose at most once.
-import { useCallback, useRef, useState } from 'react'
+// Guards requestClose with a ref so repeated close triggers fire onClose at most once and clears any pending exit timer on unmount.
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /** Exit animation duration. Matches --fluux-duration-fast in index.css. */
 export const MODAL_EXIT_MS = 150
@@ -34,6 +34,14 @@ interface ModalTransitionOptions {
 export function useModalTransition(options?: ModalTransitionOptions) {
   const [isClosing, setIsClosing] = useState(false)
   const closingRef = useRef(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => () => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }, [])
 
   const requestClose = useCallback((onClose: () => void) => {
     if (closingRef.current) return
@@ -43,7 +51,10 @@ export function useModalTransition(options?: ModalTransitionOptions) {
       return
     }
     setIsClosing(true)
-    setTimeout(onClose, MODAL_EXIT_MS)
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null
+      onClose()
+    }, MODAL_EXIT_MS)
   }, [])
 
   const panelClass = isClosing ? 'modal-panel-out' : (options?.panelInClass ?? 'modal-panel-in')

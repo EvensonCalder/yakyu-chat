@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.types
-// @hash sha256:e17110b358732e8e
+// @hash sha256:5868f52e910d134f
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
 // Canonical TypeScript types mirroring `crates/yakyu-core/src/protocol.rs` (exact serde JSON wire format), unified `CoreBridge` interface, structured error normalization, and Web Worker RPC envelopes shared identically by Tauri desktop/mobile and Web/PWA builds. Intentionally excludes CLI-only plaintext history export.
 
 import type { ConnectionSecurity } from '@fluux/sdk'
@@ -502,12 +502,17 @@ export interface ServerPublishedKeyEntry {
 export interface VerifyBackupCodeResult {
   primaryFingerprint: string
   fingerprints: string[]
+  candidates?: PublicKeyInfo[]
+  packetsSha256?: string | null
+  backupSha256?: string | null
 }
 
 export interface ProbeRemoteIdentityResult {
   publicKeys: ServerPublishedKeyEntry[]
   hasSecretKeyBackup: boolean
   ownKeyConflict?: OwnKeyConflictInfo | null
+  backupSha256?: string | null
+  packetsSha256?: string | null
 }
 
 export interface ArchivingPreferencesResponse {
@@ -663,6 +668,12 @@ export type CoreCommand =
       conversation_jid: string
       stanza_id: string
       is_groupchat?: boolean
+    }
+  | {
+      type: 'sendRoomReadMarker'
+      account_jid: string
+      room_jid: string
+      stanza_id: string
     }
   | {
       type: 'loadMessages'
@@ -1162,6 +1173,7 @@ export type CoreEvent =
       connection_security?: ConnectionSecurity | null
     }
   | { type: 'snapshotReady'; snapshot: UiSnapshot }
+  | { type: 'workerRestarted' }
   | {
       type: 'messageReceived'
       account_jid: string
@@ -1173,6 +1185,7 @@ export type CoreEvent =
       account_jid: string
       conversation_jid: string
       message: MessageRecord
+      from_archive?: boolean
     }
   | {
       type: 'messageDeleted'

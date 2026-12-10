@@ -1,5 +1,5 @@
 // @scope.file fluux.core_bridge.adapter.admin_xml
-// @hash sha256:25a4b4e3df586807
+// @hash sha256:88e0ba2f39cf2f2b
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // Pure-TypeScript XEP-0050 / XEP-0133 / XEP-0004 / XEP-0059 / XEP-0045 / XEP-0153 XML builders and DOM parsers used by `CoreBridgeClientAdapter` over `CoreCommand::SendRawIq`.
 
@@ -359,10 +359,13 @@ export function parseAdminCommandResponseXml(
 export function parseAdminLastLoginTimestamp(raw: string): number | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
+  // Handle "YYYY-MM-DD HH:MM:SS[.fff]" (UTC) commonly returned by Prosody/ejabberd
+  // BEFORE `Date.parse`, because V8 parses bare space-separated timestamps as local time.
+  const bareUtcMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/)
+  if (bareUtcMatch) {
+    const parsedUtc = Date.parse(`${bareUtcMatch[1]}T${bareUtcMatch[2]}Z`)
+    return Number.isFinite(parsedUtc) ? parsedUtc : null
+  }
   const direct = Date.parse(trimmed)
-  if (Number.isFinite(direct)) return direct
-  // Handle "YYYY-MM-DD HH:MM:SS" (UTC) commonly returned by Prosody/ejabberd.
-  const isoCandidate = trimmed.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})/, '$1T$2Z')
-  const parsed = Date.parse(isoCandidate)
-  return Number.isFinite(parsed) ? parsed : null
+  return Number.isFinite(direct) ? direct : null
 }

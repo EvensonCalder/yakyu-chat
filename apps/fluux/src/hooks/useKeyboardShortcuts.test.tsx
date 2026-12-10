@@ -1181,4 +1181,20 @@ describe('useKeyboardShortcuts', () => {
       expect(options.onToggleConsole).toHaveBeenCalledOnce()
     })
   })
+
+  describe('IME composition guard', () => {
+    it('ignores shortcuts and Escape while an IME composition is active', () => {
+      const options = createDefaultOptions()
+      renderHook(() => useKeyboardShortcuts(options))
+
+      const composingCmdK = new KeyboardEvent('keydown', { key: 'k', metaKey: true, isComposing: true, bubbles: true })
+      window.dispatchEvent(composingCmdK)
+      expect(options.onOpenCommandPalette).not.toHaveBeenCalled()
+
+      const processEscape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      Object.defineProperty(processEscape, 'keyCode', { value: 229 })
+      window.dispatchEvent(processEscape)
+      expect(processEscape.defaultPrevented).toBe(false)
+    })
+  })
 })

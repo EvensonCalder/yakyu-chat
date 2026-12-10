@@ -3,8 +3,8 @@
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
-// @ref default yakyu_openpgp.signcrypt sha256:a7be50abd83ce93a
-// @ref default yakyu_openpgp.media sha256:392698f391659f30
+// @ref default yakyu_openpgp.signcrypt sha256:22afc51d402008d0
+// @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
 // Structured error types and machine-readable error codes shared across the yakyu-core runtime, E2EE engine, XMPP session driver, and CLI export subsystem.
 
 use thiserror::Error;

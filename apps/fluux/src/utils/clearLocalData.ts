@@ -1,5 +1,5 @@
 // @scope.file app.utils.clear_local_data
-// @hash sha256:f39fbe7c5225acfc
+// @hash sha256:bbf8e8e49309b6a9
 // @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.pending_attachment_drafts sha256:f8f05a734aa1de2b
@@ -7,7 +7,10 @@
 // @ref default app.privacy.erase_chat_state_preferences sha256:c5373b8c41df6178
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
+// @ref default app.utils.media_autoload sha256:254bbefd46b34346
 // @ref default app.utils.media_cache sha256:1219a595d6ba0bf7
+// @ref default app.utils.media_failure_cache sha256:f8f6835f3bc2a987
+// @ref default app.utils.message_height.predict_message_text_height sha256:4b90818f88ae524f
 // @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
@@ -16,10 +19,15 @@
 // @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
-// @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+// @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
 // @ref default sdk.utils.search_index sha256:21f18d310d5688b8
 // @ref default sdk.utils.storage_scope sha256:c427c4508b0b188c
+// @ref default app.components.conversation.message_height_cache sha256:df49f7d9e543c5fe
+// @ref default app.components.conversation.room_mention_identities sha256:bae153444e30acd4
+// @ref default app.utils.scroll_state_manager sha256:8358860f8df010f1
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
+// @ref default ui.static_image_frame sha256:702ab599a55d08df
+// @ref default ui.video_first_frame sha256:2671930bbda2c040
 // Orchestrates account-scoped and full local-data wipes across SDK stores, caches, web passkeys, OpenPGP state, push registrations, keychain credentials, and browser storage while preserving app-wide UI preferences.
 import {
   chatStore,
@@ -51,6 +59,14 @@ import { clearNotifiedEventMemory } from '@/utils/notifiedEventMemory'
 import { clearChatStatePreferences } from '@/accounts/chatStatePreference'
 import { clearRoomOpenPgpPreferences } from '@/accounts/roomOpenPgpPreference'
 import { clearAccountEncryptionState } from '@/stores/encryptionSettingsStore'
+import { clearHeightCache } from '@/components/conversation/messageHeightCache'
+import { clearRoomMentionIdentities } from '@/components/conversation/roomMentionIdentities'
+import { clearPredictionCache } from '@/utils/messageHeight/predictMessageTextHeight'
+import { clearVideoFrameCache } from '@/utils/videoFirstFrame'
+import { clearStaticFrameCache } from '@/utils/staticImageFrame'
+import { clearMediaAutoloadCache } from '@/utils/mediaAutoload'
+import { clearMediaFailureCache } from '@/utils/mediaFailureCache'
+import { scrollStateManager } from '@/utils/scrollStateManager'
 import { getActiveCoreBridge, getCoreBridge, isRustCoreEnabled } from '@/core-bridge/runtimeSingleton'
 
 const CORE_PURGE_TIMEOUT_MS = 2000
@@ -155,22 +171,29 @@ interface ClearLocalDataOptions {
 }
 
 // @scope app.accounts.erasure
-// @hash sha256:3a546ce07c4f6a61
+// @hash sha256:2ab04a98406d5bf6
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.openpgp.passkeys sha256:4c662008c8874073 : Revoke the erased account's browser enrollment.
+// @ref default app.components.conversation.message_height_cache sha256:df49f7d9e543c5fe
+// @ref default app.hooks.pending_attachment_drafts sha256:f8f05a734aa1de2b
 // @ref default app.privacy.erase_chat_state_preferences sha256:c5373b8c41df6178
 // @ref default app.encryption.erase_room_preferences sha256:f77c9eef4125f08e
+// @ref default app.utils.media_autoload sha256:254bbefd46b34346
+// @ref default app.utils.media_failure_cache sha256:f8f6835f3bc2a987
+// @ref default app.utils.message_height.predict_message_text_height sha256:4b90818f88ae524f
 // @ref default app.utils.notified_event_memory sha256:cbd4f4d31150a842
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.room_read_markers sha256:c7f5c81eae7f6ac0
-// @ref default sdk.stores.chat_store sha256:6e2ff9838d08f4be
+// @ref default sdk.stores.chat_store sha256:a03a35ed56162615
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
-// @ref default sdk.stores.room_store sha256:f5f61b25d9cf3382
+// @ref default sdk.stores.room_store sha256:b669e8816a5b102c
 // @ref default sdk.stores.saved_store sha256:5c3e77ca4891c35d
 // @ref default sdk.utils.message_cache sha256:ed33eca78c922179
 // @ref default sdk.utils.search_index sha256:21f18d310d5688b8
+// @ref default ui.static_image_frame sha256:702ab599a55d08df
+// @ref default ui.video_first_frame sha256:2671930bbda2c040
 // Remove the retired account's session, store, message, read-marker, passkey, cached-passphrase, E2EE settings/overrides/trust-store, chat-state, and room-OpenPGP data from explicit storage namespaces while preserving its OpenPGP private key storage.
 export async function clearAccountLocalData(jid: string): Promise<void> {
   const bareJid = getBareJid(jid)
@@ -187,7 +210,14 @@ export async function clearAccountLocalData(jid: string): Promise<void> {
   clearIgnoreStoreLocalData(bareJid)
   clearSavedLocalData(bareJid, false)
   clearNotifiedEventMemory(bareJid)
+  clearAttachmentDrafts(bareJid)
   clearE2EELocalStorage(bareJid)
+  clearHeightCache()
+  clearPredictionCache()
+  clearVideoFrameCache()
+  clearStaticFrameCache()
+  clearMediaAutoloadCache()
+  clearMediaFailureCache()
   const [readMarkers, ...others] = await Promise.allSettled([
     clearRoomReadMarkersLocalData(bareJid),
     clearAllMessages(bareJid).then(() => clearSearchIndex(bareJid)),
@@ -280,6 +310,14 @@ export async function clearLocalData(options: ClearLocalDataOptions = {}): Promi
     else if (scopedJid) clearAttachmentDrafts(scopedJid)
     if (allAccounts) clearE2EELocalStorage()
     else if (scopedJid) clearE2EELocalStorage(scopedJid)
+    clearHeightCache()
+    clearPredictionCache()
+    clearVideoFrameCache()
+    clearStaticFrameCache()
+    clearMediaAutoloadCache()
+    clearMediaFailureCache()
+    scrollStateManager.reset()
+    clearRoomMentionIdentities()
 
     // 5. Delete OS keychain credentials (desktop only, no-op on web)
     // Force deletion even if localStorage flags were already cleared above.

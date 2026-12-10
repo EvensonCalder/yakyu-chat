@@ -1,5 +1,5 @@
 // @scope.file app.utils.media_autoload
-// @hash sha256:4e081bbdc65336e9
+// @hash sha256:254bbefd46b34346
 // Evaluates media auto-download policy against conversation trust—enforcing a hard block on direct strangers regardless of policy—and tracks per-session user-approved media URLs.
 import type { MediaAutoDownload } from '@/stores/settingsStore'
 
@@ -37,5 +37,8 @@ const approvedUrls = new Set<string>()
 export function approveMediaUrl(url: string): void { approvedUrls.add(url) }
 export function isMediaUrlApproved(url: string): boolean { return approvedUrls.has(url) }
 
+/** Clear all per-session user-approved media URLs (e.g. on logout or account erasure). */
+export function clearMediaAutoloadCache(): void { approvedUrls.clear() }
+
 /** Test-only: clear the session set between tests. */
-export function __resetApprovedMediaUrlsForTest(): void { approvedUrls.clear() }
+export function __resetApprovedMediaUrlsForTest(): void { clearMediaAutoloadCache() }

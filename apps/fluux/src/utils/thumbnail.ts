@@ -1,6 +1,6 @@
 // @scope.file app.utils.thumbnail
 // @hash sha256:44ad91d90d829a9a
-// @ref default ui.video_first_frame sha256:9eedce42b05a8df5
+// @ref default ui.video_first_frame sha256:2671930bbda2c040
 // Classify file MIME types (with extension fallbacks and non-renderable format guards such as DjVu), extract image/video/audio dimensions and durations, and generate bounded JPEG thumbnails for XEP-0264 media previews.
 
 import { captureVideoFrameCanvas } from './videoFirstFrame'

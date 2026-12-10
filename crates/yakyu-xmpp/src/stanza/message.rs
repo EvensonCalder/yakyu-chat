@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.stanza.message
-// @hash sha256:3b1a2083f56ddbe1
+// @hash sha256:094a1e946b4b13e3
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
@@ -1058,45 +1058,49 @@ pub fn parse_message(el: &Element) -> Result<ChatMessage> {
     }
 
     // Check for XEP-0280 Message Carbons wrapper (`<sent>` or `<received>`).
+    // Never unwrap Carbons on `type='error'` bounces (which echo original payloads) or
+    // `type='groupchat'` (MUC messages are never Carbons).
     // Reject nested `<sent>` / `<received>` wrappers inside the forwarded message (XEP-0280 §9).
-    let outer_from = el.attr("from").map(str::to_owned);
-    if let Some(sent) = el.get_child("sent", ns::CARBONS) {
-        if let Some(fwd) = sent.get_child("forwarded", ns::FORWARD) {
-            if let Some(inner) = fwd.get_child("message", ns::JABBER_CLIENT) {
-                if inner.get_child("sent", ns::CARBONS).is_some()
-                    || inner.get_child("received", ns::CARBONS).is_some()
-                {
-                    return Err(XmppError::Protocol(
-                        "rejected nested XEP-0280 Carbons wrapper".into(),
-                    ));
+    if !matches!(el.attr("type"), Some("error" | "groupchat")) {
+        let outer_from = el.attr("from").map(str::to_owned);
+        if let Some(sent) = el.get_child("sent", ns::CARBONS) {
+            if let Some(fwd) = sent.get_child("forwarded", ns::FORWARD) {
+                if let Some(inner) = fwd.get_child("message", ns::JABBER_CLIENT) {
+                    if inner.get_child("sent", ns::CARBONS).is_some()
+                        || inner.get_child("received", ns::CARBONS).is_some()
+                    {
+                        return Err(XmppError::Protocol(
+                            "rejected nested XEP-0280 Carbons wrapper".into(),
+                        ));
+                    }
+                    let mut msg = parse_inner_message(inner)?;
+                    msg.carbon = Some(CarbonDirection::Sent);
+                    msg.carbon_outer_from = outer_from;
+                    if msg.delay_stamp.is_none() {
+                        msg.delay_stamp = extract_delay_stamp(fwd);
+                    }
+                    return Ok(msg);
                 }
-                let mut msg = parse_inner_message(inner)?;
-                msg.carbon = Some(CarbonDirection::Sent);
-                msg.carbon_outer_from = outer_from;
-                if msg.delay_stamp.is_none() {
-                    msg.delay_stamp = extract_delay_stamp(fwd);
-                }
-                return Ok(msg);
             }
         }
-    }
-    if let Some(recv) = el.get_child("received", ns::CARBONS) {
-        if let Some(fwd) = recv.get_child("forwarded", ns::FORWARD) {
-            if let Some(inner) = fwd.get_child("message", ns::JABBER_CLIENT) {
-                if inner.get_child("sent", ns::CARBONS).is_some()
-                    || inner.get_child("received", ns::CARBONS).is_some()
-                {
-                    return Err(XmppError::Protocol(
-                        "rejected nested XEP-0280 Carbons wrapper".into(),
-                    ));
+        if let Some(recv) = el.get_child("received", ns::CARBONS) {
+            if let Some(fwd) = recv.get_child("forwarded", ns::FORWARD) {
+                if let Some(inner) = fwd.get_child("message", ns::JABBER_CLIENT) {
+                    if inner.get_child("sent", ns::CARBONS).is_some()
+                        || inner.get_child("received", ns::CARBONS).is_some()
+                    {
+                        return Err(XmppError::Protocol(
+                            "rejected nested XEP-0280 Carbons wrapper".into(),
+                        ));
+                    }
+                    let mut msg = parse_inner_message(inner)?;
+                    msg.carbon = Some(CarbonDirection::Received);
+                    msg.carbon_outer_from = outer_from;
+                    if msg.delay_stamp.is_none() {
+                        msg.delay_stamp = extract_delay_stamp(fwd);
+                    }
+                    return Ok(msg);
                 }
-                let mut msg = parse_inner_message(inner)?;
-                msg.carbon = Some(CarbonDirection::Received);
-                msg.carbon_outer_from = outer_from;
-                if msg.delay_stamp.is_none() {
-                    msg.delay_stamp = extract_delay_stamp(fwd);
-                }
-                return Ok(msg);
             }
         }
     }
@@ -1190,6 +1194,22 @@ fn parse_inner_message(el: &Element) -> Result<ChatMessage> {
                 target_id: tid.to_owned(),
             });
         }
+    } else if let Some(tid) = el
+        .children()
+        .filter(|c| c.is("apply-to", ns::FASTEN))
+        .find_map(|a| {
+            let has_retract = a.get_child("retract", ns::MESSAGE_RETRACT_V0).is_some()
+                || a.get_child("retract", ns::MESSAGE_RETRACT).is_some();
+            if has_retract {
+                a.attr("id").filter(|s| !s.is_empty())
+            } else {
+                None
+            }
+        })
+    {
+        msg.update = Some(MessageUpdate::Retract {
+            target_id: tid.to_owned(),
+        });
     } else if let Some(retracted) = el
         .get_child("retracted", ns::MESSAGE_RETRACT)
         .or_else(|| el.get_child("retracted", ns::MESSAGE_RETRACT_V0))
@@ -1324,9 +1344,19 @@ fn parse_inner_message(el: &Element) -> Result<ChatMessage> {
     // XEP-0372 References & `<mention-all>` & XEP-0393 `<no-styling>`
     for r in el.children().filter(|c| c.is("reference", ns::REFERENCE)) {
         if let Some(ref_type) = r.attr("type").filter(|s| !s.is_empty()) {
+            let uri = match r.attr("uri").map(str::trim).filter(|s| !s.is_empty()) {
+                Some(raw_uri) => {
+                    if is_safe_reference_uri(raw_uri) {
+                        Some(raw_uri.to_owned())
+                    } else {
+                        continue;
+                    }
+                }
+                None => None,
+            };
             msg.references.push(MessageReference {
                 ref_type: ref_type.to_owned(),
-                uri: r.attr("uri").map(str::to_owned),
+                uri,
                 begin: r.attr("begin").and_then(|v| v.parse().ok()),
                 end: r.attr("end").and_then(|v| v.parse().ok()),
                 anchor: r.attr("anchor").map(str::to_owned),
@@ -1352,10 +1382,18 @@ fn parse_inner_message(el: &Element) -> Result<ChatMessage> {
                     continue;
                 }
                 match prop {
-                    "og:url" => url = Some(content.to_owned()),
+                    "og:url" => {
+                        if is_safe_http_url(content) {
+                            url = Some(content.to_owned());
+                        }
+                    }
                     "og:title" => title = Some(content.to_owned()),
                     "og:description" => description = Some(content.to_owned()),
-                    "og:image" => image = Some(content.to_owned()),
+                    "og:image" => {
+                        if is_safe_thumbnail_uri(content) || is_safe_http_url(content) {
+                            image = Some(content.to_owned());
+                        }
+                    }
                     "og:site_name" => site_name = Some(content.to_owned()),
                     _ => {}
                 }
@@ -1373,15 +1411,18 @@ fn parse_inner_message(el: &Element) -> Result<ChatMessage> {
         }
     }
 
-    // Forwarded copy (XEP-0297)
+    // Forwarded copy (XEP-0297): strip bidi overrides/isolates & control characters
+    // and ignore any nested `<forwarded>` inside the inner `<message>`.
     if let Some(fwd) = el.get_child("forwarded", ns::FORWARD) {
         if let Some(inner) = fwd.get_child("message", ns::JABBER_CLIENT) {
             let sid = inner.get_child("stanza-id", ns::SID);
             msg.forwarded_copy = Some(ForwardedCopy {
-                from: inner.attr("from").map(str::to_owned),
-                to: inner.attr("to").map(str::to_owned),
+                from: inner.attr("from").map(|s| sanitize_forwarded_text(s, false)),
+                to: inner.attr("to").map(|s| sanitize_forwarded_text(s, false)),
                 id: inner.attr("id").map(str::to_owned),
-                body: inner.get_child("body", ns::JABBER_CLIENT).map(|b| b.text()),
+                body: inner
+                    .get_child("body", ns::JABBER_CLIENT)
+                    .map(|b| sanitize_forwarded_text(&b.text(), true)),
                 delay_stamp: extract_delay_stamp(fwd),
                 msg_type: inner.attr("type").map(str::to_owned),
                 stanza_id: sid.and_then(|s| s.attr("id")).map(str::to_owned),
@@ -1408,24 +1449,31 @@ fn parse_inner_message(el: &Element) -> Result<ChatMessage> {
             .get_child("description", ns::FLUUX_POLL)
             .map(|d| d.text())
             .filter(|s| !s.is_empty());
-        let options = poll
+        let options: Vec<PollOption> = poll
             .children()
             .filter(|c| c.is("option", ns::FLUUX_POLL))
             .filter_map(|o| {
+                let emoji = o.attr("emoji")?.trim();
+                let label = o.text().trim().to_owned();
+                if emoji.is_empty() || label.is_empty() {
+                    return None;
+                }
                 Some(PollOption {
-                    emoji: o.attr("emoji")?.to_owned(),
-                    label: o.text(),
+                    emoji: emoji.to_owned(),
+                    label,
                 })
             })
             .collect();
-        msg.poll = Some(PollDefinition {
-            title,
-            description,
-            options,
-            allow_multiple: matches!(poll.attr("allow-multiple"), Some("true" | "1")),
-            hide_results: matches!(poll.attr("hide-results"), Some("true" | "1")),
-            deadline: poll.attr("deadline").map(str::to_owned),
-        });
+        if options.len() >= 2 {
+            msg.poll = Some(PollDefinition {
+                title,
+                description,
+                options,
+                allow_multiple: matches!(poll.attr("allow-multiple"), Some("true" | "1")),
+                hide_results: matches!(poll.attr("hide-results"), Some("true" | "1")),
+                deadline: poll.attr("deadline").map(str::to_owned),
+            });
+        }
     }
     if let Some(closed) = el.get_child("poll-closed", ns::FLUUX_POLL) {
         if let Some(message_id) = closed.attr("message-id") {
@@ -1451,10 +1499,14 @@ fn parse_inner_message(el: &Element) -> Result<ChatMessage> {
                                 .collect()
                         })
                         .unwrap_or_default();
+                    let raw_count = t.attr("count")?.trim();
+                    if raw_count.is_empty() || !raw_count.bytes().all(|b| b.is_ascii_digit()) {
+                        return None;
+                    }
                     Some(PollTally {
                         emoji: t.attr("emoji")?.to_owned(),
                         label: t.attr("label")?.to_owned(),
-                        count: t.attr("count")?.parse().ok()?,
+                        count: raw_count.parse().ok()?,
                         voters,
                     })
                 })
@@ -1469,6 +1521,31 @@ fn parse_inner_message(el: &Element) -> Result<ChatMessage> {
     }
 
     Ok(msg)
+}
+
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{061C}'
+    )
+}
+
+fn sanitize_forwarded_text(s: &str, preserve_multiline_ws: bool) -> String {
+    s.chars()
+        .filter(|&c| {
+            if is_bidi_control(c) {
+                return false;
+            }
+            if c.is_control() {
+                return preserve_multiline_ws && matches!(c, '\n' | '\t');
+            }
+            true
+        })
+        .collect()
 }
 
 /// Parse XEP-0447 `<file-sharing>` (with optional XEP-0448 `<encrypted>`) from a `<message>`.
@@ -1583,7 +1660,17 @@ pub fn infer_media_type_from_filename(name_or_url: &str) -> Option<&'static str>
         .split('?')
         .next()
         .unwrap_or(name_or_url);
-    let ext = clean.rsplit('.').next()?.to_ascii_lowercase();
+    let path_part = if let Some((_, after_scheme)) = clean.split_once("://") {
+        after_scheme.split_once('/')?.1
+    } else {
+        clean
+    };
+    let basename = path_part.rsplit('/').next().unwrap_or(path_part);
+    let (_, ext_raw) = basename.rsplit_once('.')?;
+    if ext_raw.is_empty() {
+        return None;
+    }
+    let ext = ext_raw.to_ascii_lowercase();
     match ext.as_str() {
         "png" => Some("image/png"),
         "jpg" | "jpeg" => Some("image/jpeg"),
@@ -1607,12 +1694,71 @@ pub fn infer_media_type_from_filename(name_or_url: &str) -> Option<&'static str>
     }
 }
 
+fn is_aesgcm_scheme(raw: &str) -> bool {
+    raw.as_bytes()
+        .get(..9)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"aesgcm://"))
+}
+
+fn is_valid_aesgcm_authority(authority: &str) -> bool {
+    if authority.is_empty()
+        || authority.contains(['\\', '@', '/', '?', '#'])
+        || authority.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return false;
+    }
+    if let Some(rest) = authority.strip_prefix('[') {
+        let Some((ipv6, after)) = rest.split_once(']') else {
+            return false;
+        };
+        if ipv6.parse::<std::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        if !after.is_empty() {
+            let Some(port_str) = after.strip_prefix(':') else {
+                return false;
+            };
+            if port_str.is_empty() || port_str.parse::<u16>().is_err() {
+                return false;
+            }
+        }
+        return true;
+    }
+    let (host, port_opt) = match authority.split_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (authority, None),
+    };
+    if host.is_empty() || host.contains(':') {
+        return false;
+    }
+    if let Some(port_str) = port_opt {
+        if port_str.is_empty() || port_str.parse::<u16>().is_err() {
+            return false;
+        }
+    }
+    true
+}
+
 fn parse_aesgcm_oob_url(raw: &str) -> Option<(String, FileEncryption)> {
-    let rest = raw
-        .strip_prefix("aesgcm://")
-        .or_else(|| raw.strip_prefix("AESGCM://"))?;
+    if !is_aesgcm_scheme(raw) {
+        return None;
+    }
+    let rest = &raw[9..];
     let (base, frag) = rest.split_once('#')?;
-    if frag.len() != 88 && frag.len() != 96 {
+    if base.is_empty()
+        || base.contains('\\')
+        || base.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    let authority = match base.find(['/', '?']) {
+        Some(idx) => &base[..idx],
+        None => base,
+    };
+    if !is_valid_aesgcm_authority(authority) {
+        return None;
+    }
+    if (frag.len() != 88 && frag.len() != 96) || !frag.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let decode_hex = |h: &str| -> Option<Vec<u8>> {
@@ -1637,15 +1783,36 @@ fn parse_aesgcm_oob_url(raw: &str) -> Option<(String, FileEncryption)> {
     ))
 }
 
-fn is_safe_attachment_url(raw: &str) -> bool {
+fn is_safe_http_url(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control()) {
+        return false;
+    }
+    let bytes = trimmed.as_bytes();
+    bytes
+        .get(..8)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"https://"))
+        || bytes
+            .get(..7)
+            .is_some_and(|p| p.eq_ignore_ascii_case(b"http://"))
+}
+
+fn is_safe_reference_uri(raw: &str) -> bool {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control()) {
         return false;
     }
     let lower = trimmed.to_ascii_lowercase();
-    lower.starts_with("https://")
-        || lower.starts_with("http://")
-        || lower.starts_with("aesgcm://")
+    const FORBIDDEN_SCHEMES: &[&str] = &["javascript:", "data:", "file:", "vbscript:"];
+    !FORBIDDEN_SCHEMES.iter().any(|s| lower.starts_with(s))
+}
+
+fn is_safe_attachment_url(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_control()) {
+        return false;
+    }
+    is_safe_http_url(trimmed) || is_aesgcm_scheme(trimmed)
 }
 
 fn is_safe_thumbnail_uri(raw: &str) -> bool {
@@ -1697,9 +1864,11 @@ pub fn parse_oob_element(stanza: &Element) -> Option<FileAttachment> {
     if !is_safe_attachment_url(&raw_url) {
         return None;
     }
-    let (url, encryption) = match parse_aesgcm_oob_url(&raw_url) {
-        Some((https_url, enc)) => (https_url, Some(enc)),
-        None => (raw_url.clone(), None),
+    let (url, encryption) = if is_aesgcm_scheme(&raw_url) {
+        let (https_url, enc) = parse_aesgcm_oob_url(&raw_url)?;
+        (https_url, Some(enc))
+    } else {
+        (raw_url.clone(), None)
     };
     let desc = oob
         .get_child("desc", ns::OOB)
@@ -2007,5 +2176,186 @@ mod tests {
             .unwrap()
             .thumbnail
             .is_none());
+    }
+
+    #[test]
+    fn carbons_skips_error_bounces_and_groupchat() {
+        for msg_type in ["error", "groupchat"] {
+            let xml = format!(
+                "<message xmlns='jabber:client' type='{msg_type}' from='alice@example.com' to='alice@example.com/res'>\
+                    <sent xmlns='{}'>\
+                        <forwarded xmlns='{}'>\
+                            <message xmlns='jabber:client' type='chat' from='alice@example.com/other' to='bob@example.com' id='inner-1'>\
+                                <body>echoed payload</body>\
+                            </message>\
+                        </forwarded>\
+                    </sent>\
+                </message>",
+                ns::CARBONS,
+                ns::FORWARD
+            );
+            let parsed = parse_message(&parse_xml(&xml).unwrap()).unwrap();
+            assert!(
+                parsed.carbon.is_none(),
+                "type='{msg_type}' must not be unwrapped as a Carbon"
+            );
+            assert!(parsed.body.is_none());
+        }
+    }
+
+    #[test]
+    fn validates_link_preview_and_reference_uris_and_oob_aesgcm_and_extension_inference() {
+        // Unsafe og:url drops link_preview; unsafe og:image strips only og:image.
+        let bad_lp_url = format!(
+            "<message xmlns='jabber:client' type='chat' from='bob@example.com'>\
+                <apply-to xmlns='{}' id='t-1'>\
+                    <meta property='og:url' content='javascript:alert(1)'/>\
+                    <meta property='og:title' content='Evil'/>\
+                </apply-to>\
+            </message>",
+            ns::FASTEN
+        );
+        assert!(parse_message(&parse_xml(&bad_lp_url).unwrap())
+            .unwrap()
+            .link_preview
+            .is_none());
+
+        let bad_lp_img = format!(
+            "<message xmlns='jabber:client' type='chat' from='bob@example.com'>\
+                <apply-to xmlns='{}' id='t-2'>\
+                    <meta property='og:url' content='https://yakyu.chat'/>\
+                    <meta property='og:image' content='data:image/svg+xml;base64,PHN2Zy8+'/>\
+                </apply-to>\
+            </message>",
+            ns::FASTEN
+        );
+        let parsed = parse_message(&parse_xml(&bad_lp_img).unwrap()).unwrap();
+        let lp = parsed.link_preview.expect("valid https og:url kept");
+        assert_eq!(lp.url, "https://yakyu.chat");
+        assert!(lp.image.is_none(), "unsafe og:image must be stripped");
+
+        // Unsafe MessageReference URIs dropped; xmpp: and https: kept.
+        let refs_xml = format!(
+            "<message xmlns='jabber:client' type='chat' from='bob@example.com'>\
+                <reference xmlns='{}' type='data' uri='javascript:alert(1)'/>\
+                <reference xmlns='{}' type='data' uri='data:text/html,hi'/>\
+                <reference xmlns='{}' type='data' uri='file:///etc/passwd'/>\
+                <reference xmlns='{}' type='data' uri='vbscript:msgbox(1)'/>\
+                <reference xmlns='{}' type='mention' uri='xmpp:alice@example.com' begin='0' end='5'/>\
+                <reference xmlns='{}' type='data' uri='https://yakyu.chat'/>\
+            </message>",
+            ns::REFERENCE,
+            ns::REFERENCE,
+            ns::REFERENCE,
+            ns::REFERENCE,
+            ns::REFERENCE,
+            ns::REFERENCE
+        );
+        let parsed_refs = parse_message(&parse_xml(&refs_xml).unwrap()).unwrap();
+        assert_eq!(parsed_refs.references.len(), 2);
+        assert_eq!(
+            parsed_refs.references[0].uri.as_deref(),
+            Some("xmpp:alice@example.com")
+        );
+        assert_eq!(
+            parsed_refs.references[1].uri.as_deref(),
+            Some("https://yakyu.chat")
+        );
+
+        // Mixed-case AeSgCm:// works, and malformed aesgcm:// fragment returns None.
+        let good_hex = "a".repeat(88);
+        let mixed_oob = format!(
+            "<message xmlns='jabber:client' type='chat'>\
+                <x xmlns='jabber:x:oob'><url>AeSgCm://upload.example.org/pic.png#{good_hex}</url></x>\
+            </message>"
+        );
+        let att = parse_oob_element(&parse_xml(&mixed_oob).unwrap()).unwrap();
+        assert_eq!(att.url, "https://upload.example.org/pic.png");
+        assert!(att.encryption.is_some());
+
+        let bad_frag_oob = "<message xmlns='jabber:client' type='chat'>\
+            <x xmlns='jabber:x:oob'><url>aesgcm://upload.example.org/pic.png#nothex</url></x>\
+        </message>";
+        assert!(
+            parse_oob_element(&parse_xml(bad_frag_oob).unwrap()).is_none(),
+            "aesgcm:// URL with invalid fragment must return None"
+        );
+
+        // infer_media_type_from_filename isolates basename and requires '.'
+        assert_eq!(infer_media_type_from_filename("png"), None);
+        assert_eq!(infer_media_type_from_filename("https://example.mov"), None);
+        assert_eq!(
+            infer_media_type_from_filename("https://example.mov/upload/12345"),
+            None
+        );
+        assert_eq!(
+            infer_media_type_from_filename("https://example.org/dir.png/file"),
+            None
+        );
+        assert_eq!(
+            infer_media_type_from_filename("https://example.org/a/photo.PNG?sig=1#frag"),
+            Some("image/png")
+        );
+        assert_eq!(infer_media_type_from_filename("clip.mp4"), Some("video/mp4"));
+    }
+
+    #[test]
+    fn parse_aesgcm_oob_url_rejects_multibyte_utf8_plus_hex_userinfo_and_backslash() {
+        // Multi-byte UTF-8 fragments with byte length 88 / 96 must never panic on char boundaries.
+        let accented_88 = format!("a{}b", "é".repeat(43));
+        assert_eq!(accented_88.len(), 88);
+        assert!(parse_aesgcm_oob_url(&format!(
+            "aesgcm://upload.example.org/pic.png#{accented_88}"
+        ))
+        .is_none());
+
+        let emoji_88 = "🎉".repeat(22);
+        assert_eq!(emoji_88.len(), 88);
+        assert!(parse_aesgcm_oob_url(&format!(
+            "aesgcm://upload.example.org/pic.png#{emoji_88}"
+        ))
+        .is_none());
+
+        let emoji_96 = "🎉".repeat(24);
+        assert_eq!(emoji_96.len(), 96);
+        assert!(parse_aesgcm_oob_url(&format!(
+            "aesgcm://upload.example.org/pic.png#{emoji_96}"
+        ))
+        .is_none());
+
+        // `u8::from_str_radix("+1", 16)` accepts leading `+`, so ASCII hex validation must reject it.
+        let plus_hex = "+1".repeat(44);
+        assert_eq!(plus_hex.len(), 88);
+        assert!(parse_aesgcm_oob_url(&format!(
+            "aesgcm://upload.example.org/pic.png#{plus_hex}"
+        ))
+        .is_none());
+
+        // Reject userinfo (`@` in authority), backslash (`\`), empty base/authority, and whitespace/control chars.
+        let valid_frag = "a".repeat(88);
+        for bad_url in [
+            format!("aesgcm://user:pass@upload.example.org/pic.png#{valid_frag}"),
+            format!("aesgcm://evil.example@upload.example.org/pic.png#{valid_frag}"),
+            format!("aesgcm://upload.example.org\\evil.example/pic.png#{valid_frag}"),
+            format!("aesgcm://upload.example.org/dir\\pic.png#{valid_frag}"),
+            format!("aesgcm://#{valid_frag}"),
+            format!("aesgcm:///pic.png#{valid_frag}"),
+            format!("aesgcm://upload.example.org/my pic.png#{valid_frag}"),
+            format!("aesgcm://upload.example.org/pic\t.png#{valid_frag}"),
+        ] {
+            assert!(
+                parse_aesgcm_oob_url(&bad_url).is_none(),
+                "must reject malformed aesgcm URL: {bad_url}"
+            );
+        }
+
+        // Valid 88-char and 96-char fragments with clean authority succeed.
+        let (url, enc) = parse_aesgcm_oob_url(&format!(
+            "aesgcm://upload.example.org:8443/slot/pic.png#{valid_frag}"
+        ))
+        .expect("valid aesgcm URL must parse");
+        assert_eq!(url, "https://upload.example.org:8443/slot/pic.png");
+        assert_eq!(enc.iv.len(), 12);
+        assert_eq!(enc.key.len(), 32);
     }
 }

@@ -1,7 +1,7 @@
 // @scope.file app.ui.emoji_picker_preload
 // @hash sha256:5d714fa7f7b7eed5
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
-// @ref app.ui.emoji_picker sha256:ab3c2d17922ef6a0 : Share the resolved picker component across its entry points.
+// @ref app.ui.emoji_picker sha256:a9b1eb9654b31de4 : Share the resolved picker component across its entry points.
 // Publish the shared lazy picker as soon as its code loads and reuse its grid across opens while artwork decodes independently.
 import { createElement, lazy, Suspense, type ComponentType } from 'react'
 import type { EmojiPickerProps } from '../EmojiPicker'

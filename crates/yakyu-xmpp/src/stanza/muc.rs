@@ -1,9 +1,9 @@
 // @scope.file yakyu_xmpp.stanza.muc
-// @hash sha256:8aacd61ebbc2707c
+// @hash sha256:219b2a2c0e802dae
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
+// @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // Build and parse XEP-0045 MUC presence/room management, XEP-0402 Bookmarks 2 (preserving foreign `<extensions>`), XEP-0421 Occupant IDs, XEP-0425 Message Moderation (v1 + legacy v0), XEP-0317 Hats, and MUC private whispers.
 
 use minidom::Element;
@@ -381,7 +381,16 @@ fn read_moderation(moderated: &Element, wrapper: &Element) -> (Option<String>, O
 }
 
 /// Parse an XEP-0425 moderation broadcast signal (v1 `<retract><moderated/>` or legacy v0 `<apply-to><moderated/>`).
+/// Per XEP-0425, moderation broadcasts MUST be `type='groupchat'` messages from the bare room JID
+/// (never from a full occupant JID or a non-groupchat stanza).
 pub fn parse_moderation_signal(message: &Element) -> Option<ModerationInfo> {
+    if message.name() != "message" || message.attr("type") != Some("groupchat") {
+        return None;
+    }
+    let raw_from = message.attr("from")?.trim();
+    if raw_from.is_empty() || raw_from.contains('/') {
+        return None;
+    }
     if let Some(retract) = message.get_child("retract", ns::MESSAGE_RETRACT) {
         if let Some(moderated) = retract.get_child("moderated", ns::MESSAGE_MODERATE) {
             let target_id = retract.attr("id")?.to_owned();
@@ -678,15 +687,18 @@ pub fn build_muc_direct_invite_message(
 
 /// Parse an XEP-0045 mediated or XEP-0249 direct MUC invitation from an incoming `<message>`.
 pub fn parse_muc_invitation(message: &Element) -> Option<MucInvitation> {
-    if message.name() != "message" || message.attr("type") == Some("error") {
+    if message.name() != "message" || matches!(message.attr("type"), Some("error" | "groupchat")) {
         return None;
     }
-    // 1. XEP-0045 mediated invite: <x xmlns='http://jabber.org/protocol/muc#user'><invite from='...'/>
+    // 1. XEP-0045 §7.8.2 mediated invite: <x xmlns='http://jabber.org/protocol/muc#user'><invite from='...'/>
+    //    MUST NOT be `type='groupchat'` and MUST come from the bare room JID (never a full occupant JID).
     if let Some(x) = message.get_child("x", ns::MUC_USER) {
         if let Some(invite) = x.get_child("invite", ns::MUC_USER) {
-            let room_jid = crate::stanza::bare_jid(message.attr("from")?)
-                .trim()
-                .to_owned();
+            let raw_from = message.attr("from")?.trim();
+            if raw_from.is_empty() || raw_from.contains('/') {
+                return None;
+            }
+            let room_jid = crate::stanza::bare_jid(raw_from).to_owned();
             if room_jid.is_empty() {
                 return None;
             }
@@ -946,5 +958,37 @@ mod tests {
             "<field var='muc#jid' type='jid-single'><value>other@example.com</value></field>",
         );
         assert!(parse_muc_voice_request(&parse_xml(&dup).unwrap()).is_none());
+    }
+
+    #[test]
+    fn direct_xep0249_invitation_rejects_groupchat_and_error() {
+        let valid = format!(
+            "<message xmlns='jabber:client' from='bob@example.com/web' to='alice@example.com'>\
+                <x xmlns='{}' jid='room@conf.example.com' reason='Join us'/>\
+            </message>",
+            ns::CONFERENCE
+        );
+        let inv = parse_muc_invitation(&parse_xml(&valid).unwrap()).unwrap();
+        assert_eq!(inv.room_jid, "room@conf.example.com");
+        assert_eq!(inv.from, "bob@example.com");
+
+        let groupchat_spoof = format!(
+            "<message xmlns='jabber:client' type='groupchat' from='other@conf.example.com/mallory' to='alice@example.com/res'>\
+                <x xmlns='{}' jid='trap@conf.example.com' reason='Click me'/>\
+            </message>",
+            ns::CONFERENCE
+        );
+        assert!(
+            parse_muc_invitation(&parse_xml(&groupchat_spoof).unwrap()).is_none(),
+            "XEP-0249 direct invitation inside type='groupchat' must be rejected"
+        );
+
+        let error_bounce = format!(
+            "<message xmlns='jabber:client' type='error' from='bob@example.com' to='alice@example.com'>\
+                <x xmlns='{}' jid='room@conf.example.com'/>\
+            </message>",
+            ns::CONFERENCE
+        );
+        assert!(parse_muc_invitation(&parse_xml(&error_bounce).unwrap()).is_none());
     }
 }

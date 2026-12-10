@@ -878,4 +878,29 @@ describe('RoomHatsModal', () => {
       })
     })
   })
+
+  describe('IME composition guard', () => {
+    it('does not submit hat creation on Enter during IME composition in title or URI inputs', async () => {
+      mockCreateHat.mockResolvedValue(undefined)
+      renderModal()
+      await waitFor(() => expect(screen.getByText('Moderator')).toBeInTheDocument())
+
+      // Index 0 is the Definitions filter input; index 1 is the Create Hat title input.
+      const titleInput = screen.getAllByPlaceholderText('e.g. Speaker')[1]
+      const uriInput = screen.getByPlaceholderText('e.g. urn:example:speaker')
+      fireEvent.change(titleInput, { target: { value: '発言者' } })
+      fireEvent.change(uriInput, { target: { value: 'urn:example:speaker' } })
+
+      fireEvent.keyDown(titleInput, { key: 'Enter', isComposing: true })
+      fireEvent.keyDown(titleInput, { key: 'Enter', keyCode: 229 })
+      fireEvent.keyDown(uriInput, { key: 'Enter', isComposing: true })
+      fireEvent.keyDown(uriInput, { key: 'Enter', keyCode: 229 })
+      expect(mockCreateHat).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(uriInput, { key: 'Enter' })
+      await waitFor(() => {
+        expect(mockCreateHat).toHaveBeenCalledOnce()
+      })
+    })
+  })
 })

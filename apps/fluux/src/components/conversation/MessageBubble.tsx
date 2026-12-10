@@ -1,5 +1,5 @@
 // @scope.file ui.message_bubble
-// @hash sha256:62eaf89d3c87c2e6
+// @hash sha256:d0f2ecaad3705295
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.avatar sha256:b14db9e53632207b
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
@@ -255,25 +255,39 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   if (prev.message.id !== next.message.id) return false
   if (messageRowId(prev.message) !== messageRowId(next.message)) return false
   if (prev.message.body !== next.message.body) return false
-  if (JSON.stringify(prev.message.references) !== JSON.stringify(next.message.references)) return false
+  if (
+    prev.message.references !== next.message.references &&
+    JSON.stringify(prev.message.references) !== JSON.stringify(next.message.references)
+  ) return false
   if (prev.whisperWith !== next.whisperWith) return false
   if (prev.whisperThread !== next.whisperThread) return false
   if (prev.counterpartPresent !== next.counterpartPresent) return false
   if (prev.message.isEdited !== next.message.isEdited) return false
   if (prev.message.isRetracted !== next.message.isRetracted) return false
+  if (prev.message.isModerated !== next.message.isModerated) return false
+  if (prev.message.moderatedBy !== next.message.moderatedBy) return false
+  if (prev.message.moderationReason !== next.message.moderationReason) return false
+  if (prev.message.forwarded !== next.message.forwarded) return false
   if (prev.message.isOutgoing !== next.message.isOutgoing) return false
   if (prev.message.deliveryError !== next.message.deliveryError) return false
 
-  // Reactions - compare stringified since object reference will differ
-  const prevReactions = JSON.stringify(prev.message.reactions ?? {})
-  const nextReactions = JSON.stringify(next.message.reactions ?? {})
-  if (prevReactions !== nextReactions) return false
-  for (const reactors of Object.values(next.message.reactions ?? {})) {
-    for (const reactor of reactors) {
-      if (prev.getReactorName(reactor) !== next.getReactorName(reactor)) return false
-      const before = prev.getReactorDetails?.(reactor)
-      const after = next.getReactorDetails?.(reactor)
-      if (before?.name !== after?.name || before?.avatarIdentifier !== after?.avatarIdentifier || before?.avatarUrl !== after?.avatarUrl) return false
+  // Reactions - fast-path reference equality before stringifying; skip reactor label scan when unchanged.
+  if (
+    prev.message.reactions !== next.message.reactions &&
+    JSON.stringify(prev.message.reactions ?? {}) !== JSON.stringify(next.message.reactions ?? {})
+  ) return false
+  if (
+    prev.message.reactions !== next.message.reactions ||
+    prev.getReactorName !== next.getReactorName ||
+    prev.getReactorDetails !== next.getReactorDetails
+  ) {
+    for (const reactors of Object.values(next.message.reactions ?? {})) {
+      for (const reactor of reactors) {
+        if (prev.getReactorName(reactor) !== next.getReactorName(reactor)) return false
+        const before = prev.getReactorDetails?.(reactor)
+        const after = next.getReactorDetails?.(reactor)
+        if (before?.name !== after?.name || before?.avatarIdentifier !== after?.avatarIdentifier || before?.avatarUrl !== after?.avatarUrl) return false
+      }
     }
   }
 
@@ -281,21 +295,25 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   // this AFTER the message first arrives (e.g. the openpgp plugin upgrades
   // a previously-untrusted message to trusted once the sender's PEP key
   // finishes fetching). Without comparing it here React skips the render
-  // and the lock badge stays at its stale value forever. Stringify mirrors
-  // the reactions pattern above and is fine for a tiny three-field object.
-  const prevSec = JSON.stringify(prev.message.securityContext ?? null)
-  const nextSec = JSON.stringify(next.message.securityContext ?? null)
-  if (prevSec !== nextSec) return false
+  // and the lock badge stays at its stale value forever.
+  if (
+    prev.message.securityContext !== next.message.securityContext &&
+    JSON.stringify(prev.message.securityContext ?? null) !== JSON.stringify(next.message.securityContext ?? null)
+  ) return false
   if (prev.message.encryptedPayload !== next.message.encryptedPayload) return false
   if (prev.message.contentAvailability?.state !== next.message.contentAvailability?.state) return false
-  if (JSON.stringify(prev.groupSecurityContext ?? null) !== JSON.stringify(next.groupSecurityContext ?? null)) return false
+  if (
+    prev.groupSecurityContext !== next.groupSecurityContext &&
+    JSON.stringify(prev.groupSecurityContext ?? null) !== JSON.stringify(next.groupSecurityContext ?? null)
+  ) return false
 
   // Unsupported-encryption tag — drives the muted lock hint. retryPendingDecrypts()
   // can set this on an already-rendered message (migration of stored OMEMO
   // messages), so it must invalidate the memo like securityContext does.
-  const prevUnsup = JSON.stringify(prev.message.unsupportedEncryption ?? null)
-  const nextUnsup = JSON.stringify(next.message.unsupportedEncryption ?? null)
-  if (prevUnsup !== nextUnsup) return false
+  if (
+    prev.message.unsupportedEncryption !== next.message.unsupportedEncryption &&
+    JSON.stringify(prev.message.unsupportedEncryption ?? null) !== JSON.stringify(next.message.unsupportedEncryption ?? null)
+  ) return false
 
   // My reactions array
   if (prev.myReactions.length !== next.myReactions.length) return false
@@ -328,6 +346,7 @@ function arePropsEqual(prev: MessageBubbleProps, next: MessageBubbleProps): bool
   if (prev.avatarFallbackColor !== next.avatarFallbackColor) return false
   if (prev.avatarPresence !== next.avatarPresence) return false
   if (prev.senderJid !== next.senderJid) return false
+  if (prev.senderOccupantJid !== next.senderOccupantJid) return false
   if (prev.senderContact !== next.senderContact) return false
   if (prev.senderRole !== next.senderRole) return false
   if (prev.senderAffiliation !== next.senderAffiliation) return false

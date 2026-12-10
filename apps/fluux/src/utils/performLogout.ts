@@ -1,15 +1,24 @@
 // @scope.file app.utils.perform_logout
-// @hash sha256:7ae8e35f190cc2a3
+// @hash sha256:1c6c30fe2fb7241c
+// @ref default app.components.conversation.message_height_cache sha256:df49f7d9e543c5fe
+// @ref default app.components.conversation.room_mention_identities sha256:bae153444e30acd4
+// @ref default app.hooks.pending_attachment_drafts sha256:f8f05a734aa1de2b
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.startup.reconnect_intent sha256:13d5b75542612959
-// @ref default app.utils.clear_local_data sha256:f39fbe7c5225acfc
+// @ref default app.utils.clear_local_data sha256:bbf8e8e49309b6a9
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
+// @ref default app.utils.media_autoload sha256:254bbefd46b34346
+// @ref default app.utils.media_failure_cache sha256:f8f6835f3bc2a987
+// @ref default app.utils.message_height.predict_message_text_height sha256:4b90818f88ae524f
+// @ref default app.utils.scroll_state_manager sha256:8358860f8df010f1
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default openpgp.unlock_lease sha256:b5f56ed110305946
 // @ref default openpgp.web_passphrase_cache sha256:95500b0e4384707c
 // @ref default sdk.core.jid sha256:c00739073e04c890
+// @ref default ui.static_image_frame sha256:702ab599a55d08df
+// @ref default ui.video_first_frame sha256:2671930bbda2c040
 // Execute the single idempotent logout sequence, synchronously recording logout intent before any await so auto-reconnect engines cannot race cleanup, then bounding disconnect, FAST token invalidation, push teardown, and keychain deletion with timeouts so stalled I/O never traps the user.
 
 import { connectionStore, getBareJid } from '@fluux/sdk'
@@ -21,6 +30,15 @@ import { markLoggedOut } from '@/utils/reconnectIntent'
 import { clearQueuedDeepLinks } from '@/utils/deepLinkRouter'
 import { clearCachedPassphrase, webPassphraseSession } from '@fluux/openpgp-plugin'
 import { platform } from '@/platform'
+import { clearHeightCache } from '@/components/conversation/messageHeightCache'
+import { clearRoomMentionIdentities } from '@/components/conversation/roomMentionIdentities'
+import { clearAttachmentDrafts } from '@/hooks/pendingAttachmentDrafts'
+import { clearPredictionCache } from '@/utils/messageHeight/predictMessageTextHeight'
+import { clearVideoFrameCache } from '@/utils/videoFirstFrame'
+import { clearStaticFrameCache } from '@/utils/staticImageFrame'
+import { clearMediaAutoloadCache } from '@/utils/mediaAutoload'
+import { clearMediaFailureCache } from '@/utils/mediaFailureCache'
+import { scrollStateManager } from '@/utils/scrollStateManager'
 
 const LOGOUT_DISCONNECT_TIMEOUT_MS = 2500
 const LOGOUT_KEYCHAIN_TIMEOUT_MS = 2500
@@ -98,6 +116,17 @@ export async function performLogout({ disconnect, push, stopWebPush, jid, should
 
   // 3. Clear persisted session immediately so the UI can leave ChatLayout even
   //    if OS keychain or storage cleanup stalls on this platform.
+  // Clear in-memory UI caches and cancel any deferred height-snapshot writes queued
+  // during disconnect/unmount so logout never leaks or resurrects conversation state.
+  clearHeightCache({ clearStorage: false })
+  clearAttachmentDrafts(scopedJid)
+  clearPredictionCache()
+  clearVideoFrameCache()
+  clearStaticFrameCache()
+  clearMediaAutoloadCache()
+  clearMediaFailureCache()
+  scrollStateManager.reset()
+  clearRoomMentionIdentities()
   if (scopedJid) {
     clearAutoReconnectCredentials(scopedJid)
     await deleteCredentials({ jid: scopedJid, purpose: 'logout' }).catch(() => {})

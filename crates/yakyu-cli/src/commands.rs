@@ -1,25 +1,25 @@
 // @scope.file yakyu_cli.commands
-// @hash sha256:2b7cb4b08ead6d98
+// @hash sha256:713c98c0519cd07e
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.cli sha256:9861d38b7dcec17b
 // @ref default yakyu_cli.config sha256:afb86021d15dd616
-// @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
+// @ref default yakyu_cli.media sha256:94b1fec2e15e3eb9
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
-// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
-// @ref default yakyu_core.export sha256:12ac4ec819bcd865
-// @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_openpgp.storage sha256:4418d79895443dee
-// @ref default yakyu_store.sqlite sha256:3c30c1c38a51f2a8
-// @ref default yakyu_store.traits sha256:fa499829691f5920
-// @ref default yakyu_core.session sha256:62869c18fe881afc
-// @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
-// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
+// @ref default yakyu_core.runtime sha256:e7166ace747cd86c
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.export sha256:9c9643b8acbe27c0
+// @ref default yakyu_core.e2ee sha256:33d599a9f519f583
+// @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
+// @ref default yakyu_store.sqlite sha256:c3b7281a091b80b5
+// @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
+// @ref default yakyu_core.session sha256:8f86ab50811c6825
+// @ref default yakyu_openpgp.trust sha256:1393532151b88382
+// @ref default yakyu_core.lib sha256:c36a23c847977692
 // Headless CLI command executor implementing all `yakyu` subcommands (`login`, `logout`, `accounts`, `status`, `send`, `listen`, `mam`, `muc`, `keys`, `backup`, `trust`, `upload`, `download`, `sync`, and `export`) with offline-first local SQLite/OpenPGP operations and clean online XMPP session lifecycle.
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, Read as _, Write};
+use std::io::{self, IsTerminal, Read as _, Write};
 use std::path::Path;
 use std::str::FromStr;
 use std::time::Duration;
@@ -179,39 +179,74 @@ async fn flush_briefly(runtime: &mut YakyuRuntime, bare: &str, max_wait: Duratio
     }
 }
 
-/// Pump incoming XMPP frames until `CoreEvent::MucJoined` arrives for `room_jid` (or `max_wait`
-/// elapses), without returning early on `XmppEvent::SmAcked`.
+/// Pump incoming XMPP frames until `CoreEvent::MucJoined` arrives for `room_jid`,
+/// returning an error on timeout, MUC presence rejection, or disconnect.
 async fn wait_for_muc_join(
     runtime: &mut YakyuRuntime,
     events: &mut yakyu_core::EventSubscription,
     bare: &str,
     room_jid: &str,
     max_wait: Duration,
-) {
+) -> Result<()> {
     let target_room = canonical_bare_jid(room_jid);
     let deadline = tokio::time::Instant::now() + max_wait;
+    let mut last_muc_error: Option<String> = None;
     loop {
         while let Ok(ev) = events.try_recv() {
-            if let CoreEvent::MucJoined { room_jid: joined, .. } = ev {
-                if canonical_bare_jid(&joined) == target_room {
-                    return;
+            match ev {
+                CoreEvent::MucJoined {
+                    room_jid: joined, ..
+                } if canonical_bare_jid(&joined) == target_room => {
+                    return Ok(());
                 }
+                CoreEvent::Error { code, message, .. }
+                    if code.starts_with("muc_presence_")
+                        && message.to_ascii_lowercase().contains(&target_room) =>
+                {
+                    last_muc_error = Some(message);
+                }
+                CoreEvent::MucLeft { room_jid: left, .. }
+                    if canonical_bare_jid(&left) == target_room =>
+                {
+                    if let Some(err_msg) = last_muc_error.take() {
+                        bail!("{err_msg}");
+                    }
+                    bail!("MUC join rejected for {target_room}");
+                }
+                _ => {}
             }
         }
         let now = tokio::time::Instant::now();
         if now >= deadline {
-            break;
+            if let Some(err_msg) = last_muc_error.take() {
+                bail!("{err_msg}");
+            }
+            bail!("timed out waiting to join MUC room {target_room}");
         }
         let rem = deadline - now;
         match tokio::time::timeout(rem, runtime.poll_account_event(bare)).await {
             Ok(Ok(Some(ev))) => {
-                let is_disconnected = matches!(ev, XmppEvent::Disconnected { .. });
+                let disconnect_reason = match &ev {
+                    XmppEvent::Disconnected { reason } => Some(reason.clone()),
+                    _ => None,
+                };
                 let _ = runtime.process_account_event(bare, ev).await;
-                if is_disconnected {
-                    break;
+                if let Some(reason) = disconnect_reason {
+                    bail!("disconnected while joining MUC room {target_room}: {reason}");
                 }
             }
-            _ => break,
+            Ok(Ok(None)) => {
+                bail!("connection closed while joining MUC room {target_room}");
+            }
+            Ok(Err(err)) => {
+                bail!("XMPP error while joining MUC room {target_room}: {err}");
+            }
+            Err(_elapsed) => {
+                if let Some(err_msg) = last_muc_error.take() {
+                    bail!("{err_msg}");
+                }
+                bail!("timed out waiting to join MUC room {target_room}");
+            }
         }
     }
 }
@@ -375,13 +410,16 @@ async fn cmd_login(
     if cli.json {
         print_json(&payload)?;
     } else {
-        println!("Logged in: {bare}");
+        println!("Logged in: {}", sanitize_terminal_text(&bare, false));
         if let Some(ref bj) = bound_jid {
-            println!("  Bound JID : {bj}");
+            println!("  Bound JID : {}", sanitize_terminal_text(bj, false));
         } else {
             println!("  Verified  : skipped (--no-verify)");
         }
-        println!("  Data Dir  : {}", data_dir.display());
+        println!(
+            "  Data Dir  : {}",
+            sanitize_terminal_text(&data_dir.display().to_string(), false)
+        );
         print_openpgp_summary(&openpgp_status);
     }
     Ok(())
@@ -421,7 +459,7 @@ async fn cmd_logout(cli: &Cli, data_dir: &Path, args: &LogoutArgs) -> Result<()>
     if cli.json {
         print_json(&payload)?;
     } else if existed {
-        println!("Logged out: {bare}");
+        println!("Logged out: {}", sanitize_terminal_text(&bare, false));
         if purged {
             println!(
                 "  Local data purged (OpenPGP keys {})",
@@ -429,7 +467,10 @@ async fn cmd_logout(cli: &Cli, data_dir: &Path, args: &LogoutArgs) -> Result<()>
             );
         }
     } else {
-        println!("Account '{bare}' was not in the CLI registry (cleaned up secrets/data as requested).");
+        println!(
+            "Account '{}' was not in the CLI registry (cleaned up secrets/data as requested).",
+            sanitize_terminal_text(&bare, false)
+        );
     }
     Ok(())
 }
@@ -599,7 +640,7 @@ async fn join_muc_for_cli_action(
         &room_bare,
         Duration::from_secs(3),
     )
-    .await;
+    .await?;
 
     if discover_keys {
         if let Ok(ui_snap) = runtime.snapshot(Some(bare), 0).await {
@@ -891,9 +932,11 @@ async fn cmd_listen(
             break;
         }
 
-        let has_bg_bootstrap = runtime
-            .account(&bare)
-            .is_ok_and(|s| s.is_connected() && s.has_pending_background_bootstrap());
+        let has_bg_bootstrap = runtime.account(&bare).is_ok_and(|s| {
+            s.is_connected()
+                && s.has_pending_background_bootstrap()
+                && !s.has_fresh_joining_mucs()
+        });
 
         enum ListenStep {
             Stop,
@@ -913,9 +956,26 @@ async fn cmd_listen(
         match step {
             ListenStep::Stop => break,
             ListenStep::BackgroundBootstrap => {
+                let mut bootstrap_broken = false;
                 if let Ok(sess) = runtime.account_mut(&bare) {
                     if sess.is_connected() && sess.has_pending_background_bootstrap() {
-                        let _ = sess.run_next_background_bootstrap_step().await;
+                        if let Err(err) = sess.run_next_background_bootstrap_step().await {
+                            tracing::warn!("background bootstrap step failed in listen: {err}");
+                            let is_transport_err = !sess.is_connected()
+                                || matches!(
+                                    err,
+                                    yakyu_core::CoreError::NotConnected(_)
+                                        | yakyu_core::CoreError::Xmpp(
+                                            yakyu_xmpp::XmppError::Transport(_)
+                                                | yakyu_xmpp::XmppError::Disconnected(_)
+                                                | yakyu_xmpp::XmppError::Timeout(_)
+                                        )
+                                );
+                            if is_transport_err {
+                                sess.drop_dead_connection_preserving_sm().await;
+                                bootstrap_broken = true;
+                            }
+                        }
                     }
                 }
                 while let Ok(ev) = events.try_recv() {
@@ -938,7 +998,7 @@ async fn cmd_listen(
                         }
                     }
                 }
-                if !runtime.account(&bare).is_ok_and(|s| s.is_connected()) {
+                if bootstrap_broken || !runtime.account(&bare).is_ok_and(|s| s.is_connected()) {
                     break;
                 }
             }
@@ -1169,14 +1229,17 @@ async fn cmd_mam(
                 .await
                 .is_ok()
             {
-                wait_for_muc_join(
+                if let Err(err) = wait_for_muc_join(
                     &mut runtime,
                     &mut events,
                     &bare,
                     &archive_bare,
                     Duration::from_secs(3),
                 )
-                .await;
+                .await
+                {
+                    tracing::warn!("pre-MAM MUC join for {archive_bare} failed: {err}");
+                }
             }
         }
     }
@@ -1448,16 +1511,22 @@ async fn cmd_muc(
                 .await
                 .map_err(|e| anyhow!("{e}"));
             if val.is_ok() {
-                wait_for_muc_join(
+                if let Err(err) = wait_for_muc_join(
                     &mut runtime,
                     &mut events,
                     &bare,
                     room_jid,
                     Duration::from_secs(3),
                 )
-                .await;
+                .await
+                {
+                    Err(err)
+                } else {
+                    val
+                }
+            } else {
+                val
             }
-            val
         }
         MucCommand::Leave { room_jid, status } => {
             let val = runtime
@@ -1583,15 +1652,18 @@ async fn cmd_muc(
             room_jid,
             stanza_id,
             reason,
-        } => runtime
-            .dispatch(CoreCommand::ModerateMessage {
-                account_jid: bare.clone(),
-                room_jid: room_jid.clone(),
-                stanza_id: stanza_id.clone(),
-                reason: reason.clone(),
-            })
-            .await
-            .map_err(|e| anyhow!("{e}")),
+        } => match join_muc_for_cli_action(&mut runtime, &bare, room_jid, None, false).await {
+            Ok(()) => runtime
+                .dispatch(CoreCommand::ModerateMessage {
+                    account_jid: bare.clone(),
+                    room_jid: room_jid.clone(),
+                    stanza_id: stanza_id.clone(),
+                    reason: reason.clone(),
+                })
+                .await
+                .map_err(|e| anyhow!("{e}")),
+            Err(err) => Err(err),
+        },
     };
 
     disconnect_cleanly(&mut runtime, &bare).await;
@@ -1707,7 +1779,10 @@ async fn cmd_keys(
             if cli.json {
                 print_json(&json!({ "ok": true, "peerJid": canonical_bare_jid(peer_jid), "keys": val }))?;
             } else if keys.is_empty() {
-                println!("No active OpenPGP keys published by {peer_jid}.");
+                println!(
+                    "No active OpenPGP keys published by {}.",
+                    sanitize_terminal_text(peer_jid, false)
+                );
             } else {
                 print_peer_key_table(&keys);
             }
@@ -1729,9 +1804,12 @@ async fn cmd_keys(
                     for k in arr {
                         println!(
                             "- {} (v{}, {}, pqc={})",
-                            k["fingerprint"].as_str().unwrap_or(""),
+                            sanitize_terminal_text(k["fingerprint"].as_str().unwrap_or(""), false),
                             k["version"].as_u64().unwrap_or(0),
-                            k["primaryAlgorithm"].as_str().unwrap_or(""),
+                            sanitize_terminal_text(
+                                k["primaryAlgorithm"].as_str().unwrap_or(""),
+                                false
+                            ),
                             k["isPostQuantum"].as_bool().unwrap_or(false)
                         );
                     }
@@ -1783,39 +1861,64 @@ async fn cmd_keys(
             } else {
                 open_offline_runtime(&saved, overrides, data_dir).await?
             };
-            let res = runtime
-                .dispatch(CoreCommand::ImportSecretKey {
-                    account_jid: bare.clone(),
-                    armored,
-                    passphrase: resolved_pass.as_str().to_owned(),
-                    as_secondary: *as_secondary,
-                })
-                .await
-                .map_err(|e| anyhow!("{e}"));
-            if res.is_ok() && *publish && !*as_secondary {
-                let _ = runtime
-                    .dispatch(CoreCommand::PublishPublicKey {
-                        account_jid: bare.clone(),
-                    })
-                    .await;
-            }
-            if *publish {
-                disconnect_cleanly(&mut runtime, &bare).await;
-            }
-            let val = res?;
+            let val = import_secret_and_maybe_publish(
+                &mut runtime,
+                &bare,
+                armored,
+                resolved_pass.as_str().to_owned(),
+                *as_secondary,
+                *publish,
+            )
+            .await?;
             if cli.json {
                 print_json(&json!({ "ok": true, "key": val, "published": *publish && !*as_secondary }))?;
             } else {
                 println!(
                     "Imported {} key: {} ({})",
                     if *as_secondary { "secondary" } else { "primary" },
-                    val["fingerprint"].as_str().unwrap_or(""),
-                    val["primaryAlgorithm"].as_str().unwrap_or("")
+                    sanitize_terminal_text(val["fingerprint"].as_str().unwrap_or(""), false),
+                    sanitize_terminal_text(val["primaryAlgorithm"].as_str().unwrap_or(""), false)
                 );
             }
             Ok(())
         }
     }
+}
+
+async fn import_secret_and_maybe_publish(
+    runtime: &mut YakyuRuntime,
+    bare: &str,
+    armored: String,
+    passphrase: String,
+    as_secondary: bool,
+    publish: bool,
+) -> Result<Value> {
+    let import_res = runtime
+        .dispatch(CoreCommand::ImportSecretKey {
+            account_jid: bare.to_owned(),
+            armored,
+            passphrase,
+            as_secondary,
+        })
+        .await
+        .map_err(|e| anyhow!("{e}"));
+    let publish_res = if import_res.is_ok() && publish && !as_secondary {
+        runtime
+            .dispatch(CoreCommand::PublishPublicKey {
+                account_jid: bare.to_owned(),
+            })
+            .await
+            .map(|_| ())
+            .map_err(|e| anyhow!("{e}"))
+    } else {
+        Ok(())
+    };
+    if publish {
+        disconnect_cleanly(runtime, bare).await;
+    }
+    let val = import_res?;
+    publish_res?;
+    Ok(val)
 }
 
 async fn run_key_mutation<F>(
@@ -1847,9 +1950,9 @@ where
     } else {
         println!(
             "Key ready: {} (v{}, {}, pqc={}{})",
-            val["fingerprint"].as_str().unwrap_or(""),
+            sanitize_terminal_text(val["fingerprint"].as_str().unwrap_or(""), false),
             val["version"].as_u64().unwrap_or(0),
-            val["primaryAlgorithm"].as_str().unwrap_or(""),
+            sanitize_terminal_text(val["primaryAlgorithm"].as_str().unwrap_or(""), false),
             val["isPostQuantum"].as_bool().unwrap_or(false),
             if online { ", published to PEP" } else { "" }
         );
@@ -1968,8 +2071,11 @@ async fn cmd_backup(
                 } else {
                     println!(
                         "Restored backup from {}: primary={} (+{} secondary)",
-                        in_path.display(),
-                        val["primaryKey"]["fingerprint"].as_str().unwrap_or(""),
+                        sanitize_terminal_text(&in_path.display().to_string(), false),
+                        sanitize_terminal_text(
+                            val["primaryKey"]["fingerprint"].as_str().unwrap_or(""),
+                            false
+                        ),
                         val["secondaryKeysRestored"].as_u64().unwrap_or(0)
                     );
                 }
@@ -1991,7 +2097,10 @@ async fn cmd_backup(
                 } else {
                     println!(
                         "Restored backup from PEP: primary={} (+{} secondary)",
-                        val["primaryKey"]["fingerprint"].as_str().unwrap_or(""),
+                        sanitize_terminal_text(
+                            val["primaryKey"]["fingerprint"].as_str().unwrap_or(""),
+                            false
+                        ),
                         val["secondaryKeysRestored"].as_u64().unwrap_or(0)
                     );
                 }
@@ -2116,9 +2225,12 @@ async fn cmd_trust(
             } else {
                 println!(
                     "Verified key {} for {} (seal={})",
-                    short_fp(fingerprint),
-                    canonical_bare_jid(peer_jid),
-                    val["verdict"]["status"].as_str().unwrap_or("unknown")
+                    sanitize_terminal_text(&short_fp(fingerprint), false),
+                    sanitize_terminal_text(&canonical_bare_jid(peer_jid), false),
+                    sanitize_terminal_text(
+                        val["verdict"]["status"].as_str().unwrap_or("unknown"),
+                        false
+                    )
                 );
             }
             Ok(())
@@ -2142,9 +2254,12 @@ async fn cmd_trust(
             } else {
                 println!(
                     "Distrusted key {} for {} (seal={})",
-                    short_fp(fingerprint),
-                    canonical_bare_jid(peer_jid),
-                    val["verdict"]["status"].as_str().unwrap_or("unknown")
+                    sanitize_terminal_text(&short_fp(fingerprint), false),
+                    sanitize_terminal_text(&canonical_bare_jid(peer_jid), false),
+                    sanitize_terminal_text(
+                        val["verdict"]["status"].as_str().unwrap_or("unknown"),
+                        false
+                    )
                 );
             }
             Ok(())
@@ -2161,7 +2276,13 @@ async fn cmd_trust(
             if cli.json {
                 print_json(&json!({ "ok": true, "trust": val }))?;
             } else {
-                println!("Seal status: {}", val["verdict"]["status"].as_str().unwrap_or("unknown"));
+                println!(
+                    "Seal status: {}",
+                    sanitize_terminal_text(
+                        val["verdict"]["status"].as_str().unwrap_or("unknown"),
+                        false
+                    )
+                );
                 if let Some(details) = val["verdict"]["details"].as_array() {
                     for d in details {
                         if let Some(s) = d.as_str() {
@@ -2466,7 +2587,10 @@ async fn cmd_download(cli: &Cli, data_dir: &Path, args: &DownloadArgs) -> Result
             (false, true) => "cached",
             (false, false) => "https",
         };
-        println!("Saved ({mode_label}): {}", downloaded.path.display());
+        println!(
+            "Saved ({mode_label}): {}",
+            sanitize_terminal_text(&downloaded.path.display().to_string(), false)
+        );
     }
     Ok(())
 }
@@ -2646,7 +2770,7 @@ async fn cmd_export(
                 summary.messages_exported,
                 summary.conversations_exported,
                 format.as_str(),
-                out_path.display()
+                sanitize_terminal_text(&out_path.display().to_string(), false)
             );
             if summary.attachments_downloaded > 0 || summary.attachments_failed > 0 {
                 println!(
@@ -2661,9 +2785,14 @@ async fn cmd_export(
         let (rendered, _summary) = export_messages_to_string(&store, &bare, &filter, format)
             .await
             .map_err(|e| anyhow!("{e}"))?;
+        let output_text = if io::stdout().is_terminal() {
+            sanitize_terminal_text(&rendered, true)
+        } else {
+            rendered
+        };
         let mut out = io::stdout().lock();
-        out.write_all(rendered.as_bytes())?;
-        if !rendered.ends_with('\n') {
+        out.write_all(output_text.as_bytes())?;
+        if !output_text.ends_with('\n') {
             writeln!(out)?;
         }
         out.flush()?;
@@ -3090,6 +3219,80 @@ mod tests {
         fs::write(&big, vec![0x42u8; 32]).unwrap();
         let err = read_regular_upload_file_bounded(&big, 16).unwrap_err();
         assert!(err.to_string().contains("exceeds 16 byte limit"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn import_secret_with_publish_propagates_publish_failure() {
+        let dir = unique_temp_dir("import-secret-publish-err");
+        let account = "alice@example.com";
+        let saved = SavedAccount::new(account);
+        let overrides = ConnectionOverrides::default();
+
+        let key_primary = yakyu_openpgp::generate_key(
+            "xmpp:alice@example.com",
+            yakyu_openpgp::KeyProfile::V4Cv25519,
+        )
+        .expect("generate primary key");
+        let key_secondary = yakyu_openpgp::generate_key(
+            "xmpp:alice@example.com",
+            yakyu_openpgp::KeyProfile::V4Cv25519,
+        )
+        .expect("generate secondary key");
+
+        // 1. Offline runtime is not connected -> ImportSecretKey succeeds locally,
+        //    then PublishPublicKey fails; `--publish` MUST return Err instead of silently
+        //    reporting `"published": true`.
+        let (mut runtime, bare) = open_offline_runtime(&saved, &overrides, &dir)
+            .await
+            .expect("open offline runtime");
+        let err = import_secret_and_maybe_publish(
+            &mut runtime,
+            &bare,
+            key_primary.secret_armored.as_str().to_owned(),
+            String::new(),
+            false,
+            true,
+        )
+        .await
+        .expect_err("PublishPublicKey failure must propagate when --publish is set");
+        assert!(
+            !err.to_string().is_empty(),
+            "publish error must carry a non-empty reason"
+        );
+
+        // 2. Without `--publish`, importing the primary key succeeds offline.
+        let val = import_secret_and_maybe_publish(
+            &mut runtime,
+            &bare,
+            key_primary.secret_armored.as_str().to_owned(),
+            String::new(),
+            false,
+            false,
+        )
+        .await
+        .expect("import primary without --publish succeeds offline");
+        assert_eq!(
+            val["fingerprint"].as_str(),
+            Some(key_primary.fingerprint.as_str())
+        );
+
+        // 3. Importing a secondary key does not publish even when `publish == true`.
+        let sec_val = import_secret_and_maybe_publish(
+            &mut runtime,
+            &bare,
+            key_secondary.secret_armored.as_str().to_owned(),
+            String::new(),
+            true,
+            true,
+        )
+        .await
+        .expect("secondary key import skips PublishPublicKey and succeeds");
+        assert_eq!(
+            sec_val["fingerprint"].as_str(),
+            Some(key_secondary.fingerprint.as_str())
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

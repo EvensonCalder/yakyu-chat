@@ -1,11 +1,11 @@
 // @scope.file yakyu_cli.media
-// @hash sha256:ed37a0275bf3cd62
+// @hash sha256:94b1fec2e15e3eb9
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.config sha256:afb86021d15dd616
-// @ref default yakyu_core.export sha256:12ac4ec819bcd865
-// @ref default yakyu_openpgp.media sha256:392698f391659f30
-// @ref default yakyu_openpgp.storage sha256:4418d79895443dee
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
+// @ref default yakyu_core.export sha256:9c9643b8acbe27c0
+// @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
+// @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
+// @ref default yakyu_store.models sha256:51c023e139129147
 // Attachment download and XEP-0454 `aesgcm://` decryption with deterministic `0o700`/`0o600` local media caching, strict path-traversal filename sanitization, passive-media allowlisted OS viewer launching, terminal ANSI/OSC/APC/C1/BiDi sanitization, and bounded Kitty/iTerm2/Lanczos3 half-block image preview rendering for `ratatui`.
 
 use std::fs::{self, OpenOptions};
@@ -13,6 +13,7 @@ use std::future::Future;
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use anyhow::{anyhow, bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
@@ -394,6 +395,13 @@ fn sha256_hex(input: &str) -> String {
     hex::encode(digest)
 }
 
+/// Process-wide shared HTTP attachment fetcher so connection pools and TLS roots
+/// are reused across downloads instead of constructing a fresh `reqwest::Client` per call.
+fn shared_attachment_fetcher() -> &'static ReqwestAttachmentFetcher {
+    static FETCHER: OnceLock<ReqwestAttachmentFetcher> = OnceLock::new();
+    FETCHER.get_or_init(ReqwestAttachmentFetcher::default)
+}
+
 /// Download and (if `aesgcm://`) decrypt an attachment into `dest_dir` (`0o700` dir, `0o600` file),
 /// reusing an existing non-empty cached file when present.
 pub async fn download_and_decrypt_attachment(
@@ -402,8 +410,10 @@ pub async fn download_and_decrypt_attachment(
     max_bytes: usize,
 ) -> Result<DownloadedAttachment> {
     download_and_decrypt_with(att, dest_dir, None, true, max_bytes, |url, cap| async move {
-        let fetcher = ReqwestAttachmentFetcher::default();
-        fetcher.fetch(&url, cap).await.map_err(|e| anyhow!("{e}"))
+        shared_attachment_fetcher()
+            .fetch(&url, cap)
+            .await
+            .map_err(|e| anyhow!("{e}"))
     })
     .await
 }
@@ -421,8 +431,10 @@ pub async fn download_attachment_to_output(
     max_bytes: usize,
 ) -> Result<DownloadedAttachment> {
     let fetch_http = |url: String, cap: usize| async move {
-        let fetcher = ReqwestAttachmentFetcher::default();
-        fetcher.fetch(&url, cap).await.map_err(|e| anyhow!("{e}"))
+        shared_attachment_fetcher()
+            .fetch(&url, cap)
+            .await
+            .map_err(|e| anyhow!("{e}"))
     };
 
     match output {

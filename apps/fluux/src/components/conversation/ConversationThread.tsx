@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.conversation_thread
 // @hash sha256:fcfa59bab203d468
-// @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
+// @ref default app.components.conversation.date_pill_focus sha256:1cef77f8ea978033
 // Shared conversation layout shell coordinating the header, focusable message zone, FindOnPageBar, drag-and-drop overlay, mention chips, composer, easter-egg animations, and JumpToDateDialog. Toggles .composer-active via CSS to hide hover toolbars while typing without re-rendering rows and guards focus restoration across switches and modals.
 import { useCallback, useLayoutEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -152,4 +152,43 @@ describe('Sidebar archive toggle', () => {
     fireEvent.click(screen.getByLabelText('Show active conversations'))
     expect(screen.getByTestId('active-list')).toBeInTheDocument()
   })
+
+  it('clamps corrupted or out-of-range saved sidebar width and handles RTL drag-resizing', () => {
+    localStorage.setItem('sidebar-width', 'not-a-number')
+    const { container, unmount } = render(
+      <MemoryRouter initialEntries={['/messages']}>
+        <Sidebar onViewChange={vi.fn()} savedOpener={{ problems: {}, open: vi.fn() }} />
+      </MemoryRouter>
+    )
+    const aside = container.querySelector('aside') as HTMLElement
+    expect(aside.style.width).toBe('280px')
+    unmount()
+
+    localStorage.setItem('sidebar-width', '9999')
+    const { container: clampedContainer, unmount: unmountClamped } = render(
+      <MemoryRouter initialEntries={['/messages']}>
+        <Sidebar onViewChange={vi.fn()} savedOpener={{ problems: {}, open: vi.fn() }} />
+      </MemoryRouter>
+    )
+    const clampedAside = clampedContainer.querySelector('aside') as HTMLElement
+    expect(clampedAside.style.width).toBe('480px')
+
+    // RTL drag-resize computes width from window.innerWidth - e.clientX
+    const prevDir = document.documentElement.dir
+    const prevWidth = window.innerWidth
+    try {
+      document.documentElement.dir = 'rtl'
+      Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
+      const handle = clampedContainer.querySelector('[role="separator"]') as HTMLElement
+      fireEvent.mouseDown(handle)
+      fireEvent.mouseMove(document, { clientX: 650 })
+      expect(clampedAside.style.width).toBe('350px')
+      fireEvent.mouseUp(document)
+      expect(localStorage.getItem('sidebar-width')).toBe('350')
+    } finally {
+      document.documentElement.dir = prevDir
+      Object.defineProperty(window, 'innerWidth', { value: prevWidth, configurable: true })
+      unmountClamped()
+    }
+  })
 })

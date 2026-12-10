@@ -1,6 +1,6 @@
 // @scope.file tauri.ios.notification_previews
 // @hash sha256:a98cd99e27f12b2c
-// @ref default tauri.credentials sha256:c7442b265ec7fc83
+// @ref default tauri.credentials sha256:c3d1baad102aee0e
 // @ref default tauri.xmpp_proxy.dns sha256:2d64dbc9e77016c2
 // Expose iOS Tauri commands that assemble decryption-only OpenPGP preview material and provision or invalidate XEP-0484 FAST tokens for the Notification Service Extension. Maps backend errors to stable UI failure codes while leaving shared-keychain persistence to the push plugin.
 

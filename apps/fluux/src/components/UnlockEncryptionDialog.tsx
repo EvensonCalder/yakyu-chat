@@ -1,5 +1,5 @@
 // @scope.file app.components.unlock_encryption_dialog
-// @hash sha256:8c59a6b930239504
+// @hash sha256:b88eece2d40eb990
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.save_cached_lease sha256:aed3a8166e9048e4
@@ -229,6 +229,7 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
 
     setIsWorking(true)
     setError(null)
+    let closing = false
     try {
       const manager = client.e2ee
       const plugin = manager?.getPlugin('openpgp') as
@@ -242,24 +243,25 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
       const result = await plugin.unlock(submittedPassphrase, expiresAt)
       if (!(await persistUnlockPolicy(manager, expiresAt))) return
       if (result?.recovered) {
+        closing = true
         setRecovered(true)
         setTimeout(() => onClose(true), 1500)
         return
       }
+      closing = true
       onClose(true)
     } catch (err) {
       if (err instanceof KeyPickerRequiredError) {
         setPicker({ candidates: err.candidates, backupContext: err.backupContext })
-        setIsWorking(false)
         return
       }
       if (err instanceof NoRecoveryAvailableError) {
         setNoRecovery({ hadLocalKey: err.hadLocalKey })
-        setIsWorking(false)
         return
       }
       setError(err instanceof Error ? err.message : String(err))
-      setIsWorking(false)
+    } finally {
+      if (!closing) setIsWorking(false)
     }
   }, [isWorking, passphrase, confirmPassphrase, mode, client, onClose, t, unlockPolicy, canRemember, persistUnlockPolicy])
 
@@ -376,10 +378,11 @@ export function UnlockEncryptionDialog({ client, onClose: closeDialog }: UnlockE
 
           {mode === 'setup' && (
             <>
-              <label className="block text-sm text-fluux-text mb-1">
+              <label htmlFor="unlock-passphrase-confirm" className="block text-sm text-fluux-text mb-1">
                 {t('settings.encryption.confirmPassphraseLabel')}
               </label>
               <input
+                id="unlock-passphrase-confirm"
                 type="password"
                 name="confirm-passphrase"
                 autoComplete="section-openpgp new-password"

@@ -1,8 +1,8 @@
 // @scope.file app.accounts.foreground
-// @hash sha256:6e12caa50c7cca67
+// @hash sha256:9e9023c1325f0a33
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref app.accounts.registry sha256:831725c41894777d : Bind React and navigation to the selected runtime.
-// @ref app.openpgp.registration sha256:328d7e3c5e3c9d40 : Register plugins for background and foreground clients.
+// @ref app.openpgp.registration sha256:63c9f3c7bb785cb2 : Register plugins for background and foreground clients.
 // @ref sdk.e2ee.manager sha256:15de94aa550e19ae : Read the selected account's trust view.
 // @ref default app.accounts.account_hash_history sha256:d0a68bce5f599f7e
 // @ref default app.accounts.security_account sha256:46e61f9177009838
@@ -13,12 +13,18 @@
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.hooks.use_web_push sha256:e1826164566a8479
 // @ref default app.stores.conversation_plaintext_override_store sha256:1af8ee749a4962b5
+// @ref default app.stores.contact_security_request_store sha256:a9e01ee8915e1a2c
+// @ref default app.stores.easter_egg_mention_store sha256:8c29736f534eb51b
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
+// @ref default app.stores.message_request_preview_store sha256:76e190a37db65542
+// @ref default app.stores.reaction_mention_store sha256:c3ba4efb0e538981
+// @ref default app.stores.room_ui_store sha256:915eb30ab3839d60
+// @ref default app.stores.saved_scope_store sha256:dd7f18675b8c5399
 // @ref default app.utils.deep_link_router sha256:e0988055073b9c68
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.hooks.use_connection_status sha256:19dba8850c91c38a
 // @ref default fluux.core_bridge.index sha256:1439f9524931c2cd
-// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
+// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
 // Change the foreground presentation without replacing background clients.
 
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -37,6 +43,12 @@ import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
 import { useConversationFileDropStore } from '@/stores/conversationFileDropStore'
 import { useExpandedMessagesStore } from '@/stores/expandedMessagesStore'
 import { useWrappedCodeBlocksStore } from '@/stores/wrappedCodeBlocksStore'
+import { useMessageRequestPreviewStore } from '@/stores/messageRequestPreviewStore'
+import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
+import { useRoomUiStore } from '@/stores/roomUiStore'
+import { useReactionMentionStore } from '@/stores/reactionMentionStore'
+import { useEasterEggMentionStore } from '@/stores/easterEggMentionStore'
+import { useSavedScopeStore, useSavedSelectionStore } from '@/stores/savedScopeStore'
 import { clearQueuedDeepLinks, ensureDeepLinkRouter } from '@/utils/deepLinkRouter'
 import { setOpenPGPTrustView, type OpenPGPTrustView } from '@/e2ee/openpgpTrustView'
 import { registerE2EEPlugins } from '@/e2ee/registerPlugins'
@@ -101,6 +113,14 @@ export function AccountRuntimeRoot({ registry, children }: { registry: AccountRu
       rehydrateEncryptionSettings({ pluginRegistered: Boolean(plugin) })
       useExpandedMessagesStore.getState().clear()
       useWrappedCodeBlocksStore.getState().clear()
+      useMessageRequestPreviewStore.getState().setPreviewJid(null)
+      useContactSecurityRequestStore.getState().clearContactSecurityRequest()
+      useRoomUiStore.getState().closeConfig()
+      useRoomUiStore.getState().closeInvite()
+      useReactionMentionStore.getState().clearAll()
+      useEasterEggMentionStore.getState().clearAll()
+      useSavedScopeStore.getState().setScope(null)
+      useSavedSelectionStore.getState().select(null)
       setOpenPGPTrustView(plugin ?? null, manager ?? undefined)
       const modals = useModalStore.getState()
       MODAL_ESCAPE_PRIORITY.forEach(modals.close)
@@ -118,17 +138,22 @@ export function AccountRuntimeRoot({ registry, children }: { registry: AccountRu
   }, [registry])
 
   useEffect(() => {
+    let cancelled = false
     const onPrefill = () => {
-      if (!useLoginPrefillStore.getState().prefill) return
+      if (cancelled || !useLoginPrefillStore.getState().prefill) return
       clearQueuedDeepLinks()
       registry.add()
     }
     const unsubscribe = useLoginPrefillStore.subscribe(onPrefill)
     void ensureDeepLinkRouter().then(() => {
+      if (cancelled) return
       onPrefill()
       registry.start(i18n.language)
     })
-    return unsubscribe
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
   }, [i18n, registry])
 
   useEffect(() => {

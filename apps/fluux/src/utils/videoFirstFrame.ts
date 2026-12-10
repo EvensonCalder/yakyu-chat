@@ -1,5 +1,5 @@
 // @scope.file ui.video_first_frame
-// @hash sha256:9eedce42b05a8df5
+// @hash sha256:2671930bbda2c040
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // Client-side video first-frame poster extractor and blank-black poster detector with bounded LRU caching and in-flight deduplication.
 // Solves WKWebView/Safari painting black frames on preload="metadata" local/blob videos and self-heals previously uploaded solid-black thumbnails.
@@ -481,10 +481,15 @@ export function useIsBlankPoster(posterUrl: string | null | undefined): boolean 
   return isBlank
 }
 
-/** Test-only helper to reset module-level caches between isolated unit tests. */
-export function clearVideoFirstFrameCacheForTests(): void {
+/** Drop cached video first-frame data URLs, blank-poster flags, and in-flight entries. */
+export function clearVideoFrameCache(): void {
   videoFrameCache.clear()
   inFlightVideoFrames.clear()
   blankPosterCache.clear()
   inFlightBlankChecks.clear()
+}
+
+/** Test-only helper to reset module-level caches between isolated unit tests. */
+export function clearVideoFirstFrameCacheForTests(): void {
+  clearVideoFrameCache()
 }

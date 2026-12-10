@@ -878,7 +878,7 @@ em-emoji-picker {
 
 /* @scope.begin app.ui.emoji_glyph_style */
 /* @hash sha256:2be5b349cb8c8129 */
-/* @ref app.components.conversation.message_body sha256:8b13f5ae2f9f1f62 : Limit the larger glyph slot to message bodies. */
+/* @ref app.components.conversation.message_body sha256:70ecf01169f66efa : Limit the larger glyph slot to message bodies. */
 /* Paint artwork over selectable text. Give S-series glyphs in message bodies a larger slot shared by their poster and animation. */
 .emoji-glyph {
   position: relative;

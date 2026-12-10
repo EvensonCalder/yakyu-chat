@@ -2,12 +2,12 @@
 // @hash sha256:aede39990b728849
 // @implements spec.yakyu_store sha256:e25968e7b4e788e9
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_store.traits sha256:fa499829691f5920
-// @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
-// @ref default yakyu_store.sqlite sha256:3c30c1c38a51f2a8
-// @ref default yakyu_store.message_index sha256:f32fd978e0bc73bb
-// @ref default yakyu_store.indexeddb sha256:bf8e003ccdb6ce5a
+// @ref default yakyu_store.models sha256:51c023e139129147
+// @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
+// @ref default yakyu_store.memory sha256:23afb688f629281a
+// @ref default yakyu_store.sqlite sha256:c3b7281a091b80b5
+// @ref default yakyu_store.message_index sha256:310a9e5f4d4471ce
+// @ref default yakyu_store.indexeddb sha256:a14a73dba692f748
 // Public API root for `yakyu-store`, exposing unified per-account async persistence models, trait contracts, in-memory store, native SQLite WAL+FTS5 backend, and WASM IndexedDB backend.
 
 pub mod error;

@@ -1,8 +1,10 @@
 // @scope.file app.hooks.use_list_keyboard_nav
-// @hash sha256:a4581dbaf88372b2
+// @hash sha256:b39c7d83d06ca929
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.scrollbar_reveal sha256:dd8f37c74cc3c6f2
 // Implements reusable Arrow/Alt+Arrow/Enter keyboard navigation, optional boundary bounce, external activeItemId sync, and cached stable per-item hover handlers for scrollable lists.
 // Scrolls imperatively only on keyboard moves or genuine activeItemId changes (never on bare list reorders) and filters stationary-cursor mouse events triggered by scrolling.
+import { isImeComposingKey } from '@/utils/ime'
 import { markUserScrollIntent } from '../utils/scrollbarReveal'
 import React, { useState, useEffect, useRef, useCallback, RefObject } from 'react'
 
@@ -238,6 +240,7 @@ export function useListKeyboardNav<T>({
   // Keyboard event handler — stored in a ref so the effect listener is stable
   const handleKeyDownRef = useRef<(e: KeyboardEvent) => void>(() => {})
   handleKeyDownRef.current = (e: KeyboardEvent) => {
+      if (isImeComposingKey(e)) return
       if (!enabled || items.length === 0) return
 
       const activeElement = document.activeElement

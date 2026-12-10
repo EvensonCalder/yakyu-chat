@@ -1,11 +1,11 @@
 // @scope.file app.components.sidebar
-// @hash sha256:89d59599d3e924a8
+// @hash sha256:f03af78b47bebeeb
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.accounts.registry sha256:831725c41894777d
-// @ref default app.accounts.use_account_switcher sha256:df520fe5a4434874
+// @ref default app.accounts.use_account_switcher sha256:de604d324a90b5ee
 // @ref default app.hooks.use_hinge_posture sha256:366ce2a7954a91f3
 // @ref default app.stores.app_update_store sha256:d3bfd8c88dc14aef
-// @ref default app.utils.perform_logout sha256:7ae8e35f190cc2a3
+// @ref default app.utils.perform_logout sha256:1c6c30fe2fb7241c
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.hooks.use_room_actions sha256:f869612ddfcb37f7
@@ -117,10 +117,11 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
   // Use targeted store selectors instead of useChat()/useRoom() to avoid render loops.
   // Those hooks subscribe to many store properties (conversations array, messages, etc.)
   // which create new references during the post-connection initialization burst.
-  const totalUnread = useChatStore((s) => {
-    let sum = 0
-    for (const meta of s.conversationMeta.values()) sum += meta.unreadCount
-    return sum
+  const hasUnreadMessages = useChatStore((s) => {
+    for (const meta of s.conversationMeta.values()) {
+      if (meta.unreadCount > 0) return true
+    }
+    return false
   })
   const pendingRequestCount = useEventsStore((s) => s.subscriptionRequests.length)
   const roomTabTone = useRoomStore((s) => s.roomTabIndicator())
@@ -129,7 +130,7 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
   // trackSelectorChange). Helps pinpoint unstable selectors causing render loops.
   trackSelectorChange('Sidebar', 'jid', jid)
   trackSelectorChange('Sidebar', 'isAdmin', isAdmin)
-  trackSelectorChange('Sidebar', 'totalUnread', totalUnread)
+  trackSelectorChange('Sidebar', 'hasUnreadMessages', hasUnreadMessages)
   trackSelectorChange('Sidebar', 'roomTabTone', roomTabTone)
   const { dragRegionProps } = useWindowDrag()
 
@@ -171,9 +172,18 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
 
   // Sidebar resize state
   const [sidebarWidth, setSidebarWidth] = useState(() => {
-    const saved = localStorage.getItem(SIDEBAR_WIDTH_KEY)
-    return saved ? parseInt(saved, 10) : SIDEBAR_DEFAULT_WIDTH
+    try {
+      const saved = localStorage.getItem(SIDEBAR_WIDTH_KEY)
+      if (!saved) return SIDEBAR_DEFAULT_WIDTH
+      const parsed = parseInt(saved, 10)
+      if (!Number.isFinite(parsed)) return SIDEBAR_DEFAULT_WIDTH
+      return Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, parsed))
+    } catch {
+      return SIDEBAR_DEFAULT_WIDTH
+    }
   })
+  const sidebarWidthRef = useRef(sidebarWidth)
+  sidebarWidthRef.current = sidebarWidth
   const [isResizing, setIsResizing] = useState(false)
   const [isResizeHover, setIsResizeHover] = useState(false)
   const [isDesktop, setIsDesktop] = useState(() => window.innerWidth >= 768)
@@ -202,13 +212,19 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
     if (!isResizing) return
 
     const handleMouseMove = (e: MouseEvent) => {
-      const newWidth = Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, e.clientX))
+      const rawWidth = document.documentElement.dir === 'rtl' ? window.innerWidth - e.clientX : e.clientX
+      const newWidth = Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, rawWidth))
+      sidebarWidthRef.current = newWidth
       setSidebarWidth(newWidth)
     }
 
     const handleMouseUp = () => {
       setIsResizing(false)
-      localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString())
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidthRef.current.toString())
+      } catch {
+        // localStorage unavailable (e.g. private browsing / quota exceeded)
+      }
     }
 
     // Set cursor globally during resize
@@ -224,22 +240,20 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
       document.removeEventListener('mousemove', handleMouseMove)
       document.removeEventListener('mouseup', handleMouseUp)
     }
-  }, [isResizing, sidebarWidth])
-
-  // Save width when it changes (debounced by mouseup)
-  useEffect(() => {
-    if (!isResizing) {
-      localStorage.setItem(SIDEBAR_WIDTH_KEY, sidebarWidth.toString())
-    }
-  }, [sidebarWidth, isResizing])
+  }, [isResizing])
 
   // Double-click to reset to default width
   const handleDoubleClick = () => {
+    sidebarWidthRef.current = SIDEBAR_DEFAULT_WIDTH
     setSidebarWidth(SIDEBAR_DEFAULT_WIDTH)
-    localStorage.setItem(SIDEBAR_WIDTH_KEY, SIDEBAR_DEFAULT_WIDTH.toString())
+    try {
+      localStorage.setItem(SIDEBAR_WIDTH_KEY, SIDEBAR_DEFAULT_WIDTH.toString())
+    } catch {
+      // localStorage unavailable
+    }
   }
 
-  // totalUnread is computed directly via useChatStore selector above
+  // hasUnreadMessages is computed directly via useChatStore selector above
 
   return (
     <aside
@@ -266,7 +280,7 @@ export function Sidebar({ savedOpener, mobileRailOnly = false, onSelectContact, 
           view="messages"
           pathPrefix="/messages"
           onNavigate={onViewChange}
-          showBadge={totalUnread > 0}
+          showBadge={hasUnreadMessages}
           tone="strong"
         />
         <IconRailNavLink

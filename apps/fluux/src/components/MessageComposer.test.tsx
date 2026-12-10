@@ -1862,4 +1862,130 @@ describe('MessageComposer', () => {
       expectNoBlurOnMouseDown(cancelReplyBtn)
     })
   })
+
+  describe('IME composition and empty-edit submission', () => {
+    it('does not submit on Enter or cancel edit/reply on Escape while IME is composing', () => {
+      const onSend = vi.fn().mockResolvedValue(true)
+      const onCancelReply = vi.fn()
+      render(
+        <MessageComposer
+          placeholder="Type a message"
+          onSend={onSend}
+          replyingTo={{ id: '1', from: 'emma@x.com', senderName: 'Emma', body: 'hi' }}
+          onCancelReply={onCancelReply}
+        />
+      )
+      const textarea = screen.getByPlaceholderText('Type a message')
+      fireEvent.change(textarea, { target: { value: 'にほんご' } })
+
+      // Native isComposing Enter
+      fireEvent.keyDown(textarea, { key: 'Enter', isComposing: true })
+      // Legacy WebKit/Safari IME keyCode 229 Enter
+      fireEvent.keyDown(textarea, { key: 'Enter', keyCode: 229 })
+      expect(onSend).not.toHaveBeenCalled()
+
+      // IME Escape cancels composition, not reply mode
+      fireEvent.keyDown(textarea, { key: 'Escape', isComposing: true })
+      fireEvent.keyDown(textarea, { key: 'Escape', keyCode: 229 })
+      expect(onCancelReply).not.toHaveBeenCalled()
+    })
+
+    it('enables submit for an empty edit and retracts when submitted via button click', async () => {
+      const onSend = vi.fn().mockResolvedValue(true)
+      const onRetractMessage = vi.fn().mockResolvedValue(undefined)
+      const onCancelEdit = vi.fn()
+      render(
+        <MessageComposer
+          placeholder="Type a message"
+          onSend={onSend}
+          editingMessage={{ id: 'msg-1', body: 'Original' }}
+          onRetractMessage={onRetractMessage}
+          onCancelEdit={onCancelEdit}
+        />
+      )
+      const textarea = screen.getByPlaceholderText('Type a message')
+      fireEvent.change(textarea, { target: { value: '' } })
+
+      const sendButton = screen.getByRole('button', { name: 'Send' })
+      expect(sendButton).not.toBeDisabled()
+
+      await act(async () => {
+        fireEvent.click(sendButton)
+      })
+      expect(onRetractMessage).toHaveBeenCalledWith('msg-1')
+      expect(onCancelEdit).toHaveBeenCalledOnce()
+    })
+
+    it('closes the attach menu on Escape without cancelling reply mode', () => {
+      const onCancelReply = vi.fn()
+      render(
+        <MessageComposer
+          placeholder="Type a message"
+          onSend={vi.fn().mockResolvedValue(true)}
+          replyingTo={{ id: '1', from: 'emma@x.com', senderName: 'Emma', body: 'hi' }}
+          onCancelReply={onCancelReply}
+        />
+      )
+      const attachButton = screen.getByRole('button', { name: 'upload.attachFile' })
+      fireEvent.click(attachButton)
+      expect(screen.getAllByRole('button', { name: 'upload.attachFile' })).toHaveLength(2)
+
+      const textarea = screen.getByPlaceholderText('Type a message')
+      fireEvent.keyDown(textarea, { key: 'Escape' })
+      expect(screen.getAllByRole('button', { name: 'upload.attachFile' })).toHaveLength(1)
+      expect(onCancelReply).not.toHaveBeenCalled()
+    })
+
+    it('closes the attach menu on Escape via useCloseOnEscape without bubbling to window', () => {
+      const windowKeydown = vi.fn()
+      window.addEventListener('keydown', windowKeydown)
+      try {
+        render(
+          <MessageComposer
+            placeholder="Type a message"
+            onSend={vi.fn().mockResolvedValue(true)}
+          />
+        )
+        const attachButton = screen.getByRole('button', { name: 'upload.attachFile' })
+        fireEvent.click(attachButton)
+        expect(screen.getAllByRole('button', { name: 'upload.attachFile' })).toHaveLength(2)
+
+        fireEvent.keyDown(document.body, { key: 'Escape' })
+        expect(screen.getAllByRole('button', { name: 'upload.attachFile' })).toHaveLength(1)
+        expect(windowKeydown).not.toHaveBeenCalled()
+      } finally {
+        window.removeEventListener('keydown', windowKeydown)
+      }
+    })
+
+    it('closes the emoji picker on Escape in the textarea while editing without cancelling edit or wiping text', async () => {
+      await loadEmojiPicker()
+      const onCancelEdit = vi.fn()
+      const { container } = render(
+        <MessageComposer
+          placeholder="Type a message"
+          onSend={vi.fn().mockResolvedValue(true)}
+          editingMessage={{ id: 'msg-1', body: 'Original edit text' }}
+          onCancelEdit={onCancelEdit}
+        />
+      )
+      const textarea = screen.getByPlaceholderText('Type a message') as HTMLTextAreaElement
+      expect(textarea.value).toBe('Original edit text')
+
+      const toggle = container.querySelector('[class~="[grid-area:emoji]"] > button')!
+      fireEvent.click(toggle)
+      expect(screen.getByRole('searchbox')).toBeInTheDocument()
+
+      // First Escape inside textarea closes only the emoji picker; edit mode and text stay intact.
+      fireEvent.keyDown(textarea, { key: 'Escape' })
+      expect(screen.queryByRole('searchbox')).toBeNull()
+      expect(onCancelEdit).not.toHaveBeenCalled()
+      expect(textarea.value).toBe('Original edit text')
+
+      // Subsequent Escape with picker closed cancels edit mode.
+      fireEvent.keyDown(textarea, { key: 'Escape' })
+      expect(onCancelEdit).toHaveBeenCalledOnce()
+      expect(textarea.value).toBe('')
+    })
+  })
 })

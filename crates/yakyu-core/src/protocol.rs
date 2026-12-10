@@ -1,11 +1,11 @@
 // @scope.file yakyu_core.protocol
-// @hash sha256:fcdc7bdf236d3652
+// @hash sha256:a467ec020c72a94a
 // @implements spec.yakyu_core sha256:e199bb86b9114170
-// @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
-// @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.stanza.muc sha256:8aacd61ebbc2707c
+// @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
+// @ref default yakyu_store.models sha256:51c023e139129147
+// @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
+// @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
+// @ref default yakyu_xmpp.stanza.muc sha256:219b2a2c0e802dae
 // Canonical serde-serializable bridge protocol (`CoreCommand`, `CoreEvent`, `UiSnapshot`, `AccountConfig`) shared identically across yakyu-cli, yakyu-core-wasm, and Tauri desktop/mobile frontends.
 
 use std::collections::BTreeMap;
@@ -252,6 +252,8 @@ pub struct PeerKeySummary {
     pub standing: KeyStanding,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub created_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub public_armored: Option<String>,
 }
 
 /// Per-resource online presence state tracked for roster contacts and own sibling resources.
@@ -618,6 +620,11 @@ pub enum CoreCommand {
         stanza_id: String,
         #[serde(default)]
         is_groupchat: bool,
+    },
+    SendRoomReadMarker {
+        account_jid: String,
+        room_jid: String,
+        stanza_id: String,
     },
     LoadMessages {
         account_jid: String,
@@ -1369,12 +1376,117 @@ impl std::fmt::Debug for CoreCommand {
                 .field("account_jid", account_jid)
                 .field("content_type", content_type)
                 .finish(),
-            _ => {
-                // Non-secret variants: log variant tag safely via serde tag name.
-                let tag = serde_json::to_value(self)
-                    .ok()
-                    .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(str::to_owned))
-                    .unwrap_or_else(|| "CoreCommand".into());
+            other => {
+                // Non-secret variants: map directly to their camelCase tag without serde_json allocation.
+                let tag = match other {
+                    Self::AddAccount { .. }
+                    | Self::ImportSecretKey { .. }
+                    | Self::CreateBackup { .. }
+                    | Self::RestoreBackup { .. }
+                    | Self::ChangePassword { .. }
+                    | Self::UnlockOpenPgp { .. }
+                    | Self::ExportSecretKey { .. }
+                    | Self::ResolveOwnKeyConflict { .. }
+                    | Self::JoinMuc { .. }
+                    | Self::SaveBookmark { .. }
+                    | Self::InviteToRoom { .. }
+                    | Self::GenerateOrUpgradeKey { .. }
+                    | Self::VerifyBackupCode { .. }
+                    | Self::ImportLegacyTrustState { .. }
+                    | Self::UploadFile { .. }
+                    | Self::SetOwnAvatar { .. } => unreachable!(),
+                    Self::RemoveAccount { .. } => "removeAccount",
+                    Self::Connect { .. } => "connect",
+                    Self::Disconnect { .. } => "disconnect",
+                    Self::SetPresence { .. } => "setPresence",
+                    Self::SetCsi { .. } => "setCsi",
+                    Self::VerifyConnection { .. } => "verifyConnection",
+                    Self::SetRawStanzaCapture { .. } => "setRawStanzaCapture",
+                    Self::GetSnapshot { .. } => "getSnapshot",
+                    Self::ListAccounts => "listAccounts",
+                    Self::SendMessage { .. } => "sendMessage",
+                    Self::EditMessage { .. } => "editMessage",
+                    Self::RetractMessage { .. } => "retractMessage",
+                    Self::SendReaction { .. } => "sendReaction",
+                    Self::SendChatState { .. } => "sendChatState",
+                    Self::MarkDisplayed { .. } => "markDisplayed",
+                    Self::SendRoomReadMarker { .. } => "sendRoomReadMarker",
+                    Self::LoadMessages { .. } => "loadMessages",
+                    Self::SearchMessages { .. } => "searchMessages",
+                    Self::FetchMam { .. } => "fetchMam",
+                    Self::DeleteConversation { .. } => "deleteConversation",
+                    Self::RefreshRoster { .. } => "refreshRoster",
+                    Self::AddContact { .. } => "addContact",
+                    Self::RemoveContact { .. } => "removeContact",
+                    Self::RespondSubscription { .. } => "respondSubscription",
+                    Self::BlockJid { .. } => "blockJid",
+                    Self::UnblockJid { .. } => "unblockJid",
+                    Self::FetchAvatar { .. } => "fetchAvatar",
+                    Self::GetCachedAvatars { .. } => "getCachedAvatars",
+                    Self::FetchAvatarsBatch { .. } => "fetchAvatarsBatch",
+                    Self::FetchVcard { .. } => "fetchVcard",
+                    Self::LeaveMuc { .. } => "leaveMuc",
+                    Self::SendMucWhisper { .. } => "sendMucWhisper",
+                    Self::SendWhisperChatState { .. } => "sendWhisperChatState",
+                    Self::DeclineMucInvitation { .. } => "declineMucInvitation",
+                    Self::SetMucSubject { .. } => "setMucSubject",
+                    Self::ModerateMessage { .. } => "moderateMessage",
+                    Self::ListBookmarks { .. } => "listBookmarks",
+                    Self::RemoveBookmark { .. } => "removeBookmark",
+                    Self::GetOpenPgpStatus { .. } => "getOpenPgpStatus",
+                    Self::RotateEncryptionSubkey { .. } => "rotateEncryptionSubkey",
+                    Self::PublishPublicKey { .. } => "publishPublicKey",
+                    Self::DiscoverPeerKeys { .. } => "discoverPeerKeys",
+                    Self::ExportPublicKey { .. } => "exportPublicKey",
+                    Self::SetKeyTrust { .. } => "setKeyTrust",
+                    Self::GetTrustState { .. } => "getTrustState",
+                    Self::SyncVerifications { .. } => "syncVerifications",
+                    Self::ListSecondaryKeys { .. } => "listSecondaryKeys",
+                    Self::SaveMessage { .. } => "saveMessage",
+                    Self::RemoveSavedMessage { .. } => "removeSavedMessage",
+                    Self::ListSavedMessages { .. } => "listSavedMessages",
+                    Self::UpdateConversationPrefs { .. } => "updateConversationPrefs",
+                    Self::SetDraft { .. } => "setDraft",
+                    Self::SetForcedPlaintext { .. } => "setForcedPlaintext",
+                    Self::MarkConversationRead { .. } => "markConversationRead",
+                    Self::MarkAllRead { .. } => "markAllRead",
+                    Self::SetOwnNickname { .. } => "setOwnNickname",
+                    Self::ClearOwnAvatar { .. } => "clearOwnAvatar",
+                    Self::SetOwnVcard { .. } => "setOwnVcard",
+                    Self::GetArchivingPreferences { .. } => "getArchivingPreferences",
+                    Self::SetArchivingPreferences { .. } => "setArchivingPreferences",
+                    Self::QueryLastActivity { .. } => "queryLastActivity",
+                    Self::QueryEntityTime { .. } => "queryEntityTime",
+                    Self::QueryDiscoInfo { .. } => "queryDiscoInfo",
+                    Self::RenameContact { .. } => "renameContact",
+                    Self::RequestUploadSlot { .. } => "requestUploadSlot",
+                    Self::SendLinkPreview { .. } => "sendLinkPreview",
+                    Self::SendPoll { .. } => "sendPoll",
+                    Self::VotePoll { .. } => "votePoll",
+                    Self::ClosePoll { .. } => "closePoll",
+                    Self::SendRawXml { .. } => "sendRawXml",
+                    Self::SendRawIq { .. } => "sendRawIq",
+                    Self::SendRawIqs { .. } => "sendRawIqs",
+                    Self::LockOpenPgp { .. } => "lockOpenPgp",
+                    Self::DeleteOpenPgpIdentity { .. } => "deleteOpenPgpIdentity",
+                    Self::ResealTrustState { .. } => "resealTrustState",
+                    Self::RotatePrimaryKey { .. } => "rotatePrimaryKey",
+                    Self::RemoveSecondaryKey { .. } => "removeSecondaryKey",
+                    Self::PromoteSecondaryKey { .. } => "promoteSecondaryKey",
+                    Self::ListServerPublishedKeys { .. } => "listServerPublishedKeys",
+                    Self::RetractServerPublishedKey { .. } => "retractServerPublishedKey",
+                    Self::ProbeRemoteIdentity { .. } => "probeRemoteIdentity",
+                    Self::CreateRoom { .. } => "createRoom",
+                    Self::DestroyRoom { .. } => "destroyRoom",
+                    Self::GetRoomInfo { .. } => "getRoomInfo",
+                    Self::BrowsePublicRooms { .. } => "browsePublicRooms",
+                    Self::ChangeMucNick { .. } => "changeMucNick",
+                    Self::SetMucAffiliation { .. } => "setMucAffiliation",
+                    Self::SetMucRole { .. } => "setMucRole",
+                    Self::QueryMucAffiliations { .. } => "queryMucAffiliations",
+                    Self::GetIgnoredUsers { .. } => "getIgnoredUsers",
+                    Self::SetIgnoredUsers { .. } => "setIgnoredUsers",
+                };
                 write!(f, "CoreCommand::{tag}(..)")
             }
         }

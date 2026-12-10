@@ -619,7 +619,12 @@ async fn live_multi_resource_presence_and_muc_isolation() {
                 .get(BOB_JID)
                 .map(|v| v.iter().map(|p| p.resource.clone()).collect())
                 .unwrap_or_default();
-            if resources.contains("res1") && resources.contains("res2") {
+            let has_res = |tag: &str| {
+                resources
+                    .iter()
+                    .any(|r| r == tag || r.starts_with(&format!("{tag}.")))
+            };
+            if has_res("res1") && has_res("res2") {
                 ok = true;
                 break;
             }
@@ -728,7 +733,12 @@ async fn live_multi_resource_presence_and_muc_isolation() {
                 .get(BOB_JID)
                 .map(|v| v.iter().map(|p| p.resource.clone()).collect())
                 .unwrap_or_default();
-            if !resources.contains("res1") && resources.contains("res2") {
+            let has_res = |tag: &str| {
+                resources
+                    .iter()
+                    .any(|r| r == tag || r.starts_with(&format!("{tag}.")))
+            };
+            if !has_res("res1") && has_res("res2") {
                 ok = true;
                 break;
             }

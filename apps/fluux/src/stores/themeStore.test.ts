@@ -312,6 +312,24 @@ describe('themeStore', () => {
       expect(useThemeStore.getState().activeThemeId).toBe('nord')
     })
   })
+
+  describe('updateSnippet', () => {
+    it('preserves enabled state and handles rename without duplicating entries', () => {
+      useThemeStore.getState().addSnippet('custom.css', 'body { color: red; }')
+      useThemeStore.getState().toggleSnippet('custom')
+      expect(useThemeStore.getState().snippets[0].enabled).toBe(false)
+
+      useThemeStore.getState().updateSnippet('custom', 'renamed.css', 'body { color: blue; }')
+      const snippets = useThemeStore.getState().snippets
+      expect(snippets).toHaveLength(1)
+      expect(snippets[0]).toEqual({
+        id: 'renamed',
+        filename: 'renamed.css',
+        enabled: false,
+        css: 'body { color: blue; }',
+      })
+    })
+  })
 })
 
 describe('resolveAccentPreset', () => {

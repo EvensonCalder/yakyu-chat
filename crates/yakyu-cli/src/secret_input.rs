@@ -1,7 +1,7 @@
 // @scope.file yakyu_cli.secret_input
 // @hash sha256:e067e6f242713d3f
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
 // @ref.ignore yakyu_openpgp.storage : SecretField::new heuristic name collision
 // Zero-echo interactive password/passphrase prompting (`rpassword`), `--password-stdin`/`--passphrase-stdin` single-line reader, `ZeroizingString`-backed mutable TUI secret input field, and masked bullet formatting.
 

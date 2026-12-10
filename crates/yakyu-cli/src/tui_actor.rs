@@ -1,18 +1,19 @@
 // @scope.file yakyu_cli.tui_actor
-// @hash sha256:373eec2b9f3e7d33
+// @hash sha256:5805bd2f08e4555a
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.config sha256:afb86021d15dd616
-// @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
-// @ref default yakyu_core.runtime sha256:75482b46cb8a33b9
-// @ref default yakyu_core.session sha256:62869c18fe881afc
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
-// @ref default yakyu_core.export sha256:12ac4ec819bcd865
-// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
+// @ref default yakyu_cli.media sha256:94b1fec2e15e3eb9
+// @ref default yakyu_core.runtime sha256:e7166ace747cd86c
+// @ref default yakyu_core.error sha256:528cb4d47c1937b6
+// @ref default yakyu_core.session sha256:8f86ab50811c6825
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.export sha256:9c9643b8acbe27c0
+// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
+// @ref default yakyu_store.models sha256:51c023e139129147
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
-// @ref default yakyu_xmpp.transport_native sha256:c35e3a5a3705dd91
+// @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
+// @ref default yakyu_xmpp.transport_native sha256:092acd6f8828b303
 // Dedicated background Tokio actor owning `YakyuRuntime` for the ratatui TUI. Keeps the main UI loop 100% non-blocking, runs cancel-safe multi-account XMPP pumping (`poll_account_event` -> uncancellable `process_account_event`), manages XEP-0199 keepalive pings and exponential-backoff auto-reconnect, enforces restore-first PEP identity probing during login, and offloads media/clipboard/export I/O to independent worker tasks.
 
 use std::collections::{BTreeMap, HashMap};
@@ -57,7 +58,45 @@ const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(45);
 /// scheduling reconnect.
 const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(25);
 const MULTI_ACCOUNT_POLL_SLICE: Duration = Duration::from_millis(40);
+const MAX_BURST_EVENTS_PER_SLICE: usize = 16;
 const MAX_BACKOFF_SECS: u64 = 60;
+const DIAL_TIMEOUT: Duration = Duration::from_secs(12);
+const ATTACH_BOOTSTRAP_TIMEOUT: Duration = Duration::from_secs(25);
+
+/// Dial a native TCP/TLS XMPP transport bounded by [`DIAL_TIMEOUT`] so a blackholed
+/// socket can never stall a background dial task indefinitely.
+async fn connect_native_with_timeout(
+    net_cfg: &yakyu_core::NativeTransportConfig,
+) -> Result<Box<NativeTcpTransport>, String> {
+    match tokio::time::timeout(DIAL_TIMEOUT, NativeTcpTransport::connect(net_cfg)).await {
+        Ok(Ok(transport)) => Ok(Box::new(transport)),
+        Ok(Err(err)) => Err(err.to_string()),
+        Err(_elapsed) => Err(format!(
+            "TCP/TLS dial timed out after {}s",
+            DIAL_TIMEOUT.as_secs()
+        )),
+    }
+}
+
+/// Whether `err` is a permanent auth or security-policy refusal that must disable
+/// automatic reconnection instead of retrying in a loop.
+fn should_disable_reconnect_on_error(err: &yakyu_core::CoreError) -> bool {
+    err.auth_refused_reason().is_some() || err.is_fatal_security_error()
+}
+
+/// Whether a background bootstrap error indicates a broken or timed-out transport that
+/// requires dropping the dead connection and scheduling reconnect instead of spinning.
+fn is_transport_or_timeout_bootstrap_error(err: &yakyu_core::CoreError) -> bool {
+    matches!(
+        err,
+        yakyu_core::CoreError::NotConnected(_)
+            | yakyu_core::CoreError::Xmpp(
+                yakyu_xmpp::XmppError::Transport(_)
+                    | yakyu_xmpp::XmppError::Disconnected(_)
+                    | yakyu_xmpp::XmppError::Timeout(_)
+            )
+    )
+}
 
 /// Key & trust actions dispatched from the TUI `Ctrl+K` modal.
 #[derive(Debug, Clone)]
@@ -441,6 +480,10 @@ pub enum UiMessage {
     },
     ImagePreviewReady(ImagePreviewPayload),
     EmitOsc52(String),
+    MucJoinFailed {
+        account_jid: String,
+        room_jid: String,
+    },
     Flash {
         message: String,
         is_error: bool,
@@ -635,7 +678,10 @@ async fn run_actor_loop(
             })
             .collect();
 
-        let bootstrap_jid: Option<String> = if connected_jids.is_empty() {
+        let any_fresh_joining = connected_jids
+            .iter()
+            .any(|jid| runtime.account(jid).is_ok_and(|s| s.has_fresh_joining_mucs()));
+        let bootstrap_jid: Option<String> = if connected_jids.is_empty() || any_fresh_joining {
             None
         } else {
             let n = connected_jids.len();
@@ -645,7 +691,7 @@ async fn run_actor_loop(
                 let cand = &connected_jids[idx];
                 if runtime
                     .account(cand)
-                    .is_ok_and(|s| s.has_pending_background_bootstrap())
+                    .is_ok_and(|s| s.has_pending_background_bootstrap() && !s.has_fresh_joining_mucs())
                 {
                     bootstrap_rr_idx = (idx + 1) % n;
                     found = Some(cand.clone());
@@ -765,10 +811,7 @@ async fn run_actor_loop(
                                         &ui,
                                         format!("Connecting {jid_c}..."),
                                     );
-                                    let res = NativeTcpTransport::connect(&net_cfg)
-                                        .await
-                                        .map(Box::new)
-                                        .map_err(|e| e.to_string());
+                                    let res = connect_native_with_timeout(&net_cfg).await;
                                     let _ = tx.send(InternalActorEvent::TransportDialed {
                                         jid: jid_c,
                                         generation,
@@ -815,10 +858,7 @@ async fn run_actor_loop(
                                         &ui,
                                         format!("Reconnecting {jid_c}..."),
                                     );
-                                    let res = NativeTcpTransport::connect(&net_cfg)
-                                        .await
-                                        .map(Box::new)
-                                        .map_err(|e| e.to_string());
+                                    let res = connect_native_with_timeout(&net_cfg).await;
                                     let _ = tx.send(InternalActorEvent::TransportDialed {
                                         jid: jid_c,
                                         generation,
@@ -956,10 +996,7 @@ async fn run_actor_loop(
                                             &ui,
                                             format!("Signing in {bare_c}..."),
                                         );
-                                        let res = NativeTcpTransport::connect(&net_cfg)
-                                            .await
-                                            .map(Box::new)
-                                            .map_err(|e| e.to_string());
+                                        let res = connect_native_with_timeout(&net_cfg).await;
                                         let _ = tx.send(InternalActorEvent::LoginTransportDialed {
                                             bare: bare_c,
                                             generation,
@@ -1026,10 +1063,7 @@ async fn run_actor_loop(
                                             &ui,
                                             format!("Connecting {jid_c}..."),
                                         );
-                                        let res = NativeTcpTransport::connect(&net_cfg)
-                                            .await
-                                            .map(Box::new)
-                                            .map_err(|e| e.to_string());
+                                        let res = connect_native_with_timeout(&net_cfg).await;
                                         let _ = tx.send(InternalActorEvent::TransportDialed {
                                             jid: jid_c,
                                             generation,
@@ -1100,10 +1134,22 @@ async fn run_actor_loop(
                                 format!("Connecting {jid}...")
                             };
                             let _guard = ActivityGuard::start(&busy_counter, &ui_tx, label);
-                            match runtime
-                                .attach_and_bootstrap_native_account(&jid, *transport)
-                                .await
+                            let attach_res = match tokio::time::timeout(
+                                ATTACH_BOOTSTRAP_TIMEOUT,
+                                runtime.attach_and_bootstrap_native_account(&jid, *transport),
+                            )
+                            .await
                             {
+                                Ok(inner) => inner,
+                                Err(_elapsed) => {
+                                    let _ = runtime.drop_dead_connection(&jid).await;
+                                    Err(yakyu_core::CoreError::Internal(format!(
+                                        "attach/bootstrap timed out after {}s",
+                                        ATTACH_BOOTSTRAP_TIMEOUT.as_secs()
+                                    )))
+                                }
+                            };
+                            match attach_res {
                                 Ok(()) => {
                                     let st = reconnect_states.entry(jid.clone()).or_default();
                                     st.enabled = true;
@@ -1125,17 +1171,25 @@ async fn run_actor_loop(
                                         is_error: false,
                                     });
                                 }
-                                Err(yakyu_core::CoreError::Xmpp(
-                                    yakyu_xmpp::XmppError::AuthRefused(reason),
-                                )) => {
+                                Err(err) if should_disable_reconnect_on_error(&err) => {
                                     if let Some(st) = reconnect_states.get_mut(&jid) {
                                         st.enabled = false;
                                         st.next_attempt = None;
                                     }
                                     drain_core_events(&mut core_events, &ui_tx);
-                                    let clean = sanitize_error_for_ui(&reason);
+                                    let message = if let Some(reason) = err.auth_refused_reason() {
+                                        format!(
+                                            "Authentication refused for {jid}: {}",
+                                            sanitize_error_for_ui(reason)
+                                        )
+                                    } else {
+                                        format!(
+                                            "Connection security refused for {jid}: {}",
+                                            sanitize_error_for_ui(&err.to_string())
+                                        )
+                                    };
                                     let _ = ui_tx.send(UiMessage::Flash {
-                                        message: format!("Authentication refused for {jid}: {clean}"),
+                                        message,
                                         is_error: true,
                                     });
                                 }
@@ -1388,9 +1442,11 @@ async fn run_actor_loop(
                     .account(&jid)
                     .is_ok_and(|s| s.is_connected() && s.has_pending_background_bootstrap());
                 if had_pending {
-                    if let Ok(sess) = runtime.account_mut(&jid) {
-                        let _ = sess.run_next_background_bootstrap_step().await;
-                    }
+                    let step_res = if let Ok(sess) = runtime.account_mut(&jid) {
+                        Some(sess.run_next_background_bootstrap_step().await)
+                    } else {
+                        None
+                    };
                     if let Some(before_cnt) = rx_before {
                         if runtime
                             .account(&jid)
@@ -1404,16 +1460,30 @@ async fn run_actor_loop(
                         .account(&jid)
                         .map(|s| s.is_connected())
                         .unwrap_or(false);
-                    if !still_connected {
+                    let fatal_step_err = match step_res {
+                        Some(Err(ref err))
+                            if !still_connected || is_transport_or_timeout_bootstrap_error(err) =>
+                        {
+                            Some(sanitize_error_for_ui(&err.to_string()))
+                        }
+                        Some(Err(ref err)) => {
+                            tracing::warn!(
+                                account = %jid,
+                                error = %err,
+                                "background bootstrap step failed while connected"
+                            );
+                            None
+                        }
+                        _ => None,
+                    };
+                    if !still_connected || fatal_step_err.is_some() {
                         pending_keepalive_deadlines.remove(&jid);
                         let _ = runtime.drop_dead_connection(&jid).await;
                         drain_core_events(&mut core_events, &ui_tx);
-                        schedule_reconnect(
-                            &jid,
-                            &mut reconnect_states,
-                            &ui_tx,
-                            "Connection lost during background sync",
-                        );
+                        let reason = fatal_step_err
+                            .as_deref()
+                            .unwrap_or("Connection lost during background sync");
+                        schedule_reconnect(&jid, &mut reconnect_states, &ui_tx, reason);
                     } else if runtime
                         .account(&jid)
                         .is_ok_and(|s| !s.has_pending_background_bootstrap())
@@ -1460,6 +1530,89 @@ async fn run_actor_loop(
                             &ui_tx,
                             fatal_reason.as_deref().unwrap_or("Disconnected from server"),
                         );
+                    } else {
+                        // Drain additional immediately-ready stanzas (up to MAX_BURST_EVENTS_PER_SLICE)
+                        // before rotating to an idle sibling account so MUC join / presence bursts
+                        // are not throttled to 1 stanza per `MULTI_ACCOUNT_POLL_SLICE`.
+                        for _ in 1..MAX_BURST_EVENTS_PER_SLICE {
+                            let Some(next_res) =
+                                std::pin::pin!(runtime.poll_account_event(&jid)).now_or_never()
+                            else {
+                                break;
+                            };
+                            match next_res {
+                                Ok(Some(next_ev)) => {
+                                    pending_keepalive_deadlines.remove(&jid);
+                                    let next_disc = matches!(next_ev, XmppEvent::Disconnected { .. });
+                                    let mut next_fatal: Option<String> = None;
+                                    if let Err(err) =
+                                        runtime.process_account_event(&jid, next_ev).await
+                                    {
+                                        let clean = sanitize_error_for_ui(&err.to_string());
+                                        if runtime
+                                            .account(&jid)
+                                            .map(|s| s.is_connected())
+                                            .unwrap_or(false)
+                                        {
+                                            let _ = ui_tx.send(UiMessage::Flash {
+                                                message: format!(
+                                                    "Event processing warning ({jid}): {clean}"
+                                                ),
+                                                is_error: true,
+                                            });
+                                        } else {
+                                            next_fatal = Some(clean);
+                                        }
+                                    }
+                                    drain_core_events(&mut core_events, &ui_tx);
+                                    let still_up = runtime
+                                        .account(&jid)
+                                        .map(|s| s.is_connected())
+                                        .unwrap_or(false);
+                                    if next_disc || !still_up {
+                                        schedule_reconnect(
+                                            &jid,
+                                            &mut reconnect_states,
+                                            &ui_tx,
+                                            next_fatal
+                                                .as_deref()
+                                                .unwrap_or("Disconnected from server"),
+                                        );
+                                        break;
+                                    }
+                                }
+                                Ok(None) => {
+                                    schedule_reconnect(
+                                        &jid,
+                                        &mut reconnect_states,
+                                        &ui_tx,
+                                        "Connection closed",
+                                    );
+                                    break;
+                                }
+                                Err(err) => {
+                                    let clean = sanitize_error_for_ui(&err.to_string());
+                                    if runtime
+                                        .account(&jid)
+                                        .map(|s| s.is_connected())
+                                        .unwrap_or(false)
+                                    {
+                                        let _ = ui_tx.send(UiMessage::Flash {
+                                            message: format!("Stream warning ({jid}): {clean}"),
+                                            is_error: true,
+                                        });
+                                    } else {
+                                        schedule_reconnect(
+                                            &jid,
+                                            &mut reconnect_states,
+                                            &ui_tx,
+                                            &clean,
+                                        );
+                                        break;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 Ok(None) => {
@@ -1629,10 +1782,7 @@ async fn run_actor_loop(
                                     &ui,
                                     format!("Reconnecting {jid_c}..."),
                                 );
-                                let res = NativeTcpTransport::connect(&net_cfg)
-                                    .await
-                                    .map(Box::new)
-                                    .map_err(|e| e.to_string());
+                                let res = connect_native_with_timeout(&net_cfg).await;
                                 let _ = tx.send(InternalActorEvent::TransportDialed {
                                     jid: jid_c,
                                     generation,
@@ -1695,9 +1845,25 @@ fn schedule_reconnect(
     if !st.enabled {
         return;
     }
-    let delay = st.backoff_secs.clamp(1, MAX_BACKOFF_SECS);
-    st.next_attempt = Some(Instant::now() + Duration::from_secs(delay));
-    st.backoff_secs = (delay.saturating_mul(2)).min(MAX_BACKOFF_SECS);
+    let base_secs = st.backoff_secs.clamp(1, MAX_BACKOFF_SECS);
+    let base_ms = base_secs.saturating_mul(1_000);
+    let max_jitter_ms = (base_ms / 5).min(2_000);
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos() as u64)
+        .unwrap_or(0)
+        ^ jid.bytes().fold(0x9e37_79b9_7f4a_7c15u64, |acc, b| {
+            acc.wrapping_mul(31).wrapping_add(u64::from(b))
+        });
+    let jitter_ms = if max_jitter_ms > 0 {
+        seed % (max_jitter_ms + 1)
+    } else {
+        0
+    };
+    let delay_dur = Duration::from_millis(base_ms.saturating_add(jitter_ms))
+        .min(Duration::from_secs(MAX_BACKOFF_SECS));
+    st.next_attempt = Some(Instant::now() + delay_dur);
+    st.backoff_secs = (base_secs.saturating_mul(2)).min(MAX_BACKOFF_SECS);
 
     let _ = ui_tx.send(UiMessage::CoreEvent(CoreEvent::ConnectionChanged {
         account_jid: jid.to_owned(),
@@ -1707,7 +1873,7 @@ fn schedule_reconnect(
         connection_security: None,
     }));
     let _ = ui_tx.send(UiMessage::Flash {
-        message: format!("Reconnecting {jid} in {delay}s ({reason})"),
+        message: format!("Reconnecting {jid} in {base_secs}s ({reason})"),
         is_error: true,
     });
 }
@@ -1749,10 +1915,22 @@ async fn complete_login_after_dial(
         }
     };
 
-    if let Err(err) = runtime
-        .attach_and_bootstrap_native_account(&bare, *transport)
-        .await
+    let login_attach_res = match tokio::time::timeout(
+        ATTACH_BOOTSTRAP_TIMEOUT,
+        runtime.attach_and_bootstrap_native_account(&bare, *transport),
+    )
+    .await
     {
+        Ok(inner) => inner,
+        Err(_elapsed) => {
+            let _ = runtime.drop_dead_connection(&bare).await;
+            Err(yakyu_core::CoreError::Internal(format!(
+                "attach/bootstrap timed out after {}s",
+                ATTACH_BOOTSTRAP_TIMEOUT.as_secs()
+            )))
+        }
+    };
+    if let Err(err) = login_attach_res {
         if !already_existed {
             let _ = runtime
                 .dispatch(CoreCommand::RemoveAccount {
@@ -2505,6 +2683,10 @@ async fn handle_actor_request(
                     });
                 }
                 Err(err) => {
+                    let _ = ui_tx.send(UiMessage::MucJoinFailed {
+                        account_jid: account_jid.clone(),
+                        room_jid: bare_room,
+                    });
                     let _ = ui_tx.send(UiMessage::Flash {
                         message: format!(
                             "Join room failed: {}",
@@ -4022,5 +4204,36 @@ mod tests {
 
         // 5. Already disconnected before check: no-op.
         assert_eq!(decide_keepalive_timeout_recovery(false, false, false, false), None);
+    }
+
+    #[test]
+    fn fatal_security_and_auth_errors_stop_auto_reconnect_while_transport_errors_retry() {
+        let auth_refused =
+            yakyu_core::CoreError::Xmpp(yakyu_xmpp::XmppError::AuthRefused("bad password".into()));
+        let fast_proof_failed = yakyu_core::CoreError::Xmpp(
+            yakyu_xmpp::XmppError::FastServerProofFailed("mismatch".into()),
+        );
+        let conn_policy = yakyu_core::CoreError::Xmpp(
+            yakyu_xmpp::XmppError::ConnectionPolicy("minimum TLS level not met".into()),
+        );
+        let transient_transport =
+            yakyu_core::CoreError::Xmpp(yakyu_xmpp::XmppError::Transport("reset by peer".into()));
+        let transient_timeout =
+            yakyu_core::CoreError::Xmpp(yakyu_xmpp::XmppError::Timeout("timed out".into()));
+
+        assert!(should_disable_reconnect_on_error(&auth_refused));
+        assert!(should_disable_reconnect_on_error(&fast_proof_failed));
+        assert!(should_disable_reconnect_on_error(&conn_policy));
+        assert!(!should_disable_reconnect_on_error(&transient_transport));
+        assert!(!should_disable_reconnect_on_error(&transient_timeout));
+
+        assert!(is_transport_or_timeout_bootstrap_error(&transient_transport));
+        assert!(is_transport_or_timeout_bootstrap_error(&transient_timeout));
+        assert!(is_transport_or_timeout_bootstrap_error(
+            &yakyu_core::CoreError::NotConnected("alice@example.com".into())
+        ));
+        assert!(!is_transport_or_timeout_bootstrap_error(
+            &yakyu_core::CoreError::InvalidArgument("bad".into())
+        ));
     }
 }

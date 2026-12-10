@@ -753,6 +753,7 @@ async fn set_key_trust_pushes_v1_and_restore_backup_verifies_peer_and_upgrades_m
         primary_algorithm: bob_key.primary_algorithm.clone(),
         encryption_algorithms: bob_key.encryption_algorithms.clone(),
         fetched_at_ms: 10_000,
+        inactive_at: None,
     };
 
     // ------------------------------------------------------------------
@@ -1148,6 +1149,7 @@ async fn restore_backup_falls_back_to_legacy_v0_verifications_node_on_item_not_f
                 primary_algorithm: bob_key.primary_algorithm.clone(),
                 encryption_algorithms: bob_key.encryption_algorithms.clone(),
                 fetched_at_ms: 20_000,
+                inactive_at: None,
             }],
         )
         .await

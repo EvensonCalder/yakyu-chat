@@ -31,6 +31,7 @@ vi.mock('@/stores/themeStore', () => ({
       snippets: themeState.snippets,
       toggleSnippet: themeState.toggleSnippet,
       addSnippet: vi.fn(),
+      updateSnippet: vi.fn(),
       removeSnippet: vi.fn(),
     }
     return selector(state)

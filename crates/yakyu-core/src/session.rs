@@ -1,29 +1,31 @@
 // @scope.file yakyu_core.session
-// @hash sha256:62869c18fe881afc
+// @hash sha256:8f86ab50811c6825
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @implements spec.connection sha256:695901b5840f8b1c
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
-// @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
-// @ref default yakyu_openpgp.lib sha256:dd93aa5482ce897c
-// @ref default yakyu_store.traits sha256:fa499829691f5920
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_xmpp.client sha256:7e3a64394c35d59f
-// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
-// @ref default yakyu_xmpp.stanza.mam sha256:dd1a7f31684132a3
-// @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.stanza.muc sha256:8aacd61ebbc2707c
-// @ref default yakyu_xmpp.stanza.pep sha256:9bc4c5374d7f2abf
-// @ref default yakyu_openpgp.media sha256:392698f391659f30
-// @ref default yakyu_xmpp.sm sha256:855bf3fcf3a9bf53
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.e2ee sha256:33d599a9f519f583
+// @ref default yakyu_store.memory sha256:23afb688f629281a
+// @ref default yakyu_xmpp.mock sha256:11f5177f0a026374
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
+// @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
+// @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
+// @ref default yakyu_store.models sha256:51c023e139129147
+// @ref default yakyu_xmpp.client sha256:240fee25dec75923
+// @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
+// @ref default yakyu_xmpp.stanza.mam sha256:b710b2a06cfdcec6
+// @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
+// @ref default yakyu_xmpp.stanza.muc sha256:219b2a2c0e802dae
+// @ref default yakyu_xmpp.stanza.pep sha256:24c00b5fbe1c6174
+// @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
+// @ref default yakyu_xmpp.sm sha256:3b10852f7f41893c
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
-// @ref default yakyu_xmpp.transport_native sha256:c35e3a5a3705dd91
-// @ref default yakyu_xmpp.transport_wasm sha256:2650f577bf1926c6
+// @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
+// @ref default yakyu_xmpp.transport_native sha256:092acd6f8828b303
+// @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
 // @ref.ignore tauri.openpgp : OpenPgpProvider::rotate_encryption_subkey name collision with legacy Tauri command
-// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
-// @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
+// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_openpgp.trust sha256:1393532151b88382
 // Per-account XMPP + E2EE session controller driving connection lifecycle, XEP-0198 SM persistence, MAM catchup, full XEP message/PEP/MUC event ingestion, OpenPGP encryption/decryption/key discovery/verification sync, headless OS notification emission, and UiSnapshot hydration.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
@@ -55,15 +57,17 @@ use yakyu_xmpp::ns;
 use yakyu_xmpp::sasl::FastToken;
 use yakyu_xmpp::sm::SmResumeToken;
 use yakyu_xmpp::stanza::iq::{
-    build_block_iq, build_blocklist_get_iq, build_change_password_iq, build_disco_info_get_iq,
-    build_disco_info_result_iq, build_disco_items_get_iq, build_entity_time_get_iq,
-    build_last_activity_iq, build_presence, build_roster_get_iq, build_roster_remove_iq,
+    build_block_iq, build_blocklist_get_iq, build_caps_element, build_change_password_iq,
+    build_disco_info_get_iq, build_disco_info_result_iq, build_disco_items_get_iq,
+    build_entity_time_get_iq, build_entity_time_result_iq, build_iq_error, build_last_activity_iq,
+    build_ping_pong_iq, build_presence, build_roster_get_iq, build_roster_remove_iq,
     build_roster_set_iq, build_service_unavailable_iq_error, build_subscription_presence,
     build_unblock_iq, build_upload_slot_request_iq, build_vcard4_element, build_vcard_temp_get_iq,
-    build_vcard_temp_set_iq, calculate_caps_hash, parse_blocklist_iq, parse_disco_info,
-    parse_disco_items, parse_entity_time, parse_last_activity, parse_roster_iq,
+    build_vcard_temp_set_iq, calculate_caps_hash, is_ping_iq, parse_blocklist_iq,
+    parse_disco_info, parse_disco_items, parse_entity_time, parse_last_activity, parse_roster_iq,
     parse_upload_slot_response, parse_vcard4_element, parse_vcard_temp_element, BlockingPush,
-    DiscoIdentity, DiscoInfo, PresenceShow, PresenceType, RosterItem, SubscriptionState, VCard4,
+    DiscoIdentity, DiscoInfo, EntityTime, PresenceShow, PresenceType, RosterItem,
+    SubscriptionState, VCard4,
 };
 use yakyu_xmpp::stanza::mam::{
     build_mam_prefs_get_iq, build_mam_prefs_set_iq, build_mam_query_iq, parse_mam_fin,
@@ -92,9 +96,10 @@ use yakyu_xmpp::stanza::pep::{
     build_nick, build_pep_configure_node_iq, build_pep_delete_node_iq, build_pep_publish_iq,
     build_pep_query_iq, build_pep_retract_iq, build_saved_message, compute_avatar_sha1_hex,
     ox_public_key_node, parse_avatar_data, parse_avatar_metadata, parse_ignored_users_element,
-    parse_mds_item, parse_nick, parse_ox_pubkey, parse_ox_public_keys_list, parse_pep_items_iq,
-    parse_saved_message, AccessModel, AvatarInfo, MaxItems, OxPublicKeyMetadata, PepEventKind,
-    PepItem, PublishOptions, SavedMessagePayload, SendLastPublished,
+    parse_mds_item, parse_nick, parse_ox_pubkey, parse_ox_public_keys_list, parse_ox_secretkey,
+    parse_pep_items_iq, parse_saved_message, AccessModel, AvatarInfo, MaxItems,
+    OxPublicKeyMetadata, PepEventKind, PepItem, PublishOptions, SavedMessagePayload,
+    SendLastPublished,
 };
 use yakyu_xmpp::stanza::{
     bare_jid, jid_domain, jid_localpart, jid_resource, next_id, parse_stanza_error, parse_xml,
@@ -128,6 +133,9 @@ pub const FAST_TOKEN_INVALIDATION_TIMEOUT_MS: u64 = 5_000;
 const KV_NS_CONV_PREFS: &str = "conversation-prefs";
 const KV_CONV_NOTIFY_PREFIX: &str = "notify:";
 const KV_CONV_PLAINTEXT_PREFIX: &str = "plaintext:";
+const KV_CONV_NONANON_ACK_PREFIX: &str = "nonanon-ack:";
+const OMEMO_LEGACY_NS: &str = "eu.siacs.conversations.axolotl";
+const OMEMO_V2_NS: &str = "urn:xmpp:omemo:2";
 pub const KV_NS_AVATAR_CACHE: &str = "avatar-cache";
 const KV_NS_PENDING_OX_UPDATES: &str = "pending-ox-updates";
 const KV_NS_ARCHIVED_OX_MESSAGES: &str = "archived-ox-messages";
@@ -138,13 +146,25 @@ const SERVER_CAPS_CACHE_TTL_MS: i64 = 24 * 60 * 60 * 1000;
 const SM_RESUME_STALE_MS: i64 = 120_000;
 const MAX_BOOTSTRAP_PEER_DISCOVERIES: usize = 16;
 const MAX_MUC_CONFLICT_RETRIES: u8 = 3;
+const MUC_JOIN_PRIORITY_WINDOW_MS: i64 = 2_500;
 const MAX_CACHED_POLLS: usize = 512;
 const MAX_PENDING_INVITATIONS: usize = 128;
 const MAX_PENDING_SUBSCRIPTIONS: usize = 256;
+const PENDING_OX_UPDATE_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
+const MAX_REACTIONS_PER_SENDER: usize = 20;
+const MAX_REACTION_EMOJI_BYTES: usize = 64;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MessageUpdateOutcome {
+    Applied,
+    Rejected,
+    TargetNotFound,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum BgBootstrapTask {
     DiscoverCapabilities,
+    SyncAccountPepMetadata,
     CheckOwnKeyAndSyncVerifications,
     FetchMamCatchup {
         pages_remaining: u8,
@@ -157,6 +177,7 @@ enum BgBootstrapTask {
         remaining_peers: Option<VecDeque<String>>,
     },
     RefreshRosterAndBookmarks,
+    RedecryptPendingMessages,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -168,6 +189,8 @@ struct SmSessionState {
     muc_nicks: BTreeMap<String, String>,
     #[serde(default)]
     muc_subjects: BTreeMap<String, String>,
+    #[serde(default)]
+    contact_presences: BTreeMap<String, BTreeMap<String, ContactResourcePresence>>,
     #[serde(default)]
     server_features: Vec<String>,
     #[serde(default)]
@@ -280,7 +303,11 @@ pub struct AccountSession {
     muc_base_nicks: BTreeMap<String, String>,
     joined_mucs: BTreeSet<String>,
     joining_mucs: BTreeSet<String>,
+    joining_mucs_started_at_ms: BTreeMap<String, i64>,
+    sm_resumed_mucs: BTreeSet<String>,
+    known_muc_jids: BTreeSet<String>,
     muc_configured_rooms: BTreeSet<String>,
+    muc_room_features: BTreeMap<String, Vec<String>>,
     contact_presences: BTreeMap<String, BTreeMap<String, ContactResourcePresence>>,
     own_resources: BTreeMap<String, ContactResourcePresence>,
     own_nickname: Option<String>,
@@ -301,6 +328,7 @@ pub struct AccountSession {
     polls: BTreeMap<String, PollDefinition>,
     peer_discovery_cooldown_ms: BTreeMap<String, i64>,
     pending_discovery_peers: BTreeSet<String>,
+    stale_peer_keys_needing_refresh: BTreeSet<String>,
     active_mam_queries: BTreeMap<String, String>,
     muc_join_retries: BTreeMap<String, u8>,
     muc_join_passwords: BTreeMap<String, String>,
@@ -344,7 +372,11 @@ impl AccountSession {
             muc_base_nicks: BTreeMap::new(),
             joined_mucs: BTreeSet::new(),
             joining_mucs: BTreeSet::new(),
+            joining_mucs_started_at_ms: BTreeMap::new(),
+            sm_resumed_mucs: BTreeSet::new(),
+            known_muc_jids: BTreeSet::new(),
             muc_configured_rooms: BTreeSet::new(),
+            muc_room_features: BTreeMap::new(),
             contact_presences: BTreeMap::new(),
             own_resources: BTreeMap::new(),
             own_nickname: None,
@@ -365,6 +397,7 @@ impl AccountSession {
             polls: BTreeMap::new(),
             peer_discovery_cooldown_ms: BTreeMap::new(),
             pending_discovery_peers: BTreeSet::new(),
+            stale_peer_keys_needing_refresh: BTreeSet::new(),
             active_mam_queries: BTreeMap::new(),
             muc_join_retries: BTreeMap::new(),
             muc_join_passwords: BTreeMap::new(),
@@ -484,7 +517,6 @@ impl AccountSession {
             return Ok(());
         }
         self.openpgp.ensure_loaded(self.store.as_ref()).await?;
-        let _ = self.redecrypt_pending_messages_scoped(None, false).await;
         let existing = self.store.get_account().await?;
         if let Some(acc) = existing {
             if self.own_nickname.is_none() {
@@ -584,6 +616,7 @@ impl AccountSession {
         for bm in &persisted_bookmarks {
             let room = canonical_bare_jid(&bm.room_jid);
             if !room.is_empty() {
+                self.known_muc_jids.insert(room.clone());
                 if let Some(ref nick) = bm.nick {
                     if !nick.trim().is_empty() {
                         self.muc_nicks
@@ -597,6 +630,14 @@ impl AccountSession {
                             .entry(room)
                             .or_insert_with(|| level.clone());
                     }
+                }
+            }
+        }
+        for conv in self.store.list_conversations().await? {
+            if conv.kind == ConversationKind::Groupchat {
+                let room = canonical_bare_jid(&conv.jid);
+                if !room.is_empty() {
+                    self.known_muc_jids.insert(room);
                 }
             }
         }
@@ -903,7 +944,7 @@ impl AccountSession {
         let mut bookmarks_loaded: Option<Vec<MucBookmarkRecord>> = None;
         match self
             .require_client_mut()?
-            .send_iqs_pipelined(batch, None)
+            .send_iqs_pipelined(batch, Some(6_000))
             .await
         {
             Ok(replies) => {
@@ -962,7 +1003,7 @@ impl AccountSession {
                 show,
                 status.as_deref(),
                 None,
-                Some((caps_node, caps_ver.as_str())),
+                Some((caps_node, caps_ver)),
                 None,
             ))
             .await
@@ -977,11 +1018,33 @@ impl AccountSession {
             );
         }
 
-        // 3. Auto-join rooms marked `autojoin: true`.
+        // 3. Auto-join rooms marked `autojoin: true`, respecting the non-anonymous public room
+        //    privacy gate so unacknowledged public non-anonymous rooms never leak the user's real JID.
+        //    Pipeline all uncached autojoin `disco#info` queries + `nonanon-ack:` checks upfront
+        //    in ONE round-trip instead of N serial IQs.
+        let autojoin_candidates: Vec<String> = bookmarks
+            .iter()
+            .filter(|bm| bm.autojoin)
+            .map(|bm| canonical_bare_jid(&bm.room_jid))
+            .filter(|room| !room.is_empty())
+            .collect();
+        let acked_nonanon = self
+            .prefetch_autojoin_non_anonymous_disco(&autojoin_candidates)
+            .await;
+
+        let mut autojoined_rooms: Vec<String> = Vec::new();
         for bm in &bookmarks {
             if bm.autojoin {
                 let room = canonical_bare_jid(&bm.room_jid);
                 if room.is_empty() {
+                    continue;
+                }
+                if self.should_skip_autojoin_from_cached_features(&room, &acked_nonanon) {
+                    tracing::info!(
+                        account = %self.account_jid,
+                        room = %room,
+                        "skipping autojoin of unacknowledged public non-anonymous MUC room"
+                    );
                     continue;
                 }
                 let nick = bm
@@ -990,8 +1053,13 @@ impl AccountSession {
                     .filter(|s| !s.trim().is_empty())
                     .or_else(|| self.own_nickname.clone())
                     .unwrap_or_else(|| self.default_nick());
+                let room_supports_mam = self
+                    .muc_room_features
+                    .get(&room)
+                    .is_some_and(|feats| feats.iter().any(|f| f == ns::MAM));
+                let join_max_stanzas = if room_supports_mam { Some(0) } else { Some(50) };
                 if let Err(err) = self
-                    .send_muc_join_internal(&room, &nick, bm.password.clone(), Some(50))
+                    .send_muc_join_internal(&room, &nick, bm.password.clone(), join_max_stanzas)
                     .await
                 {
                     if !self.is_connected() {
@@ -999,6 +1067,8 @@ impl AccountSession {
                         return Err(err);
                     }
                     tracing::warn!("autojoin MUC '{room}' failed: {err}");
+                } else {
+                    autojoined_rooms.push(room);
                 }
             }
         }
@@ -1017,15 +1087,26 @@ impl AccountSession {
                 .push_back(BgBootstrapTask::DiscoverCapabilities);
         }
         self.bg_bootstrap_queue
+            .push_back(BgBootstrapTask::SyncAccountPepMetadata);
+        self.bg_bootstrap_queue
             .push_back(BgBootstrapTask::CheckOwnKeyAndSyncVerifications);
         self.bg_bootstrap_queue
             .push_back(BgBootstrapTask::FetchMamCatchup {
                 pages_remaining: 10,
             });
+        for room_jid in autojoined_rooms {
+            self.bg_bootstrap_queue
+                .push_back(BgBootstrapTask::FetchMucMamCatchup {
+                    room_jid,
+                    pages_remaining: 4,
+                });
+        }
         self.bg_bootstrap_queue
             .push_back(BgBootstrapTask::DiscoverMissingPeerKeys {
                 remaining_peers: None,
             });
+        self.bg_bootstrap_queue
+            .push_back(BgBootstrapTask::RedecryptPendingMessages);
         Ok(())
     }
 
@@ -1045,6 +1126,8 @@ impl AccountSession {
         if !resumed {
             self.joined_mucs.clear();
             self.joining_mucs.clear();
+            self.joining_mucs_started_at_ms.clear();
+            self.sm_resumed_mucs.clear();
             self.muc_configured_rooms.clear();
             self.muc_occupants.clear();
             self.muc_base_nicks.clear();
@@ -1052,6 +1135,14 @@ impl AccountSession {
             self.contact_presences.clear();
             self.own_resources.clear();
             self.bg_bootstrap_queue.clear();
+            self.openpgp.invalidate_all_peer_key_freshness();
+            self.peer_discovery_cooldown_ms.clear();
+            self.stale_peer_keys_needing_refresh.clear();
+            for peer in self.openpgp.cached_peer_jids() {
+                if peer != self.account_jid {
+                    self.stale_peer_keys_needing_refresh.insert(peer);
+                }
+            }
             let _ = self.clear_sm_session_state().await;
             Box::pin(self.bootstrap_session()).await?;
         } else {
@@ -1101,11 +1192,22 @@ impl AccountSession {
                             .entry(room.clone())
                             .or_insert_with(|| nick.clone());
                     }
+                    // Restore last-known roster contact presences on cold XEP-0198 SM resume
+                    // (RFC 6121 §4.3.1 forbids c2s `<presence type='probe'/>`, and Prosody
+                    // preserves online status across SM resume without re-broadcasting roster
+                    // presences; any changes during disconnect arrive via the SM replay queue
+                    // drained right below).
+                    if self.contact_presences.is_empty() && !st.contact_presences.is_empty() {
+                        self.contact_presences = st.contact_presences;
+                    }
                     persisted_joined = st.joined_mucs;
                     persisted_nicks = st.muc_nicks;
+                    self.sm_resumed_mucs = persisted_joined.clone();
                 }
 
-                // 2. Send Initial Presence with XEP-0115 Caps + probe subscribed roster contacts.
+                // 2. Send Initial Presence with XEP-0115 Caps (RFC 6121 §4.3.1 forbids clients
+                //    from sending `<presence type='probe'/>` over c2s; the server pushes roster
+                //    presences automatically upon initial presence).
                 let (caps_node, caps_ver) = self.client_caps_pair();
                 let show = self
                     .own_presence_show
@@ -1118,7 +1220,7 @@ impl AccountSession {
                         show,
                         status.as_deref(),
                         None,
-                        Some((caps_node, caps_ver.as_str())),
+                        Some((caps_node, caps_ver)),
                         None,
                     ))
                     .await
@@ -1131,32 +1233,6 @@ impl AccountSession {
                         "SM-resume initial presence send failed for {}: {err}",
                         self.account_jid
                     );
-                }
-                if let Ok(roster) = self.store.list_roster().await {
-                    for entry in roster {
-                        if !matches!(
-                            entry.subscription,
-                            RosterSubscription::To | RosterSubscription::Both
-                        ) {
-                            continue;
-                        }
-                        let bare = canonical_bare_jid(&entry.jid);
-                        if !bare.is_empty() && bare != self.account_jid {
-                            if let Err(err) = self
-                                .require_client_mut()?
-                                .send_stanza(build_subscription_presence(
-                                    &bare,
-                                    PresenceType::Probe,
-                                ))
-                                .await
-                            {
-                                if !self.is_connected() {
-                                    self.drop_dead_connection_preserving_sm().await;
-                                    return Err(CoreError::Xmpp(err));
-                                }
-                            }
-                        }
-                    }
                 }
 
                 // 3. Re-join every room in persisted `joined_mucs` union `autojoin` bookmarks.
@@ -1237,6 +1313,8 @@ impl AccountSession {
                     .push_back(BgBootstrapTask::DiscoverMissingPeerKeys {
                         remaining_peers: None,
                     });
+                self.bg_bootstrap_queue
+                    .push_back(BgBootstrapTask::RedecryptPendingMessages);
             } else {
                 self.drain_buffered_events().await?;
                 self.persist_sm_state().await?;
@@ -1248,6 +1326,33 @@ impl AccountSession {
     /// Returns `true` while Phase-B background bootstrap tasks remain queued.
     pub fn has_pending_background_bootstrap(&self) -> bool {
         !self.bg_bootstrap_queue.is_empty()
+    }
+
+    /// Returns `true` when any room in `joining_mucs` was sent a join presence within the last
+    /// `2_500ms` (`MUC_JOIN_PRIORITY_WINDOW_MS`), signaling pump loops to prioritize draining
+    /// inbound MUC `110` self-presences before running low-priority Phase-B tasks.
+    pub fn has_fresh_joining_mucs(&self) -> bool {
+        self.next_joining_muc_grace_deadline_ms().is_some()
+    }
+
+    /// Returns the earliest remaining grace deadline (`started_at_ms + MUC_JOIN_PRIORITY_WINDOW_MS`)
+    /// among currently fresh joining MUCs, or `None` when no fresh joining MUCs remain.
+    pub fn next_joining_muc_grace_deadline_ms(&self) -> Option<i64> {
+        if self.joining_mucs.is_empty() {
+            return None;
+        }
+        let now = now_ms();
+        self.joining_mucs
+            .iter()
+            .filter_map(|room| self.joining_mucs_started_at_ms.get(room).copied())
+            .map(|started_at| started_at.saturating_add(MUC_JOIN_PRIORITY_WINDOW_MS))
+            .filter(|&deadline| deadline > now)
+            .min()
+    }
+
+    /// Returns `true` when the active XMPP client has buffered inbound events awaiting drain.
+    pub fn has_buffered_events(&self) -> bool {
+        self.client.as_ref().is_some_and(|c| c.has_buffered_events())
     }
 
     /// Pop and execute ONE queued Phase-B background bootstrap task, drain buffered events,
@@ -1263,6 +1368,9 @@ impl AccountSession {
         match task {
             BgBootstrapTask::DiscoverCapabilities => {
                 let _ = self.discover_server_capabilities().await;
+            }
+            BgBootstrapTask::SyncAccountPepMetadata => {
+                let _ = self.sync_account_pep_metadata_internal().await;
             }
             BgBootstrapTask::CheckOwnKeyAndSyncVerifications => {
                 if self.openpgp.primary_key().is_some() {
@@ -1280,7 +1388,16 @@ impl AccountSession {
                     None
                 };
                 match self
-                    .fetch_mam_internal(None, None, None, None, before, after.clone(), Some(50))
+                    .fetch_mam_internal_with_timeout(
+                        None,
+                        None,
+                        None,
+                        None,
+                        before,
+                        after.clone(),
+                        Some(50),
+                        Some(5_000),
+                    )
                     .await
                 {
                     Ok(fin) => {
@@ -1304,7 +1421,7 @@ impl AccountSession {
                             "personal MAM cursor expired (<item-not-found/>); resetting via newest-50 <before/> query"
                         );
                         let _ = self
-                            .fetch_mam_internal(
+                            .fetch_mam_internal_with_timeout(
                                 None,
                                 None,
                                 None,
@@ -1312,6 +1429,7 @@ impl AccountSession {
                                 Some(String::new()),
                                 None,
                                 Some(50),
+                                Some(5_000),
                             )
                             .await;
                     }
@@ -1327,60 +1445,70 @@ impl AccountSession {
                 room_jid,
                 pages_remaining,
             } => {
-                let cursor = self.store.get_mam_cursor(&room_jid).await?;
-                let after = cursor.and_then(|c| c.newest_id);
-                let before = if after.is_none() {
-                    Some(String::new())
-                } else {
-                    None
-                };
-                match self
-                    .fetch_mam_internal(
-                        Some(room_jid.clone()),
-                        None,
-                        None,
-                        None,
-                        before,
-                        after.clone(),
-                        Some(50),
-                    )
-                    .await
+                if self
+                    .muc_room_features
+                    .get(&room_jid)
+                    .is_some_and(|feats| !feats.iter().any(|f| f == ns::MAM))
                 {
-                    Ok(fin) => {
-                        let advanced = fin
-                            .rsm
-                            .last
-                            .as_deref()
-                            .is_some_and(|last| after.as_deref() != Some(last));
-                        if after.is_some() && !fin.complete && pages_remaining > 1 && advanced {
-                            self.bg_bootstrap_queue
-                                .push_front(BgBootstrapTask::FetchMucMamCatchup {
-                                    room_jid,
-                                    pages_remaining: pages_remaining - 1,
-                                });
-                        }
-                    }
-                    Err(CoreError::Xmpp(yakyu_xmpp::XmppError::StanzaError(ref info)))
-                        if after.is_some() && info.condition == "item-not-found" =>
+                    // Room already advertised its features without XEP-0313 MAM; skip immediately.
+                } else {
+                    let cursor = self.store.get_mam_cursor(&room_jid).await?;
+                    let after = cursor.and_then(|c| c.newest_id);
+                    let before = if after.is_none() {
+                        Some(String::new())
+                    } else {
+                        None
+                    };
+                    match self
+                        .fetch_mam_internal_with_timeout(
+                            Some(room_jid.clone()),
+                            None,
+                            None,
+                            None,
+                            before,
+                            after.clone(),
+                            Some(50),
+                            Some(5_000),
+                        )
+                        .await
                     {
-                        tracing::warn!(
-                            account = %self.account_jid,
-                            room = %room_jid,
-                            "MUC MAM cursor expired (<item-not-found/>); resetting via newest-50 <before/> query"
-                        );
-                        let _ = self
-                            .fetch_mam_internal(
-                                Some(room_jid),
-                                None,
-                                None,
-                                None,
-                                Some(String::new()),
-                                None,
-                                Some(50),
-                            )
-                            .await;
+                        Ok(fin) => {
+                            let advanced = fin
+                                .rsm
+                                .last
+                                .as_deref()
+                                .is_some_and(|last| after.as_deref() != Some(last));
+                            if after.is_some() && !fin.complete && pages_remaining > 1 && advanced {
+                                self.bg_bootstrap_queue
+                                    .push_front(BgBootstrapTask::FetchMucMamCatchup {
+                                        room_jid,
+                                        pages_remaining: pages_remaining - 1,
+                                    });
+                            }
+                        }
+                        Err(CoreError::Xmpp(yakyu_xmpp::XmppError::StanzaError(ref info)))
+                            if after.is_some() && info.condition == "item-not-found" =>
+                        {
+                            tracing::warn!(
+                                account = %self.account_jid,
+                                room = %room_jid,
+                                "MUC MAM cursor expired (<item-not-found/>); resetting via newest-50 <before/> query"
+                            );
+                            let _ = self
+                                .fetch_mam_internal_with_timeout(
+                                    Some(room_jid),
+                                    None,
+                                    None,
+                                    None,
+                                    Some(String::new()),
+                                    None,
+                                    Some(50),
+                                    Some(5_000),
+                                )
+                                .await;
+                        }
+                        Err(_) => {}
                     }
-                    Err(_) => {}
                 }
             }
             BgBootstrapTask::DiscoverMissingPeerKeys { remaining_peers } => {
@@ -1403,14 +1531,63 @@ impl AccountSession {
                 }
             }
             BgBootstrapTask::RefreshRosterAndBookmarks => {
-                let _ = self.refresh_roster_internal().await;
-                if let Ok(bms) = self.fetch_bookmarks_internal().await {
+                let batch = vec![
+                    build_roster_get_iq(None),
+                    build_pep_query_iq(None, ns::BOOKMARKS, None, None, None),
+                ];
+                let mut bookmarks_loaded: Option<Vec<MucBookmarkRecord>> = None;
+                if let Ok(replies) = self
+                    .require_client_mut()?
+                    .send_iqs_pipelined(batch, Some(5_000))
+                    .await
+                {
+                    let mut it = replies.into_iter();
+                    if let Some(Ok(roster_reply)) = it.next() {
+                        if let Some(items) = parse_roster_iq(&roster_reply) {
+                            let _ = self.apply_roster_items(&items, true).await;
+                        }
+                    }
+                    if let Some(bm_res) = it.next() {
+                        match bm_res {
+                            Ok(bm_reply) => {
+                                if let Ok(bms) = self.apply_bookmarks_pep_reply(&bm_reply).await {
+                                    bookmarks_loaded = Some(bms);
+                                }
+                            }
+                            Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                                if info.condition == "item-not-found" =>
+                            {
+                                if let Ok(bms) = self.store.list_bookmarks().await {
+                                    let _ = self.ensure_bookmark_conversations(&bms).await;
+                                    bookmarks_loaded = Some(bms);
+                                }
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                }
+                if let Some(bms) = bookmarks_loaded {
+                    let candidates: Vec<String> = bms
+                        .iter()
+                        .filter(|bm| bm.autojoin)
+                        .map(|bm| canonical_bare_jid(&bm.room_jid))
+                        .filter(|room| {
+                            !room.is_empty()
+                                && !self.joined_mucs.contains(room)
+                                && !self.joining_mucs.contains(room)
+                        })
+                        .collect();
+                    let acked_nonanon = self
+                        .prefetch_autojoin_non_anonymous_disco(&candidates)
+                        .await;
                     for bm in bms {
                         if bm.autojoin {
                             let room = canonical_bare_jid(&bm.room_jid);
                             if !room.is_empty()
                                 && !self.joined_mucs.contains(&room)
                                 && !self.joining_mucs.contains(&room)
+                                && !self
+                                    .should_skip_autojoin_from_cached_features(&room, &acked_nonanon)
                             {
                                 let nick = bm
                                     .nick
@@ -1418,18 +1595,26 @@ impl AccountSession {
                                     .filter(|s| !s.trim().is_empty())
                                     .or_else(|| self.own_nickname.clone())
                                     .unwrap_or_else(|| self.default_nick());
+                                let room_supports_mam = self
+                                    .muc_room_features
+                                    .get(&room)
+                                    .is_some_and(|feats| feats.iter().any(|f| f == ns::MAM));
+                                let join_max = if room_supports_mam { Some(0) } else { Some(50) };
                                 let _ = self
                                     .send_muc_join_internal(
                                         &room,
                                         &nick,
                                         bm.password.clone(),
-                                        Some(50),
+                                        join_max,
                                     )
                                     .await;
                             }
                         }
                     }
                 }
+            }
+            BgBootstrapTask::RedecryptPendingMessages => {
+                let _ = self.redecrypt_pending_messages_scoped(None, false).await;
             }
         }
         let _ = self.drain_buffered_events().await;
@@ -1445,12 +1630,21 @@ impl AccountSession {
     }
 
     async fn drain_buffered_events(&mut self) -> CoreResult<()> {
+        #[cfg(target_arch = "wasm32")]
+        let mut drained_count: usize = 0;
         while let Some(ev) = self.client.as_mut().and_then(|c| c.pop_buffered_event()) {
             if let Err(err) = Box::pin(self.handle_xmpp_event(ev)).await {
                 tracing::warn!(
                     account = %self.account_jid,
                     "error handling buffered XMPP event (continuing drain): {err}"
                 );
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                drained_count += 1;
+                if drained_count % 8 == 0 {
+                    wasm_yield_now().await;
+                }
             }
         }
         Ok(())
@@ -1464,18 +1658,53 @@ impl AccountSession {
         max_stanzas: Option<u32>,
     ) -> CoreResult<()> {
         let room_bare = canonical_bare_jid(room);
+        let effective_max_stanzas = match max_stanzas {
+            Some(v) => Some(v),
+            None => {
+                let room_supports_mam = self
+                    .muc_room_features
+                    .get(&room_bare)
+                    .is_some_and(|feats| feats.iter().any(|f| f == ns::MAM));
+                if room_supports_mam {
+                    Some(0)
+                } else {
+                    None
+                }
+            }
+        };
         let opts = MucJoinOptions {
             password: password.clone(),
-            max_stanzas,
+            max_stanzas: effective_max_stanzas,
             since: None,
         };
-        let presence = build_muc_join_presence(&room_bare, nick, &opts);
+        let mut presence = build_muc_join_presence(&room_bare, nick, &opts);
+        if let Some(ref show_str) = self.own_presence_show {
+            if !show_str.is_empty() {
+                presence.append_child(
+                    Element::builder("show", ns::JABBER_CLIENT)
+                        .append(show_str.as_str())
+                        .build(),
+                );
+            }
+        }
+        if let Some(ref status_str) = self.own_presence_status {
+            if !status_str.is_empty() {
+                presence.append_child(
+                    Element::builder("status", ns::JABBER_CLIENT)
+                        .append(status_str.as_str())
+                        .build(),
+                );
+            }
+        }
         self.require_client_mut()?.send_stanza(presence).await?;
         self.joining_mucs.insert(room_bare.clone());
+        self.joining_mucs_started_at_ms
+            .insert(room_bare.clone(), now_ms());
         self.muc_nicks.insert(room_bare.clone(), nick.to_owned());
         self.muc_base_nicks
             .insert(room_bare.clone(), nick.to_owned());
         self.muc_join_retries.insert(room_bare.clone(), 0);
+        self.known_muc_jids.insert(room_bare.clone());
         if let Some(pw) = password.filter(|p| !p.is_empty()) {
             self.muc_join_passwords.insert(room_bare.clone(), pw);
         } else {
@@ -1498,9 +1727,12 @@ impl AccountSession {
         }
         self.joined_mucs.clear();
         self.joining_mucs.clear();
+        self.joining_mucs_started_at_ms.clear();
+        self.sm_resumed_mucs.clear();
         self.muc_configured_rooms.clear();
         self.muc_occupants.clear();
         self.muc_base_nicks.clear();
+        self.muc_join_retries.clear();
         self.muc_join_passwords.clear();
         self.contact_presences.clear();
         self.own_resources.clear();
@@ -1559,6 +1791,7 @@ impl AccountSession {
     async fn dispatch_and_handle_xmpp_event(
         &mut self,
         event: XmppEvent,
+        return_event: bool,
     ) -> CoreResult<Option<XmppEvent>> {
         let resolved = match event {
             XmppEvent::RawElement(_) => {
@@ -1587,16 +1820,23 @@ impl AccountSession {
             }
             other => other,
         };
-        self.handle_xmpp_event(resolved.clone()).await?;
-        let _ = self.persist_sm_state_debounced().await;
-        Ok(Some(resolved))
+        if return_event {
+            let ret = resolved.clone();
+            self.handle_xmpp_event(resolved).await?;
+            let _ = self.persist_sm_state_debounced().await;
+            Ok(Some(ret))
+        } else {
+            self.handle_xmpp_event(resolved).await?;
+            let _ = self.persist_sm_state_debounced().await;
+            Ok(None)
+        }
     }
 
     /// Uncancellable processing of an already-dequeued [`XmppEvent`] (SM counting, auto-ack/pong
     /// replies, OpenPGP decrypt, SQLite persistence, PEP discovery, SM state persistence, and
     /// [`CoreEvent`] emission).
     pub async fn process_xmpp_event(&mut self, event: XmppEvent) -> CoreResult<()> {
-        let _ = self.dispatch_and_handle_xmpp_event(event).await?;
+        let _ = self.dispatch_and_handle_xmpp_event(event, false).await?;
         Ok(())
     }
 
@@ -1646,7 +1886,7 @@ impl AccountSession {
             let Some(event) = self.poll_next_xmpp_event().await? else {
                 return Ok(None);
             };
-            if let Some(resolved) = self.dispatch_and_handle_xmpp_event(event).await? {
+            if let Some(resolved) = self.dispatch_and_handle_xmpp_event(event, true).await? {
                 return Ok(Some(resolved));
             }
         }
@@ -1831,7 +2071,7 @@ impl AccountSession {
                                                     .and_then(|b| b.password)
                                             }),
                                     };
-                                    let retry_presence = build_muc_join_presence(
+                                    let mut retry_presence = build_muc_join_presence(
                                         &room_bare,
                                         &suffixed,
                                         &MucJoinOptions {
@@ -1840,6 +2080,24 @@ impl AccountSession {
                                             since: None,
                                         },
                                     );
+                                    if let Some(ref show_str) = self.own_presence_show {
+                                        if !show_str.is_empty() {
+                                            retry_presence.append_child(
+                                                Element::builder("show", ns::JABBER_CLIENT)
+                                                    .append(show_str.as_str())
+                                                    .build(),
+                                            );
+                                        }
+                                    }
+                                    if let Some(ref status_str) = self.own_presence_status {
+                                        if !status_str.is_empty() {
+                                            retry_presence.append_child(
+                                                Element::builder("status", ns::JABBER_CLIENT)
+                                                    .append(status_str.as_str())
+                                                    .build(),
+                                            );
+                                        }
+                                    }
                                     let sent_retry = match self.require_client_mut() {
                                         Ok(client) => client.send_stanza(retry_presence).await.is_ok(),
                                         Err(_) => false,
@@ -1848,6 +2106,8 @@ impl AccountSession {
                                         self.muc_nicks
                                             .insert(room_bare.clone(), suffixed.clone());
                                         self.joining_mucs.insert(room_bare.clone());
+                                        self.joining_mucs_started_at_ms
+                                            .insert(room_bare.clone(), now_ms());
                                         self.events.emit(CoreEvent::MucJoining {
                                             account_jid: self.account_jid.clone(),
                                             room_jid: room_bare,
@@ -1856,6 +2116,8 @@ impl AccountSession {
                                     } else {
                                         self.joined_mucs.remove(&room_bare);
                                         self.joining_mucs.remove(&room_bare);
+                                        self.joining_mucs_started_at_ms.remove(&room_bare);
+                                        self.sm_resumed_mucs.remove(&room_bare);
                                         self.muc_occupants.remove(&room_bare);
                                         self.muc_join_passwords.remove(&room_bare);
                                         self.events.emit(CoreEvent::Error {
@@ -1873,6 +2135,8 @@ impl AccountSession {
                                 } else {
                                     self.joined_mucs.remove(&room_bare);
                                     self.joining_mucs.remove(&room_bare);
+                                    self.joining_mucs_started_at_ms.remove(&room_bare);
+                                    self.sm_resumed_mucs.remove(&room_bare);
                                     self.muc_occupants.remove(&room_bare);
                                     self.muc_join_passwords.remove(&room_bare);
                                     let detail = err_info
@@ -1925,14 +2189,37 @@ impl AccountSession {
                             )
                             .await;
                         }
-                        let is_self = muc_p.status_codes.contains(&110);
+                        let is_self_by_real_jid = muc_p.real_jid.as_deref().is_some_and(|rj| {
+                            self.bound_jid()
+                                .is_some_and(|bj| rj.trim().eq_ignore_ascii_case(bj.trim()))
+                        });
+                        let is_self_by_resumed_nick = self.joining_mucs.contains(&room_bare)
+                            && self.sm_resumed_mucs.contains(&room_bare)
+                            && self.muc_nicks.get(&room_bare).map(String::as_str)
+                                == Some(muc_p.nick.as_str());
+                        let is_self = muc_p.status_codes.contains(&110)
+                            || (self.joining_mucs.contains(&room_bare)
+                                && (is_self_by_real_jid || is_self_by_resumed_nick));
                         let is_self_join = !muc_p.unavailable && is_self;
                         let is_nick_change = muc_p.unavailable && muc_p.status_codes.contains(&303);
+                        let is_forced_removal = muc_p
+                            .status_codes
+                            .iter()
+                            .any(|c| matches!(c, 301 | 307 | 321 | 322 | 332));
                         let is_self_leave = muc_p.unavailable
                             && !is_nick_change
-                            && (is_self
-                                || self.muc_nicks.get(&room_bare).map(String::as_str)
-                                    == Some(muc_p.nick.as_str()));
+                            && if self.joined_mucs.contains(&room_bare) {
+                                is_self
+                                    || self.muc_nicks.get(&room_bare).map(String::as_str)
+                                        == Some(muc_p.nick.as_str())
+                            } else {
+                                muc_p.status_codes.contains(&110)
+                                    || is_self_by_real_jid
+                                    || muc_p.status_codes.contains(&332)
+                                    || (is_forced_removal
+                                        && self.muc_nicks.get(&room_bare).map(String::as_str)
+                                            == Some(muc_p.nick.as_str()))
+                            };
                         let occupant = MucOccupant {
                             room_jid: room_bare.clone(),
                             nick: muc_p.nick.clone(),
@@ -1962,6 +2249,8 @@ impl AccountSession {
                         if is_self_join {
                             let was_already_joined = self.joined_mucs.contains(&room_bare);
                             self.joining_mucs.remove(&room_bare);
+                            self.joining_mucs_started_at_ms.remove(&room_bare);
+                            self.sm_resumed_mucs.remove(&room_bare);
                             self.muc_join_passwords.remove(&room_bare);
                             self.joined_mucs.insert(room_bare.clone());
                             self.muc_nicks.insert(room_bare.clone(), muc_p.nick.clone());
@@ -1998,9 +2287,6 @@ impl AccountSession {
                                 nick: muc_p.nick,
                             });
                             self.sm_session_dirty = true;
-                            if self.persist_sm_session_state().await.is_ok() {
-                                self.sm_session_dirty = false;
-                            }
                         } else if is_nick_change && is_self {
                             if let Some(ref next_nick) = muc_p.new_nick {
                                 self.muc_nicks.insert(room_bare.clone(), next_nick.clone());
@@ -2012,12 +2298,11 @@ impl AccountSession {
                                     nick: next_nick.clone(),
                                 });
                                 self.sm_session_dirty = true;
-                                if self.persist_sm_session_state().await.is_ok() {
-                                    self.sm_session_dirty = false;
-                                }
                             }
                         } else if is_self_leave {
                             self.joining_mucs.remove(&room_bare);
+                            self.joining_mucs_started_at_ms.remove(&room_bare);
+                            self.sm_resumed_mucs.remove(&room_bare);
                             self.muc_join_passwords.remove(&room_bare);
                             self.joined_mucs.remove(&room_bare);
                             self.muc_configured_rooms.remove(&room_bare);
@@ -2036,9 +2321,27 @@ impl AccountSession {
                     }
                 } else if let Some(from) = presence.from {
                     let from_bare = canonical_bare_jid(&from);
-                    // XEP-0153 vCard-temp avatar update for contact bare JID.
+                    // XEP-0153 vCard-temp avatar update for contact or MUC bare JID.
                     self.invalidate_avatar_cache_if_photo_changed(&raw, &from_bare)
                         .await;
+                    let is_known_muc = self.joined_mucs.contains(&from_bare)
+                        || self.joining_mucs.contains(&from_bare)
+                        || self.muc_nicks.contains_key(&from_bare)
+                        || self.muc_occupants.contains_key(&from_bare)
+                        || self.known_muc_jids.contains(&from_bare)
+                        || self.muc_service_jid.as_deref().is_some_and(|svc| {
+                            jid_domain(&from_bare).eq_ignore_ascii_case(svc)
+                        });
+                    if is_known_muc {
+                        // Servers such as ejabberd may emit bare room presences (e.g.
+                        // room vCard/avatar broadcasts) or non-`muc#user` room stanzas.
+                        // Never allow a MUC room JID to pollute 1:1 `contact_presences`,
+                        // `pending_subscriptions`, or emit `PresenceUpdated`.
+                        tracing::debug!(
+                            "ignoring non-muc#user presence from known MUC room '{from}'"
+                        );
+                        return Ok(());
+                    }
                     if presence.presence_type == PresenceType::Subscribe {
                         if self.pending_subscriptions.len() < MAX_PENDING_SUBSCRIPTIONS {
                             self.pending_subscriptions.insert(from_bare.clone());
@@ -2047,6 +2350,8 @@ impl AccountSession {
                             account_jid: self.account_jid.clone(),
                             from: from_bare.clone(),
                         });
+                    } else if presence.presence_type == PresenceType::Unsubscribed {
+                        let _ = self.remove_roster_ghost_if_none(&from_bare).await;
                     }
                     // Track per-resource contact / own-sibling presence in RAM.
                     let res_opt = jid_resource(&from).map(str::to_owned);
@@ -2064,10 +2369,12 @@ impl AccountSession {
                             if from_bare == self.account_jid {
                                 self.own_resources.insert(res_key, entry);
                             } else {
-                                self.contact_presences
-                                    .entry(from_bare)
-                                    .or_default()
-                                    .insert(res_key, entry);
+                                let res_map =
+                                    self.contact_presences.entry(from_bare).or_default();
+                                if res_map.get(&res_key) != Some(&entry) {
+                                    res_map.insert(res_key, entry);
+                                    self.sm_session_dirty = true;
+                                }
                             }
                         }
                         PresenceType::Unavailable => {
@@ -2079,13 +2386,15 @@ impl AccountSession {
                                 }
                             } else if let Some(res) = res_opt {
                                 if let Some(map) = self.contact_presences.get_mut(&from_bare) {
-                                    map.remove(&res);
+                                    if map.remove(&res).is_some() {
+                                        self.sm_session_dirty = true;
+                                    }
                                     if map.is_empty() {
                                         self.contact_presences.remove(&from_bare);
                                     }
                                 }
-                            } else {
-                                self.contact_presences.remove(&from_bare);
+                            } else if self.contact_presences.remove(&from_bare).is_some() {
+                                self.sm_session_dirty = true;
                             }
                         }
                         _ => {}
@@ -2151,13 +2460,174 @@ impl AccountSession {
                     }
                 }
                 if iq_type == IqType::Get {
+                    if is_ping_iq(&raw) {
+                        let reply = build_ping_pong_iq(from.as_deref(), &id);
+                        if let Ok(client) = self.require_client_mut() {
+                            let _ = client.send_stanza(reply).await;
+                        }
+                        return Ok(());
+                    }
+                    if raw.get_child("time", ns::TIME).is_some() {
+                        let target = from
+                            .as_deref()
+                            .unwrap_or_else(|| jid_domain(&self.account_jid));
+                        let tzo = current_local_tzo();
+                        let utc = now_utc().to_rfc3339_opts(SecondsFormat::Secs, true);
+                        let reply =
+                            build_entity_time_result_iq(target, &id, &EntityTime { tzo, utc });
+                        if let Ok(client) = self.require_client_mut() {
+                            let _ = client.send_stanza(reply).await;
+                        }
+                        return Ok(());
+                    }
                     if let Some(query) = raw.get_child("query", ns::DISCO_INFO) {
                         let target = from
                             .as_deref()
                             .unwrap_or_else(|| jid_domain(&self.account_jid));
-                        let info = self.client_disco_info();
-                        let reply =
-                            build_disco_info_result_iq(target, &id, query.attr("node"), &info);
+                        let requested_node = query.attr("node");
+                        let (caps_node, caps_ver) = self.client_caps_pair();
+                        let expected_caps_node = format!("{caps_node}#{caps_ver}");
+                        let reply = if requested_node
+                            .is_some_and(|n| !n.is_empty() && n != expected_caps_node)
+                        {
+                            build_iq_error(from.as_deref(), &id, "cancel", "item-not-found", None)
+                        } else {
+                            let info = self.client_disco_info();
+                            build_disco_info_result_iq(target, &id, requested_node, &info)
+                        };
+                        if let Ok(client) = self.require_client_mut() {
+                            let _ = client.send_stanza(reply).await;
+                        }
+                        return Ok(());
+                    }
+                    if let Some(pr_req) = raw.get_child("poll-results", ns::FLUUX_POLL) {
+                        let msg_id = pr_req.attr("message-id").unwrap_or("").trim();
+                        let room_attr = pr_req
+                            .attr("room")
+                            .map(canonical_bare_jid)
+                            .filter(|s| !s.is_empty());
+                        let from_raw = from.as_deref().map(str::trim).filter(|s| !s.is_empty());
+                        let from_bare = from_raw
+                            .map(canonical_bare_jid)
+                            .filter(|s| !s.is_empty());
+                        let conv_opt = room_attr.clone().or_else(|| from_bare.clone());
+                        let authorized = match (&conv_opt, &from_bare, from_raw) {
+                            (Some(conv), Some(fb), Some(raw_from)) => {
+                                let is_muc_poll = self.joined_mucs.contains(conv)
+                                    || self.joining_mucs.contains(conv)
+                                    || self.muc_nicks.contains_key(conv)
+                                    || self.muc_occupants.contains_key(conv)
+                                    || self.known_muc_jids.contains(conv);
+                                if is_muc_poll {
+                                    if fb == &self.account_jid {
+                                        true
+                                    } else if let Some(occupants) = self.muc_occupants.get(conv) {
+                                        let by_nick = fb == conv
+                                            && jid_resource(raw_from)
+                                                .is_some_and(|nick| occupants.contains_key(nick));
+                                        let by_real_jid = occupants.values().any(|occ| {
+                                            occ.real_jid
+                                                .as_deref()
+                                                .map(canonical_bare_jid)
+                                                .as_deref()
+                                                == Some(fb.as_str())
+                                        });
+                                        by_nick || by_real_jid
+                                    } else {
+                                        false
+                                    }
+                                } else {
+                                    // 1:1 DM poll (with optional `room='{peer_bare}'` or omitted):
+                                    // only the conversation peer or our own other device may query.
+                                    fb == conv || fb == &self.account_jid
+                                }
+                            }
+                            _ => false,
+                        };
+                        let poll_msg = if authorized && !msg_id.is_empty() {
+                            if let Some(ref conv) = conv_opt {
+                                let resolved_id = self
+                                    .resolve_message_id(conv, msg_id)
+                                    .await
+                                    .ok()
+                                    .flatten()
+                                    .unwrap_or_else(|| msg_id.to_owned());
+                                match self
+                                    .store
+                                    .get_message_in_conversation(conv, &resolved_id)
+                                    .await
+                                    .ok()
+                                    .flatten()
+                                {
+                                    Some(m) => Some(m),
+                                    None => self
+                                        .store
+                                        .get_message_by_stanza_id(conv, msg_id)
+                                        .await
+                                        .ok()
+                                        .flatten(),
+                                }
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        };
+                        let poll_def_opt = poll_msg
+                            .as_ref()
+                            .and_then(|m| self.polls.get(&m.id))
+                            .or_else(|| self.polls.get(msg_id))
+                            .cloned()
+                            .or_else(|| {
+                                poll_msg
+                                    .as_ref()
+                                    .and_then(|m| m.raw_xml.as_deref())
+                                    .and_then(|xml| parse_xml(xml).ok())
+                                    .and_then(|el| parse_message(&el).ok())
+                                    .and_then(|parsed| parsed.poll)
+                            });
+                        let reply = if let (Some(poll_msg), Some(poll_def)) =
+                            (poll_msg, poll_def_opt)
+                        {
+                            let is_closed = poll_msg
+                                .extras
+                                .as_ref()
+                                .and_then(|e| e.poll_closed_at_ms)
+                                .is_some()
+                                || poll_def.deadline.as_deref().is_some_and(|dl| {
+                                    DateTime::parse_from_rfc3339(dl)
+                                        .map(|dt| dt.with_timezone(&Utc) <= now_utc())
+                                        .unwrap_or(false)
+                                });
+                            let mut pr_el = Element::builder("poll-results", ns::FLUUX_POLL)
+                                .attr(nc("message-id"), msg_id)
+                                .attr(nc("closed"), if is_closed { "true" } else { "false" });
+                            for opt in &poll_def.options {
+                                let voters: Vec<String> = poll_msg
+                                    .reactions
+                                    .iter()
+                                    .filter(|r| r.emoji == opt.emoji)
+                                    .map(|r| r.sender.clone())
+                                    .collect();
+                                let mut tally_el = Element::builder("tally", ns::FLUUX_POLL)
+                                    .attr(nc("emoji"), opt.emoji.as_str())
+                                    .attr(nc("label"), opt.label.as_str())
+                                    .attr(nc("count"), voters.len().to_string());
+                                if !voters.is_empty() {
+                                    tally_el = tally_el.attr(nc("voters"), voters.join(","));
+                                }
+                                pr_el = pr_el.append(tally_el.build());
+                            }
+                            let mut iq_res = Element::builder("iq", ns::JABBER_CLIENT)
+                                .attr(nc("type"), "result")
+                                .attr(nc("id"), id.as_str());
+                            if let Some(ref target) = from {
+                                iq_res = iq_res.attr(nc("to"), target.as_str());
+                            }
+                            iq_res.append(pr_el.build()).build()
+                        } else {
+                            build_iq_error(from.as_deref(), &id, "cancel", "item-not-found", None)
+                        };
                         if let Ok(client) = self.require_client_mut() {
                             let _ = client.send_stanza(reply).await;
                         }
@@ -2175,21 +2645,108 @@ impl AccountSession {
         Ok(())
     }
 
+    fn command_dispatch_bucket(cmd: &CoreCommand) -> u8 {
+        match cmd {
+            CoreCommand::Disconnect { .. }
+            | CoreCommand::SetPresence { .. }
+            | CoreCommand::SetCsi { .. }
+            | CoreCommand::VerifyConnection { .. }
+            | CoreCommand::SetRawStanzaCapture { .. }
+            | CoreCommand::GetSnapshot { .. }
+            | CoreCommand::SendMessage { .. }
+            | CoreCommand::EditMessage { .. }
+            | CoreCommand::RetractMessage { .. }
+            | CoreCommand::SendReaction { .. }
+            | CoreCommand::SendChatState { .. }
+            | CoreCommand::MarkDisplayed { .. }
+            | CoreCommand::SendRoomReadMarker { .. }
+            | CoreCommand::LoadMessages { .. }
+            | CoreCommand::SearchMessages { .. }
+            | CoreCommand::FetchMam { .. }
+            | CoreCommand::DeleteConversation { .. }
+            | CoreCommand::RefreshRoster { .. }
+            | CoreCommand::AddContact { .. }
+            | CoreCommand::RemoveContact { .. }
+            | CoreCommand::RespondSubscription { .. }
+            | CoreCommand::BlockJid { .. }
+            | CoreCommand::UnblockJid { .. }
+            | CoreCommand::FetchAvatar { .. }
+            | CoreCommand::GetCachedAvatars { .. }
+            | CoreCommand::FetchAvatarsBatch { .. }
+            | CoreCommand::FetchVcard { .. }
+            | CoreCommand::JoinMuc { .. }
+            | CoreCommand::LeaveMuc { .. }
+            | CoreCommand::SendMucWhisper { .. }
+            | CoreCommand::SendWhisperChatState { .. }
+            | CoreCommand::DeclineMucInvitation { .. }
+            | CoreCommand::SetMucSubject { .. }
+            | CoreCommand::ModerateMessage { .. } => 1,
+            CoreCommand::ListBookmarks { .. }
+            | CoreCommand::SaveBookmark { .. }
+            | CoreCommand::RemoveBookmark { .. }
+            | CoreCommand::GetOpenPgpStatus { .. }
+            | CoreCommand::GenerateOrUpgradeKey { .. }
+            | CoreCommand::RotateEncryptionSubkey { .. }
+            | CoreCommand::PublishPublicKey { .. }
+            | CoreCommand::DiscoverPeerKeys { .. }
+            | CoreCommand::ExportPublicKey { .. }
+            | CoreCommand::ImportSecretKey { .. }
+            | CoreCommand::CreateBackup { .. }
+            | CoreCommand::RestoreBackup { .. }
+            | CoreCommand::SetKeyTrust { .. }
+            | CoreCommand::GetTrustState { .. }
+            | CoreCommand::SyncVerifications { .. }
+            | CoreCommand::ListSecondaryKeys { .. }
+            | CoreCommand::UploadFile { .. }
+            | CoreCommand::SaveMessage { .. }
+            | CoreCommand::RemoveSavedMessage { .. }
+            | CoreCommand::ListSavedMessages { .. }
+            | CoreCommand::UpdateConversationPrefs { .. }
+            | CoreCommand::SetDraft { .. }
+            | CoreCommand::SetForcedPlaintext { .. }
+            | CoreCommand::MarkConversationRead { .. }
+            | CoreCommand::MarkAllRead { .. }
+            | CoreCommand::SetOwnNickname { .. }
+            | CoreCommand::SetOwnAvatar { .. }
+            | CoreCommand::ClearOwnAvatar { .. }
+            | CoreCommand::SetOwnVcard { .. }
+            | CoreCommand::ChangePassword { .. }
+            | CoreCommand::GetArchivingPreferences { .. }
+            | CoreCommand::SetArchivingPreferences { .. }
+            | CoreCommand::QueryLastActivity { .. }
+            | CoreCommand::QueryEntityTime { .. }
+            | CoreCommand::QueryDiscoInfo { .. }
+            | CoreCommand::RenameContact { .. }
+            | CoreCommand::RequestUploadSlot { .. }
+            | CoreCommand::SendLinkPreview { .. } => 2,
+            _ => 3,
+        }
+    }
+
     /// Execute any per-account [`CoreCommand`] and return its JSON result payload.
     pub async fn execute_command(&mut self, cmd: CoreCommand) -> CoreResult<Value> {
         let was_connected = self.is_connected();
         let is_disconnect = matches!(cmd, CoreCommand::Disconnect { .. });
-        let res = Box::pin(self.execute_command_inner(cmd)).await;
+        let res = match Self::command_dispatch_bucket(&cmd) {
+            1 => Box::pin(self.execute_command_inner(cmd)).await,
+            2 => Box::pin(self.execute_command_inner_part2(cmd)).await,
+            _ => Box::pin(self.execute_command_inner_part3(cmd)).await,
+        };
         self.emit_openpgp_status_if_pqc_pins_changed();
         if was_connected && !is_disconnect && !self.is_connected() {
             // A transport error inside a command broke the stream: immediately persist XEP-0198
             // SM counters/unacked stanzas and emit `ConnectionChanged::Disconnected` so TUI,
             // Desktop, and WASM pump loops reliably enter reconnect without losing unacked stanzas.
             self.drop_dead_connection_preserving_sm().await;
+        } else if !is_disconnect && self.is_connected() && self.has_buffered_events() {
+            // Immediately drain unrelated stanzas (such as MUC 110 self-presences or live
+            // messages) buffered while awaiting this command's IQ round-trip.
+            let _ = Box::pin(self.drain_buffered_events()).await;
         }
         res
     }
 
+    #[inline(never)]
     async fn execute_command_inner(&mut self, cmd: CoreCommand) -> CoreResult<Value> {
         self.initialize().await?;
         match cmd {
@@ -2224,12 +2781,50 @@ impl AccountSession {
                     show,
                     status.as_deref(),
                     priority,
-                    Some((caps_node, caps_ver.as_str())),
+                    Some((caps_node, caps_ver)),
                     None,
                 );
                 self.require_client_mut()?.send_stanza(stanza).await?;
                 self.own_presence_show = show.map(|s| s.as_str().to_owned());
                 self.own_presence_status = status.filter(|s| !s.is_empty());
+                let joined_targets: Vec<String> = self
+                    .joined_mucs
+                    .iter()
+                    .filter_map(|room| {
+                        self.muc_nicks
+                            .get(room)
+                            .map(|nick| format!("{room}/{nick}"))
+                    })
+                    .collect();
+                for target in joined_targets {
+                    let mut b = Element::builder("presence", ns::JABBER_CLIENT)
+                        .attr(nc("to"), target.as_str());
+                    if let Some(sh) = show {
+                        b = b.append(
+                            Element::builder("show", ns::JABBER_CLIENT)
+                                .append(sh.as_str())
+                                .build(),
+                        );
+                    }
+                    if let Some(st) = self.own_presence_status.as_deref() {
+                        b = b.append(
+                            Element::builder("status", ns::JABBER_CLIENT)
+                                .append(st)
+                                .build(),
+                        );
+                    }
+                    if let Some(p) = priority {
+                        b = b.append(
+                            Element::builder("priority", ns::JABBER_CLIENT)
+                                .append(p.to_string())
+                                .build(),
+                        );
+                    }
+                    b = b.append(build_caps_element(caps_node, caps_ver));
+                    if let Err(err) = self.require_client_mut()?.send_stanza(b.build()).await {
+                        tracing::warn!("directed MUC presence to '{target}' failed: {err}");
+                    }
+                }
                 Ok(json!({ "ok": true }))
             }
             CoreCommand::SetCsi { active, .. } => {
@@ -2354,6 +2949,13 @@ impl AccountSession {
                         None => None,
                     },
                 };
+                if let Some(ref target_rec) = resolved_opt {
+                    if !target_rec.outgoing {
+                        return Err(CoreError::InvalidArgument(
+                            "cannot retract another user's message".into(),
+                        ));
+                    }
+                }
                 let target_is_whisper = is_groupchat
                     && resolved_opt
                         .as_ref()
@@ -2469,18 +3071,20 @@ impl AccountSession {
                 self.require_client_mut()?.send_stanza(stanza).await?;
                 let mut retracted = false;
                 if let Some(mut updated) = resolved_opt {
-                    updated.retracted = true;
-                    updated.body.clear();
-                    updated.attachments.clear();
-                    updated.raw_xml = None;
-                    self.store.upsert_message(&updated).await?;
-                    self.refresh_conversation_preview_if_latest(&updated).await?;
-                    retracted = true;
-                    self.events.emit(CoreEvent::MessageUpdated {
-                        account_jid: self.account_jid.clone(),
-                        conversation_jid: updated.conversation_jid.clone(),
-                        message: updated,
-                    });
+                    if updated.outgoing {
+                        updated.retracted = true;
+                        updated.body.clear();
+                        updated.attachments.clear();
+                        updated.raw_xml = None;
+                        self.store.upsert_message(&updated).await?;
+                        self.refresh_conversation_preview_if_latest(&updated).await?;
+                        retracted = true;
+                        self.events.emit(CoreEvent::MessageUpdated {
+                            account_jid: self.account_jid.clone(),
+                            conversation_jid: updated.conversation_jid.clone(),
+                            message: updated,
+                        });
+                    }
                 }
                 Ok(json!({ "retracted": retracted, "targetId": target_id }))
             }
@@ -2678,11 +3282,13 @@ impl AccountSession {
                     ..ChatMessage::default()
                 };
                 if self.is_connected() {
-                    let _ = self
-                        .require_client_mut()?
-                        .send_stanza(build_message(&marker_msg))
-                        .await;
-                    // XEP-0490 MDS PEP publish
+                    if !is_groupchat {
+                        let _ = self
+                            .require_client_mut()?
+                            .send_stanza(build_message(&marker_msg))
+                            .await;
+                    }
+                    // XEP-0490 MDS PEP publish (private cross-device read state for both 1:1 & MUC)
                     let mds_by = if is_groupchat {
                         conv_bare.as_str()
                     } else {
@@ -2718,6 +3324,35 @@ impl AccountSession {
                 });
                 Ok(serde_json::to_value(marker)?)
             }
+            CoreCommand::SendRoomReadMarker {
+                room_jid,
+                stanza_id,
+                ..
+            } => {
+                let room = canonical_bare_jid(&room_jid);
+                if room.is_empty() || stanza_id.trim().is_empty() {
+                    return Err(CoreError::InvalidArgument(
+                        "roomJid and stanzaId must be non-empty".into(),
+                    ));
+                }
+                let marker_el = Element::builder("message", ns::JABBER_CLIENT)
+                    .attr(nc("type"), "groupchat")
+                    .attr(nc("to"), room.as_str())
+                    .attr(nc("id"), next_id("disp").as_str())
+                    .append(
+                        Element::builder("displayed", ns::CHAT_MARKERS)
+                            .attr(nc("id"), stanza_id.as_str())
+                            .build(),
+                    )
+                    .append(Element::builder("store", ns::HINTS).build())
+                    .build();
+                self.require_client_mut()?.send_stanza(marker_el).await?;
+                Ok(json!({
+                    "sent": true,
+                    "roomJid": room,
+                    "stanzaId": stanza_id,
+                }))
+            }
             CoreCommand::LoadMessages {
                 conversation_jid,
                 before_timestamp_ms,
@@ -2743,6 +3378,59 @@ impl AccountSession {
                 ..
             } => {
                 let conv = conversation_jid.as_deref().map(canonical_bare_jid);
+                if self.is_connected()
+                    && !query.trim().is_empty()
+                    && self.server_features.iter().any(|f| f == ns::FULLTEXT)
+                {
+                    let is_muc_conv = match conv.as_deref() {
+                        Some(c) => {
+                            self.joined_mucs.contains(c)
+                                || self.muc_nicks.contains_key(c)
+                                || self
+                                    .store
+                                    .get_conversation(c)
+                                    .await
+                                    .ok()
+                                    .flatten()
+                                    .is_some_and(|rec| rec.kind == ConversationKind::Groupchat)
+                        }
+                        None => false,
+                    };
+                    let (mam_to, mam_with) = if is_muc_conv {
+                        (conv.clone(), None)
+                    } else {
+                        (None, conv.clone())
+                    };
+                    let target_archive = mam_to
+                        .clone()
+                        .unwrap_or_else(|| self.account_jid.clone());
+                    let mam_q = MamQuery {
+                        to: mam_to,
+                        iq_id: None,
+                        query_id: None,
+                        with: mam_with,
+                        start: None,
+                        end: None,
+                        fulltext: Some(query.clone()),
+                        rsm: Some(RsmRequest {
+                            max: Some(limit.clamp(1, 100) as u32),
+                            before: Some(String::new()),
+                            after: None,
+                            index: None,
+                        }),
+                    };
+                    let (iq, _iq_id, query_id) = build_mam_query_iq(&mam_q);
+                    self.active_mam_queries
+                        .insert(query_id.clone(), target_archive);
+                    let iq_res = self.require_client_mut()?.send_iq_with_timeout(iq, 3_500).await;
+                    let _ = self.drain_buffered_events().await;
+                    self.active_mam_queries.remove(&query_id);
+                    if let Err(err) = iq_res {
+                        tracing::warn!(
+                            "server-side MAM fulltext search failed (using local hits): {err}"
+                        );
+                    }
+                }
                 let hits = self
                     .store
                     .search_messages(&query, conv.as_deref(), limit)
@@ -2767,10 +3455,34 @@ impl AccountSession {
             CoreCommand::DeleteConversation {
                 conversation_jid, ..
             } => {
-                let deleted = self
-                    .store
-                    .delete_conversation(&canonical_bare_jid(&conversation_jid))
-                    .await?;
+                let bare = canonical_bare_jid(&conversation_jid);
+                let existing_conv = self.store.get_conversation(&bare).await?;
+                let is_direct = existing_conv
+                    .as_ref()
+                    .map(|c| c.kind == ConversationKind::Chat)
+                    .unwrap_or(
+                        !self.joined_mucs.contains(&bare) && !self.muc_nicks.contains_key(&bare),
+                    );
+                let deleted = self.store.delete_conversation(&bare).await?;
+                if deleted
+                    && self
+                        .store
+                        .list_bookmarks()
+                        .await
+                        .ok()
+                        .is_none_or(|bms| !bms.iter().any(|b| canonical_bare_jid(&b.room_jid) == bare))
+                {
+                    self.known_muc_jids.remove(&bare);
+                }
+                if is_direct && self.is_connected() {
+                    let retract_iq = build_pep_retract_iq(ns::MDS_DISPLAYED, &bare, true, None);
+                    if let Err(err) = self.require_client_mut()?.send_iq(retract_iq).await {
+                        tracing::warn!("MDS retract for '{bare}' failed: {err}");
+                    }
+                    if let Err(err) = self.publish_conversation_list_pep_internal().await {
+                        tracing::warn!("conversation list PEP publish after delete failed: {err}");
+                    }
+                }
                 Ok(json!({ "deleted": deleted }))
             }
             CoreCommand::RefreshRoster { .. } => {
@@ -2853,6 +3565,8 @@ impl AccountSession {
                             ))
                             .await?;
                     }
+                } else {
+                    let _ = self.remove_roster_ghost_if_none(&bare).await;
                 }
                 self.pending_subscriptions.remove(&bare);
                 Ok(json!({ "ok": true, "approved": approve }))
@@ -2973,7 +3687,7 @@ impl AccountSession {
                                         Some(&bare),
                                         ns::AVATAR_DATA,
                                         Some(&info.id),
-                                        Some(1),
+                                        None,
                                         None,
                                     );
                                     match self.require_client_mut()?.send_iq(data_iq).await {
@@ -3005,6 +3719,7 @@ impl AccountSession {
                                             }
                                         }
                                         Err(ref err) if !is_definitive_avatar_miss(err) => {
+                                            tracing::warn!("PEP avatar data fetch failed for '{bare}': {err}");
                                             had_transient_error = true;
                                         }
                                         Err(_) => {}
@@ -3143,7 +3858,7 @@ impl AccountSession {
                 if let Some(vcard) = vcard_temp {
                     return Ok(serde_json::to_value(vcard)?);
                 }
-                let iq = build_pep_query_iq(Some(&bare), ns::VCARD4, Some("current"), Some(1), None);
+                let iq = build_pep_query_iq(Some(&bare), ns::VCARD4, Some("current"), None, None);
                 let vcard4 = match self.require_client_mut()?.send_iq(iq).await {
                     Ok(reply) => parse_pep_items_iq(&reply)
                         .ok()
@@ -3153,7 +3868,10 @@ impl AccountSession {
                                 .and_then(|i| i.payload.as_ref())
                                 .and_then(parse_vcard4_element)
                         }),
-                    Err(_) => None,
+                    Err(err) => {
+                        tracing::warn!("PEP vCard4 fetch failed for '{bare}': {err}");
+                        None
+                    }
                 };
                 Ok(serde_json::to_value(vcard4)?)
             }
@@ -3165,6 +3883,8 @@ impl AccountSession {
                 ..
             } => {
                 let room = canonical_bare_jid(&room_jid);
+                let ack_key = format!("{KV_CONV_NONANON_ACK_PREFIX}{room}");
+                let _ = self.store.put_kv(KV_NS_CONV_PREFS, &ack_key, b"1").await;
                 self.send_muc_join_internal(&room, &nick, password, max_stanzas)
                     .await?;
                 self.ensure_conversation_exists(&room, ConversationKind::Groupchat)
@@ -3184,8 +3904,11 @@ impl AccountSession {
                 self.require_client_mut()?.send_stanza(presence).await?;
                 self.muc_nicks.remove(&room);
                 self.muc_base_nicks.remove(&room);
+                self.muc_join_retries.remove(&room);
                 self.muc_join_passwords.remove(&room);
                 self.joining_mucs.remove(&room);
+                self.joining_mucs_started_at_ms.remove(&room);
+                self.sm_resumed_mucs.remove(&room);
                 self.joined_mucs.remove(&room);
                 self.muc_configured_rooms.remove(&room);
                 self.muc_occupants.remove(&room);
@@ -3366,6 +4089,14 @@ impl AccountSession {
                 }
                 Ok(json!({ "moderated": true, "roomJid": room, "stanzaId": stanza_id }))
             }
+            _ => unreachable!("command variant dispatched to another bucket"),
+        }
+    }
+
+    #[inline(never)]
+    async fn execute_command_inner_part2(&mut self, cmd: CoreCommand) -> CoreResult<Value> {
+        self.initialize().await?;
+        match cmd {
             CoreCommand::ListBookmarks { cache_only, .. } => {
                 let bookmarks = if !cache_only && self.is_connected() {
                     self.fetch_bookmarks_internal().await?
@@ -3395,6 +4126,7 @@ impl AccountSession {
                         persist_items: Some(true),
                         access_model: Some(AccessModel::Whitelist),
                         max_items: Some(MaxItems::Max),
+                        send_last_published_item: Some(SendLastPublished::Never),
                         ..PublishOptions::default()
                     };
                     self.send_pep_publish_with_reconfigure(
@@ -3407,6 +4139,7 @@ impl AccountSession {
                 }
                 let mut rec = bookmark;
                 rec.room_jid = bm.jid.clone();
+                self.known_muc_jids.insert(bm.jid.clone());
                 self.store.upsert_bookmark(&rec).await?;
                 self.sync_room_notify_level_from_bookmark(&bm.jid, rec.notify_level.as_deref())
                     .await?;
@@ -3425,6 +4158,17 @@ impl AccountSession {
                     self.require_client_mut()?.send_iq(iq).await?;
                 }
                 let removed = self.store.remove_bookmark(&room).await?;
+                if removed
+                    && self
+                        .store
+                        .get_conversation(&room)
+                        .await
+                        .ok()
+                        .flatten()
+                        .is_none_or(|c| c.kind != ConversationKind::Groupchat)
+                {
+                    self.known_muc_jids.remove(&room);
+                }
                 let all = self.store.list_bookmarks().await?;
                 self.events.emit(CoreEvent::BookmarksUpdated {
                     account_jid: self.account_jid.clone(),
@@ -3442,6 +4186,7 @@ impl AccountSession {
                 passphrase,
                 ..
             } => {
+                let prev_primary_fp = self.openpgp.primary_key().map(|k| k.fingerprint.clone());
                 let info = self
                     .openpgp
                     .generate_or_upgrade_key_with_passphrase(
@@ -3451,7 +4196,8 @@ impl AccountSession {
                     )
                     .await?;
                 if publish && self.is_connected() {
-                    self.publish_public_key_internal().await?;
+                    let retract_fps: Vec<String> = prev_primary_fp.into_iter().collect();
+                    self.publish_public_key_replacing(&retract_fps).await?;
                 }
                 let status = self.openpgp.account_status();
                 self.events.emit(CoreEvent::OpenPgpStatusChanged {
@@ -3547,6 +4293,8 @@ impl AccountSession {
             CoreCommand::RestoreBackup {
                 passphrase, source, ..
             } => {
+                let prev_primary_fp = self.openpgp.primary_key().map(|k| k.fingerprint.clone());
+                let is_pep_source = matches!(source, BackupSource::Pep);
                 let result = match source {
                     BackupSource::Armored { armored } => {
                         self.openpgp
@@ -3580,6 +4328,41 @@ impl AccountSession {
                             .await?
                     }
                 };
+                if is_pep_source && result.used_legacy_normalization && self.is_connected() {
+                    match self
+                        .openpgp
+                        .build_backup_pep_item_async(&passphrase, true)
+                        .await
+                    {
+                        Ok((healed_payload, healed_opts)) => {
+                            if let Err(err) = self
+                                .send_pep_publish_with_reconfigure(
+                                    ns::OPENPGP_SECRET_KEY,
+                                    Some("current"),
+                                    healed_payload,
+                                    Some(&healed_opts),
+                                )
+                                .await
+                            {
+                                tracing::warn!(
+                                    "failed to heal legacy NFKD server backup on PEP: {err}"
+                                );
+                            }
+                        }
+                        Err(err) => {
+                            tracing::warn!(
+                                "failed to build healed server backup payload: {err}"
+                            );
+                        }
+                    }
+                }
+                if let Some(old_fp) = prev_primary_fp {
+                    if self.is_connected()
+                        && !fingerprints_equal(&old_fp, &result.primary_key.fingerprint)
+                    {
+                        let _ = self.publish_public_key_replacing(&[old_fp]).await;
+                    }
+                }
                 let status = self.openpgp.account_status();
                 self.events.emit(CoreEvent::OpenPgpStatusChanged {
                     account_jid: self.account_jid.clone(),
@@ -3619,7 +4402,10 @@ impl AccountSession {
                 let _ = self
                     .redecrypt_pending_messages_scoped(Some(&peer), true)
                     .await;
-                if self.is_connected() && self.openpgp.primary_key().is_some() {
+                if self.is_connected()
+                    && self.openpgp.primary_key().is_some()
+                    && !self.openpgp.is_trust_state_compromised()
+                {
                     let _ = self.sync_verifications_push_internal().await;
                 }
                 Ok(json!({ "verdict": verdict, "keys": keys }))
@@ -3911,6 +4697,14 @@ impl AccountSession {
                     conv.room_require_openpgp = v;
                 }
                 self.store.upsert_conversation(&conv).await?;
+                if archived.is_some() && conv.kind == ConversationKind::Chat && self.is_connected()
+                {
+                    if let Err(err) = self.publish_conversation_list_pep_internal().await {
+                        tracing::warn!(
+                            "conversation list PEP publish after archive change failed: {err}"
+                        );
+                    }
+                }
 
                 if let Some(level) = notify_level {
                     let kv_key = format!("{KV_CONV_NOTIFY_PREFIX}{bare}");
@@ -3955,6 +4749,7 @@ impl AccountSession {
                                 persist_items: Some(true),
                                 access_model: Some(AccessModel::Whitelist),
                                 max_items: Some(MaxItems::Max),
+                                send_last_published_item: Some(SendLastPublished::Never),
                                 ..PublishOptions::default()
                             };
                             let _ = self
@@ -3984,14 +4779,39 @@ impl AccountSession {
             } => {
                 let bare = canonical_bare_jid(&conversation_jid);
                 let normalized = draft_text.filter(|s| !s.is_empty());
-                let resolved_kind = self
-                    .resolve_conversation_kind(&bare, is_groupchat, None)
-                    .await?;
-                let mut conv = self
-                    .ensure_conversation_exists(&bare, resolved_kind)
-                    .await?;
-                conv.draft_text = normalized.clone();
-                self.store.upsert_conversation(&conv).await?;
+                let conv = if self
+                    .store
+                    .set_conversation_draft(&bare, normalized.as_deref())
+                    .await?
+                {
+                    match self.store.get_conversation(&bare).await? {
+                        Some(existing) => existing,
+                        None => {
+                            let resolved_kind = self
+                                .resolve_conversation_kind(&bare, is_groupchat, None)
+                                .await?;
+                            let mut c = self
+                                .ensure_conversation_exists(&bare, resolved_kind)
+                                .await?;
+                            c.draft_text = normalized.clone();
+                            self.store.upsert_conversation(&c).await?;
+                            c
+                        }
+                    }
+                } else {
+                    let resolved_kind = self
+                        .resolve_conversation_kind(&bare, is_groupchat, None)
+                        .await?;
+                    if resolved_kind == ConversationKind::Groupchat {
+                        self.known_muc_jids.insert(bare.clone());
+                    }
+                    let mut c = self
+                        .ensure_conversation_exists(&bare, resolved_kind)
+                        .await?;
+                    c.draft_text = normalized.clone();
+                    self.store.upsert_conversation(&c).await?;
+                    c
+                };
                 let summary = self.enrich_conversation(conv);
                 self.events.emit(CoreEvent::ConversationUpdated {
                     account_jid: self.account_jid.clone(),
@@ -4519,6 +5339,14 @@ impl AccountSession {
                 }
                 Ok(json!({ "ok": true, "targetId": target_id, "url": url }))
             }
+            _ => unreachable!("command variant dispatched to another bucket"),
+        }
+    }
+
+    #[inline(never)]
+    async fn execute_command_inner_part3(&mut self, cmd: CoreCommand) -> CoreResult<Value> {
+        self.initialize().await?;
+        match cmd {
             CoreCommand::SendPoll {
                 to,
                 question,
@@ -4750,6 +5578,37 @@ impl AccountSession {
                         opt.clone()
                     })
                     .collect();
+                if let Some(ref poll) = poll_def_opt {
+                    if target_poll_msg
+                        .as_ref()
+                        .and_then(|m| m.extras.as_ref())
+                        .and_then(|e| e.poll_closed_at_ms)
+                        .is_some()
+                    {
+                        return Err(CoreError::InvalidArgument("poll is already closed".into()));
+                    }
+                    if let Some(ref dl) = poll.deadline {
+                        if let Ok(dl_dt) = DateTime::parse_from_rfc3339(dl) {
+                            if dl_dt.with_timezone(&Utc) <= now_utc() {
+                                return Err(CoreError::InvalidArgument(
+                                    "poll deadline has already passed".into(),
+                                ));
+                            }
+                        }
+                    }
+                    for emoji in &emojis {
+                        if !poll.options.iter().any(|o| o.emoji == *emoji) {
+                            return Err(CoreError::InvalidArgument(format!(
+                                "unknown poll option '{emoji}'"
+                            )));
+                        }
+                    }
+                    if !poll.allow_multiple && emojis.len() > 1 {
+                        return Err(CoreError::InvalidArgument(
+                            "poll does not allow multiple selections".into(),
+                        ));
+                    }
+                }
                 let vote_id = next_id("vote");
                 let msg = ChatMessage {
                     id: Some(vote_id.clone()),
@@ -5181,12 +6040,14 @@ impl AccountSession {
             CoreCommand::RotatePrimaryKey {
                 profile, publish, ..
             } => {
+                let prev_primary_fp = self.openpgp.primary_key().map(|k| k.fingerprint.clone());
                 let info = self
                     .openpgp
                     .rotate_primary_key(profile.unwrap_or_default(), self.store.as_ref())
                     .await?;
                 if publish && self.is_connected() {
-                    self.publish_public_key_internal().await?;
+                    let retract_fps: Vec<String> = prev_primary_fp.into_iter().collect();
+                    self.publish_public_key_replacing(&retract_fps).await?;
                 }
                 let status = self.openpgp.account_status();
                 self.events.emit(CoreEvent::OpenPgpStatusChanged {
@@ -5213,12 +6074,14 @@ impl AccountSession {
                 publish,
                 ..
             } => {
+                let prev_primary_fp = self.openpgp.primary_key().map(|k| k.fingerprint.clone());
                 let info = self
                     .openpgp
                     .promote_secondary_key(&fingerprint, self.store.as_ref())
                     .await?;
                 if publish && self.is_connected() {
-                    self.publish_public_key_internal().await?;
+                    let retract_fps: Vec<String> = prev_primary_fp.into_iter().collect();
+                    self.publish_public_key_replacing(&retract_fps).await?;
                 }
                 let status = self.openpgp.account_status();
                 self.events.emit(CoreEvent::OpenPgpStatusChanged {
@@ -5259,6 +6122,15 @@ impl AccountSession {
             }
             CoreCommand::RetractServerPublishedKey { fingerprint, .. } => {
                 let target_fp = to_xep0373_fingerprint(&fingerprint);
+                if self
+                    .openpgp
+                    .primary_key()
+                    .is_some_and(|p| fingerprints_equal(&p.fingerprint, &target_fp))
+                {
+                    return Err(CoreError::OpenPgp(
+                        "cannot retract active local primary key".into(),
+                    ));
+                }
                 let node = ox_public_key_node(&target_fp);
                 let _ = self
                     .require_client_mut()?
@@ -5277,6 +6149,11 @@ impl AccountSession {
                     Some(&list_opts),
                 )
                 .await?;
+                let own_jid = self.account_jid.clone();
+                let _ = self
+                    .openpgp
+                    .ingest_peer_key_list(&own_jid, &remaining, self.store.as_ref())
+                    .await;
                 let _ = self.openpgp.evaluate_own_key_conflict(&remaining, None);
                 let status = self.openpgp.account_status();
                 self.events.emit(CoreEvent::OpenPgpStatusChanged {
@@ -5327,7 +6204,8 @@ impl AccountSession {
                         items
                             .first()
                             .and_then(|i| i.payload.as_ref())
-                            .is_some()
+                            .and_then(|el| parse_ox_secretkey(el).ok())
+                            .is_some_and(|raw| !raw.is_empty())
                     }
                     Err(yakyu_xmpp::XmppError::StanzaError(ref info))
                         if info.condition == "item-not-found" =>
@@ -5356,7 +6234,12 @@ impl AccountSession {
                 ..
             } => match strategy.as_str() {
                 "overwriteServer" => {
-                    self.publish_public_key_internal().await?;
+                    let existing = self.query_own_published_keys().await.unwrap_or_default();
+                    let retract_fps: Vec<String> = existing
+                        .iter()
+                        .map(|e| e.fingerprint.clone())
+                        .collect();
+                    self.publish_public_key_replacing(&retract_fps).await?;
                     self.openpgp.set_own_key_conflict(None);
                     let status = self.openpgp.account_status();
                     self.events.emit(CoreEvent::OpenPgpStatusChanged {
@@ -5389,6 +6272,20 @@ impl AccountSession {
                         .openpgp
                         .restore_backup_from_pep_element(payload, pass, self.store.as_ref())
                         .await?;
+                    if res.used_legacy_normalization && self.is_connected() {
+                        if let Ok((healed_payload, healed_opts)) =
+                            self.openpgp.build_backup_pep_item_async(pass, true).await
+                        {
+                            let _ = self
+                                .send_pep_publish_with_reconfigure(
+                                    ns::OPENPGP_SECRET_KEY,
+                                    Some("current"),
+                                    healed_payload,
+                                    Some(&healed_opts),
+                                )
+                                .await;
+                        }
+                    }
                     self.openpgp.set_own_key_conflict(None);
                     let status = self.openpgp.account_status();
                     self.events.emit(CoreEvent::OpenPgpStatusChanged {
@@ -5452,6 +6349,7 @@ impl AccountSession {
                 // XEP-0045 status `201` presence NEVER overwrites room config with an
                 // empty instant-room `<x type='submit'/>`.
                 self.muc_configured_rooms.insert(room.clone());
+                self.known_muc_jids.insert(room.clone());
                 let presence = build_muc_join_presence(&room, &nick, &MucJoinOptions::default());
                 if let Err(err) = self.require_client_mut()?.send_stanza(presence).await {
                     self.muc_configured_rooms.remove(&room);
@@ -5524,6 +6422,7 @@ impl AccountSession {
                 }
                 self.joined_mucs.insert(room.clone());
                 self.joining_mucs.remove(&room);
+                self.joining_mucs_started_at_ms.remove(&room);
                 self.muc_nicks.insert(room.clone(), nick.clone());
                 self.muc_base_nicks.insert(room.clone(), nick.clone());
                 self.drain_buffered_events().await?;
@@ -5553,9 +6452,13 @@ impl AccountSession {
                     .await?;
                 self.joined_mucs.remove(&room);
                 self.joining_mucs.remove(&room);
+                self.joining_mucs_started_at_ms.remove(&room);
+                self.sm_resumed_mucs.remove(&room);
                 self.muc_configured_rooms.remove(&room);
                 self.muc_nicks.remove(&room);
                 self.muc_base_nicks.remove(&room);
+                self.muc_join_retries.remove(&room);
+                self.muc_join_passwords.remove(&room);
                 self.muc_occupants.remove(&room);
                 self.muc_subjects.remove(&room);
                 self.events.emit(CoreEvent::MucLeft {
@@ -5575,6 +6478,8 @@ impl AccountSession {
                     .send_iq(build_disco_info_get_iq(&room, None, None))
                     .await?;
                 let info = parse_disco_info(&reply)?;
+                self.muc_room_features
+                    .insert(room.clone(), info.features.clone());
                 let room_name = info
                     .identities
                     .first()
@@ -5763,6 +6668,7 @@ impl AccountSession {
             | CoreCommand::ListAccounts => Err(CoreError::InvalidArgument(
                 "account-registry command must be dispatched through YakyuRuntime".into(),
             )),
+            _ => unreachable!("command variant already matched in execute_command_inner"),
         }
     }
 
@@ -6010,6 +6916,7 @@ impl AccountSession {
                 .collect(),
             muc_nicks: self.muc_nicks.clone(),
             muc_subjects: self.muc_subjects.clone(),
+            contact_presences: self.contact_presences.clone(),
             server_features: self.server_features.clone(),
             upload_service_jid: self.upload_service_jid.clone(),
             upload_max_file_size: self.upload_max_file_size,
@@ -6172,18 +7079,8 @@ impl AccountSession {
         force: bool,
     ) -> CoreResult<Value> {
         let mut avatars = serde_json::Map::new();
-        let mut cached_map: BTreeMap<String, Value> = BTreeMap::new();
-        if !force {
-            for (k, bytes) in self.store.list_kv_prefix(KV_NS_AVATAR_CACHE, "").await? {
-                if let Ok(val) = serde_json::from_slice::<Value>(&bytes) {
-                    cached_map.insert(k, val);
-                }
-            }
-        }
-
-        let now = now_ms();
         let mut seen_keys = BTreeSet::new();
-        let mut to_fetch: Vec<(String, String)> = Vec::new();
+        let mut requested: Vec<(String, String)> = Vec::new();
         for raw_jid in jids {
             let trimmed = raw_jid.trim();
             if trimmed.is_empty() {
@@ -6191,13 +7088,28 @@ impl AccountSession {
             }
             let lower = trimmed.to_ascii_lowercase();
             let cache_key = if lower.contains('/') {
-                lower.clone()
+                lower
             } else {
                 canonical_bare_jid(trimmed)
             };
-            if !seen_keys.insert(cache_key.clone()) {
-                continue;
+            if seen_keys.insert(cache_key.clone()) {
+                requested.push((cache_key, trimmed.to_owned()));
             }
+        }
+
+        let mut cached_map: BTreeMap<String, Value> = BTreeMap::new();
+        if !force && !requested.is_empty() {
+            let keys: Vec<String> = requested.iter().map(|(k, _)| k.clone()).collect();
+            for (k, bytes) in self.store.get_kv_many(KV_NS_AVATAR_CACHE, &keys).await? {
+                if let Ok(val) = serde_json::from_slice::<Value>(&bytes) {
+                    cached_map.insert(k, val);
+                }
+            }
+        }
+
+        let now = now_ms();
+        let mut to_fetch: Vec<(String, String)> = Vec::new();
+        for (cache_key, raw_jid) in requested {
             if !force {
                 if let Some(val) = cached_map.get(&cache_key) {
                     if let Some(miss_ts) = val.get("cachedMissAtMs").and_then(Value::as_i64) {
@@ -6210,7 +7122,7 @@ impl AccountSession {
                     }
                 }
             }
-            to_fetch.push((cache_key, trimmed.to_owned()));
+            to_fetch.push((cache_key, raw_jid));
         }
 
         if to_fetch.is_empty() || !self.is_connected() {
@@ -6296,7 +7208,7 @@ impl AccountSession {
                             Some(&bare),
                             ns::AVATAR_DATA,
                             Some(&info.id),
-                            Some(1),
+                            None,
                             None,
                         );
                         round2_meta.push(Round2Req::PepData {
@@ -6767,6 +7679,7 @@ impl AccountSession {
             ns::DISCO_INFO.to_owned(),
             ns::CAPS.to_owned(),
             ns::PING.to_owned(),
+            ns::TIME.to_owned(),
             ns::MUC.to_owned(),
             ns::RECEIPTS.to_owned(),
             ns::CHATSTATES.to_owned(),
@@ -6783,6 +7696,7 @@ impl AccountSession {
             ns::FLUUX_VERIFICATIONS_NOTIFY.to_owned(),
             ns::AVATAR_METADATA_NOTIFY.to_owned(),
             ns::FLUUX_SAVED_MESSAGES_NOTIFY.to_owned(),
+            ns::FLUUX_CONVERSATIONS_NOTIFY.to_owned(),
             ns::FLUUX_IGNORED_NOTIFY.to_owned(),
         ];
         DiscoInfo {
@@ -6792,10 +7706,13 @@ impl AccountSession {
         }
     }
 
-    fn client_caps_pair(&self) -> (&'static str, String) {
-        let info = self.client_disco_info();
-        let ver = calculate_caps_hash(&info.identities, &info.features);
-        (YAKYU_CAPS_NODE, ver)
+    fn client_caps_pair(&self) -> (&'static str, &'static str) {
+        static CACHED_VER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let ver = CACHED_VER.get_or_init(|| {
+            let info = self.client_disco_info();
+            calculate_caps_hash(&info.identities, &info.features)
+        });
+        (YAKYU_CAPS_NODE, ver.as_str())
     }
 
     /// Publish a PEP item with `<publish-options>`, automatically recovering from XEP-0060
@@ -6880,6 +7797,11 @@ impl AccountSession {
             Err(_) => return Ok(()),
         };
         let own_jid = self.account_jid.clone();
+        let local_fp_opt = self
+            .openpgp
+            .primary_key()
+            .map(|p| to_xep0373_fingerprint(&p.fingerprint));
+        let mut server_pub_armored: Option<String> = None;
         // Cache own announced keys (including sibling devices) for multi-device PKESK fan-out.
         // Fetch missing keys BEFORE committing `is_active` transitions so transient fetch failures
         // never deactivate previously cached keys.
@@ -6888,46 +7810,130 @@ impl AccountSession {
             .missing_peer_key_fingerprints(&own_jid, &entries, false, self.store.as_ref())
             .await
         {
-            let mut fetch_aborted = false;
-            let mut rejected_fps = BTreeSet::new();
-            for fp in missing_fps
+            let capped_fps: Vec<String> = missing_fps
                 .into_iter()
                 .take(yakyu_xmpp::stanza::pep::MAX_OX_PUBLIC_KEYS_PER_PEER)
-            {
-                let node = ox_public_key_node(&fp);
-                let key_iq = build_pep_query_iq(None, &node, None, Some(1), None);
-                match self.require_client_mut()?.send_iq(key_iq).await {
-                    Ok(key_reply) => {
-                        if let Ok(key_items) = parse_pep_items_iq(&key_reply) {
-                            if let Some(el) = key_items.first().and_then(|i| i.payload.as_ref()) {
-                                if let Ok(raw) = parse_ox_pubkey(el) {
-                                    if self
-                                        .openpgp
-                                        .ingest_peer_pubkey(
-                                            &own_jid,
-                                            Some(&fp),
-                                            &raw,
-                                            self.store.as_ref(),
-                                        )
-                                        .await
-                                        .is_err()
-                                    {
-                                        rejected_fps
-                                            .insert(yakyu_openpgp::to_xep0373_fingerprint(&fp));
-                                    }
+                .collect();
+            let mut fetch_aborted = false;
+            let mut rejected_fps = BTreeSet::new();
+            if !capped_fps.is_empty() {
+                let upper_items: Vec<(String, String, String)> = capped_fps
+                    .into_iter()
+                    .map(|fp| {
+                        let upper_fp = to_xep0373_fingerprint(&fp);
+                        let node = ox_public_key_node(&upper_fp);
+                        (fp, upper_fp, node)
+                    })
+                    .collect();
+                let key_iqs: Vec<Element> = upper_items
+                    .iter()
+                    .map(|(_, _, node)| build_pep_query_iq(None, node, None, Some(1), None))
+                    .collect();
+                match self
+                    .require_client_mut()?
+                    .send_iqs_pipelined(key_iqs, Some(5_000))
+                    .await
+                {
+                    Ok(mut replies) => {
+                        // #528 interop: batch lowercase fallbacks for `<item-not-found/>` or empty misses.
+                        let mut lower_indices: Vec<usize> = Vec::new();
+                        let mut lower_iqs: Vec<Element> = Vec::new();
+                        for (idx, (_, upper_fp, node)) in upper_items.iter().enumerate() {
+                            let should_try_lowercase = match &replies[idx] {
+                                Err(yakyu_xmpp::XmppError::StanzaError(info))
+                                    if info.condition == "item-not-found" =>
+                                {
+                                    true
+                                }
+                                Ok(reply) => parse_pep_items_iq(reply)
+                                    .map(|items| {
+                                        items.first().and_then(|i| i.payload.as_ref()).is_none()
+                                    })
+                                    .unwrap_or(false),
+                                _ => false,
+                            };
+                            if should_try_lowercase {
+                                let lower_node = format!(
+                                    "{}:{}",
+                                    ns::OPENPGP_PUBLIC_KEYS,
+                                    upper_fp.to_ascii_lowercase()
+                                );
+                                if lower_node != *node {
+                                    lower_indices.push(idx);
+                                    lower_iqs.push(build_pep_query_iq(
+                                        None,
+                                        &lower_node,
+                                        None,
+                                        Some(1),
+                                        None,
+                                    ));
                                 }
                             }
                         }
+                        if !lower_iqs.is_empty() {
+                            if let Ok(lower_replies) = self
+                                .require_client_mut()?
+                                .send_iqs_pipelined(lower_iqs, Some(5_000))
+                                .await
+                            {
+                                for (slot_idx, lower_res) in
+                                    lower_indices.into_iter().zip(lower_replies)
+                                {
+                                    replies[slot_idx] = lower_res;
+                                }
+                            }
+                        }
+                        for ((fp, upper_fp, _), reply_res) in
+                            upper_items.into_iter().zip(replies)
+                        {
+                            match reply_res {
+                                Ok(key_reply) => {
+                                    if let Ok(key_items) = parse_pep_items_iq(&key_reply) {
+                                        if let Some(el) =
+                                            key_items.first().and_then(|i| i.payload.as_ref())
+                                        {
+                                            if let Ok(raw) = parse_ox_pubkey(el) {
+                                                if local_fp_opt.as_deref().is_some_and(|lfp| {
+                                                    fingerprints_equal(lfp, &fp)
+                                                }) {
+                                                    server_pub_armored =
+                                                        base64_decode_openpgp_block(
+                                                            &B64.encode(&raw),
+                                                            OpenPgpBlockKind::PublicKey,
+                                                        )
+                                                        .ok();
+                                                }
+                                                if self
+                                                    .openpgp
+                                                    .ingest_peer_pubkey(
+                                                        &own_jid,
+                                                        Some(&fp),
+                                                        &raw,
+                                                        self.store.as_ref(),
+                                                    )
+                                                    .await
+                                                    .is_err()
+                                                {
+                                                    rejected_fps.insert(upper_fp);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                Err(
+                                    yakyu_xmpp::XmppError::Timeout(_)
+                                    | yakyu_xmpp::XmppError::Disconnected(_)
+                                    | yakyu_xmpp::XmppError::Transport(_),
+                                ) => {
+                                    fetch_aborted = true;
+                                }
+                                Err(_) => {}
+                            }
+                        }
                     }
-                    Err(
-                        yakyu_xmpp::XmppError::Timeout(_)
-                        | yakyu_xmpp::XmppError::Disconnected(_)
-                        | yakyu_xmpp::XmppError::Transport(_),
-                    ) => {
+                    Err(_) => {
                         fetch_aborted = true;
-                        break;
                     }
-                    Err(_) => {}
                 }
             }
             let effective_entries: Vec<_> = entries
@@ -6955,27 +7961,54 @@ impl AccountSession {
                     .await;
             }
         }
-        let mut server_pub_armored: Option<String> = None;
-        if let Some(local_fp) = self
-            .openpgp
-            .primary_key()
-            .map(|p| to_xep0373_fingerprint(&p.fingerprint))
-        {
-            if entries
-                .iter()
-                .any(|e| fingerprints_equal(&e.fingerprint, &local_fp))
-            {
-                let node = ox_public_key_node(&local_fp);
-                let key_iq = build_pep_query_iq(None, &node, None, Some(1), None);
-                if let Ok(reply) = self.require_client_mut()?.send_iq(key_iq).await {
-                    if let Ok(items) = parse_pep_items_iq(&reply) {
-                        if let Some(el) = items.first().and_then(|i| i.payload.as_ref()) {
-                            if let Ok(raw) = parse_ox_pubkey(el) {
-                                server_pub_armored = base64_decode_openpgp_block(
-                                    &B64.encode(&raw),
-                                    OpenPgpBlockKind::PublicKey,
-                                )
-                                .ok();
+        if server_pub_armored.is_none() {
+            if let Some(local_fp) = local_fp_opt {
+                if entries
+                    .iter()
+                    .any(|e| fingerprints_equal(&e.fingerprint, &local_fp))
+                {
+                    let node = ox_public_key_node(&local_fp);
+                    let key_iq = build_pep_query_iq(None, &node, None, Some(1), None);
+                    let mut reply_res = self
+                        .require_client_mut()?
+                        .send_iq_with_timeout(key_iq, 5_000)
+                        .await;
+                    let should_try_lowercase = match &reply_res {
+                        Err(yakyu_xmpp::XmppError::StanzaError(info))
+                            if info.condition == "item-not-found" =>
+                        {
+                            true
+                        }
+                        Ok(reply) => parse_pep_items_iq(reply)
+                            .map(|items| items.first().and_then(|i| i.payload.as_ref()).is_none())
+                            .unwrap_or(false),
+                        _ => false,
+                    };
+                    if should_try_lowercase {
+                        let lower_node = format!(
+                            "{}:{}",
+                            ns::OPENPGP_PUBLIC_KEYS,
+                            local_fp.to_ascii_lowercase()
+                        );
+                        if lower_node != node {
+                            let lower_iq =
+                                build_pep_query_iq(None, &lower_node, None, Some(1), None);
+                            reply_res = self
+                                .require_client_mut()?
+                                .send_iq_with_timeout(lower_iq, 5_000)
+                                .await;
+                        }
+                    }
+                    if let Ok(reply) = reply_res {
+                        if let Ok(items) = parse_pep_items_iq(&reply) {
+                            if let Some(el) = items.first().and_then(|i| i.payload.as_ref()) {
+                                if let Ok(raw) = parse_ox_pubkey(el) {
+                                    server_pub_armored = base64_decode_openpgp_block(
+                                        &B64.encode(&raw),
+                                        OpenPgpBlockKind::PublicKey,
+                                    )
+                                    .ok();
+                                }
                             }
                         }
                     }
@@ -7000,6 +8033,11 @@ impl AccountSession {
     }
 
     async fn sync_verifications_push_internal(&mut self) -> CoreResult<()> {
+        if self.openpgp.is_trust_state_compromised() {
+            return Err(CoreError::OpenPgp(
+                "refusing to publish verification sync while trust state is compromised".into(),
+            ));
+        }
         let (payload, opts) = self
             .openpgp
             .build_verification_sync_pep_item(self.store.as_ref())
@@ -7017,9 +8055,14 @@ impl AccountSession {
     async fn sync_verifications_pull_internal(
         &mut self,
     ) -> CoreResult<Option<crate::e2ee::VerificationSyncOutcome>> {
+        let nodes: &[&str] = if self.openpgp.is_sets_adopted() {
+            &[VERIFICATION_SETS_NODE]
+        } else {
+            &[VERIFICATION_SETS_NODE, LEGACY_VERIFICATIONS_NODE]
+        };
         let mut payload: Option<Element> = None;
-        for node in [VERIFICATION_SETS_NODE, LEGACY_VERIFICATIONS_NODE] {
-            let iq = build_pep_query_iq(None, node, Some("current"), Some(1), None);
+        for &node in nodes {
+            let iq = build_pep_query_iq(None, node, Some("current"), None, None);
             let reply = match self.require_client_mut()?.send_iq(iq).await {
                 Ok(r) => r,
                 Err(yakyu_xmpp::XmppError::StanzaError(ref info))
@@ -7027,7 +8070,10 @@ impl AccountSession {
                 {
                     continue;
                 }
-                Err(err) => return Err(CoreError::Xmpp(err)),
+                Err(err) => {
+                    tracing::warn!("verification sync pull on '{node}' failed: {err}");
+                    return Err(CoreError::Xmpp(err));
+                }
             };
             let items = parse_pep_items_iq(&reply)?;
             if let Some(el) = items.into_iter().next().and_then(|i| i.payload) {
@@ -7040,14 +8086,18 @@ impl AccountSession {
                 .openpgp
                 .apply_verification_sync_element(payload, self.store.as_ref())
                 .await?;
-            self.events.emit(CoreEvent::TrustStateChanged {
-                account_jid: self.account_jid.clone(),
-                verdict: self.openpgp.trust_verdict().clone(),
-                peer_jid: None,
-            });
             self.emit_openpgp_status_if_pqc_pins_changed();
-            self.emit_all_peer_keys_updated();
-            let _ = self.redecrypt_pending_messages_scoped(None, true).await;
+            if outcome.applied
+                && (outcome.changed_decisions > 0 || !outcome.changed_peers.is_empty())
+            {
+                self.events.emit(CoreEvent::TrustStateChanged {
+                    account_jid: self.account_jid.clone(),
+                    verdict: self.openpgp.trust_verdict().clone(),
+                    peer_jid: None,
+                });
+                self.emit_all_peer_keys_updated();
+                let _ = self.redecrypt_pending_messages_scoped(None, true).await;
+            }
             Ok(Some(outcome))
         } else {
             Ok(None)
@@ -7066,6 +8116,12 @@ impl AccountSession {
 
     /// Deduplicated, cooldown-gated peer OpenPGP key discovery so live traffic and MAM
     /// never spam PEP IQs on every message. Returns `true` if a PEP fetch succeeded.
+    fn record_peer_discovery_cooldown(&mut self, peer: String, now: i64) {
+        self.peer_discovery_cooldown_ms
+            .retain(|_, last_ms| now.saturating_sub(*last_ms) < PEER_DISCOVERY_COOLDOWN_MS);
+        self.peer_discovery_cooldown_ms.insert(peer, now);
+    }
+
     async fn discover_peer_keys_if_needed(&mut self, peer_jid: &str) -> bool {
         let peer = canonical_bare_jid(peer_jid);
         if peer.is_empty() || !peer.contains('@') || !self.is_connected() {
@@ -7077,7 +8133,7 @@ impl AccountSession {
                 return false;
             }
         }
-        self.peer_discovery_cooldown_ms.insert(peer.clone(), now);
+        self.record_peer_discovery_cooldown(peer.clone(), now);
         self.discover_peer_keys_internal(&peer).await.is_ok()
     }
 
@@ -7086,46 +8142,43 @@ impl AccountSession {
             return VecDeque::new();
         }
         let mut candidates: BTreeSet<String> = std::mem::take(&mut self.pending_discovery_peers);
+        let mut groupchat_convs: BTreeSet<String> = BTreeSet::new();
 
         if let Ok(convs) = self.store.list_conversations().await {
             for conv in convs {
-                if candidates.len() >= MAX_BOOTSTRAP_PEER_DISCOVERIES {
-                    break;
-                }
-                if conv.kind == ConversationKind::Chat
+                if conv.kind == ConversationKind::Groupchat {
+                    groupchat_convs.insert(conv.jid);
+                } else if candidates.len() < MAX_BOOTSTRAP_PEER_DISCOVERIES
                     && !self.openpgp.has_cached_active_peer_key(&conv.jid)
                 {
-                    candidates.insert(conv.jid.clone());
+                    candidates.insert(conv.jid);
                 }
-                if let Ok(recent) = self
-                    .store
-                    .list_messages(&MessagePageQuery {
-                        conversation_jid: conv.jid.clone(),
-                        before_timestamp_ms: None,
-                        before_id: None,
-                        limit: 25,
-                    })
-                    .await
-                {
-                    for m in recent {
-                        let needs_key = m.security.as_ref().is_some_and(|s| {
-                            matches!(s.trust, MessageTrust::Untrusted | MessageTrust::Rejected)
-                        });
-                        if !needs_key {
-                            continue;
+            }
+        }
+
+        if candidates.len() < MAX_BOOTSTRAP_PEER_DISCOVERIES {
+            if let Ok(pending) = self.store.list_pending_openpgp_messages(None).await {
+                for m in pending {
+                    if candidates.len() >= MAX_BOOTSTRAP_PEER_DISCOVERIES {
+                        break;
+                    }
+                    let needs_key = m.security.as_ref().is_some_and(|s| {
+                        matches!(s.trust, MessageTrust::Untrusted | MessageTrust::Rejected)
+                    });
+                    if !needs_key {
+                        continue;
+                    }
+                    if !groupchat_convs.contains(&m.conversation_jid) {
+                        if !m.outgoing {
+                            candidates.insert(canonical_bare_jid(&m.sender_jid));
                         }
-                        if conv.kind == ConversationKind::Chat {
-                            if !m.outgoing {
-                                candidates.insert(canonical_bare_jid(&m.sender_jid));
-                            }
-                        } else if let Some(ref raw_xml) = m.raw_xml {
-                            if let Ok(raw_el) = raw_xml.parse::<Element>() {
-                                if let Ok(parsed) = parse_message(&raw_el) {
-                                    if let Some(real_jid) = parsed.muc_sender_jid {
-                                        let bare = canonical_bare_jid(&real_jid);
-                                        if bare != self.account_jid {
-                                            candidates.insert(bare);
-                                        }
+                    } else if let Some(ref raw_xml) = m.raw_xml {
+                        if let Ok(raw_el) = raw_xml.parse::<Element>() {
+                            if let Ok(parsed) = parse_message(&raw_el) {
+                                if let Some(real_jid) = parsed.muc_sender_jid {
+                                    let bare = canonical_bare_jid(&real_jid);
+                                    if bare != self.account_jid {
+                                        candidates.insert(bare);
                                     }
                                 }
                             }
@@ -7296,6 +8349,7 @@ impl AccountSession {
             if let Some(bm) = parse_bookmark_item(&wrapper) {
                 let room_bare = canonical_bare_jid(&bm.jid);
                 remote_jids.insert(room_bare.clone());
+                self.known_muc_jids.insert(room_bare.clone());
                 if !bm.foreign_extensions.is_empty() {
                     self.bookmark_foreign_extensions
                         .insert(room_bare.clone(), bm.foreign_extensions);
@@ -7348,8 +8402,36 @@ impl AccountSession {
     }
 
     async fn publish_public_key_internal(&mut self) -> CoreResult<()> {
+        self.publish_public_key_replacing(&[]).await
+    }
+
+    async fn publish_public_key_replacing(&mut self, retract_fps: &[String]) -> CoreResult<()> {
         let existing = self.query_own_published_keys().await.unwrap_or_default();
-        let items = self.openpgp.publish_public_key_items_with_existing(&existing)?;
+        let new_primary_fp = self
+            .openpgp
+            .primary_key()
+            .map(|k| to_xep0373_fingerprint(&k.fingerprint));
+        let fps_to_retract: Vec<String> = retract_fps
+            .iter()
+            .map(|fp| to_xep0373_fingerprint(fp))
+            .filter(|fp| {
+                !fp.is_empty()
+                    && new_primary_fp
+                        .as_deref()
+                        .is_none_or(|cur| !fingerprints_equal(cur, fp))
+            })
+            .collect();
+        let filtered_existing: Vec<OxPublicKeyMetadata> = existing
+            .into_iter()
+            .filter(|e| {
+                !fps_to_retract
+                    .iter()
+                    .any(|r| fingerprints_equal(&e.fingerprint, r))
+            })
+            .collect();
+        let items = self
+            .openpgp
+            .publish_public_key_items_with_existing(&filtered_existing)?;
         for (node, item_id, payload, opts) in items {
             self.send_pep_publish_with_reconfigure(
                 &node,
@@ -7359,8 +8441,282 @@ impl AccountSession {
             )
             .await?;
         }
+        for old_fp in &fps_to_retract {
+            let old_node = ox_public_key_node(old_fp);
+            let _ = self
+                .require_client_mut()?
+                .send_iq(build_pep_delete_node_iq(&old_node, None))
+                .await;
+        }
+        let mut remaining: Vec<OxPublicKeyMetadata> = filtered_existing
+            .into_iter()
+            .filter(|e| {
+                new_primary_fp
+                    .as_deref()
+                    .is_none_or(|cur| !fingerprints_equal(&e.fingerprint, cur))
+            })
+            .collect();
+        if let Some(primary) = self.openpgp.primary_key() {
+            let date = if primary.created_at.trim().is_empty() {
+                now_utc().to_rfc3339_opts(SecondsFormat::Secs, true)
+            } else {
+                primary.created_at.clone()
+            };
+            remaining.push(OxPublicKeyMetadata {
+                fingerprint: to_xep0373_fingerprint(&primary.fingerprint),
+                date,
+                is_v6: primary.version >= 6,
+            });
+        }
+        let own_jid = self.account_jid.clone();
+        let _ = self
+            .openpgp
+            .ingest_peer_key_list(&own_jid, &remaining, self.store.as_ref())
+            .await;
         self.openpgp.mark_published_on_server(true);
         Ok(())
+    }
+
+    async fn prefetch_autojoin_non_anonymous_disco(&mut self, rooms: &[String]) -> BTreeSet<String> {
+        let mut acked_rooms = BTreeSet::new();
+        if rooms.is_empty() {
+            return acked_rooms;
+        }
+        if let Ok(rows) = self
+            .store
+            .list_kv_prefix(KV_NS_CONV_PREFS, KV_CONV_NONANON_ACK_PREFIX)
+            .await
+        {
+            for (k, _) in rows {
+                if let Some(room) = k.strip_prefix(KV_CONV_NONANON_ACK_PREFIX) {
+                    acked_rooms.insert(room.to_owned());
+                }
+            }
+        }
+        if !self.is_connected() {
+            return acked_rooms;
+        }
+        let mut to_query: Vec<String> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for room in rooms {
+            if room.is_empty()
+                || acked_rooms.contains(room)
+                || self.muc_room_features.contains_key(room)
+                || !seen.insert(room.clone())
+            {
+                continue;
+            }
+            to_query.push(room.clone());
+        }
+        if to_query.is_empty() {
+            return acked_rooms;
+        }
+        let iqs: Vec<Element> = to_query
+            .iter()
+            .map(|room| build_disco_info_get_iq(room, None, None))
+            .collect();
+        if let Ok(client) = self.require_client_mut() {
+            if let Ok(replies) = client.send_iqs_pipelined(iqs, Some(1_500)).await {
+                for (room, reply_res) in to_query.into_iter().zip(replies) {
+                    if let Ok(reply) = reply_res {
+                        if let Ok(info) = parse_disco_info(&reply) {
+                            self.muc_room_features.insert(room, info.features);
+                        }
+                    }
+                }
+            }
+        }
+        acked_rooms
+    }
+
+    fn should_skip_autojoin_from_cached_features(
+        &self,
+        room: &str,
+        acked_rooms: &BTreeSet<String>,
+    ) -> bool {
+        if acked_rooms.contains(room) {
+            return false;
+        }
+        let Some(features) = self.muc_room_features.get(room) else {
+            return false;
+        };
+        let is_non_anonymous = features.iter().any(|f| f == "muc_nonanonymous");
+        let is_members_only = features.iter().any(|f| f == "muc_membersonly");
+        is_non_anonymous && !is_members_only
+    }
+
+    async fn sync_account_pep_metadata_internal(&mut self) -> CoreResult<()> {
+        let iqs = vec![
+            build_pep_query_iq(None, ns::MDS_DISPLAYED, None, None, None),
+            build_pep_query_iq(None, ns::FLUUX_CONVERSATIONS, None, None, None),
+        ];
+        let replies = match self
+            .require_client_mut()?
+            .send_iqs_pipelined(iqs, Some(4_000))
+            .await
+        {
+            Ok(r) => r,
+            Err(err) => {
+                tracing::warn!("account PEP metadata sync batch failed: {err}");
+                return Ok(());
+            }
+        };
+        let mut it = replies.into_iter();
+        if let Some(mds_res) = it.next() {
+            match mds_res {
+                Ok(reply) => {
+                    self.apply_mds_displayed_reply(&reply).await?;
+                }
+                Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                    if matches!(
+                        info.condition.as_str(),
+                        "item-not-found" | "feature-not-implemented" | "service-unavailable"
+                    ) => {}
+                Err(err) => {
+                    tracing::warn!("MDS displayed PEP fetch failed: {err}");
+                }
+            }
+        }
+        if let Some(conv_res) = it.next() {
+            match conv_res {
+                Ok(reply) => {
+                    self.apply_conversation_list_pep_reply(&reply).await?;
+                }
+                Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                    if matches!(
+                        info.condition.as_str(),
+                        "item-not-found" | "feature-not-implemented" | "service-unavailable"
+                    ) => {}
+                Err(err) => {
+                    tracing::warn!("conversation list PEP fetch failed: {err}");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn apply_mds_displayed_reply(&mut self, reply: &Element) -> CoreResult<()> {
+        if let Ok(items) = parse_pep_items_iq(reply) {
+            for item in items {
+                if let Some(m) = parse_mds_item(&item) {
+                    let conv = canonical_bare_jid(&m.conversation_jid);
+                    let rec = ReadMarkerRecord {
+                        account_jid: self.account_jid.clone(),
+                        conversation_jid: conv.clone(),
+                        last_read_stanza_id: m.stanza_id,
+                        last_read_at_ms: now_ms(),
+                    };
+                    self.store.put_read_marker(&rec).await?;
+                    self.clear_unread_and_emit_conversation(&conv).await?;
+                    self.events.emit(CoreEvent::ReadMarkerUpdated {
+                        account_jid: self.account_jid.clone(),
+                        marker: rec,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn apply_conversation_list_pep_reply(&mut self, reply: &Element) -> CoreResult<()> {
+        if let Ok(items) = parse_pep_items_iq(reply) {
+            if let Some(entries) = items
+                .first()
+                .and_then(|i| i.payload.as_ref())
+                .and_then(parse_conversation_list_element)
+            {
+                self.apply_conversation_list_pep(&entries).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn apply_conversation_list_pep(&mut self, entries: &[(String, bool)]) -> CoreResult<()> {
+        for (jid, archived) in entries {
+            let bare = canonical_bare_jid(jid);
+            if bare.is_empty() {
+                continue;
+            }
+            let existing_opt = self.store.get_conversation(&bare).await?;
+            let (mut conv, is_new) = match existing_opt {
+                Some(c) => (c, false),
+                None => (
+                    self.ensure_conversation_exists(&bare, ConversationKind::Chat)
+                        .await?,
+                    true,
+                ),
+            };
+            if is_new || conv.archived != *archived {
+                conv.archived = *archived;
+                self.store.upsert_conversation(&conv).await?;
+                let summary = self.enrich_conversation(conv);
+                self.events.emit(CoreEvent::ConversationUpdated {
+                    account_jid: self.account_jid.clone(),
+                    conversation: summary,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    async fn publish_conversation_list_pep_internal(&mut self) -> CoreResult<()> {
+        let convs = self.store.list_conversations().await?;
+        let mut entries: Vec<(String, bool)> = convs
+            .into_iter()
+            .filter(|c| c.kind == ConversationKind::Chat)
+            .map(|c| (canonical_bare_jid(&c.jid), c.archived))
+            .filter(|(j, _)| !j.is_empty())
+            .collect();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        let payload = build_conversation_list_element(&entries);
+        let opts = PublishOptions {
+            persist_items: Some(true),
+            access_model: Some(AccessModel::Whitelist),
+            max_items: Some(MaxItems::Count(1)),
+            ..PublishOptions::default()
+        };
+        self.send_pep_publish_with_reconfigure(
+            ns::FLUUX_CONVERSATIONS,
+            Some("current"),
+            payload,
+            Some(&opts),
+        )
+        .await?;
+        Ok(())
+    }
+
+    async fn remove_roster_ghost_if_none(&mut self, bare: &str) -> CoreResult<()> {
+        let is_none_ghost = self
+            .store
+            .list_roster()
+            .await
+            .ok()
+            .and_then(|roster| {
+                roster
+                    .into_iter()
+                    .find(|entry| canonical_bare_jid(&entry.jid) == bare)
+            })
+            .is_some_and(|entry| entry.subscription == RosterSubscription::None);
+        if is_none_ghost {
+            if self.is_connected() {
+                let iq = build_roster_remove_iq(bare, None);
+                let _ = self.require_client_mut()?.send_iq(iq).await;
+            }
+            let _ = self.store.remove_roster_entry(bare).await?;
+            let roster = self.store.list_roster().await?;
+            self.sync_roster_bare_jids(&roster);
+            self.events.emit(CoreEvent::RosterUpdated {
+                account_jid: self.account_jid.clone(),
+                roster,
+            });
+        }
+        Ok(())
+    }
+
+    async fn store_has_active_peer_cert(&mut self, peer_bare: &str) -> bool {
+        self.openpgp
+            .has_active_peer_cert_cached_or_store(peer_bare, self.store.as_ref())
+            .await
     }
 
     async fn discover_peer_keys_internal(
@@ -7375,14 +8731,16 @@ impl AccountSession {
             Some(1),
             None,
         );
-        let entries = match self.require_client_mut()?.send_iq(list_iq).await {
+        let (entries, confirmed_no_keys) = match self.require_client_mut()?.send_iq(list_iq).await {
             Ok(reply) => {
                 let items = parse_pep_items_iq(&reply)?;
-                items
+                let parsed = items
                     .first()
                     .and_then(|i| i.payload.as_ref())
                     .and_then(parse_ox_public_keys_list)
-                    .unwrap_or_default()
+                    .unwrap_or_default();
+                let empty = parsed.is_empty();
+                (parsed, empty)
             }
             Err(yakyu_xmpp::XmppError::StanzaError(ref info))
                 if matches!(
@@ -7390,55 +8748,196 @@ impl AccountSession {
                     "item-not-found" | "feature-not-implemented" | "service-unavailable"
                 ) =>
             {
-                Vec::new()
+                (Vec::new(), true)
             }
-            Err(err) => return Err(CoreError::Xmpp(err)),
+            Err(err) => {
+                self.openpgp.mark_peer_keyset_incomplete(&peer);
+                return Err(CoreError::Xmpp(err));
+            }
         };
+
+        if confirmed_no_keys {
+            self.openpgp.mark_peer_confirmed_no_keys(&peer);
+            self.openpgp.clear_peer_keyset_incomplete(&peer);
+            self.openpgp.mark_peer_key_fresh(&peer);
+            self.stale_peer_keys_needing_refresh.remove(&peer);
+        } else {
+            self.openpgp.clear_peer_confirmed_no_keys(&peer);
+        }
 
         // Phase 1: always refresh all announced fingerprints on explicit DiscoverPeerKeys
         // WITHOUT deactivating previously cached certs until fetching succeeds, so subkey
         // rotations, expiry renewals, and revocations under the same primary fingerprint are
-        // picked up reliably.
-        let fetch_fps = self
+        // picked up reliably. Pipeline all `<public-keys:FP>` fetches in ONE batch (1 RTT).
+        let fetch_fps: Vec<String> = self
             .openpgp
             .missing_peer_key_fingerprints(&peer, &entries, true, self.store.as_ref())
-            .await?;
-
-        let mut rejected_fps = BTreeSet::new();
-        for fp in fetch_fps
+            .await?
             .into_iter()
             .take(yakyu_xmpp::stanza::pep::MAX_OX_PUBLIC_KEYS_PER_PEER)
-        {
-            let node = ox_public_key_node(&fp);
-            let key_iq = build_pep_query_iq(Some(&peer), &node, None, Some(1), None);
-            match self.require_client_mut()?.send_iq(key_iq).await {
-                Ok(key_reply) => {
-                    if let Ok(key_items) = parse_pep_items_iq(&key_reply) {
-                        if let Some(el) = key_items.first().and_then(|i| i.payload.as_ref()) {
-                            if let Ok(raw) = parse_ox_pubkey(el) {
-                                if self
-                                    .openpgp
-                                    .ingest_peer_pubkey(&peer, Some(&fp), &raw, self.store.as_ref())
-                                    .await
-                                    .is_err()
-                                {
-                                    rejected_fps.insert(yakyu_openpgp::to_xep0373_fingerprint(&fp));
-                                }
+            .collect();
+
+        let mut rejected_fps = BTreeSet::new();
+        let mut any_fetch_incomplete = false;
+
+        if !fetch_fps.is_empty() {
+            let upper_items: Vec<(String, String, String)> = fetch_fps
+                .into_iter()
+                .map(|fp| {
+                    let upper_fp = to_xep0373_fingerprint(&fp);
+                    let node = ox_public_key_node(&upper_fp);
+                    (fp, upper_fp, node)
+                })
+                .collect();
+            let upper_iqs: Vec<Element> = upper_items
+                .iter()
+                .map(|(_, _, node)| build_pep_query_iq(Some(&peer), node, None, Some(1), None))
+                .collect();
+            let mut key_results = match self
+                .require_client_mut()?
+                .send_iqs_pipelined(upper_iqs, Some(10_000))
+                .await
+            {
+                Ok(r) => r,
+                Err(err) => {
+                    self.openpgp.mark_peer_keyset_incomplete(&peer);
+                    return Err(CoreError::Xmpp(err));
+                }
+            };
+
+            // #528 interop: batch lowercase fallbacks ONLY for `<item-not-found/>` (or empty) misses.
+            let mut lower_fallback_indices: Vec<usize> = Vec::new();
+            let mut lower_fallback_iqs: Vec<Element> = Vec::new();
+            for (idx, (_, upper_fp, node)) in upper_items.iter().enumerate() {
+                let should_try_lowercase = match &key_results[idx] {
+                    Err(yakyu_xmpp::XmppError::StanzaError(info))
+                        if info.condition == "item-not-found" =>
+                    {
+                        true
+                    }
+                    Ok(reply) => parse_pep_items_iq(reply)
+                        .map(|items| items.first().and_then(|i| i.payload.as_ref()).is_none())
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                if should_try_lowercase {
+                    let lower_node = format!(
+                        "{}:{}",
+                        ns::OPENPGP_PUBLIC_KEYS,
+                        upper_fp.to_ascii_lowercase()
+                    );
+                    if lower_node != *node {
+                        lower_fallback_indices.push(idx);
+                        lower_fallback_iqs.push(build_pep_query_iq(
+                            Some(&peer),
+                            &lower_node,
+                            None,
+                            Some(1),
+                            None,
+                        ));
+                    }
+                }
+            }
+            if !lower_fallback_iqs.is_empty() {
+                match self
+                    .require_client_mut()?
+                    .send_iqs_pipelined(lower_fallback_iqs, Some(10_000))
+                    .await
+                {
+                    Ok(lower_replies) => {
+                        for (slot_idx, lower_res) in
+                            lower_fallback_indices.into_iter().zip(lower_replies)
+                        {
+                            key_results[slot_idx] = lower_res;
+                        }
+                    }
+                    Err(err) => {
+                        self.openpgp.mark_peer_keyset_incomplete(&peer);
+                        return Err(CoreError::Xmpp(err));
+                    }
+                }
+            }
+
+            for ((fp, upper_fp, _), key_res) in upper_items.into_iter().zip(key_results) {
+                match key_res {
+                    Ok(key_reply) => {
+                        let parsed_raw = parse_pep_items_iq(&key_reply)
+                            .ok()
+                            .and_then(|key_items| {
+                                key_items
+                                    .first()
+                                    .and_then(|i| i.payload.as_ref())
+                                    .and_then(|el| parse_ox_pubkey(el).ok())
+                            });
+                        if let Some(raw) = parsed_raw {
+                            if self
+                                .openpgp
+                                .ingest_peer_pubkey(&peer, Some(&fp), &raw, self.store.as_ref())
+                                .await
+                                .is_err()
+                            {
+                                rejected_fps.insert(upper_fp);
                             }
+                        } else {
+                            // Server definitively returned an empty/unparseable key node payload
+                            // (matching upstream `OpenPGPPluginBase`: exclude this orphaned fp
+                            // rather than poisoning valid sibling keys with `incomplete`).
+                            rejected_fps.insert(upper_fp);
+                        }
+                    }
+                    Err(
+                        err @ (yakyu_xmpp::XmppError::Timeout(_)
+                        | yakyu_xmpp::XmppError::Disconnected(_)
+                        | yakyu_xmpp::XmppError::Transport(_)),
+                    ) => {
+                        // Reuse already-cached validated cert across transient blips (matching
+                        // upstream `OpenPGPPluginBase`); only fail closed when an uncached
+                        // newly-announced fingerprint cannot be fetched transiently.
+                        if matches!(err, yakyu_xmpp::XmppError::Timeout(_))
+                            && self.openpgp.has_cached_cert_for_fp(&peer, &upper_fp)
+                        {
+                            continue;
+                        }
+                        self.openpgp.mark_peer_keyset_incomplete(&peer);
+                        return Err(CoreError::Xmpp(err));
+                    }
+                    Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                        if matches!(
+                            info.condition.as_str(),
+                            "item-not-found"
+                                | "feature-not-implemented"
+                                | "service-unavailable"
+                                | "forbidden"
+                                | "not-authorized"
+                                | "subscription-required"
+                                | "bad-request"
+                                | "malformed-xml"
+                        ) =>
+                    {
+                        // Definitive server-side absence/denial on a single orphaned `<public-keys:FP>`
+                        // node: exclude it cleanly without blocking encryption to remaining valid keys.
+                        rejected_fps.insert(upper_fp);
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            peer = %peer,
+                            fingerprint = %upper_fp,
+                            "peer OpenPGP key node fetch failed transiently: {err}"
+                        );
+                        if !self.openpgp.has_cached_cert_for_fp(&peer, &upper_fp) {
+                            any_fetch_incomplete = true;
                         }
                     }
                 }
-                Err(
-                    err @ (yakyu_xmpp::XmppError::Timeout(_)
-                    | yakyu_xmpp::XmppError::Disconnected(_)
-                    | yakyu_xmpp::XmppError::Transport(_)),
-                ) => {
-                    // Fail closed immediately on transport/timeout errors without mutating
-                    // previously cached active certs or emitting an empty PeerKeysUpdated.
-                    return Err(CoreError::Xmpp(err));
-                }
-                Err(_) => {}
             }
+        }
+
+        if any_fetch_incomplete {
+            self.openpgp.mark_peer_keyset_incomplete(&peer);
+            return Err(CoreError::OpenPgp(format!(
+                "peer {peer} advertised {} OpenPGP key(s) on PEP but one or more key fetches failed",
+                entries.len()
+            )));
         }
 
         // Phase 2: only commit `is_active` transitions if entries is empty, at least one cert
@@ -7458,6 +8957,7 @@ impl AccountSession {
                 .has_any_cached_key_for_entries(&peer, &effective_entries, self.store.as_ref())
                 .await?
         {
+            self.openpgp.mark_peer_keyset_incomplete(&peer);
             return Err(CoreError::OpenPgp(format!(
                 "peer {peer} advertised {} OpenPGP key(s) on PEP but none could be fetched",
                 entries.len()
@@ -7467,6 +8967,9 @@ impl AccountSession {
             .openpgp
             .ingest_peer_key_list(&peer, &effective_entries, self.store.as_ref())
             .await?;
+        self.openpgp.clear_peer_keyset_incomplete(&peer);
+        self.openpgp.mark_peer_key_fresh(&peer);
+        self.stale_peer_keys_needing_refresh.remove(&peer);
 
         let summaries = self
             .openpgp
@@ -7479,6 +8982,315 @@ impl AccountSession {
             keys: summaries.clone(),
         });
         Ok(summaries)
+    }
+
+    /// Discover/refresh OpenPGP keys for multiple peers in 2 pipelined RTTs:
+    /// 1) ONE pipelined batch of `<public-keys>` list IQs for all `peers`.
+    /// 2) ONE pipelined batch of `<public-keys:FP>` node IQs across all announced fingerprints
+    ///    (plus one optional lowercase fallback batch for `#528` misses).
+    async fn discover_multiple_peer_keys_pipelined(&mut self, peers: &[String]) -> CoreResult<()> {
+        if peers.is_empty() || !self.is_connected() {
+            return Ok(());
+        }
+        let list_iqs: Vec<Element> = peers
+            .iter()
+            .map(|peer| {
+                build_pep_query_iq(Some(peer), ns::OPENPGP_PUBLIC_KEYS, None, Some(1), None)
+            })
+            .collect();
+        let list_replies = match self
+            .require_client_mut()?
+            .send_iqs_pipelined(list_iqs, Some(10_000))
+            .await
+        {
+            Ok(r) => r,
+            Err(err) => {
+                for peer in peers {
+                    self.openpgp.mark_peer_keyset_incomplete(peer);
+                }
+                return Err(CoreError::Xmpp(err));
+            }
+        };
+
+        struct PendingPeer {
+            peer: String,
+            entries: Vec<OxPublicKeyMetadata>,
+            rejected_fps: BTreeSet<String>,
+            any_fetch_incomplete: bool,
+        }
+
+        let mut active_peers: Vec<PendingPeer> = Vec::new();
+        let mut key_fetch_meta: Vec<(usize, String, String, String)> = Vec::new();
+        let mut key_fetch_iqs: Vec<Element> = Vec::new();
+
+        for (peer, list_res) in peers.iter().zip(list_replies) {
+            let (entries, confirmed_no_keys) = match list_res {
+                Ok(reply) => match parse_pep_items_iq(&reply) {
+                    Ok(items) => {
+                        let parsed = items
+                            .first()
+                            .and_then(|i| i.payload.as_ref())
+                            .and_then(parse_ox_public_keys_list)
+                            .unwrap_or_default();
+                        let empty = parsed.is_empty();
+                        (parsed, empty)
+                    }
+                    Err(_) => {
+                        self.openpgp.mark_peer_keyset_incomplete(peer);
+                        continue;
+                    }
+                },
+                Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                    if matches!(
+                        info.condition.as_str(),
+                        "item-not-found" | "feature-not-implemented" | "service-unavailable"
+                    ) =>
+                {
+                    (Vec::new(), true)
+                }
+                Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                    if matches!(
+                        info.condition.as_str(),
+                        "forbidden" | "not-authorized" | "subscription-required"
+                    ) =>
+                {
+                    // XEP-0163 PEP defaults to `access_model=presence`: non-subscribed MUC members
+                    // often return `<forbidden/>` / `<subscription-required/>`. If we already hold
+                    // cached keys for them, preserve those; otherwise treat as confirmed keyless
+                    // rather than poisoning encryption for the entire MUC room.
+                    if self.openpgp.has_cached_active_peer_key(peer) {
+                        self.openpgp.clear_peer_keyset_incomplete(peer);
+                        self.openpgp.mark_peer_key_fresh(peer);
+                        self.stale_peer_keys_needing_refresh.remove(peer);
+                        continue;
+                    }
+                    (Vec::new(), true)
+                }
+                Err(_) => {
+                    self.openpgp.mark_peer_keyset_incomplete(peer);
+                    continue;
+                }
+            };
+
+            if confirmed_no_keys {
+                self.openpgp.mark_peer_confirmed_no_keys(peer);
+                self.openpgp.clear_peer_keyset_incomplete(peer);
+                self.openpgp.mark_peer_key_fresh(peer);
+                self.stale_peer_keys_needing_refresh.remove(peer);
+                let _ = self
+                    .openpgp
+                    .ingest_peer_key_list(peer, &entries, self.store.as_ref())
+                    .await;
+                if let Ok(summaries) = self
+                    .openpgp
+                    .peer_key_summaries(peer, self.store.as_ref())
+                    .await
+                {
+                    self.events.emit(CoreEvent::PeerKeysUpdated {
+                        account_jid: self.account_jid.clone(),
+                        peer_jid: peer.clone(),
+                        keys: summaries,
+                    });
+                }
+                continue;
+            }
+            self.openpgp.clear_peer_confirmed_no_keys(peer);
+
+            let Ok(fetch_fps) = self
+                .openpgp
+                .missing_peer_key_fingerprints(peer, &entries, true, self.store.as_ref())
+                .await
+            else {
+                self.openpgp.mark_peer_keyset_incomplete(peer);
+                continue;
+            };
+            let peer_idx = active_peers.len();
+            active_peers.push(PendingPeer {
+                peer: peer.clone(),
+                entries,
+                rejected_fps: BTreeSet::new(),
+                any_fetch_incomplete: false,
+            });
+            for fp in fetch_fps
+                .into_iter()
+                .take(yakyu_xmpp::stanza::pep::MAX_OX_PUBLIC_KEYS_PER_PEER)
+            {
+                let upper_fp = to_xep0373_fingerprint(&fp);
+                let node = ox_public_key_node(&upper_fp);
+                key_fetch_iqs.push(build_pep_query_iq(Some(peer), &node, None, Some(1), None));
+                key_fetch_meta.push((peer_idx, fp, upper_fp, node));
+            }
+        }
+
+        if !key_fetch_iqs.is_empty() {
+            let mut key_results = match self
+                .require_client_mut()?
+                .send_iqs_pipelined(key_fetch_iqs, Some(10_000))
+                .await
+            {
+                Ok(r) => r,
+                Err(err) => {
+                    for p in &active_peers {
+                        self.openpgp.mark_peer_keyset_incomplete(&p.peer);
+                    }
+                    return Err(CoreError::Xmpp(err));
+                }
+            };
+
+            let mut lower_indices: Vec<usize> = Vec::new();
+            let mut lower_iqs: Vec<Element> = Vec::new();
+            for (idx, (peer_idx, _, upper_fp, node)) in key_fetch_meta.iter().enumerate() {
+                let should_try_lowercase = match &key_results[idx] {
+                    Err(yakyu_xmpp::XmppError::StanzaError(info))
+                        if info.condition == "item-not-found" =>
+                    {
+                        true
+                    }
+                    Ok(reply) => parse_pep_items_iq(reply)
+                        .map(|items| items.first().and_then(|i| i.payload.as_ref()).is_none())
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                if should_try_lowercase {
+                    let lower_node = format!(
+                        "{}:{}",
+                        ns::OPENPGP_PUBLIC_KEYS,
+                        upper_fp.to_ascii_lowercase()
+                    );
+                    if lower_node != *node {
+                        lower_indices.push(idx);
+                        lower_iqs.push(build_pep_query_iq(
+                            Some(&active_peers[*peer_idx].peer),
+                            &lower_node,
+                            None,
+                            Some(1),
+                            None,
+                        ));
+                    }
+                }
+            }
+            if !lower_iqs.is_empty() {
+                match self
+                    .require_client_mut()?
+                    .send_iqs_pipelined(lower_iqs, Some(10_000))
+                    .await
+                {
+                    Ok(lower_replies) => {
+                        for (slot_idx, res) in lower_indices.into_iter().zip(lower_replies) {
+                            key_results[slot_idx] = res;
+                        }
+                    }
+                    Err(err) => {
+                        for p in &active_peers {
+                            self.openpgp.mark_peer_keyset_incomplete(&p.peer);
+                        }
+                        return Err(CoreError::Xmpp(err));
+                    }
+                }
+            }
+
+            for ((peer_idx, fp, upper_fp, _), key_res) in
+                key_fetch_meta.into_iter().zip(key_results)
+            {
+                let peer_jid = active_peers[peer_idx].peer.clone();
+                match key_res {
+                    Ok(key_reply) => {
+                        let parsed_raw = parse_pep_items_iq(&key_reply)
+                            .ok()
+                            .and_then(|key_items| {
+                                key_items
+                                    .first()
+                                    .and_then(|i| i.payload.as_ref())
+                                    .and_then(|el| parse_ox_pubkey(el).ok())
+                            });
+                        if let Some(raw) = parsed_raw {
+                            if self
+                                .openpgp
+                                .ingest_peer_pubkey(
+                                    &peer_jid,
+                                    Some(&fp),
+                                    &raw,
+                                    self.store.as_ref(),
+                                )
+                                .await
+                                .is_err()
+                            {
+                                active_peers[peer_idx].rejected_fps.insert(upper_fp);
+                            }
+                        } else {
+                            active_peers[peer_idx].rejected_fps.insert(upper_fp);
+                        }
+                    }
+                    Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                        if matches!(
+                            info.condition.as_str(),
+                            "item-not-found"
+                                | "feature-not-implemented"
+                                | "service-unavailable"
+                                | "forbidden"
+                                | "not-authorized"
+                                | "subscription-required"
+                                | "bad-request"
+                                | "malformed-xml"
+                        ) =>
+                    {
+                        active_peers[peer_idx].rejected_fps.insert(upper_fp);
+                    }
+                    Err(_) => {
+                        if !self.openpgp.has_cached_cert_for_fp(&peer_jid, &upper_fp) {
+                            active_peers[peer_idx].any_fetch_incomplete = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        for p in active_peers {
+            if p.any_fetch_incomplete {
+                self.openpgp.mark_peer_keyset_incomplete(&p.peer);
+                continue;
+            }
+            let effective_entries: Vec<_> = p
+                .entries
+                .iter()
+                .filter(|e| {
+                    !p.rejected_fps
+                        .contains(&yakyu_openpgp::to_xep0373_fingerprint(&e.fingerprint))
+                })
+                .cloned()
+                .collect();
+            if !p.entries.is_empty()
+                && p.rejected_fps.is_empty()
+                && !self
+                    .openpgp
+                    .has_any_cached_key_for_entries(&p.peer, &effective_entries, self.store.as_ref())
+                    .await
+                    .unwrap_or(false)
+            {
+                self.openpgp.mark_peer_keyset_incomplete(&p.peer);
+                continue;
+            }
+            let _ = self
+                .openpgp
+                .ingest_peer_key_list(&p.peer, &effective_entries, self.store.as_ref())
+                .await;
+            self.openpgp.clear_peer_keyset_incomplete(&p.peer);
+            self.openpgp.mark_peer_key_fresh(&p.peer);
+            self.stale_peer_keys_needing_refresh.remove(&p.peer);
+            if let Ok(summaries) = self
+                .openpgp
+                .peer_key_summaries(&p.peer, self.store.as_ref())
+                .await
+            {
+                self.events.emit(CoreEvent::PeerKeysUpdated {
+                    account_jid: self.account_jid.clone(),
+                    peer_jid: p.peer,
+                    keys: summaries,
+                });
+            }
+        }
+        self.emit_openpgp_status_if_pqc_pins_changed();
+        Ok(())
     }
 
     async fn ensure_room_allows_plaintext(
@@ -7514,36 +9326,78 @@ impl AccountSession {
             }
             // Always verify live room eligibility via XEP-0030 disco#info: members-only,
             // non-anonymous, non-IRC gateway (never cached so config downgrades fail closed).
-            let info_reply = self
-                .require_client_mut()?
-                .send_iq(build_disco_info_get_iq(to_bare, None, None))
-                .await?;
-            let disco = parse_disco_info(&info_reply)?;
-            let is_members_only = disco.features.iter().any(|f| f == "muc_membersonly")
-                && !disco.features.iter().any(|f| f == "muc_open");
-            let is_non_anonymous = disco.features.iter().any(|f| f == "muc_nonanonymous");
-            let is_irc_gateway = disco
-                .identities
-                .iter()
-                .any(|i| i.category == "conference" && i.identity_type == "irc");
-            if !is_members_only || !is_non_anonymous || is_irc_gateway {
-                return Err(CoreError::EncryptionRequired(format!(
-                    "OpenPGP requires a members-only non-anonymous non-gateway room ({to_bare})"
-                )));
-            }
+            // When cached features already indicate eligibility, pipeline disco#info + all 3
+            // affiliation queries in ONE round-trip (1 RTT instead of 2) while still validating
+            // live disco#info fail-closed before trusting the affiliation replies.
+            let known_eligible = self.muc_room_features.get(to_bare).is_some_and(|feats| {
+                feats.iter().any(|f| f == "muc_membersonly")
+                    && !feats.iter().any(|f| f == "muc_open")
+                    && feats.iter().any(|f| f == "muc_nonanonymous")
+            });
 
-            // Pipeline all 3 XEP-0045 affiliation list queries (owner, admin, member) in ONE
-            // round-trip — fresh every time so revoked/banned offline members are NEVER encrypted
-            // to, propagating any IQ error (e.g. <forbidden/>) so encryption fails closed.
-            let aff_iqs = vec![
-                build_muc_affiliation_get_iq(to_bare, MucAffiliation::Owner, None),
-                build_muc_affiliation_get_iq(to_bare, MucAffiliation::Admin, None),
-                build_muc_affiliation_get_iq(to_bare, MucAffiliation::Member, None),
-            ];
-            let aff_replies = self
-                .require_client_mut()?
-                .send_iqs_pipelined(aff_iqs, None)
-                .await?;
+            let aff_replies = if known_eligible {
+                let batch = vec![
+                    build_disco_info_get_iq(to_bare, None, None),
+                    build_muc_affiliation_get_iq(to_bare, MucAffiliation::Owner, None),
+                    build_muc_affiliation_get_iq(to_bare, MucAffiliation::Admin, None),
+                    build_muc_affiliation_get_iq(to_bare, MucAffiliation::Member, None),
+                ];
+                let mut replies = self
+                    .require_client_mut()?
+                    .send_iqs_pipelined(batch, Some(10_000))
+                    .await?;
+                let _ = Box::pin(self.drain_buffered_events()).await;
+                let info_reply = replies.remove(0)?;
+                let disco = parse_disco_info(&info_reply)?;
+                self.muc_room_features
+                    .insert(to_bare.to_owned(), disco.features.clone());
+                let is_members_only = disco.features.iter().any(|f| f == "muc_membersonly")
+                    && !disco.features.iter().any(|f| f == "muc_open");
+                let is_non_anonymous = disco.features.iter().any(|f| f == "muc_nonanonymous");
+                let is_irc_gateway = disco
+                    .identities
+                    .iter()
+                    .any(|i| i.category == "conference" && i.identity_type == "irc");
+                if !is_members_only || !is_non_anonymous || is_irc_gateway {
+                    return Err(CoreError::EncryptionRequired(format!(
+                        "OpenPGP requires a members-only non-anonymous non-gateway room ({to_bare})"
+                    )));
+                }
+                replies
+            } else {
+                let info_reply = self
+                    .require_client_mut()?
+                    .send_iq_with_timeout(build_disco_info_get_iq(to_bare, None, None), 10_000)
+                    .await?;
+                let _ = Box::pin(self.drain_buffered_events()).await;
+                let disco = parse_disco_info(&info_reply)?;
+                self.muc_room_features
+                    .insert(to_bare.to_owned(), disco.features.clone());
+                let is_members_only = disco.features.iter().any(|f| f == "muc_membersonly")
+                    && !disco.features.iter().any(|f| f == "muc_open");
+                let is_non_anonymous = disco.features.iter().any(|f| f == "muc_nonanonymous");
+                let is_irc_gateway = disco
+                    .identities
+                    .iter()
+                    .any(|i| i.category == "conference" && i.identity_type == "irc");
+                if !is_members_only || !is_non_anonymous || is_irc_gateway {
+                    return Err(CoreError::EncryptionRequired(format!(
+                        "OpenPGP requires a members-only non-anonymous non-gateway room ({to_bare})"
+                    )));
+                }
+                let aff_iqs = vec![
+                    build_muc_affiliation_get_iq(to_bare, MucAffiliation::Owner, None),
+                    build_muc_affiliation_get_iq(to_bare, MucAffiliation::Admin, None),
+                    build_muc_affiliation_get_iq(to_bare, MucAffiliation::Member, None),
+                ];
+                let aff_replies = self
+                    .require_client_mut()?
+                    .send_iqs_pipelined(aff_iqs, Some(10_000))
+                    .await?;
+                let _ = Box::pin(self.drain_buffered_events()).await;
+                aff_replies
+            };
+
             let mut recipient_set: BTreeSet<String> = BTreeSet::new();
             for reply_res in aff_replies {
                 let reply = reply_res?;
@@ -7592,11 +9446,40 @@ impl AccountSession {
             }
 
             let enc_recipients: Vec<String> = recipient_set.into_iter().collect();
-            // Auto-discover any missing affiliated member keys (bounded/cooldown-gated) before failing.
+            // Auto-discover any missing, stale-after-reconnect, or previously incomplete
+            // affiliated member keys before encrypting (skipping members confirmed keyless),
+            // pipelining all needed `<public-keys>` list + key-node fetches across recipients.
             if self.is_connected() {
+                let mut peers_to_refresh: Vec<String> = Vec::new();
+                let now = now_ms();
                 for peer in &enc_recipients {
-                    if peer != &self.account_jid && !self.openpgp.has_cached_active_peer_key(peer) {
-                        let _ = self.discover_peer_keys_if_needed(peer).await;
+                    if peer == &self.account_jid || self.openpgp.is_peer_confirmed_no_keys(peer) {
+                        continue;
+                    }
+                    let is_incomplete = self.openpgp.is_peer_keyset_incomplete(peer);
+                    let needs_refresh = self.stale_peer_keys_needing_refresh.contains(peer)
+                        || is_incomplete
+                        || (!self.openpgp.has_cached_active_peer_key(peer)
+                            && !self.store_has_active_peer_cert(peer).await);
+                    if needs_refresh {
+                        if !is_incomplete {
+                            if let Some(&last_ms) = self.peer_discovery_cooldown_ms.get(peer) {
+                                if now.saturating_sub(last_ms) < PEER_DISCOVERY_COOLDOWN_MS {
+                                    continue;
+                                }
+                            }
+                        }
+                        peers_to_refresh.push(peer.clone());
+                    }
+                }
+                if !peers_to_refresh.is_empty() {
+                    let _ = Box::pin(self.discover_multiple_peer_keys_pipelined(&peers_to_refresh))
+                        .await;
+                }
+                let after_ms = now_ms();
+                for peer in &peers_to_refresh {
+                    if !self.openpgp.is_peer_keyset_incomplete(peer) {
+                        self.record_peer_discovery_cooldown(peer.clone(), after_ms);
                     }
                 }
             }
@@ -7605,11 +9488,14 @@ impl AccountSession {
             let envelope_to = vec![to_bare.to_owned()];
             Ok((enc_recipients, envelope_to))
         } else {
-            if to_bare != self.account_jid
-                && !self.openpgp.has_cached_active_peer_key(to_bare)
-                && self.is_connected()
-            {
-                let _ = self.discover_peer_keys_internal(to_bare).await;
+            if to_bare != self.account_jid && self.is_connected() {
+                let needs_refresh = self.stale_peer_keys_needing_refresh.contains(to_bare)
+                    || self.openpgp.is_peer_keyset_incomplete(to_bare)
+                    || (!self.openpgp.has_cached_active_peer_key(to_bare)
+                        && !self.store_has_active_peer_cert(to_bare).await);
+                if needs_refresh {
+                    let _ = Box::pin(self.discover_peer_keys_internal(to_bare)).await;
+                }
             }
             Ok((vec![to_bare.to_owned()], vec![to_bare.to_owned()]))
         }
@@ -7636,6 +9522,7 @@ impl AccountSession {
     ) -> CoreResult<MessageRecord> {
         let to_bare = canonical_bare_jid(to);
         let kind = if is_groupchat {
+            self.known_muc_jids.insert(to_bare.clone());
             ConversationKind::Groupchat
         } else {
             ConversationKind::Chat
@@ -7724,6 +9611,29 @@ impl AccountSession {
                     .as_ref()
                     .is_some_and(|s| s.trust != MessageTrust::Plaintext)
             });
+
+        // Per XEP-0461 §3.1: groupchat replies MUST target the MUC archive's `<stanza-id>`
+        // (falling back to `origin_id` / caller id), while 1:1 replies target `origin_id`
+        // (falling back to `stanza_id` / caller id).
+        let reply_to = reply_to.map(|mut rep| {
+            if let Some(ref target) = reply_target_msg {
+                let wire_id = if is_groupchat {
+                    target
+                        .stanza_id
+                        .clone()
+                        .or_else(|| target.origin_id.clone())
+                } else {
+                    target
+                        .origin_id
+                        .clone()
+                        .or_else(|| target.stanza_id.clone())
+                };
+                if let Some(id) = wire_id.filter(|s| !s.trim().is_empty()) {
+                    rep.id = id;
+                }
+            }
+            rep
+        });
 
         // Build clean single-level XEP-0461 reply quote prefix (never leaking encrypted quotes
         // into plaintext, and never accumulating nested `> > >` layers when replying to a reply).
@@ -7985,6 +9895,19 @@ impl AccountSession {
             },
         };
 
+        if let Some(ref target_rec) = target_msg {
+            if !target_rec.outgoing {
+                return Err(CoreError::InvalidArgument(
+                    "cannot edit another user's message".into(),
+                ));
+            }
+            if target_rec.retracted {
+                return Err(CoreError::InvalidArgument(
+                    "cannot edit a retracted message".into(),
+                ));
+            }
+        }
+
         let target_is_whisper = is_groupchat
             && target_msg
                 .as_ref()
@@ -8198,6 +10121,31 @@ impl AccountSession {
         after: Option<String>,
         max: Option<u32>,
     ) -> CoreResult<yakyu_xmpp::stanza::mam::MamFin> {
+        self.fetch_mam_internal_with_timeout(
+            archive_jid,
+            with,
+            start,
+            end,
+            before,
+            after,
+            max,
+            None,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn fetch_mam_internal_with_timeout(
+        &mut self,
+        archive_jid: Option<String>,
+        with: Option<String>,
+        start: Option<String>,
+        end: Option<String>,
+        before: Option<String>,
+        after: Option<String>,
+        max: Option<u32>,
+        timeout_ms: Option<u64>,
+    ) -> CoreResult<yakyu_xmpp::stanza::mam::MamFin> {
         let target_archive = archive_jid
             .as_deref()
             .map(canonical_bare_jid)
@@ -8214,8 +10162,12 @@ impl AccountSession {
         } else {
             None
         };
+        let canonical_to = archive_jid
+            .as_deref()
+            .map(canonical_bare_jid)
+            .filter(|s| !s.is_empty());
         let query = MamQuery {
-            to: archive_jid.clone(),
+            to: canonical_to,
             iq_id: None,
             query_id: None,
             with,
@@ -8227,7 +10179,10 @@ impl AccountSession {
         let (iq, _iq_id, query_id) = build_mam_query_iq(&query);
         self.active_mam_queries
             .insert(query_id.clone(), target_archive.clone());
-        let reply_res = self.require_client_mut()?.send_iq(iq).await;
+        let reply_res = match timeout_ms {
+            Some(ms) => self.require_client_mut()?.send_iq_with_timeout(iq, ms).await,
+            None => self.require_client_mut()?.send_iq(iq).await,
+        };
         let reply = match reply_res {
             Ok(r) => r,
             Err(err) => {
@@ -8328,68 +10283,60 @@ impl AccountSession {
         // Fast indexed path: when we only need to retry pending/unverified OX messages (not
         // re-evaluate trust on already-verified rows), query ONLY pending rows via the partial
         // SQLite index (`idx_messages_pending_ox`) instead of scanning 100% of message history!
-        let batches: Vec<(ConversationRecord, Vec<MessageRecord>)> = if !reevaluate_verified {
-            let pending = self.store.list_pending_openpgp_messages(None).await?;
-            let mut conv_records: BTreeMap<String, ConversationRecord> = BTreeMap::new();
-            let mut by_conv: BTreeMap<String, Vec<MessageRecord>> = BTreeMap::new();
-            for msg in pending {
-                if !conv_records.contains_key(&msg.conversation_jid) {
-                    let rec = self
-                        .store
-                        .get_conversation(&msg.conversation_jid)
-                        .await?
-                        .unwrap_or(ConversationRecord {
-                            account_jid: self.account_jid.clone(),
-                            jid: msg.conversation_jid.clone(),
-                            kind: ConversationKind::Chat,
-                            name: None,
-                            avatar_hash: None,
-                            last_message_id: None,
-                            last_message_preview: None,
-                            last_message_at: None,
-                            unread_count: 0,
-                            mention_count: 0,
-                            pinned: false,
-                            muted: false,
-                            archived: false,
-                            room_require_openpgp: false,
-                            draft_text: None,
-                        });
-                    conv_records.insert(msg.conversation_jid.clone(), rec);
-                }
-                if let Some(target_peer) = peer_filter {
-                    let kind = conv_records
-                        .get(&msg.conversation_jid)
-                        .map(|c| c.kind)
-                        .unwrap_or(ConversationKind::Chat);
-                    if kind != ConversationKind::Groupchat && msg.conversation_jid != target_peer {
-                        continue;
+        let all_convs = self.store.list_conversations().await?;
+        let mut work_iter: Vec<(ConversationRecord, Option<Vec<MessageRecord>>)> =
+            if !reevaluate_verified {
+                let pending = self.store.list_pending_openpgp_messages(None).await?;
+                let mut conv_records: BTreeMap<String, ConversationRecord> = all_convs
+                    .into_iter()
+                    .map(|c| (c.jid.clone(), c))
+                    .collect();
+                let mut by_conv: BTreeMap<String, Vec<MessageRecord>> = BTreeMap::new();
+                for msg in pending {
+                    if !conv_records.contains_key(&msg.conversation_jid) {
+                        conv_records.insert(
+                            msg.conversation_jid.clone(),
+                            ConversationRecord {
+                                account_jid: self.account_jid.clone(),
+                                jid: msg.conversation_jid.clone(),
+                                kind: ConversationKind::Chat,
+                                name: None,
+                                avatar_hash: None,
+                                last_message_id: None,
+                                last_message_preview: None,
+                                last_message_at: None,
+                                unread_count: 0,
+                                mention_count: 0,
+                                pinned: false,
+                                muted: false,
+                                archived: false,
+                                room_require_openpgp: false,
+                                draft_text: None,
+                            },
+                        );
                     }
+                    if let Some(target_peer) = peer_filter {
+                        let kind = conv_records
+                            .get(&msg.conversation_jid)
+                            .map(|c| c.kind)
+                            .unwrap_or(ConversationKind::Chat);
+                        if kind != ConversationKind::Groupchat && msg.conversation_jid != target_peer
+                        {
+                            continue;
+                        }
+                    }
+                    by_conv
+                        .entry(msg.conversation_jid.clone())
+                        .or_default()
+                        .push(msg);
                 }
                 by_conv
-                    .entry(msg.conversation_jid.clone())
-                    .or_default()
-                    .push(msg);
-            }
-            by_conv
-                .into_iter()
-                .filter_map(|(jid, msgs)| conv_records.remove(&jid).map(|c| (c, msgs)))
-                .collect()
-        } else {
-            Vec::new()
-        };
-
-        let convs_to_scan = if reevaluate_verified {
-            self.store.list_conversations().await?
-        } else {
-            Vec::new()
-        };
-
-        let mut work_iter: Vec<(ConversationRecord, Option<Vec<MessageRecord>>)> = batches
-            .into_iter()
-            .map(|(c, msgs)| (c, Some(msgs)))
-            .chain(convs_to_scan.into_iter().map(|c| (c, None)))
-            .collect();
+                    .into_iter()
+                    .filter_map(|(jid, msgs)| conv_records.remove(&jid).map(|c| (c, Some(msgs))))
+                    .collect()
+            } else {
+                all_convs.into_iter().map(|c| (c, None)).collect()
+            };
 
         struct DeferredOxUpdate {
             existing_id: String,
@@ -8449,6 +10396,30 @@ impl AccountSession {
                 let page_len = msgs.len();
                 let next_cursor = msgs.first().map(|m| (m.timestamp_ms, m.id.clone()));
 
+                let archive_keys: Vec<String> = msgs
+                    .iter()
+                    .filter(|m| {
+                        !m.retracted
+                            && m.security.as_ref().is_some_and(|s| {
+                                s.protocol_id == "openpgp"
+                                    && (s.trust == MessageTrust::Rejected
+                                        || (s.trust == MessageTrust::Untrusted
+                                            && s.fingerprint.is_none()))
+                            })
+                    })
+                    .map(|m| format!("{}\0{}", conv.jid, m.id))
+                    .collect();
+                let mut archive_kv_map: BTreeMap<String, Vec<u8>> = if archive_keys.is_empty() {
+                    BTreeMap::new()
+                } else {
+                    self.store
+                        .get_kv_many(KV_NS_ARCHIVED_OX_MESSAGES, &archive_keys)
+                        .await
+                        .unwrap_or_default()
+                        .into_iter()
+                        .collect()
+                };
+
                 for mut existing in msgs {
                     if existing.retracted {
                         continue;
@@ -8468,18 +10439,32 @@ impl AccountSession {
                     }) {
                         continue;
                     }
-                    if sec.trust == MessageTrust::Rejected
-                        && is_permanent_ox_rejection_notes(&sec.notes)
-                    {
+                    let needs_full_decrypt = sec.trust == MessageTrust::Rejected
+                        || (sec.trust == MessageTrust::Untrusted && sec.fingerprint.is_none());
+                    let is_permanent_rejection = sec.trust == MessageTrust::Rejected
+                        && is_permanent_ox_rejection_notes(&sec.notes);
+                    let maybe_poisoned_timestamp = is_permanent_rejection
+                        && existing.raw_xml.is_some()
+                        && sec
+                            .notes
+                            .iter()
+                            .any(|n| n.contains("off the recorded timestamp"));
+                    if is_permanent_rejection && !maybe_poisoned_timestamp {
                         continue;
                     }
 
-                    // Only messages that failed decryption (`Rejected`) or lacked the sender's
-                    // public key (`Untrusted` with `fingerprint: None`) need full re-decryption.
-                    // Already-verified messages (`Verified`, `Tofu`, or user-distrusted `Untrusted`
-                    // carrying a verified `fingerprint`) only need O(1) trust re-evaluation.
-                    let needs_full_decrypt = sec.trust == MessageTrust::Rejected
-                        || (sec.trust == MessageTrust::Untrusted && sec.fingerprint.is_none());
+                    let archive_kv_key = format!("{}\0{}", conv.jid, existing.id);
+                    let archive_kv_raw = if needs_full_decrypt {
+                        archive_kv_map.remove(&archive_kv_key)
+                    } else {
+                        None
+                    };
+                    let is_self_healable_poisoned_timestamp = maybe_poisoned_timestamp
+                        && (archive_kv_raw.is_some()
+                            || conv.kind == ConversationKind::Groupchat);
+                    if is_permanent_rejection && !is_self_healable_poisoned_timestamp {
+                        continue;
+                    }
 
                     // Fast O(1) trust re-evaluation for already-decrypted messages carrying a
                     // verified signer fingerprint (e.g. Tofu -> Verified, Verified -> Untrusted,
@@ -8588,19 +10573,31 @@ impl AccountSession {
                         }
                     }
 
-                    let archive_kv_key = format!("{}\0{}", conv.jid, existing.id);
-                    let was_from_archive = self
-                        .store
-                        .get_kv(KV_NS_ARCHIVED_OX_MESSAGES, &archive_kv_key)
-                        .await
-                        .ok()
-                        .flatten()
-                        .is_some();
+                    let (was_from_archive, retry_archive_ts) = match archive_kv_raw.as_deref() {
+                        Some(b"none") => (true, None),
+                        Some(b"1") => (true, DateTime::from_timestamp_millis(existing.timestamp_ms)),
+                        Some(bytes) => {
+                            let parsed_ts = std::str::from_utf8(bytes)
+                                .ok()
+                                .and_then(|s| s.trim().parse::<i64>().ok())
+                                .and_then(DateTime::from_timestamp_millis);
+                            (true, parsed_ts)
+                        }
+                        None if is_groupchat && msg.delay_stamp.is_some() => {
+                            let parsed = msg
+                                .delay_stamp
+                                .as_deref()
+                                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                                .map(|dt| dt.with_timezone(&Utc));
+                            (true, parsed)
+                        }
+                        None => (false, DateTime::from_timestamp_millis(existing.timestamp_ms)),
+                    };
 
                     let val_ctx = SigncryptValidationContext {
                         from_retry: true,
                         from_archive: was_from_archive,
-                        archive_timestamp: DateTime::from_timestamp_millis(existing.timestamp_ms),
+                        archive_timestamp: retry_archive_ts,
                     };
 
                     match self
@@ -8969,8 +10966,13 @@ impl AccountSession {
                     from_archive: true,
                     archive_timestamp: DateTime::from_timestamp_millis(ts_ms),
                 };
+                let queued_at_ms = val
+                    .get("queuedAtMs")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(ts_ms);
+                let is_expired = now_ms().saturating_sub(queued_at_ms) > PENDING_OX_UPDATE_TTL_MS;
 
-                if let Ok(dec) = self
+                match self
                     .openpgp
                     .decrypt_ox_message_with_addressees(
                         &sender_for_verify,
@@ -8981,103 +10983,136 @@ impl AccountSession {
                     )
                     .await
                 {
-                    if dec.signature_status == SignatureStatus::MissingKey {
-                        continue;
-                    }
-                    let dec_is_verified_encrypted = dec.signature_verified
-                        && matches!(
-                            dec.security.trust,
-                            MessageTrust::Verified | MessageTrust::Tofu
-                        );
-                    if !dec_is_verified_encrypted {
-                        if !dec.signature_verified || dec.security.trust == MessageTrust::Rejected {
-                            let _ = self.store.delete_kv(KV_NS_PENDING_OX_UPDATES, &kv_key).await;
+                    Ok(dec) => {
+                        if dec.signature_status == SignatureStatus::MissingKey {
+                            if is_expired {
+                                let _ =
+                                    self.store.delete_kv(KV_NS_PENDING_OX_UPDATES, &kv_key).await;
+                            }
+                            continue;
                         }
-                        continue;
-                    }
+                        let dec_is_verified_encrypted = dec.signature_verified
+                            && matches!(
+                                dec.security.trust,
+                                MessageTrust::Verified | MessageTrust::Tofu
+                            );
+                        if !dec_is_verified_encrypted {
+                            if !dec.signature_verified
+                                || dec.security.trust == MessageTrust::Rejected
+                                || is_expired
+                            {
+                                let _ =
+                                    self.store.delete_kv(KV_NS_PENDING_OX_UPDATES, &kv_key).await;
+                            }
+                            continue;
+                        }
 
-                    let filtered_children: Vec<Element> = dec
-                        .children
-                        .iter()
-                        .filter(|el| is_allowed_ox_payload_child(el))
-                        .cloned()
-                        .collect();
-                    let mut synth = Element::builder("message", ns::JABBER_CLIENT)
-                        .attr(nc("type"), msg.msg_type.as_str());
-                    for child in &filtered_children {
-                        synth = synth.append(child.clone());
-                    }
-                    if let Ok(inner) = parse_message(&synth.build()) {
-                        if let Some(ref upd) = inner.update {
-                            if !matches!(upd, MessageUpdate::RetractedTombstone { .. }) {
-                                let new_attachments =
-                                    extract_attachments_from_elements(&filtered_children);
-                                let new_body = inner.body.as_deref().map(|b| {
-                                    let (stripped, _) =
-                                        strip_xep0428_fallbacks_with_reply(b, &inner.fallbacks);
-                                    strip_redundant_attachment_url(&stripped, &new_attachments)
-                                });
-                                let inner_refs: Vec<MessageReferenceRecord> = inner
-                                    .references
-                                    .iter()
-                                    .map(xmpp_reference_to_record)
-                                    .collect();
-                                let inner_fwd =
-                                    inner.forwarded_copy.as_ref().map(xmpp_forwarded_to_record);
-                                let incoming_is_outgoing_whisper = is_muc_pm
-                                    && (is_carbon_sent || from_bare == self.account_jid);
-                                let sender_identity = if is_room_message {
-                                    if incoming_is_outgoing_whisper {
-                                        self.own_reaction_sender_id(conv_jid, true)
+                        let filtered_children: Vec<Element> = dec
+                            .children
+                            .iter()
+                            .filter(|el| is_allowed_ox_payload_child(el))
+                            .cloned()
+                            .collect();
+                        let mut synth = Element::builder("message", ns::JABBER_CLIENT)
+                            .attr(nc("type"), msg.msg_type.as_str());
+                        for child in &filtered_children {
+                            synth = synth.append(child.clone());
+                        }
+                        let mut should_delete = true;
+                        if let Ok(inner) = parse_message(&synth.build()) {
+                            if let Some(ref upd) = inner.update {
+                                if !matches!(upd, MessageUpdate::RetractedTombstone { .. }) {
+                                    let new_attachments =
+                                        extract_attachments_from_elements(&filtered_children);
+                                    let new_body = inner.body.as_deref().map(|b| {
+                                        let (stripped, _) =
+                                            strip_xep0428_fallbacks_with_reply(b, &inner.fallbacks);
+                                        strip_redundant_attachment_url(&stripped, &new_attachments)
+                                    });
+                                    let inner_refs: Vec<MessageReferenceRecord> = inner
+                                        .references
+                                        .iter()
+                                        .map(xmpp_reference_to_record)
+                                        .collect();
+                                    let inner_fwd =
+                                        inner.forwarded_copy.as_ref().map(xmpp_forwarded_to_record);
+                                    let incoming_is_outgoing_whisper = is_muc_pm
+                                        && (is_carbon_sent || from_bare == self.account_jid);
+                                    let sender_identity = if is_room_message {
+                                        if incoming_is_outgoing_whisper {
+                                            self.own_reaction_sender_id(conv_jid, true)
+                                        } else {
+                                            msg.occupant_id
+                                                .clone()
+                                                .or_else(|| {
+                                                    jid_resource(&from_full).map(str::to_owned)
+                                                })
+                                                .unwrap_or_else(|| from_full.clone())
+                                        }
                                     } else {
-                                        msg.occupant_id
-                                            .clone()
-                                            .or_else(|| jid_resource(&from_full).map(str::to_owned))
-                                            .unwrap_or_else(|| from_full.clone())
+                                        from_bare.clone()
+                                    };
+                                    let sender_ctx = MutationSenderContext {
+                                        is_room_message,
+                                        is_whisper: is_muc_pm,
+                                        is_outgoing_whisper: incoming_is_outgoing_whisper,
+                                        from_full: &from_full,
+                                        from_bare: &from_bare,
+                                        to_full: &to_full,
+                                        occupant_id: msg.occupant_id.as_deref(),
+                                        muc_sender_jid: msg.muc_sender_jid.as_deref(),
+                                        own_account_jid: &self.account_jid,
+                                        own_muc_nick: self
+                                            .muc_nicks
+                                            .get(conv_jid)
+                                            .map(String::as_str),
+                                    };
+                                    let incoming_ox_signer = dec
+                                        .security
+                                        .fingerprint
+                                        .as_deref()
+                                        .map(|fp| (fp, sender_for_verify.as_str()));
+                                    let correction_id =
+                                        msg.id.as_deref().or(msg.origin_id.as_deref());
+                                    match self
+                                        .apply_authorized_message_update(
+                                            conv_jid,
+                                            upd,
+                                            new_body.as_deref(),
+                                            &new_attachments,
+                                            &inner_refs,
+                                            inner_fwd.as_ref(),
+                                            correction_id,
+                                            ts_ms,
+                                            &sender_ctx,
+                                            &sender_identity,
+                                            true,
+                                            incoming_ox_signer,
+                                        )
+                                        .await
+                                    {
+                                        Ok(MessageUpdateOutcome::Applied) => {
+                                            upgraded_count += 1;
+                                        }
+                                        Ok(MessageUpdateOutcome::Rejected) => {}
+                                        Ok(MessageUpdateOutcome::TargetNotFound) | Err(_) => {
+                                            if !is_expired {
+                                                should_delete = false;
+                                            }
+                                        }
                                     }
-                                } else {
-                                    from_bare.clone()
-                                };
-                                let sender_ctx = MutationSenderContext {
-                                    is_room_message,
-                                    is_whisper: is_muc_pm,
-                                    is_outgoing_whisper: incoming_is_outgoing_whisper,
-                                    from_full: &from_full,
-                                    from_bare: &from_bare,
-                                    to_full: &to_full,
-                                    occupant_id: msg.occupant_id.as_deref(),
-                                    muc_sender_jid: msg.muc_sender_jid.as_deref(),
-                                    own_account_jid: &self.account_jid,
-                                    own_muc_nick: self.muc_nicks.get(conv_jid).map(String::as_str),
-                                };
-                                let incoming_ox_signer = dec
-                                    .security
-                                    .fingerprint
-                                    .as_deref()
-                                    .map(|fp| (fp, sender_for_verify.as_str()));
-                                let correction_id =
-                                    msg.id.as_deref().or(msg.origin_id.as_deref());
-                                let _ = self
-                                    .apply_authorized_message_update(
-                                        conv_jid,
-                                        upd,
-                                        new_body.as_deref(),
-                                        &new_attachments,
-                                        &inner_refs,
-                                        inner_fwd.as_ref(),
-                                        correction_id,
-                                        ts_ms,
-                                        &sender_ctx,
-                                        &sender_identity,
-                                        true,
-                                        incoming_ox_signer,
-                                    )
-                                    .await;
-                                upgraded_count += 1;
+                                }
                             }
                         }
+                        if should_delete {
+                            let _ = self.store.delete_kv(KV_NS_PENDING_OX_UPDATES, &kv_key).await;
+                        }
                     }
-                    let _ = self.store.delete_kv(KV_NS_PENDING_OX_UPDATES, &kv_key).await;
+                    Err(err) => {
+                        if is_permanent_ox_rejection(&err) || is_expired {
+                            let _ = self.store.delete_kv(KV_NS_PENDING_OX_UPDATES, &kv_key).await;
+                        }
+                    }
                 }
             }
         }
@@ -9284,13 +11319,13 @@ impl AccountSession {
             return Ok(());
         }
 
-        let existing_conv_kind = self
+        let existing_conv = self
             .store
             .get_conversation(&conversation_jid)
             .await
             .ok()
-            .flatten()
-            .map(|c| c.kind);
+            .flatten();
+        let existing_conv_kind = existing_conv.as_ref().map(|c| c.kind);
         let is_pqc_pinned_direct = self
             .openpgp
             .trust_records()
@@ -9343,43 +11378,69 @@ impl AccountSession {
             && is_known_muc;
         let is_room_message = is_groupchat || is_muc_whisper || is_outgoing_muc_whisper;
 
-        // 1. Check XEP-0425 MUC Moderation live signal (strictly from bare room JID!) or archive tombstone.
-        if is_groupchat
-            && jid_resource(&from_full).is_none()
-            && from_bare == conversation_jid
-        {
-            if let Some(mod_info) = parse_moderation_signal(&raw) {
-                if let Some(target_id) = mod_info.target_id.clone() {
-                    let retracted_id = self
-                        .retract_by_id_or_stanza_id(
-                            &conversation_jid,
-                            &target_id,
-                            Some(&mod_info),
-                        )
-                        .await?;
-                    self.events.emit(CoreEvent::MucModerated {
-                        account_jid: self.account_jid.clone(),
-                        room_jid: conversation_jid.clone(),
-                        target_id: target_id.clone(),
-                        moderated_by: mod_info.moderated_by,
-                        reason: mod_info.reason,
-                    });
-                    if let Some(id) = retracted_id {
-                        if let Some(updated) = self
-                            .store
-                            .get_message_in_conversation(&conversation_jid, &id)
-                            .await?
-                        {
-                            self.events.emit(CoreEvent::MessageUpdated {
-                                account_jid: self.account_jid.clone(),
-                                conversation_jid,
-                                message: strip_raw_xml_for_event(updated),
-                            });
-                        }
-                    }
-                }
+        // 1. Check XEP-0425 MUC Moderation live signal (strictly `type='groupchat'` from bare room JID!)
+        //    Any spoofed moderation stanza (non-groupchat or full-JID occupant sender) MUST be
+        //    dropped outright so it can never fall through into XEP-0424 `<retract/>` handling.
+        let has_moderation_payload = raw
+            .get_child("retract", ns::MESSAGE_RETRACT)
+            .and_then(|r| r.get_child("moderated", ns::MESSAGE_MODERATE))
+            .is_some()
+            || raw
+                .get_child("apply-to", ns::FASTEN)
+                .and_then(|a| a.get_child("moderated", ns::MESSAGE_MODERATE_V0))
+                .is_some();
+        if has_moderation_payload {
+            let Some(mod_info) = parse_moderation_signal(&raw) else {
+                tracing::warn!(
+                    "rejecting spoofed XEP-0425 moderation signal from '{}' in '{}' (is_groupchat={})",
+                    from_full,
+                    conversation_jid,
+                    is_groupchat
+                );
+                return Ok(());
+            };
+            if !is_groupchat
+                || jid_resource(&from_full).is_some()
+                || from_bare != conversation_jid
+            {
+                tracing::warn!(
+                    "rejecting spoofed XEP-0425 moderation signal from '{}' in '{}' (is_groupchat={})",
+                    from_full,
+                    conversation_jid,
+                    is_groupchat
+                );
                 return Ok(());
             }
+            if let Some(target_id) = mod_info.target_id.clone() {
+                let retracted_id = self
+                    .retract_by_id_or_stanza_id(
+                        &conversation_jid,
+                        &target_id,
+                        Some(&mod_info),
+                    )
+                    .await?;
+                self.events.emit(CoreEvent::MucModerated {
+                    account_jid: self.account_jid.clone(),
+                    room_jid: conversation_jid.clone(),
+                    target_id: target_id.clone(),
+                    moderated_by: mod_info.moderated_by,
+                    reason: mod_info.reason,
+                });
+                if let Some(id) = retracted_id {
+                    if let Some(updated) = self
+                        .store
+                        .get_message_in_conversation(&conversation_jid, &id)
+                        .await?
+                    {
+                        self.events.emit(CoreEvent::MessageUpdated {
+                            account_jid: self.account_jid.clone(),
+                            conversation_jid,
+                            message: strip_raw_xml_for_event(updated),
+                        });
+                    }
+                }
+            }
+            return Ok(());
         }
         let moderation_tombstone = if from_archive && is_groupchat {
             parse_moderation_tombstone(&raw)
@@ -9466,9 +11527,6 @@ impl AccountSession {
             if let Some(subj) = msg.subject {
                 self.muc_subjects.insert(conversation_jid.clone(), subj.clone());
                 self.sm_session_dirty = true;
-                if self.persist_sm_session_state().await.is_ok() {
-                    self.sm_session_dirty = false;
-                }
                 let from_nick = jid_resource(&from_full).map(str::to_owned);
                 self.events.emit(CoreEvent::MucSubjectChanged {
                     account_jid: self.account_jid.clone(),
@@ -9476,9 +11534,16 @@ impl AccountSession {
                     subject: subj,
                     from: from_nick,
                 });
-                let conv = self
-                    .ensure_conversation_exists(&conversation_jid, ConversationKind::Groupchat)
-                    .await?;
+                let conv = match existing_conv {
+                    Some(c) => c,
+                    None => {
+                        self.ensure_conversation_exists(
+                            &conversation_jid,
+                            ConversationKind::Groupchat,
+                        )
+                        .await?
+                    }
+                };
                 self.events.emit(CoreEvent::ConversationUpdated {
                     account_jid: self.account_jid.clone(),
                     conversation: self.enrich_conversation(conv),
@@ -9487,7 +11552,21 @@ impl AccountSession {
             return Ok(());
         }
 
-        // 6. XEP-0373 / XEP-0374 OpenPGP decryption.
+        // 6. XEP-0373 / XEP-0374 OpenPGP decryption (and unsupported OMEMO / EME detection).
+        // Treat XEP-0045 MUC join history (`is_groupchat && msg.delay_stamp.is_some()`) as
+        // archived for OX timestamp validation, while LIVE 1:1 messages (`!from_archive && !is_groupchat`)
+        // strictly ignore unauthenticated outer `<delay/>`!
+        let muc_delay_timestamp = if !from_archive && is_groupchat {
+            msg.delay_stamp
+                .as_deref()
+                .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                .map(|dt| dt.with_timezone(&Utc))
+        } else {
+            None
+        };
+        let effective_from_archive = from_archive || muc_delay_timestamp.is_some();
+        let effective_archive_timestamp = archive_timestamp.or(muc_delay_timestamp);
+
         let mut security: Option<MessageSecurity> = None;
         let mut attachments: Vec<AttachmentRecord> = Vec::new();
         let mut decrypted_ts_ms: Option<i64> = None;
@@ -9549,8 +11628,8 @@ impl AccountSession {
 
             let val_ctx = SigncryptValidationContext {
                 from_retry: false,
-                from_archive,
-                archive_timestamp,
+                from_archive: effective_from_archive,
+                archive_timestamp: effective_archive_timestamp,
             };
 
             let expected_refs: Vec<&str> = expected_addressees.iter().map(String::as_str).collect();
@@ -9656,27 +11735,75 @@ impl AccountSession {
                 }
             }
         } else {
-            let raw_children: Vec<Element> = raw.children().cloned().collect();
-            let extracted = extract_attachments_from_elements(&raw_children);
-            if !extracted.is_empty() {
-                attachments = extracted;
-            } else if let Some(ref att) = msg.attachment {
-                attachments.push(file_attachment_to_record(att));
-            }
-            if let Some(ref b) = msg.body {
-                let (stripped, rep_fb) = strip_xep0428_fallbacks_with_reply(b, &msg.fallbacks);
-                reply_to_fallback_body = rep_fb;
-                msg.body = Some(strip_redundant_attachment_url(&stripped, &attachments));
+            let inner_el = inner_message_element(&raw);
+            let omemo_el = inner_el
+                .get_child("encrypted", OMEMO_LEGACY_NS)
+                .or_else(|| inner_el.get_child("encrypted", OMEMO_V2_NS));
+            let unsupported_eme_ns = msg
+                .eme_namespace
+                .as_deref()
+                .filter(|n| !n.is_empty() && *n != ns::OPENPGP);
+
+            if omemo_el.is_some() || unsupported_eme_ns.is_some() {
+                // Empty payload-less OMEMO key-transport stanzas carry only `<header>` and no
+                // `<payload>` or `<body>` — silently drop them without creating ghost messages
+                // or bumping unread counts.
+                if let Some(enc_el) = omemo_el {
+                    let has_payload = enc_el
+                        .children()
+                        .any(|c| c.name() == "payload" && !c.text().trim().is_empty());
+                    let has_body = msg.body.as_deref().is_some_and(|b| !b.trim().is_empty());
+                    if !has_payload && !has_body {
+                        return Ok(());
+                    }
+                }
+                let enc_ns: String = unsupported_eme_ns
+                    .map(str::to_owned)
+                    .or_else(|| omemo_el.map(|e| e.ns().to_string()))
+                    .unwrap_or_else(|| "unknown".to_owned());
+                let eme_name = inner_el
+                    .get_child("encryption", ns::EME)
+                    .and_then(|e| e.attr("name"))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty());
+                let (protocol_id, display_name) = match enc_ns.as_str() {
+                    OMEMO_LEGACY_NS => ("omemo".to_owned(), eme_name.unwrap_or("OMEMO")),
+                    OMEMO_V2_NS => ("omemo2".to_owned(), eme_name.unwrap_or("OMEMO 2")),
+                    other => (format!("unsupported:{other}"), eme_name.unwrap_or(other)),
+                };
+                msg.body = Some(format!(
+                    "[Encrypted with unsupported protocol ({display_name})]"
+                ));
+                security = Some(MessageSecurity {
+                    protocol_id,
+                    trust: MessageTrust::Rejected,
+                    fingerprint: None,
+                    notes: vec![format!("Unsupported encryption namespace: {enc_ns}")],
+                    decrypted_with_pqc: false,
+                });
+            } else {
+                let inner_children: Vec<Element> = inner_el.children().cloned().collect();
+                let extracted = extract_attachments_from_elements(&inner_children);
+                if !extracted.is_empty() {
+                    attachments = extracted;
+                } else if let Some(ref att) = msg.attachment {
+                    attachments.push(file_attachment_to_record(att));
+                }
+                if let Some(ref b) = msg.body {
+                    let (stripped, rep_fb) = strip_xep0428_fallbacks_with_reply(b, &msg.fallbacks);
+                    reply_to_fallback_body = rep_fb;
+                    msg.body = Some(strip_redundant_attachment_url(&stripped, &attachments));
+                }
             }
         }
 
         // 7. Handle authorized message mutations (Edit, Retract, Reactions, LinkPreview, PollClosed)
         //    — works for both plain & decrypted OX!
-        // Security: for ALL live (`!from_archive`) OX messages, NEVER let an unauthenticated outer
+        // Security: for ALL live 1:1 (`!effective_from_archive`) OX messages, NEVER let an unauthenticated outer
         // `<delay/>` override the signed `<signcrypt><time/>` (`decrypted_ts_ms`) or local receipt
         // time (`now_ms()`), so relays cannot backdate verified messages or poison retry validation!
-        let ignore_outer_delay = incoming_is_encrypted && !from_archive;
-        let ts_ms = archive_timestamp
+        let ignore_outer_delay = incoming_is_encrypted && !effective_from_archive;
+        let ts_ms = effective_archive_timestamp
             .map(|dt| dt.timestamp_millis())
             .or_else(|| {
                 if ignore_outer_delay {
@@ -9825,6 +11952,7 @@ impl AccountSession {
                             let payload = json!({
                                 "conversationJid": conversation_jid,
                                 "timestampMs": ts_ms,
+                                "queuedAtMs": now_ms(),
                                 "isGroupchat": is_groupchat,
                                 "rawXml": raw_xml,
                             });
@@ -9857,23 +11985,24 @@ impl AccountSession {
                     own_muc_nick: self.muc_nicks.get(&conversation_jid).map(String::as_str),
                 };
                 let correction_id = msg.id.as_deref().or(msg.origin_id.as_deref());
-                self.apply_authorized_message_update(
-                    &conversation_jid,
-                    update,
-                    msg.body.as_deref(),
-                    &attachments,
-                    &incoming_refs,
-                    incoming_fwd.as_ref(),
-                    correction_id,
-                    ts_ms,
-                    &sender_ctx,
-                    &sender_identity,
-                    incoming_is_verified_encrypted,
-                    incoming_ox_signer
-                        .as_ref()
-                        .map(|(fp, jid)| (fp.as_str(), jid.as_str())),
-                )
-                .await?;
+                let _ = self
+                    .apply_authorized_message_update(
+                        &conversation_jid,
+                        update,
+                        msg.body.as_deref(),
+                        &attachments,
+                        &incoming_refs,
+                        incoming_fwd.as_ref(),
+                        correction_id,
+                        ts_ms,
+                        &sender_ctx,
+                        &sender_identity,
+                        incoming_is_verified_encrypted,
+                        incoming_ox_signer
+                            .as_ref()
+                            .map(|(fp, jid)| (fp.as_str(), jid.as_str())),
+                    )
+                    .await?;
                 return Ok(());
             }
         }
@@ -9998,39 +12127,28 @@ impl AccountSession {
             .unwrap_or(false);
 
         // If we already stored this message (e.g. echoed MUC message, Carbon `<sent>`, or MAM duplicate),
-        // look up across ALL three XEP-0359 identifiers (`stanza_id`, `origin_id`, `msg.id`),
-        // update stanza_id/origin_id/occupant_id cleanly, and upgrade a previously undecryptable
-        // (`Rejected`) placeholder when keys have since been restored.
-        let (mut existing_opt, matched_by_stanza_id) = if let Some(ref sid) = stanza_id {
-            match self
-                .store
-                .get_message_by_stanza_id(&conversation_jid, sid)
-                .await?
-            {
-                Some(e) => (Some(e), true),
-                None => (
-                    self.find_existing_message_by_client_ids(
-                        &conversation_jid,
-                        msg.origin_id.as_deref(),
-                        msg.id.as_deref(),
-                        &primary_id,
-                    )
-                    .await?,
-                    false,
-                ),
-            }
-        } else {
-            (
-                self.find_existing_message_by_client_ids(
-                    &conversation_jid,
-                    msg.origin_id.as_deref(),
-                    msg.id.as_deref(),
-                    &primary_id,
-                )
-                .await?,
-                false,
+        // look up across ALL three XEP-0359 identifiers (`stanza_id`, `origin_id`, `msg.id`) in ONE
+        // store query, update stanza_id/origin_id/occupant_id cleanly, and upgrade a previously
+        // undecryptable (`Rejected`) placeholder when keys have since been restored.
+        let lookup_id = msg.id.as_deref().or(Some(primary_id.as_str()));
+        let mut existing_opt = self
+            .store
+            .find_existing_message(
+                &conversation_jid,
+                stanza_id.as_deref(),
+                msg.origin_id.as_deref(),
+                lookup_id,
             )
-        };
+            .await?;
+        let matched_by_stanza_id = stanza_id
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .is_some_and(|sid| {
+                existing_opt
+                    .as_ref()
+                    .and_then(|e| e.stanza_id.as_deref())
+                    == Some(sid)
+            });
 
         // Security (P0-2 / P0-A): If fallback lookup matched on client ID (not `stanza_id`),
         // verify BOTH that no distinct authoritative `stanza_id`s conflict AND that sender identity
@@ -10164,17 +12282,101 @@ impl AccountSession {
                 .as_ref()
                 .map(|s| s.trust == MessageTrust::Rejected)
                 .unwrap_or(false);
+            let existing_still_pending_or_poisoned = existing.security.as_ref().is_some_and(|s| {
+                s.protocol_id == "openpgp"
+                    && (s.trust == MessageTrust::Rejected
+                        || (s.trust == MessageTrust::Untrusted && s.fingerprint.is_none())
+                        || s.notes.iter().any(|n| n.contains("off the recorded timestamp")))
+            });
+            if from_archive
+                && incoming_is_encrypted
+                && !is_retracted
+                && !existing.retracted
+                && existing_still_pending_or_poisoned
+                && (matched_by_stanza_id || same_sender)
+            {
+                if let Some(arch_dt) = effective_archive_timestamp {
+                    let arch_ms = arch_dt.timestamp_millis();
+                    if existing.timestamp_ms != arch_ms {
+                        existing.timestamp_ms = arch_ms;
+                        changed = true;
+                    }
+                }
+                if existing.raw_xml.is_none() && !permanent_ox_rejection {
+                    existing.raw_xml = element_to_xml(&raw).ok();
+                    changed = true;
+                }
+                let archive_kv_key = format!("{}\0{}", conversation_jid, existing.id);
+                let kv_val = match effective_archive_timestamp {
+                    Some(dt) => dt.timestamp_millis().to_string(),
+                    None => "none".to_owned(),
+                };
+                let _ = self
+                    .store
+                    .put_kv(
+                        KV_NS_ARCHIVED_OX_MESSAGES,
+                        &archive_kv_key,
+                        kv_val.as_bytes(),
+                    )
+                    .await;
+            }
             if was_rejected
                 && newly_decrypted
                 && !is_retracted
                 && !existing.retracted
                 && (matched_by_stanza_id || same_sender)
             {
-                existing.body = msg.body.clone().unwrap_or_default();
+                let upgraded_body = msg.body.clone().unwrap_or_default();
+                let upgraded_is_mention_all = is_groupchat
+                    && (msg.mention_all || body_has_mention_all(&upgraded_body));
+                let upgraded_is_mention_self = !existing.outgoing
+                    && (is_muc_whisper
+                        || (is_groupchat
+                            && (upgraded_is_mention_all
+                                || body_mentions_self(
+                                    &upgraded_body,
+                                    self.muc_nicks.get(&conversation_jid).map(String::as_str),
+                                    &self.account_jid,
+                                ))));
+                let upgraded_whisper_target = if is_outgoing_muc_whisper {
+                    jid_resource(&to_full).map(str::to_owned)
+                } else if is_muc_whisper {
+                    jid_resource(&from_full).map(str::to_owned)
+                } else {
+                    None
+                };
+                let upgraded_extras = build_optional_message_extras(MessageExtras {
+                    reply_to_fallback_body: reply_to_fallback_body.clone(),
+                    forwarded: incoming_fwd.clone(),
+                    references: incoming_refs.clone(),
+                    no_styling: msg.no_styling,
+                    is_private: incoming_is_whisper,
+                    whisper_target_nick: upgraded_whisper_target,
+                    is_mention: upgraded_is_mention_self,
+                    is_mention_all: upgraded_is_mention_all,
+                    ..existing.extras.clone().unwrap_or_default()
+                });
+                existing.body = upgraded_body;
                 existing.attachments = attachments;
+                existing.reply_to_id = msg.reply.as_ref().map(|r| r.id.clone());
+                existing.reply_to_sender = msg.reply.as_ref().and_then(|r| r.to.clone());
+                existing.extras = upgraded_extras;
+                let upgraded_trusted = security.as_ref().is_some_and(|s| {
+                    matches!(s.trust, MessageTrust::Verified | MessageTrust::Tofu)
+                });
                 existing.security = security;
-                if let Some(ts) = decrypted_ts_ms {
+                if let Some(ts) = effective_archive_timestamp
+                    .map(|dt| dt.timestamp_millis())
+                    .or(decrypted_ts_ms)
+                {
                     existing.timestamp_ms = ts;
+                }
+                if upgraded_trusted {
+                    let archive_kv_key = format!("{}\0{}", conversation_jid, existing.id);
+                    let _ = self
+                        .store
+                        .delete_kv(KV_NS_ARCHIVED_OX_MESSAGES, &archive_kv_key)
+                        .await;
                 }
                 changed = true;
             }
@@ -10319,6 +12521,7 @@ impl AccountSession {
         };
 
         let conv_kind = if is_room_message {
+            self.known_muc_jids.insert(conversation_jid.clone());
             ConversationKind::Groupchat
         } else {
             ConversationKind::Chat
@@ -10341,7 +12544,7 @@ impl AccountSession {
                 self.mam_cursor_dirty = true;
             }
         }
-        if from_archive
+        if effective_from_archive
             && incoming_is_encrypted
             && !permanent_ox_rejection
             && !is_retracted
@@ -10351,25 +12554,29 @@ impl AccountSession {
                 .is_some_and(|s| matches!(s.trust, MessageTrust::Rejected | MessageTrust::Untrusted))
         {
             let archive_kv_key = format!("{}\0{}", conversation_jid, record.id);
+            let kv_val = match effective_archive_timestamp {
+                Some(dt) => dt.timestamp_millis().to_string(),
+                None => "none".to_owned(),
+            };
             let _ = self
                 .store
-                .put_kv(KV_NS_ARCHIVED_OX_MESSAGES, &archive_kv_key, b"1")
-                .await;
-        }
-        let mut updated_conv = self
-            .update_conversation_last_message(&conversation_jid, conv_kind, &record, increment_unread)
-            .await?;
-        if mentioned {
-            updated_conv.mention_count = updated_conv.mention_count.saturating_add(1);
-            let _ = self
-                .store
-                .set_unread_count(
-                    &conversation_jid,
-                    updated_conv.unread_count,
-                    updated_conv.mention_count,
+                .put_kv(
+                    KV_NS_ARCHIVED_OX_MESSAGES,
+                    &archive_kv_key,
+                    kv_val.as_bytes(),
                 )
                 .await;
         }
+        let updated_conv = self
+            .update_conversation_last_message_with_existing(
+                &conversation_jid,
+                conv_kind,
+                &record,
+                increment_unread,
+                mentioned,
+                existing_conv,
+            )
+            .await?;
 
         self.events.emit(CoreEvent::MessageReceived {
             account_jid: self.account_jid.clone(),
@@ -10381,10 +12588,13 @@ impl AccountSession {
             conversation: self.enrich_conversation(updated_conv.clone()),
         });
 
-        // Auto-send XEP-0184 delivery receipt if requested on live 1:1 incoming message.
+        // Auto-send XEP-0184 delivery receipt if requested on a direct live 1:1 incoming message
+        // (NEVER for Carbons copies or bare non-MUC receipts on MUC whispers).
         if !from_archive
             && !outgoing
             && !is_groupchat
+            && !is_muc_whisper
+            && msg.carbon.is_none()
             && matches!(msg.receipt, Some(Receipt::Request))
         {
             if let Some(ref orig_id) = msg.id {
@@ -10514,57 +12724,170 @@ impl AccountSession {
                             )
                             .await?;
                         let mut fetch_aborted = false;
+                        let mut any_fetch_incomplete = false;
                         let mut rejected_fps = BTreeSet::new();
                         if !missing.is_empty() && self.is_connected() {
-                            for fp in missing
+                            let upper_items: Vec<(String, String, String)> = missing
                                 .into_iter()
                                 .take(yakyu_xmpp::stanza::pep::MAX_OX_PUBLIC_KEYS_PER_PEER)
+                                .map(|fp| {
+                                    let upper_fp = yakyu_openpgp::to_xep0373_fingerprint(&fp);
+                                    let node = ox_public_key_node(&upper_fp);
+                                    (fp, upper_fp, node)
+                                })
+                                .collect();
+                            let upper_iqs: Vec<Element> = upper_items
+                                .iter()
+                                .map(|(_, _, node)| {
+                                    build_pep_query_iq(Some(&from_bare), node, None, Some(1), None)
+                                })
+                                .collect();
+                            match self
+                                .require_client_mut()?
+                                .send_iqs_pipelined(upper_iqs, Some(10_000))
+                                .await
                             {
-                                let node = ox_public_key_node(&fp);
-                                let iq = build_pep_query_iq(
-                                    Some(&from_bare),
-                                    &node,
-                                    None,
-                                    Some(1),
-                                    None,
-                                );
-                                match self.require_client_mut()?.send_iq(iq).await {
-                                    Ok(reply) => {
-                                        if let Ok(key_items) = parse_pep_items_iq(&reply) {
-                                            if let Some(el) =
-                                                key_items.first().and_then(|i| i.payload.as_ref())
+                                Ok(mut key_results) => {
+                                    let mut lower_fallback_indices: Vec<usize> = Vec::new();
+                                    let mut lower_fallback_iqs: Vec<Element> = Vec::new();
+                                    for (idx, (_, upper_fp, node)) in upper_items.iter().enumerate()
+                                    {
+                                        let should_try_lowercase = match &key_results[idx] {
+                                            Err(yakyu_xmpp::XmppError::StanzaError(info))
+                                                if info.condition == "item-not-found" =>
                                             {
-                                                if let Ok(raw) = parse_ox_pubkey(el) {
-                                                    if self
+                                                true
+                                            }
+                                            Ok(reply) => parse_pep_items_iq(reply)
+                                                .map(|items| {
+                                                    items
+                                                        .first()
+                                                        .and_then(|i| i.payload.as_ref())
+                                                        .is_none()
+                                                })
+                                                .unwrap_or(false),
+                                            _ => false,
+                                        };
+                                        if should_try_lowercase {
+                                            let lower_node = format!(
+                                                "{}:{}",
+                                                ns::OPENPGP_PUBLIC_KEYS,
+                                                upper_fp.to_ascii_lowercase()
+                                            );
+                                            if lower_node != *node {
+                                                lower_fallback_indices.push(idx);
+                                                lower_fallback_iqs.push(build_pep_query_iq(
+                                                    Some(&from_bare),
+                                                    &lower_node,
+                                                    None,
+                                                    Some(1),
+                                                    None,
+                                                ));
+                                            }
+                                        }
+                                    }
+                                    if !lower_fallback_iqs.is_empty() {
+                                        match self
+                                            .require_client_mut()?
+                                            .send_iqs_pipelined(lower_fallback_iqs, Some(10_000))
+                                            .await
+                                        {
+                                            Ok(lower_replies) => {
+                                                for (slot_idx, lower_res) in lower_fallback_indices
+                                                    .into_iter()
+                                                    .zip(lower_replies)
+                                                {
+                                                    key_results[slot_idx] = lower_res;
+                                                }
+                                            }
+                                            Err(_) => {
+                                                fetch_aborted = true;
+                                                any_fetch_incomplete = true;
+                                            }
+                                        }
+                                    }
+                                    if !fetch_aborted {
+                                        for ((fp, upper_fp, _), key_res) in
+                                            upper_items.into_iter().zip(key_results)
+                                        {
+                                            match key_res {
+                                                Ok(reply) => {
+                                                    let parsed_raw = parse_pep_items_iq(&reply)
+                                                        .ok()
+                                                        .and_then(|key_items| {
+                                                            key_items
+                                                                .first()
+                                                                .and_then(|i| i.payload.as_ref())
+                                                                .and_then(|el| {
+                                                                    parse_ox_pubkey(el).ok()
+                                                                })
+                                                        });
+                                                    if let Some(raw) = parsed_raw {
+                                                        if self
+                                                            .openpgp
+                                                            .ingest_peer_pubkey(
+                                                                &from_bare,
+                                                                Some(&fp),
+                                                                &raw,
+                                                                self.store.as_ref(),
+                                                            )
+                                                            .await
+                                                            .is_err()
+                                                        {
+                                                            rejected_fps.insert(upper_fp);
+                                                        }
+                                                    } else {
+                                                        rejected_fps.insert(upper_fp);
+                                                    }
+                                                }
+                                                Err(
+                                                    err @ (yakyu_xmpp::XmppError::Timeout(_)
+                                                    | yakyu_xmpp::XmppError::Disconnected(_)
+                                                    | yakyu_xmpp::XmppError::Transport(_)),
+                                                ) => {
+                                                    if matches!(
+                                                        err,
+                                                        yakyu_xmpp::XmppError::Timeout(_)
+                                                    ) && self
                                                         .openpgp
-                                                        .ingest_peer_pubkey(
-                                                            &from_bare,
-                                                            Some(&fp),
-                                                            &raw,
-                                                            self.store.as_ref(),
-                                                        )
-                                                        .await
-                                                        .is_err()
+                                                        .has_cached_cert_for_fp(&from_bare, &upper_fp)
                                                     {
-                                                        rejected_fps.insert(
-                                                            yakyu_openpgp::to_xep0373_fingerprint(
-                                                                &fp,
-                                                            ),
-                                                        );
+                                                        continue;
+                                                    }
+                                                    fetch_aborted = true;
+                                                    any_fetch_incomplete = true;
+                                                    break;
+                                                }
+                                                Err(yakyu_xmpp::XmppError::StanzaError(ref info))
+                                                    if matches!(
+                                                        info.condition.as_str(),
+                                                        "item-not-found"
+                                                            | "feature-not-implemented"
+                                                            | "service-unavailable"
+                                                            | "forbidden"
+                                                            | "not-authorized"
+                                                            | "subscription-required"
+                                                            | "bad-request"
+                                                            | "malformed-xml"
+                                                    ) =>
+                                                {
+                                                    rejected_fps.insert(upper_fp);
+                                                }
+                                                Err(_) => {
+                                                    if !self
+                                                        .openpgp
+                                                        .has_cached_cert_for_fp(&from_bare, &upper_fp)
+                                                    {
+                                                        any_fetch_incomplete = true;
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                    Err(
-                                        yakyu_xmpp::XmppError::Timeout(_)
-                                        | yakyu_xmpp::XmppError::Disconnected(_)
-                                        | yakyu_xmpp::XmppError::Transport(_),
-                                    ) => {
-                                        fetch_aborted = true;
-                                        break;
-                                    }
-                                    Err(_) => {}
+                                }
+                                Err(_) => {
+                                    fetch_aborted = true;
+                                    any_fetch_incomplete = true;
                                 }
                             }
                         }
@@ -10577,6 +12900,7 @@ impl AccountSession {
                             .cloned()
                             .collect();
                         let can_commit = !fetch_aborted
+                            && !any_fetch_incomplete
                             && (entries.is_empty()
                                 || !rejected_fps.is_empty()
                                 || self
@@ -10588,6 +12912,11 @@ impl AccountSession {
                                     )
                                     .await?);
                         if can_commit {
+                            if entries.is_empty() {
+                                self.openpgp.mark_peer_confirmed_no_keys(&from_bare);
+                            } else {
+                                self.openpgp.clear_peer_confirmed_no_keys(&from_bare);
+                            }
                             let _ = self
                                 .openpgp
                                 .ingest_peer_key_list(
@@ -10596,6 +12925,9 @@ impl AccountSession {
                                     self.store.as_ref(),
                                 )
                                 .await?;
+                            self.openpgp.clear_peer_keyset_incomplete(&from_bare);
+                            self.openpgp.mark_peer_key_fresh(&from_bare);
+                            self.stale_peer_keys_needing_refresh.remove(&from_bare);
                             let keys = self
                                 .openpgp
                                 .peer_key_summaries(&from_bare, self.store.as_ref())
@@ -10610,6 +12942,7 @@ impl AccountSession {
                                 .redecrypt_pending_messages_scoped(Some(&from_bare), false)
                                 .await;
                         } else {
+                            self.openpgp.mark_peer_keyset_incomplete(&from_bare);
                             self.emit_openpgp_status_if_pqc_pins_changed();
                         }
                     }
@@ -10668,6 +13001,7 @@ impl AccountSession {
                                 .build();
                             if let Some(bm) = parse_bookmark_item(&wrapper) {
                                 let room_bare = canonical_bare_jid(&bm.jid);
+                                self.known_muc_jids.insert(room_bare.clone());
                                 if !bm.foreign_extensions.is_empty() {
                                     self.bookmark_foreign_extensions
                                         .insert(room_bare.clone(), bm.foreign_extensions);
@@ -10707,31 +13041,57 @@ impl AccountSession {
                         account_jid: self.account_jid.clone(),
                         bookmarks,
                     });
+                    let autojoin_room_jids: Vec<String> = autojoin_rooms
+                        .iter()
+                        .map(|(room, _, _)| room.clone())
+                        .collect();
+                    let acked_nonanon = self
+                        .prefetch_autojoin_non_anonymous_disco(&autojoin_room_jids)
+                        .await;
                     for (room, nick, password) in autojoin_rooms {
+                        if self.should_skip_autojoin_from_cached_features(&room, &acked_nonanon) {
+                            continue;
+                        }
+                        let room_supports_mam = self
+                            .muc_room_features
+                            .get(&room)
+                            .is_some_and(|feats| feats.iter().any(|f| f == ns::MAM));
+                        let join_max = if room_supports_mam { Some(0) } else { Some(50) };
                         let _ = self
-                            .send_muc_join_internal(&room, &nick, password, Some(50))
+                            .send_muc_join_internal(&room, &nick, password, join_max)
                             .await;
                     }
                 }
             }
             n if n == VERIFICATION_SETS_NODE || n == ns::FLUUX_VERIFICATIONS_V0 => {
+                if n == ns::FLUUX_VERIFICATIONS_V0 && self.openpgp.is_sets_adopted() {
+                    tracing::debug!(
+                        "ignoring legacy v0 verification sync PEP event after v1 sets adoption"
+                    );
+                    return Ok(());
+                }
                 if from_bare == self.account_jid {
                     if let PepEventKind::Items { items, .. } = pep.kind {
                         if let Some(el) = items.first().and_then(|i| i.payload.as_ref()) {
-                            if self
+                            if let Ok(outcome) = self
                                 .openpgp
                                 .apply_verification_sync_element(el, self.store.as_ref())
                                 .await
-                                .is_ok()
                             {
-                                self.events.emit(CoreEvent::TrustStateChanged {
-                                    account_jid: self.account_jid.clone(),
-                                    verdict: self.openpgp.trust_verdict().clone(),
-                                    peer_jid: None,
-                                });
                                 self.emit_openpgp_status_if_pqc_pins_changed();
-                                self.emit_all_peer_keys_updated();
-                                let _ = self.redecrypt_pending_messages().await;
+                                if outcome.applied
+                                    && (outcome.changed_decisions > 0
+                                        || !outcome.changed_peers.is_empty())
+                                {
+                                    self.events.emit(CoreEvent::TrustStateChanged {
+                                        account_jid: self.account_jid.clone(),
+                                        verdict: self.openpgp.trust_verdict().clone(),
+                                        peer_jid: None,
+                                    });
+                                    self.emit_all_peer_keys_updated();
+                                    let _ =
+                                        self.redecrypt_pending_messages_scoped(None, true).await;
+                                }
                             }
                         }
                     }
@@ -10797,6 +13157,23 @@ impl AccountSession {
                     }
                 }
             }
+            n if n == ns::FLUUX_CONVERSATIONS => {
+                if from_bare != self.account_jid {
+                    tracing::warn!(
+                        "ignoring spoofed Conversations PEP event from foreign sender '{from_bare}'"
+                    );
+                    return Ok(());
+                }
+                if let PepEventKind::Items { items, .. } = pep.kind {
+                    if let Some(entries) = items
+                        .first()
+                        .and_then(|i| i.payload.as_ref())
+                        .and_then(parse_conversation_list_element)
+                    {
+                        self.apply_conversation_list_pep(&entries).await?;
+                    }
+                }
+            }
             n if n == ns::FLUUX_IGNORED => {
                 if from_bare != self.account_jid {
                     return Ok(());
@@ -10831,59 +13208,6 @@ impl AccountSession {
             _ => {}
         }
         Ok(())
-    }
-
-    async fn find_existing_message_by_client_ids(
-        &self,
-        conversation_jid: &str,
-        origin_id: Option<&str>,
-        stanza_attr_id: Option<&str>,
-        primary_id: &str,
-    ) -> CoreResult<Option<MessageRecord>> {
-        if let Some(oid) = origin_id.filter(|s| !s.is_empty()) {
-            if let Some(m) = self
-                .store
-                .get_message_by_origin_id(conversation_jid, oid)
-                .await?
-            {
-                return Ok(Some(m));
-            }
-            if let Some(m) = self
-                .store
-                .get_message_in_conversation(conversation_jid, oid)
-                .await?
-            {
-                return Ok(Some(m));
-            }
-        }
-        if let Some(mid) = stanza_attr_id.filter(|s| !s.is_empty()) {
-            if origin_id != Some(mid) {
-                if let Some(m) = self
-                    .store
-                    .get_message_in_conversation(conversation_jid, mid)
-                    .await?
-                {
-                    return Ok(Some(m));
-                }
-                if let Some(m) = self
-                    .store
-                    .get_message_by_origin_id(conversation_jid, mid)
-                    .await?
-                {
-                    return Ok(Some(m));
-                }
-            }
-        }
-        if Some(primary_id) != origin_id && Some(primary_id) != stanza_attr_id {
-            if let Some(m) = self
-                .store
-                .get_message_in_conversation(conversation_jid, primary_id)
-                .await?
-            {
-                return Ok(Some(m));
-            }
-        }
-        Ok(None)
     }
 
     async fn resolve_message_id(
@@ -10960,25 +13284,25 @@ impl AccountSession {
         sender_identity: &str,
         incoming_is_encrypted: bool,
         incoming_ox_signer: Option<(&str, &str)>,
-    ) -> CoreResult<()> {
+    ) -> CoreResult<MessageUpdateOutcome> {
         match update {
             MessageUpdate::Edit { target_id } => {
                 if new_body.is_none() && new_attachments.is_empty() && new_forwarded.is_none() {
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 let Some(local_id) = self.resolve_message_id(conversation_jid, target_id).await?
                 else {
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::TargetNotFound);
                 };
                 let Some(mut target) = self
                     .store
                     .get_message_in_conversation(conversation_jid, &local_id)
                     .await?
                 else {
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::TargetNotFound);
                 };
                 if target.retracted {
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 if target.conversation_jid != conversation_jid {
                     tracing::warn!(
@@ -10986,7 +13310,7 @@ impl AccountSession {
                         target.conversation_jid,
                         conversation_jid
                     );
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 if sender_ctx.is_room_message
                     && message_record_is_muc_whisper(&target) != sender_ctx.is_whisper
@@ -10996,7 +13320,7 @@ impl AccountSession {
                         sender_ctx.is_whisper,
                         local_id
                     );
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 if !is_sender_authorized_for_mutation(&target, sender_ctx) {
                     tracing::warn!(
@@ -11004,7 +13328,7 @@ impl AccountSession {
                         local_id,
                         sender_ctx.from_full
                     );
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 // Security (P0-9 & R42 P1-2): NEVER allow an unencrypted `<replace>` or a
                 // different author's OX key (e.g. MUC nick reuse without occupant-id) to overwrite
@@ -11025,7 +13349,7 @@ impl AccountSession {
                         "rejecting unauthorized or mismatched-signer <replace> targeting encrypted message '{}'",
                         local_id
                     );
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 let extras = target.extras.get_or_insert_with(MessageExtras::default);
                 if extras.original_body.is_none() {
@@ -11056,21 +13380,22 @@ impl AccountSession {
                     conversation_jid: conversation_jid.to_owned(),
                     message: strip_raw_xml_for_event(target),
                 });
+                Ok(MessageUpdateOutcome::Applied)
             }
             MessageUpdate::Retract { target_id } => {
                 let Some(local_id) = self.resolve_message_id(conversation_jid, target_id).await?
                 else {
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::TargetNotFound);
                 };
                 let Some(mut target) = self
                     .store
                     .get_message_in_conversation(conversation_jid, &local_id)
                     .await?
                 else {
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::TargetNotFound);
                 };
                 if target.retracted {
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Applied);
                 }
                 if target.conversation_jid != conversation_jid {
                     tracing::warn!(
@@ -11078,7 +13403,7 @@ impl AccountSession {
                         target.conversation_jid,
                         conversation_jid
                     );
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 if sender_ctx.is_room_message
                     && message_record_is_muc_whisper(&target) != sender_ctx.is_whisper
@@ -11088,7 +13413,7 @@ impl AccountSession {
                         sender_ctx.is_whisper,
                         local_id
                     );
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 if !is_sender_authorized_for_mutation(&target, sender_ctx) {
                     tracing::warn!(
@@ -11096,7 +13421,7 @@ impl AccountSession {
                         local_id,
                         sender_ctx.from_full
                     );
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 let target_is_encrypted = target
                     .security
@@ -11114,7 +13439,7 @@ impl AccountSession {
                         "rejecting unauthorized or mismatched-signer <retract> targeting encrypted message '{}'",
                         local_id
                     );
-                    return Ok(());
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
                 target.retracted = true;
                 target.body.clear();
@@ -11127,54 +13452,56 @@ impl AccountSession {
                     conversation_jid: conversation_jid.to_owned(),
                     message: strip_raw_xml_for_event(target),
                 });
+                Ok(MessageUpdateOutcome::Applied)
             }
             MessageUpdate::Reactions { target_id, emojis } => {
-                if let Some(local_id) = self.resolve_message_id(conversation_jid, target_id).await?
-                {
-                    let Some(target) = self
-                        .store
-                        .get_message_in_conversation(conversation_jid, &local_id)
-                        .await?
-                    else {
-                        return Ok(());
-                    };
-                    if target.retracted || target.conversation_jid != conversation_jid {
-                        return Ok(());
-                    }
-                    if sender_ctx.is_room_message
-                        && message_record_is_muc_whisper(&target) != sender_ctx.is_whisper
-                    {
-                        tracing::warn!(
-                            "rejecting cross-scope MUC Reactions (whisper={}) targeting message '{}'",
-                            sender_ctx.is_whisper,
-                            local_id
-                        );
-                        return Ok(());
-                    }
-                    let target_is_encrypted = target
-                        .security
-                        .as_ref()
-                        .is_some_and(|s| s.trust != MessageTrust::Plaintext);
-                    if target_is_encrypted && !incoming_is_encrypted {
-                        tracing::warn!(
-                            "rejecting plaintext <reactions> targeting encrypted message '{}'",
-                            local_id
-                        );
-                        return Ok(());
-                    }
-                    self.apply_reactions_update(
-                        conversation_jid,
-                        &local_id,
-                        sender_identity,
-                        emojis,
-                        ts_ms,
-                    )
-                    .await?;
+                let Some(local_id) = self.resolve_message_id(conversation_jid, target_id).await?
+                else {
+                    return Ok(MessageUpdateOutcome::TargetNotFound);
+                };
+                let Some(target) = self
+                    .store
+                    .get_message_in_conversation(conversation_jid, &local_id)
+                    .await?
+                else {
+                    return Ok(MessageUpdateOutcome::TargetNotFound);
+                };
+                if target.retracted || target.conversation_jid != conversation_jid {
+                    return Ok(MessageUpdateOutcome::Rejected);
                 }
+                if sender_ctx.is_room_message
+                    && message_record_is_muc_whisper(&target) != sender_ctx.is_whisper
+                {
+                    tracing::warn!(
+                        "rejecting cross-scope MUC Reactions (whisper={}) targeting message '{}'",
+                        sender_ctx.is_whisper,
+                        local_id
+                    );
+                    return Ok(MessageUpdateOutcome::Rejected);
+                }
+                let target_is_encrypted = target
+                    .security
+                    .as_ref()
+                    .is_some_and(|s| s.trust != MessageTrust::Plaintext);
+                if target_is_encrypted && !incoming_is_encrypted {
+                    tracing::warn!(
+                        "rejecting plaintext <reactions> targeting encrypted message '{}'",
+                        local_id
+                    );
+                    return Ok(MessageUpdateOutcome::Rejected);
+                }
+                self.apply_reactions_update(
+                    conversation_jid,
+                    &local_id,
+                    sender_identity,
+                    emojis,
+                    ts_ms,
+                )
+                .await?;
+                Ok(MessageUpdateOutcome::Applied)
             }
-            MessageUpdate::RetractedTombstone { .. } => {}
+            MessageUpdate::RetractedTombstone { .. } => Ok(MessageUpdateOutcome::Rejected),
         }
-        Ok(())
     }
 
     async fn retract_by_id_or_stanza_id(
@@ -11236,7 +13563,17 @@ impl AccountSession {
             return Ok(());
         };
         msg.reactions.retain(|r| r.sender != sender);
+        let mut seen = BTreeSet::new();
         for emoji in emojis {
+            if emoji.trim().is_empty() || emoji.len() > MAX_REACTION_EMOJI_BYTES {
+                continue;
+            }
+            if !seen.insert(emoji.as_str()) {
+                continue;
+            }
+            if seen.len() > MAX_REACTIONS_PER_SENDER {
+                break;
+            }
             msg.reactions.push(ReactionRecord {
                 sender: sender.to_owned(),
                 emoji: emoji.clone(),
@@ -11259,9 +13596,33 @@ impl AccountSession {
         msg: &MessageRecord,
         increment_unread: bool,
     ) -> CoreResult<ConversationRecord> {
-        let mut conv = self
-            .ensure_conversation_exists(conversation_jid, kind)
-            .await?;
+        self.update_conversation_last_message_with_existing(
+            conversation_jid,
+            kind,
+            msg,
+            increment_unread,
+            false,
+            None,
+        )
+        .await
+    }
+
+    async fn update_conversation_last_message_with_existing(
+        &self,
+        conversation_jid: &str,
+        kind: ConversationKind,
+        msg: &MessageRecord,
+        increment_unread: bool,
+        increment_mention: bool,
+        existing: Option<ConversationRecord>,
+    ) -> CoreResult<ConversationRecord> {
+        let mut conv = match existing {
+            Some(c) => c,
+            None => {
+                self.ensure_conversation_exists(conversation_jid, kind)
+                    .await?
+            }
+        };
         let is_newer = conv
             .last_message_at
             .map(|prev| msg.timestamp_ms >= prev)
@@ -11274,6 +13635,9 @@ impl AccountSession {
         }
         if increment_unread {
             conv.unread_count = conv.unread_count.saturating_add(1);
+        }
+        if increment_mention {
+            conv.mention_count = conv.mention_count.saturating_add(1);
         }
         self.store.upsert_conversation(&conv).await?;
         Ok(conv)
@@ -11471,71 +13835,74 @@ impl AccountSession {
 
     async fn discover_server_capabilities(&mut self) -> CoreResult<()> {
         let domain = jid_domain(&self.account_jid).to_owned();
-        if let Ok(reply) = self
+        let initial_iqs = vec![
+            build_disco_info_get_iq(&domain, None, None),
+            build_disco_items_get_iq(&domain, None, None),
+        ];
+        if let Ok(replies) = self
             .require_client_mut()?
-            .send_iq(build_disco_info_get_iq(&domain, None, None))
+            .send_iqs_pipelined(initial_iqs, Some(4_000))
             .await
         {
-            if let Ok(info) = parse_disco_info(&reply) {
-                self.server_features = info.features;
-                self.sm_session_dirty = true;
+            let mut it = replies.into_iter();
+            if let Some(Ok(reply)) = it.next() {
+                if let Ok(info) = parse_disco_info(&reply) {
+                    self.server_features = info.features;
+                    self.sm_session_dirty = true;
+                }
             }
-        }
-        if let Ok(items_reply) = self
-            .require_client_mut()?
-            .send_iq(build_disco_items_get_iq(&domain, None, None))
-            .await
-        {
-            if let Ok(mut items) = parse_disco_items(&items_reply) {
-                items.sort_by_key(|item| {
-                    let j = item.jid.to_ascii_lowercase();
-                    if j.starts_with("upload.")
-                        || j.starts_with("share.")
-                        || j.starts_with("http.")
-                        || j.starts_with("conference.")
-                        || j.starts_with("muc.")
-                        || j.starts_with("rooms.")
-                        || j.starts_with("chat.")
+            if let Some(Ok(items_reply)) = it.next() {
+                if let Ok(mut items) = parse_disco_items(&items_reply) {
+                    items.sort_by_key(|item| {
+                        let j = item.jid.to_ascii_lowercase();
+                        if j.starts_with("upload.")
+                            || j.starts_with("share.")
+                            || j.starts_with("http.")
+                            || j.starts_with("conference.")
+                            || j.starts_with("muc.")
+                            || j.starts_with("rooms.")
+                            || j.starts_with("chat.")
+                        {
+                            0u8
+                        } else {
+                            1u8
+                        }
+                    });
+                    let probed_items: Vec<_> = items.into_iter().take(10).collect();
+                    let probe_iqs: Vec<Element> = probed_items
+                        .iter()
+                        .map(|item| build_disco_info_get_iq(&item.jid, None, None))
+                        .collect();
+                    if let Ok(probe_replies) = self
+                        .require_client_mut()?
+                        .send_iqs_pipelined(probe_iqs, Some(2_000))
+                        .await
                     {
-                        0u8
-                    } else {
-                        1u8
-                    }
-                });
-                let probed_items: Vec<_> = items.into_iter().take(10).collect();
-                let probe_iqs: Vec<Element> = probed_items
-                    .iter()
-                    .map(|item| build_disco_info_get_iq(&item.jid, None, None))
-                    .collect();
-                if let Ok(replies) = self
-                    .require_client_mut()?
-                    .send_iqs_pipelined(probe_iqs, Some(2_000))
-                    .await
-                {
-                    for (item, info_res) in probed_items.into_iter().zip(replies) {
-                        if let Ok(info_reply) = info_res {
-                            if let Ok(info) = parse_disco_info(&info_reply) {
-                                if self.upload_service_jid.is_none()
-                                    && info.features.iter().any(|f| f == ns::HTTP_UPLOAD)
-                                {
-                                    self.upload_service_jid = Some(item.jid.clone());
-                                    self.upload_max_file_size =
-                                        extract_upload_max_file_size(&info);
-                                    self.upload_supports_retention = info
-                                        .features
-                                        .iter()
-                                        .any(|f| f == ns::HTTP_UPLOAD_RETENTION);
-                                    self.sm_session_dirty = true;
-                                }
-                                if self.muc_service_jid.is_none()
-                                    && (info
-                                        .identities
-                                        .iter()
-                                        .any(|id| id.category == "conference")
-                                        || info.features.iter().any(|f| f == ns::MUC))
-                                {
-                                    self.muc_service_jid = Some(item.jid.clone());
-                                    self.sm_session_dirty = true;
+                        for (item, info_res) in probed_items.into_iter().zip(probe_replies) {
+                            if let Ok(info_reply) = info_res {
+                                if let Ok(info) = parse_disco_info(&info_reply) {
+                                    if self.upload_service_jid.is_none()
+                                        && info.features.iter().any(|f| f == ns::HTTP_UPLOAD)
+                                    {
+                                        self.upload_service_jid = Some(item.jid.clone());
+                                        self.upload_max_file_size =
+                                            extract_upload_max_file_size(&info);
+                                        self.upload_supports_retention = info
+                                            .features
+                                            .iter()
+                                            .any(|f| f == ns::HTTP_UPLOAD_RETENTION);
+                                        self.sm_session_dirty = true;
+                                    }
+                                    if self.muc_service_jid.is_none()
+                                        && (info
+                                            .identities
+                                            .iter()
+                                            .any(|id| id.category == "conference")
+                                            || info.features.iter().any(|f| f == ns::MUC))
+                                    {
+                                        self.muc_service_jid = Some(item.jid.clone());
+                                        self.sm_session_dirty = true;
+                                    }
                                 }
                             }
                         }
@@ -11634,7 +14001,21 @@ impl AccountSession {
         data_base64: &str,
         encrypt_aesgcm: bool,
     ) -> CoreResult<UploadFileResult> {
-        let prepared = prepare_upload_payload(filename, content_type, data_base64, encrypt_aesgcm)?;
+        let filename_owned = filename.to_owned();
+        let content_type_owned = content_type.to_owned();
+        let data_b64_owned = data_base64.to_owned();
+        let prepared = crate::e2ee::run_blocking_crypto(
+            "upload payload prepare task failed",
+            move || {
+                prepare_upload_payload(
+                    &filename_owned,
+                    &content_type_owned,
+                    &data_b64_owned,
+                    encrypt_aesgcm,
+                )
+            },
+        )
+        .await??;
         let size = prepared.size();
         let service = match upload_service_jid {
             Some(s) if !s.trim().is_empty() => s,
@@ -11935,11 +14316,11 @@ pub async fn build_account_snapshot_from_store(
             // (SQLite keeps the full `raw_xml` intact for local re-decryption).
             for m in msgs.iter_mut() {
                 if let Some(ref xml) = m.raw_xml {
-                    let keep = is_groupchat
-                        && (xml.contains("urn:fluux:poll:0")
-                            || xml.contains("muc#user")
-                            || xml.contains("type='chat'")
-                            || xml.contains("type=\"chat\""));
+                    let keep = xml.contains("urn:fluux:poll:0")
+                        || (is_groupchat
+                            && (xml.contains("muc#user")
+                                || xml.contains("type='chat'")
+                                || xml.contains("type=\"chat\"")));
                     if !keep {
                         m.raw_xml = None;
                     }
@@ -12042,39 +14423,39 @@ pub async fn build_account_snapshot_from_store(
 }
 
 /// Read all locally cached avatars (or a filtered subset when `jids` is non-empty) directly
-/// from `store` in a single KV prefix scan without holding any session/runtime lock.
+/// from `store` without holding any session/runtime lock.
 pub async fn get_cached_avatars_from_store(
     store: &dyn AccountStore,
     jids: &[String],
 ) -> CoreResult<Value> {
-    let filter: Option<BTreeSet<String>> = if jids.is_empty() {
-        None
+    let rows = if jids.is_empty() {
+        store.list_kv_prefix(KV_NS_AVATAR_CACHE, "").await?
     } else {
-        Some(
-            jids.iter()
-                .filter_map(|j| {
-                    let trimmed = j.trim();
-                    if trimmed.is_empty() {
-                        None
-                    } else if trimmed.contains('/') {
-                        Some(trimmed.to_ascii_lowercase())
-                    } else {
-                        Some(canonical_bare_jid(trimmed))
-                    }
-                })
-                .collect(),
-        )
+        let keys: Vec<String> = jids
+            .iter()
+            .filter_map(|j| {
+                let trimmed = j.trim();
+                if trimmed.is_empty() {
+                    None
+                } else if trimmed.contains('/') {
+                    Some(trimmed.to_ascii_lowercase())
+                } else {
+                    Some(canonical_bare_jid(trimmed))
+                }
+            })
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        if keys.is_empty() {
+            Vec::new()
+        } else {
+            store.get_kv_many(KV_NS_AVATAR_CACHE, &keys).await?
+        }
     };
-    let rows = store.list_kv_prefix(KV_NS_AVATAR_CACHE, "").await?;
     let now = now_ms();
     let mut avatars = serde_json::Map::new();
     let mut cached_misses: Vec<String> = Vec::new();
     for (key, bytes) in rows {
-        if let Some(ref allowed) = filter {
-            if !allowed.contains(&key) {
-                continue;
-            }
-        }
         let Ok(val) = serde_json::from_slice::<Value>(&bytes) else {
             continue;
         };
@@ -12092,6 +14473,21 @@ pub async fn get_cached_avatars_from_store(
         "avatars": avatars,
         "cachedMisses": cached_misses,
     }))
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn wasm_yield_now() {
+    let mut yielded = false;
+    futures::future::poll_fn(|cx| {
+        if yielded {
+            std::task::Poll::Ready(())
+        } else {
+            yielded = true;
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    })
+    .await;
 }
 
 /// Strictly allowlist safe raster image MIME types for avatars so malicious peers
@@ -13100,8 +15496,8 @@ fn is_sender_authorized_for_mutation(
             if canonical_bare_jid(&target.sender_jid) == in_real_bare {
                 return true;
             }
-            if target.outgoing && in_real_bare == ctx.own_account_jid {
-                return true;
+            if target.outgoing {
+                return in_real_bare == ctx.own_account_jid;
             }
         }
         if target.outgoing {
@@ -13134,12 +15530,70 @@ fn is_permanent_ox_rejection_notes(notes: &[String]) -> bool {
 fn is_permanent_ox_rejection_message(msg: &str) -> bool {
     msg.contains("rejected unsigned OpenPGP message")
         || msg.contains("inner signature failed cryptographic verification")
-        || msg.contains("signature creation time is in the future")
         || msg.contains("signcrypt <to/> does not address")
         || msg.contains("signcrypt <time/> is outside acceptable bounds")
         || msg.contains("outside the ±7-day skew window")
         || msg.contains("±7-day tolerance")
         || msg.contains("outside acceptable bounds")
+}
+
+fn current_local_tzo() -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let offset_secs = chrono::Local::now().offset().local_minus_utc();
+        let sign = if offset_secs < 0 { '-' } else { '+' };
+        let abs_secs = offset_secs.unsigned_abs();
+        format!("{sign}{:02}:{:02}", abs_secs / 3600, (abs_secs % 3600) / 60)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        "+00:00".to_owned()
+    }
+}
+
+fn inner_message_element(raw: &Element) -> &Element {
+    for wrapper in ["sent", "received"] {
+        if let Some(carbon) = raw.get_child(wrapper, ns::CARBONS) {
+            if let Some(fwd) = carbon.get_child("forwarded", ns::FORWARD) {
+                if let Some(inner) = fwd.get_child("message", ns::JABBER_CLIENT) {
+                    return inner;
+                }
+            }
+        }
+    }
+    raw
+}
+
+fn parse_conversation_list_element(el: &Element) -> Option<Vec<(String, bool)>> {
+    if !el.is("conversations", ns::FLUUX_CONVERSATIONS) {
+        return None;
+    }
+    let mut out = Vec::new();
+    for child in el.children() {
+        if child.is("conversation", ns::FLUUX_CONVERSATIONS) {
+            if let Some(jid) = child.attr("jid") {
+                let bare = canonical_bare_jid(jid);
+                if !bare.is_empty() {
+                    let archived = matches!(child.attr("archived"), Some("true") | Some("1"));
+                    out.push((bare, archived));
+                }
+            }
+        }
+    }
+    Some(out)
+}
+
+fn build_conversation_list_element(entries: &[(String, bool)]) -> Element {
+    let mut root = Element::builder("conversations", ns::FLUUX_CONVERSATIONS);
+    for (jid, archived) in entries {
+        let mut child = Element::builder("conversation", ns::FLUUX_CONVERSATIONS)
+            .attr(nc("jid"), jid.as_str());
+        if *archived {
+            child = child.attr(nc("archived"), "true");
+        }
+        root = root.append(child.build());
+    }
+    root.build()
 }
 
 /// Case-insensitive check for `@all` room-wide mention token with non-alphanumeric boundaries.
@@ -13479,5 +15933,1452 @@ mod reply_and_attachment_unit_tests {
         );
         let (cap_rx, _) = strip_xep0428_fallbacks_with_reply(&cap_wire, &cap_fbs);
         assert_eq!(cap_rx, "Look at this photo!");
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod audit_regression_tests {
+    use super::*;
+    use yakyu_openpgp::{base64_encode_openpgp_block, KeyProfile};
+    use yakyu_store::InMemoryAccountStore;
+    use yakyu_xmpp::{MockXmppServer, ScramMechanism};
+
+    async fn connected_session(
+        jid: &str,
+    ) -> (AccountSession, Arc<InMemoryAccountStore>, MockXmppServer) {
+        let store = Arc::new(InMemoryAccountStore::new(jid));
+        let bus = EventBus::new();
+        let cfg = AccountConfig::new(jid, Some("pw".into()));
+        let mut session = AccountSession::new(cfg, store.clone(), bus);
+        session.initialize().await.unwrap();
+        let (t, mut srv) = MockXmppServer::pair();
+        let local = jid.split('@').next().unwrap_or("alice").to_string();
+        let domain = jid.split('@').nth(1).unwrap_or("example.com").to_string();
+        let bound = format!("{jid}/res1");
+        let h = tokio::spawn(async move {
+            srv.accept_scram_session(
+                &domain,
+                &local,
+                "pw",
+                ScramMechanism::ScramSha256,
+                &bound,
+                "sm-audit-1",
+            )
+            .await
+            .unwrap();
+            srv
+        });
+        session.connect_with_transport(Box::new(t)).await.unwrap();
+        let srv = h.await.unwrap();
+        (session, store, srv)
+    }
+
+    #[tokio::test]
+    async fn send_room_read_marker_sends_public_groupchat_displayed_stanza() {
+        let (mut session, _store, mut srv) = connected_session("alice@example.com").await;
+        let out = session
+            .execute_command(CoreCommand::SendRoomReadMarker {
+                account_jid: "alice@example.com".into(),
+                room_jid: "room@conf.example".into(),
+                stanza_id: "stanza-42".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(out["sent"], json!(true));
+        assert_eq!(out["roomJid"], json!("room@conf.example"));
+        assert_eq!(out["stanzaId"], json!("stanza-42"));
+
+        let sent = srv.expect_client_element().await.unwrap();
+        assert_eq!(sent.name(), "message");
+        assert_eq!(sent.attr("type"), Some("groupchat"));
+        assert_eq!(sent.attr("to"), Some("room@conf.example"));
+        let disp = sent
+            .get_child("displayed", ns::CHAT_MARKERS)
+            .expect("must contain XEP-0333 <displayed/>");
+        assert_eq!(disp.attr("id"), Some("stanza-42"));
+        assert!(
+            sent.get_child("store", ns::HINTS).is_some(),
+            "must include XEP-0334 <store/>"
+        );
+    }
+
+    #[tokio::test]
+    async fn poll_results_iq_enforces_fail_closed_muc_and_dm_authorization() {
+        let (mut session, store, mut srv) = connected_session("alice@example.com").await;
+
+        let poll_def = PollDefinition {
+            title: "Lunch?".into(),
+            description: None,
+            options: vec![PollOption {
+                emoji: "🍕".into(),
+                label: "Pizza".into(),
+            }],
+            allow_multiple: false,
+            hide_results: false,
+            deadline: None,
+        };
+        // Seed a MUC poll and a 1:1 DM poll.
+        let muc_msg = MessageRecord {
+            id: "poll-muc-1".into(),
+            account_jid: "alice@example.com".into(),
+            conversation_jid: "room@conf.example".into(),
+            stanza_id: Some("poll-muc-1".into()),
+            origin_id: None,
+            sender_jid: "room@conf.example/alice".into(),
+            sender_nick: Some("alice".into()),
+            occupant_id: None,
+            outgoing: true,
+            body: "Lunch?".into(),
+            timestamp_ms: 1_000,
+            edited_at_ms: None,
+            retracted: false,
+            reply_to_id: None,
+            reply_to_sender: None,
+            attachments: vec![],
+            reactions: vec![],
+            security: None,
+            delivery_state: DeliveryState::Delivered,
+            raw_xml: None,
+            extras: None,
+        };
+        let dm_msg = MessageRecord {
+            id: "poll-dm-1".into(),
+            account_jid: "alice@example.com".into(),
+            conversation_jid: "bob@example.com".into(),
+            stanza_id: Some("poll-dm-1".into()),
+            origin_id: None,
+            sender_jid: "alice@example.com".into(),
+            sender_nick: None,
+            occupant_id: None,
+            outgoing: true,
+            body: "Dinner?".into(),
+            timestamp_ms: 2_000,
+            edited_at_ms: None,
+            retracted: false,
+            reply_to_id: None,
+            reply_to_sender: None,
+            attachments: vec![],
+            reactions: vec![],
+            security: None,
+            delivery_state: DeliveryState::Delivered,
+            raw_xml: None,
+            extras: None,
+        };
+        store.upsert_message(&muc_msg).await.unwrap();
+        store.upsert_message(&dm_msg).await.unwrap();
+        session.polls.insert("poll-muc-1".into(), poll_def.clone());
+        session.polls.insert("poll-dm-1".into(), poll_def);
+        session.joined_mucs.insert("room@conf.example".into());
+        session
+            .muc_occupants
+            .entry("room@conf.example".into())
+            .or_default()
+            .insert(
+                "bob".into(),
+                MucOccupant {
+                    room_jid: "room@conf.example".into(),
+                    nick: "bob".into(),
+                    affiliation: None,
+                    role: None,
+                    real_jid: Some("bob@example.com/mobile".into()),
+                    occupant_id: None,
+                    hats: vec![],
+                    online: true,
+                    show: None,
+                    status: None,
+                    avatar_hash: None,
+                },
+            );
+
+        async fn next_non_sm(srv: &mut MockXmppServer) -> Element {
+            loop {
+                let el = srv.expect_client_element().await.unwrap();
+                if el.ns() != ns::SM {
+                    return el;
+                }
+            }
+        }
+
+        // 1. Missing `from` must fail closed (`error` / `item-not-found`).
+        srv.send_raw(
+            "<iq type='get' id='iq-no-from'><poll-results xmlns='urn:fluux:poll:0' message-id='poll-dm-1'/></iq>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+        let r1 = next_non_sm(&mut srv).await;
+        assert_eq!(r1.attr("id"), Some("iq-no-from"));
+        assert_eq!(r1.attr("type"), Some("error"));
+
+        // 2. Outsider querying MUC poll must fail closed.
+        srv.send_raw(
+            "<iq type='get' id='iq-outsider' from='eve@evil.example/x'><poll-results xmlns='urn:fluux:poll:0' room='room@conf.example' message-id='poll-muc-1'/></iq>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+        let r2 = next_non_sm(&mut srv).await;
+        assert_eq!(r2.attr("id"), Some("iq-outsider"));
+        assert_eq!(r2.attr("type"), Some("error"));
+
+        // 3. Live MUC occupant querying by nick must succeed.
+        srv.send_raw(
+            "<iq type='get' id='iq-occ-nick' from='room@conf.example/bob'><poll-results xmlns='urn:fluux:poll:0' room='room@conf.example' message-id='poll-muc-1'/></iq>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+        let r3 = next_non_sm(&mut srv).await;
+        assert_eq!(r3.attr("id"), Some("iq-occ-nick"));
+        assert_eq!(r3.attr("type"), Some("result"));
+        assert!(r3.get_child("poll-results", ns::FLUUX_POLL).is_some());
+
+        // 4. Live MUC occupant querying by real_jid must succeed.
+        srv.send_raw(
+            "<iq type='get' id='iq-occ-real' from='bob@example.com/desktop'><poll-results xmlns='urn:fluux:poll:0' room='room@conf.example' message-id='poll-muc-1'/></iq>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+        let r4 = next_non_sm(&mut srv).await;
+        assert_eq!(r4.attr("id"), Some("iq-occ-real"));
+        assert_eq!(r4.attr("type"), Some("result"));
+
+        // 5. Wrong peer querying 1:1 DM poll must fail closed (never unscoped get_message!).
+        srv.send_raw(
+            "<iq type='get' id='iq-dm-eve' from='eve@evil.example/x'><poll-results xmlns='urn:fluux:poll:0' message-id='poll-dm-1'/></iq>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+        let r5 = next_non_sm(&mut srv).await;
+        assert_eq!(r5.attr("id"), Some("iq-dm-eve"));
+        assert_eq!(r5.attr("type"), Some("error"));
+
+        // 6. Conversation peer querying 1:1 DM poll must succeed.
+        srv.send_raw(
+            "<iq type='get' id='iq-dm-bob' from='bob@example.com/phone'><poll-results xmlns='urn:fluux:poll:0' message-id='poll-dm-1'/></iq>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+        let r6 = next_non_sm(&mut srv).await;
+        assert_eq!(r6.attr("id"), Some("iq-dm-bob"));
+        assert_eq!(r6.attr("type"), Some("result"));
+    }
+
+    #[tokio::test]
+    async fn plaintext_carbon_extracts_multiple_inner_attachments() {
+        let (mut session, store, srv) = connected_session("alice@example.com").await;
+        srv.send_raw(
+            "<message from='alice@example.com' to='alice@example.com/res1' type='chat'>\
+               <received xmlns='urn:xmpp:carbons:2'>\
+                 <forwarded xmlns='urn:xmpp:forward:0'>\
+                   <message xmlns='jabber:client' from='bob@example.com/phone' to='alice@example.com' type='chat' id='carb-multi-1'>\
+                     <body>Two files</body>\
+                     <x xmlns='jabber:x:oob'><url>https://upload.example.com/a.png</url></x>\
+                     <x xmlns='jabber:x:oob'><url>https://upload.example.com/b.pdf</url></x>\
+                   </message>\
+                 </forwarded>\
+               </received>\
+             </message>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+
+        let saved = store
+            .get_message_in_conversation("bob@example.com", "carb-multi-1")
+            .await
+            .unwrap()
+            .expect("carbon message must be persisted");
+        assert_eq!(
+            saved.attachments.len(),
+            2,
+            "both inner OOB attachments must be extracted from carbon message"
+        );
+        assert_eq!(saved.attachments[0].url, "https://upload.example.com/a.png");
+        assert_eq!(saved.attachments[1].url, "https://upload.example.com/b.pdf");
+    }
+
+    #[tokio::test]
+    async fn dm_poll_retains_raw_xml_in_account_snapshot() {
+        let store = Arc::new(InMemoryAccountStore::new("alice@example.com"));
+        let mut session = AccountSession::new(
+            AccountConfig::new("alice@example.com", None),
+            store.clone(),
+            EventBus::new(),
+        );
+        session.initialize().await.unwrap();
+        session
+            .ensure_conversation_exists("bob@example.com", ConversationKind::Chat)
+            .await
+            .unwrap();
+        let poll_xml = "<message type='chat' id='dm-poll-1'><poll xmlns='urn:fluux:poll:0'><title>Coffee?</title></poll></message>";
+        store
+            .upsert_message(&MessageRecord {
+                id: "dm-poll-1".into(),
+                account_jid: "alice@example.com".into(),
+                conversation_jid: "bob@example.com".into(),
+                stanza_id: None,
+                origin_id: None,
+                sender_jid: "bob@example.com".into(),
+                sender_nick: None,
+                occupant_id: None,
+                outgoing: false,
+                body: "Coffee?".into(),
+                timestamp_ms: 1_000,
+                edited_at_ms: None,
+                retracted: false,
+                reply_to_id: None,
+                reply_to_sender: None,
+                attachments: vec![],
+                reactions: vec![],
+                security: None,
+                delivery_state: DeliveryState::Delivered,
+                raw_xml: Some(poll_xml.into()),
+                extras: None,
+            })
+            .await
+            .unwrap();
+        store
+            .upsert_message(&MessageRecord {
+                id: "dm-plain-1".into(),
+                account_jid: "alice@example.com".into(),
+                conversation_jid: "bob@example.com".into(),
+                stanza_id: None,
+                origin_id: None,
+                sender_jid: "bob@example.com".into(),
+                sender_nick: None,
+                occupant_id: None,
+                outgoing: false,
+                body: "plain".into(),
+                timestamp_ms: 2_000,
+                edited_at_ms: None,
+                retracted: false,
+                reply_to_id: None,
+                reply_to_sender: None,
+                attachments: vec![],
+                reactions: vec![],
+                security: None,
+                delivery_state: DeliveryState::Delivered,
+                raw_xml: Some("<message><body>plain</body></message>".into()),
+                extras: None,
+            })
+            .await
+            .unwrap();
+
+        let snap = session.build_snapshot(50).await.unwrap();
+        let msgs = &snap.recent_messages["bob@example.com"];
+        let poll_rec = msgs.iter().find(|m| m.id == "dm-poll-1").unwrap();
+        let plain_rec = msgs.iter().find(|m| m.id == "dm-plain-1").unwrap();
+        assert_eq!(poll_rec.raw_xml.as_deref(), Some(poll_xml));
+        assert_eq!(plain_rec.raw_xml, None);
+    }
+
+    #[tokio::test]
+    async fn contact_presence_sets_sm_session_dirty_only_on_change_and_muc_joining_ignores_non_self_leave() {
+        let (mut session, _store, srv) = connected_session("alice@example.com").await;
+        session.sm_session_dirty = false;
+
+        // First presence marks sm_session_dirty = true.
+        srv.send_raw("<presence from='bob@example.com/phone'><show>away</show></presence>")
+            .unwrap();
+        session.pump_once().await.unwrap();
+        assert!(session.sm_session_dirty);
+
+        // Identical repeated presence must NOT flip sm_session_dirty back to true.
+        session.sm_session_dirty = false;
+        srv.send_raw("<presence from='bob@example.com/phone'><show>away</show></presence>")
+            .unwrap();
+        session.pump_once().await.unwrap();
+        assert!(!session.sm_session_dirty);
+
+        // Unavailable presence marks sm_session_dirty = true.
+        srv.send_raw("<presence type='unavailable' from='bob@example.com/phone'/>")
+            .unwrap();
+        session.pump_once().await.unwrap();
+        assert!(session.sm_session_dirty);
+
+        // Active MUC join (in joining_mucs, NOT yet in joined_mucs):
+        // an unavailable presence for same nick WITHOUT 110 / real_jid / forced removal
+        // MUST NOT trigger false-positive self-leave!
+        session.joining_mucs.insert("room@conf.example".into());
+        session
+            .muc_nicks
+            .insert("room@conf.example".into(), "alice".into());
+        srv.send_raw(
+            "<presence type='unavailable' from='room@conf.example/alice'>\
+               <x xmlns='http://jabber.org/protocol/muc#user'>\
+                 <item affiliation='none' role='none'/>\
+               </x>\
+             </presence>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+        assert!(
+            session.joining_mucs.contains("room@conf.example"),
+            "non-110 unavailable presence during joining_mucs must not abort active join"
+        );
+    }
+
+    #[tokio::test]
+    async fn reactions_are_deduplicated_and_bounded_to_20_entries_and_64_bytes() {
+        let store = Arc::new(InMemoryAccountStore::new("alice@example.com"));
+        let session = AccountSession::new(
+            AccountConfig::new("alice@example.com", None),
+            store.clone(),
+            EventBus::new(),
+        );
+        store
+            .upsert_message(&MessageRecord {
+                id: "m-react-1".into(),
+                account_jid: "alice@example.com".into(),
+                conversation_jid: "bob@example.com".into(),
+                stanza_id: None,
+                origin_id: None,
+                sender_jid: "bob@example.com".into(),
+                sender_nick: None,
+                occupant_id: None,
+                outgoing: false,
+                body: "hi".into(),
+                timestamp_ms: 1_000,
+                edited_at_ms: None,
+                retracted: false,
+                reply_to_id: None,
+                reply_to_sender: None,
+                attachments: vec![],
+                reactions: vec![],
+                security: None,
+                delivery_state: DeliveryState::Delivered,
+                raw_xml: None,
+                extras: None,
+            })
+            .await
+            .unwrap();
+
+        let mut emojis = vec![
+            "".to_string(),
+            "   ".to_string(),
+            "x".repeat(65),
+            "👍".to_string(),
+            "👍".to_string(),
+        ];
+        for i in 0..25 {
+            emojis.push(format!("e{i}"));
+        }
+        session
+            .apply_reactions_update("bob@example.com", "m-react-1", "bob@example.com", &emojis, 2_000)
+            .await
+            .unwrap();
+        let updated = store
+            .get_message_in_conversation("bob@example.com", "m-react-1")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated.reactions.len(), MAX_REACTIONS_PER_SENDER);
+        assert_eq!(updated.reactions[0].emoji, "👍");
+        assert_eq!(updated.reactions[1].emoji, "e0");
+        assert!(updated.reactions.iter().all(|r| !r.emoji.is_empty() && r.emoji.len() <= MAX_REACTION_EMOJI_BYTES));
+    }
+
+    #[tokio::test]
+    async fn dedup_upgrade_of_rejected_ox_message_copies_reply_and_extras_and_clears_archive_kv() {
+        let store = Arc::new(InMemoryAccountStore::new("alice@example.com"));
+        let mut alice = AccountSession::new(
+            AccountConfig::new("alice@example.com", None),
+            store.clone(),
+            EventBus::new(),
+        );
+        alice.initialize().await.unwrap();
+        let alice_key = alice
+            .openpgp
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, store.as_ref())
+            .await
+            .unwrap();
+
+        let bob_store = InMemoryAccountStore::new("bob@example.com");
+        let mut bob = OpenPgpProvider::new("bob@example.com");
+        let bob_key = bob
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, &bob_store)
+            .await
+            .unwrap();
+        bob.ingest_peer_pubkey(
+            "alice@example.com",
+            Some(&alice_key.fingerprint),
+            alice.openpgp.export_public_key().unwrap().as_bytes(),
+            &bob_store,
+        )
+        .await
+        .unwrap();
+        bob.ingest_peer_key_list(
+            "alice@example.com",
+            &[OxPublicKeyMetadata {
+                fingerprint: alice_key.fingerprint.clone(),
+                date: String::new(),
+                is_v6: true,
+            }],
+            &bob_store,
+        )
+        .await
+        .unwrap();
+
+        // Bob encrypts a reply message with fallback text.
+        let reply_el = build_ox_reply_element(Some("alice@example.com"), "orig-1");
+        let body_el = build_ox_body_element("> Alice wrote:\n> Original\nMy decrypted reply");
+        let fallback_el = Element::builder("fallback", ns::FALLBACK)
+            .attr(nc("for"), ns::REPLY)
+            .append(
+                Element::builder("body", ns::FALLBACK)
+                    .attr(nc("start"), "0")
+                    .attr(nc("end"), "26")
+                    .build(),
+            )
+            .build();
+        let enc = bob
+            .encrypt_ox_message(
+                &["alice@example.com".to_string()],
+                &[reply_el, fallback_el, body_el],
+                false,
+                &bob_store,
+            )
+            .await
+            .unwrap();
+        let incoming = Element::builder("message", ns::JABBER_CLIENT)
+            .attr(nc("from"), "bob@example.com/phone")
+            .attr(nc("to"), "alice@example.com")
+            .attr(nc("type"), "chat")
+            .attr(nc("id"), "ox-dedup-1")
+            .append(
+                Element::builder("openpgp", ns::OPENPGP)
+                    .append(B64.encode(&enc.raw_bytes))
+                    .build(),
+            )
+            .append(
+                Element::builder("origin-id", ns::SID)
+                    .attr(nc("id"), "ox-dedup-1")
+                    .build(),
+            )
+            .build();
+
+        // Seed a previously Rejected placeholder + KV_NS_ARCHIVED_OX_MESSAGES marker.
+        let archive_key = "bob@example.com\0ox-dedup-1";
+        store
+            .put_kv(KV_NS_ARCHIVED_OX_MESSAGES, archive_key, b"1000")
+            .await
+            .unwrap();
+        store
+            .upsert_message(&MessageRecord {
+                id: "ox-dedup-1".into(),
+                account_jid: "alice@example.com".into(),
+                conversation_jid: "bob@example.com".into(),
+                stanza_id: None,
+                origin_id: Some("ox-dedup-1".into()),
+                sender_jid: "bob@example.com".into(),
+                sender_nick: None,
+                occupant_id: None,
+                outgoing: false,
+                body: "[Encrypted]".into(),
+                timestamp_ms: 1_000,
+                edited_at_ms: None,
+                retracted: false,
+                reply_to_id: None,
+                reply_to_sender: None,
+                attachments: vec![],
+                reactions: vec![],
+                security: Some(MessageSecurity {
+                    protocol_id: "openpgp".into(),
+                    trust: MessageTrust::Rejected,
+                    fingerprint: None,
+                    notes: vec!["locked".into()],
+                    decrypted_with_pqc: false,
+                }),
+                delivery_state: DeliveryState::Delivered,
+                raw_xml: None,
+                extras: None,
+            })
+            .await
+            .unwrap();
+
+        // Now Alice has Bob's key and receives the message again -> dedup upgrade path!
+        alice
+            .openpgp
+            .ingest_peer_pubkey(
+                "bob@example.com",
+                Some(&bob_key.fingerprint),
+                bob.export_public_key().unwrap().as_bytes(),
+                store.as_ref(),
+            )
+            .await
+            .unwrap();
+        alice
+            .openpgp
+            .ingest_peer_key_list(
+                "bob@example.com",
+                &[OxPublicKeyMetadata {
+                    fingerprint: bob_key.fingerprint.clone(),
+                    date: String::new(),
+                    is_v6: true,
+                }],
+                store.as_ref(),
+            )
+            .await
+            .unwrap();
+
+        let parsed = parse_message(&incoming).unwrap();
+        alice
+            .handle_incoming_message(parsed, incoming, false, None, None)
+            .await
+            .unwrap();
+
+        let upgraded = store
+            .get_message_in_conversation("bob@example.com", "ox-dedup-1")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(upgraded.body, "My decrypted reply");
+        assert_eq!(upgraded.reply_to_id.as_deref(), Some("orig-1"));
+        assert_eq!(upgraded.reply_to_sender.as_deref(), Some("alice@example.com"));
+        assert_eq!(
+            upgraded
+                .extras
+                .as_ref()
+                .and_then(|e| e.reply_to_fallback_body.as_deref()),
+            Some("Original")
+        );
+        assert!(
+            store
+                .get_kv(KV_NS_ARCHIVED_OX_MESSAGES, archive_key)
+                .await
+                .unwrap()
+                .is_none(),
+            "KV_NS_ARCHIVED_OX_MESSAGES must be deleted after upgrading to Trusted/Tofu"
+        );
+    }
+
+    #[tokio::test]
+    async fn pending_ox_update_is_retained_until_target_synced_and_pruned_on_ttl_or_apply() {
+        let store = Arc::new(InMemoryAccountStore::new("alice@example.com"));
+        let mut alice = AccountSession::new(
+            AccountConfig::new("alice@example.com", None),
+            store.clone(),
+            EventBus::new(),
+        );
+        alice.initialize().await.unwrap();
+        let alice_key = alice
+            .openpgp
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, store.as_ref())
+            .await
+            .unwrap();
+
+        let bob_store = InMemoryAccountStore::new("bob@example.com");
+        let mut bob = OpenPgpProvider::new("bob@example.com");
+        let bob_key = bob
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, &bob_store)
+            .await
+            .unwrap();
+        bob.ingest_peer_pubkey(
+            "alice@example.com",
+            Some(&alice_key.fingerprint),
+            alice.openpgp.export_public_key().unwrap().as_bytes(),
+            &bob_store,
+        )
+        .await
+        .unwrap();
+        bob.ingest_peer_key_list(
+            "alice@example.com",
+            &[OxPublicKeyMetadata {
+                fingerprint: alice_key.fingerprint.clone(),
+                date: String::new(),
+                is_v6: true,
+            }],
+            &bob_store,
+        )
+        .await
+        .unwrap();
+        alice
+            .openpgp
+            .ingest_peer_pubkey(
+                "bob@example.com",
+                Some(&bob_key.fingerprint),
+                bob.export_public_key().unwrap().as_bytes(),
+                store.as_ref(),
+            )
+            .await
+            .unwrap();
+        alice
+            .openpgp
+            .ingest_peer_key_list(
+                "bob@example.com",
+                &[OxPublicKeyMetadata {
+                    fingerprint: bob_key.fingerprint.clone(),
+                    date: String::new(),
+                    is_v6: true,
+                }],
+                store.as_ref(),
+            )
+            .await
+            .unwrap();
+
+        // Bob sends an encrypted edit targeting `target-not-synced-yet`.
+        let replace_el = Element::builder("replace", ns::MESSAGE_CORRECT)
+            .attr(nc("id"), "target-not-synced-yet")
+            .build();
+        let body_el = build_ox_body_element("edited body");
+        let enc = bob
+            .encrypt_ox_message(
+                &["alice@example.com".to_string()],
+                &[replace_el, body_el],
+                false,
+                &bob_store,
+            )
+            .await
+            .unwrap();
+        let edit_stanza = Element::builder("message", ns::JABBER_CLIENT)
+            .attr(nc("from"), "bob@example.com/phone")
+            .attr(nc("to"), "alice@example.com")
+            .attr(nc("type"), "chat")
+            .attr(nc("id"), "edit-1")
+            .append(
+                Element::builder("openpgp", ns::OPENPGP)
+                    .append(B64.encode(&enc.raw_bytes))
+                    .build(),
+            )
+            .append(
+                Element::builder("origin-id", ns::SID)
+                    .attr(nc("id"), "edit-1")
+                    .build(),
+            )
+            .build();
+        let edit_xml = element_to_xml(&edit_stanza).unwrap();
+
+        let now = now_ms();
+        let fresh_key = "bob@example.com:fresh:edit-1";
+        let fresh_payload = serde_json::to_vec(&json!({
+            "conversationJid": "bob@example.com",
+            "timestampMs": now,
+            "queuedAtMs": now,
+            "isGroupchat": false,
+            "rawXml": edit_xml,
+        }))
+        .unwrap();
+        store
+            .put_kv(KV_NS_PENDING_OX_UPDATES, fresh_key, &fresh_payload)
+            .await
+            .unwrap();
+
+        // Also stash a TTL-expired entry (> 7 days old) whose target doesn't exist.
+        let expired_key = "bob@example.com:expired:edit-old";
+        let expired_payload = serde_json::to_vec(&json!({
+            "conversationJid": "bob@example.com",
+            "timestampMs": now,
+            "queuedAtMs": now - PENDING_OX_UPDATE_TTL_MS - 60_000,
+            "isGroupchat": false,
+            "rawXml": edit_xml,
+        }))
+        .unwrap();
+        store
+            .put_kv(KV_NS_PENDING_OX_UPDATES, expired_key, &expired_payload)
+            .await
+            .unwrap();
+
+        // First replay: target not synced yet -> fresh entry MUST survive, expired entry MUST be pruned!
+        alice
+            .redecrypt_pending_messages_inner(None, false)
+            .await
+            .unwrap();
+        assert!(
+            store
+                .get_kv(KV_NS_PENDING_OX_UPDATES, fresh_key)
+                .await
+                .unwrap()
+                .is_some(),
+            "fresh pending OX update must be retained when target message is not yet synced"
+        );
+        assert!(
+            store
+                .get_kv(KV_NS_PENDING_OX_UPDATES, expired_key)
+                .await
+                .unwrap()
+                .is_none(),
+            "TTL-expired pending OX update (>7 days) must be pruned"
+        );
+
+        // Now sync the target message and replay again -> edit applies and fresh_key is deleted!
+        store
+            .upsert_message(&MessageRecord {
+                id: "target-not-synced-yet".into(),
+                account_jid: "alice@example.com".into(),
+                conversation_jid: "bob@example.com".into(),
+                stanza_id: None,
+                origin_id: Some("target-not-synced-yet".into()),
+                sender_jid: "bob@example.com".into(),
+                sender_nick: None,
+                occupant_id: None,
+                outgoing: false,
+                body: "original body".into(),
+                timestamp_ms: now - 1_000,
+                edited_at_ms: None,
+                retracted: false,
+                reply_to_id: None,
+                reply_to_sender: None,
+                attachments: vec![],
+                reactions: vec![],
+                security: Some(MessageSecurity {
+                    protocol_id: "openpgp".into(),
+                    trust: MessageTrust::Tofu,
+                    fingerprint: Some(bob_key.fingerprint.clone()),
+                    notes: vec![],
+                    decrypted_with_pqc: true,
+                }),
+                delivery_state: DeliveryState::Delivered,
+                raw_xml: None,
+                extras: None,
+            })
+            .await
+            .unwrap();
+
+        let upgraded = alice
+            .redecrypt_pending_messages_inner(None, false)
+            .await
+            .unwrap();
+        assert_eq!(upgraded, 1);
+        let edited = store
+            .get_message_in_conversation("bob@example.com", "target-not-synced-yet")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(edited.body, "edited body");
+        assert!(
+            store
+                .get_kv(KV_NS_PENDING_OX_UPDATES, fresh_key)
+                .await
+                .unwrap()
+                .is_none(),
+            "applied pending OX update must be deleted from KV"
+        );
+    }
+
+    #[tokio::test]
+    async fn pep_push_ignores_orphaned_item_not_found_and_commits_valid_sibling_key() {
+        let (mut session, store, mut srv) = connected_session("alice@example.com").await;
+        // Bob must be a known roster contact / peer so unsolicited PEP guard accepts his push.
+        let bob_entry = RosterEntry {
+            jid: "bob@example.com".to_string(),
+            name: Some("Bob".to_string()),
+            subscription: RosterSubscription::Both,
+            ask_subscribe: false,
+            groups: vec![],
+            avatar_hash: None,
+        };
+        store.upsert_roster_entry(&bob_entry).await.unwrap();
+        session.sync_roster_bare_jids(&[bob_entry]);
+        let bob_store = InMemoryAccountStore::new("bob@example.com");
+        let mut bob = OpenPgpProvider::new("bob@example.com");
+        let bob_key = bob
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, &bob_store)
+            .await
+            .unwrap();
+        let bob_pub_b64 =
+            base64_encode_openpgp_block(&bob.export_public_key().unwrap()).unwrap();
+        let valid_fp = to_xep0373_fingerprint(&bob_key.fingerprint);
+        let orphan_fp = "DEADBEEFDEADBEEFDEADBEEFDEADBEEFDEADBEEF".to_string();
+
+        // Push a PEP public-keys-list announcing both valid_fp and orphan_fp.
+        let push_xml = format!(
+            "<message from='bob@example.com' to='alice@example.com/res1' type='headline'>\
+               <event xmlns='http://jabber.org/protocol/pubsub#event'>\
+                 <items node='urn:xmpp:openpgp:0:public-keys'>\
+                   <item id='current'>\
+                     <public-keys-list xmlns='urn:xmpp:openpgp:0'>\
+                       <pubkey-metadata v6-fingerprint='{valid_fp}' date='2026-01-01T00:00:00Z'/>\
+                       <pubkey-metadata v4-fingerprint='{orphan_fp}' date='2025-01-01T00:00:00Z'/>\
+                     </public-keys-list>\
+                   </item>\
+                 </items>\
+               </event>\
+             </message>"
+        );
+        srv.send_raw(&push_xml).unwrap();
+
+        let valid_node = ox_public_key_node(&valid_fp);
+        let orphan_node = ox_public_key_node(&orphan_fp);
+        let orphan_lower = format!(
+            "{}:{}",
+            ns::OPENPGP_PUBLIC_KEYS,
+            orphan_fp.to_ascii_lowercase()
+        );
+
+        let srv_task = tokio::spawn(async move {
+            // Expect 2 pipelined uppercase key IQs, then 1 lowercase fallback for orphan_fp.
+            for _ in 0..3 {
+                let iq = srv.expect_client_element().await.unwrap();
+                let id = iq.attr("id").unwrap().to_string();
+                let node = iq
+                    .get_child("pubsub", ns::PUBSUB)
+                    .and_then(|p| p.get_child("items", ns::PUBSUB))
+                    .and_then(|i| i.attr("node"))
+                    .unwrap_or("");
+                if node == valid_node {
+                    srv.send_raw(&format!(
+                        "<iq type='result' id='{id}' from='bob@example.com'>\
+                           <pubsub xmlns='http://jabber.org/protocol/pubsub'>\
+                             <items node='{valid_node}'>\
+                               <item id='1'><pubkey xmlns='urn:xmpp:openpgp:0'><data>{bob_pub_b64}</data></pubkey></item>\
+                             </items>\
+                           </pubsub>\
+                         </iq>"
+                    ))
+                    .unwrap();
+                } else if node == orphan_node || node == orphan_lower {
+                    srv.send_raw(&format!(
+                        "<iq type='error' id='{id}' from='bob@example.com'>\
+                           <error type='cancel'><item-not-found xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error>\
+                         </iq>"
+                    ))
+                    .unwrap();
+                }
+            }
+            srv
+        });
+
+        session.pump_once().await.unwrap();
+        let _srv = srv_task.await.unwrap();
+
+        assert!(
+            !session.openpgp.is_peer_keyset_incomplete("bob@example.com"),
+            "orphaned item-not-found sibling must not mark peer keyset incomplete"
+        );
+        let summaries = session
+            .openpgp
+            .peer_key_summaries("bob@example.com", store.as_ref())
+            .await
+            .unwrap();
+        assert_eq!(summaries.len(), 1);
+        assert!(summaries[0].is_active);
+        assert!(fingerprints_equal(&summaries[0].fingerprint, &valid_fp));
+    }
+
+    #[tokio::test]
+    async fn single_unsubscribed_muc_member_forbidden_pep_does_not_poison_room() {
+        let (mut session, store, mut srv) = connected_session("alice@example.com").await;
+        let _ = session
+            .openpgp
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, store.as_ref())
+            .await
+            .unwrap();
+        session.joined_mucs.insert("priv@conf.example".into());
+        session
+            .muc_occupants
+            .entry("priv@conf.example".into())
+            .or_default()
+            .insert(
+                "alice".into(),
+                MucOccupant {
+                    room_jid: "priv@conf.example".into(),
+                    nick: "alice".into(),
+                    affiliation: Some(MucAffiliation::Owner),
+                    role: Some(MucRole::Moderator),
+                    real_jid: Some("alice@example.com/res1".into()),
+                    occupant_id: None,
+                    hats: vec![],
+                    online: true,
+                    show: None,
+                    status: None,
+                    avatar_hash: None,
+                },
+            );
+        session
+            .muc_occupants
+            .entry("priv@conf.example".into())
+            .or_default()
+            .insert(
+                "stranger".into(),
+                MucOccupant {
+                    room_jid: "priv@conf.example".into(),
+                    nick: "stranger".into(),
+                    affiliation: Some(MucAffiliation::Member),
+                    role: Some(MucRole::Participant),
+                    real_jid: Some("stranger@other.example/x".into()),
+                    occupant_id: None,
+                    hats: vec![],
+                    online: true,
+                    show: None,
+                    status: None,
+                    avatar_hash: None,
+                },
+            );
+
+        let srv_task = tokio::spawn(async move {
+            // 1. disco#info for priv@conf.example
+            let disco_iq = srv.expect_client_element().await.unwrap();
+            let disco_id = disco_iq.attr("id").unwrap().to_string();
+            srv.send_raw(&format!(
+                "<iq type='result' id='{disco_id}' from='priv@conf.example'>\
+                   <query xmlns='http://jabber.org/protocol/disco#info'>\
+                     <identity category='conference' type='text' name='Priv'/>\
+                     <feature var='muc_membersonly'/>\
+                     <feature var='muc_nonanonymous'/>\
+                   </query>\
+                 </iq>"
+            ))
+            .unwrap();
+            // 2. 3 affiliation queries (owner, admin, member)
+            for _ in 0..3 {
+                let iq = srv.expect_client_element().await.unwrap();
+                let id = iq.attr("id").unwrap().to_string();
+                let aff = iq
+                    .get_child("query", ns::MUC_ADMIN)
+                    .and_then(|q| q.get_child("item", ns::MUC_ADMIN))
+                    .and_then(|i| i.attr("affiliation"))
+                    .unwrap_or("");
+                let items = match aff {
+                    "owner" => "<item jid='alice@example.com' affiliation='owner'/>",
+                    "member" => "<item jid='stranger@other.example' affiliation='member'/>",
+                    _ => "",
+                };
+                srv.send_raw(&format!(
+                    "<iq type='result' id='{id}' from='priv@conf.example'>\
+                       <query xmlns='http://jabber.org/protocol/muc#admin'>{items}</query>\
+                     </iq>"
+                ))
+                .unwrap();
+            }
+            // 3. Single peer PEP `<public-keys>` query for stranger@other.example -> returns <forbidden/>
+            let pep_iq = srv.expect_client_element().await.unwrap();
+            let pep_id = pep_iq.attr("id").unwrap().to_string();
+            assert_eq!(pep_iq.attr("to"), Some("stranger@other.example"));
+            srv.send_raw(&format!(
+                "<iq type='error' id='{pep_id}' from='stranger@other.example'>\
+                   <error type='auth'><forbidden xmlns='urn:ietf:params:xml:ns:xmpp-stanzas'/></error>\
+                 </iq>"
+            ))
+            .unwrap();
+            srv
+        });
+
+        let (enc_recipients, envelope_to) = session
+            .resolve_encryption_recipients("priv@conf.example", true)
+            .await
+            .unwrap();
+        let _srv = srv_task.await.unwrap();
+
+        assert_eq!(envelope_to, vec!["priv@conf.example".to_string()]);
+        assert!(enc_recipients.contains(&"alice@example.com".to_string()));
+        assert!(
+            !session.openpgp.is_peer_keyset_incomplete("stranger@other.example"),
+            "single unsubscribed MUC member PEP <forbidden/> must not mark keyset incomplete"
+        );
+        assert!(
+            session.openpgp.is_peer_confirmed_no_keys("stranger@other.example"),
+            "uncached forbidden MUC member must be treated as confirmed keyless"
+        );
+    }
+
+    #[tokio::test]
+    async fn retract_server_published_key_updates_local_own_peer_certs_immediately() {
+        let (mut session, store, mut srv) = connected_session("alice@example.com").await;
+        let primary = session
+            .openpgp
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, store.as_ref())
+            .await
+            .unwrap();
+        // Create a second sibling key and cache both under own JID in peer_certs.
+        let sib_store = InMemoryAccountStore::new("alice@example.com");
+        let mut sib = OpenPgpProvider::new("alice@example.com");
+        let sib_key = sib
+            .generate_or_upgrade_key(KeyProfile::V6Pqc, &sib_store)
+            .await
+            .unwrap();
+        let primary_fp = to_xep0373_fingerprint(&primary.fingerprint);
+        let sib_fp = to_xep0373_fingerprint(&sib_key.fingerprint);
+
+        session
+            .openpgp
+            .ingest_peer_pubkey(
+                "alice@example.com",
+                Some(&primary_fp),
+                session.openpgp.export_public_key().unwrap().as_bytes(),
+                store.as_ref(),
+            )
+            .await
+            .unwrap();
+        session
+            .openpgp
+            .ingest_peer_pubkey(
+                "alice@example.com",
+                Some(&sib_fp),
+                sib.export_public_key().unwrap().as_bytes(),
+                store.as_ref(),
+            )
+            .await
+            .unwrap();
+        session
+            .openpgp
+            .ingest_peer_key_list(
+                "alice@example.com",
+                &[
+                    OxPublicKeyMetadata {
+                        fingerprint: primary_fp.clone(),
+                        date: String::new(),
+                        is_v6: true,
+                    },
+                    OxPublicKeyMetadata {
+                        fingerprint: sib_fp.clone(),
+                        date: String::new(),
+                        is_v6: true,
+                    },
+                ],
+                store.as_ref(),
+            )
+            .await
+            .unwrap();
+
+        let p_fp_clone = primary_fp.clone();
+        let s_fp_clone = sib_fp.clone();
+        let srv_task = tokio::spawn(async move {
+            // 1. delete sibling key node IQ
+            let del_iq = srv.expect_client_element().await.unwrap();
+            srv.send_raw(&format!(
+                "<iq type='result' id='{}'/>",
+                del_iq.attr("id").unwrap()
+            ))
+            .unwrap();
+            // 2. query_own_published_keys IQ
+            let list_iq = srv.expect_client_element().await.unwrap();
+            srv.send_raw(&format!(
+                "<iq type='result' id='{}'>\
+                   <pubsub xmlns='http://jabber.org/protocol/pubsub'>\
+                     <items node='urn:xmpp:openpgp:0:public-keys'>\
+                       <item id='current'>\
+                         <public-keys-list xmlns='urn:xmpp:openpgp:0'>\
+                           <pubkey-metadata v6-fingerprint='{p_fp_clone}'/>\
+                           <pubkey-metadata v6-fingerprint='{s_fp_clone}'/>\
+                         </public-keys-list>\
+                       </item>\
+                     </items>\
+                   </pubsub>\
+                 </iq>",
+                list_iq.attr("id").unwrap()
+            ))
+            .unwrap();
+            // 3. publish updated public-keys-list IQ
+            let pub_iq = srv.expect_client_element().await.unwrap();
+            srv.send_raw(&format!(
+                "<iq type='result' id='{}'/>",
+                pub_iq.attr("id").unwrap()
+            ))
+            .unwrap();
+            srv
+        });
+
+        session
+            .execute_command(CoreCommand::RetractServerPublishedKey {
+                account_jid: "alice@example.com".into(),
+                fingerprint: sib_fp.clone(),
+            })
+            .await
+            .unwrap();
+        let _srv = srv_task.await.unwrap();
+
+        let own_summaries = session
+            .openpgp
+            .peer_key_summaries("alice@example.com", store.as_ref())
+            .await
+            .unwrap();
+        let sib_summary = own_summaries
+            .iter()
+            .find(|k| fingerprints_equal(&k.fingerprint, &sib_fp))
+            .expect("sibling key record exists");
+        assert!(
+            !sib_summary.is_active,
+            "retracted sibling key must immediately be deactivated in local peer_certs fanout"
+        );
+    }
+
+    #[tokio::test]
+    async fn edit_message_rejects_incoming_and_retracted_targets() {
+        let (mut session, store, mut srv) = connected_session("alice@example.com").await;
+        let now = now_ms();
+
+        let incoming = MessageRecord {
+            id: "peer-msg-1".into(),
+            account_jid: "alice@example.com".into(),
+            conversation_jid: "bob@example.com".into(),
+            stanza_id: None,
+            origin_id: Some("peer-msg-1".into()),
+            sender_jid: "bob@example.com".into(),
+            sender_nick: None,
+            occupant_id: None,
+            outgoing: false,
+            body: "bob original".into(),
+            timestamp_ms: now - 2_000,
+            edited_at_ms: None,
+            retracted: false,
+            reply_to_id: None,
+            reply_to_sender: None,
+            attachments: vec![],
+            reactions: vec![],
+            security: None,
+            delivery_state: DeliveryState::Delivered,
+            raw_xml: None,
+            extras: None,
+        };
+        let retracted_out = MessageRecord {
+            id: "own-retracted-1".into(),
+            account_jid: "alice@example.com".into(),
+            conversation_jid: "bob@example.com".into(),
+            stanza_id: None,
+            origin_id: Some("own-retracted-1".into()),
+            sender_jid: "alice@example.com".into(),
+            sender_nick: None,
+            occupant_id: None,
+            outgoing: true,
+            body: String::new(),
+            timestamp_ms: now - 1_000,
+            edited_at_ms: None,
+            retracted: true,
+            reply_to_id: None,
+            reply_to_sender: None,
+            attachments: vec![],
+            reactions: vec![],
+            security: None,
+            delivery_state: DeliveryState::Sent,
+            raw_xml: None,
+            extras: None,
+        };
+        store.upsert_message(&incoming).await.unwrap();
+        store.upsert_message(&retracted_out).await.unwrap();
+
+        let err_incoming = session
+            .execute_command(CoreCommand::EditMessage {
+                account_jid: "alice@example.com".into(),
+                to: "bob@example.com".into(),
+                target_id: "peer-msg-1".into(),
+                new_body: "spoofed edit".into(),
+                is_groupchat: false,
+                encrypt: false,
+                attachments: vec![],
+                references: vec![],
+                forwarded: None,
+            })
+            .await
+            .expect_err("editing incoming peer message must fail");
+        assert!(
+            matches!(err_incoming, CoreError::InvalidArgument(_)),
+            "expected InvalidArgument for incoming message edit, got {err_incoming:?}"
+        );
+
+        let err_retracted = session
+            .execute_command(CoreCommand::EditMessage {
+                account_jid: "alice@example.com".into(),
+                to: "bob@example.com".into(),
+                target_id: "own-retracted-1".into(),
+                new_body: "resurrected body".into(),
+                is_groupchat: false,
+                encrypt: false,
+                attachments: vec![],
+                references: vec![],
+                forwarded: None,
+            })
+            .await
+            .expect_err("editing retracted outgoing message must fail");
+        assert!(
+            matches!(err_retracted, CoreError::InvalidArgument(_)),
+            "expected InvalidArgument for retracted message edit, got {err_retracted:?}"
+        );
+
+        let wire_check = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            srv.next_client_frame(),
+        )
+        .await;
+        assert!(
+            wire_check.is_err(),
+            "rejected EditMessage commands must not send any stanza on the wire, got {wire_check:?}"
+        );
+
+        let stored_incoming = store
+            .get_message_in_conversation("bob@example.com", "peer-msg-1")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored_incoming.body, "bob original");
+        assert!(stored_incoming.edited_at_ms.is_none());
+        assert!(!stored_incoming.outgoing);
+
+        let stored_retracted = store
+            .get_message_in_conversation("bob@example.com", "own-retracted-1")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored_retracted.body, "");
+        assert!(stored_retracted.retracted);
+        assert!(stored_retracted.edited_at_ms.is_none());
+    }
+
+    #[tokio::test]
+    async fn non_anonymous_muc_nick_reuse_cannot_forge_edit_or_retract_on_own_outgoing_message() {
+        let (mut session, store, srv) = connected_session("alice@example.com").await;
+        let now = now_ms();
+
+        session
+            .ensure_conversation_exists("room@conf.example", ConversationKind::Groupchat)
+            .await
+            .unwrap();
+        session.joined_mucs.insert("room@conf.example".into());
+        session
+            .muc_nicks
+            .insert("room@conf.example".into(), "alice".into());
+
+        // Seed Alice's outgoing message in a non-anonymous MUC without XEP-0421 `occupant-id`.
+        let own_msg = MessageRecord {
+            id: "own-muc-1".into(),
+            account_jid: "alice@example.com".into(),
+            conversation_jid: "room@conf.example".into(),
+            stanza_id: Some("own-muc-1".into()),
+            origin_id: Some("own-muc-1".into()),
+            sender_jid: "room@conf.example/alice".into(),
+            sender_nick: Some("alice".into()),
+            occupant_id: None,
+            outgoing: true,
+            body: "alice original".into(),
+            timestamp_ms: now - 2_000,
+            edited_at_ms: None,
+            retracted: false,
+            reply_to_id: None,
+            reply_to_sender: None,
+            attachments: vec![],
+            reactions: vec![],
+            security: None,
+            delivery_state: DeliveryState::Sent,
+            raw_xml: None,
+            extras: None,
+        };
+        store.upsert_message(&own_msg).await.unwrap();
+
+        // Mallory reuses Alice's nick (`room@conf.example/alice`) in the non-anonymous MUC
+        // and attempts to forge a XEP-0308 `<replace>` edit targeting Alice's outgoing message.
+        srv.send_raw(
+            "<message from='room@conf.example/alice' to='alice@example.com/res1' type='groupchat' id='mallory-edit-1'>\
+               <body>forged by mallory</body>\
+               <replace xmlns='urn:xmpp:message-correct:0' id='own-muc-1'/>\
+               <x xmlns='http://jabber.org/protocol/muc#user'><item jid='mallory@example.com/evil'/></x>\
+             </message>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+
+        let after_edit = store
+            .get_message_in_conversation("room@conf.example", "own-muc-1")
+            .await
+            .unwrap()
+            .expect("own MUC message must remain stored");
+        assert_eq!(
+            after_edit.body, "alice original",
+            "mallory reusing Alice's nick must NOT edit Alice's outgoing MUC message"
+        );
+        assert!(after_edit.edited_at_ms.is_none());
+        assert!(!after_edit.retracted);
+
+        // Mallory also attempts a XEP-0424 `<retract>` targeting Alice's outgoing message.
+        srv.send_raw(
+            "<message from='room@conf.example/alice' to='alice@example.com/res1' type='groupchat' id='mallory-retract-1'>\
+               <retract xmlns='urn:xmpp:message-retract:1' id='own-muc-1'/>\
+               <x xmlns='http://jabber.org/protocol/muc#user'><item jid='mallory@example.com/evil'/></x>\
+             </message>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+
+        let after_retract = store
+            .get_message_in_conversation("room@conf.example", "own-muc-1")
+            .await
+            .unwrap()
+            .expect("own MUC message must remain stored");
+        assert_eq!(after_retract.body, "alice original");
+        assert!(after_retract.edited_at_ms.is_none());
+        assert!(
+            !after_retract.retracted,
+            "mallory reusing Alice's nick must NOT retract Alice's outgoing MUC message"
+        );
+
+        // Positive control: Alice's own real JID editing her outgoing message still succeeds.
+        srv.send_raw(
+            "<message from='room@conf.example/alice' to='alice@example.com/res1' type='groupchat' id='alice-edit-1'>\
+               <body>alice legitimate edit</body>\
+               <replace xmlns='urn:xmpp:message-correct:0' id='own-muc-1'/>\
+               <x xmlns='http://jabber.org/protocol/muc#user'><item jid='alice@example.com/other'/></x>\
+             </message>",
+        )
+        .unwrap();
+        session.pump_once().await.unwrap();
+
+        let after_own_edit = store
+            .get_message_in_conversation("room@conf.example", "own-muc-1")
+            .await
+            .unwrap()
+            .expect("own MUC message must remain stored");
+        assert_eq!(after_own_edit.body, "alice legitimate edit");
+        assert!(after_own_edit.edited_at_ms.is_some());
+        assert!(!after_own_edit.retracted);
+    }
+
+    #[tokio::test]
+    async fn retract_message_rejects_incoming_target_without_sending_stanza() {
+        let (mut session, store, mut srv) = connected_session("alice@example.com").await;
+        let now = now_ms();
+
+        let incoming = MessageRecord {
+            id: "peer-retract-1".into(),
+            account_jid: "alice@example.com".into(),
+            conversation_jid: "bob@example.com".into(),
+            stanza_id: None,
+            origin_id: Some("peer-retract-1".into()),
+            sender_jid: "bob@example.com".into(),
+            sender_nick: None,
+            occupant_id: None,
+            outgoing: false,
+            body: "bob original".into(),
+            timestamp_ms: now - 2_000,
+            edited_at_ms: None,
+            retracted: false,
+            reply_to_id: None,
+            reply_to_sender: None,
+            attachments: vec![],
+            reactions: vec![],
+            security: None,
+            delivery_state: DeliveryState::Delivered,
+            raw_xml: None,
+            extras: None,
+        };
+        store.upsert_message(&incoming).await.unwrap();
+
+        let err = session
+            .execute_command(CoreCommand::RetractMessage {
+                account_jid: "alice@example.com".into(),
+                to: "bob@example.com".into(),
+                target_id: "peer-retract-1".into(),
+                is_groupchat: false,
+                encrypt: false,
+            })
+            .await
+            .expect_err("retracting another user's incoming message must fail");
+        assert!(
+            matches!(err, CoreError::InvalidArgument(_)),
+            "expected InvalidArgument for incoming message retract, got {err:?}"
+        );
+
+        let wire_check = tokio::time::timeout(
+            std::time::Duration::from_millis(50),
+            srv.next_client_frame(),
+        )
+        .await;
+        assert!(
+            wire_check.is_err(),
+            "rejected RetractMessage must not send any stanza on the wire, got {wire_check:?}"
+        );
+
+        let stored = store
+            .get_message_in_conversation("bob@example.com", "peer-retract-1")
+            .await
+            .unwrap()
+            .expect("incoming message must remain stored");
+        assert_eq!(stored.body, "bob original");
+        assert!(!stored.retracted);
+        assert!(!stored.outgoing);
     }
 }

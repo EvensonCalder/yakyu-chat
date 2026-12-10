@@ -1,7 +1,7 @@
 // @scope.file app.components.contact_profile_view
-// @hash sha256:cbde33d39ac618cb
+// @hash sha256:c61f4ec11043821a
 // @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
-// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
+// @ref default app.encryption.conversation_state sha256:2a84b325a76f8c64
 // @ref default app.utils.status_text sha256:3b2fc0783063177f
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
@@ -12,7 +12,7 @@
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Render the contact profile and security management screen for renaming, blocking, roster membership, presence privacy, and per-key E2EE trust verification decisions.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Shield, ShieldCheck, ShieldAlert, ShieldOff } from 'lucide-react'
 import { getBareJid, type Contact, type IdentityTrustDecision, type PeerIdentity, type ProfileDetails, useBlocking, useXMPPContext } from '@fluux/sdk'
@@ -101,11 +101,20 @@ function ContactProfileViewInner({
   const [error, setError] = useState<string | null>(null)
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null)
   const [showVerifyDialog, setShowVerifyDialog] = useState(false)
-  // The key a dialog opened for. A decision is sent for it, so if the contact's keys changed
-  // meanwhile the SDK refuses it and the person sees why, rather than the dialog doing nothing.
-  const [trustTarget, setTrustTarget] = useState<{ protocolId: string; identityId: string; fingerprint: string } | null>(null)
+  // The key a dialog opened for, with snapshotted peer identity so an async
+  // getOwnFingerprint or contact switch can never bind verification to a different contact.
+  const [trustTarget, setTrustTarget] = useState<{
+    protocolId: string
+    identityId: string
+    fingerprint: string
+    peerJid: string
+    peerName: string
+  } | null>(null)
   const [pepNickname, setPepNickname] = useState<string | null>(null)
   const [details, setDetails] = useState<ProfileDetails | null>(initialDetails)
+
+  const contactJidRef = useRef(contact.jid)
+  contactJidRef.current = contact.jid
 
   const { blockJid, unblockJid } = useBlocking()
   const isBlocked = useBlockingStore((s) => s.blockedJids.has(contact.jid))
@@ -118,8 +127,12 @@ function ContactProfileViewInner({
 
   /** Read the own fingerprint when Verify opens, so a replaced or recovered key never shows a stale code. */
   const openVerify = async (target: { protocolId: string; identityId: string; fingerprint: string }) => {
-    setTrustTarget(target)
-    setOwnFingerprint((await client.e2ee?.getOwnFingerprint(target.protocolId)) ?? null)
+    const targetJid = contact.jid
+    const targetName = contact.name
+    const fingerprint = (await client.e2ee?.getOwnFingerprint(target.protocolId)) ?? null
+    if (contactJidRef.current !== targetJid) return
+    setTrustTarget({ ...target, peerJid: targetJid, peerName: targetName })
+    setOwnFingerprint(fingerprint)
     setShowVerifyDialog(true)
   }
 
@@ -129,11 +142,11 @@ function ContactProfileViewInner({
    */
   const decideTrust = async (
     decision: IdentityTrustDecision,
-    target: { protocolId: string; identityId: string } | null = trustTarget,
+    target: { protocolId: string; identityId: string; peerJid?: string } | null = trustTarget,
   ) => {
     if (!target) return
     try {
-      await client.e2ee?.setIdentityTrust(target.protocolId, contact.jid, target.identityId, decision)
+      await client.e2ee?.setIdentityTrust(target.protocolId, target.peerJid ?? contact.jid, target.identityId, decision)
     } catch (err) {
       addToast('error', err instanceof Error ? err.message : String(err))
     }
@@ -145,10 +158,10 @@ function ContactProfileViewInner({
     if (decision === 'verified') {
       void openVerify(target)
     } else if (decision === 'tofu' && identity.trust === 'verified') {
-      setTrustTarget(target)
+      setTrustTarget({ ...target, peerJid: contact.jid, peerName: contact.name })
       setPendingConfirm('revokeVerify')
     } else {
-      void decideTrust(decision, target)
+      void decideTrust(decision, { ...target, peerJid: contact.jid })
     }
   }
 
@@ -160,18 +173,28 @@ function ContactProfileViewInner({
   const presenceColor = forceOffline ? APP_OFFLINE_PRESENCE_COLOR : PRESENCE_COLORS[contact.presence]
   const statusText = forceOffline ? t('presence.offline') : getTranslatedStatusText(contact, t)
 
-  // Reset transient state when the displayed contact changes.
+  // Reset modal/tab/editing transient state ONLY when the displayed contact JID changes.
   useEffect(() => {
     setSecurityOpen(false)
-    setEditName(contact.name)
     setIsEditing(false)
     setError(null)
     setPendingConfirm(null)
     setShowVerifyDialog(false)
     setTrustTarget(null)
     setPepNickname(null)
+  }, [contact.jid])
+
+  // Sync draft edit name when switching contacts or when contact.name updates while not editing.
+  useEffect(() => {
+    if (!isEditing) {
+      setEditName(contact.name)
+    }
+  }, [contact.jid, contact.name, isEditing])
+
+  // Sync profile details from initialDetails (e.g. ownProfileDetails updates) without resetting modals.
+  useEffect(() => {
     setDetails(initialDetails)
-  }, [contact.jid, contact.name, initialDetails])
+  }, [contact.jid, initialDetails])
 
   // Proactively refresh this contact's OpenPGP public keys and avatar whenever
   // the user opens their profile while online instead of trusting stale cache.
@@ -430,8 +453,8 @@ function ContactProfileViewInner({
 
       {showVerifyDialog && trustTarget?.fingerprint && ownJid && (
         <VerifyPeerDialog
-          peerName={contact.name}
-          peerJid={contact.jid}
+          peerName={trustTarget.peerName}
+          peerJid={trustTarget.peerJid}
           peerFingerprint={trustTarget.fingerprint}
           ownJid={ownJid}
           ownFingerprint={ownFingerprint}

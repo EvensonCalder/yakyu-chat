@@ -1,7 +1,8 @@
 // @scope.file app.components.contact_selector
-// @hash sha256:c11006df83ddd60c
+// @hash sha256:68ddc1d6fcc8134c
 // @ref default app.hooks.floating_viewport sha256:1b1fac004beede65
-// @ref default app.hooks.use_anchored_menu sha256:0bd8df98704f8b2b
+// @ref default app.hooks.use_anchored_menu sha256:5e871ed86c6eab03
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.suggestion_match_rank sha256:00e69cae75adc841
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.hooks.use_roster sha256:8b69631de20ba1a2
@@ -14,6 +15,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { TextInput } from './ui/TextInput'
 import { SuggestionLimitHint } from './ui/SuggestionLimitHint'
 import { suggestionMatchRank } from '@/utils/suggestionMatchRank'
+import { isImeComposingKey } from '@/utils/ime'
 import { useTranslation } from 'react-i18next'
 import { useRoster, matchNameOrJid, useSDKStores } from '@fluux/sdk'
 import { useConnectionStore } from '@fluux/sdk/react'
@@ -463,12 +465,14 @@ export function ContactSelector({
   // and would move focus out while the highlight moves too. The capture phase runs first and
   // marks the key as used. With no list to move through, Tab stays ordinary navigation.
   const handleKeyDownCapture = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeComposingKey(e)) return
     if (e.key !== 'Tab' || isListDismissed || filteredContacts.length === 0) return
     e.preventDefault()
     moveHighlight(e.shiftKey ? -1 : 1)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (isImeComposingKey(e)) return
     // Backspace removes last selected contact when input is empty
     if (e.key === 'Backspace' && !search && selectedContacts.length > 0) {
       removeContact(selectedContacts[selectedContacts.length - 1])

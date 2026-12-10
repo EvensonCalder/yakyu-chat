@@ -1,8 +1,8 @@
 // @scope.file app.components.share_inbox
-// @hash sha256:cfd85df7dba9d9e4
+// @hash sha256:d5ab359405ecd5da
 // @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
-// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
+// @ref default app.encryption.conversation_state sha256:2a84b325a76f8c64
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.hooks.use_file_upload sha256:cd46b2bcf2a35070
 // @ref default app.hooks.use_navigate_to_target sha256:f5e1364cb2dca0f6
@@ -119,7 +119,9 @@ function SharedItemDialog({ item, api, onRemoved }: {
   }, [api, item, stageShared])
   useEffect(() => { void load() }, [load])
   // A contact whose keys all wait for a decision would otherwise receive the file unencrypted.
-  const blocked = ['checking', 'blocked', 'rejected', 'keyLocked'].includes(encryption.kind) || encryptionSendBlock(encryption) !== null
+  const isEncryptionBlocked = (state: ReturnType<typeof useConversationEncryptionState>) =>
+    ['checking', 'blocked', 'rejected', 'keyLocked'].includes(state.kind) || encryptionSendBlock(state) !== null
+  const blocked = isEncryptionBlocked(encryption)
   const remove = async () => { await api.remove(item.id); await onRemoved() }
   const cancel = () => {
     if (busyRef.current) return
@@ -150,7 +152,7 @@ function SharedItemDialog({ item, api, onRemoved }: {
           const live = current.current
           if (!mounted.current || live.connectionStore !== snapshot.connectionStore ||
               !account.current.scope.isCurrent() || live.jid !== account.current.jid || !live.isConnected || live.target !== snapshot.target ||
-              live.encryption.kind !== snapshot.encryption.kind || blocked) throw new Error('Share context changed')
+              live.encryption.kind !== snapshot.encryption.kind || isEncryptionBlocked(live.encryption)) throw new Error('Share context changed')
           if (suggested) {
             const roster = rosterStore.getState()
             if (!roster.isLoaded || !resolveShareDestination(item.suggestedDestination, live.jid ?? null, roster.accountJid, roster.contacts, roomStore.getState().rooms)) throw new Error('Suggested destination unavailable')

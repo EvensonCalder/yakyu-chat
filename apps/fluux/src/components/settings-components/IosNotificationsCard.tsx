@@ -1,7 +1,7 @@
 // @scope.file app.components.settings_components.ios_notifications_card
 // @hash sha256:38f74f8bbe7ab807
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
-// @ref default app.utils.unread_widget sha256:3ff219f6b2b611b9
+// @ref default app.utils.unread_widget sha256:11b2a5d6288c4a7b
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Present the two-step iOS notification setup card: OS alert authorization (requesting permission or deep-linking to `app-settings:`) and closed-app server push toggling, plus native diagnostic export. Gates the closed-app push toggle on granted iOS permission, active connection, and server push support.
 import { useState } from 'react'

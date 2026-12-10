@@ -1330,6 +1330,89 @@ describe('chatStore', () => {
       expect(resident?.some((m) => m.id === 'msg-150')).toBe(true)
       expect(chatStore.getState().firstNewMessageMarkers.get(A)).toEqual({ id:'msg-151' })
     })
+
+    it('clears activationPending when the conversation is deleted mid-hydration (latest slice)', async () => {
+      const id = 'alice@example.com'
+      chatStore.getState().addConversation(createConversation(id))
+
+      let resolveRead: (value: Message[]) => void = () => {}
+      vi.mocked(messageCache.getMessages).mockReturnValueOnce(
+        new Promise((resolve) => { resolveRead = resolve })
+      )
+
+      const activation = chatStore.getState().activateConversation(id)
+      expect(chatStore.getState().activationPending).toBe(true)
+
+      chatStore.getState().deleteConversation(id)
+      resolveRead([])
+      await activation
+
+      expect(chatStore.getState().activationPending).toBe(false)
+      expect(chatStore.getState().activeConversationId).toBeNull()
+    })
+
+    it('clears activationPending when the conversation is deleted mid-hydration (around slice)', async () => {
+      const id = 'alice@example.com'
+      chatStore.getState().addConversation(createConversation(id))
+      chatStore.setState((state) => {
+        const meta = new Map(state.conversationMeta)
+        meta.set(id, {
+          ...meta.get(id)!,
+          readPointer: {
+            order: { role: 'exact', timestamp: new Date(150 * 60_000).getTime(), tiebreak: { kind: 'chat', id: 'msg-150' } },
+            identity: { state: 'local', messageId: 'msg-150' },
+          },
+        })
+        return { conversationMeta: meta }
+      })
+
+      vi.mocked(messageCache.getMessages).mockResolvedValueOnce([])
+      let resolveAround: (value: Message[]) => void = () => {}
+      vi.mocked(messageCache.getMessagesAround).mockReturnValueOnce(
+        new Promise<Message[]>((resolve) => { resolveAround = resolve })
+      )
+
+      const activation = chatStore.getState().activateConversation(id)
+      await vi.waitFor(() => {
+        expect(messageCache.getMessagesAround).toHaveBeenCalled()
+      })
+      expect(chatStore.getState().activationPending).toBe(true)
+
+      chatStore.getState().deleteConversation(id)
+      resolveAround([])
+      await activation
+
+      expect(chatStore.getState().activationPending).toBe(false)
+      expect(chatStore.getState().activeConversationId).toBeNull()
+    })
+
+    it('preserves a newer activationPending flag when a deleted earlier activation resolves later', async () => {
+      const a = 'alice@example.com'
+      const b = 'bob@example.com'
+      chatStore.getState().addConversation(createConversation(a))
+      chatStore.getState().addConversation(createConversation(b))
+
+      let resolveA: (value: Message[]) => void = () => {}
+      let resolveB: (value: Message[]) => void = () => {}
+      vi.mocked(messageCache.getMessages)
+        .mockReturnValueOnce(new Promise((resolve) => { resolveA = resolve }))
+        .mockReturnValueOnce(new Promise((resolve) => { resolveB = resolve }))
+
+      const actA = chatStore.getState().activateConversation(a)
+      chatStore.getState().deleteConversation(a)
+      const actB = chatStore.getState().activateConversation(b)
+      expect(chatStore.getState().activationPending).toBe(true)
+
+      resolveA([])
+      await actA
+      // Newer activation B still owns activationPending until B finishes
+      expect(chatStore.getState().activationPending).toBe(true)
+
+      resolveB([])
+      await actB
+      expect(chatStore.getState().activationPending).toBe(false)
+      expect(chatStore.getState().activeConversationId).toBe(b)
+    })
   })
 
   describe('loadMessagesAroundFromCache', () => {

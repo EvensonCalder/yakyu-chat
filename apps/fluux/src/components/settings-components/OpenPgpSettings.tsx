@@ -4,7 +4,7 @@
 // @ref default app.components.settings_components.open_pgp_backup_status sha256:72d109f8ac50488d
 // @ref default app.hooks.use_web_key_locked sha256:ac8c4c7a1df0cfbb
 // @ref default app.openpgp.passkeys sha256:4c662008c8874073
-// @ref default app.openpgp.registration sha256:328d7e3c5e3c9d40
+// @ref default app.openpgp.registration sha256:63c9f3c7bb785cb2
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default openpgp.delete_own_key sha256:4bfab258895da6c0
 // @ref default openpgp.passphrase_format_header sha256:e9c1efd06945392c
@@ -17,7 +17,7 @@
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // @ref default sdk.provider.xmppprovider sha256:f2a95463cbf09024
-// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
+// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
 // Orchestrate the full Settings > Encryption > OpenPGP control panel: PEP support probing, toggle-on silent-fork prevention and identity recovery dialogs, web session unlock, server backup inspection/upload/code-check/restore, file import/export, subkey rotation, and confirmed key deletion. Treats failed or unconfirmed backup probes conservatively as possibly present so replacement and rotation warnings are never skipped.
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'

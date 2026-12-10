@@ -1,7 +1,8 @@
 // @scope.file app.components.browse_rooms_modal
-// @hash sha256:513815a048862cc5
+// @hash sha256:b4d081a5e4ef0736
 // @ref default app.hooks.use_room_join_warning sha256:12f48db4947ca420
 // @ref default app.hooks.use_room_password_prompt sha256:966908b683492f43
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.room_join_error sha256:060f3fb72bbef2f0
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
 // @ref default sdk.core.jid sha256:c00739073e04c890
@@ -11,7 +12,7 @@
 // @ref default sdk.react.store_hooks sha256:0800c6540a17c68f
 // Provide a paginated MUC room directory browser across discovered, well-known, and custom MUC services using RSM page-length boundary detection, keyboard list navigation, and join/password prompts.
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { TextInput } from './ui/TextInput'
 import { useTranslation } from 'react-i18next'
 import { useModalInput, useListKeyboardNav } from '@/hooks'
@@ -30,6 +31,7 @@ import { Search, Hash, Loader2, ChevronDown, Server, X } from 'lucide-react'
 import { Tooltip } from './Tooltip'
 import { ModalShell } from './ModalShell'
 import { getRoomJoinErrorMessage } from '@/utils/roomJoinError'
+import { isImeComposingKey } from '@/utils/ime'
 
 const PAGE_SIZE = 50
 
@@ -80,6 +82,7 @@ export function BrowseRoomsModal({ onClose }: BrowseRoomsModalProps) {
   const onLoadMoreRef = useRef<() => void>(() => {})
   const observerRef = useRef<IntersectionObserver | null>(null)
   const isLoadingMoreRef = useRef(false)
+  const fetchGenRef = useRef(0)
 
   // MUC service selection
   const [selectedService, setSelectedService] = useState<string>(mucServiceJid || '')
@@ -123,6 +126,9 @@ export function BrowseRoomsModal({ onClose }: BrowseRoomsModalProps) {
 
   // Fetch rooms when effective service changes
   useEffect(() => {
+    const gen = ++fetchGenRef.current
+    isLoadingMoreRef.current = false
+    setLoadingMore(false)
     const fetchRooms = async () => {
       // If custom input is shown but not yet committed, don't fetch
       if (showCustomInput && !committedCustomService) {
@@ -138,26 +144,34 @@ export function BrowseRoomsModal({ onClose }: BrowseRoomsModalProps) {
       setError(null)
       try {
         const result = await browsePublicRooms(effectiveService || undefined, { max: PAGE_SIZE })
+        if (fetchGenRef.current !== gen) return
         setRooms(result.rooms)
         setPaginationCursor(result.pagination.last)
         setTotalCount(result.pagination.count)
         setHasMore(hasMorePages(result))
       } catch (err) {
+        if (fetchGenRef.current !== gen) return
         setError(err instanceof Error ? err.message : t('rooms.failedToLoadRooms'))
         setRooms([])
         setPaginationCursor(undefined)
         setTotalCount(undefined)
         setHasMore(false)
       } finally {
-        setLoading(false)
+        if (fetchGenRef.current === gen) {
+          setLoading(false)
+        }
       }
     }
     void fetchRooms()
+    return () => {
+      fetchGenRef.current += 1
+    }
   }, [effectiveService, showCustomInput, committedCustomService, browsePublicRooms, t])
 
   // Load more handler - always reads latest state via closure (updated every render)
   onLoadMoreRef.current = () => {
     if (isLoadingMoreRef.current || !hasMore || !paginationCursor || loading) return
+    const gen = fetchGenRef.current
     isLoadingMoreRef.current = true
     setLoadingMore(true)
 
@@ -166,6 +180,7 @@ export function BrowseRoomsModal({ onClose }: BrowseRoomsModalProps) {
       after: paginationCursor,
     })
       .then((result) => {
+        if (fetchGenRef.current !== gen) return
         if (result.rooms.length === 0) {
           setHasMore(false)
           return
@@ -185,16 +200,18 @@ export function BrowseRoomsModal({ onClose }: BrowseRoomsModalProps) {
         setPaginationCursor(result.pagination.last)
       })
       .catch((err: unknown) => {
+        if (fetchGenRef.current !== gen) return
         setError(err instanceof Error ? err.message : t('rooms.failedToLoadRooms'))
       })
       .finally(() => {
+        if (fetchGenRef.current !== gen) return
         isLoadingMoreRef.current = false
         setLoadingMore(false)
       })
   }
 
   // Callback ref for sentinel element - creates observer once, stable across re-renders
-  const sentinelRef = (node: HTMLDivElement | null) => {
+  const sentinelRef = useCallback((node: HTMLDivElement | null) => {
     if (observerRef.current) {
       observerRef.current.disconnect()
       observerRef.current = null
@@ -210,7 +227,16 @@ export function BrowseRoomsModal({ onClose }: BrowseRoomsModalProps) {
       )
       observerRef.current.observe(node)
     }
-  }
+  }, [])
+
+  // Disconnect observer and invalidate any in-flight fetches on unmount
+  useEffect(() => {
+    return () => {
+      fetchGenRef.current += 1
+      observerRef.current?.disconnect()
+      observerRef.current = null
+    }
+  }, [])
 
   // Handle service selection from dropdown
   const handleServiceChange = (value: string) => {
@@ -317,7 +343,10 @@ export function BrowseRoomsModal({ onClose }: BrowseRoomsModalProps) {
                 type="text"
                 value={customService}
                 onChange={(e) => setCustomService(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleCustomServiceSubmit()}
+                onKeyDown={(e) => {
+                  if (isImeComposingKey(e)) return
+                  if (e.key === 'Enter') handleCustomServiceSubmit()
+                }}
                 placeholder={t('rooms.customMucPlaceholder')}
                 className="flex-1 px-3 py-2 bg-fluux-bg text-fluux-text rounded
                            border border-transparent

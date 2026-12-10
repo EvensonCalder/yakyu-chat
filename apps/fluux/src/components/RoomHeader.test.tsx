@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, act, within } from '@testing-librar
 import { RoomHeader } from './RoomHeader'
 import { savedStore, type Room, type RoomOccupant } from '@fluux/sdk'
 import { useToastStore } from '@/stores/toastStore'
+import { useRoomUiStore } from '@/stores/roomUiStore'
 
 // Mock i18next
 vi.mock('react-i18next', () => ({
@@ -1417,5 +1418,47 @@ describe('RoomHeader', () => {
       fireEvent.click(screen.getByRole('button', { name: 'chat.encryption.encryptedTo' }))
       expect(screen.getByText('OpenPGP · settings.encryption.pqc.badgePostQuantum')).toBeInTheDocument()
     })
+  })
+
+  it('closes RoomUiStore config and invite modals when switching rooms', () => {
+    useRoomUiStore.getState().openConfig()
+    useRoomUiStore.getState().openInvite()
+    const { rerender } = render(
+      <RoomHeader
+        room={createRoom({ jid: 'room-a@conference.example.com' })}
+        showOccupants={false}
+        onToggleOccupants={mockOnToggleOccupants}
+        setRoomNotifyLevel={mockSetRoomNotifyLevel}
+        setRoomAvatar={mockSetRoomAvatar}
+        clearRoomAvatar={mockClearRoomAvatar}
+        submitRoomConfig={mockSubmitRoomConfig}
+        setSubject={mockSetSubject}
+        destroyRoom={mockDestroyRoom}
+      />
+    )
+
+    // Re-open both modals, then switch room JID
+    act(() => {
+      useRoomUiStore.getState().openConfig()
+      useRoomUiStore.getState().openInvite()
+    })
+    expect(useRoomUiStore.getState().configModalOpen).toBe(true)
+    expect(useRoomUiStore.getState().inviteModalOpen).toBe(true)
+
+    rerender(
+      <RoomHeader
+        room={createRoom({ jid: 'room-b@conference.example.com' })}
+        showOccupants={false}
+        onToggleOccupants={mockOnToggleOccupants}
+        setRoomNotifyLevel={mockSetRoomNotifyLevel}
+        setRoomAvatar={mockSetRoomAvatar}
+        clearRoomAvatar={mockClearRoomAvatar}
+        submitRoomConfig={mockSubmitRoomConfig}
+        setSubject={mockSetSubject}
+        destroyRoom={mockDestroyRoom}
+      />
+    )
+    expect(useRoomUiStore.getState().configModalOpen).toBe(false)
+    expect(useRoomUiStore.getState().inviteModalOpen).toBe(false)
   })
 })

@@ -1,5 +1,5 @@
 // @scope.file app.components.avatar_crop_modal
-// @hash sha256:b08b934f313a8360
+// @hash sha256:850cf5657d08a61c
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // Own the interactive avatar upload, webcam/native-camera capture, pan/zoom cropping, and 256x256 canvas export modal while revoking object URLs and stopping MediaStream tracks on close.
 
@@ -44,6 +44,10 @@ export function AvatarCropModal({ isOpen, onClose, onSave }: AvatarCropModalProp
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const webcamStreamRef = useRef<MediaStream | null>(null)
+  const mountedRef = useRef(true)
+  const isOpenRef = useRef(isOpen)
+  isOpenRef.current = isOpen
 
   // Clean up URL when component unmounts or image changes
   useEffect(() => {
@@ -54,18 +58,26 @@ export function AvatarCropModal({ isOpen, onClose, onSave }: AvatarCropModalProp
     }
   }, [imageUrl])
 
-  // Stop webcam helper (used by both reset effect and mode switching)
-  const stopWebcamRef = useRef(() => {})
-  stopWebcamRef.current = () => {
-    if (webcamStream) {
-      webcamStream.getTracks().forEach(track => track.stop())
-      setWebcamStream(null)
+  // Stop any active webcam stream on unmount so camera hardware is never leaked
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (webcamStreamRef.current) {
+        webcamStreamRef.current.getTracks().forEach(track => track.stop())
+        webcamStreamRef.current = null
+      }
     }
-    setWebcamReady(false)
-  }
+  }, [])
 
+  // Stop webcam helper (used by both reset effect and mode switching)
   const stopWebcam = useCallback(() => {
-    stopWebcamRef.current()
+    if (webcamStreamRef.current) {
+      webcamStreamRef.current.getTracks().forEach(track => track.stop())
+      webcamStreamRef.current = null
+    }
+    setWebcamStream(null)
+    setWebcamReady(false)
   }, [])
 
   // Reset state when modal closes
@@ -114,10 +126,19 @@ export function AvatarCropModal({ isOpen, onClose, onSave }: AvatarCropModalProp
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'user' }
       })
+      if (!mountedRef.current || !isOpenRef.current) {
+        stream.getTracks().forEach(track => track.stop())
+        return
+      }
+      if (webcamStreamRef.current && webcamStreamRef.current !== stream) {
+        webcamStreamRef.current.getTracks().forEach(track => track.stop())
+      }
+      webcamStreamRef.current = stream
       setWebcamStream(stream)
       setWebcamMode(true)
       // Note: video element setup is handled by useEffect below
     } catch (err) {
+      if (!mountedRef.current || !isOpenRef.current) return
       if (err instanceof Error) {
         if (err.name === 'NotAllowedError') {
           setError(t('avatar.cameraAccessDenied'))
@@ -418,7 +439,7 @@ export function AvatarCropModal({ isOpen, onClose, onSave }: AvatarCropModalProp
                 />
                 {!webcamReady && (
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <div className="animate-spin rounded-full size-8 border-b-2 border-fluux-brand" />
+                    <div className="motion-safe:animate-spin rounded-full size-8 border-b-2 border-fluux-brand" />
                   </div>
                 )}
               </div>

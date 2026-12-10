@@ -32,7 +32,7 @@ interface AvatarLightboxProps {
 // @scope app.avatar.lightbox_refresh
 // @hash sha256:d581700c8297e7ff
 // @implements spec.avatar sha256:fd553c19dd13d6db
-// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // Trigger an on-demand avatar refresh whenever the enlarged avatar lightbox opens for an entity so stale or negatively-cached avatars recover without re-login.
 export function AvatarLightbox({ avatarUrl, identifier, name, fallbackColor, onRefresh, onClose }: AvatarLightboxProps) {

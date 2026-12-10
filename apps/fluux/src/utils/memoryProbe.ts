@@ -1,6 +1,6 @@
 // @scope.file app.utils.memory_probe
 // @hash sha256:66748419c6f2b169
-// @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+// @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
 // Opt-in (`fluux:mem-probe=1`) periodic diagnostic logger reporting avatar blob-pool size, optional Chromium JS heap MB, and SM resume counts to verify blob-URL leak stability.
 import { getBlobUrlPoolSize, getAvatarResumeCount } from '@fluux/sdk/cache'
 

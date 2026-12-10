@@ -1,8 +1,10 @@
 // @scope.file app.hooks.use_close_on_escape
-// @hash sha256:a3beedd8fd1e0843
+// @hash sha256:fdccc287c583b14f
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // Coordinates stacked overlay dismissal on Escape at the document level, stopping propagation so overlays consume the key before window-level conversation catch-up shortcuts fire.
 // Resolves the topmost target across shared-z-index modals using DOM order of [data-modal="true"] roots so one keypress closes at most one overlay.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { isImeComposingKey } from '@/utils/ime'
 
 interface Overlay {
   modalRef?: RefObject<HTMLElement | null>
@@ -84,7 +86,7 @@ export function useCloseOnEscape(
     const overlay: Overlay = { modalRef }
     openOverlays.push(overlay)
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || handledEscapes.has(e)) return
+      if (isImeComposingKey(e) || e.key !== 'Escape' || handledEscapes.has(e)) return
       if (escapeTarget() !== overlay) return
       handledEscapes.add(e)
       e.stopPropagation()
@@ -111,7 +113,7 @@ export function useHoldEscape(active: boolean, modalRef: RefObject<HTMLElement |
     const added = openOverlays.some((overlay) => overlay.modalRef === modalRef) ? undefined : { modalRef }
     if (added) openOverlays.push(added)
     const consume = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || escapeTarget()?.modalRef !== modalRef) return
+      if (isImeComposingKey(e) || e.key !== 'Escape' || escapeTarget()?.modalRef !== modalRef) return
       handledEscapes.add(e)
       e.preventDefault()
       e.stopPropagation()

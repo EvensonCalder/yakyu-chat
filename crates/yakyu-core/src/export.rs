@@ -1,12 +1,12 @@
 // @scope.file yakyu_core.export
-// @hash sha256:12ac4ec819bcd865
+// @hash sha256:9c9643b8acbe27c0
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_openpgp.media sha256:392698f391659f30
-// @ref default yakyu_openpgp.storage sha256:4418d79895443dee
-// @ref default yakyu_store.traits sha256:fa499829691f5920
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
+// @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
+// @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
+// @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
+// @ref default yakyu_store.models sha256:51c023e139129147
+// @ref default yakyu_core.lib sha256:c36a23c847977692
 // Native-only CLI plaintext history exporter supporting Markdown, TXT, JSON, JSONL, and RFC 4180 CSV with conversation/time filtering, optional attachment download and XEP-0454 `aesgcm://` decryption, path-traversal filename sanitization, and atomic Unix `0o600` file writes.
 
 #![cfg(not(target_arch = "wasm32"))]
@@ -743,6 +743,13 @@ pub fn sanitize_attachment_filename(
     let id_prefix = id_prefix.trim_start_matches('-').to_string();
     let id_prefix = if id_prefix.is_empty() {
         "msg".to_string()
+    } else if msg_id.len() > 16 {
+        let mut h: u32 = 0x811c_9dc5;
+        for b in msg_id.as_bytes() {
+            h ^= u32::from(*b);
+            h = h.wrapping_mul(0x0100_0193);
+        }
+        format!("{id_prefix}_{h:08x}")
     } else {
         id_prefix
     };
@@ -1373,6 +1380,23 @@ mod security_tests {
 
         let trailing = sanitize_attachment_filename("m1", 1, Some("report.pdf..."), "", None);
         assert!(!trailing.ends_with('.'));
+
+        // Messages longer than 16 chars sharing a 16-char prefix MUST NOT collide.
+        let a = sanitize_attachment_filename(
+            "0123456789abcdef-alpha",
+            0,
+            Some("photo.jpg"),
+            "",
+            None,
+        );
+        let b = sanitize_attachment_filename(
+            "0123456789abcdef-bravo",
+            0,
+            Some("photo.jpg"),
+            "",
+            None,
+        );
+        assert_ne!(a, b);
     }
 
     #[test]

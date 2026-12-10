@@ -1,5 +1,5 @@
 // @scope.file tauri.xmpp_proxy.mod
-// @hash sha256:658677ffc60d0a9f
+// @hash sha256:c3ee9a39f4a24a06
 // @ref default tauri.tls sha256:151429214fd011fd
 // @ref default tauri.xmpp_proxy.dns sha256:2d64dbc9e77016c2
 // @ref default tauri.xmpp_proxy.happy_eyeballs sha256:5120a22057ffadaa
@@ -121,6 +121,9 @@ const WATCHDOG_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_s
 /// 1 MB is generous for XMPP: typical stanzas are a few KB. The largest
 /// legitimate stanzas (vCard avatars, MAM result pages) rarely exceed 100 KB.
 const MAX_STANZA_BUFFER_SIZE: usize = 1_024 * 1_024;
+
+/// Maximum pre-TLS bytes buffered while reading STARTTLS stream features or `<proceed/>`.
+const MAX_STARTTLS_BUFFER_SIZE: usize = 64 * 1024;
 
 /// Monotonic connection id for correlating proxy logs across tasks and frontend events.
 static NEXT_PROXY_CONNECTION_ID: AtomicU64 = AtomicU64::new(1);
@@ -354,29 +357,44 @@ fn create_tls_connector(minimum: Minimum) -> Result<TlsConnector, String> {
     };
     #[cfg(target_os = "android")]
     let config = {
+        static ANDROID_ROOT_CERTS: std::sync::OnceLock<Arc<RootCertStore>> =
+            std::sync::OnceLock::new();
         // No Unix CA bundle or Java verifier initialization is required. Private
         // roots installed on the device are not included in this trust policy.
-        let root_store = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let root_store = ANDROID_ROOT_CERTS.get_or_init(|| {
+            Arc::new(RootCertStore::from_iter(
+                webpki_roots::TLS_SERVER_ROOTS.iter().cloned(),
+            ))
+        });
         builder
-            .with_root_certificates(root_store)
+            .with_root_certificates(Arc::clone(root_store))
             .with_no_client_auth()
     };
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     let config = {
-        let mut root_store = RootCertStore::empty();
-        let native_certs = rustls_native_certs::load_native_certs();
-        if native_certs.certs.is_empty() {
-            return Err(
-                "No system root certificates found. TLS connections will fail. \
-                Ensure CA certificates are installed (e.g., ca-certificates package on Linux)."
-                    .to_string(),
-            );
-        }
-        for cert in native_certs.certs {
-            root_store
-                .add(cert)
-                .map_err(|e| format!("Failed to add cert: {}", e))?;
-        }
+        static NATIVE_ROOT_CERTS: std::sync::OnceLock<Arc<RootCertStore>> =
+            std::sync::OnceLock::new();
+        let root_store = if let Some(cached) = NATIVE_ROOT_CERTS.get() {
+            Arc::clone(cached)
+        } else {
+            let mut root_store = RootCertStore::empty();
+            let native_certs = rustls_native_certs::load_native_certs();
+            if native_certs.certs.is_empty() {
+                return Err(
+                    "No system root certificates found. TLS connections will fail. \
+                    Ensure CA certificates are installed (e.g., ca-certificates package on Linux)."
+                        .to_string(),
+                );
+            }
+            for cert in native_certs.certs {
+                root_store
+                    .add(cert)
+                    .map_err(|e| format!("Failed to add cert: {}", e))?;
+            }
+            let arc = Arc::new(root_store);
+            let _ = NATIVE_ROOT_CERTS.set(Arc::clone(&arc));
+            arc
+        };
 
         builder
             .with_root_certificates(root_store)
@@ -1181,6 +1199,11 @@ async fn perform_starttls(
             return Err("STARTTLS: Server closed connection before features".to_string());
         }
 
+        if buffer.len().saturating_add(n) > MAX_STARTTLS_BUFFER_SIZE {
+            return Err(format!(
+                "STARTTLS: Server features exceeded {MAX_STARTTLS_BUFFER_SIZE}-byte pre-TLS buffer limit"
+            ));
+        }
         buffer.extend_from_slice(&read_buf[..n]);
         debug!(bytes = n, "STARTTLS: Received data");
 
@@ -1267,6 +1290,11 @@ async fn perform_starttls(
             return Err("STARTTLS: Server closed connection before proceed".to_string());
         }
 
+        if buffer.len().saturating_add(n) > MAX_STARTTLS_BUFFER_SIZE {
+            return Err(format!(
+                "STARTTLS: Server proceed response exceeded {MAX_STARTTLS_BUFFER_SIZE}-byte pre-TLS buffer limit"
+            ));
+        }
         buffer.extend_from_slice(&read_buf[..n]);
         debug!(bytes = n, "STARTTLS: Received data");
 

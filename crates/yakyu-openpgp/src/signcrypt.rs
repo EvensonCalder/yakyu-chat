@@ -1,9 +1,13 @@
 // @scope.file yakyu_openpgp.signcrypt
-// @hash sha256:a7be50abd83ce93a
+// @hash sha256:22afc51d402008d0
 // Exact XEP-0373 §4.1 <signcrypt xmlns='urn:xmpp:openpgp:0'> XML envelope wrapper, unwrapper, and affix validator using minidom. Enforces <to/> reflection protection, random <rpad> length-hiding, ±7-day live/archive <time/> skew bounds, and the 2000-01-01T00:00:00Z lower bound for archived messages lacking <delay/>.
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use minidom::{Element, Node};
+use minidom::{
+    rxml::{RawEvent, RawReader},
+    tree_builder::TreeBuilder,
+    Element, Node,
+};
 use rand::{rngs::OsRng, RngCore};
 use thiserror::Error;
 
@@ -37,7 +41,8 @@ pub struct SigncryptEnvelope {
     pub addressees: Vec<String>,
     /// Sender-attested composition time from `<time stamp='…'/>`.
     pub timestamp: DateTime<Utc>,
-    /// Normalized `<payload xmlns='jabber:client'>…</payload>` XML fragment.
+    /// Normalized `<payload xmlns='urn:xmpp:openpgp:0'>…</payload>` XML fragment
+    /// with stanza children (such as `<body xmlns='jabber:client'/>`) carrying `jabber:client`.
     pub payload_xml: String,
 }
 
@@ -77,24 +82,24 @@ pub enum SigncryptError {
     EnvelopeStale(String),
 }
 
-/// Serialize stanza-extension children into a `<payload xmlns='jabber:client'>`
+/// Serialize stanza-extension children into an XEP-0373 §3.1 `<payload xmlns='urn:xmpp:openpgp:0'>`
 /// XML string ready for [`wrap_for_signcrypt`].
 pub fn serialize_payload_envelope(children: &[Element]) -> Result<String, SigncryptError> {
-    let mut builder = Element::builder("payload", PAYLOAD_NAMESPACE);
+    let mut builder = Element::builder("payload", OPENPGP_NAMESPACE);
     for child in children {
         builder = builder.append(child.clone());
     }
     element_to_xml(&builder.build())
 }
 
-/// Attempt to parse a `<payload xmlns='jabber:client'>…</payload>` XML string
+/// Attempt to parse a `<payload>` XML string (`urn:xmpp:openpgp:0` or legacy `jabber:client`)
 /// back into its child stanza elements. Returns `None` for bare legacy body
 /// plaintext or non-payload XML.
 pub fn parse_payload_envelope(plaintext: &str) -> Option<Vec<Element>> {
     if !plaintext.starts_with("<payload") {
         return None;
     }
-    let root: Element = plaintext.parse().ok()?;
+    let root = parse_element_bounded(plaintext, MAX_SIGNCRYPT_XML_DEPTH).ok()?;
     if root.name() != "payload" {
         return None;
     }
@@ -129,9 +134,7 @@ pub fn wrap_for_signcrypt_with_rpad_len(
         return Err(SigncryptError::EmptyRecipients);
     }
 
-    let payload_el: Element = payload_xml
-        .parse()
-        .map_err(|e| SigncryptError::MalformedXml(format!("{e}")))?;
+    let payload_el = parse_element_bounded(payload_xml, MAX_SIGNCRYPT_XML_DEPTH)?;
     if payload_el.name() != "payload" {
         return Err(SigncryptError::MissingPayload);
     }
@@ -184,9 +187,7 @@ fn strip_xml_prolog(xml: &str) -> &str {
 /// Parse and structurally validate a XEP-0373 §4.1 `<signcrypt/>` envelope.
 pub fn unwrap_signcrypt(xml: &str) -> Result<SigncryptEnvelope, SigncryptError> {
     let cleaned = strip_xml_prolog(xml);
-    let root: Element = cleaned
-        .parse()
-        .map_err(|e| SigncryptError::MalformedXml(format!("{e}")))?;
+    let root = parse_element_bounded(cleaned, MAX_SIGNCRYPT_XML_DEPTH)?;
     let root_ns = root.ns();
     let root_ns_ref: &str = root_ns.as_ref();
     if root.name() != "signcrypt" || root_ns_ref != OPENPGP_NAMESPACE {
@@ -340,8 +341,50 @@ fn nc(name: &str) -> minidom::rxml::NcName {
 
 const MAX_SIGNCRYPT_XML_DEPTH: usize = 64;
 
+/// Parse an XML string into a `minidom::Element` while strictly bounding element
+/// nesting depth BEFORE constructing a deep DOM tree whose recursive `Drop` could
+/// overflow the call stack.
+fn parse_element_bounded(xml: &str, max_depth: usize) -> Result<Element, SigncryptError> {
+    let mut tree_builder = TreeBuilder::new();
+    let mut driver = RawReader::new(xml.as_bytes());
+    let mut depth: usize = 0;
+
+    while let Some(event) = driver
+        .read()
+        .map_err(|e| SigncryptError::MalformedXml(format!("{e}")))?
+    {
+        match &event {
+            RawEvent::ElementHeadOpen(_, _) => {
+                depth = depth.saturating_add(1);
+                if depth > max_depth {
+                    return Err(SigncryptError::MalformedXml(format!(
+                        "signcrypt XML nesting depth exceeds limit ({max_depth})"
+                    )));
+                }
+            }
+            RawEvent::ElementFoot(_) => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        tree_builder
+            .process_event(event)
+            .map_err(|e| SigncryptError::MalformedXml(format!("{e}")))?;
+        if let Some(root) = tree_builder.root.take() {
+            return Ok(root);
+        }
+    }
+
+    Err(SigncryptError::MalformedXml(
+        "unexpected end of XML document".into(),
+    ))
+}
+
 fn normalize_payload_element(payload_el: &Element) -> Result<Element, SigncryptError> {
-    let mut builder = Element::builder("payload", PAYLOAD_NAMESPACE);
+    // XEP-0373 §3.1 & §10: `<payload>` belongs to `urn:xmpp:openpgp:0` (inheriting the
+    // default namespace from `<signcrypt xmlns='urn:xmpp:openpgp:0'>`), while inner stanza
+    // children such as `<body>` carry `jabber:client`.
+    let mut builder = Element::builder("payload", OPENPGP_NAMESPACE);
     for ((ns, name), v) in payload_el.attrs() {
         builder = builder.attr_ns(ns.clone(), name.clone(), v.as_str());
     }
@@ -760,5 +803,40 @@ mod tests {
         );
         let err = unwrap_signcrypt(&xml).expect_err("depth > 64 must be rejected");
         assert!(matches!(err, SigncryptError::MalformedXml(_)));
+    }
+
+    #[test]
+    fn deeply_nested_20000_tags_aborts_before_building_dom_tree() {
+        let depth = 20_000;
+        let open = "<a>".repeat(depth);
+        let close = "</a>".repeat(depth);
+        let signcrypt_xml = format!(
+            "<signcrypt xmlns='urn:xmpp:openpgp:0'>\
+             <to jid='bob@example.com'/>\
+             <time stamp='2026-06-15T12:00:00Z'/>\
+             <payload xmlns='jabber:client'>{open}hi{close}</payload>\
+             </signcrypt>"
+        );
+        let err = unwrap_signcrypt(&signcrypt_xml)
+            .expect_err("20_000-deep signcrypt XML must fail cleanly without stack overflow");
+        assert!(matches!(err, SigncryptError::MalformedXml(_)));
+
+        let payload_xml = format!("<payload xmlns='urn:xmpp:openpgp:0'>{open}hi{close}</payload>");
+        assert!(
+            parse_payload_envelope(&payload_xml).is_none(),
+            "20_000-deep payload XML must return None without stack overflow"
+        );
+
+        let now = DateTime::parse_from_rfc3339("2026-06-15T12:00:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        let wrap_err = wrap_for_signcrypt_with_rpad_len(
+            &payload_xml,
+            &["bob@example.com".to_string()],
+            now,
+            16,
+        )
+        .expect_err("20_000-deep payload wrap must fail cleanly without stack overflow");
+        assert!(matches!(wrap_err, SigncryptError::MalformedXml(_)));
     }
 }

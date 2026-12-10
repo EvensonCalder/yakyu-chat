@@ -1,7 +1,7 @@
 // @scope.file app.hooks.use_focused_visible_rows
 // @hash sha256:d6c8b6dc650e7ee8
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
-// @ref default app.hooks.use_viewport_observer sha256:d9777001cbc5c82e
+// @ref default app.hooks.use_viewport_observer sha256:92a78316ff601d48
 // Adapts shared viewport-observer visible-row callbacks into a read-only viewing hook that fires only when the window is focused, visible, and uncovered by overlays.
 // Passes an isCurrent validity predicate to downstream callers so async consumers can verify rows remain visible in the same conversation.
 import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'

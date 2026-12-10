@@ -1,6 +1,6 @@
 // @scope.file yakyu_openpgp.backup
 // @hash sha256:5d88354d9842a4bc
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
 // XEP-0373 §5 passphrase-encrypted TSK backup encryption, decryption, and multi-format key import. Uses verbatim trimmed passphrases with Argon2id (m=15, t=3, p=1) AES-256-OCB or 8 MiB SHA-256 CFB, enforces a 32 MiB decrypted payload bound, and provides legacy pre-0.17.2 NFKD normalization strictly for restore fallback.
 
 use anyhow::{anyhow, Context, Result};

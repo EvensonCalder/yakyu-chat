@@ -400,4 +400,24 @@ describe('useFocusZones account row', () => {
     account.remove()
     cleanupMockRefs(refs)
   })
+
+  it('ignores Tab during active IME composition in the composer', () => {
+    const refs = createMockRefs()
+    renderHook(() => useFocusZones(refs))
+
+    refs.composer.current?.focus()
+    expect(document.activeElement).toBe(refs.composer.current)
+
+    const composingTab = new KeyboardEvent('keydown', { key: 'Tab', isComposing: true, cancelable: true })
+    act(() => { window.dispatchEvent(composingTab) })
+    expect(document.activeElement).toBe(refs.composer.current)
+    expect(composingTab.defaultPrevented).toBe(false)
+
+    const keyCode229Tab = new KeyboardEvent('keydown', { key: 'Tab', keyCode: 229, cancelable: true })
+    act(() => { window.dispatchEvent(keyCode229Tab) })
+    expect(document.activeElement).toBe(refs.composer.current)
+    expect(keyCode229Tab.defaultPrevented).toBe(false)
+
+    cleanupMockRefs(refs)
+  })
 })

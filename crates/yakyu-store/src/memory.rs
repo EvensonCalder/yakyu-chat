@@ -1,8 +1,8 @@
 // @scope.file yakyu_store.memory
-// @hash sha256:ee722ceb4c5ac4d3
+// @hash sha256:23afb688f629281a
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_store.traits sha256:fa499829691f5920
+// @ref default yakyu_store.models sha256:51c023e139129147
+// @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
 // Thread-safe in-memory `AccountStore` implementation for unit tests, conformance verification, and ephemeral CLI sessions.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -99,6 +99,95 @@ impl AccountStore for InMemoryAccountStore {
             .messages
             .insert((msg.conversation_jid.clone(), msg.id.clone()), msg.clone());
         Ok(())
+    }
+
+    async fn upsert_messages_batch(&self, messages: &[MessageRecord]) -> StoreResult<()> {
+        if messages.is_empty() {
+            return Ok(());
+        }
+        let mut state = self.write_state()?;
+        for msg in messages {
+            if let Some(ref sid) = msg.stanza_id {
+                let duplicate_key = state
+                    .messages
+                    .iter()
+                    .find(|(_, existing)| {
+                        existing.conversation_jid == msg.conversation_jid
+                            && existing.stanza_id.as_deref() == Some(sid.as_str())
+                            && existing.id != msg.id
+                    })
+                    .map(|(k, _)| k.clone());
+                if let Some(old_key) = duplicate_key {
+                    state.messages.remove(&old_key);
+                }
+            }
+            state
+                .messages
+                .insert((msg.conversation_jid.clone(), msg.id.clone()), msg.clone());
+        }
+        Ok(())
+    }
+
+    async fn find_existing_message(
+        &self,
+        conversation_jid: &str,
+        stanza_id: Option<&str>,
+        origin_id: Option<&str>,
+        id: Option<&str>,
+    ) -> StoreResult<Option<MessageRecord>> {
+        let state = self.read_state()?;
+        if let Some(sid) = stanza_id.filter(|s| !s.is_empty()) {
+            if let Some(m) = state.messages.values().find(|m| {
+                m.conversation_jid == conversation_jid && m.stanza_id.as_deref() == Some(sid)
+            }) {
+                return Ok(Some(m.clone()));
+            }
+        }
+        let oid_opt = origin_id.filter(|s| !s.is_empty());
+        if let Some(oid) = oid_opt {
+            if let Some(m) = state
+                .messages
+                .values()
+                .filter(|m| {
+                    m.conversation_jid == conversation_jid && m.origin_id.as_deref() == Some(oid)
+                })
+                .max_by(|a, b| a.timestamp_ms.cmp(&b.timestamp_ms).then_with(|| a.id.cmp(&b.id)))
+            {
+                return Ok(Some(m.clone()));
+            }
+            if let Some(m) = state
+                .messages
+                .get(&(conversation_jid.to_owned(), oid.to_owned()))
+            {
+                return Ok(Some(m.clone()));
+            }
+        }
+        if let Some(mid) = id.filter(|s| !s.is_empty()) {
+            if oid_opt != Some(mid) {
+                if let Some(m) = state
+                    .messages
+                    .get(&(conversation_jid.to_owned(), mid.to_owned()))
+                {
+                    return Ok(Some(m.clone()));
+                }
+                if let Some(m) = state
+                    .messages
+                    .values()
+                    .filter(|m| {
+                        m.conversation_jid == conversation_jid
+                            && m.origin_id.as_deref() == Some(mid)
+                    })
+                    .max_by(|a, b| {
+                        a.timestamp_ms
+                            .cmp(&b.timestamp_ms)
+                            .then_with(|| a.id.cmp(&b.id))
+                    })
+                {
+                    return Ok(Some(m.clone()));
+                }
+            }
+        }
+        Ok(None)
     }
 
     async fn get_message(&self, id: &str) -> StoreResult<Option<MessageRecord>> {
@@ -543,6 +632,28 @@ impl AccountStore for InMemoryAccountStore {
             .kv
             .get(&(namespace.to_string(), key.to_string()))
             .cloned())
+    }
+
+    async fn get_kv_many(
+        &self,
+        namespace: &str,
+        keys: &[String],
+    ) -> StoreResult<Vec<(String, Vec<u8>)>> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let state = self.read_state()?;
+        let mut unique: BTreeSet<&str> = BTreeSet::new();
+        for key in keys {
+            unique.insert(key.as_str());
+        }
+        let mut out = Vec::with_capacity(unique.len());
+        for key in unique {
+            if let Some(val) = state.kv.get(&(namespace.to_string(), key.to_string())) {
+                out.push((key.to_string(), val.clone()));
+            }
+        }
+        Ok(out)
     }
 
     async fn put_kv(&self, namespace: &str, key: &str, value: &[u8]) -> StoreResult<()> {

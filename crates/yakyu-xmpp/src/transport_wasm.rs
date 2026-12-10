@@ -1,7 +1,7 @@
 // @scope.file yakyu_xmpp.transport_wasm
-// @hash sha256:2650f577bf1926c6
+// @hash sha256:324bd24e9d570ce0
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
-// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
+// @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // Implement browser WebSocket XMPP transport (RFC 7395, `"xmpp"` subprotocol) over `web_sys::WebSocket` for `wasm32-unknown-unknown`.
 // Bridges DOM WebSocket events into an async `futures::channel::mpsc` stream and detaches closures on drop to prevent JS callback leaks.
 
@@ -232,7 +232,7 @@ impl XmppTransport for WasmWebSocketTransport {
 
     async fn next_frame(&mut self) -> Result<Option<TransportFrame>> {
         loop {
-            if let Some(frame) = self.framer.next_frame() {
+            if let Some(frame) = self.framer.try_next_frame()? {
                 return Ok(Some(frame));
             }
             match self.rx.next().await {

@@ -79,6 +79,13 @@ export interface MockMucOccupantConfig {
 export interface MockMucRoomConfig {
   name?: string
   occupants: MockMucOccupantConfig[]
+  /** Optional MUC join history stanzas (e.g. `<delay/>` OX messages) delivered after self-presence. */
+  joinHistory?: string[]
+}
+
+export interface StoredPepItem {
+  id: string
+  payloadXml: string
 }
 
 export interface MockMucRoomErrorConfig {
@@ -111,12 +118,26 @@ export interface MockXmppServerOptions {
   boundJid?: string
   smId?: string
   allowSmResume?: boolean
+  /** When true, CSI without advertised `<csi/>` also triggers `<stream:error><unsupported-stanza-type/></stream:error>`. */
+  strictMode?: boolean
+  /** When true, post-auth `<stream:features>` advertises `<csi xmlns="urn:xmpp:csi:0"/>`. */
+  advertiseCsi?: boolean
   domainFeatures?: string[]
   sasl2Fast?: MockSasl2FastOptions
   roster?: Array<{ jid: string; name?: string; subscription?: string }>
   bookmarks?: Array<{ jid: string; name?: string; nick?: string; autojoin?: boolean }>
   mucRooms?: Record<string, MockMucRoomConfig>
   mucRoomErrors?: Record<string, MockMucRoomErrorConfig>
+  /** Optional MUC join history stanzas keyed by lowercase room bare JID. */
+  mucJoinHistory?: Record<string, string[]>
+  /** Optional account-wide MAM archive entries served when a MAM query omits `with`. */
+  accountMamArchive?: string[]
+  /** Optional per-conversation / per-room MAM archives keyed by bare JID. */
+  mamArchivesByWith?: Map<string, string[]> | Record<string, string[]>
+  /** Optional PEP items keyed by `node` (owned by own bare JID) or `${ownerBareJid}::${node}`. */
+  pepItems?: Map<string, StoredPepItem> | Record<string, StoredPepItem>
+  /** When true, persists PEP `<publish>` items and serves `<items>` / `<item-not-found/>` from the built-in store. */
+  enablePepStore?: boolean
   uploadServiceJid?: string
   uploadPutUrl?: string
   uploadGetUrl?: string
@@ -166,6 +187,10 @@ interface MockSocketInstance {
 export class MockXmppWebSocketServer {
   readonly sentStanzas: string[] = []
   readonly sasl2Auths: RecordedSasl2Auth[] = []
+  /** Strict Prosody-grade XEP protocol violations recorded on outgoing client frames. */
+  public readonly protocolViolations: string[] = []
+  readonly mamArchivesByWith: Map<string, string[]>
+  readonly accountMamArchive: string[]
   lastSasl2Auth: RecordedSasl2Auth | null = null
   connectionCount = 0
   smResumeCount = 0
@@ -175,11 +200,16 @@ export class MockXmppWebSocketServer {
   private readonly domain: string
   private readonly boundJid: string
   private readonly smId: string
+  private readonly strictMode: boolean
+  private readonly advertiseCsi: boolean
   private readonly domainFeatures: string[]
   private readonly roster: Array<{ jid: string; name?: string; subscription?: string }>
   private readonly bookmarks: Array<{ jid: string; name?: string; nick?: string; autojoin?: boolean }>
   private readonly mucRooms: Record<string, MockMucRoomConfig>
   readonly mucRoomErrors: Record<string, MockMucRoomErrorConfig>
+  private readonly mucJoinHistory: Record<string, string[]>
+  private readonly pepStore = new Map<string, StoredPepItem>()
+  private readonly enablePepStore: boolean
   private readonly uploadServiceJid: string
   private readonly uploadPutUrl: string
   private readonly uploadGetUrl: string
@@ -195,17 +225,78 @@ export class MockXmppWebSocketServer {
     this.boundJid = options.boundJid ?? `alice@${this.domain}/web`
     this.smId = options.smId ?? 'sm-mock-1'
     this.allowSmResume = options.allowSmResume ?? true
+    this.strictMode = options.strictMode ?? false
+    this.advertiseCsi = options.advertiseCsi ?? false
     this.domainFeatures = options.domainFeatures ? [...options.domainFeatures] : []
     this.sasl2Fast = options.sasl2Fast ? { ...options.sasl2Fast } : null
     this.roster = options.roster ?? []
     this.bookmarks = options.bookmarks ?? []
     this.mucRooms = options.mucRooms ?? {}
     this.mucRoomErrors = { ...(options.mucRoomErrors ?? {}) }
+    this.mucJoinHistory = {}
+    if (options.mucJoinHistory) {
+      for (const [k, v] of Object.entries(options.mucJoinHistory)) {
+        this.mucJoinHistory[k.toLowerCase()] = [...v]
+      }
+    }
+    this.accountMamArchive = options.accountMamArchive ? [...options.accountMamArchive] : []
+    this.mamArchivesByWith = new Map<string, string[]>()
+    if (options.mamArchivesByWith instanceof Map) {
+      for (const [k, v] of options.mamArchivesByWith.entries()) {
+        this.mamArchivesByWith.set(k.toLowerCase(), [...v])
+      }
+    } else if (options.mamArchivesByWith) {
+      for (const [k, v] of Object.entries(options.mamArchivesByWith)) {
+        this.mamArchivesByWith.set(k.toLowerCase(), [...v])
+      }
+    }
+    this.enablePepStore = options.enablePepStore ?? Boolean(options.pepItems)
+    const ownBare = this.ownBareJid()
+    if (options.pepItems instanceof Map) {
+      for (const [k, v] of options.pepItems.entries()) {
+        this.pepStore.set(this.normalizePepKey(k, ownBare), { ...v })
+      }
+    } else if (options.pepItems) {
+      for (const [k, v] of Object.entries(options.pepItems)) {
+        this.pepStore.set(this.normalizePepKey(k, ownBare), { ...v })
+      }
+    }
     this.uploadServiceJid = options.uploadServiceJid ?? `upload.${this.domain}`
     this.uploadPutUrl = options.uploadPutUrl ?? `https://${this.uploadServiceJid}/file_share/slot/abc.bin`
     this.uploadGetUrl = options.uploadGetUrl ?? `https://${this.uploadServiceJid}/file_share/slot/abc.bin`
     this.onIq = options.onIq
     this.onMessage = options.onMessage
+  }
+
+  private ownBareJid(): string {
+    return (this.boundJid.split('/')[0] ?? this.boundJid).trim().toLowerCase()
+  }
+
+  private normalizePepKey(nodeOrKey: string, defaultOwner: string): string {
+    const idx = nodeOrKey.indexOf('::')
+    if (idx >= 0) {
+      const owner = nodeOrKey.slice(0, idx).trim().toLowerCase()
+      const node = nodeOrKey.slice(idx + 2)
+      return `${owner}::${node}`
+    }
+    return `${defaultOwner.toLowerCase()}::${nodeOrKey}`
+  }
+
+  /** Seed or update a PEP item served by the built-in strict XEP-0060 PEP store. */
+  setPepItem(node: string, id: string, payloadXml: string, ownerBareJid?: string): void {
+    const owner = (ownerBareJid ?? this.ownBareJid()).trim().toLowerCase()
+    this.pepStore.set(`${owner}::${node}`, { id, payloadXml })
+  }
+
+  /** Inspect a PEP item currently stored in the built-in PEP store. */
+  getPepItem(node: string, ownerBareJid?: string): StoredPepItem | undefined {
+    const owner = (ownerBareJid ?? this.ownBareJid()).trim().toLowerCase()
+    return this.pepStore.get(`${owner}::${node}`)
+  }
+
+  /** Clear recorded protocol violations (e.g. between setup phase and test phase). */
+  clearProtocolViolations(): void {
+    this.protocolViolations.length = 0
   }
 
   install(): void {
@@ -374,10 +465,12 @@ export class MockXmppWebSocketServer {
             `</stream:features>`,
         )
       } else {
+        const csiFeature = this.advertiseCsi ? `<csi xmlns="urn:xmpp:csi:0"/>` : ''
         socket.deliver(
           `<stream:features xmlns:stream="http://etherx.jabber.org/streams">` +
             `<bind xmlns="urn:ietf:params:xml:ns:xmpp-bind"/>` +
             `<sm xmlns="urn:xmpp:sm:3"/>` +
+            `${csiFeature}` +
             `</stream:features>`,
         )
       }
@@ -515,6 +608,20 @@ export class MockXmppWebSocketServer {
       return
     }
 
+    // 4b. XEP-0352 §4.1 CSI (<active/> / <inactive/>)
+    if (/^<(?:active|inactive)\b/.test(trimmed) && trimmed.includes('urn:xmpp:csi:0')) {
+      if (!this.advertiseCsi) {
+        const tag = /^<active\b/.test(trimmed) ? '<active/>' : '<inactive/>'
+        this.protocolViolations.push(
+          `XEP-0352 §4.1: client sent CSI ${tag} without server advertising <csi xmlns="urn:xmpp:csi:0"/>`,
+        )
+        if (this.strictMode) {
+          this.sendStreamError('unsupported-stanza-type', 'CSI was not advertised in stream features')
+        }
+      }
+      return
+    }
+
     // Count XMPP stanzas (<iq>, <message>, <presence>) for SM `h`
     if (/^<(?:iq|message|presence)\b/.test(trimmed)) {
       this.inboundCount += 1
@@ -546,6 +653,69 @@ export class MockXmppWebSocketServer {
 
     if (type === 'result' || type === 'error') {
       return
+    }
+
+    // Strict Prosody-grade XEP-0060 §6.5.8.2 validation:
+    // `<items>` MUST NOT specify both `max_items` AND `<item id="..."/>`.
+    if (type === 'get' && xml.includes('http://jabber.org/protocol/pubsub')) {
+      const itemsMatch = xml.match(/<items\b([^>]*)>([\s\S]*?)<\/items>/)
+      if (itemsMatch) {
+        const itemsAttrs = itemsMatch[1] ?? ''
+        const itemsInner = itemsMatch[2] ?? ''
+        const hasMaxItems = /\bmax_items\s*=\s*(?:"[^"]*"|'[^']*')/.test(itemsAttrs)
+        const hasItemId = /<item\b[^>]*\bid\s*=\s*(?:"[^"]*"|'[^']*')/.test(itemsInner)
+        if (hasMaxItems && hasItemId) {
+          this.protocolViolations.push(
+            `XEP-0060 §6.5.8.2: <items> specified both max_items and <item id="..."/> (iq id=${id})`,
+          )
+          socket.deliver(
+            `<iq type="error" id="${escapeXml(id)}" from="${escapeXml(to || this.ownBareJid())}">` +
+              `<error type="modify"><bad-request xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>` +
+              `</iq>`,
+          )
+          return
+        }
+      }
+    }
+
+    // Strict XEP-0059 RSM validation:
+    // MAM `<set xmlns="http://jabber.org/protocol/rsm">` MUST NOT contain both `<before` and `<after`.
+    if (xml.includes('urn:xmpp:mam:2') && xml.includes('http://jabber.org/protocol/rsm')) {
+      const rsmMatch = xml.match(/<set\b[^>]*>([\s\S]*?)<\/set>/)
+      if (rsmMatch) {
+        const setInner = rsmMatch[1] ?? ''
+        if (/<before\b/.test(setInner) && /<after\b/.test(setInner)) {
+          this.protocolViolations.push(
+            `XEP-0059 RSM: MAM <set> specified both <before> and <after> (iq id=${id})`,
+          )
+          socket.deliver(
+            `<iq type="error" id="${escapeXml(id)}"${to ? ` from="${escapeXml(to)}"` : ''}>` +
+              `<error type="modify"><bad-request xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>` +
+              `</iq>`,
+          )
+          return
+        }
+      }
+    }
+
+    // Strict XEP-0363 §4 HTTP File Upload validation:
+    // `<request>` MUST NOT specify `size="0"` or empty `content-type=""`.
+    if (xml.includes('urn:xmpp:http:upload:0') && /<request\b/.test(xml)) {
+      const reqMatch = xml.match(/<request\b([^>]*)>/)
+      const reqAttrs = reqMatch?.[1] ?? ''
+      const sizeAttr = getAttr(reqAttrs, 'size')
+      const contentTypeAttr = getAttr(reqAttrs, 'content-type')
+      if (sizeAttr === '0' || contentTypeAttr === '') {
+        this.protocolViolations.push(
+          `XEP-0363 §4: invalid upload <request> (size="${sizeAttr ?? ''}", content-type="${contentTypeAttr ?? ''}") (iq id=${id})`,
+        )
+        socket.deliver(
+          `<iq type="error" id="${escapeXml(id)}" from="${escapeXml(to || this.uploadServiceJid)}">` +
+            `<error type="modify"><bad-request xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>` +
+            `</iq>`,
+        )
+        return
+      }
     }
 
     if (this.onIq) {
@@ -623,11 +793,63 @@ export class MockXmppWebSocketServer {
     }
 
     // MAM query (XEP-0313)
-    if (xml.includes('urn:xmpp:mam:2')) {
-      socket.deliver(
-        `<iq type="result" id="${escapeXml(id)}"><fin xmlns="urn:xmpp:mam:2" complete="true"/></iq>`,
-      )
+    if (xml.includes('urn:xmpp:mam:2') && xml.includes('<query')) {
+      this.handleMamQuery(socket, xml, id, to)
       return
+    }
+
+    // Built-in strict PEP store (served ONLY after passing XEP-0060 §6.5.8.2 above)
+    if (
+      (this.enablePepStore || this.pepStore.size > 0) &&
+      xml.includes('http://jabber.org/protocol/pubsub') &&
+      !xml.includes('urn:xmpp:bookmarks:1')
+    ) {
+      const owner = (to || this.ownBareJid()).trim().toLowerCase()
+      if (type === 'set') {
+        const pubMatch = xml.match(/<publish\b([^>]*)>([\s\S]*?)<\/publish>/)
+        if (pubMatch) {
+          const node = getAttr(pubMatch[1] ?? '', 'node') ?? ''
+          if (node) {
+            const itemMatch = (pubMatch[2] ?? '').match(/<item\b([^>]*)>([\s\S]*?)<\/item>/)
+            const itemId = (itemMatch ? getAttr(itemMatch[1] ?? '', 'id') : null) ?? 'current'
+            const payloadXml = itemMatch?.[2]?.trim() ?? ''
+            if (payloadXml) {
+              this.pepStore.set(`${owner}::${node}`, { id: itemId, payloadXml })
+            }
+            socket.deliver(
+              `<iq type="result" id="${escapeXml(id)}">` +
+                `<pubsub xmlns="http://jabber.org/protocol/pubsub">` +
+                `<publish node="${escapeXml(node)}"><item id="${escapeXml(itemId)}"/></publish>` +
+                `</pubsub></iq>`,
+            )
+            return
+          }
+        }
+      } else if (type === 'get') {
+        const itemsOpen = xml.match(/<items\b([^>]*?)(?:\/>|>)/)
+        const node = itemsOpen ? (getAttr(itemsOpen[1] ?? '', 'node') ?? '') : ''
+        if (node) {
+          const entry = this.pepStore.get(`${owner}::${node}`)
+          if (entry) {
+            socket.deliver(
+              `<iq type="result"${to ? ` from="${escapeXml(to)}"` : ''} id="${escapeXml(id)}">` +
+                `<pubsub xmlns="http://jabber.org/protocol/pubsub">` +
+                `<items node="${escapeXml(node)}">` +
+                `<item id="${escapeXml(entry.id)}">${entry.payloadXml}</item>` +
+                `</items></pubsub></iq>`,
+            )
+            return
+          }
+          if (this.enablePepStore) {
+            socket.deliver(
+              `<iq type="error"${to ? ` from="${escapeXml(to)}"` : ''} id="${escapeXml(id)}">` +
+                `<error type="cancel"><item-not-found xmlns="urn:ietf:params:xml:ns:xmpp-stanzas"/></error>` +
+                `</iq>`,
+            )
+            return
+          }
+        }
+      }
     }
 
     // Disco#items on domain
@@ -716,9 +938,136 @@ export class MockXmppWebSocketServer {
     )
   }
 
+  private handleMamQuery(socket: MockSocketInstance, xml: string, id: string, to: string): void {
+    const queryOpen = xml.match(/<query\b([^>]*)>/)
+    const queryId = queryOpen ? (getAttr(queryOpen[1] ?? '', 'queryid') ?? '') : ''
+    const withMatch = xml.match(
+      /<field\b[^>]*\bvar=(?:"with"|'with')[^>]*>[\s\S]*?<value[^>]*>([^<]*)<\/value>/,
+    )
+    const withJid = withMatch?.[1]?.trim().toLowerCase() ?? ''
+    const ownBare = this.ownBareJid()
+
+    let entries: string[]
+    if (withJid) {
+      entries = this.mamArchivesByWith.get(withJid) ?? []
+    } else if (
+      to &&
+      to.toLowerCase() !== this.domain.toLowerCase() &&
+      to.toLowerCase() !== ownBare
+    ) {
+      entries = this.mamArchivesByWith.get(to.toLowerCase()) ?? []
+    } else {
+      entries = this.accountMamArchive
+    }
+
+    const maxMatch = xml.match(/<max[^>]*>(\d+)<\/max>/)
+    const maxCount = maxMatch ? Math.max(0, parseInt(maxMatch[1], 10)) : 50
+    const beforeEmpty = /<before\b[^>]*\/>|<before\b[^>]*><\/before>/.test(xml)
+    const beforeMatch = xml.match(/<before\b[^>]*>([^<]+)<\/before>/)
+    const afterMatch = xml.match(/<after\b[^>]*>([^<]+)<\/after>/)
+    const beforeId = beforeMatch?.[1]?.trim() ?? null
+    const afterId = afterMatch?.[1]?.trim() ?? null
+
+    const indexed = entries.map((raw, idx) => {
+      const resIdMatch = raw.match(/<result\b[^>]*\bid=(?:"([^"]*)"|'([^']*)')/)
+      const stanzaIdMatch = raw.match(/<stanza-id\b[^>]*\bid=(?:"([^"]*)"|'([^']*)')/)
+      const msgIdMatch = raw.match(/<message\b[^>]*\bid=(?:"([^"]*)"|'([^']*)')/)
+      const archiveId =
+        resIdMatch?.[1] ??
+        resIdMatch?.[2] ??
+        stanzaIdMatch?.[1] ??
+        stanzaIdMatch?.[2] ??
+        msgIdMatch?.[1] ??
+        msgIdMatch?.[2] ??
+        `mam-${idx + 1}`
+      return { raw, archiveId }
+    })
+
+    let slice = indexed
+    let complete = true
+    if (beforeId) {
+      const pos = indexed.findIndex(e => e.archiveId === beforeId)
+      const older = pos >= 0 ? indexed.slice(0, pos) : indexed
+      if (older.length > maxCount) {
+        slice = older.slice(older.length - maxCount)
+        complete = false
+      } else {
+        slice = older
+        complete = true
+      }
+    } else if (afterId) {
+      const pos = indexed.findIndex(e => e.archiveId === afterId)
+      const newer = pos >= 0 ? indexed.slice(pos + 1) : indexed
+      if (newer.length > maxCount) {
+        slice = newer.slice(0, maxCount)
+        complete = false
+      } else {
+        slice = newer
+        complete = true
+      }
+    } else if (beforeEmpty) {
+      if (indexed.length > maxCount) {
+        slice = indexed.slice(indexed.length - maxCount)
+        complete = false
+      } else {
+        slice = indexed
+        complete = true
+      }
+    } else if (indexed.length > maxCount) {
+      slice = indexed.slice(0, maxCount)
+      complete = false
+    }
+
+    const archiveFrom = to || ownBare
+    for (const item of slice) {
+      const trimmed = item.raw.trim()
+      if (trimmed.includes('<result') && trimmed.includes('urn:xmpp:mam:2')) {
+        const outXml =
+          queryId && !/\bqueryid=/.test(trimmed)
+            ? trimmed.replace(/<result\b/, `<result queryid="${escapeXml(queryId)}"`)
+            : queryId
+              ? trimmed.replace(/\bqueryid=(?:"[^"]*"|'[^']*')/, `queryid="${escapeXml(queryId)}"`)
+              : trimmed
+        socket.deliver(outXml)
+      } else {
+        const delayMatch = trimmed.match(/<delay\b[^>]*\bstamp=(?:"([^"]*)"|'([^']*)')/)
+        const stamp = delayMatch?.[1] ?? delayMatch?.[2] ?? '2026-01-15T12:00:00Z'
+        const queryAttr = queryId ? ` queryid="${escapeXml(queryId)}"` : ''
+        const innerMsg = /^<message\b(?![^>]*\bxmlns=)/.test(trimmed)
+          ? trimmed.replace(/^<message\b/, '<message xmlns="jabber:client"')
+          : trimmed
+        socket.deliver(
+          `<message from="${escapeXml(archiveFrom)}" to="${escapeXml(this.boundJid)}">` +
+            `<result xmlns="urn:xmpp:mam:2"${queryAttr} id="${escapeXml(item.archiveId)}">` +
+            `<forwarded xmlns="urn:xmpp:forward:0">` +
+            `<delay xmlns="urn:xmpp:delay" stamp="${escapeXml(stamp)}"/>` +
+            `${innerMsg}` +
+            `</forwarded></result></message>`,
+        )
+      }
+    }
+
+    const firstEl = slice.length > 0 ? `<first>${escapeXml(slice[0].archiveId)}</first>` : ''
+    const lastEl =
+      slice.length > 0 ? `<last>${escapeXml(slice[slice.length - 1].archiveId)}</last>` : ''
+    socket.deliver(
+      `<iq type="result"${to ? ` from="${escapeXml(to)}"` : ''} id="${escapeXml(id)}">` +
+        `<fin xmlns="urn:xmpp:mam:2" complete="${complete ? 'true' : 'false'}">` +
+        `<set xmlns="http://jabber.org/protocol/rsm">${firstEl}${lastEl}<count>${indexed.length}</count></set>` +
+        `</fin></iq>`,
+    )
+  }
+
   private handlePresence(socket: MockSocketInstance, xml: string): void {
     const to = getAttr(xml, 'to')
     const type = getAttr(xml, 'type')
+
+    // Strict RFC 6121 §4.3.1: clients MUST NOT send c2s `<presence type="probe"/>`.
+    if (type === 'probe') {
+      this.protocolViolations.push(`RFC 6121 §4.3.1: outgoing c2s <presence type="probe"/>`)
+      return
+    }
+
     if (!to || !to.includes('/')) return
 
     const slash = to.indexOf('/')
@@ -786,6 +1135,15 @@ export class MockXmppWebSocketServer {
           `<status code="110"/>` +
           `</x></presence>`,
       )
+
+      // Deliver optional XEP-0045 MUC join history stanzas (e.g. `<delay stamp="..."/>` OX messages).
+      const historyStanzas = [
+        ...(cfg?.joinHistory ?? []),
+        ...(this.mucJoinHistory[roomJid] ?? []),
+      ]
+      for (const histXml of historyStanzas) {
+        socket.deliver(histXml)
+      }
     }
   }
 }

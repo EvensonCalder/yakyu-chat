@@ -1,14 +1,16 @@
 // @scope.file app.components.modal_overlay
-// @hash sha256:883ec56678753b66
-// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
+// @hash sha256:2231c4bdddbe4701
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
-// @ref default app.hooks.use_modal_transition sha256:92969ad0ca5a9e57
+// @ref default app.hooks.use_modal_transition sha256:8fa5f234b666d549
 // @ref default app.hooks.use_modal_viewport sha256:23164dd8065038ee
 // @ref default app.hooks.use_restore_focus sha256:ec89ce006fb5d693
+// @ref default app.hooks.use_viewport_observer sha256:92a78316ff601d48
 // Serve as the single source of truth for frosted-glass modal chrome (.modal-scrim sibling backdrop and .fluux-glass panel), enter/exit transitions, focus trapping, focus restoration, and topmost-modal Escape handling.
 
 import {
   useCallback,
+  useEffect,
   useRef,
   useState,
   type HTMLAttributes,
@@ -20,6 +22,7 @@ import { useModalTransition } from '@/hooks/useModalTransition'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { useModalViewport } from '@/hooks/useModalViewport'
 import { useCloseOnEscape, useHoldEscape } from '@/hooks/useCloseOnEscape'
+import { notifyViewportCoverageChange } from '@/hooks/useViewportObserver'
 
 /** A panel keyboard handler that also receives the transition-aware `close`. */
 type PanelKeyDown = (
@@ -157,6 +160,16 @@ export function ModalOverlay({
   // the app's shortcuts behind the fading panel, including for a panel that handles
   // Escape itself.
   useHoldEscape(released, rootRef)
+
+  // ModalOverlay renders inside #root (not directly under document.body), so notify
+  // viewport observers imperatively on mount and unmount so focused-view tracking
+  // pauses while covered and recovers immediately when dismissed.
+  useEffect(() => {
+    notifyViewportCoverageChange()
+    return () => {
+      notifyViewportCoverageChange()
+    }
+  }, [])
 
   return (
     <div

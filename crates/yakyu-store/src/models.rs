@@ -1,5 +1,5 @@
 // @scope.file yakyu_store.models
-// @hash sha256:648a6c07a2cb5abd
+// @hash sha256:51c023e139129147
 // Serializable per-account domain models for Yakyu Chat persistence across native SQLite, browser IndexedDB, and in-memory backends.
 
 use serde::{Deserialize, Serialize};
@@ -359,6 +359,10 @@ pub struct PeerCertCacheRecord {
     /// Optional RFC 3339 / ISO-8601 key creation timestamp.
     pub created_at: Option<String>,
     pub is_active: bool,
+    /// Optional Unix epoch milliseconds timestamp when this cached certificate transitioned from
+    /// active to inactive (`is_active: true -> false`). `None` while active or for legacy rows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inactive_at: Option<i64>,
     pub is_post_quantum: bool,
     pub version: u8,
     pub primary_algorithm: String,

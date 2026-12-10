@@ -3,7 +3,7 @@
 // @ref default app.components.composer.mobile_enter sha256:e0528d7c8f9b47be
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
-// @ref default app.hooks.use_keyboard_shortcuts sha256:80f5c9c68285ab20
+// @ref default app.hooks.use_keyboard_shortcuts sha256:9fb31aab41ae8e8d
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
 // @ref default sdk.core.modules.chat sha256:8ec085f18d48f102

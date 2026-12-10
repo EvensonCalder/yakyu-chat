@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.sm
-// @hash sha256:855bf3fcf3a9bf53
+// @hash sha256:3b10852f7f41893c
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // Implement the Sans-I/O XEP-0198 Stream Management state machine with wrapping mod-2^32 inbound/outbound counters, bounded unacked stanza queue, resume token persistence, and safe replay after resumption.
@@ -362,8 +362,21 @@ impl SmState {
             .ok_or_else(|| XmppError::Protocol("SM <resumed/> missing 'h' attribute".into()))?
             .parse::<u32>()
             .map_err(|e| XmppError::Protocol(format!("invalid 'h' in SM <resumed/>: {e}")))?;
-        let previd = el
+        let wire_previd = el
             .attr("previd")
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if let (Some(expected), Some(actual)) = (
+            self.resume_id.as_deref().filter(|s| !s.is_empty()),
+            wire_previd,
+        ) {
+            if actual != expected {
+                return Err(XmppError::Protocol(format!(
+                    "SM <resumed/> previd mismatch: expected '{expected}', got '{actual}'"
+                )));
+            }
+        }
+        let previd = wire_previd
             .map(str::to_owned)
             .or_else(|| self.resume_id.clone())
             .unwrap_or_default();
@@ -444,7 +457,7 @@ impl SmState {
         let inflight = self.outbound_h.wrapping_sub(self.acked_outbound_h);
         let delta = server_h.wrapping_sub(self.acked_outbound_h);
 
-        if delta == 0 {
+        if delta == 0 || delta >= 0x8000_0000 {
             return 0;
         }
 
@@ -706,5 +719,62 @@ mod tests {
         assert_eq!(sm_b.unacked_len(), 0);
         assert_eq!(sm_b.outbound_h(), 4);
         assert_eq!(sm_b.acked_outbound_h(), 4);
+    }
+
+    #[test]
+    fn prune_acked_ignores_backward_or_stale_server_h_and_resumed_rejects_previd_mismatch() {
+        let mut sm = SmState::default();
+        let enabled = Element::builder("enabled", ns::SM)
+            .attr(crate::nc("id"), "expected-sm-id")
+            .attr(crate::nc("resume"), "true")
+            .build();
+        sm.handle_element(&enabled).unwrap();
+
+        for i in 1..=5 {
+            sm.on_outbound_stanza(msg(&format!("m{i}")));
+        }
+        // Server acks up to 3 -> 2 unacked remain (m4, m5).
+        let ack3 = Element::builder("a", ns::SM).attr(crate::nc("h"), "3").build();
+        assert_eq!(
+            sm.handle_element(&ack3).unwrap(),
+            SmEvent::Acked {
+                server_h: 3,
+                acked_count: 3,
+            }
+        );
+        assert_eq!(sm.acked_outbound_h(), 3);
+        assert_eq!(sm.outbound_h(), 5);
+        assert_eq!(sm.unacked_len(), 2);
+
+        // Stale / backward server_h=2 (and server_h=0) must NOT wipe unacked queue or rewind outbound_h.
+        for stale in ["2", "1", "0"] {
+            let stale_ack = Element::builder("a", ns::SM)
+                .attr(crate::nc("h"), stale)
+                .build();
+            let ev = sm.handle_element(&stale_ack).unwrap();
+            assert_eq!(
+                ev,
+                SmEvent::Acked {
+                    server_h: stale.parse().unwrap(),
+                    acked_count: 0,
+                }
+            );
+            assert_eq!(sm.acked_outbound_h(), 3);
+            assert_eq!(sm.outbound_h(), 5);
+            assert_eq!(sm.unacked_len(), 2);
+        }
+
+        // Resuming with a mismatched previd must fail with Protocol error.
+        let token = sm.resume_token().unwrap();
+        let mut sm_res = SmState::default();
+        sm_res.restore_from_token(token);
+        let bad_resumed = Element::builder("resumed", ns::SM)
+            .attr(crate::nc("previd"), "different-sm-id")
+            .attr(crate::nc("h"), "3")
+            .build();
+        let err = sm_res
+            .handle_resumed(&bad_resumed)
+            .expect_err("mismatched previd must be rejected");
+        assert!(matches!(err, XmppError::Protocol(ref msg) if msg.contains("previd mismatch")));
     }
 }

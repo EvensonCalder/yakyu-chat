@@ -1,22 +1,22 @@
 // @scope.file tauri.main
-// @hash sha256:51d00201ba7e9665
-// @ref default tauri.core_host sha256:2c2ae782b9102bb5
-// @ref default tauri.credentials sha256:c7442b265ec7fc83
+// @hash sha256:aee33cce7cf7a34b
+// @ref default tauri.core_host sha256:84775050f47e373a
+// @ref default tauri.credentials sha256:c3d1baad102aee0e
 // @ref default tauri.identity_migration sha256:2545745a9425b059
 // @ref default tauri.linux_deep_link sha256:ade926c1c5b6fa18
 // @ref default tauri.linux_tray sha256:36d0575ac84925db
-// @ref default tauri.macos_secrets sha256:8256290742931f22
+// @ref default tauri.macos_secrets sha256:3ecf673862497f2b
 // @ref default tauri.mcp.bridge sha256:fe6765a0119b5473
-// @ref default tauri.mcp.server sha256:bfc427fed3b34b9e
-// @ref default tauri.notifications.mod sha256:6f36ff2ef3b22a13
+// @ref default tauri.mcp.server sha256:b71cb541b47641cf
+// @ref default tauri.notifications.mod sha256:0d8c9ddff7829133
 // @ref default tauri.notifications.settings_pane sha256:0c3191ac532ba020
-// @ref default tauri.openpgp sha256:78b3f22157ad2c6f
+// @ref default tauri.openpgp sha256:da3984a371b8a1c2
 // @ref default tauri.startup_recovery.lab sha256:d46f128f186e9acb
 // @ref default tauri.startup_recovery.macos sha256:d5b52529980714d8
 // @ref default tauri.tls sha256:151429214fd011fd
 // @ref default tauri.window_behavior sha256:92ebc42383130fd5
 // @ref default tauri.windows_gui_test sha256:14697eb0113f56b6
-// @ref default tauri.xmpp_proxy.mod sha256:658677ffc60d0a9f
+// @ref default tauri.xmpp_proxy.mod sha256:c3ee9a39f4a24a06
 // Desktop Tauri application entry point and composition root across macOS, Linux, and Windows. Configures pre-main Linux WebKitGTK workarounds, wires native IPC commands, system tray, idle/power observers, OpenPGP, MCP, notifications, and startup recovery.
 
 // Prevents additional console window on Windows in release
@@ -450,8 +450,10 @@ mod idle {
 
 /// Get the system idle time in seconds
 #[tauri::command]
-fn get_idle_time() -> Result<u64, String> {
-    idle::get_idle_seconds()
+async fn get_idle_time() -> Result<u64, String> {
+    tauri::async_runtime::spawn_blocking(idle::get_idle_seconds)
+        .await
+        .map_err(|err| format!("idle time task failed: {err}"))?
 }
 
 // Keyring service name for storing credentials. It predates the
@@ -765,9 +767,14 @@ async fn delete_credentials(force: Option<bool>, jid: Option<String>) -> Result<
 
 /// Exit the app (called by frontend after graceful disconnect)
 #[tauri::command]
-fn exit_app(app: tauri::AppHandle) {
+async fn exit_app(app: tauri::AppHandle) {
     if let Some(host) = app.try_state::<Arc<core_host::YakyuCoreHost>>() {
         host.begin_shutdown();
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_millis(500),
+            host.disconnect_all(),
+        )
+        .await;
     }
     app.exit(0);
 }
@@ -1239,7 +1246,7 @@ fn keepalive_display_active() -> bool {
 /// Forward a WebView console message to the terminal via tracing.
 /// Only produces output when a tracing subscriber is active (--verbose or RUST_LOG).
 #[tauri::command]
-fn log_to_terminal(level: String, message: String) {
+async fn log_to_terminal(level: String, message: String) {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     resources::note_webview_line(&message);
     match level.as_str() {
@@ -2011,38 +2018,22 @@ fn main() {
             app.manage(Arc::clone(&core_host_state));
             core_host_state.start_background_tasks(app.handle().clone());
 
-            // Boot-time prewarm: if `last_user` is stashed in the keychain
-            // AND we have an encrypted TSK on disk for that JID, start the
-            // unlock now so it overlaps with Tauri window creation, React
-            // boot, and the XMPP handshake. Both preconditions matter —
-            // the disk check avoids speculatively GENERATING a new key
-            // for users who never opted into E2EE.
-            //
-            // This runs on Tauri's blocking pool to keep setup()
-            // non-blocking. `prewarm_if_persisted` itself is cheap (just
-            // a file-exists check); the Argon2id work it spawns runs on
-            // Tauri's blocking pool too.
-            let prewarm_state = Arc::clone(&openpgp_state);
+            // Boot-time prewarm: warm OS TLS root certificates AND (if `last_user` is stashed in
+            // the keychain and has a persisted TSK on disk) unlock `YakyuCoreHost`'s own
+            // `TauriKeyVaultBackend` ONCE in the background while Tauri window creation and React
+            // boot proceed — eliminating duplicate macOS Keychain + Argon2id unlocks on `AddAccount`.
+            let prewarm_host = Arc::clone(&core_host_state);
             tauri::async_runtime::spawn_blocking(move || {
                 #[cfg(target_os = "macos")]
                 let jid = {
                     use credentials::SecretStore;
-                    match macos_secrets::secrets().get("last_user") {
-                        Ok(Some(jid)) => jid,
-                        _ => return,
-                    }
+                    macos_secrets::secrets().get("last_user").ok().flatten()
                 };
                 #[cfg(not(target_os = "macos"))]
-                let jid = match keyring::Entry::new(KEYRING_SERVICE, "last_user")
-                    .and_then(|entry| entry.get_password()) {
-                    Ok(jid) => jid,
-                    Err(_) => return,
-                };
-                // Mirrors the canonical XEP-0373 §8.5 trust-anchor UID defined
-                // in TS at `packages/openpgp-plugin/src/openpgpUserId.ts` (`accountUserId`). Keep in
-                // sync — generation and verification key off this exact form.
-                let user_id = format!("xmpp:{jid}");
-                prewarm_state.prewarm_if_persisted(jid, user_id);
+                let jid = keyring::Entry::new(KEYRING_SERVICE, "last_user")
+                    .and_then(|entry| entry.get_password())
+                    .ok();
+                prewarm_host.prewarm_startup_caches(jid.as_deref());
             });
 
             // Handle --clear-storage CLI flag (useful for debugging connection issues)
@@ -2733,12 +2724,19 @@ fn main() {
                     // off, so the JS state machine can learn when it returns.
                     let mut wait = KEEPALIVE_INTERVAL;
                     while running.load(Ordering::Relaxed) {
-                        let started = std::time::Instant::now();
+                        // Compare wall-clock (`SystemTime`) delta against monotonic
+                        // (`Instant`) elapsed because `Instant` pauses during OS suspend
+                        // on macOS and Linux (`CLOCK_MONOTONIC` / `mach_absolute_time`),
+                        // whereas `SystemTime` jumps forward across sleep.
+                        let started_mono = std::time::Instant::now();
+                        let started_wall = std::time::SystemTime::now();
                         std::thread::sleep(wait);
                         if !running.load(Ordering::Relaxed) {
                             break;
                         }
-                        let elapsed = started.elapsed();
+                        let mono_elapsed = started_mono.elapsed();
+                        let wall_elapsed = started_wall.elapsed().unwrap_or(mono_elapsed);
+                        let elapsed = mono_elapsed.max(wall_elapsed);
                         let (payload, next) = keepalive_step(
                             elapsed,
                             KEEPALIVE_INTERVAL,

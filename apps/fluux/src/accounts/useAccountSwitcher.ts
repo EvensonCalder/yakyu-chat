@@ -1,5 +1,5 @@
 // @scope.file app.accounts.use_account_switcher
-// @hash sha256:df520fe5a4434874
+// @hash sha256:de604d324a90b5ee
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // React hook deriving the sidebar AccountSwitcher model (presence, nickname, avatar, and combined chat+room unread count) across all active AccountRuntimes.
@@ -30,6 +30,22 @@ function readRow({ account, client }: AccountRuntime): SignedInAccount[] {
   }]
 }
 
+function rowsEqual(a: readonly SignedInAccount[], b: readonly SignedInAccount[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].jid !== b[i].jid ||
+      a[i].name !== b[i].name ||
+      a[i].avatarUrl !== b[i].avatarUrl ||
+      a[i].presence !== b[i].presence ||
+      a[i].unreadCount !== b[i].unreadCount
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 export function useAccountSwitcher(): AccountSwitcherModel | undefined {
   const view = useAccountRuntime()
   const accounts = view?.accounts
@@ -38,14 +54,20 @@ export function useAccountSwitcher(): AccountSwitcherModel | undefined {
   useEffect(() => {
     if (!accounts) return
     let timer: ReturnType<typeof setTimeout> | undefined
+    const syncRows = () => {
+      setRows((prev) => {
+        const next = accounts.flatMap(readRow)
+        return rowsEqual(prev, next) ? prev : next
+      })
+    }
     const refresh = () => {
       if (timer !== undefined) return
       timer = setTimeout(() => {
         timer = undefined
-        setRows(accounts.flatMap(readRow))
+        syncRows()
       }, 200)
     }
-    setRows(accounts.flatMap(readRow))
+    syncRows()
     const unsubscribes = accounts.flatMap(({ client }) => {
       const { chat, room, connection } = client.sdkStores
       const presence = client.presenceActor.subscribe(refresh)

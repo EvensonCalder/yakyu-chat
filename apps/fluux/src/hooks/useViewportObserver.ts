@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_viewport_observer
-// @hash sha256:d9777001cbc5c82e
+// @hash sha256:92a78316ff601d48
 // Tracks visible message rows (data-message-row-id, never client ID alone) inside a scroll container via IntersectionObserver, MutationObserver, scroll, and focus recovery to drive throttled read-pointer advancement and focused-view evidence. Guards against modal/inert coverage and re-queries live intersections on focus recovery instead of replaying stale cached rows.
 
 /**
@@ -29,6 +29,23 @@ export const THROTTLE_MS = 300
 export function isViewportCovered(element: HTMLElement): boolean {
   return !!document.querySelector('[data-modal="true"], [aria-modal="true"]')
     || !!element.closest('[inert], [aria-hidden="true"]')
+}
+
+const viewportCoverageListeners = new Set<() => void>()
+
+/** Notify active viewport observers that modal/overlay coverage may have changed. */
+export function notifyViewportCoverageChange(): void {
+  for (const listener of viewportCoverageListeners) {
+    listener()
+  }
+}
+
+/** Subscribe to imperative viewport coverage change notifications (e.g., non-portaled ModalOverlay). */
+export function subscribeViewportCoverageChange(cb: () => void): () => void {
+  viewportCoverageListeners.add(cb)
+  return () => {
+    viewportCoverageListeners.delete(cb)
+  }
 }
 
 interface UseViewportObserverOptions {
@@ -242,13 +259,14 @@ export function useViewportObserver({
     // visible window + overscan is mounted: rows scroll in (added) and out (removed) as
     // the user scrolls, so the observer must follow the window, not assume rows persist.
     let covered = watchesViews && isViewportCovered(scrollContainer)
+    const checkCoverage = () => {
+      if (!watchesViews || !onVisibleRowsRef.current) return
+      const wasCovered = covered
+      covered = isViewportCovered(scrollContainer)
+      if (wasCovered !== covered) invalidateView()
+      if (wasCovered && !covered) reportVisibleRows()
+    }
     const mutationObserver = new MutationObserver((mutations) => {
-      if (watchesViews && onVisibleRowsRef.current) {
-        const wasCovered = covered
-        covered = isViewportCovered(scrollContainer)
-        if (wasCovered !== covered) invalidateView()
-        if (wasCovered && !covered) reportVisibleRows()
-      }
       for (const mutation of mutations) {
         if (mutation.target !== scrollContainer && !scrollContainer.contains(mutation.target)) continue
         // Newly mounted rows start being observed; the IO fires automatically for any
@@ -282,10 +300,27 @@ export function useViewportObserver({
       childList: true,
       subtree: true,
     })
-    if (watchesViews) mutationObserver.observe(document.body, {
-      childList: true, subtree: true, attributes: true,
-      attributeFilter: ['data-modal', 'aria-modal', 'inert', 'aria-hidden'],
-    })
+
+    // Watch modal portals (direct children of document.body) and inert/aria-hidden
+    // changes on the scrollContainer ancestor chain without observing document.body's full subtree,
+    // plus imperative notifications from non-portaled overlays (e.g. ModalOverlay inside #root).
+    let coverageObserver: MutationObserver | null = null
+    let unsubscribeCoverage: (() => void) | null = null
+    if (watchesViews) {
+      unsubscribeCoverage = subscribeViewportCoverageChange(checkCoverage)
+      coverageObserver = new MutationObserver(checkCoverage)
+      coverageObserver.observe(document.body, {
+        childList: true,
+        subtree: false,
+      })
+      for (let node: HTMLElement | null = scrollContainer; node && node !== document.body; node = node.parentElement) {
+        coverageObserver.observe(node, {
+          attributes: true,
+          attributeFilter: ['inert', 'aria-hidden'],
+          subtree: false,
+        })
+      }
+    }
 
     // Re-evaluate bottom-most visible message on scroll.
     // After height changes cause a scroll correction, the IO may not fire for
@@ -330,6 +365,8 @@ export function useViewportObserver({
       observer.disconnect()
       if (viewingTimer !== undefined) clearTimeout(viewingTimer)
       mutationObserver.disconnect()
+      coverageObserver?.disconnect()
+      unsubscribeCoverage?.()
       scrollContainer.removeEventListener('scroll', handleScroll)
       visibleEntries.clear()
       resetReporting()

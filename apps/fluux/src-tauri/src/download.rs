@@ -1,7 +1,7 @@
 // @scope.file tauri.download
-// @hash sha256:61931db8fef17dfc
+// @hash sha256:fa1e9adba3c6d16a
 // @ref default tauri.invoke_headers sha256:8cfec4fa9e19549b
-// @ref default tauri.upload sha256:823293e5352f42ad
+// @ref default tauri.upload sha256:61e723bc886bee2e
 // @ref.ignore yakyu_openpgp.crypto : Vec::as_slice name collision
 // Perform native HTTP downloads with optional XEP-0454 AES-256-GCM decryption and throttled progress events. Uses Tauri raw IPC envelopes and atomic streaming-to-disk to avoid JSON array serialization stalls on large attachments.
 
@@ -42,6 +42,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde::Serialize;
 use std::io::Read;
+use std::sync::OnceLock;
 use std::time::Duration;
 use tauri::http::HeaderMap;
 use tauri::Emitter;
@@ -49,6 +50,22 @@ use tauri::Emitter;
 const PROGRESS_EVENT: &str = "fluux://download-progress";
 const DOWNLOAD_TIMEOUT_SECS: u64 = 600;
 const READ_CHUNK_BYTES: usize = 64 * 1024;
+/// Upper bound for in-memory IPC downloads (`download_file`). Larger attachments
+/// must stream directly to disk via `download_file_to_path`.
+const MAX_IN_MEMORY_DOWNLOAD_BYTES: u64 = 128 * 1024 * 1024;
+
+fn shared_download_client() -> Result<&'static reqwest::blocking::Client, String> {
+    static CLIENT: OnceLock<reqwest::blocking::Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
+        .build()
+        .map_err(|e| format!("download_file: failed to build HTTP client: {e}"))?;
+    let _ = CLIENT.set(client);
+    Ok(CLIENT.get().expect("download HTTP client initialized"))
+}
 
 /// Parsed invoke-header metadata for one download.
 #[derive(Debug, PartialEq)]
@@ -133,6 +150,56 @@ pub fn build_response_envelope(content_type: Option<&str>, body: &[u8]) -> Vec<u
     out
 }
 
+/// Read an HTTP response body into memory with a strict `max_bytes` upper bound,
+/// rejecting oversized payloads upfront via `Content-Length` and on every chunk
+/// before allocation exceeds `max_bytes`.
+fn read_response_bounded<R: Read>(
+    reader: &mut R,
+    content_length: Option<u64>,
+    max_bytes: u64,
+    mut on_progress: impl FnMut(u64, u64),
+) -> Result<Vec<u8>, String> {
+    let total = content_length.unwrap_or(0);
+    if total > max_bytes {
+        return Err(format!(
+            "download_file: response size ({total} bytes) exceeds in-memory limit ({max_bytes} bytes)"
+        ));
+    }
+
+    let mut bytes: Vec<u8> = Vec::new();
+    let mut buf = [0u8; READ_CHUNK_BYTES];
+    let mut received: u64 = 0;
+    let mut last_percent: u64 = 0;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| format!("download_file: reading response body failed: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        let next_received = received.saturating_add(n as u64);
+        if next_received > max_bytes {
+            return Err(format!(
+                "download_file: response exceeded in-memory limit ({max_bytes} bytes)"
+            ));
+        }
+        bytes.extend_from_slice(&buf[..n]);
+        received = next_received;
+        // checked_div: None when Content-Length was unknown (total == 0) —
+        // no intermediate events, just the final one below.
+        if let Some(percent) = (received * 100).checked_div(total) {
+            if percent > last_percent {
+                last_percent = percent;
+                on_progress(received, total);
+            }
+        }
+    }
+    // Final event — also covers the unknown-Content-Length case.
+    on_progress(received, if total > 0 { total } else { received });
+
+    Ok(bytes)
+}
+
 /// Blocking GET of the download URL. Runs inside `spawn_blocking` — never on
 /// the main thread (see project rule on sync Tauri commands). Emits one
 /// progress event per integer-percent step while Content-Length is known,
@@ -141,10 +208,7 @@ fn get_blocking(
     app: tauri::AppHandle,
     args: &DownloadArgs,
 ) -> Result<(Vec<u8>, Option<String>), String> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
-        .build()
-        .map_err(|e| format!("download_file: failed to build HTTP client: {e}"))?;
+    let client = shared_download_client()?;
 
     let mut response = client
         .get(&args.get_url)
@@ -159,42 +223,23 @@ fn get_blocking(
         .get("content-type")
         .and_then(|v| v.to_str().ok())
         .map(str::to_string);
-    let total = response.content_length().unwrap_or(0);
+    let content_length = response.content_length();
 
-    let mut bytes: Vec<u8> = Vec::new();
-    let mut buf = [0u8; READ_CHUNK_BYTES];
-    let mut received: u64 = 0;
-    let mut last_percent: u64 = 0;
-    loop {
-        let n = response
-            .read(&mut buf)
-            .map_err(|e| format!("download_file: reading response body failed: {e}"))?;
-        if n == 0 {
-            break;
-        }
-        bytes.extend_from_slice(&buf[..n]);
-        received += n as u64;
-        // checked_div: None when Content-Length was unknown (total == 0) —
-        // no intermediate events, just the final one below.
-        if let Some(percent) = (received * 100).checked_div(total) {
-            if percent > last_percent {
-                last_percent = percent;
-                let _ = app.emit(
-                    PROGRESS_EVENT,
-                    ProgressPayload { id: args.download_id.clone(), received, total },
-                );
-            }
-        }
-    }
-    // Final event — also covers the unknown-Content-Length case.
-    let _ = app.emit(
-        PROGRESS_EVENT,
-        ProgressPayload {
-            id: args.download_id.clone(),
-            received,
-            total: if total > 0 { total } else { received },
+    let bytes = read_response_bounded(
+        &mut response,
+        content_length,
+        MAX_IN_MEMORY_DOWNLOAD_BYTES,
+        |received, total| {
+            let _ = app.emit(
+                PROGRESS_EVENT,
+                ProgressPayload {
+                    id: args.download_id.clone(),
+                    received,
+                    total,
+                },
+            );
         },
-    );
+    )?;
 
     Ok((bytes, content_type))
 }
@@ -244,10 +289,7 @@ pub async fn download_file_to_path(
     let dest_path = invoke_headers::required(request.headers(), "download_file_to_path", "x-dest-path")?;
 
     tauri::async_runtime::spawn_blocking(move || {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
-            .build()
-            .map_err(|e| format!("download_file_to_path: failed to build HTTP client: {e}"))?;
+        let client = shared_download_client()?;
 
         let mut response = client
             .get(&args.get_url)
@@ -432,5 +474,40 @@ mod tests {
             serde_json::from_slice(&envelope[4..4 + meta_len]).unwrap();
         assert!(meta["contentType"].is_null());
         assert_eq!(envelope.len(), 4 + meta_len);
+    }
+
+    #[test]
+    fn read_response_bounded_rejects_oversized_content_length_upfront() {
+        struct NeverRead;
+        impl Read for NeverRead {
+            fn read(&mut self, _buf: &mut [u8]) -> std::io::Result<usize> {
+                panic!("reader must not be polled when Content-Length exceeds limit");
+            }
+        }
+
+        let err = read_response_bounded(&mut NeverRead, Some(1025), 1024, |_, _| {})
+            .unwrap_err();
+        assert!(err.contains("exceeds in-memory limit"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn read_response_bounded_rejects_streaming_overflow_without_content_length() {
+        let payload = vec![0xABu8; 2048];
+        let mut cursor = std::io::Cursor::new(payload);
+        let err = read_response_bounded(&mut cursor, None, 1024, |_, _| {}).unwrap_err();
+        assert!(err.contains("exceeded in-memory limit"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn read_response_bounded_accepts_exact_limit_boundary() {
+        let payload = vec![0x42u8; 1024];
+        let mut cursor = std::io::Cursor::new(payload.clone());
+        let mut events = Vec::new();
+        let bytes = read_response_bounded(&mut cursor, Some(1024), 1024, |rec, tot| {
+            events.push((rec, tot));
+        })
+        .unwrap();
+        assert_eq!(bytes, payload);
+        assert_eq!(events.last().copied(), Some((1024, 1024)));
     }
 }

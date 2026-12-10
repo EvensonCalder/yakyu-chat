@@ -389,3 +389,29 @@ it('re-pins to the bottom when a measured row grows the virtualizer spacer after
   expect(scope.scroller.scrollTop).toBe(scope.totalHeight() - scope.scroller.clientHeight)
   expect(scope.api.isFollowingLatest()).toBe(true)
 })
+
+it('preserves an interaction hold across a viewport shrink when commitVirtualizerLayout runs before resize settles', () => {
+  const scope = fixture()
+  scope.toBottom()
+  settle()
+  const heldRow = scope.rows.at(-1)!
+  const heldEl = Array.from(scope.scroller.querySelectorAll<HTMLElement>('[data-message-row-id]')).find(
+    el => el.getAttribute('data-message-row-id') === heldRow.rowId,
+  )!
+  expect(heldEl).toBeDefined()
+  act(() => { expect(scope.api.beginInteractionHold(heldRow.rowId)).toBe(true) })
+  settle()
+  const topBefore = heldEl.getBoundingClientRect().top
+
+  // Shrink viewport and commit a virtualizer layout pass (e.g. a row above grows by 40px)
+  // while the interaction hold is active; the held row must stay anchored at topBefore.
+  scope.resizeViewport(260)
+  act(() => {
+    scope.api.commitVirtualizerLayout(() => {
+      scope.rows[0].height += 40
+    })
+  })
+  settle()
+
+  expect(Math.abs(heldEl.getBoundingClientRect().top - topBefore)).toBeLessThanOrEqual(1)
+})

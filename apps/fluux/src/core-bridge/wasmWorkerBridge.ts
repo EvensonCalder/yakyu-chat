@@ -1,8 +1,8 @@
 // @scope.file fluux.core_bridge.wasm_worker_bridge
-// @hash sha256:be56b81cc52190a4
+// @hash sha256:196b8036b0c7404e
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:e17110b358732e8e
-// @ref default fluux.core_bridge.worker sha256:5d08a1720503c29a
+// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
+// @ref default fluux.core_bridge.worker sha256:527fbf839388a74c
 // Web/PWA `CoreBridge` implementation backed by a dedicated `yakyu-core-wasm` Web Worker over correlated `postMessage` RPC with per-request timeouts, `CoreEvent` fan-out, and read-only legacy IndexedDB key-slot probing for Passkey/passphrase migration. Intentionally omits plaintext history export.
 
 import {
@@ -20,6 +20,7 @@ import {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const UPLOAD_FILE_REQUEST_TIMEOUT_MS = 120_000
+const DISPOSE_GRACE_TIMEOUT_MS = 250
 
 /** Minimal Worker surface needed by `WasmWorkerCoreBridge`, enabling deterministic mock tests. */
 export interface WorkerLike {
@@ -79,6 +80,7 @@ export class WasmWorkerCoreBridge implements CoreBridge {
   private nextRequestId = 1
   private initialized = false
   private hasInitializedOnce = false
+  private pendingRestartEmit = false
   private disposed = false
   private initPromise: Promise<void> | null = null
   private versionInfo: WasmBridgeVersion | null = null
@@ -108,7 +110,22 @@ export class WasmWorkerCoreBridge implements CoreBridge {
       this.pending.delete(data.id)
       clearTimeout(entry.timer)
       if (data.ok) {
-        entry.resolve(data.result)
+        const rawJson = (data as { resultJson?: unknown }).resultJson
+        if (typeof rawJson === 'string') {
+          try {
+            entry.resolve(rawJson.length === 0 ? undefined : JSON.parse(rawJson))
+          } catch (err) {
+            entry.reject(
+              new CoreBridgeError(
+                'parse_error',
+                `Failed to parse response JSON from WASM worker: ${String(err)}`,
+                err,
+              ),
+            )
+          }
+        } else {
+          entry.resolve(data.result)
+        }
       } else {
         entry.reject(new CoreBridgeError(data.code, data.message))
       }
@@ -119,21 +136,19 @@ export class WasmWorkerCoreBridge implements CoreBridge {
     const message =
       (rawEvent as { message?: string } | null)?.message || 'WASM Core Worker encountered an error'
     const error = new CoreBridgeError('worker_crashed', message, rawEvent)
+    const wasInitialized = this.initialized
+    const hadInitializedOnce = this.hasInitializedOnce
     this.initialized = false
     this.versionInfo = null
-    if (this.worker) {
-      try {
-        this.worker.removeEventListener('message', this.boundOnMessage)
-        this.worker.removeEventListener('error', this.boundOnError)
-        this.worker.removeEventListener('messageerror', this.boundOnError)
-        this.worker.terminate()
-      } catch {
-        // Ignore termination failures on an already-crashed worker.
-      }
-      this.worker = null
-    }
+    this.terminateWorkerImmediate()
     this.rejectAllPending(error)
     this.emit({ type: 'error', code: error.code, message: error.message })
+    if (hadInitializedOnce && !this.disposed) {
+      this.pendingRestartEmit = true
+      if (wasInitialized) {
+        void this.init().catch(() => {})
+      }
+    }
   }
 
   constructor(options: WasmWorkerBridgeOptions = {}) {
@@ -168,6 +183,7 @@ export class WasmWorkerCoreBridge implements CoreBridge {
   }
 
   private async performInit(): Promise<void> {
+    const isRespawn = this.pendingRestartEmit
     if (!this.worker) {
       const worker = this.workerFactory()
       worker.addEventListener('message', this.boundOnMessage)
@@ -176,20 +192,31 @@ export class WasmWorkerCoreBridge implements CoreBridge {
       this.worker = worker
     }
 
-    const version = await this.sendRequest<WasmBridgeVersion>({
-      kind: 'request',
-      id: this.allocateId(),
-      op: 'init',
-      wasmModuleUrl: this.wasmModuleUrl,
-    })
+    try {
+      const version = await this.sendRequest<WasmBridgeVersion>({
+        kind: 'request',
+        id: this.allocateId(),
+        op: 'init',
+        wasmModuleUrl: this.wasmModuleUrl,
+      })
 
-    if (this.disposed) {
-      throw new CoreBridgeError('disposed', 'WasmWorkerCoreBridge was disposed during init')
+      if (this.disposed) {
+        throw new CoreBridgeError('disposed', 'WasmWorkerCoreBridge was disposed during init')
+      }
+
+      this.versionInfo = version ?? null
+      this.initialized = true
+      this.hasInitializedOnce = true
+      if (isRespawn) {
+        this.pendingRestartEmit = false
+        this.emit({ type: 'workerRestarted' })
+      }
+    } catch (err) {
+      this.initialized = false
+      this.versionInfo = null
+      this.terminateWorkerImmediate()
+      throw err
     }
-
-    this.versionInfo = version ?? null
-    this.initialized = true
-    this.hasInitializedOnce = true
   }
 
   /**
@@ -266,30 +293,31 @@ export class WasmWorkerCoreBridge implements CoreBridge {
    * Read-only probe for a legacy IndexedDB private-key or Passkey slot (`fluux-e2ee-*`)
    * so existing Web/PWA accounts migrate seamlessly without losing local key material.
    */
-  async readLegacyKeySlot(
+  readLegacyKeySlot(
     dbName: string,
     storeName: string,
     key: string,
   ): Promise<Uint8Array | null> {
-    this.ensureReady()
-    const result = await this.sendRequest<Uint8Array | ArrayBuffer | null>({
-      kind: 'request',
-      id: this.allocateId(),
-      op: 'readLegacyKeySlot',
-      dbName,
-      storeName,
-      key,
-    })
-    if (result === null || result === undefined) {
+    return this.withReadyWorker(async () => {
+      const result = await this.sendRequest<Uint8Array | ArrayBuffer | null>({
+        kind: 'request',
+        id: this.allocateId(),
+        op: 'readLegacyKeySlot',
+        dbName,
+        storeName,
+        key,
+      })
+      if (result === null || result === undefined) {
+        return null
+      }
+      if (result instanceof Uint8Array) {
+        return result
+      }
+      if (result instanceof ArrayBuffer) {
+        return new Uint8Array(result)
+      }
       return null
-    }
-    if (result instanceof Uint8Array) {
-      return result
-    }
-    if (result instanceof ArrayBuffer) {
-      return new Uint8Array(result)
-    }
-    return null
+    })
   }
 
   /**
@@ -297,22 +325,23 @@ export class WasmWorkerCoreBridge implements CoreBridge {
    * (supports RFC 9980 v6 PQC keys). Returns `null` when the worker bundle doesn't
    * expose `verify_exclusive_tsk_uid` so callers can fall back cleanly.
    */
-  async verifyExclusiveTskUid(armored: string, expectedUid: string): Promise<boolean | null> {
-    this.ensureReady()
-    const result = await this.sendRequest<{ supported?: boolean; valid?: boolean } | boolean | null>({
-      kind: 'request',
-      id: this.allocateId(),
-      op: 'verifyExclusiveTskUid',
-      armored,
-      expectedUid,
+  verifyExclusiveTskUid(armored: string, expectedUid: string): Promise<boolean | null> {
+    return this.withReadyWorker(async () => {
+      const result = await this.sendRequest<{ supported?: boolean; valid?: boolean } | boolean | null>({
+        kind: 'request',
+        id: this.allocateId(),
+        op: 'verifyExclusiveTskUid',
+        armored,
+        expectedUid,
+      })
+      if (typeof result === 'boolean') {
+        return result
+      }
+      if (result && typeof result === 'object' && result.supported === true) {
+        return Boolean(result.valid)
+      }
+      return null
     })
-    if (typeof result === 'boolean') {
-      return result
-    }
-    if (result && typeof result === 'object' && result.supported === true) {
-      return Boolean(result.valid)
-    }
-    return null
   }
 
   subscribe(listener: (event: CoreEvent) => void): () => void {
@@ -326,23 +355,70 @@ export class WasmWorkerCoreBridge implements CoreBridge {
     if (this.disposed) return
     this.disposed = true
     this.initialized = false
+    this.pendingRestartEmit = false
 
     const error = new CoreBridgeError('disposed', 'WasmWorkerCoreBridge was disposed')
     this.rejectAllPending(error)
 
-    if (this.worker) {
-      try {
-        this.worker.removeEventListener('message', this.boundOnMessage)
-        this.worker.removeEventListener('error', this.boundOnError)
-        this.worker.removeEventListener('messageerror', this.boundOnError)
-        this.worker.terminate()
-      } catch {
-        // Ignore termination failures during teardown.
-      }
-      this.worker = null
-    }
-
+    const worker = this.worker
+    this.worker = null
     this.listeners.clear()
+
+    if (worker) {
+      let finalized = false
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const disposeId = this.allocateId()
+      const finalize = (): void => {
+        if (finalized) return
+        finalized = true
+        if (timer !== null) {
+          clearTimeout(timer)
+          timer = null
+        }
+        try {
+          worker.removeEventListener('message', onDisposeMessage)
+          worker.removeEventListener('message', this.boundOnMessage)
+          worker.removeEventListener('error', this.boundOnError)
+          worker.removeEventListener('messageerror', this.boundOnError)
+          worker.terminate()
+        } catch {
+          // Ignore termination failures during teardown.
+        }
+      }
+      const onDisposeMessage = (rawEvent: unknown): void => {
+        const data = (rawEvent as { data?: WorkerMessageToMain } | null)?.data
+        if (data && data.kind === 'response' && data.id === disposeId) {
+          finalize()
+        }
+      }
+      try {
+        worker.removeEventListener('message', this.boundOnMessage)
+        worker.removeEventListener('error', this.boundOnError)
+        worker.removeEventListener('messageerror', this.boundOnError)
+        worker.addEventListener('message', onDisposeMessage)
+        timer = setTimeout(finalize, DISPOSE_GRACE_TIMEOUT_MS)
+        worker.postMessage({
+          kind: 'request',
+          id: disposeId,
+          op: 'dispose',
+        } satisfies WorkerRpcRequest)
+      } catch {
+        finalize()
+      }
+    }
+  }
+
+  private terminateWorkerImmediate(): void {
+    if (!this.worker) return
+    try {
+      this.worker.removeEventListener('message', this.boundOnMessage)
+      this.worker.removeEventListener('error', this.boundOnError)
+      this.worker.removeEventListener('messageerror', this.boundOnError)
+      this.worker.terminate()
+    } catch {
+      // Ignore termination failures on an already-crashed or dead worker.
+    }
+    this.worker = null
   }
 
   private withReadyWorker<T>(fn: () => Promise<T>): Promise<T> {
@@ -366,18 +442,6 @@ export class WasmWorkerCoreBridge implements CoreBridge {
       return fn()
     } catch (err) {
       return Promise.reject(err)
-    }
-  }
-
-  private ensureReady(): void {
-    if (this.disposed) {
-      throw new CoreBridgeError('disposed', 'WasmWorkerCoreBridge has been disposed')
-    }
-    if (!this.worker || !this.initialized) {
-      throw new CoreBridgeError(
-        'not_initialized',
-        'WasmWorkerCoreBridge is not initialized; call init() first',
-      )
     }
   }
 

@@ -3,7 +3,7 @@
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.platform.ios.appearance sha256:831d376a96966693
 // @ref default app.platform.ios.keyboard_backdrop sha256:b5e9ba175d6d0854
-// @ref default app.stores.theme_store sha256:6aaf7ebe6d49a26d
+// @ref default app.stores.theme_store sha256:f0f980d761f2e582
 // @ref default app.themes.focus_ring sha256:0ac537e0cd08c903
 // @ref default app.themes.transparency sha256:b578fd8beacb59be
 // @ref default app.utils.system_text_size sha256:a8c9f5702ca31055

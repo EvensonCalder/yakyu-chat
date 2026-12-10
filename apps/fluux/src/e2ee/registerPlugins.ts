@@ -1,5 +1,5 @@
 // @scope.file app.openpgp.registration
-// @hash sha256:328d7e3c5e3c9d40
+// @hash sha256:63c9f3c7bb785cb2
 // @implements spec.e2ee_lifecycle sha256:dda656acc6a4395b
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
 // @ref sdk.e2ee.manager sha256:15de94aa550e19ae : Reserve and publish the plugin on the owning manager.
@@ -17,8 +17,8 @@
 // @ref default openpgp.sequoia_pgp_plugin sha256:6d8e4208e112653f
 // @ref default openpgp.web_open_pgpplugin sha256:4419f414c75a4881
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
-// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
-// @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
+// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
+// @ref default fluux.core_bridge.adapter.e2ee sha256:a02f059ac4a3c64f
 // Publish the plugin, its per-account registration state, and its local key state to the owning account.
 
 /**
@@ -89,7 +89,10 @@ export function registerE2EEPlugins(client: XMPPClient): Promise<void> {
       ? useConversationPlaintextOverrideStore.getState().plaintextJids
       : getAccountPlaintextOverrides(account)
     for (const jid of Object.keys(plaintextJids)) {
-      adapter.setForcedPlaintext({ kind: 'direct', peer: jid }, true)
+      const target = { kind: 'direct' as const, peer: jid }
+      if (!adapter.isForcedPlaintext?.(target)) {
+        adapter.setForcedPlaintext(target, true)
+      }
     }
     if (!platform().keyNeedsSessionPassphrase) {
       return adapter.ensureNativeIdentity()

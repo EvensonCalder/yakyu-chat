@@ -100,4 +100,14 @@ describe('FindOnPageBar', () => {
     fireEvent.click(closeBtn)
     expect(props.onClose).toHaveBeenCalled()
   })
+
+  it('ignores Enter and Escape while IME composition is active', () => {
+    const { props } = renderBar({ searchText: 'hello', totalMatches: 3 })
+    const input = screen.getByPlaceholderText(/find/i)
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 229 })
+    expect(props.onNext).not.toHaveBeenCalled()
+    expect(props.onPrev).not.toHaveBeenCalled()
+    expect(props.onClose).not.toHaveBeenCalled()
+  })
 })

@@ -1,18 +1,18 @@
 // @scope.file yakyu_cli.tui
-// @hash sha256:28a4eb35716408a7
+// @hash sha256:6fe35e5926785ed6
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.cli sha256:9861d38b7dcec17b
 // @ref default yakyu_cli.config sha256:afb86021d15dd616
-// @ref default yakyu_cli.media sha256:ed37a0275bf3cd62
+// @ref default yakyu_cli.media sha256:94b1fec2e15e3eb9
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
-// @ref default yakyu_cli.tui_actor sha256:373eec2b9f3e7d33
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
-// @ref default yakyu_core.export sha256:12ac4ec819bcd865
-// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
-// @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
-// @ref default yakyu_openpgp.signcrypt sha256:a7be50abd83ce93a
-// @ref default yakyu_openpgp.storage sha256:4418d79895443dee
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
+// @ref default yakyu_cli.tui_actor sha256:5805bd2f08e4555a
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.export sha256:9c9643b8acbe27c0
+// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_openpgp.trust sha256:1393532151b88382
+// @ref default yakyu_openpgp.signcrypt sha256:22afc51d402008d0
+// @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
+// @ref default yakyu_store.models sha256:51c023e139129147
 // Full-screen "App in Terminal" `ratatui` + `crossterm` TUI driven by the non-blocking background `tui_actor`. Features zero wide emoji, clean attachment chips that never expose raw URLs, 3-tab Chats/Rooms/Contacts sidebar with strict DM/room separation, message-cursor selection with reply/edit/retract/react/copy/attachment actions, exact post-wrap scroll math with cursor-in-viewport invariant, full mouse hit-testing, restore-first login (`Ctrl+L`), PEP backup (`Ctrl+B`), Keys & Trust (`Ctrl+K`), New Chat/Join Room (`Ctrl+G`), Room Info (`Ctrl+P`), Search (`Ctrl+F`), Export (`Ctrl+X`), slash commands, and panic-safe terminal restoration.
 
 use std::cell::{Cell, RefCell};
@@ -2177,6 +2177,21 @@ impl TuiState {
             }
             UiMessage::EmitOsc52(seq) => {
                 self.pending_osc52 = Some(seq);
+            }
+            UiMessage::MucJoinFailed {
+                account_jid,
+                room_jid,
+            } => {
+                let acc_bare = canonical_bare_jid(&account_jid);
+                let room_bare = canonical_bare_jid(&room_jid);
+                if let Some(acc) = self
+                    .accounts
+                    .iter_mut()
+                    .find(|a| canonical_bare_jid(&a.account_jid) == acc_bare)
+                {
+                    acc.joining_mucs
+                        .retain(|r| canonical_bare_jid(r) != room_bare);
+                }
             }
             UiMessage::Flash { message, is_error } => {
                 self.set_flash(message, is_error);
@@ -8732,7 +8747,7 @@ fn draw_login_modal(frame: &mut Frame<'_>, login: &LoginModalState, spinner_tick
             String::new()
         };
         lines.push(Line::from(Span::styled(
-            format!("  {prefix}{msg}"),
+            format!("  {prefix}{}", sanitize_terminal_text(msg, false)),
             Style::default()
                 .fg(if is_err { DANGER_CORAL } else { PQC_CYAN })
                 .add_modifier(Modifier::BOLD),
@@ -8816,9 +8831,12 @@ fn draw_backup_modal(
     let inner = outer.inner(area);
     frame.render_widget(outer, area);
 
-    let account_label = state
-        .active_account_jid()
-        .unwrap_or_else(|| "(no active account)".into());
+    let account_label = sanitize_terminal_text(
+        &state
+            .active_account_jid()
+            .unwrap_or_else(|| "(no active account)".into()),
+        false,
+    );
 
     let create_pill = if backup.mode == BackupMode::CreatePep {
         Span::styled(
@@ -8914,7 +8932,7 @@ fn draw_backup_modal(
             String::new()
         };
         lines.push(Line::from(Span::styled(
-            format!("  {prefix}{msg}"),
+            format!("  {prefix}{}", sanitize_terminal_text(msg, false)),
             Style::default()
                 .fg(if is_err { DANGER_CORAL } else { VERIFIED_GREEN })
                 .add_modifier(Modifier::BOLD),
@@ -9000,7 +9018,7 @@ fn render_form_row(
         )
     } else {
         Span::styled(
-            value.to_string(),
+            sanitize_terminal_text(value, false),
             Style::default()
                 .fg(if is_secret { PQC_CYAN } else { TEXT_PRIMARY })
                 .bg(if focused { ACTIVE_ROW_BG } else { Color::Reset })
@@ -9167,9 +9185,12 @@ fn draw_export_modal(
     let scope_str = if all_chats {
         "All Conversations".to_string()
     } else {
-        state
-            .active_conversation_jid()
-            .unwrap_or_else(|| "All Conversations".to_string())
+        sanitize_terminal_text(
+            &state
+                .active_conversation_jid()
+                .unwrap_or_else(|| "All Conversations".to_string()),
+            false,
+        )
     };
     let fmt = EXPORT_FORMATS[format_idx];
 
@@ -9200,7 +9221,10 @@ fn draw_export_modal(
         ]),
         Line::from(vec![
             Span::styled("  Output Path        : ", Style::default().fg(TOFU_AMBER)),
-            Span::styled(output_path.to_string(), Style::default().fg(TEXT_PRIMARY)),
+            Span::styled(
+                sanitize_terminal_text(output_path, false),
+                Style::default().fg(TEXT_PRIMARY),
+            ),
         ]),
         Line::from(""),
         Line::from(Span::styled(
@@ -9310,7 +9334,7 @@ fn draw_new_chat_modal(frame: &mut Frame<'_>, state: &TuiState, nc: &NewChatModa
             let sel = idx == nc.selected_suggestion;
             let prefix = if sel { "  > " } else { "    " };
             lines.push(Line::from(Span::styled(
-                format!("{prefix}{label}"),
+                format!("{prefix}{}", sanitize_terminal_text(label, false)),
                 if sel {
                     Style::default()
                         .fg(TEXT_PRIMARY)
@@ -10717,6 +10741,7 @@ mod tests {
                     allowed_decisions: Vec::new(),
                 },
                 created_at: None,
+                public_armored: None,
             }],
         );
 

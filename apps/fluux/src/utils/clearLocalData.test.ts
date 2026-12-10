@@ -3,6 +3,15 @@ import { buildScopedStorageKey, hasFastToken, getBareJid, connectionStore } from
 import { ignoreStore } from '@fluux/sdk/stores'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
 import { clearAccountLocalData, clearAutoReconnectCredentials, clearLocalData } from './clearLocalData'
+import { approveMediaUrl, isMediaUrlApproved } from '@/utils/mediaAutoload'
+import {
+  hasFailedImageUrl,
+  markFailedImageUrl,
+  getMediaLoadFailure,
+  setMediaLoadFailure,
+} from '@/utils/mediaFailureCache'
+import { attachmentDrafts } from '@/hooks/pendingAttachmentDrafts'
+import { HEIGHT_CACHE_STORAGE_KEY, recordMeasuredHeight, getCachedHeight } from '@/components/conversation/messageHeightCache'
 
 // Exercise real store reset ordering rather than the test setup's connection facade.
 vi.unmock('@fluux/sdk')
@@ -148,5 +157,31 @@ describe('clearAccountLocalData E2EE erasure completeness', () => {
     expect(localStorage.getItem(buildScopedStorageKey('fluux-saved-sealing', ALICE))).toBeNull()
     expect(localStorage.getItem(buildScopedStorageKey('fluux-e2ee-plaintext-overrides', ALICE))).toBeNull()
     expect(localStorage.getItem(`fluux-e2ee-store:${ALICE}:trust-seal`)).toBeNull()
+  })
+
+  it('clears height cache, attachment drafts, approved media URLs, and media failure caches in clearAccountLocalData and clearLocalData', async () => {
+    recordMeasuredHeight('conv-1', 'msg-1@1', 88)
+    localStorage.setItem(HEIGHT_CACHE_STORAGE_KEY, JSON.stringify({ version: '1', entries: {} }))
+    attachmentDrafts.set(`${BOB}|peer@example.net`, { generation: 1, attachment: null, urls: [] })
+    approveMediaUrl('https://media.example.net/secret.png')
+    markFailedImageUrl('https://media.example.net/broken.png')
+    setMediaLoadFailure('https://media.example.net/broken.mp4', 'unsupported')
+
+    await clearAccountLocalData(`${BOB}/laptop`)
+
+    expect(getCachedHeight('conv-1', 'msg-1', 1)).toBeUndefined()
+    expect(localStorage.getItem(HEIGHT_CACHE_STORAGE_KEY)).toBeNull()
+    expect(attachmentDrafts.has(`${BOB}|peer@example.net`)).toBe(false)
+    expect(isMediaUrlApproved('https://media.example.net/secret.png')).toBe(false)
+    expect(hasFailedImageUrl('https://media.example.net/broken.png')).toBe(false)
+    expect(getMediaLoadFailure('https://media.example.net/broken.mp4')).toBeUndefined()
+
+    markFailedImageUrl('https://media.example.net/broken-full.png')
+    setMediaLoadFailure('https://media.example.net/broken-full.mp4', 'unavailable')
+
+    await clearLocalData({ allAccounts: true })
+
+    expect(hasFailedImageUrl('https://media.example.net/broken-full.png')).toBe(false)
+    expect(getMediaLoadFailure('https://media.example.net/broken-full.mp4')).toBeUndefined()
   })
 })

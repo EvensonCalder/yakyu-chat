@@ -1,9 +1,9 @@
 // @scope.file yakyu_xmpp.stanza.mam
-// @hash sha256:dd1a7f31684132a3
+// @hash sha256:b710b2a06cfdcec6
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
+// @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
 // Build XEP-0313 MAM v2 query IQs with XEP-0059 RSM pagination and XEP-0431 fulltext fields, and parse incoming MAM `<result>` messages and `<fin>` IQ responses.
 
 use minidom::Element;
@@ -120,14 +120,14 @@ pub fn build_mam_query_iq(query: &MamQuery) -> (Element, String, String) {
                     .build(),
             );
         }
+        // XEP-0059 §2.2/§2.3: `<before>` and `<after>` are mutually exclusive inside RSM `<set>`.
         if let Some(before) = &rsm.before {
             let mut b = Element::builder("before", ns::RSM);
             if !before.is_empty() {
                 b = b.append(before.as_str());
             }
             set = set.append(b.build());
-        }
-        if let Some(after) = &rsm.after {
+        } else if let Some(after) = &rsm.after {
             let mut a = Element::builder("after", ns::RSM);
             if !after.is_empty() {
                 a = a.append(after.as_str());

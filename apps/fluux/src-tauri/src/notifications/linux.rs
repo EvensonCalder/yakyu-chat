@@ -1,5 +1,5 @@
 // @scope.file tauri.notifications.linux
-// @hash sha256:3a818d8a64a6521b
+// @hash sha256:a0fd37c3f69ba1ae
 // @ref default tauri.notifications.backend sha256:99082b555f9d9b40
 // Deliver Linux desktop notifications via notify-rust with freedesktop.org default-action click routing and per-conversation dismissal tracking. Keeps each notification handle alive on a worker thread so ActionInvoked signals remain observable even when hidden to tray.
 
@@ -26,6 +26,10 @@ fn delivered_ids() -> &'static Mutex<HashMap<String, Vec<u32>>> {
 pub fn setup(_app: &AppHandle) {}
 
 pub fn post(n: NativeNotification) -> Result<(), String> {
+    let identifier = super::APP_HANDLE
+        .get()
+        .map(|app| app.config().identifier.clone())
+        .unwrap_or_else(|| "me.yakyu.chat".to_string());
     let mut notification = Notification::new();
     notification
         .appname("Yakyu Chat")
@@ -34,8 +38,8 @@ pub fn post(n: NativeNotification) -> Result<(), String> {
         // Per the Desktop Notifications specification, `default` represents
         // clicking the notification body rather than a labelled action button.
         .action("default", "")
-        .hint(Hint::DesktopEntry("net.processone.fluux".to_string()))
-        .icon("net.processone.fluux");
+        .hint(Hint::DesktopEntry(identifier.clone()))
+        .icon(&identifier);
 
     if let Some(path) = n.avatar_path.as_deref() {
         notification.hint(Hint::ImagePath(path.to_string()));

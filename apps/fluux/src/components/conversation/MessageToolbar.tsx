@@ -1,6 +1,6 @@
 // @scope.file app.components.conversation.message_toolbar
 // @hash sha256:27e75d17cd15f37c
-// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
 // Floating hover and keyboard-selection action bar (quick reactions, lazy emoji picker, reply, edit, forward, and viewport-aware overflow menu) for pointer/keyboard users. Freezes action slots and picker bounds while interactionHeld is true and keeps its outer padding halo pointer-events-none so message text stays selectable.

@@ -1,6 +1,6 @@
 // @scope.file tauri.macos_secrets
-// @hash sha256:8256290742931f22
-// @ref default tauri.credentials sha256:c7442b265ec7fc83
+// @hash sha256:3ecf673862497f2b
+// @ref default tauri.credentials sha256:c3d1baad102aee0e
 // @ref default tauri.openpgp_storage sha256:65918b8d6c4d4204
 // @ref.ignore yakyu_openpgp.storage : Secrets::new name collision
 // Consolidate macOS keychain secrets into a single cached bundle item so per-item ACL prompts are shared across desktop consumers. Tracks session-scoped access refusals, coordinates staged fresh-start restores, and notifies an optional startup access observer.
@@ -24,7 +24,9 @@ use std::{
 // The backend reports access lifetime without depending on any UI or startup
 // policy. The desktop composition root may register an observer once.
 type AccessObserver = fn(bool);
+#[cfg(target_os = "macos")]
 static ACCESS_OBSERVER: std::sync::OnceLock<AccessObserver> = std::sync::OnceLock::new();
+#[cfg(target_os = "macos")]
 pub fn register_access_observer(observer: AccessObserver) {
     let _ = ACCESS_OBSERVER.set(observer);
 }
@@ -34,6 +36,7 @@ impl AccessScope {
         if let Some(observer) = observer { observer(true); }
         Self(observer)
     }
+    #[cfg(target_os = "macos")]
     fn begin() -> Self { Self::new(ACCESS_OBSERVER.get().copied()) }
 }
 impl Drop for AccessScope {
@@ -577,7 +580,7 @@ impl<S: Backend> Secrets<S> {
 // @hash sha256:f5362605289df56a
 // @implements spec.native_recovery sha256:d8f223679d484ea7
 // @ref default native.keychain.revisions sha256:4e7763a5e49e1161
-// @ref default tauri.macos_secrets sha256:8256290742931f22
+// @ref default tauri.macos_secrets sha256:3ecf673862497f2b
 // Promote staged secrets before switching account routing and preserve legacy reads for recovery.
 impl<S: Backend> SecretStore for Secrets<S> {
     fn fresh_write(&self, account: &str, secret: &str) -> Result<(), String> {

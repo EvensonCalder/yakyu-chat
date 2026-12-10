@@ -1,5 +1,5 @@
 // @scope.file tauri.notifications.macos
-// @hash sha256:43b18ce75e09c823
+// @hash sha256:3bac864d77b76b57
 // @ref default tauri.notifications.backend sha256:99082b555f9d9b40
 // @ref.ignore yakyu_core.error : NSError error.code name collision
 // Implement macOS native notifications, permission queries, dismissal, and communication-notification lifecycle over UNUserNotificationCenter. Guards against unbundled launches lacking a bundle identifier so dev binaries degrade cleanly instead of aborting across ObjC FFI.
@@ -36,6 +36,10 @@ static DELEGATE: OnceLock<Retained<NotificationDelegate>> = OnceLock::new();
 /// native identifier now carries optional message/account context, so a read
 /// action needs this index to remove every notification for the conversation.
 static DELIVERED_IDS: Mutex<Option<HashMap<String, Vec<String>>>> = Mutex::new(None);
+
+/// Upper bounds preventing unbounded growth of `DELIVERED_IDS` in long-lived sessions.
+const MAX_DELIVERED_IDS_PER_CONVERSATION: usize = 64;
+const MAX_DELIVERED_CONVERSATIONS: usize = 256;
 
 /// Whether the process is running from a proper `.app` bundle. The notification
 /// APIs require it: `+[UNUserNotificationCenter currentNotificationCenter]`
@@ -253,11 +257,18 @@ pub fn post(n: NativeNotification) -> Result<(), String> {
     let group_key = n.target.group_key();
     {
         let mut delivered = DELIVERED_IDS.lock().unwrap_or_else(|e| e.into_inner());
-        delivered
-            .get_or_insert_with(HashMap::new)
-            .entry(group_key)
-            .or_default()
-            .push(identifier_string);
+        let map = delivered.get_or_insert_with(HashMap::new);
+        if !map.contains_key(&group_key) && map.len() >= MAX_DELIVERED_CONVERSATIONS {
+            if let Some(evict_key) = map.keys().next().cloned() {
+                map.remove(&evict_key);
+            }
+        }
+        let ids = map.entry(group_key).or_default();
+        if ids.len() >= MAX_DELIVERED_IDS_PER_CONVERSATION {
+            let overflow = ids.len() + 1 - MAX_DELIVERED_IDS_PER_CONVERSATION;
+            ids.drain(..overflow);
+        }
+        ids.push(identifier_string);
     }
 
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(

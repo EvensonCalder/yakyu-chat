@@ -6,6 +6,7 @@ import { MessageTargetProvider } from './messageTargetContext'
 import { pickChromeSampleEl, pickWidthSampleEl } from './useRowMetrics'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, act, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { MessageBubble, buildReplyContext, type MessageBubbleProps } from './MessageBubble'
 import type { BaseMessage } from '@fluux/sdk'
 import { useExpandedMessagesStore } from '@/stores/expandedMessagesStore'
@@ -57,6 +58,7 @@ vi.mock('../Avatar', () => ({
   Avatar: ({ size, name, avatarUrl, identifier }: { name?: string; size?: string; avatarUrl?: string; identifier?: string }) => (
     <div data-testid="avatar" data-size={size ?? 'md'} data-name={name} data-avatar-url={avatarUrl} data-identifier={identifier} />
   ),
+  getConsistentTextColor: () => 'rgb(100, 100, 200)',
 }))
 
 // Mutable density so tests can override it without re-importing.
@@ -1642,5 +1644,74 @@ describe('MessageBubble OpenPGP outer-signature red danger shield', () => {
     expect(yellowBadge).toBeTruthy()
     expect(yellowBadge?.className).toContain('text-fluux-yellow')
     expect(yellowBadge?.className).not.toContain('text-fluux-error')
+  })
+})
+
+describe('MessageBubble memo comparator (arePropsEqual)', () => {
+  it('re-renders when moderation metadata, forwarded payload, or senderOccupantJid changes', () => {
+    const formatTime = vi.fn(() => '14:30')
+    const baseMsg = createTestMessage({ id: 'memo-1', body: 'Hello', isRetracted: true })
+    const props = createDefaultProps({ message: baseMsg, formatTime, senderOccupantJid: 'room@conf/alice' })
+    const { rerender } = render(
+      <MemoryRouter>
+        <MessageBubble {...props} />
+      </MemoryRouter>,
+    )
+    formatTime.mockClear()
+
+    // Same props -> memo bails out
+    rerender(
+      <MemoryRouter>
+        <MessageBubble {...props} />
+      </MemoryRouter>,
+    )
+    expect(formatTime).not.toHaveBeenCalled()
+
+    // Moderation fields change -> must re-render
+    rerender(
+      <MemoryRouter>
+        <MessageBubble
+          {...props}
+          message={{ ...baseMsg, isModerated: true, moderatedBy: 'mod1', moderationReason: 'spam' }}
+        />
+      </MemoryRouter>,
+    )
+    expect(formatTime).toHaveBeenCalled()
+    formatTime.mockClear()
+
+    // senderOccupantJid changes -> must re-render
+    rerender(
+      <MemoryRouter>
+        <MessageBubble
+          {...props}
+          message={{ ...baseMsg, isModerated: true, moderatedBy: 'mod1', moderationReason: 'spam' }}
+          senderOccupantJid="room@conf/alice2"
+        />
+      </MemoryRouter>,
+    )
+    expect(formatTime).toHaveBeenCalled()
+    formatTime.mockClear()
+
+    // forwarded changes -> must re-render
+    const liveMsg = createTestMessage({ id: 'memo-2', body: 'Hi' })
+    const liveProps = createDefaultProps({ message: liveMsg, formatTime })
+    rerender(
+      <MemoryRouter>
+        <MessageBubble {...liveProps} />
+      </MemoryRouter>,
+    )
+    formatTime.mockClear()
+    rerender(
+      <MemoryRouter>
+        <MessageBubble
+          {...liveProps}
+          message={{
+            ...liveMsg,
+            forwarded: { author: 'Bob', text: 'Quoted' },
+          }}
+        />
+      </MemoryRouter>,
+    )
+    expect(formatTime).toHaveBeenCalled()
   })
 })

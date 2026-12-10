@@ -1,6 +1,6 @@
 // @scope.file app.components.room_header
-// @hash sha256:525c32e80e92a7cf
-// @ref default app.components.header.encryption_shield sha256:104e4c7dab6f2c6e
+// @hash sha256:348f70cdd5bd933b
+// @ref default app.components.header.encryption_shield sha256:dffc44f678724575
 // @ref default app.components.header.header_overflow sha256:209eab23bdab79b3
 // @ref default app.components.header.room_header_actions sha256:eb24797d62ec5e25
 // @ref default app.utils.message_styles sha256:838bbef76bacc96c
@@ -15,7 +15,7 @@
  * - Room management (owners/admins): settings, subject, avatar, members
  * - Occupant panel toggle
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { NotifyLevel, Room, RoomReadMarkers } from '@fluux/sdk'
 import { useSavedCountInConversation } from '@fluux/sdk'
@@ -126,6 +126,15 @@ export function RoomHeader({
   const closeConfig = useRoomUiStore((s) => s.closeConfig)
   const openInvite = useRoomUiStore((s) => s.openInvite)
   const closeInvite = useRoomUiStore((s) => s.closeInvite)
+  useEffect(() => {
+    setShowAvatarModal(false)
+    setShowMembersModal(false)
+    setShowHatsModal(false)
+    setShowInfoModal(false)
+    setAvatarError(null)
+    closeConfig()
+    closeInvite()
+  }, [room.jid, closeConfig, closeInvite])
   const addToast = useToastStore((s) => s.addToast)
 
   // Get self occupant to check affiliation
@@ -300,7 +309,7 @@ export function RoomHeader({
       {avatarError && (
         <div className="absolute top-full inset-x-0 mt-1 mx-4 p-2 bg-fluux-red/20 border border-fluux-red/50 rounded text-fluux-error text-sm flex items-center justify-between z-40">
           <span>{avatarError}</span>
-          <button type="button" onClick={() => setAvatarError(null)} className="p-1 hover:bg-fluux-red/20 rounded">
+          <button type="button" onClick={() => setAvatarError(null)} aria-label={t('common.close')} className="p-1 hover:bg-fluux-red/20 rounded">
             <X className="size-4" />
           </button>
         </div>

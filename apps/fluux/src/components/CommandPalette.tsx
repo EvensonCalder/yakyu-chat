@@ -1,7 +1,8 @@
 // @scope.file app.components.command_palette
-// @hash sha256:a857b62052eb48c3
+// @hash sha256:e43e1dd2651be5c8
 // @ref default app.stores.advanced_mode_store sha256:b7efd5b234f8ea40
 // @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.message_preview_text sha256:02f0ae01f817cd11
 // @ref default app.utils.presence sha256:1118c128667d40b4
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
@@ -17,6 +18,7 @@
 // Render the global keyboard-driven command palette supporting prefix filters (>, @, #), unread/mention attention grouping, and ranked search across conversations, rooms, contacts, views, and actions.
 
 import { markUserScrollIntent } from '../utils/scrollbarReveal'
+import { isImeComposingKey } from '@/utils/ime'
 import { MAX_SUGGESTIONS } from '@/constants/ui'
 import { suggestionMatchRank } from '@/utils/suggestionMatchRank'
 import { SuggestionLimitHint } from './ui/SuggestionLimitHint'
@@ -614,6 +616,7 @@ function CommandPaletteContent({
   // =============================================================================
 
   const handleKeyDown = (e: React.KeyboardEvent, { close }: { close: () => void }) => {
+    if (isImeComposingKey(e)) return
     // Handle Cmd+K / Ctrl+K to toggle (close) the palette
     if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()

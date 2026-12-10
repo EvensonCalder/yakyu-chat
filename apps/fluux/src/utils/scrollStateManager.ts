@@ -1,5 +1,5 @@
 // @scope.file app.utils.scroll_state_manager
-// @hash sha256:4f61e69e4f0f7e36
+// @hash sha256:8358860f8df010f1
 // Maintain conversation-scoped in-memory scroll state across view switches using content-stable ScrollAnchor positions (authoritative over fallback scrollTop), shared AT_BOTTOM_THRESHOLD semantics, read-pointer invalidation, and stale-entry cleanup.
 
 /**
@@ -75,6 +75,8 @@ interface ConversationState {
   scrollState?: ScrollState
 }
 
+const MAX_CONVERSATION_STATES = 200
+
 class ScrollStateManager {
   private states = new Map<string, ConversationState>()
   private currentConversationId: string | null = null
@@ -87,16 +89,29 @@ class ScrollStateManager {
   }
 
   /**
-   * Get or create state for a conversation
+   * Get or create state for a conversation (bounded LRU, preserving current conversation).
    */
   private getState(conversationId: string): ConversationState {
-    if (!this.states.has(conversationId)) {
-      this.states.set(conversationId, {
-        initialized: false,
-        messageCount: 0,
-      })
+    const existing = this.states.get(conversationId)
+    if (existing) {
+      // Touch for LRU order
+      this.states.delete(conversationId)
+      this.states.set(conversationId, existing)
+      return existing
     }
-    return this.states.get(conversationId)!
+    const created: ConversationState = {
+      initialized: false,
+      messageCount: 0,
+    }
+    this.states.set(conversationId, created)
+    if (this.states.size > MAX_CONVERSATION_STATES) {
+      for (const id of this.states.keys()) {
+        if (this.states.size <= MAX_CONVERSATION_STATES) break
+        if (id === conversationId || id === this.currentConversationId) continue
+        this.states.delete(id)
+      }
+    }
+    return created
   }
 
   /**
@@ -139,6 +154,12 @@ class ScrollStateManager {
     // 2. If user explicitly scrolled up, they're reading something specific
     // 3. They'll see the unread indicator and can scroll down when ready
     if (state.scrollState && !state.scrollState.wasAtBottom) {
+      if (Date.now() - state.scrollState.savedAt > this.staleThresholdMs) {
+        this.log('Clearing stale scroll state on enterConversation', { conversationId })
+        delete state.scrollState
+        state.messageCount = messageCount
+        return 'scroll-to-bottom'
+      }
       // Update message count but keep the saved position
       state.messageCount = messageCount
       this.log('action: restore-position', {

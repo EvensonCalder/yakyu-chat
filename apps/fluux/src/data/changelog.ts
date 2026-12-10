@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:617871d692074a2a
+// @hash sha256:b68db75987229f2d
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,31 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.1-yakyu.2',
+    date: '2026-12-10',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Per-account concurrency & burst draining across Desktop, Web/PWA, and TUI/CLI: replace the single global runtime lock and round-robin polling with isolated per-account session locks, independent XMPP pump tasks, 16-stanza burst draining, off-lock snapshots, and a MUC join priority window.',
+          'Faster startup, storage & OpenPGP throughput: pipeline autojoin room discovery, Phase-B sync, and multi-recipient OpenPGP key discovery; reuse SQLite prepared statements (`prepare_cached`), indexed seeks, and batched transactions; switch the XML framer to O(1) `BytesMut`; cache parsed public OpenPGP certificates (never secret keys) and offload SCRAM/OpenPGP crypto off the async executor; reuse shared HTTP/TLS clients; and avoid double JSON parsing across the Web/PWA Worker.',
+          'Smoother UI, scroll stability & lower IPC chatter: coalesce private room MDS updates, deduplicate overlapping avatar/consent/preview/discovery IPCs, skip redundant IndexedDB reads and `DOMParser` parses, add reference-equality bailouts (`MessageBubble`, `roomStore`, `useAccountSwitcher`, `Sidebar`), narrow viewport coverage observers, offload desktop notifications off the main thread, and skip unnecessary WebKitGTK forced reflows on macOS/Windows desktop.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Security, DoS & transport hardening: fix UTF-8 slice panic and non-hex handling in `aesgcm://` OOB URLs; enforce bounded-depth streaming XML parsing inside `<signcrypt>`; add single-lookup DNS SSRF protection (`SsrfSafeResolver`), IPv6/IPv4 special-range blocking, 512 KiB HTML cap, and URL/credential sanitization in desktop link previews alongside a 128 MiB download cap and 64 KiB pre-STARTTLS cap; enforce Happy Eyeballs immediate fallback, fresh system DNS resolution across network switches, SCRAM `m=` rejection and secret zeroization, SASL2 inline `<resumed previd/>` validation, fail-closed non-anonymous MUC nick-reuse and `<poll-results/>` authorization, and atomic `0o600` passphrase storage with non-hardlink fallback.',
+          'Multi-account isolation, logout cleanup & WASM resilience: guard async connect, MAM, E2EE key/passphrase/legacy-migration, avatar, draft, MDS, and peer-verify flows across account switches and teardown; preserve per-account ignore lists and reset ephemeral UI stores on switch; erase native OpenPGP key files cleanly on full purge without touching sibling prefix JIDs; clear height/prediction/media-frame/failure caches on logout; prevent zombie `fast_handles` resurrection; and recover cleanly from Web/PWA WASM worker crashes.',
+          'Fresh-login history loading, MAM & CJK/Unicode search: fetch per-conversation MAM history on empty-cache 1:1 chats and rooms, enqueue fresh-login MUC MAM catch-up, walk past reaction/retraction-only pages, recover from purged MAM anchors, support server-side XEP-0431 fulltext search, and fix SQLite local search for CJK/unsegmented scripts and emoji.',
+          'OpenPGP historical decryption, key lifecycle & recovery: fix >7-day-old MUC join history and MAM messages failing with `signcrypt <time/> is outside acceptable bounds` (with automatic self-healing on unlock); preserve archived secondary keys under older passphrases across recovery/restart/unlock; detect post-pin classical downgrades on archived MAM; keep second active peer keys in use when verifying one key; block compromised trust states from pushing to PEP; avoid poisoning MUC encryption on single unsubscribed `<forbidden/>` members; add `#528` lowercase PEP fallback; retract replaced primary keys cleanly; track `inactive_at` (v4→v5 migration); and add `Passphrase-Format: xep0373` on key exports.',
+          'XMPP protocol compliance & session polish: emit standard `urn:xmpp:openpgp:0` `<payload>` inside `<signcrypt>` (keeping legacy receive compatibility), fix XEP-0060 §6.5.8.2 PEP queries on Prosody, fetch XEP-0490 MDS read state on fresh connect and dispatch public XEP-0333 room read markers separately from private MDS, isolate non-`muc#user` ejabberd room presences, reject invalid `EditMessage`/`RetractMessage` targets before wire send, keep 1:1/MUC read pointers and `lastMessage`/`lastInteractedAt` monotonic, cap/deduplicate XEP-0444 reactions, resolve XEP-0461 replies, extract multi-attachment Carbons, retain 1:1 poll `raw_xml`, and surface OMEMO/EME placeholders.',
+          'UI, CJK/IME, scroll, accessibility & CLI/TUI polish: guard CJK/IME composition keys across composer, global shortcuts, focus zones, message selection, Escape stack, command palette, search, modals, and inline editors; fix virtualized scroll live-edge pin restarts and viewport-shrink interaction-hold jumps; fix `ModalOverlay` viewport coverage recovery, `UnlockEncryptionDialog` deadlock, `AvatarCropModal` webcam track leaks, `EncryptionShield`/`MessageComposer` Escape stacking, `Sidebar` RTL drag-resizing, `RoomHeader` modal resets, and safe inline raster previews in `LinkPreviewCard`; and harden `yakyu` CLI/TUI timeouts, reconnect stops, `muc moderate`, `--publish` error propagation, and terminal escape sanitization.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.1-yakyu.1',
     date: '2026-12-09',

@@ -58,4 +58,14 @@ describe('useModalTransition', () => {
     act(() => { vi.advanceTimersByTime(MODAL_EXIT_MS) })
     expect(onClose).toHaveBeenCalledTimes(1)
   })
+
+  it('cancels the pending exit timer if unmounted before MODAL_EXIT_MS', () => {
+    const onClose = vi.fn()
+    const { result, unmount } = renderHook(() => useModalTransition())
+    act(() => result.current.requestClose(onClose))
+    expect(onClose).not.toHaveBeenCalled()
+    unmount()
+    act(() => { vi.advanceTimersByTime(MODAL_EXIT_MS * 2) })
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })

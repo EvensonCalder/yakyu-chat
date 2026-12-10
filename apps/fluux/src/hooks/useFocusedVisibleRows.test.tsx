@@ -5,6 +5,8 @@ import captured from '../../../../packages/fluux-sdk/src/core/modules/fixtures/r
 import otherRoom from '../../../../packages/fluux-sdk/src/core/modules/fixtures/roomReadMarkers.json'
 import { useFocusedVisibleRows } from './useFocusedVisibleRows'
 import { useViewportObserver } from './useViewportObserver'
+import { ModalOverlay } from '@/components/ModalOverlay'
+import { render } from '@testing-library/react'
 import { messageRowId } from '@/components/conversation/messageRowIdentity'
 
 // Source: issue #1453's focused-view and shared-observer contract. The browser
@@ -254,5 +256,30 @@ describe('focused visible room rows', () => {
     renderHook(() => useViewing(seen, false))
     expect(observe).not.toHaveBeenCalled()
     expect(seen).not.toHaveBeenCalled()
+  })
+
+  it('pauses and recovers focused-view reporting when a non-portaled ModalOverlay mounts inside #root', async () => {
+    const seen = vi.fn()
+    const view = renderHook(() => useViewing(seen))
+    const root = document.createElement('div')
+    root.id = 'root'
+    document.body.append(root)
+    try {
+      const modal = render(
+        <ModalOverlay onClose={() => {}}>
+          <div>Modal body</div>
+        </ModalOverlay>,
+        { container: root },
+      )
+      notify()
+      expect(seen).not.toHaveBeenCalled()
+
+      modal.unmount()
+      act(() => vi.runOnlyPendingTimers())
+      expect(seen).toHaveBeenCalledWith([row], expect.any(Function))
+    } finally {
+      root.remove()
+      view.unmount()
+    }
   })
 })

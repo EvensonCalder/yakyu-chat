@@ -1,6 +1,6 @@
 // @scope.file yakyu_openpgp.storage
-// @hash sha256:4418d79895443dee
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
+// @hash sha256:bf583c644f8679cc
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
 // @ref.ignore tauri.openpgp_storage : local KeyStorage::new shares a type name with the legacy Tauri module
 // Native on-disk OpenPGP key storage (`<dir>/<sanitized_jid>.key` and `<dir>/<sanitized_jid>.secondary.keys`) with pluggable SecretStore passphrase backing, FileFallbackSecretStore (`0o600` `.pass`), Argon2id + AES-256-OCB at-rest secret wrapping, and atomic `0o600` file writes.
 
@@ -14,7 +14,7 @@ use sequoia_openpgp::{
     packet::{key, Key, Packet},
     parse::Parse,
     serialize::SerializeInto,
-    types::{AEADAlgorithm, HashAlgorithm, SymmetricAlgorithm},
+    types::{AEADAlgorithm, SymmetricAlgorithm},
 };
 use std::fs;
 use std::io::Write as _;
@@ -126,6 +126,93 @@ impl FileFallbackSecretStore {
         let stripped = key.strip_prefix(PASSPHRASE_KEY_PREFIX).unwrap_or(key);
         self.dir.join(format!("{}.pass", sanitize_jid(stripped)))
     }
+
+    fn create_new_passphrase_file(&self, key: &str, path: &Path, value: &str) -> Result<String> {
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        match opts.open(path) {
+            Ok(mut file) => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    if let Err(err) = file.set_permissions(fs::Permissions::from_mode(0o600)) {
+                        drop(file);
+                        let _ = fs::remove_file(path);
+                        return Err(anyhow!(err).context(format!("chmod 0600 {}", path.display())));
+                    }
+                }
+                if let Err(err) = file
+                    .write_all(value.as_bytes())
+                    .and_then(|()| file.sync_all())
+                {
+                    drop(file);
+                    let _ = fs::remove_file(path);
+                    return Err(anyhow!(err).context(format!("write & sync {}", path.display())));
+                }
+                drop(file);
+                sync_parent(path)?;
+                Ok(value.to_owned())
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => self
+                .get(key)?
+                .ok_or_else(|| {
+                    anyhow!("passphrase file {} disappeared concurrently", path.display())
+                }),
+            Err(err) => Err(anyhow!(err).context(format!("create_new {}", path.display()))),
+        }
+    }
+}
+
+fn is_hard_link_unsupported(err: &std::io::Error) -> bool {
+    if err.kind() == std::io::ErrorKind::Unsupported {
+        return true;
+    }
+    #[cfg(unix)]
+    if let Some(code) = err.raw_os_error() {
+        // EPERM (1) and EXDEV (18) are identical across Linux, macOS, and BSDs.
+        // EOPNOTSUPP / ENOSYS differ by Unix family (Linux/Android: 95/38; Darwin/BSD: 45/78).
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        if matches!(code, 1 | 18 | 38 | 95) {
+            return true;
+        }
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        ))]
+        if matches!(code, 1 | 18 | 45 | 78) {
+            return true;
+        }
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "android",
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "freebsd",
+            target_os = "openbsd",
+            target_os = "netbsd",
+            target_os = "dragonfly"
+        )))]
+        if matches!(code, 1 | 18) {
+            return true;
+        }
+    }
+    #[cfg(windows)]
+    if let Some(code) = err.raw_os_error() {
+        // ERROR_INVALID_FUNCTION (1) / ERROR_NOT_SUPPORTED (50) on FAT32/exFAT/network shares.
+        if matches!(code, 1 | 50) {
+            return true;
+        }
+    }
+    false
 }
 
 impl SecretStore for FileFallbackSecretStore {
@@ -145,42 +232,33 @@ impl SecretStore for FileFallbackSecretStore {
     }
 
     fn set_if_absent(&self, key: &str, value: &str) -> Result<String> {
+        if let Some(existing) = self.get(key)? {
+            return Ok(existing);
+        }
         ensure_dir_0700(&self.dir)?;
         let path = self.pass_path(key);
-        let mut opts = fs::OpenOptions::new();
-        opts.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            opts.mode(0o600);
-        }
-        match opts.open(&path) {
-            Ok(mut file) => {
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    if let Err(err) = file.set_permissions(fs::Permissions::from_mode(0o600)) {
-                        drop(file);
-                        let _ = fs::remove_file(&path);
-                        return Err(anyhow!(err).context(format!("chmod 0600 {}", path.display())));
-                    }
-                }
-                if let Err(err) = file
-                    .write_all(value.as_bytes())
-                    .and_then(|()| file.sync_all())
-                {
-                    drop(file);
-                    let _ = fs::remove_file(&path);
-                    return Err(anyhow!(err).context(format!("write {}", path.display())));
-                }
-                drop(file);
+        let tmp = write_temp_file_0600(&path, value.as_bytes())?;
+        let link_res = fs::hard_link(&tmp, &path);
+        let _ = fs::remove_file(&tmp);
+        match link_res {
+            Ok(()) => {
                 sync_parent(&path)?;
                 Ok(value.to_owned())
             }
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => self
                 .get(key)?
                 .ok_or_else(|| anyhow!("passphrase file {} disappeared concurrently", path.display())),
-            Err(err) => Err(anyhow!(err).context(format!("create {}", path.display()))),
+            Err(err) if is_hard_link_unsupported(&err) => {
+                if let Some(existing) = self.get(key)? {
+                    return Ok(existing);
+                }
+                self.create_new_passphrase_file(key, &path, value)
+            }
+            Err(err) => Err(anyhow!(err).context(format!(
+                "link {} -> {}",
+                tmp.display(),
+                path.display()
+            ))),
         }
     }
 
@@ -201,6 +279,8 @@ pub struct KeyStorage {
     dir: PathBuf,
     secret_store: Arc<dyn SecretStore>,
     argon2_override: Option<Argon2Params>,
+    #[cfg(test)]
+    fast_s2k_for_tests: bool,
     write_lock: Mutex<()>,
 }
 
@@ -212,6 +292,8 @@ impl KeyStorage {
             dir,
             secret_store,
             argon2_override: None,
+            #[cfg(test)]
+            fast_s2k_for_tests: false,
             write_lock: Mutex::new(()),
         }
     }
@@ -225,6 +307,15 @@ impl KeyStorage {
     /// Override the Argon2id parameters used when encrypting v6 secrets at rest.
     pub fn with_argon2_params(mut self, params: Argon2Params) -> Self {
         self.argon2_override = Some(params);
+        self
+    }
+
+    /// Test-only helper enabling fast KDF parameters for both v6 (Argon2id) and
+    /// v4 (iterated S2K) keys. Never compiled into production builds.
+    #[cfg(test)]
+    pub fn with_fast_kdf_for_tests(mut self) -> Self {
+        self.argon2_override = Some(Argon2Params::CHEAP_FOR_TESTS);
+        self.fast_s2k_for_tests = true;
         self
     }
 
@@ -261,7 +352,13 @@ impl KeyStorage {
         ensure_dir_0700(&self.dir)?;
         let passphrase = self.get_or_mint_passphrase(jid)?;
         let password = Password::from(passphrase.as_slice());
-        let encrypted = encrypt_cert_secrets(cert, &password, self.argon2_override)?;
+        let encrypted = encrypt_cert_secrets(
+            cert,
+            &password,
+            self.argon2_override,
+            #[cfg(test)]
+            self.fast_s2k_for_tests,
+        )?;
         let armored = encrypted
             .as_tsk()
             .armored()
@@ -313,7 +410,13 @@ impl KeyStorage {
             if !cert.is_tsk() {
                 return Err(anyhow!("secondary key #{idx} contains no secret material"));
             }
-            let encrypted = encrypt_cert_secrets(cert, &password, self.argon2_override)?;
+            let encrypted = encrypt_cert_secrets(
+                cert,
+                &password,
+                self.argon2_override,
+                #[cfg(test)]
+                self.fast_s2k_for_tests,
+            )?;
             let armored = encrypted
                 .as_tsk()
                 .armored()
@@ -397,6 +500,9 @@ impl KeyStorage {
         let bytes = B64
             .decode(encoded.trim())
             .context("stored passphrase is not valid base64")?;
+        if bytes.is_empty() {
+            return Err(anyhow!("stored passphrase is empty"));
+        }
         Ok(Some(ZeroizingBytes::new(bytes)))
     }
 
@@ -413,6 +519,9 @@ impl KeyStorage {
         let stored_bytes = B64
             .decode(stored_encoded.trim())
             .context("stored passphrase is not valid base64")?;
+        if stored_bytes.is_empty() {
+            return Err(anyhow!("stored passphrase is empty"));
+        }
         Ok(ZeroizingBytes::new(stored_bytes))
     }
 }
@@ -458,15 +567,7 @@ pub fn sanitize_jid(jid: &str) -> String {
         .collect()
 }
 
-/// Atomically write `data` to `path` with Unix `0o600` permissions on both the
-/// unique sibling temp file (`create_new(true)` + `mode(0o600)`) and the
-/// destination, flushing both file and parent directory. Never alters
-/// permissions on pre-existing parent directories.
-pub fn atomic_write_0600(path: &Path, data: &[u8]) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        create_missing_dirs_0700(parent)?;
-    }
-
+fn write_temp_file_0600(path: &Path, data: &[u8]) -> Result<PathBuf> {
     let pid = std::process::id();
     let mut last_err = None;
     let mut created: Option<(PathBuf, fs::File)> = None;
@@ -525,7 +626,19 @@ pub fn atomic_write_0600(path: &Path, data: &[u8]) -> Result<()> {
         return Err(anyhow!(err).context(format!("write & sync {}", tmp.display())));
     }
     drop(file);
+    Ok(tmp)
+}
 
+/// Atomically write `data` to `path` with Unix `0o600` permissions on both the
+/// unique sibling temp file (`create_new(true)` + `mode(0o600)`) and the
+/// destination, flushing both file and parent directory. Never alters
+/// permissions on pre-existing parent directories.
+pub fn atomic_write_0600(path: &Path, data: &[u8]) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        create_missing_dirs_0700(parent)?;
+    }
+
+    let tmp = write_temp_file_0600(path, data)?;
     if let Err(err) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
         return Err(anyhow!(err).context(format!("rename {} -> {}", tmp.display(), path.display())));
@@ -605,6 +718,7 @@ fn encrypt_cert_secrets(
     cert: Cert,
     password: &Password,
     override_params: Option<Argon2Params>,
+    #[cfg(test)] fast_v4_s2k: bool,
 ) -> Result<Cert> {
     let mut packets: Vec<Packet> = Vec::new();
     for packet in cert.into_tsk().into_packets() {
@@ -614,6 +728,8 @@ fn encrypt_cert_secrets(
                     key,
                     password,
                     override_params,
+                    #[cfg(test)]
+                    fast_v4_s2k,
                 )?));
             }
             Packet::SecretSubkey(key) => {
@@ -621,6 +737,8 @@ fn encrypt_cert_secrets(
                     key,
                     password,
                     override_params,
+                    #[cfg(test)]
+                    fast_v4_s2k,
                 )?));
             }
             other => packets.push(other),
@@ -633,6 +751,7 @@ fn encrypt_key_secret<R: key::KeyRole>(
     key: Key<key::SecretParts, R>,
     password: &Password,
     override_params: Option<Argon2Params>,
+    #[cfg(test)] fast_v4_s2k: bool,
 ) -> Result<Key<key::SecretParts, R>> {
     if key.version() >= 6 {
         if let Some(params) = override_params {
@@ -650,15 +769,18 @@ fn encrypt_key_secret<R: key::KeyRole>(
                 }
             }
         }
-    } else if override_params.is_some() {
-        let s2k = S2K::new_iterated(HashAlgorithm::SHA256, 1024).context("build fast v4 S2K")?;
-        let (pub_key, mut secret) = key.take_secret();
-        secret
-            .encrypt_in_place_with(&pub_key, s2k, SymmetricAlgorithm::AES256, None, password)
-            .context("encrypt v4 secret key")?;
-        let (out, _) = pub_key.add_secret(secret);
-        Ok(out)
     } else {
+        #[cfg(test)]
+        if fast_v4_s2k {
+            let s2k = S2K::new_iterated(openpgp::types::HashAlgorithm::SHA256, 1024)
+                .context("build fast v4 S2K")?;
+            let (pub_key, mut secret) = key.take_secret();
+            secret
+                .encrypt_in_place_with(&pub_key, s2k, SymmetricAlgorithm::AES256, None, password)
+                .context("encrypt v4 secret key")?;
+            let (out, _) = pub_key.add_secret(secret);
+            return Ok(out);
+        }
         key.encrypt_secret(password)
             .context("encrypt v4 secret key with default S2K")
     }
@@ -746,7 +868,7 @@ mod tests {
     fn primary_and_secondary_save_load_roundtrip_and_0600_permissions() {
         let dir = tempfile::tempdir().unwrap();
         let storage = KeyStorage::with_file_fallback(dir.path().to_path_buf())
-            .with_argon2_params(Argon2Params::CHEAP_FOR_TESTS);
+            .with_fast_kdf_for_tests();
 
         let jid = "alice@example.com";
         let primary = generate_key("xmpp:alice@example.com", KeyProfile::V6Pqc).unwrap();
@@ -818,7 +940,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Arc::new(MemoryKeychainStore(Mutex::new(HashMap::new())));
         let storage = KeyStorage::new(dir.path().to_path_buf(), store)
-            .with_argon2_params(Argon2Params::CHEAP_FOR_TESTS);
+            .with_fast_kdf_for_tests();
 
         let key = generate_key("xmpp:bob@example.com", KeyProfile::V6Pqc).unwrap();
         let backed = storage
@@ -891,7 +1013,7 @@ mod tests {
     fn load_secondary_reloads_all_three_persisted_secondary_keys() {
         let dir = tempfile::tempdir().unwrap();
         let storage = KeyStorage::with_file_fallback(dir.path().to_path_buf())
-            .with_argon2_params(Argon2Params::CHEAP_FOR_TESTS);
+            .with_fast_kdf_for_tests();
         let jid = "multi@example.com";
 
         let k1 = generate_key("xmpp:multi@example.com", KeyProfile::V6Pqc).unwrap();
@@ -918,7 +1040,7 @@ mod tests {
     fn load_secondary_skips_corrupted_armored_block_and_loads_intact_keys() {
         let dir = tempfile::tempdir().unwrap();
         let storage = KeyStorage::with_file_fallback(dir.path().to_path_buf())
-            .with_argon2_params(Argon2Params::CHEAP_FOR_TESTS);
+            .with_fast_kdf_for_tests();
         let jid = "corrupt-sec@example.com";
 
         let primary = generate_key("xmpp:corrupt-sec@example.com", KeyProfile::V6Pqc).unwrap();
@@ -953,5 +1075,156 @@ mod tests {
         let reloaded_sec = storage.load_secondary(jid).unwrap();
         let fps: Vec<String> = reloaded_sec.into_iter().map(|b| b.fingerprint).collect();
         assert_eq!(fps, vec![s1.fingerprint, s2.fingerprint]);
+    }
+
+    #[test]
+    fn file_fallback_set_if_absent_is_atomic_under_concurrency_and_never_exposes_empty_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(FileFallbackSecretStore::new(dir.path().to_path_buf()));
+        let key = "openpgp_passphrase:race@example.com";
+
+        let handles: Vec<_> = (0..12)
+            .map(|i| {
+                let s = Arc::clone(&store);
+                std::thread::spawn(move || {
+                    let candidate = format!("passphrase-candidate-{i:02}-{}", "x".repeat(32));
+                    let effective = s.set_if_absent(key, &candidate).unwrap();
+                    assert!(
+                        !effective.is_empty(),
+                        "set_if_absent must never return empty"
+                    );
+                    effective
+                })
+            })
+            .collect();
+
+        let results: Vec<String> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        let winner = &results[0];
+        for r in &results {
+            assert_eq!(
+                r, winner,
+                "every concurrent caller must observe the same winning secret"
+            );
+        }
+        assert_eq!(store.get(key).unwrap().as_deref(), Some(winner.as_str()));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(store.pass_path(key))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+    }
+
+    #[test]
+    fn empty_stored_passphrase_is_rejected_on_read_and_mint() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Arc::new(FileFallbackSecretStore::new(dir.path().to_path_buf()));
+        let jid = "empty-pass@example.com";
+        let secret_store: Arc<dyn SecretStore> = store.clone();
+        let storage = KeyStorage::new(dir.path().to_path_buf(), secret_store)
+            .with_fast_kdf_for_tests();
+
+        // Simulate a pre-existing 0-byte .pass file on disk.
+        let pass_path = store.pass_path(&secret_store_key(jid));
+        fs::write(&pass_path, b"").unwrap();
+
+        let err = storage
+            .read_passphrase(jid)
+            .expect_err("read_passphrase must reject empty decoded passphrase");
+        assert!(format!("{err:#}").contains("empty"));
+
+        let err = storage
+            .get_or_mint_passphrase(jid)
+            .expect_err("get_or_mint_passphrase must reject empty stored passphrase");
+        assert!(format!("{err:#}").contains("empty"));
+
+        // Also test a SecretStore whose set_if_absent returns an empty value concurrently.
+        struct EmptyReturningStore;
+        impl SecretStore for EmptyReturningStore {
+            fn get(&self, _key: &str) -> Result<Option<String>> {
+                Ok(None)
+            }
+            fn set(&self, _key: &str, _value: &str) -> Result<()> {
+                Ok(())
+            }
+            fn delete(&self, _key: &str) -> Result<()> {
+                Ok(())
+            }
+            fn set_if_absent(&self, _key: &str, _value: &str) -> Result<String> {
+                Ok("   ".to_string())
+            }
+        }
+        let empty_storage =
+            KeyStorage::new(dir.path().to_path_buf(), Arc::new(EmptyReturningStore))
+                .with_fast_kdf_for_tests();
+        let err = empty_storage
+            .get_or_mint_passphrase(jid)
+            .expect_err("get_or_mint_passphrase must reject empty value from set_if_absent");
+        assert!(format!("{err:#}").contains("empty"));
+    }
+
+    #[test]
+    fn file_fallback_set_if_absent_is_idempotent_cleans_temp_files_and_supports_create_new_fallback()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FileFallbackSecretStore::new(dir.path().to_path_buf());
+        let key = "openpgp_passphrase:idempotent@example.com";
+
+        let first = store.set_if_absent(key, "initial-secret-value").unwrap();
+        assert_eq!(first, "initial-secret-value");
+
+        // Second call must return existing value without overwriting and leave zero temp files.
+        let second = store.set_if_absent(key, "replacement-must-not-win").unwrap();
+        assert_eq!(second, "initial-secret-value");
+        assert_eq!(
+            store.get(key).unwrap().as_deref(),
+            Some("initial-secret-value")
+        );
+
+        let entries: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(entries.len(), 1, "no leftover temp files expected: {entries:?}");
+        assert!(
+            entries[0].ends_with(".pass"),
+            "only .pass file should remain: {entries:?}"
+        );
+
+        // Verify hard-link unsupported classifier and create_new fallback path directly.
+        assert!(is_hard_link_unsupported(&std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "hard links unsupported",
+        )));
+        #[cfg(unix)]
+        {
+            assert!(is_hard_link_unsupported(&std::io::Error::from_raw_os_error(1)));
+            assert!(is_hard_link_unsupported(&std::io::Error::from_raw_os_error(18)));
+        }
+        assert!(!is_hard_link_unsupported(&std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "exists",
+        )));
+
+        let fallback_key = "openpgp_passphrase:no-hardlink@example.com";
+        let fallback_path = store.pass_path(fallback_key);
+        let created = store
+            .create_new_passphrase_file(fallback_key, &fallback_path, "fallback-secret")
+            .unwrap();
+        assert_eq!(created, "fallback-secret");
+        let existing = store
+            .create_new_passphrase_file(fallback_key, &fallback_path, "must-not-overwrite")
+            .unwrap();
+        assert_eq!(existing, "fallback-secret");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&fallback_path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
     }
 }

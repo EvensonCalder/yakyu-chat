@@ -1,5 +1,5 @@
 // @scope.file app.stores.theme_store
-// @hash sha256:6aaf7ebe6d49a26d
+// @hash sha256:f0f980d761f2e582
 // @ref default app.themes.builtins.index sha256:cfcca2ec796efaab
 // Persistent localStorage-backed Zustand store managing the active built-in or custom theme, user CSS snippets, and accent overrides with one-time migration from legacy `fluux` default to `paper`.
 // Resolves stored accent snapshots against current theme presets by name via `resolveAccentPreset`.
@@ -32,6 +32,8 @@ interface ThemeState extends PersistedThemeState {
   toggleSnippet: (id: string) => void
   /** Add a new CSS snippet */
   addSnippet: (filename: string, css: string) => void
+  /** Update an existing CSS snippet (preserving enabled state and handling renames) */
+  updateSnippet: (oldId: string, filename: string, css: string) => void
   /** Remove a snippet by ID */
   removeSnippet: (id: string) => void
   /** Set a user accent override (persisted across sessions) */
@@ -147,6 +149,24 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       const id = snippetId(filename)
       const existing = get().snippets.filter((s) => s.id !== id)
       const snippets = [...existing, { id, filename, enabled: true, css }]
+      set({ snippets })
+      persistState({ ...get(), snippets })
+    },
+
+    updateSnippet: (oldId, filename, css) => {
+      const newId = snippetId(filename)
+      const current = get().snippets
+      const existingIndex = current.findIndex((s) => s.id === oldId)
+      const enabled = existingIndex >= 0 ? current[existingIndex].enabled : true
+      const filtered = current.filter((s) => s.id !== oldId && s.id !== newId)
+      const updated = { id: newId, filename, enabled, css }
+      const snippets = existingIndex >= 0
+        ? [
+            ...filtered.slice(0, Math.min(existingIndex, filtered.length)),
+            updated,
+            ...filtered.slice(Math.min(existingIndex, filtered.length)),
+          ]
+        : [...filtered, updated]
       set({ snippets })
       persistState({ ...get(), snippets })
     },

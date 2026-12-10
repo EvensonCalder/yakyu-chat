@@ -1,6 +1,7 @@
 // @scope.file app.hooks.use_keyboard_shortcuts
-// @hash sha256:80f5c9c68285ab20
+// @hash sha256:9fb31aab41ae8e8d
 // @ref default app.stores.advanced_mode_store sha256:b7efd5b234f8ea40
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default sdk.provider.sdkstores_context sha256:a2581767bce72f3d
 // Registers global window keyboard shortcuts, cross-platform key matching (including physical e.code for Alt combos and AZERTY digit handling), shortcut label formatting, and the layered Escape priority chain.
 // Reads chat, room, modal, settings, and advanced-mode stores non-reactively via getState() at keypress time to prevent render loops during MAM sync.
@@ -9,6 +10,7 @@ import { useModalStore } from '@/stores/modalStore'
 import { useSDKStores } from '@fluux/sdk'
 import { useSettingsStore } from '../stores/settingsStore'
 import { isAdvancedMode } from '@/stores/advancedModeStore'
+import { isImeComposingKey } from '@/utils/ime'
 
 export interface ShortcutDefinition {
   key: string
@@ -524,7 +526,7 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): Shor
       // this key — don't let the global shortcut chain act on it too. In particular,
       // this is what lets composer Escape (cancel reply/edit) keep winning over the
       // conversation catch-up fallthrough below.
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || isImeComposingKey(e)) return
 
       // Don't trigger shortcuts when typing in input fields (except for specific ones)
       const target = e.target as HTMLElement

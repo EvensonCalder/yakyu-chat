@@ -1,5 +1,5 @@
 // @scope.file app.stores.reaction_mention_store
-// @hash sha256:f76d2def1711ea75
+// @hash sha256:c3ba4efb0e538981
 // In-memory Zustand store tracking unread reaction-mention notices per conversation for banner display.
 // Deduplicates mentions by ID within each conversation and prunes empty map keys when dismissed or cleared.
 
@@ -19,6 +19,7 @@ interface ReactionMentionState {
   addMention: (m: ReactionMention) => void
   dismissMention: (conversationId: string, id: string) => void
   clearConversation: (conversationId: string) => void
+  clearAll: () => void
 }
 
 export const useReactionMentionStore = create<ReactionMentionState>((set) => ({
@@ -41,6 +42,7 @@ export const useReactionMentionStore = create<ReactionMentionState>((set) => ({
     next.delete(conversationId)
     return { mentions: next }
   }),
+  clearAll: () => set((s) => (s.mentions.size === 0 ? s : { mentions: new Map() })),
 }))
 
 export const reactionMentionStore = useReactionMentionStore

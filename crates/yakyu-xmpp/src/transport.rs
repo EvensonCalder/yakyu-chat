@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.transport
-// @hash sha256:ed0b9148ec504d36
+// @hash sha256:769ab05a20f104f6
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // Define the platform-agnostic `XmppTransport` async trait, `TransportFrame` enum, and incremental `XmlStreamFramer` supporting both RFC 6120 TCP streams and RFC 7395 WebSocket frames.
@@ -8,6 +8,7 @@
 use std::collections::VecDeque;
 use std::str::FromStr;
 
+use bytes::{Buf, BytesMut};
 use minidom::Element;
 use serde::{Deserialize, Serialize};
 
@@ -282,7 +283,7 @@ impl ScanState {
 /// Incremental streaming XML framer for RFC 6120 TCP streams and RFC 7395 WebSocket messages.
 #[derive(Debug, Clone)]
 pub struct XmlStreamFramer {
-    buf: Vec<u8>,
+    buf: BytesMut,
     valid_utf8_len: usize,
     scan: ScanState,
     ready: VecDeque<TransportFrame>,
@@ -300,7 +301,7 @@ impl Default for XmlStreamFramer {
 impl XmlStreamFramer {
     pub fn new() -> Self {
         Self {
-            buf: Vec::new(),
+            buf: BytesMut::new(),
             valid_utf8_len: 0,
             scan: ScanState::default(),
             ready: VecDeque::new(),
@@ -347,15 +348,31 @@ impl XmlStreamFramer {
         self.ready.pop_front()
     }
 
+    /// Take any deferred framing/XML error that occurred while lazily draining buffered bytes
+    /// after a >[`MAX_READY_FRAMES`] burst.
+    pub fn take_pending_error(&mut self) -> Option<XmppError> {
+        self.pending_error.take().map(XmppError::Xml)
+    }
+
+    /// Pop the next decoded frame or surface any deferred XML framing error once all preceding
+    /// valid frames have been drained, ensuring errors after >[`MAX_READY_FRAMES`] bursts are
+    /// never swallowed as EOF or deadlocked waiting for more bytes.
+    pub fn try_next_frame(&mut self) -> Result<Option<TransportFrame>> {
+        if let Some(frame) = self.next_frame() {
+            return Ok(Some(frame));
+        }
+        if let Some(err) = self.take_pending_error() {
+            return Err(err);
+        }
+        Ok(None)
+    }
+
     /// Parse a standalone WebSocket text frame (or chunk) and return all extracted frames.
     pub fn parse_frame_str(&mut self, xml: &str) -> Result<Vec<TransportFrame>> {
         self.push_str(xml)?;
         let mut out = Vec::new();
-        while let Some(f) = self.next_frame() {
+        while let Some(f) = self.try_next_frame()? {
             out.push(f);
-        }
-        if let Some(err_msg) = self.pending_error.take() {
-            return Err(XmppError::Xml(err_msg));
         }
         Ok(out)
     }
@@ -391,7 +408,7 @@ impl XmlStreamFramer {
                 return Ok(());
             };
 
-            self.buf.drain(..consumed);
+            self.buf.advance(consumed);
             self.valid_utf8_len = self.valid_utf8_len.saturating_sub(consumed);
             self.scan.reset_frame();
 
@@ -1187,5 +1204,39 @@ mod tests {
             deep.push_str("<a>");
         }
         assert!(deep_framer.push_str(&deep).is_err());
+    }
+
+    #[test]
+    fn framer_surfaces_error_after_over_64_frame_burst_without_swallowing_or_deadlock() {
+        let mut framer = XmlStreamFramer::new();
+        // 70 valid frames followed by malformed XML in a single chunk:
+        // push_str() stops at MAX_READY_FRAMES (64), leaving 6 valid frames + error in buf.
+        let mut payload = "<r xmlns='urn:xmpp:sm:3'/>".repeat(70);
+        payload.push_str("<!DOCTYPE evil [<!ENTITY x 'y'>]>");
+        framer.push_str(&payload).unwrap();
+
+        let mut decoded = 0usize;
+        let mut surfaced_err: Option<XmppError> = None;
+        loop {
+            match framer.try_next_frame() {
+                Ok(Some(TransportFrame::Element(el))) if el.is("r", ns::SM) => {
+                    decoded += 1;
+                }
+                Ok(Some(other)) => panic!("unexpected frame {other:?}"),
+                Ok(None) => break,
+                Err(err) => {
+                    surfaced_err = Some(err);
+                    break;
+                }
+            }
+        }
+        assert_eq!(
+            decoded, 70,
+            "all 70 valid frames before the malformed XML must be delivered"
+        );
+        assert!(
+            matches!(surfaced_err, Some(XmppError::Xml(_))),
+            "deferred XML error after >64-frame burst must be surfaced via try_next_frame(), got {surfaced_err:?}"
+        );
     }
 }

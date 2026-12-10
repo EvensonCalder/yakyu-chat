@@ -1,13 +1,13 @@
 // @scope.file tauri.notifications.mod
-// @hash sha256:6f36ff2ef3b22a13
-// @ref default tauri.core_host sha256:2c2ae782b9102bb5
+// @hash sha256:0d8c9ddff7829133
+// @ref default tauri.core_host sha256:84775050f47e373a
 // @ref default tauri.notifications.backend sha256:99082b555f9d9b40
-// @ref default tauri.notifications.linux sha256:3a818d8a64a6521b
-// @ref default tauri.notifications.macos sha256:43b18ce75e09c823
-// @ref default tauri.notifications.windows sha256:5a08ce548b64dcde
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// Coordinate cross-platform local notification posting, dismissal, permission commands, conversation-kind click routing (`ConversationKind::Groupchat` -> `"room"`, `ConversationKind::Chat` -> `"conversation"`), and listener-readiness resets across headless WebView destruction/recreation so notification activations are never lost.
+// @ref default tauri.notifications.linux sha256:a0fd37c3f69ba1ae
+// @ref default tauri.notifications.macos sha256:3bac864d77b76b57
+// @ref default tauri.notifications.windows sha256:a8db41d08c463d3d
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_store.models sha256:51c023e139129147
+// Coordinate cross-platform local notification posting (sync helper `post_notification_sync` for blocking-pool core callers and async `spawn_blocking` Tauri IPC command `post_notification` so OS notification I/O never stalls the main/UI thread), dismissal, permission commands, conversation-kind click routing (`ConversationKind::Groupchat` -> `"room"`, `ConversationKind::Chat` -> `"conversation"`), and listener-readiness resets across headless WebView destruction/recreation so notification activations are never lost.
 
 //! Native notification presentation + click routing.
 //!
@@ -104,10 +104,32 @@ pub(crate) fn activate_target(target: NavTarget) {
     }
 }
 
+/// Synchronously post a [`NativeNotification`] through the active desktop OS backend.
+///
+/// Internal callers already executing on a blocking worker thread (such as
+/// [`post_core_notification`]) call this directly, while the [`post_notification`]
+/// Tauri IPC command offloads it via [`tauri::async_runtime::spawn_blocking`] so
+/// D-Bus / WinRT / `UNUserNotificationCenter` I/O never blocks the main UI thread.
+pub(crate) fn post_notification_sync(notification: NativeNotification) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return macos::post(notification);
+    #[cfg(target_os = "linux")]
+    return linux::post(notification);
+    #[cfg(target_os = "windows")]
+    return windows::post(notification);
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        let _ = notification;
+        Err("native desktop notifications are unsupported on this platform".to_string())
+    }
+}
+
 // Tauri commands take their arguments flat, one per JS payload field.
+// Async so Tauri dispatches OS notification posting via `spawn_blocking` off the
+// main/UI thread (preventing D-Bus / WinRT / UNUserNotificationCenter I/O stalls).
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
-pub fn post_notification(
+pub async fn post_notification(
     title: String,
     body: String,
     nav_type: String,
@@ -130,16 +152,9 @@ pub fn post_notification(
         silent,
     };
 
-    #[cfg(target_os = "macos")]
-    return macos::post(notification);
-    #[cfg(target_os = "linux")]
-    return linux::post(notification);
-    #[cfg(target_os = "windows")]
-    return windows::post(notification);
-    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
-    let _ = notification;
-    #[allow(unreachable_code)]
-    Err("native desktop notifications are unsupported on this platform".to_string())
+    tauri::async_runtime::spawn_blocking(move || post_notification_sync(notification))
+        .await
+        .map_err(|e| format!("notification task failed: {e}"))?
 }
 
 // Async so Tauri runs them off the main thread: the macOS helpers block on an
@@ -199,20 +214,26 @@ pub fn nav_target_for_core_notification(payload: &yakyu_core::NotificationPayloa
     }
 }
 
+/// Build a [`NativeNotification`] from a `yakyu-core` [`yakyu_core::NotificationPayload`],
+/// routing clicks using `payload.conversation_kind`.
+fn native_notification_for_core_payload(
+    payload: &yakyu_core::NotificationPayload,
+) -> NativeNotification {
+    let target = nav_target_for_core_notification(payload);
+    NativeNotification {
+        title: payload.title.clone(),
+        body: payload.body.clone(),
+        target,
+        avatar_path: None,
+        silent: false,
+    }
+}
+
 /// Post a desktop OS notification directly from a `yakyu-core` [`yakyu_core::NotificationPayload`],
 /// routing clicks using `payload.conversation_kind`.
+/// Callers must invoke this from a blocking thread pool (e.g. `spawn_blocking`).
 pub fn post_core_notification(payload: &yakyu_core::NotificationPayload) -> Result<(), String> {
-    let target = nav_target_for_core_notification(payload);
-    post_notification(
-        payload.title.clone(),
-        payload.body.clone(),
-        target.nav_type,
-        target.nav_target,
-        target.message_id,
-        target.account_id,
-        None,
-        false,
-    )
+    post_notification_sync(native_notification_for_core_payload(payload))
 }
 
 /// Atomically swap notification listener readiness under `ROUTING_STATE` and return
@@ -441,5 +462,49 @@ mod tests {
 
         // Clean up global test state.
         reset_listener_ready();
+    }
+
+    #[test]
+    fn post_notification_command_is_async_send_and_core_builder_preserves_fields() {
+        fn assert_send_future<F: std::future::Future<Output = Result<(), String>> + Send>(_: F) {}
+        let _: fn(NativeNotification) -> Result<(), String> = post_notification_sync;
+
+        // Constructing the future without polling proves `post_notification` is an async
+        // Tauri command with a `Send` future (offloaded via `spawn_blocking`) without
+        // triggering a real OS notification popup in headless CI.
+        let fut = post_notification(
+            "Title".to_string(),
+            "Body".to_string(),
+            "conversation".to_string(),
+            "alice@example.com".to_string(),
+            Some("msg-1".to_string()),
+            Some("me@example.com".to_string()),
+            None,
+            true,
+        );
+        assert_send_future(fut);
+
+        let payload = NotificationPayload {
+            account_jid: "me@example.com".to_string(),
+            conversation_jid: "ops@rooms.example.com".to_string(),
+            conversation_kind: ConversationKind::Groupchat,
+            message_id: "msg-99".to_string(),
+            title: "Ops".to_string(),
+            body: "Alert".to_string(),
+            sender: "bob".to_string(),
+            is_encrypted: true,
+            is_pqc: true,
+            unread_total: 3,
+            timestamp_ms: 1_700_000_000_000,
+        };
+        let native = native_notification_for_core_payload(&payload);
+        assert_eq!(native.title, "Ops");
+        assert_eq!(native.body, "Alert");
+        assert_eq!(native.target.nav_type, "room");
+        assert_eq!(native.target.nav_target, "ops@rooms.example.com");
+        assert_eq!(native.target.message_id.as_deref(), Some("msg-99"));
+        assert_eq!(native.target.account_id.as_deref(), Some("me@example.com"));
+        assert_eq!(native.avatar_path, None);
+        assert!(!native.silent);
     }
 }

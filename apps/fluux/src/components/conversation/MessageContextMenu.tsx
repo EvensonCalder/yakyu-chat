@@ -1,7 +1,8 @@
 // @scope.file app.components.conversation.message_context_menu
-// @hash sha256:b140fe6739a4cc96
+// @hash sha256:4d3e1f72317c6df9
 // @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // @ref default app.utils.clipboard sha256:f41505c6f890b4be
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.utils.open_in_browser sha256:b572e50b3d682716
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
@@ -16,6 +17,7 @@ import { MenuButton } from '../sidebar-components/SidebarListMenu'
 import { TOOLBAR_REACTIONS } from './MessageToolbar'
 import { extractLinks } from '../../utils/messageStyles'
 import { copyToClipboard } from '@/utils/clipboard'
+import { isImeComposingKey } from '@/utils/ime'
 import { openInBrowser } from '@/utils/openInBrowser'
 import { MessageActionRows } from './MessageActionRows'
 import type { ContextMenuState } from '@/hooks/useContextMenu'
@@ -201,6 +203,7 @@ export function MessageContextMenu({
       // the picker's search field still takes focus.
       // The picker's search field swallows Escape before the document sees it, so the menu takes it first.
       onKeyDownCapture={(e) => {
+        if (isImeComposingKey(e)) return
         if (e.key !== 'Escape') return
         e.stopPropagation()
         menu.close()

@@ -1,5 +1,5 @@
 // @scope.file app.components.settings_components.appearance_settings
-// @hash sha256:49976831ddec2b38
+// @hash sha256:22e541b95defe3d5
 // @ref default app.themes.builtins.index sha256:cfcca2ec796efaab
 // Manage theme mode (dark/light/system), layout density, built-in and imported JSON themes, accent presets, and toggleable custom CSS snippets with an inline editor modal. Validates imported theme JSON (`id`, `name`, `variables`) before installation and prevents removing built-in themes.
 import { useRef, useState } from 'react'
@@ -60,41 +60,34 @@ function ThemeCard({
   const swatches = isDark ? theme.swatches?.dark : theme.swatches?.light
 
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={`relative flex min-w-0 flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all text-start
-        ${isActive
-          ? 'border-fluux-brand bg-fluux-brand/10'
-          : 'border-fluux-border bg-fluux-bg hover:border-fluux-muted'
-        }`}
-    >
-      <ThemeSwatches colors={swatches} />
-      <span className={`text-xs font-medium break-words leading-tight w-full text-center ${isActive ? 'text-fluux-text' : 'text-fluux-muted'}`}>
-        {theme.name}
-      </span>
+    <div className="relative flex min-w-0">
+      <button
+        type="button"
+        onClick={onSelect}
+        aria-pressed={isActive}
+        className={`flex flex-1 min-w-0 flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all text-start
+          ${isActive
+            ? 'border-fluux-brand bg-fluux-brand/10'
+            : 'border-fluux-border bg-fluux-bg hover:border-fluux-muted'
+          }`}
+      >
+        <ThemeSwatches colors={swatches} />
+        <span className={`text-xs font-medium break-words leading-tight w-full text-center ${isActive ? 'text-fluux-text' : 'text-fluux-muted'}`}>
+          {theme.name}
+        </span>
+      </button>
       {!isBuiltIn && onRemove && (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={(e) => {
-            e.stopPropagation()
-            onRemove()
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.stopPropagation()
-              e.preventDefault()
-              onRemove()
-            }
-          }}
+        <button
+          type="button"
+          onClick={onRemove}
           className="absolute -top-1.5 -end-1.5 p-0.5 rounded-full bg-fluux-surface text-fluux-muted hover:text-fluux-error hover:bg-fluux-hover transition-colors cursor-pointer"
+          aria-label={`${t('common.remove')} ${theme.name}`}
           title={t('common.remove')}
         >
           <Trash2 className="size-3" />
-        </div>
+        </button>
       )}
-    </button>
+    </div>
   )
 }
 
@@ -218,6 +211,7 @@ export function AppearanceSettings() {
   const snippets = useThemeStore((s) => s.snippets)
   const toggleSnippet = useThemeStore((s) => s.toggleSnippet)
   const addSnippet = useThemeStore((s) => s.addSnippet)
+  const updateSnippet = useThemeStore((s) => s.updateSnippet)
   const removeSnippet = useThemeStore((s) => s.removeSnippet)
 
   const themeInputRef = useRef<HTMLInputElement>(null)
@@ -412,6 +406,7 @@ export function AppearanceSettings() {
                         type="button"
                         onClick={() => setEditingSnippet(snippet)}
                         className="p-1 text-fluux-muted hover:text-fluux-text transition-colors"
+                        aria-label={t('settings.editSnippet')}
                         title={t('settings.editSnippet')}
                       >
                         <Pencil className="size-3.5" />
@@ -420,6 +415,7 @@ export function AppearanceSettings() {
                         type="button"
                         onClick={() => removeSnippet(snippet.id)}
                         className="p-1 text-fluux-muted hover:text-fluux-error transition-colors"
+                        aria-label={t('settings.removeTheme')}
                         title={t('settings.removeTheme')}
                       >
                         <Trash2 className="size-3.5" />
@@ -453,7 +449,8 @@ export function AppearanceSettings() {
             setEditingSnippet(null)
           }}
           onSave={(filename, css) => {
-            addSnippet(filename, css)
+            if (editingSnippet) updateSnippet(editingSnippet.id, filename, css)
+            else addSnippet(filename, css)
           }}
         />
       )}

@@ -1,5 +1,5 @@
 // @scope.file app.utils.unread_widget
-// @hash sha256:3ff219f6b2b611b9
+// @hash sha256:11b2a5d6288c4a7b
 // @ref default app.platform.apple.widget_support sha256:8aab67be8870b529
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.push_badge sha256:256777c6b49fb7b2
@@ -74,9 +74,20 @@ function toRow(row: UnreadConversation): UnreadWidgetRow {
 // Writes reach native code in order, so a stale list cannot land after a newer one or after a clear.
 // The desktop writer owns its file; only iOS has extension-side membership mutations.
 let shared: string | null = null
+let sharedHasList = false
 let writes: Promise<void> = Promise.resolve()
+let consecutiveErrors = 0
+let retryNotBefore = 0
+const MAX_CONSECUTIVE_ERRORS = 3
+const BASE_BACKOFF_MS = 2_000
+const MAX_BACKOFF_MS = 60_000
+
+function isPermanentWidgetStorageUnavailable(err: unknown): boolean {
+  const message = typeof err === 'string' ? err : err instanceof Error ? err.message : String(err ?? '')
+  return /widget storage unavailable/i.test(message)
+}
 const standaloneStores = () => ({ chat: chatStore, connection: connectionStore, room: roomStore })
-let active: { stop: () => void; cancel: () => void; connection: typeof connectionStore } | undefined
+let active: { stop: () => void; cancel: () => void; schedule: (refresh?: boolean) => void; connection: typeof connectionStore } | undefined
 // The account being signed out: nothing is published for it until the app has another one.
 let clearedAccount: string | null = null
 // Ends the block when the session itself ends, however the publisher was stopped by then.
@@ -85,12 +96,16 @@ let releaseBlock: (() => void) | undefined
 async function write(list: UnreadWidgetList | null, refresh = false, badge?: PushBadgeState): Promise<void> {
   if (!widgetSessionSupported()) return
   const desktop = platform().os === 'macos'
-  const serialized = JSON.stringify(list && { ...list, updated: 0 })
-  const initial = list !== null && (shared === null || shared === 'null')
+  const serialized = JSON.stringify({
+    list: list && { ...list, updated: 0 },
+    badge: badge && { ...badge, updated: 0 },
+  })
+  const initial = list !== null && (shared === null || !sharedHasList)
   const renew = refresh || (initial && desktop && platform().publishesUnreadWidget)
-  // Desktop retains its session cache and heartbeat; iOS rechecks extension-writable files.
-  if (desktop && !renew && serialized === shared) return
-  if (desktop) shared = serialized
+  // Deduplicate unchanged snapshots across both macOS and iOS unless explicitly renewed (foreground/wake/heartbeat).
+  if (!renew && serialized === shared) return
+  shared = serialized
+  sharedHasList = list !== null
   try {
     // One projection owns membership even when the number of unread conversations is unchanged.
     // The extension also writes both files: native code, not our last call, decides what is current.
@@ -99,9 +114,27 @@ async function write(list: UnreadWidgetList | null, refresh = false, badge?: Pus
     const result = await invoke<WidgetWriteResult | undefined>('plugin:widgets|set_unread_list', {
       list, ...(renew ? { heartbeat: true } : {}),
     })
+    consecutiveErrors = 0
+    retryNotBefore = 0
     if (!observeWidgetSupport(result)) active?.stop()
   } catch (err) {
-    if (desktop) shared = null
+    if (isPermanentWidgetStorageUnavailable(err)) {
+      observeWidgetSupport({ supported: false })
+      active?.stop()
+      console.warn('[Widgets] Unread list disabled for session:', err)
+      return
+    }
+    consecutiveErrors += 1
+    shared = null
+    sharedHasList = false
+    if (desktop && consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+      observeWidgetSupport({ supported: false })
+      active?.stop()
+      console.warn('[Widgets] Unread list disabled after repeated failures:', err)
+      return
+    }
+    const backoffMs = Math.min(BASE_BACKOFF_MS * (2 ** Math.min(consecutiveErrors - 1, 10)), MAX_BACKOFF_MS)
+    retryNotBefore = Date.now() + backoffMs
     console.warn('[Widgets] Unread list not shared:', err)
   }
 }
@@ -142,7 +175,10 @@ export function resetSharedUnreadWidgetList(): void {
   active?.stop()
   resetWidgetSupportForTesting()
   shared = null
+  sharedHasList = false
   writes = Promise.resolve()
+  consecutiveErrors = 0
+  retryNotBefore = 0
   active = undefined
   releaseBlock?.()
   clearedAccount = null
@@ -166,6 +202,11 @@ const PUBLISH_DELAY_MS = 500
 // Desktop policy uses a fifteen-minute heartbeat; the shared stale window adds five minutes of grace.
 export const DESKTOP_WIDGET_HEARTBEAT_MS = 15 * 60_000
 
+/** Trigger a debounced publish on the currently active widget publisher, if any. */
+export function rescheduleUnreadWidgetPublisher(refresh = false): void {
+  active?.schedule(refresh)
+}
+
 /**
  * Keeps the widget's list current while the app runs. Returns a function that
  * stops it. `events` reads the pending-event count the badge adds.
@@ -175,8 +216,10 @@ export function startUnreadWidgetPublisher(events: () => number, heartbeatMs?: n
 } = standaloneStores()): () => void {
   if (!widgetSessionSupported()) return () => {}
   let timer: ReturnType<typeof setTimeout> | undefined
+  let pendingRefresh = false
   let stopped = false
   const publish = (refresh = false) => {
+    const effectiveRefresh = refresh || pendingRefresh
     clearTimeout(timer)
     timer = undefined
     if (stopped) return
@@ -187,7 +230,11 @@ export function startUnreadWidgetPublisher(events: () => number, heartbeatMs?: n
     // Wait for the session to be online, verified and not replaying: those take seconds. Archive catch-up is not
     // waited for: it can take minutes, and until the app writes, the icon shows the number the notification
     // extension saved, which can already be read elsewhere. Catch-up changes publish again as they land.
-    if (platform().usesNativePush && account && (connection.status !== 'online' || connection.isVerifying || connection.replayOwners > 0)) return
+    if (platform().usesNativePush && account && (connection.status !== 'online' || connection.isVerifying || connection.replayOwners > 0)) {
+      if (effectiveRefresh) pendingRefresh = true
+      return
+    }
+    pendingRefresh = false
     if (account !== clearedAccount) clearedAccount = null
     const conversations = chatStore.getState().conversations
     const rooms = roomStore.getState()
@@ -198,34 +245,52 @@ export function startUnreadWidgetPublisher(events: () => number, heartbeatMs?: n
       ? account ? { ...pushBadgeState(conversations.values(), rooms, pending), account, updated: now }
         : { unread: [], events: 0, notifyAllRooms: [] }
       : undefined
-    void shareUnreadWidgetList(list, refresh, badge)
+    void shareUnreadWidgetList(list, effectiveRefresh, badge)
   }
-  const schedule = () => { if (!stopped) timer ??= setTimeout(() => publish(), PUBLISH_DELAY_MS) }
+  const schedule = (refresh = false) => {
+    if (stopped) return
+    if (refresh) pendingRefresh = true
+    if (timer !== undefined) return
+    const delay = Math.max(PUBLISH_DELAY_MS, retryNotBefore - Date.now())
+    timer = setTimeout(() => publish(), delay)
+  }
   let diagnosticOwner = connectionStore.getState().jid?.split('/')[0] ?? null
-  const unsubscribe = [chatStore.subscribe(schedule), roomStore.subscribe(schedule), connectionStore.subscribe(() => {
-    const owner = connectionStore.getState().jid?.split('/')[0] ?? null
+  let prevWindowVisible = connectionStore.getState().windowVisible
+  const unsubscribe = [chatStore.subscribe(() => schedule()), roomStore.subscribe(() => schedule()), connectionStore.subscribe(() => {
+    const state = connectionStore.getState()
+    const owner = state.jid?.split('/')[0] ?? null
     if (owner !== diagnosticOwner) { resetWidgetPublisherDiagnostic(); diagnosticOwner = owner }
-    schedule()
+    const woke = state.windowVisible === true && prevWindowVisible !== true
+    prevWindowVisible = state.windowVisible
+    schedule(woke)
   })]
-  const cancel = () => { clearTimeout(timer); timer = undefined }
+  const cancel = () => { clearTimeout(timer); timer = undefined; pendingRefresh = false }
   const heartbeat = heartbeatMs ? setInterval(() => publish(true), heartbeatMs) : undefined
-  // Do not leave a known snapshot waiting on a JS timer when iOS suspends the webview.
-  const flushBeforeHide = () => {
-    if (!platform().usesNativePush || document.visibilityState !== 'hidden' || timer === undefined) return
-    cancel()
-    publish()
+  // Do not leave a known snapshot waiting on a JS timer when iOS suspends the webview,
+  // and force a refresh on foreground wake so extension-side mutations are reconciled.
+  const handleVisibilityChange = () => {
+    if (!platform().usesNativePush) return
+    if (document.visibilityState === 'visible') {
+      schedule(true)
+      return
+    }
+    if (document.visibilityState === 'hidden' && timer !== undefined) {
+      const refresh = pendingRefresh
+      cancel()
+      publish(refresh)
+    }
   }
-  document.addEventListener('visibilitychange', flushBeforeHide)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
   const stop = () => {
     clearInterval(heartbeat)
     stopped = true
     cancel()
-    document.removeEventListener('visibilitychange', flushBeforeHide)
+    document.removeEventListener('visibilitychange', handleVisibilityChange)
     unsubscribe.forEach(unsubscribeOne => unsubscribeOne())
     if (active?.stop === stop) { active = undefined; resetWidgetPublisherDiagnostic() }
   }
   active?.stop()
-  active = { stop, cancel, connection: connectionStore }
+  active = { stop, cancel, schedule, connection: connectionStore }
   schedule()
   return stop
 }

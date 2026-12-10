@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_height_cache
-// @hash sha256:fa7d7bd39a8c7c9d
+// @hash sha256:df49f7d9e543c5fe
 // Module-level LRU measured-height cache with version-stamped localStorage snapshot persistence across reloads to eliminate re-open and reload height jumps. Tracks the real content-width bucket per conversation and wipes cached entries wholesale whenever that bucket changes.
 /**
  * Module-level measured-height cache, keyed by messageId + scale, with the content-width
@@ -239,6 +239,49 @@ export function persistHeightSnapshot(
 }
 
 let hydrated = false
+const pendingPersistTimers = new Set<ReturnType<typeof setTimeout>>()
+
+/**
+ * Defer persisting a conversation's settled-height snapshot off a layout commit while
+ * tracking the timer so logout/clearLocalData can cancel it before it resurrects data.
+ */
+export function schedulePersistHeightSnapshot(
+  conversationId: string,
+  entries: ReadonlyMap<string, number>,
+  widthBucketPx: number,
+  opts: { storage?: StorageLike; version?: string; now?: number } = {},
+): void {
+  if (entries.size === 0) return
+  const timer = setTimeout(() => {
+    pendingPersistTimers.delete(timer)
+    persistHeightSnapshot(conversationId, entries, widthBucketPx, opts)
+  }, 0)
+  pendingPersistTimers.add(timer)
+}
+
+/**
+ * Cancel any deferred height-snapshot writes, clear in-memory caches, and (unless
+ * `clearStorage: false`) remove the persisted localStorage snapshot.
+ */
+export function clearHeightCache(
+  opts: { clearStorage?: boolean; storage?: StorageLike } = {},
+): void {
+  for (const timer of pendingPersistTimers) {
+    clearTimeout(timer)
+  }
+  pendingPersistTimers.clear()
+  cache.clear()
+  widthBucketByConversation.clear()
+  hydrated = false
+  if (opts.clearStorage !== false) {
+    const storage = opts.storage ?? defaultStorage()
+    try {
+      storage?.removeItem(HEIGHT_CACHE_STORAGE_KEY)
+    } catch {
+      // storage unavailable
+    }
+  }
+}
 
 /**
  * One-shot hydration of the in-memory cache from the persisted payload (call before building
@@ -274,9 +317,7 @@ export function hydrateHeightCache(opts: { storage?: StorageLike; version?: stri
   }
 }
 
-/** Test-only reset — clears the entire module-level cache. */
+/** Test-only reset — clears the in-memory cache and pending deferred writes without wiping storage. */
 export function __clearHeightCache(): void {
-  cache.clear()
-  widthBucketByConversation.clear()
-  hydrated = false
+  clearHeightCache({ clearStorage: false })
 }

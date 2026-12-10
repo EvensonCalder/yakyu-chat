@@ -1,5 +1,5 @@
 // @scope.file app.components.link_preview_card
-// @hash sha256:e7afc0b135c4e0ae
+// @hash sha256:c093ea47b6b2e95d
 // @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
 // Render an OpenGraph link preview card with deferred media approval and a single delayed image retry to recover from transient rate-limited OG image loads without shifting scroll layout.
 
@@ -68,7 +68,7 @@ export function LinkPreviewCard({ preview, isOwnMessage }: LinkPreviewCardProps)
     }, IMAGE_RETRY_DELAY_MS)
   }
 
-  // Defense-in-depth: strictly allow only http(s) URLs so untrusted payloads
+  // Defense-in-depth: strictly allow only http(s) URLs for link navigation so untrusted payloads
   // can never trigger a React 19 javascript: render crash or unsafe navigation.
   const isSafeHttpUrl = (raw?: string | null): raw is string => {
     if (typeof raw !== 'string') return false
@@ -81,11 +81,18 @@ export function LinkPreviewCard({ preview, isOwnMessage }: LinkPreviewCardProps)
       return false
     }
   }
+  // Preview images may be http(s) URLs or inline base64 raster data URIs (explicitly excluding SVG).
+  const isSafeImageUrl = (raw?: string | null): raw is string => {
+    if (typeof raw !== 'string') return false
+    const trimmed = raw.trim()
+    if (isSafeHttpUrl(trimmed)) return true
+    return /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(trimmed)
+  }
   if (!isSafeHttpUrl(preview.url)) {
     return null
   }
   const safeUrl = preview.url.trim()
-  const safeImage = isSafeHttpUrl(preview.image) ? preview.image.trim() : null
+  const safeImage = isSafeImageUrl(preview.image) ? preview.image.trim() : null
 
   // Extract domain from URL for display
   let domain: string

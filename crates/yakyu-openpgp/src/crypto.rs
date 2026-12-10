@@ -1,5 +1,5 @@
 // @scope.file yakyu_openpgp.crypto
-// @hash sha256:f153c2e29e9a381e
+// @hash sha256:369aae0fe31def72
 // Unified Sequoia-PGP cryptographic engine shared across Native and WebAssembly targets supporting RFC 4880 v4, RFC 9580 v6, and RFC 9980 post-quantum (ML-DSA + ML-KEM) keys. Enforces 8 MiB plaintext bounds, strict Sign-then-Encrypt layer ordering, PKESK KeyHandle-first matching excluding signing keys, +1h clock-skew parity, volatile memory zeroization, and XEP-0373 base64/armor conversion.
 
 use anyhow::{anyhow, Context, Result};
@@ -35,13 +35,79 @@ use sequoia_openpgp::{
     Fingerprint, KeyHandle, Profile,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::io::{Read as _, Write as _};
 use std::ops::Deref;
 use std::str::FromStr;
-use std::sync::{atomic::Ordering, Arc, Mutex};
+use std::sync::{atomic::Ordering, Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const CERT_CACHE_CAPACITY: usize = 256;
+
+struct CertCache {
+    map: HashMap<(usize, [u8; 32]), (u64, Arc<Cert>)>,
+    tick: u64,
+}
+
+static CERT_CACHE: OnceLock<Mutex<CertCache>> = OnceLock::new();
+
+fn cert_cache() -> &'static Mutex<CertCache> {
+    CERT_CACHE.get_or_init(|| {
+        Mutex::new(CertCache {
+            map: HashMap::with_capacity(64),
+            tick: 0,
+        })
+    })
+}
+
+fn cert_cache_key(bytes: &[u8]) -> (usize, [u8; 32]) {
+    use sha2::{Digest as _, Sha256};
+    let digest = Sha256::digest(bytes);
+    let mut hash = [0u8; 32];
+    hash.copy_from_slice(&digest);
+    (bytes.len(), hash)
+}
+
+fn parse_cert_cached(bytes: &[u8]) -> openpgp::Result<Arc<Cert>> {
+    let key = cert_cache_key(bytes);
+    if let Ok(mut guard) = cert_cache().lock() {
+        let state = &mut *guard;
+        if let Some((last_used, cert)) = state.map.get_mut(&key) {
+            state.tick = state.tick.wrapping_add(1);
+            *last_used = state.tick;
+            return Ok(Arc::clone(cert));
+        }
+    }
+    let cert = Arc::new(Cert::from_bytes(bytes)?);
+    // Never cache TSKs (secret-key certificates) in the global process-wide cache.
+    if !cert.is_tsk() {
+        if let Ok(mut guard) = cert_cache().lock() {
+            let state = &mut *guard;
+            if state.map.len() >= CERT_CACHE_CAPACITY && !state.map.contains_key(&key) {
+                if let Some(evict_key) = state
+                    .map
+                    .iter()
+                    .min_by_key(|(_, (tick, _))| *tick)
+                    .map(|(k, _)| *k)
+                {
+                    state.map.remove(&evict_key);
+                }
+            }
+            state.tick = state.tick.wrapping_add(1);
+            let tick = state.tick;
+            state.map.insert(key, (tick, Arc::clone(&cert)));
+        }
+    }
+    Ok(cert)
+}
+
+/// Clear all cached parsed OpenPGP public certificates from memory.
+pub fn clear_cert_cache() {
+    if let Ok(mut guard) = cert_cache().lock() {
+        guard.map.clear();
+    }
+}
 
 /// Upper bound on decrypted message plaintext size (8 MiB).
 /// Generous enough for any XEP-0373 signcrypt stanza while defending against
@@ -497,34 +563,40 @@ fn is_encryption_capable_algo(algo: PublicKeyAlgorithm) -> bool {
     )
 }
 
-pub(crate) fn key_allows_encryption<P, R, R2>(
-    ka: &openpgp::cert::amalgamation::key::KeyAmalgamation<'_, P, R, R2>,
+pub(crate) fn key_allows_encryption<'a, 'p, P, R, R2, C>(
+    ka: &openpgp::cert::amalgamation::key::KeyAmalgamation<'a, P, R, R2>,
+    policy: &'a StandardPolicy<'p>,
+    now: SystemTime,
 ) -> bool
 where
+    'p: 'a,
+    C: 'a,
     P: openpgp::packet::key::KeyParts,
     R: openpgp::packet::key::KeyRole,
+    openpgp::cert::amalgamation::key::KeyAmalgamation<'a, P, R, R2>:
+        Clone + ValidateAmalgamation<'a, C>,
+    <openpgp::cert::amalgamation::key::KeyAmalgamation<'a, P, R, R2> as ValidateAmalgamation<
+        'a,
+        C,
+    >>::V: ValidAmalgamation<'a, C>,
 {
     if !is_encryption_capable_algo(ka.key().pk_algo()) {
         return false;
     }
-    let policy = StandardPolicy::new();
-    let now = now_system_time();
-    // Evaluate at `now` first (falling back to `None` = latest valid self-signature across
-    // timestamps so delayed binding signatures are still inspected), and fail closed (`false`)
-    // whenever no explicit encryption KeyFlags exist (never defaulting signing-only RSA subkeys
-    // to encryption-capable).
+    // Evaluate only this single amalgamation at `now` first (falling back to `None` = latest
+    // valid self-signature across timestamps so delayed binding signatures are still inspected),
+    // and fail closed (`false`) whenever no explicit encryption KeyFlags exist (never defaulting
+    // signing-only RSA subkeys to encryption-capable).
     let flags = ka
-        .cert()
-        .keys()
-        .with_policy(&policy, now)
-        .find(|vka| vka.key().fingerprint() == ka.key().fingerprint())
-        .and_then(|vka| vka.key_flags())
+        .clone()
+        .with_policy(policy, now)
+        .ok()
+        .and_then(|vka| ValidAmalgamation::binding_signature(&vka).key_flags())
         .or_else(|| {
-            ka.cert()
-                .keys()
-                .with_policy(&policy, None)
-                .find(|vka| vka.key().fingerprint() == ka.key().fingerprint())
-                .and_then(|vka| vka.key_flags())
+            ka.clone()
+                .with_policy(policy, None)
+                .ok()
+                .and_then(|vka| ValidAmalgamation::binding_signature(&vka).key_flags())
         });
     flags
         .map(|f| f.for_transport_encryption() || f.for_storage_encryption())
@@ -729,16 +801,16 @@ fn encrypt_with_optional_signer(
     let policy = StandardPolicy::new();
     let sender_cert = match own_secret_armored {
         Some(armored) => {
-            Some(Cert::from_bytes(armored.as_bytes()).context("parse sender secret key")?)
+            Some(parse_cert_cached(armored.as_bytes()).context("parse sender secret key")?)
         }
         None => None,
     };
 
     // Malformed recipient certs are a hard error — silently dropping a recipient
     // would prevent them from reading the message.
-    let mut recipient_certs: Vec<Cert> = Vec::with_capacity(recipient_public_armored.len());
+    let mut recipient_certs: Vec<Arc<Cert>> = Vec::with_capacity(recipient_public_armored.len());
     for armored in recipient_public_armored {
-        let cert = Cert::from_bytes(armored.as_bytes())
+        let cert = parse_cert_cached(armored.as_bytes())
             .context("parse recipient public key (multi-recipient encrypt)")?;
         recipient_certs.push(cert);
     }
@@ -877,20 +949,19 @@ pub fn encrypt_unsigned(recipient_public_armored: &[String], plaintext: &str) ->
 }
 
 struct DecryptHelper<'a> {
-    secrets: &'a [Cert],
-    senders: Vec<Cert>,
+    secrets: &'a [Arc<Cert>],
+    senders: Vec<Arc<Cert>>,
     policy: &'a StandardPolicy<'a>,
     verify_time: SystemTime,
-    verified_fingerprint: Arc<Mutex<Option<Fingerprint>>>,
-    signature_present: Arc<Mutex<bool>>,
-    signature_status: Arc<Mutex<SignatureStatus>>,
-    signature_not_yet_valid: Arc<Mutex<bool>>,
-    decrypted_by: Arc<Mutex<Option<(Fingerprint, bool)>>>,
+    verified_fingerprint: Option<Fingerprint>,
+    signature_status: SignatureStatus,
+    signature_not_yet_valid: bool,
+    decrypted_by: Option<(Fingerprint, bool)>,
 }
 
 impl VerificationHelper for DecryptHelper<'_> {
     fn get_certs(&mut self, _ids: &[KeyHandle]) -> openpgp::Result<Vec<Cert>> {
-        Ok(self.senders.clone())
+        Ok(self.senders.iter().map(|c| (**c).clone()).collect())
     }
 
     fn check(&mut self, structure: MessageStructure) -> openpgp::Result<()> {
@@ -917,23 +988,17 @@ impl VerificationHelper for DecryptHelper<'_> {
                     }
                     for result in results {
                         saw_inner_sig = true;
-                        if let Ok(mut slot) = self.signature_present.lock() {
-                            *slot = true;
-                        }
                         match result {
                             Ok(verification) => {
                                 let fp = verification.ka.cert().fingerprint();
-                                if let Ok(mut slot) = self.verified_fingerprint.lock() {
-                                    *slot = Some(fp);
-                                }
-                                *self.signature_status.lock().unwrap() = SignatureStatus::Verified;
-                                *self.signature_not_yet_valid.lock().unwrap() = false;
+                                self.verified_fingerprint = Some(fp);
+                                self.signature_status = SignatureStatus::Verified;
+                                self.signature_not_yet_valid = false;
                                 return Ok(());
                             }
                             Err(VerificationError::MissingKey { .. }) => {
-                                let mut s = self.signature_status.lock().unwrap();
-                                if *s == SignatureStatus::None {
-                                    *s = SignatureStatus::MissingKey;
+                                if self.signature_status == SignatureStatus::None {
+                                    self.signature_status = SignatureStatus::MissingKey;
                                 }
                             }
                             Err(err) => {
@@ -942,9 +1007,9 @@ impl VerificationHelper for DecryptHelper<'_> {
                                     || msg.contains("in the future")
                                     || msg.contains("not yet valid")
                                 {
-                                    *self.signature_not_yet_valid.lock().unwrap() = true;
+                                    self.signature_not_yet_valid = true;
                                 }
-                                *self.signature_status.lock().unwrap() = SignatureStatus::Bad;
+                                self.signature_status = SignatureStatus::Bad;
                             }
                         }
                     }
@@ -958,10 +1023,7 @@ impl VerificationHelper for DecryptHelper<'_> {
         }
 
         if !saw_inner_sig && saw_outer_sig {
-            if let Ok(mut slot) = self.signature_present.lock() {
-                *slot = true;
-            }
-            *self.signature_status.lock().unwrap() = SignatureStatus::OuterSignature;
+            self.signature_status = SignatureStatus::OuterSignature;
         }
         Ok(())
     }
@@ -986,7 +1048,7 @@ impl DecryptionHelper for DecryptHelper<'_> {
         >,
                          pkesk: &PKESK,
                          decrypt: &mut dyn FnMut(Option<SymmetricAlgorithm>, &SessionKey) -> bool,
-                         decrypted_by: &Arc<Mutex<Option<(Fingerprint, bool)>>>|
+                         decrypted_by: &mut Option<(Fingerprint, bool)>|
          -> bool {
             let algo = key.pk_algo();
             if let Ok(mut pair) = key.clone().into_keypair() {
@@ -995,9 +1057,7 @@ impl DecryptionHelper for DecryptHelper<'_> {
                     .map(|(a, sk)| decrypt(a, &sk))
                     .unwrap_or(false)
                 {
-                    if let Ok(mut slot) = decrypted_by.lock() {
-                        *slot = Some((cert.fingerprint(), is_pqc_algorithm(algo)));
-                    }
+                    *decrypted_by = Some((cert.fingerprint(), is_pqc_algorithm(algo)));
                     return true;
                 }
             }
@@ -1015,9 +1075,15 @@ impl DecryptionHelper for DecryptHelper<'_> {
             {
                 for pkesk in pkesks {
                     if pkesk_matches_key(pkesk, ka.key())
-                        && try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by)
+                        && try_pkesk(
+                            cert.as_ref(),
+                            ka.key(),
+                            pkesk,
+                            decrypt,
+                            &mut self.decrypted_by,
+                        )
                     {
-                        return Ok(Some(cert.clone()));
+                        return Ok(Some((**cert).clone()));
                     }
                 }
             }
@@ -1029,14 +1095,20 @@ impl DecryptionHelper for DecryptHelper<'_> {
         // Signing-only keys are excluded to prevent cross-purpose key misuse.
         for cert in self.secrets {
             for ka in cert.keys().secret() {
-                if !key_allows_encryption(&ka) {
+                if !key_allows_encryption(&ka, self.policy, self.verify_time) {
                     continue;
                 }
                 for pkesk in pkesks {
                     if pkesk_matches_key(pkesk, ka.key())
-                        && try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by)
+                        && try_pkesk(
+                            cert.as_ref(),
+                            ka.key(),
+                            pkesk,
+                            decrypt,
+                            &mut self.decrypted_by,
+                        )
                     {
-                        return Ok(Some(cert.clone()));
+                        return Ok(Some((**cert).clone()));
                     }
                 }
             }
@@ -1057,20 +1129,32 @@ impl DecryptionHelper for DecryptHelper<'_> {
                     .secret()
                 {
                     for pkesk in &wildcard_pkesks {
-                        if try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by) {
-                            return Ok(Some(cert.clone()));
+                        if try_pkesk(
+                            cert.as_ref(),
+                            ka.key(),
+                            pkesk,
+                            decrypt,
+                            &mut self.decrypted_by,
+                        ) {
+                            return Ok(Some((**cert).clone()));
                         }
                     }
                 }
             }
             for cert in self.secrets {
                 for ka in cert.keys().secret() {
-                    if !key_allows_encryption(&ka) {
+                    if !key_allows_encryption(&ka, self.policy, self.verify_time) {
                         continue;
                     }
                     for pkesk in &wildcard_pkesks {
-                        if try_pkesk(cert, ka.key(), pkesk, decrypt, &self.decrypted_by) {
-                            return Ok(Some(cert.clone()));
+                        if try_pkesk(
+                            cert.as_ref(),
+                            ka.key(),
+                            pkesk,
+                            decrypt,
+                            &mut self.decrypted_by,
+                        ) {
+                            return Ok(Some((**cert).clone()));
                         }
                     }
                 }
@@ -1111,18 +1195,18 @@ pub fn decrypt_and_verify_with_limit(
     if secret_armoreds.is_empty() {
         return Err(anyhow!("no secret key available for decryption"));
     }
-    let mut secret_certs: Vec<Cert> = Vec::with_capacity(secret_armoreds.len());
+    let mut secret_certs: Vec<Arc<Cert>> = Vec::with_capacity(secret_armoreds.len());
     for (idx, armored) in secret_armoreds.iter().enumerate() {
-        let cert = Cert::from_bytes(armored.as_bytes())
+        let cert = parse_cert_cached(armored.as_bytes())
             .with_context(|| format!("parse secret key #{idx}"))?;
         secret_certs.push(cert);
     }
 
     // Malformed sender certs are logged and skipped so one bad peer cert cannot
     // prevent verifying against the remaining candidate certs.
-    let mut senders: Vec<Cert> = Vec::with_capacity(sender_public_armored.len());
+    let mut senders: Vec<Arc<Cert>> = Vec::with_capacity(sender_public_armored.len());
     for armored in sender_public_armored {
-        match Cert::from_bytes(armored.as_bytes()) {
+        match parse_cert_cached(armored.as_bytes()) {
             Ok(cert) => senders.push(cert),
             Err(e) => {
                 tracing::warn!("skipping malformed sender cert during decrypt: {e}");
@@ -1135,37 +1219,33 @@ pub fn decrypt_and_verify_with_limit(
         .checked_add(clock_skew)
         .unwrap_or_else(now_system_time);
 
-    let verified_fingerprint: Arc<Mutex<Option<Fingerprint>>> = Arc::new(Mutex::new(None));
-    let signature_present: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
-    let signature_status: Arc<Mutex<SignatureStatus>> =
-        Arc::new(Mutex::new(SignatureStatus::None));
-    let signature_not_yet_valid: Arc<Mutex<bool>> = Arc::new(Mutex::new(false));
-    let decrypted_by: Arc<Mutex<Option<(Fingerprint, bool)>>> = Arc::new(Mutex::new(None));
-
     let helper = DecryptHelper {
         secrets: &secret_certs,
         senders,
         policy: &policy,
         verify_time,
-        verified_fingerprint: verified_fingerprint.clone(),
-        signature_present: signature_present.clone(),
-        signature_status: signature_status.clone(),
-        signature_not_yet_valid: signature_not_yet_valid.clone(),
-        decrypted_by: decrypted_by.clone(),
+        verified_fingerprint: None,
+        signature_status: SignatureStatus::None,
+        signature_not_yet_valid: false,
+        decrypted_by: None,
     };
 
     let buf_size = (max_plaintext_bytes.min(usize::MAX as u64) as usize)
         .saturating_add(1)
         .min(openpgp::parse::stream::DEFAULT_BUFFER_SIZE);
-    let decryptor = DecryptorBuilder::from_bytes(ciphertext)
+    let mut decryptor = DecryptorBuilder::from_bytes(ciphertext)
         .context("parse ciphertext")?
         .buffer_size(buf_size)
         .with_policy(&policy, verify_time, helper)
         .context("open decryptor")?;
 
     let mut plaintext = Vec::new();
-    let mut limited = decryptor.take(max_plaintext_bytes.saturating_add(1));
-    std::io::copy(&mut limited, &mut plaintext).context("read decrypted stream")?;
+    {
+        let mut limited = decryptor
+            .by_ref()
+            .take(max_plaintext_bytes.saturating_add(1));
+        std::io::copy(&mut limited, &mut plaintext).context("read decrypted stream")?;
+    }
     if plaintext.len() as u64 > max_plaintext_bytes {
         return Err(anyhow!(
             "decrypted message exceeds maximum allowed size ({max_plaintext_bytes} bytes)"
@@ -1173,37 +1253,26 @@ pub fn decrypt_and_verify_with_limit(
     }
     let plaintext = String::from_utf8(plaintext).context("decrypted payload is not UTF-8")?;
 
-    let signer = verified_fingerprint
-        .lock()
-        .map_err(|e| anyhow!("verification state poisoned: {e}"))?
-        .clone();
-    let status = *signature_status
-        .lock()
-        .map_err(|e| anyhow!("signature status state poisoned: {e}"))?;
-    let not_yet_valid = *signature_not_yet_valid
-        .lock()
-        .map_err(|e| anyhow!("signature skew state poisoned: {e}"))?;
-    let dec_info = decrypted_by
-        .lock()
-        .map_err(|e| anyhow!("decryptor state poisoned: {e}"))?
-        .clone();
+    let helper = decryptor.into_helper();
+    let status = helper.signature_status;
 
     Ok(DecryptOutput {
         plaintext,
         signature_verified: status == SignatureStatus::Verified,
-        signer_fingerprint: signer.map(|fp| fp.to_hex()),
+        signer_fingerprint: helper.verified_fingerprint.map(|fp| fp.to_hex()),
         signature_present: status != SignatureStatus::None,
         signature_status: status,
-        signature_not_yet_valid: if not_yet_valid { Some(true) } else { None },
-        decrypted_by_fingerprint: dec_info.as_ref().map(|(fp, _)| fp.to_hex()),
-        decrypted_with_pqc: dec_info.map(|(_, pqc)| pqc).unwrap_or(false),
+        signature_not_yet_valid: if helper.signature_not_yet_valid {
+            Some(true)
+        } else {
+            None
+        },
+        decrypted_by_fingerprint: helper.decrypted_by.as_ref().map(|(fp, _)| fp.to_hex()),
+        decrypted_with_pqc: helper.decrypted_by.map(|(_, pqc)| pqc).unwrap_or(false),
     })
 }
 
-/// Validate a public OpenPGP certificate and return structural metrics.
-pub fn validate_cert(public_armored: &str) -> Result<CertValidation> {
-    let cert = Cert::from_bytes(public_armored.as_bytes())
-        .context("not a recognizable OpenPGP public key")?;
+fn validate_parsed_cert(cert: &Cert) -> Result<CertValidation> {
     let policy = StandardPolicy::new();
     let now = now_system_time();
 
@@ -1247,7 +1316,7 @@ pub fn validate_cert(public_armored: &str) -> Result<CertValidation> {
 
     Ok(CertValidation {
         fingerprint: cert.fingerprint().to_hex(),
-        created_at: key_creation_iso(&cert)?,
+        created_at: key_creation_iso(cert)?,
         encryption_subkey_count: encryption_algorithms.len(),
         has_encryption_subkey: !encryption_algorithms.is_empty(),
         user_ids,
@@ -1255,14 +1324,21 @@ pub fn validate_cert(public_armored: &str) -> Result<CertValidation> {
         version: cert.primary_key().key().version(),
         primary_algorithm: algo_label(cert.primary_key().key().pk_algo()),
         encryption_algorithms,
-        is_post_quantum: cert_is_post_quantum(&cert, &policy, now),
+        is_post_quantum: cert_is_post_quantum(cert, &policy, now),
         has_expiration: primary_expires || subkey_expires,
     })
 }
 
+/// Validate a public OpenPGP certificate and return structural metrics.
+pub fn validate_cert(public_armored: &str) -> Result<CertValidation> {
+    let cert = parse_cert_cached(public_armored.as_bytes())
+        .context("not a recognizable OpenPGP public key")?;
+    validate_parsed_cert(&cert)
+}
+
 /// Extract the uppercase hex primary fingerprint from any armored/binary OpenPGP key.
 pub fn inspect_key_fingerprint(armored: &str) -> Result<String> {
-    let cert = Cert::from_bytes(armored.as_bytes())
+    let cert = parse_cert_cached(armored.as_bytes())
         .context("not a recognizable OpenPGP certificate")?;
     Ok(cert.fingerprint().to_hex())
 }
@@ -1297,7 +1373,7 @@ pub fn verify_exclusive_tsk_uid(armored: &str, expected_uid: &str) -> bool {
     if !cert.primary_key().key().has_secret() {
         return false;
     }
-    let Ok(validation) = validate_cert(trimmed) else {
+    let Ok(validation) = validate_parsed_cert(cert) else {
         return false;
     };
     validation.user_ids.len() == 1
@@ -1460,9 +1536,16 @@ pub fn ensure_uid_and_clear_expiry(
                 .set_signature_creation_time(now)?
                 .set_primary_userid(true)?
                 .set_key_validity_period(None)?,
-            None => SignatureBuilder::new(SignatureType::PositiveCertification)
-                .set_signature_creation_time(now)?
-                .set_primary_userid(true)?,
+            None => {
+                let mut builder = SignatureBuilder::new(SignatureType::PositiveCertification)
+                    .set_signature_creation_time(now)?
+                    .set_primary_userid(true)?;
+                if cert.primary_key().key().version() < 6 {
+                    builder = builder
+                        .set_key_flags(KeyFlags::empty().set_certification().set_signing())?;
+                }
+                builder
+            }
         };
         let sig = new_uid
             .bind(&mut signer, &cert, builder)
@@ -2052,7 +2135,7 @@ mod tests {
         let alice_cert = Cert::from_bytes(alice.secret_armored.as_bytes()).unwrap();
 
         // Primary signing/certification key must never be treated as encryption-capable.
-        assert!(!key_allows_encryption(&bob_cert.primary_key()));
+        assert!(!key_allows_encryption(&bob_cert.primary_key(), &policy, now));
 
         let enc_ka = bob_cert
             .keys()
@@ -2272,13 +2355,14 @@ mod tests {
             .collect();
         let delayed_cert = Cert::from_packets(kept_packets.into_iter()).unwrap();
 
+        let policy = StandardPolicy::new();
         let ka = delayed_cert
             .keys()
             .subkeys()
             .find(|k| k.key().fingerprint() == signing_fp)
             .unwrap();
         assert!(
-            !key_allows_encryption(&ka),
+            !key_allows_encryption(&ka, &policy, now),
             "signing-only RSA subkey with delayed binding signature must fail closed"
         );
     }
@@ -2286,12 +2370,14 @@ mod tests {
     #[test]
     fn same_second_rotate_encryption_subkey_strips_retired_subkey_from_public_armored() {
         // Generate and IMMEDIATELY rotate within the same wall-clock second (NO sleep!).
+        let policy = StandardPolicy::new();
+        let now = now_system_time();
         let original = generate_key("xmpp:rotator@example.com", KeyProfile::V6Pqc).unwrap();
         let orig_pub_cert = Cert::from_bytes(original.public_armored.as_bytes()).unwrap();
         let orig_enc_fps: HashSet<Fingerprint> = orig_pub_cert
             .keys()
             .subkeys()
-            .filter(|ka| key_allows_encryption(ka))
+            .filter(|ka| key_allows_encryption(ka, &policy, now))
             .map(|ka| ka.key().fingerprint())
             .collect();
         assert_eq!(orig_enc_fps.len(), 1);
@@ -2310,7 +2396,7 @@ mod tests {
         let rotated_pub_sub_fps: HashSet<Fingerprint> = rotated_pub_cert
             .keys()
             .subkeys()
-            .filter(|ka| key_allows_encryption(ka))
+            .filter(|ka| key_allows_encryption(ka, &policy, now))
             .map(|ka| ka.key().fingerprint())
             .collect();
         assert_eq!(
@@ -2366,5 +2452,45 @@ mod tests {
         let validated = validate_cert(&healed.public_armored).unwrap();
         assert_eq!(validated.user_ids, vec!["xmpp:target@example.com"]);
         assert!(!validated.has_expiration);
+    }
+
+    #[test]
+    fn cert_cache_never_inserts_secret_key_certs() {
+        let key = generate_key("xmpp:cache-test@example.com", KeyProfile::V6Pqc).unwrap();
+        let sec_key = cert_cache_key(key.secret_armored.as_bytes());
+        let pub_key = cert_cache_key(key.public_armored.as_bytes());
+
+        // Parsing the TSK via parse_cert_cached, inspect_key_fingerprint, or
+        // verify_exclusive_tsk_uid must never insert secret material into CERT_CACHE.
+        let parsed_sec = parse_cert_cached(key.secret_armored.as_bytes()).unwrap();
+        assert!(parsed_sec.is_tsk());
+        assert!(verify_exclusive_tsk_uid(
+            key.secret_armored.as_str(),
+            "xmpp:cache-test@example.com"
+        ));
+        assert_eq!(
+            inspect_key_fingerprint(key.secret_armored.as_str()).unwrap(),
+            key.fingerprint
+        );
+        {
+            let guard = cert_cache().lock().unwrap();
+            assert!(
+                !guard.map.contains_key(&sec_key),
+                "TSK must never be cached in CERT_CACHE"
+            );
+            assert!(
+                guard.map.values().all(|(_, c)| !c.is_tsk()),
+                "CERT_CACHE must never retain any TSK"
+            );
+        }
+
+        // Public certs ARE cached.
+        let parsed_pub = parse_cert_cached(key.public_armored.as_bytes()).unwrap();
+        assert!(!parsed_pub.is_tsk());
+        {
+            let guard = cert_cache().lock().unwrap();
+            assert!(guard.map.contains_key(&pub_key));
+            assert!(!guard.map.contains_key(&sec_key));
+        }
     }
 }

@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.chat_store
-// @hash sha256:6e2ff9838d08f4be
+// @hash sha256:a03a35ed56162615
 // @ref default sdk.core.logger sha256:31434abac5cb53fc
 // @ref default sdk.core.types.message_internal sha256:22cd81f092272c6e
 // @ref default sdk.diagnostics.badge_identity sha256:042c3795404cbe33
@@ -2000,15 +2000,35 @@ export function createChatStore(owner: {
       activateConversation: timedActivation('roomOpen:chat', async (id) => {
         const token = runtime.beginActivation()
         const isCurrent = id ? runtime.captureEntity(id) : () => true
-        set({ activationTarget: id })
         if (id) {
-          // Signal the hydration window so the UI can hold a neutral surface
-          // instead of flashing the empty state while the cache read is in flight.
-          set({ activationPending: true })
-          await get().loadMessagesFromCache(id, { limit: 100 })
-          // A newer activation started while the cache read was in flight: it owns
-          // the pending flag now, so bail without clearing it.
-          if (!runtime.isActivationCurrent(token) || !isCurrent()) return
+          const preState = get()
+          const existingResident = preState.messages.get(id)
+          // Only skip IndexedDB cache hydration when this conversation is ALREADY active and
+          // at the live edge; inactive conversations evict their slice on switch, so a single
+          // background live message would otherwise truncate history to 1 row.
+          const alreadyResident =
+            preState.activeConversationId === id &&
+            Boolean(existingResident && existingResident.length > 0) &&
+            preState.windowAtLiveEdge.get(id) !== false
+          if (alreadyResident) {
+            set({ activationTarget: id })
+          } else {
+            // Signal the hydration window so the UI can hold a neutral surface
+            // instead of flashing the empty state while the cache read is in flight.
+            set({ activationTarget: id, activationPending: true })
+            await get().loadMessagesFromCache(id, { limit: 100 })
+            // A newer activation started while the cache read was in flight: it owns
+            // the pending flag now, so bail without clearing it.
+            if (!runtime.isActivationCurrent(token)) return
+            // The conversation was deleted mid-hydration with no newer activation:
+            // clear the pending flag before bailing so the UI does not stay stuck.
+            if (!isCurrent()) {
+              if (get().activationPending) {
+                set({ activationPending: false })
+              }
+              return
+            }
+          }
           // XEP-0490: fold any pending remote read position into readPointer
           // BEFORE setActiveConversation derives the new-message divider. The fresh
           // session MDS seed runs before messages load, so the marker is stashed as
@@ -2062,18 +2082,31 @@ export function createChatStore(owner: {
           if (pointerRow) {
             const loaded = get().messages.get(id) ?? []
             if (findMessageRowIndex(loaded, pointerRow) === -1) {
+              if (!get().activationPending) {
+                set({ activationPending: true })
+              }
               await get().loadMessagesAroundFromCache(id, pointerRow)
               if (!runtime.isActivationCurrent(token)) return
+              if (!isCurrent()) {
+                if (get().activationPending) {
+                  set({ activationPending: false })
+                }
+                return
+              }
               // Retry against the post-load slice: it may now contain both the
               // local pointer and remote marker needed for archive-index ordering.
               foldOnce('around slice')
             }
           }
+        } else {
+          set({ activationTarget: id })
         }
         // Set active and clear pending atomically (same React commit) so the view
         // swaps straight from loading surface to content with no empty-state frame.
         get().setActiveConversation(id)
-        set({ activationPending: false })
+        if (get().activationPending) {
+          set({ activationPending: false })
+        }
       }),
 
       addConversation: (conv) => {

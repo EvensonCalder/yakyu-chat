@@ -1,7 +1,7 @@
 // @scope.file yakyu_store.traits
-// @hash sha256:fa499829691f5920
+// @hash sha256:fb7da10b35e61d2c
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
+// @ref default yakyu_store.models sha256:51c023e139129147
 // Unified per-account async persistence trait (`AccountStore`) shared identically by native SQLite, browser IndexedDB, and in-memory backends.
 
 use std::collections::BTreeMap;
@@ -59,6 +59,51 @@ pub trait AccountStore: StoreThreadSafety {
 
     /// Insert or update a message, deduplicating by `(conversation_jid, id)` and `(conversation_jid, stanza_id)`.
     async fn upsert_message(&self, msg: &MessageRecord) -> StoreResult<()>;
+
+    /// Insert or update a batch of messages atomically (single transaction in SQLite/IndexedDB).
+    async fn upsert_messages_batch(&self, messages: &[MessageRecord]) -> StoreResult<()> {
+        for msg in messages {
+            self.upsert_message(msg).await?;
+        }
+        Ok(())
+    }
+
+    /// Look up an existing message in `conversation_jid` matching XEP-0359 deduplication keys
+    /// in strict priority order: `stanza_id`, then `origin_id` (checking `origin_id` and `id`),
+    /// then `id` (checking `id` and `origin_id`).
+    async fn find_existing_message(
+        &self,
+        conversation_jid: &str,
+        stanza_id: Option<&str>,
+        origin_id: Option<&str>,
+        id: Option<&str>,
+    ) -> StoreResult<Option<MessageRecord>> {
+        if let Some(sid) = stanza_id.filter(|s| !s.is_empty()) {
+            if let Some(m) = self.get_message_by_stanza_id(conversation_jid, sid).await? {
+                return Ok(Some(m));
+            }
+        }
+        let oid_opt = origin_id.filter(|s| !s.is_empty());
+        if let Some(oid) = oid_opt {
+            if let Some(m) = self.get_message_by_origin_id(conversation_jid, oid).await? {
+                return Ok(Some(m));
+            }
+            if let Some(m) = self.get_message_in_conversation(conversation_jid, oid).await? {
+                return Ok(Some(m));
+            }
+        }
+        if let Some(mid) = id.filter(|s| !s.is_empty()) {
+            if oid_opt != Some(mid) {
+                if let Some(m) = self.get_message_in_conversation(conversation_jid, mid).await? {
+                    return Ok(Some(m));
+                }
+                if let Some(m) = self.get_message_by_origin_id(conversation_jid, mid).await? {
+                    return Ok(Some(m));
+                }
+            }
+        }
+        Ok(None)
+    }
 
     /// Fetch a message by its primary `id`.
     async fn get_message(&self, id: &str) -> StoreResult<Option<MessageRecord>>;
@@ -269,6 +314,27 @@ pub trait AccountStore: StoreThreadSafety {
 
     /// Read a raw binary value from the namespaced KV store.
     async fn get_kv(&self, namespace: &str, key: &str) -> StoreResult<Option<Vec<u8>>>;
+
+    /// Read multiple raw binary values from `namespace` in one batch, returning found `(key, value)`
+    /// pairs sorted by `key ASC` without duplicates.
+    async fn get_kv_many(
+        &self,
+        namespace: &str,
+        keys: &[String],
+    ) -> StoreResult<Vec<(String, Vec<u8>)>> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut out = Vec::new();
+        for key in keys {
+            if !seen.insert(key.as_str()) {
+                continue;
+            }
+            if let Some(val) = self.get_kv(namespace, key).await? {
+                out.push((key.clone(), val));
+            }
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(out)
+    }
 
     /// Write or replace a raw binary value in the namespaced KV store.
     async fn put_kv(&self, namespace: &str, key: &str, value: &[u8]) -> StoreResult<()>;

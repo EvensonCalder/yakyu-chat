@@ -55,7 +55,8 @@ enum DesktopWidgets {
 }
 
 /// Exported C entry point used only by the optional-library loader, never a static host link.
-/// Returns 1 for a write, 0 for no change/rejected avatar and -1 for unavailable storage/invalid input.
+/// Returns 1 for a write, 0 for no change/rejected avatar, -2 for permanent unavailability
+/// (no App Group container), and -1 for transient storage failure/invalid input.
 @_cdecl("fluux_widgets_apply")
 public func fluuxWidgetsApply(_ operation: UnsafePointer<CChar>, _ json: UnsafePointer<CChar>) -> Int32 {
     guard #available(macOS 14.0, *) else { return 0 }

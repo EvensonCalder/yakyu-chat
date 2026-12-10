@@ -1,6 +1,7 @@
 // @scope.file app.hooks.use_message_selection
-// @hash sha256:7ee92c91475fbba3
+// @hash sha256:cc8d1f809ea36975
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // Controls keyboard Arrow/Enter navigation, debounced action-toolbar reveal, and top-edge older-history lazy-loading cooldowns for message lists, ignoring events inside modals and Alt+Arrow sidebar combos.
@@ -9,6 +10,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { findMessageRowElement, messageTargetRowId, readMessageRowId } from '@/components/conversation/messageRowIdentity'
 import type { MessageListHandleCurrent } from '@/components/conversation/messageListBoundary'
 import { messageRowRef, matchesMessageRowAlias, type MessageRowRef } from '@fluux/sdk'
+import { isImeComposingKey } from '@/utils/ime'
 
 interface MessageLike {
   id: string
@@ -154,7 +156,18 @@ export function useMessageSelection<T extends MessageLike>(
 
   // Keyboard navigation for message list (plain arrow keys when message view is focused)
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.target instanceof Element && e.target.closest('[data-modal="true"]')) return
+    if (e.defaultPrevented || isImeComposingKey(e)) return
+    if (e.target instanceof Element) {
+      if (
+        e.target.closest('[data-modal="true"], [data-find-on-page-bar], em-emoji-picker') ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement ||
+        (e.target instanceof HTMLElement && e.target.isContentEditable)
+      ) {
+        return
+      }
+    }
     const { onEnterPressed } = options ?? {}
 
     // Handle Enter key for toggling expand/collapse

@@ -1,8 +1,8 @@
 // @scope.file app.components.login_screen
-// @hash sha256:051e6dca74fd31a9
+// @hash sha256:1b98b3730589013d
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
 // @ref default app.accounts.registry sha256:831725c41894777d
-// @ref default app.accounts.use_account_switcher sha256:df520fe5a4434874
+// @ref default app.accounts.use_account_switcher sha256:de604d324a90b5ee
 // @ref default app.config.well_known_servers sha256:7c2079cbea325b45
 // @ref default app.hooks.use_login_prefill_deep_link sha256:e7f9da58d176fa3a
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
@@ -175,7 +175,12 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
       setUsesKeychain(usesKeychain)
 
       // Load remember me preference
-      const savedRemember = localStorage.getItem(STORAGE_KEY_REMEMBER)
+      let savedRemember: string | null = null
+      try {
+        savedRemember = localStorage.getItem(STORAGE_KEY_REMEMBER)
+      } catch {
+        // localStorage unavailable
+      }
       if (savedRemember === 'true') {
         setRememberMe(true)
       }
@@ -195,8 +200,14 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
 
       // Load JID and server from localStorage first (fast, no prompt)
       // Skip if a link prefill is present; it will override these values.
-      const savedJid = localStorage.getItem(STORAGE_KEY_JID)
-      const savedServer = localStorage.getItem(STORAGE_KEY_SERVER)
+      let savedJid: string | null = null
+      let savedServer: string | null = null
+      try {
+        savedJid = localStorage.getItem(STORAGE_KEY_JID)
+        savedServer = localStorage.getItem(STORAGE_KEY_SERVER)
+      } catch {
+        // localStorage unavailable
+      }
       if (!hasLinkPrefill) {
         if (savedJid) setJid(savedJid.trim())
         // Native proxy hosts also restore TCP targets and bare domains.
@@ -279,9 +290,13 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
     // Clear FAST token on auth failure (web) — prevents stale token from
     // triggering auto-connect loops on next tab open
     if (!accountView && (errorKind ?? classifyConnectionError(error)) === 'auth') {
-      const savedJid = localStorage.getItem(STORAGE_KEY_JID)
-      if (savedJid) {
-        deleteFastToken(savedJid)
+      try {
+        const savedJid = localStorage.getItem(STORAGE_KEY_JID)
+        if (savedJid) {
+          deleteFastToken(savedJid)
+        }
+      } catch {
+        // localStorage unavailable
       }
     }
 
@@ -396,11 +411,15 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
     // Save JID and server for next time
     // Store the resolved server (not the raw input) so FAST token auto-reconnect
     // can use it even when the server field was left empty (hidden by default).
-    localStorage.setItem(STORAGE_KEY_JID, loginJid)
-    localStorage.setItem(STORAGE_KEY_SERVER, actualServer || server)
+    try {
+      localStorage.setItem(STORAGE_KEY_JID, loginJid)
+      localStorage.setItem(STORAGE_KEY_SERVER, actualServer || server)
 
-    // Save remember me preference
-    localStorage.setItem(STORAGE_KEY_REMEMBER, rememberMe ? 'true' : 'false')
+      // Save remember me preference
+      localStorage.setItem(STORAGE_KEY_REMEMBER, rememberMe ? 'true' : 'false')
+    } catch {
+      // localStorage unavailable or quota exceeded
+    }
 
     // Handle keychain storage (Tauri only)
     // Use local variable since React state updates are async
@@ -564,6 +583,7 @@ export function LoginScreen({ claimConnection }: LoginScreenProps) {
                 className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-fluux-muted hover:text-fluux-text
                            disabled:opacity-50 disabled:cursor-not-allowed transition-colors tap-target"
                 aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
+                aria-pressed={showPassword}
               >
                 {showPassword ? (
                   <EyeOff className="size-5" />

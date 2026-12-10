@@ -1,5 +1,5 @@
 // @scope.file yakyu_openpgp.media
-// @hash sha256:392698f391659f30
+// @hash sha256:bc6ba9eab0a336af
 // XEP-0454 (`aesgcm://`) media encryption, decryption, and URI formatting/parsing using AES-256-GCM. Generates a fresh CSPRNG 12-byte IV and 32-byte key per file, preserves 16-byte legacy IV decryption compatibility, redacts/zeroizes key fragments on drop, and strictly rejects non-HTTPS URLs or tampered ciphertexts.
 
 use aes_gcm::{
@@ -273,9 +273,12 @@ pub fn parse_aesgcm_url(uri: &str) -> Result<ParsedAesgcmUrl, MediaCryptoError> 
     })
 }
 
-/// Fast prefix check for `aesgcm://` URIs (e.g. to refuse linkification).
+/// Fast case-insensitive ASCII prefix check for `aesgcm://` URIs (e.g. to refuse linkification).
 pub fn is_aesgcm_uri(value: &str) -> bool {
-    value.starts_with("aesgcm://")
+    value
+        .as_bytes()
+        .get(..9)
+        .is_some_and(|p| p.eq_ignore_ascii_case(b"aesgcm://"))
 }
 
 fn validate_host(authority: &str) -> Result<(), MediaCryptoError> {
@@ -345,6 +348,8 @@ mod tests {
         )
         .unwrap();
         assert!(is_aesgcm_uri(&uri));
+        assert!(is_aesgcm_uri(&uri.replacen("aesgcm://", "AESGCM://", 1)));
+        assert!(is_aesgcm_uri(&uri.replacen("aesgcm://", "AeSgCm://", 1)));
         assert!(uri.starts_with("aesgcm://upload.example.org/slot/abc123.bin?sig=xyz#"));
 
         let parsed = parse_aesgcm_url(&uri).unwrap();

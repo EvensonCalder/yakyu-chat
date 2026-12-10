@@ -1,5 +1,5 @@
 // @scope.file app.hooks.use_anchored_menu
-// @hash sha256:0bd8df98704f8b2b
+// @hash sha256:5e871ed86c6eab03
 // @ref default app.hooks.floating_viewport sha256:1b1fac004beede65
 // Measures a toggle trigger and rendered dropdown menu to position the menu within the usable floating viewport, flipping vertically when space is tight and optionally matching trigger width.
 // Re-measures synchronously on commit and via ResizeObserver so submenu size changes never paint at stale coordinates.
@@ -106,6 +106,8 @@ export function useAnchoredMenu<T extends HTMLElement = HTMLButtonElement>(
   const [position, setPosition] = useState<MenuPoint>({ x: 0, y: 0 })
   const [width, setWidth] = useState<number | undefined>(undefined)
   const placeRef = useRef<(() => void) | null>(null)
+  const optionsRef = useRef({ direction, align, matchWidth })
+  optionsRef.current = { direction, align, matchWidth }
 
   useLayoutEffect(() => {
     if (!isOpen || !triggerRef.current || !menuRef.current) return
@@ -114,16 +116,17 @@ export function useAnchoredMenu<T extends HTMLElement = HTMLButtonElement>(
     const triggerElement = triggerRef.current
     let restoreHeight = () => {}
     const place = () => {
+      const { direction: dir, align: alignment, matchWidth: match } = optionsRef.current
       restoreHeight()
       const viewport = getFloatingViewport()
       restoreHeight = limitFloatingHeight(menuElement, viewport)
       const trigger = triggerElement.getBoundingClientRect()
       const menu = menuElement.getBoundingClientRect()
-      const effectiveWidth = matchWidth && trigger.width > 0 ? Math.round(trigger.width) : undefined
-      if (effectiveWidth !== width) setWidth(effectiveWidth)
+      const effectiveWidth = match && trigger.width > 0 ? Math.round(trigger.width) : undefined
+      setWidth((prev) => (prev === effectiveWidth ? prev : effectiveWidth))
       const menuSize = effectiveWidth ? { width: effectiveWidth, height: menu.height } : menu
-      const next = anchorMenuToTrigger(trigger, menuSize, viewport, direction, undefined, undefined, align)
-      if (next.x !== position.x || next.y !== position.y) setPosition(next)
+      const next = anchorMenuToTrigger(trigger, menuSize, viewport, dir, undefined, undefined, alignment)
+      setPosition((prev) => (prev.x === next.x && prev.y === next.y ? prev : next))
     }
     placeRef.current = place
     place()
@@ -137,7 +140,7 @@ export function useAnchoredMenu<T extends HTMLElement = HTMLButtonElement>(
       window.removeEventListener('resize', place)
       restoreHeight()
     }
-  }, [isOpen, position.x, position.y, width, direction, align, matchWidth])
+  }, [isOpen])
 
   // A render can change the menu's size, as when a submenu replaces its parent
   // list. Measure in that commit: the resize observer reports only after the

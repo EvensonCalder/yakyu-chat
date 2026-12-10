@@ -1,5 +1,5 @@
 // @scope.file app.components.room_view
-// @hash sha256:8978fe168020bde4
+// @hash sha256:52db3eeb07c1ddea
 // @ref default app.accounts.room_open_pgp_preference sha256:28a0b8477dcf0507
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.composer.autocomplete_aria sha256:d2890a43b3825e29
@@ -10,10 +10,11 @@
 // @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.room_loading_state sha256:b5b1c0010d5012d4
+// @ref default app.components.conversation.room_mention_identities sha256:bae153444e30acd4
 // @ref default app.components.conversation.room_sender_resolution sha256:7b42b41c0fe6afb5
 // @ref default app.components.room_bulk_moderation sha256:ba8f34c8f18533df
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
-// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
+// @ref default app.encryption.conversation_state sha256:2a84b325a76f8c64
 // @ref default app.encryption.room_partial_notice sha256:035e05b330ea1cbb
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.hooks.use_command_menu sha256:56a0bd2b04c1d450
@@ -28,7 +29,8 @@
 // @ref default app.utils.copy_message_body sha256:989c9103a617269f
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
-// @ref default app.utils.media_autoload sha256:4e081bbdc65336e9
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
+// @ref default app.utils.media_autoload sha256:254bbefd46b34346
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.reply_encryption sha256:eb7a9fd4ed9182e5
@@ -61,6 +63,7 @@
 import { iosHaptic } from '@/platform/ios/haptics'
 import { editableForward } from '../utils/forwardMessage'
 import { isSpamModerated } from '@/utils/spamModeration'
+import { isImeComposingKey } from '@/utils/ime'
 import { isEncryptedSource } from '@/utils/replyEncryption'
 import { RoomOpenPgpStorageError, roomRequiresOpenPgp, setRoomRequiresOpenPgp, useRoomRequiresOpenPgp } from '@/accounts/roomOpenPgpPreference'
 import { dismissRoomPartialNotice, isRoomPartialNoticeDismissed } from '@/accounts/roomPartialEncryptionNotice'
@@ -84,7 +87,8 @@ import type { IgnoredUser } from '@fluux/sdk/stores'
 import { useMentionAutocomplete, useMessageHoverState, useConversationDraft, useTimeFormat, useContextMenu, useWhisperCounterpartPresent, useRoomOccupantCountBelow, isSmallScreen } from '@/hooks'
 import { MessageBubble, MessageList, RoomSystemLine, shouldShowAvatar, groupHeaderIndex, whisperThreadPosition, whisperCounterpartPresent, resolveWhisperTarget, decideWhisperSend, decideChatStateRoute, buildReplyContext, canClosePoll, PollBanner, type WhisperThreadPosition, type WhisperTarget } from './conversation'
 import type { FindOnPageHandle } from '@/hooks/useFindOnPage'
-import { selectSelfOccupant, stableNickSet, resolveRoomSender, resolveReplyAvatar, resolveRoomAvatar, resolveSenderColor, rememberRoomNickIdentities, resolveRoomMentionColors, type RoomNickIdentity } from './conversation/roomSenderResolution'
+import { selectSelfOccupant, stableNickSet, resolveRoomSender, resolveReplyAvatar, resolveRoomAvatar, resolveSenderColor, rememberRoomNickIdentities, resolveRoomMentionColors } from './conversation/roomSenderResolution'
+import { roomMentionIdentities, clearRoomMentionIdentities } from './conversation/roomMentionIdentities'
 import { selectRoomInitialLoading, selectRoomMembershipPhase } from './conversation/roomLoadingState'
 import type { ReactorDetails } from './conversation/MessageReactorsSheet'
 import { format } from 'date-fns'
@@ -139,7 +143,7 @@ import { messageRowId } from './conversation/messageRowIdentity'
 import { donateIOSConversation } from '@/platform/ios/shareSuggestions'
 import { trackSend } from '@/utils/pendingSends'
 
-const roomMentionIdentities = new Map<string, Map<string, RoomNickIdentity>>()
+export { clearRoomMentionIdentities }
 
 // Generate hat colors from URI using XEP-0392 consistent color
 function getHatColors(hat: { uri: string; hue?: number }) {
@@ -563,14 +567,17 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
       void client.profile?.fetchOwnAvatar?.().catch(() => {})
       return
     }
-    const occ = activeRoom?.jid === roomJid ? activeRoom.occupants.get(nick) : undefined
+    const room = activeRoomRef.current?.jid === roomJid
+      ? activeRoomRef.current
+      : roomStore.getState().getRoom(roomJid)
+    const occ = room?.occupants.get(nick)
     const resolvedJid = bareJid ?? occ?.jid
     if (resolvedJid) {
       void client.profile?.refreshContactAvatar?.(resolvedJid, { force: true }).catch(() => {})
     } else if (roomJid && nick && occ?.avatarHash) {
       void client.profile?.fetchOccupantAvatar?.(roomJid, nick, occ.avatarHash, occ.jid, occ.occupantId).catch(() => {})
     }
-  }, [thread.isConnected, client, activeRoom])
+  }, [thread.isConnected, client, roomStore])
 
   const [encryptionToggling, setEncryptionToggling] = useState(false)
   const [encryptionToggleError, setEncryptionToggleError] = useState<string | null>(null)
@@ -880,6 +887,7 @@ export function RoomView({ onBack, mainContentRef, composerRef, showOccupants = 
               <RoomJoiningPanel />
             ) : (
               <RoomJoinPrompt
+                disabled={!thread.isConnected}
                 onJoin={async () => {
                   // Issue #37: warn before joining a room that would expose the user's real JID.
                   if (await confirmJoin(activeRoom.jid)) {
@@ -1272,7 +1280,7 @@ export const RoomMessageList = memo(function RoomMessageList({
   // includes stanza/origin aliases, matching reply resolution elsewhere.
   const messagesById = useMemo(() => createMessageLookup(messages), [messages])
 
-  const [previousMentionColors, setPreviousMentionColors] = useState<ReadonlyMap<string, string>>()
+  const previousMentionColorsRef = useRef<ReadonlyMap<string, string> | undefined>(undefined)
   const { captureAccountScope } = useSDKStores()
   const identityKey = JSON.stringify([captureAccountScope().jid, room.jid])
   const mentionColors = useMemo(() => {
@@ -1282,13 +1290,16 @@ export const RoomMessageList = memo(function RoomMessageList({
       roomMentionIdentities.set(identityKey, identities)
     }
     rememberRoomNickIdentities(room, identityMessages, identities)
-    const colors = resolveRoomMentionColors(room, contactsByJid, isDarkMode ?? true, identities, previousMentionColors)
+    const colors = resolveRoomMentionColors(room, contactsByJid, isDarkMode ?? true, identities, previousMentionColorsRef.current)
+    previousMentionColorsRef.current = colors
     return colors
-  }, [identityKey, room, identityMessages, contactsByJid, isDarkMode, previousMentionColors])
-  if (mentionColors !== previousMentionColors) setPreviousMentionColors(mentionColors)
-  const [previousKnownNicks, setPreviousKnownNicks] = useState<ReadonlySet<string>>(new Set())
-  const knownNicks = stableNickSet(mentionColors, previousKnownNicks)
-  if (knownNicks !== previousKnownNicks) setPreviousKnownNicks(knownNicks)
+  }, [identityKey, room, identityMessages, contactsByJid, isDarkMode])
+  const previousKnownNicksRef = useRef<ReadonlySet<string>>(new Set())
+  const knownNicks = useMemo(() => {
+    const next = stableNickSet(mentionColors, previousKnownNicksRef.current)
+    previousKnownNicksRef.current = next
+    return next
+  }, [mentionColors])
 
   // The current user's own occupant record (stable ref across presence churn unless
   // our own role/affiliation changes). Used per-row to compute moderation permission.
@@ -1383,10 +1394,19 @@ export const RoomMessageList = memo(function RoomMessageList({
 
     const sender = resolveRoomSender(msg, room, contactsByJid, selfOccupant)
     const rowId = messageRowId(msg) ?? msg.id
-    const reactorDetails = Object.fromEntries(Object.values(msg.reactions ?? {}).flat().map((nick) => {
-      const avatar = resolveRoomAvatar({ nick, isOwn: nick === room.nickname }, room, contactsByJid, ownAvatar)
-      return [nick, { name: nick, avatarIdentifier: avatar.avatarIdentifier, avatarUrl: avatar.avatarUrl }]
-    }))
+    let reactorDetails: Readonly<Record<string, ReactorDetails>> = EMPTY_REACTOR_DETAILS
+    if (msg.reactions) {
+      let built: Record<string, ReactorDetails> | null = null
+      for (const reactors of Object.values(msg.reactions)) {
+        for (const nick of reactors) {
+          if (built && nick in built) continue
+          const avatar = resolveRoomAvatar({ nick, isOwn: nick === room.nickname }, room, contactsByJid, ownAvatar)
+          built ??= {}
+          built[nick] = { name: nick, avatarIdentifier: avatar.avatarIdentifier, avatarUrl: avatar.avatarUrl }
+        }
+      }
+      if (built) reactorDetails = built
+    }
 
     // Resolve the reply-preview avatar to PRIMITIVES (the wrapper builds the
     // replyContext object internally from these — see RoomMessageBubbleWrapper — so
@@ -2001,6 +2021,7 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
                   value={moderateReason}
                   onChange={(e) => setModerateReason(e.target.value)}
                   onKeyDown={(e) => {
+                    if (isImeComposingKey(e)) return
                     if (e.key === 'Enter') confirmModeration()
                   }}
                   placeholder={t('chat.moderateReasonPlaceholder')}
@@ -2046,8 +2067,34 @@ const RoomMessageBubbleWrapper = memo(function RoomMessageBubbleWrapper({
 }, (prev, next) => {
   const { reactorDetails: prevDetails, ...prevProps } = prev
   const { reactorDetails: nextDetails, ...nextProps } = next
-  return shallow(prevProps, nextProps) && JSON.stringify(prevDetails) === JSON.stringify(nextDetails)
+  return shallow(prevProps, nextProps) && areReactorDetailsEqual(prevDetails, nextDetails)
 })
+
+const EMPTY_REACTOR_DETAILS: Readonly<Record<string, ReactorDetails>> = Object.freeze({})
+
+function areReactorDetailsEqual(
+  a: Readonly<Record<string, ReactorDetails>>,
+  b: Readonly<Record<string, ReactorDetails>>,
+): boolean {
+  if (a === b) return true
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (let i = 0; i < keysA.length; i += 1) {
+    const key = keysA[i]
+    const entryA = a[key]
+    const entryB = b[key]
+    if (
+      !entryB ||
+      entryA.name !== entryB.name ||
+      entryA.avatarIdentifier !== entryB.avatarIdentifier ||
+      entryA.avatarUrl !== entryB.avatarUrl
+    ) {
+      return false
+    }
+  }
+  return true
+}
 
 interface RoomMessageInputProps {
   onRegisterDraftResume?: RegisterDraftResume
@@ -2309,20 +2356,20 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
   const commandMenu = useCommandMenu(text, cursorPosition, 'room', commandSelf)
 
   // Collect mention-candidate nicks (occupants + history authors + affiliated
-  // members). Read NON-reactively from the store on each render: subscribing to
-  // the room's message window would re-render the composer on every message.
-  // Recomputed each render so it stays fresh while typing, without a
-  // subscription. (Do not memoize on [roomJid] — that would freeze the set at
-  // room-entry and miss later authors.)
-  const messageNicks = (() => {
+  // members). Read NON-reactively from the store so incoming messages never
+  // re-render the composer, while memoizing on the underlying array references
+  // so typing does not re-scan every message in the room on every keystroke.
+  const currentRoomState = roomStore.getState()
+  const currentRoomMessages = currentRoomState.messages.get(roomJid)
+  const currentAffiliatedMembers = currentRoomState.getRoom(roomJid)?.affiliatedMembers
+  const messageNicks = useMemo(() => {
     const nicks = new Set<string>()
-    const rs = roomStore.getState()
-    for (const msg of rs.messages.get(roomJid) ?? []) nicks.add(msg.nick)
-    for (const member of rs.getRoom(roomJid)?.affiliatedMembers ?? []) {
+    for (const msg of currentRoomMessages ?? []) nicks.add(msg.nick)
+    for (const member of currentAffiliatedMembers ?? []) {
       if (member.nick) nicks.add(member.nick)
     }
     return nicks
-  })()
+  }, [currentRoomMessages, currentAffiliatedMembers])
 
   // Mention autocomplete hook
   const { state: mentionState, selectMatch, moveSelection, dismiss } = useMentionAutocomplete(
@@ -2619,6 +2666,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
     // Keyboard handling for the completion menus. Backspace/Delete need nothing
     // here: a mention is one unit of the editor, so it goes in one keystroke.
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || e.keyCode === 229) return
       const enterSelectsSuggestion = e.key === 'Enter' && !usesMobileEnterKey()
 
       // Handle command-menu keyboard navigation. Takes precedence over the mention
@@ -2711,8 +2759,9 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
 
   return (
     <div
-      onKeyDownCapture={(e) => {
-        if (whisperTarget && e.key === 'Escape' && !attachmentWarning) {
+      onKeyDown={(e) => {
+        if (e.defaultPrevented || isImeComposingKey(e) || showPollCreator || attachmentWarning || helpOpen) return
+        if (whisperTarget && e.key === 'Escape') {
           e.preventDefault()
           e.stopPropagation()
           handleClearWhisper()
@@ -2791,7 +2840,7 @@ const RoomMessageInputContent = memo(function RoomMessageInputContent({
         }}
         onSend={(sendText) => trackSend(handleSend(sendText))}
         onSendEasterEgg={(animation) => sendEasterEgg(roomJid, animation)}
-        onCreatePoll={requiresOpenPgp ? undefined : () => setShowPollCreator(true)}
+        onCreatePoll={requiresOpenPgp || whisperTarget ? undefined : () => setShowPollCreator(true)}
         onSendTypingState={handleTypingState}
         typingNotificationsEnabled={shouldSendTypingNotifications}
         renderInput={renderMentionInput}
@@ -2828,7 +2877,7 @@ function RoomJoiningPanel() {
   return (
     <div className="p-4 pb-safe border-t border-fluux-hover">
       <div role="status" aria-live="polite" aria-atomic="true" className="flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-fluux-bg/50 border border-fluux-hover text-fluux-muted text-sm">
-        <Loader2 aria-hidden="true" className="size-4 text-fluux-brand animate-spin" />
+        <Loader2 aria-hidden="true" className="size-4 text-fluux-brand motion-safe:animate-spin" />
         <span>{t('rooms.joining')}</span>
       </div>
     </div>
@@ -2841,13 +2890,16 @@ function RoomJoiningPanel() {
  */
 function RoomJoinPrompt({
   onJoin,
+  disabled = false,
 }: {
   onJoin: () => void | Promise<void>
+  disabled?: boolean
 }) {
   const { t } = useTranslation()
   const [isJoining, setIsJoining] = useState(false)
 
   const handleJoin = async () => {
+    if (disabled) return
     setIsJoining(true)
     try {
       await onJoin()
@@ -2857,11 +2909,11 @@ function RoomJoinPrompt({
   }
 
   return (
-    <div className="p-4 border-t border-fluux-hover">
+    <div className="p-4 pb-safe border-t border-fluux-hover">
       <button
         type="button"
         onClick={handleJoin}
-        disabled={isJoining}
+        disabled={isJoining || disabled}
         className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-fluux-brand hover:bg-fluux-brand/90
                    disabled:opacity-50 disabled:cursor-not-allowed text-fluux-text-on-accent rounded-lg font-medium transition-colors"
       >

@@ -2903,6 +2903,96 @@ describe('roomStore', () => {
       expect(resident?.some((m) => m.id === 'msg-150')).toBe(true)
       expect(roomStore.getState().firstNewMessageMarkers.get(roomJid)).toEqual({ id:'msg-151' })
     })
+
+    it('clears activationPending and pendingActivation when the room is removed mid-hydration (latest slice)', async () => {
+      const roomJid = 'leaving@conference.example.com'
+      roomStore.getState().addRoom(createRoom(roomJid))
+
+      let resolveRead: (value: RoomMessage[]) => void = () => {}
+      vi.mocked(messageCache.getMessages).mockReturnValueOnce(
+        new Promise((resolve) => { resolveRead = resolve })
+      )
+
+      const activation = roomStore.getState().activateRoom(roomJid)
+      expect(roomStore.getState().activationPending).toBe(true)
+      expect(roomStore.getState().pendingActivation).toEqual({ roomJid })
+
+      roomStore.getState().removeRoom(roomJid)
+      resolveRead([])
+      await activation
+
+      expect(roomStore.getState().activationPending).toBe(false)
+      expect(roomStore.getState().pendingActivation).toBeNull()
+      expect(roomStore.getState().activeRoomJid).toBeNull()
+    })
+
+    it('clears activationPending and pendingActivation when the room is removed mid-hydration (around slice)', async () => {
+      const roomJid = 'leaving-around@conference.example.com'
+      roomStore.getState().addRoom(createRoom(roomJid, { joined: true }))
+      roomStore.setState((state) => {
+        const meta = new Map(state.roomMeta)
+        meta.set(roomJid, {
+          ...meta.get(roomJid)!,
+          readPointer: {
+            order: { role: 'exact', timestamp: new Date(150 * 60_000).getTime(), tiebreak: { kind: 'room', from: `${roomJid}/alice`, id: 'msg-150' } },
+            identity: { state: 'local', messageId: 'msg-150' },
+          },
+        })
+        return { roomMeta: meta }
+      })
+
+      vi.mocked(messageCache.getMessages).mockResolvedValueOnce([])
+      let resolveAround: (value: RoomMessage[]) => void = () => {}
+      vi.mocked(messageCache.getMessagesAround).mockReturnValueOnce(
+        new Promise<RoomMessage[]>((resolve) => { resolveAround = resolve })
+      )
+
+      const activation = roomStore.getState().activateRoom(roomJid)
+      await vi.waitFor(() => {
+        expect(messageCache.getMessagesAround).toHaveBeenCalled()
+      })
+      expect(roomStore.getState().activationPending).toBe(true)
+      expect(roomStore.getState().pendingActivation).toEqual({ roomJid })
+
+      roomStore.getState().removeRoom(roomJid)
+      resolveAround([])
+      await activation
+
+      expect(roomStore.getState().activationPending).toBe(false)
+      expect(roomStore.getState().pendingActivation).toBeNull()
+      expect(roomStore.getState().activeRoomJid).toBeNull()
+    })
+
+    it('preserves a newer activationPending and pendingActivation when a removed earlier activation resolves later', async () => {
+      const roomA = 'room-a@conference.example.com'
+      const roomB = 'room-b@conference.example.com'
+      roomStore.getState().addRoom(createRoom(roomA))
+      roomStore.getState().addRoom(createRoom(roomB))
+
+      let resolveA: (value: RoomMessage[]) => void = () => {}
+      let resolveB: (value: RoomMessage[]) => void = () => {}
+      vi.mocked(messageCache.getMessages)
+        .mockReturnValueOnce(new Promise((resolve) => { resolveA = resolve }))
+        .mockReturnValueOnce(new Promise((resolve) => { resolveB = resolve }))
+
+      const actA = roomStore.getState().activateRoom(roomA)
+      roomStore.getState().removeRoom(roomA)
+      const actB = roomStore.getState().activateRoom(roomB)
+      expect(roomStore.getState().activationPending).toBe(true)
+      expect(roomStore.getState().pendingActivation).toEqual({ roomJid: roomB })
+
+      resolveA([])
+      await actA
+      // Newer activation B still owns activationPending / pendingActivation until B finishes
+      expect(roomStore.getState().activationPending).toBe(true)
+      expect(roomStore.getState().pendingActivation).toEqual({ roomJid: roomB })
+
+      resolveB([])
+      await actB
+      expect(roomStore.getState().activationPending).toBe(false)
+      expect(roomStore.getState().pendingActivation).toBeNull()
+      expect(roomStore.getState().activeRoomJid).toBe(roomB)
+    })
   })
 
   describe('activeRoom', () => {

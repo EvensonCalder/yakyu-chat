@@ -1,12 +1,14 @@
 // @scope.file app.components.header.encryption_shield
-// @hash sha256:104e4c7dab6f2c6e
+// @hash sha256:dffc44f678724575
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // Provides header encryption status indicators (`EncryptionShield`, `KeyLockedIcon`, and `shouldShowEncryptionShield`), mapping `ConversationEncryptionState` across DM and MUC modes to tooltips, trust visuals, and actionable popovers.
 
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Lock, Settings, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react'
 import { useAnchoredMenu } from '@/hooks'
+import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
 import { waitsOnlyForTrustData, type ConversationEncryptionState, type EncryptionProblem } from '@/hooks/useConversationEncryptionState'
 import { useWebUnlockDialogStore } from '@/stores/webUnlockDialogStore'
 import { trustVisual } from '@/e2ee/trustVisual'
@@ -89,11 +91,12 @@ export function KeyLockedIcon({ fingerprint }: { fingerprint?: string }) {
 }
 
 // @scope app.encryption.shield_popover
-// @hash sha256:35072068234eee4d
+// @hash sha256:ed32cac71d766e42
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
-// @ref app.encryption.conversation_state sha256:780a73fdc8358506 : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
+// @ref app.encryption.conversation_state sha256:2a84b325a76f8c64 : Render accurate encryption status, partial-recipient missing-key lists, and unavailability titles from ConversationEncryptionState.
 // @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // Trigger live on-demand peer/room encryption refresh when opened and present actionable Room Settings / Encryption Settings shortcuts instead of misleading rejection headings.
 export function EncryptionShield({
@@ -112,20 +115,33 @@ export function EncryptionShield({
 }: EncryptionShieldProps) {
   const { t } = useTranslation()
   const isGroup = conversationType === 'groupchat'
+  const isPopoverState =
+    state.kind !== 'checking' &&
+    state.kind !== 'blocked' &&
+    state.kind !== 'keyLocked' &&
+    !(state.kind === 'unsupported' && !isGroup)
   const [open, setOpen] = useState(false)
+  const popoverOpen = isPopoverState && open
+  useCloseOnEscape(() => setOpen(false), popoverOpen)
   const togglePopover = () => {
-    setOpen((prev) => {
-      const next = !prev
-      if (next) onPopoverOpen?.()
-      return next
-    })
+    const next = !open
+    setOpen(next)
+    if (next) onPopoverOpen?.()
   }
   const containerRef = useRef<HTMLDivElement>(null)
-  const menu = useAnchoredMenu(open, { align: 'end' })
+  const menu = useAnchoredMenu(popoverOpen, { align: 'end' })
   const btnClass = 'inline-flex items-center justify-center p-1.5 rounded transition-colors tap-target'
 
   useEffect(() => {
-    if (!open) return
+    if (!isPopoverState) setOpen(false)
+  }, [isPopoverState])
+
+  useEffect(() => {
+    setOpen(false)
+  }, [peerName])
+
+  useEffect(() => {
+    if (!popoverOpen) return
     const resumeTooltips = suspendHoverTooltips()
     function handleOutsideClick(e: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
@@ -137,7 +153,7 @@ export function EncryptionShield({
       resumeTooltips()
       document.removeEventListener('mousedown', handleOutsideClick)
     }
-  }, [open])
+  }, [popoverOpen])
 
   const triggerEnable = async () => {
     if (!onEnableClick || toggling) return

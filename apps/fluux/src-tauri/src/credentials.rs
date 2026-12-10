@@ -1,5 +1,5 @@
 // @scope.file tauri.credentials
-// @hash sha256:c7442b265ec7fc83
+// @hash sha256:c3d1baad102aee0e
 // @ref default native.credentials.account_key sha256:8f7ee666c5e9b9b5
 // Own the SecretStore abstraction and logical XMPP credential/session-secret operations shared across macOS and iOS. Stores JSON credentials per bare JID with a last_user pointer while supporting staged macOS fresh-start commits and refusal-aware recovery.
 
@@ -341,6 +341,14 @@ mod tests {
 
         assert!(store.items.borrow().is_empty());
         assert_eq!(load(&store).unwrap(), None);
+    }
+
+    #[test]
+    fn delete_account_removes_only_target_account() {
+        let store = FakeStore::default();
+        save(&store, &alice()).unwrap();
+        delete_account(&store, "alice@example.com").unwrap();
+        assert_eq!(load_account(&store, "alice@example.com").unwrap(), None);
     }
 
     #[test]

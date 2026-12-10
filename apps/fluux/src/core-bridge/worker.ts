@@ -1,8 +1,8 @@
 // @scope.file fluux.core_bridge.worker
-// @hash sha256:5d08a1720503c29a
+// @hash sha256:527fbf839388a74c
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:e17110b358732e8e
-// @ref default yakyu_core_wasm.lib sha256:1df902abc193a9b5
+// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
+// @ref default yakyu_core_wasm.lib sha256:7f4a5791334cc87e
 // Dedicated Web Worker entrypoint for Web/PWA hosting `yakyu-core-wasm` (`YakyuCoreWasm`), serving correlated RPC requests (`init`, `addAccount`, `connectAccount`, `dispatch`, `snapshot`, `readLegacyKeySlot`) and streaming every `CoreEvent` back to the main thread. Intentionally omits plaintext history export.
 
 /// <reference lib="webworker" />
@@ -177,6 +177,7 @@ export function createWorkerMessageHandler(
   let core: YakyuCoreWasmHandle | null = null
   let cachedVersion: WasmBridgeVersion | null = null
   let verifyExclusiveTskUidFn: ((armored: string, expectedUid: string) => boolean) | null = null
+  let initPromise: Promise<WasmBridgeVersion> | null = null
   const inFlight = new Set<Promise<unknown>>()
   let disposing = false
 
@@ -196,26 +197,41 @@ export function createWorkerMessageHandler(
     switch (request.op) {
       case 'init': {
         if (!core) {
-          const mod = await loader(request.wasmModuleUrl)
-          if (disposing) {
-            throw new CoreBridgeError('disposed', 'YakyuCoreWasm worker disposed during init')
+          if (!initPromise) {
+            const pendingInit = (async (): Promise<WasmBridgeVersion> => {
+              const mod = await loader(request.wasmModuleUrl)
+              if (disposing) {
+                throw new CoreBridgeError('disposed', 'YakyuCoreWasm worker disposed during init')
+              }
+              const instance = new mod.YakyuCoreWasm()
+              instance.set_event_callback((eventJson: string) => {
+                post({ kind: 'event', eventJson })
+              })
+              core = instance
+              verifyExclusiveTskUidFn =
+                mod.verify_exclusive_tsk_uid ??
+                mod.YakyuCoreWasm.verify_exclusive_tsk_uid ??
+                (typeof instance.verify_exclusive_tsk_uid === 'function'
+                  ? instance.verify_exclusive_tsk_uid.bind(instance)
+                  : null)
+              let version: WasmBridgeVersion
+              try {
+                version = JSON.parse(mod.YakyuCoreWasm.version()) as WasmBridgeVersion
+              } catch {
+                version = { version: 'unknown', capabilities: [] }
+              }
+              cachedVersion = version
+              return version
+            })().finally(() => {
+              if (initPromise === pendingInit) {
+                initPromise = null
+              }
+            })
+            initPromise = pendingInit
           }
-          const instance = new mod.YakyuCoreWasm()
-          instance.set_event_callback((eventJson: string) => {
-            post({ kind: 'event', eventJson })
-          })
-          core = instance
-          verifyExclusiveTskUidFn =
-            mod.verify_exclusive_tsk_uid ??
-            mod.YakyuCoreWasm.verify_exclusive_tsk_uid ??
-            (typeof instance.verify_exclusive_tsk_uid === 'function'
-              ? instance.verify_exclusive_tsk_uid.bind(instance)
-              : null)
-          try {
-            cachedVersion = JSON.parse(mod.YakyuCoreWasm.version()) as WasmBridgeVersion
-          } catch {
-            cachedVersion = { version: 'unknown', capabilities: [] }
-          }
+          const version = await initPromise
+          post({ kind: 'response', id: request.id, ok: true, result: version })
+          return
         }
         post({ kind: 'response', id: request.id, ok: true, result: cachedVersion })
         return
@@ -250,6 +266,18 @@ export function createWorkerMessageHandler(
           )
         }
         const raw = await handle.dispatch(JSON.stringify(request.command))
+        // Fast path: avoid JSON.parse + Structured Clone overhead in the Worker for ordinary
+        // responses; transfer the single raw JSON string so the main thread parses it once.
+        if (typeof raw === 'string' && !raw.includes('"pendingPutUrl"')) {
+          post({
+            kind: 'response',
+            id: request.id,
+            ok: true,
+            result: undefined,
+            resultJson: raw,
+          } as WorkerMessageToMain)
+          return
+        }
         const result = parseJsonString<unknown>(raw, 'dispatch')
         if (
           result &&
@@ -340,6 +368,16 @@ export function createWorkerMessageHandler(
       case 'snapshot': {
         const handle = requireCore()
         const raw = await handle.snapshot(request.accountJid)
+        if (typeof raw === 'string') {
+          post({
+            kind: 'response',
+            id: request.id,
+            ok: true,
+            result: undefined,
+            resultJson: raw,
+          } as WorkerMessageToMain)
+          return
+        }
         const result = parseJsonString<UiSnapshot>(raw, 'snapshot')
         post({ kind: 'response', id: request.id, ok: true, result })
         return
@@ -389,6 +427,7 @@ export function createWorkerMessageHandler(
 
     if (request.op === 'dispose') {
       disposing = true
+      initPromise = null
       const handle = core
       core = null
       cachedVersion = null

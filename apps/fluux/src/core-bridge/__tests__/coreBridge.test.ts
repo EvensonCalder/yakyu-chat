@@ -572,11 +572,19 @@ describe('WasmWorkerCoreBridge RPC correlation and lifecycle', () => {
     })
     expect(receivedEvents).toHaveLength(1)
 
-    // Pending requests are rejected and worker is terminated on dispose().
+    // Pending requests are rejected, graceful `{ op: 'dispose' }` is sent, and worker terminates once acknowledged.
     const pendingDispatch = bridge.dispatch({ type: 'listAccounts' })
     bridge.dispose()
-    expect(mockWorker.terminated).toBe(true)
     await expect(pendingDispatch).rejects.toMatchObject({ code: 'disposed' })
+    const disposeReq = mockWorker.posted.find(r => r.op === 'dispose')
+    expect(disposeReq).toBeDefined()
+    mockWorker.emitMessage({
+      kind: 'response',
+      id: disposeReq!.id,
+      ok: true,
+      result: { disposed: true },
+    })
+    expect(mockWorker.terminated).toBe(true)
   })
 
   it('recovers cleanly from a crashed worker by terminating it and spawning a fresh worker on next init()/dispatch()', async () => {
@@ -637,7 +645,113 @@ describe('WasmWorkerCoreBridge RPC correlation and lifecycle', () => {
     })
 
     await expect(recoveredCall).resolves.toEqual(['alice@example.com'])
+    expect(receivedErrors).toContainEqual({ type: 'workerRestarted' })
     bridge.dispose()
+  })
+
+  it('deduplicates concurrent init requests in worker.ts and cleans up worker on performInit failure (P0-4)', async () => {
+    const outgoing: WorkerMessageToMain[] = []
+    let loaderCalls = 0
+    let resolveLoader!: () => void
+    const loaderGate = new Promise<void>(resolve => {
+      resolveLoader = resolve
+    })
+
+    class ConcurrentInitHandle implements YakyuCoreWasmHandle {
+      set_event_callback(): void {}
+      clear_event_callback(): void {}
+      async add_account(): Promise<string> { return '{}' }
+      async connect_account(): Promise<string> { return '{}' }
+      async dispatch(): Promise<string> { return '{}' }
+      async snapshot(): Promise<string> { return '{"generatedAtMs":1,"accounts":[],"unreadTotal":0}' }
+      async read_legacy_key_slot(): Promise<Uint8Array | null> { return null }
+    }
+    const FakeClass = Object.assign(ConcurrentInitHandle, {
+      version: () => JSON.stringify({ version: '0.1.0', capabilities: [] }),
+    })
+
+    const handler = createWorkerMessageHandler(
+      msg => outgoing.push(msg),
+      async () => {
+        loaderCalls += 1
+        await loaderGate
+        return { YakyuCoreWasm: FakeClass }
+      },
+    )
+
+    const p1 = handler({ kind: 'request', id: 'init-1', op: 'init' })
+    const p2 = handler({ kind: 'request', id: 'init-2', op: 'init' })
+    resolveLoader()
+    await Promise.all([p1, p2])
+
+    expect(loaderCalls).toBe(1)
+    expect(outgoing.filter(m => m.kind === 'response' && m.ok)).toHaveLength(2)
+
+    // performInit failure terminates and nulls the worker so a subsequent init spawns a fresh one
+    const workers: MockWorker[] = []
+    const bridge = new WasmWorkerCoreBridge({
+      workerFactory: () => {
+        const w = new MockWorker()
+        workers.push(w)
+        return w
+      },
+    })
+    const failedInit = bridge.init()
+    expect(workers).toHaveLength(1)
+    workers[0].emitMessage({
+      kind: 'response',
+      id: workers[0].posted[0].id,
+      ok: false,
+      code: 'wasm_not_built',
+      message: 'Failed to load',
+    })
+    await expect(failedInit).rejects.toMatchObject({ code: 'wasm_not_built' })
+    expect(workers[0].terminated).toBe(true)
+
+    const retryInit = bridge.init()
+    expect(workers).toHaveLength(2)
+    workers[1].emitMessage({
+      kind: 'response',
+      id: workers[1].posted[0].id,
+      ok: true,
+      result: { version: '0.1.0', capabilities: [] },
+    })
+    await retryInit
+    bridge.dispose()
+  })
+
+  it('TauriCoreBridge cleans up unlisten when init throws and suppresses snapshotReady after dispose (P0-4)', async () => {
+    const unlistenSpy = vi.fn()
+    const failingBridge = new TauriCoreBridge({
+      listen: async () => unlistenSpy,
+      invoke: async () => {
+        throw new Error('host not ready')
+      },
+    })
+    await expect(failingBridge.init()).rejects.toThrow('host not ready')
+    expect(unlistenSpy).toHaveBeenCalledTimes(1)
+
+    let resolveSnapshot!: (raw: string) => void
+    const snapshotPromise = new Promise<string>(resolve => {
+      resolveSnapshot = resolve
+    })
+    const seen: CoreEvent[] = []
+    const disposedBridge = new TauriCoreBridge({
+      listen: async () => () => {},
+      invoke: async (cmd: string) => {
+        if (cmd === 'yakyu_core_webview_ready') {
+          return { idleTimeoutSecs: 30, webviewAlive: true, residentAccounts: 1, unreadTotal: 0 } as never
+        }
+        return (await snapshotPromise) as never
+      },
+    })
+    disposedBridge.subscribe(ev => seen.push(ev))
+    const initP = disposedBridge.init()
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+    disposedBridge.dispose()
+    resolveSnapshot(JSON.stringify({ generatedAtMs: 10, accounts: [], unreadTotal: 0 }))
+    await initP
+    expect(seen).toHaveLength(0)
   })
 
   it('rejects timed-out RPC calls with CoreBridgeError("timeout") and blocks plaintext export', async () => {

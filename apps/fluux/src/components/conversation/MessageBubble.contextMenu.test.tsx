@@ -247,4 +247,19 @@ describe('message right-click menu', () => {
     host.attachShadow({ mode: 'open' }).appendChild(input)
     expect(fireEvent.contextMenu(input, { composed: true })).toBe(true)
   })
+
+  it('does not close on Escape while IME composition is active', () => {
+    render(<MessageBubble {...props()} />)
+    fireEvent.contextMenu(screen.getByText('Hello, world!'), { clientX: 120, clientY: 80 })
+    expect(menu()).not.toBeNull()
+
+    fireEvent.keyDown(menu()!, { key: 'Escape', isComposing: true })
+    expect(menu()).not.toBeNull()
+
+    fireEvent.keyDown(menu()!, { key: 'Escape', keyCode: 229 })
+    expect(menu()).not.toBeNull()
+
+    fireEvent.keyDown(menu()!, { key: 'Escape' })
+    expect(menu()).toBeNull()
+  })
 })

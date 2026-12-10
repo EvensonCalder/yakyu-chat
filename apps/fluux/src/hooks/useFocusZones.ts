@@ -1,8 +1,10 @@
 // @scope.file app.hooks.use_focus_zones
-// @hash sha256:6b13e984fb8c067c
+// @hash sha256:ed0c64ba67b7e80f
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // Cycles keyboard focus across top-level layout zones (sidebar list, conversation actions/main content/visible date pills, composer, and account row) on Tab/Shift+Tab and directs stray ArrowUp/ArrowDown presses to the sidebar.
-// Yields to open modals, non-composer text inputs, and the XMPP console log.
+// Yields to open modals, non-composer text inputs, IME composition, and the XMPP console log.
 import { isDatePillVisible } from '@/components/conversation/datePillFocus'
+import { isImeComposingKey } from '@/utils/ime'
 import { useEffect, useRef, useCallback, type RefObject } from 'react'
 
 export type FocusZone = 'sidebarList' | 'mainContent' | 'composer' | 'account'
@@ -98,6 +100,7 @@ export function useFocusZones(refs: FocusZoneRefs, enabled: boolean = true) {
     if (!enabled) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isImeComposingKey(e)) return
       const activeElement = document.activeElement as HTMLElement
 
       // Don't handle if focus is in a modal

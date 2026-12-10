@@ -405,4 +405,54 @@ describe('AvatarCropModal', () => {
       expect(clickSpy).toHaveBeenCalled()
     })
   })
+
+  describe('webcam MediaStream cleanup', () => {
+    it('stops all webcam tracks on unmount while streaming', async () => {
+      const stopTrack = vi.fn()
+      const fakeStream = typeof MediaStream !== 'undefined'
+        ? Object.assign(new MediaStream(), { getTracks: () => [{ stop: stopTrack }] })
+        : ({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream)
+      vi.mocked(navigator.mediaDevices.getUserMedia).mockResolvedValueOnce(fakeStream)
+
+      const { unmount } = render(
+        <AvatarCropModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />
+      )
+
+      const cameraBtn = screen.getByText('avatar.takePhoto').closest('[role="button"]')!
+      fireEvent.click(cameraBtn)
+
+      await vi.waitFor(() => {
+        expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledOnce()
+        expect(document.querySelector('video')).not.toBeNull()
+      })
+
+      unmount()
+      expect(stopTrack).toHaveBeenCalledOnce()
+    })
+
+    it('immediately stops a late-resolving MediaStream if closed before getUserMedia settles', async () => {
+      let resolveStream!: (s: MediaStream) => void
+      const stopTrack = vi.fn()
+      const fakeStream = { getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream
+      vi.mocked(navigator.mediaDevices.getUserMedia).mockReturnValueOnce(
+        new Promise<MediaStream>((resolve) => { resolveStream = resolve }),
+      )
+
+      const { rerender } = render(
+        <AvatarCropModal isOpen={true} onClose={mockOnClose} onSave={mockOnSave} />
+      )
+
+      const cameraBtn = screen.getByText('avatar.takePhoto').closest('[role="button"]')!
+      fireEvent.click(cameraBtn)
+
+      // Close modal before getUserMedia resolves
+      rerender(<AvatarCropModal isOpen={false} onClose={mockOnClose} onSave={mockOnSave} />)
+
+      resolveStream(fakeStream)
+      await Promise.resolve()
+      await Promise.resolve()
+
+      expect(stopTrack).toHaveBeenCalledOnce()
+    })
+  })
 })

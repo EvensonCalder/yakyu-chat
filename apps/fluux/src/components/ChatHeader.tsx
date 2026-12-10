@@ -1,6 +1,6 @@
 // @scope.file app.components.chat_header
 // @hash sha256:cec6939ff3d29590
-// @ref default app.components.header.encryption_shield sha256:104e4c7dab6f2c6e
+// @ref default app.components.header.encryption_shield sha256:dffc44f678724575
 // @ref default app.components.header.header_overflow sha256:209eab23bdab79b3
 // @ref default app.components.self_chat_presence sha256:ac511834bfbc33a9
 // @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6

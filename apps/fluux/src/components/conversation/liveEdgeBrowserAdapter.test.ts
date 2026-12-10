@@ -438,6 +438,24 @@ describe('LiveEdgeBrowserAdapter repaint debt', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('PinBurstProbe'))
   })
 
+  it('keeps burst coalescing intact when an earlier executor is superseded by a newer arrival', () => {
+    const scope = pinScope()
+    const first = arrive(scope)
+    expect(scope.viewport.repaints).toBe(1)
+
+    // Superseding the earlier arrival must NOT reset the burst state.
+    first.complete(request(), 'superseded')
+
+    const second = arrive(scope)
+    second.complete(request(), 'superseded')
+    const third = arrive(scope)
+    // Still inside the burst window: neither arrival 2 nor 3 triggers an inline forced repaint.
+    expect(scope.viewport.repaints).toBe(1)
+
+    third.complete(request(), 'settled')
+    expect(scope.viewport.repaints).toBe(2)
+  })
+
   it('discards owed repaint on takeover and after a conversation leaves', () => {
     const scope = pinScope()
     const executor = arrive(scope)

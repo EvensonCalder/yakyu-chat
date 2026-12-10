@@ -1,9 +1,9 @@
 // @scope.file app.hooks.use_e2_eeplugin_registration
 // @hash sha256:bfe315df0c1a011d
 // @ref default app.accounts.account_runtime_context sha256:3ce2ba3bf59c3347
-// @ref default app.openpgp.registration sha256:328d7e3c5e3c9d40
+// @ref default app.openpgp.registration sha256:63c9f3c7bb785cb2
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
-// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
+// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae

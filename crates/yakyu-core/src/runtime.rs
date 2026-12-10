@@ -1,19 +1,21 @@
 // @scope.file yakyu_core.runtime
-// @hash sha256:75482b46cb8a33b9
+// @hash sha256:e7166ace747cd86c
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:fcdc7bdf236d3652
-// @ref default yakyu_core.e2ee sha256:a343f7e139cf8a69
-// @ref default yakyu_core.session sha256:62869c18fe881afc
-// @ref default yakyu_store.memory sha256:ee722ceb4c5ac4d3
-// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
-// @ref default yakyu_openpgp.storage sha256:4418d79895443dee
-// @ref default yakyu_store.sqlite sha256:3c30c1c38a51f2a8
+// @ref default yakyu_core.protocol sha256:a467ec020c72a94a
+// @ref default yakyu_core.e2ee sha256:33d599a9f519f583
+// @ref default yakyu_core.session sha256:8f86ab50811c6825
+// @ref default yakyu_store.memory sha256:23afb688f629281a
+// @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
+// @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
+// @ref default yakyu_store.sqlite sha256:c3b7281a091b80b5
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.transport_native sha256:c35e3a5a3705dd91
-// @ref default yakyu_xmpp.transport_wasm sha256:2650f577bf1926c6
-// @ref default yakyu_core.lib sha256:f80f6e279b8d5cf6
-// @ref default yakyu_store.indexeddb sha256:bf8e003ccdb6ce5a
+// @ref default yakyu_xmpp.transport_native sha256:092acd6f8828b303
+// @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
+// @ref default yakyu_xmpp.mock sha256:11f5177f0a026374
+// @ref default yakyu_xmpp.sasl sha256:8ddf995c0e0688d5
+// @ref default yakyu_core.lib sha256:c36a23c847977692
+// @ref default yakyu_store.indexeddb sha256:a14a73dba692f748
 // Multi-account coordinator managing isolated `AccountSession` instances behind one unified `CoreCommand` dispatcher, `EventBus`, and `UiSnapshot` aggregator across Native and WebAssembly targets.
 
 use std::collections::HashMap;
@@ -22,8 +24,9 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 
 use yakyu_store::{AccountStore, InMemoryAccountStore};
-use yakyu_xmpp::client::XmppEvent;
 use yakyu_xmpp::transport::XmppTransport;
+#[doc(hidden)]
+pub use yakyu_xmpp::{MockXmppServer, MockXmppTransport, ScramMechanism, XmppEvent};
 
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
@@ -102,6 +105,9 @@ impl YakyuRuntime {
         }
         let mut session = AccountSession::new(config, store, self.events.clone());
         session.initialize().await?;
+        if let Some(mut previous) = self.accounts.remove(&bare) {
+            let _ = previous.disconnect().await;
+        }
         self.accounts.insert(bare.clone(), session);
         Ok(bare)
     }
@@ -202,6 +208,9 @@ impl YakyuRuntime {
             self.events.clone(),
         )
         .await?;
+        if let Some(mut previous) = self.accounts.remove(&bare) {
+            let _ = previous.disconnect().await;
+        }
         self.insert_prepared_session(bare.clone(), dir_buf, session);
 
         if auto_connect {
@@ -218,24 +227,7 @@ impl YakyuRuntime {
         account_jid: &str,
     ) -> CoreResult<NativeTransportConfig> {
         let bare = canonical_bare_jid(account_jid);
-        let cfg = self.account(&bare)?.config().clone();
-        let domain = jid_domain(&bare).to_owned();
-        let mut net_cfg = NativeTransportConfig::for_domain(domain);
-        net_cfg.host_override = cfg.host_override;
-        net_cfg.port_override = cfg.port_override;
-        net_cfg.tls_insecure = cfg.tls_insecure;
-        net_cfg.min_security_level = cfg.min_security_level.unwrap_or(0);
-        net_cfg.direct_tls = match cfg.transport_mode {
-            AccountTransportMode::Auto => None,
-            AccountTransportMode::DirectTls => Some(true),
-            AccountTransportMode::StartTls => Some(false),
-            AccountTransportMode::WebSocket => {
-                return Err(CoreError::InvalidArgument(
-                    "WebSocket transport mode is not supported by NativeTcpTransport".into(),
-                ));
-            }
-        };
-        Ok(net_cfg)
+        build_native_transport_config(self.account(&bare)?)
     }
 
     /// Drop any dead client on `account_jid` preserving XEP-0198 SM state, attach a pre-dialed
@@ -248,17 +240,7 @@ impl YakyuRuntime {
     ) -> CoreResult<()> {
         let bare = canonical_bare_jid(account_jid);
         let session = self.account_mut(&bare)?;
-        if session.has_client()
-            || session.is_connected()
-            || matches!(
-                session.status(),
-                crate::protocol::ConnectionStatus::Reconnecting
-                    | crate::protocol::ConnectionStatus::Error(_)
-            )
-        {
-            session.drop_dead_connection_preserving_sm().await;
-        }
-        session.connect_and_bootstrap(Box::new(transport)).await
+        attach_and_bootstrap_native_session(session, transport).await
     }
 
     /// Connect a registered native account via [`NativeTcpTransport`] (DNS SRV / Direct TLS / STARTTLS).
@@ -428,83 +410,45 @@ impl YakyuRuntime {
                 invalidate_fast_token,
             } => {
                 let bare = canonical_bare_jid(&account_jid);
-                if let Some(mut sess) = self.accounts.remove(&bare) {
+                #[cfg(not(target_arch = "wasm32"))]
+                let default_data_dir = self.default_data_dir.clone();
+                if let Some(sess) = self.accounts.remove(&bare) {
                     #[cfg(not(target_arch = "wasm32"))]
-                    let data_dir_opt = sess
-                        .config()
-                        .data_dir
-                        .as_deref()
-                        .map(PathBuf::from)
-                        .or_else(|| self.default_data_dir.clone());
-                    let fast_pair = if invalidate_fast_token {
-                        sess.take_and_clear_fast_token().await.ok().flatten()
-                    } else {
-                        None
-                    };
-                    let _ = sess.disconnect().await;
-                    let mut invalidated_on_server = false;
-                    if let Some((tok, ua_id)) = fast_pair {
-                        invalidated_on_server =
-                            sess.invalidate_fast_token_best_effort(tok, ua_id).await;
-                    }
-                    let _ = sess.clear_auth_tokens().await;
-                    if purge_data {
-                        sess.store()
-                            .purge_account_data(preserve_openpgp_keys)
-                            .await?;
-                    }
-                    // Drop the session (and its SQLite connection handle) BEFORE deleting
-                    // on-disk `.db`/`.db-wal`/`.db-shm` files during full account purge.
-                    drop(sess);
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if purge_data && !preserve_openpgp_keys {
-                        if let Some(dir) = data_dir_opt {
-                            if let Ok(stem) = sanitize_jid_filename(&bare) {
-                                let accounts_dir = dir.join("accounts");
-                                for suffix in [".db", ".db-wal", ".db-shm"] {
-                                    let path = accounts_dir.join(format!("{stem}{suffix}"));
-                                    if path.exists() {
-                                        let _ = std::fs::remove_file(&path);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    return Ok(json!({
-                        "removed": true,
-                        "purged": purge_data,
-                        "accountJid": bare,
-                        "fastTokenInvalidated": invalidated_on_server,
-                    }));
-                }
-                if purge_data {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if let Some(ref dir) = self.default_data_dir {
-                        if let Ok(stem) = sanitize_jid_filename(&bare) {
-                            let db_path = dir.join("accounts").join(format!("{stem}.db"));
-                            if db_path.exists() {
-                                if preserve_openpgp_keys {
-                                    if let Ok(store) = SqliteAccountStore::open_path(&db_path, &bare) {
-                                        let _ = store.purge_account_data(true).await;
-                                    }
-                                } else {
-                                    let _ = std::fs::remove_file(&db_path);
-                                    let _ = std::fs::remove_file(
-                                        dir.join("accounts").join(format!("{stem}.db-wal")),
-                                    );
-                                    let _ = std::fs::remove_file(
-                                        dir.join("accounts").join(format!("{stem}.db-shm")),
-                                    );
-                                }
-                            }
-                        }
+                    {
+                        return remove_and_purge_session(
+                            sess,
+                            default_data_dir,
+                            purge_data,
+                            preserve_openpgp_keys,
+                            invalidate_fast_token,
+                        )
+                        .await;
                     }
                     #[cfg(target_arch = "wasm32")]
                     {
-                        let _ = IndexedDbAccountStore::purge_existing(&bare, preserve_openpgp_keys)
-                            .await?;
+                        return remove_and_purge_session(
+                            sess,
+                            purge_data,
+                            preserve_openpgp_keys,
+                            invalidate_fast_token,
+                        )
+                        .await;
                     }
-                    return Ok(json!({ "removed": false, "purged": true, "accountJid": bare }));
+                }
+                if purge_data {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        return purge_orphaned_account_data(
+                            &bare,
+                            default_data_dir,
+                            preserve_openpgp_keys,
+                        )
+                        .await;
+                    }
+                    #[cfg(target_arch = "wasm32")]
+                    {
+                        return purge_orphaned_account_data(&bare, preserve_openpgp_keys).await;
+                    }
                 }
                 Err(CoreError::AccountNotFound(bare))
             }
@@ -568,6 +512,178 @@ impl YakyuRuntime {
     }
 }
 
+/// Current Unix timestamp in milliseconds matching `AccountSession` grace deadlines.
+pub fn current_timestamp_ms() -> i64 {
+    now_ms()
+}
+
+/// Build a [`NativeTransportConfig`] from an [`AccountSession`] without dialing the network.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn build_native_transport_config(session: &AccountSession) -> CoreResult<NativeTransportConfig> {
+    let bare = canonical_bare_jid(session.account_jid());
+    let cfg = session.config().clone();
+    let domain = jid_domain(&bare).to_owned();
+    let mut net_cfg = NativeTransportConfig::for_domain(domain);
+    net_cfg.host_override = cfg.host_override;
+    net_cfg.port_override = cfg.port_override;
+    net_cfg.tls_insecure = cfg.tls_insecure;
+    net_cfg.min_security_level = cfg.min_security_level.unwrap_or(0);
+    net_cfg.direct_tls = match cfg.transport_mode {
+        AccountTransportMode::Auto => None,
+        AccountTransportMode::DirectTls => Some(true),
+        AccountTransportMode::StartTls => Some(false),
+        AccountTransportMode::WebSocket => {
+            return Err(CoreError::InvalidArgument(
+                "WebSocket transport mode is not supported by NativeTcpTransport".into(),
+            ));
+        }
+    };
+    Ok(net_cfg)
+}
+
+/// Drop any dead client on `session` preserving XEP-0198 SM state, attach a pre-dialed
+/// [`NativeTcpTransport`], and run the XMPP handshake + session bootstrap.
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn attach_and_bootstrap_native_session(
+    session: &mut AccountSession,
+    transport: NativeTcpTransport,
+) -> CoreResult<()> {
+    if session.has_client()
+        || session.is_connected()
+        || matches!(
+            session.status(),
+            crate::protocol::ConnectionStatus::Reconnecting
+                | crate::protocol::ConnectionStatus::Error(_)
+        )
+    {
+        session.drop_dead_connection_preserving_sm().await;
+    }
+    session.connect_and_bootstrap(Box::new(transport)).await
+}
+
+/// Disconnect, clear tokens, optionally purge store data, and delete on-disk SQLite files
+/// (offloaded to `tokio::task::spawn_blocking`) for an owned removed [`AccountSession`].
+pub async fn remove_and_purge_session(
+    mut sess: AccountSession,
+    #[cfg(not(target_arch = "wasm32"))] default_data_dir: Option<PathBuf>,
+    purge_data: bool,
+    preserve_openpgp_keys: bool,
+    invalidate_fast_token: bool,
+) -> CoreResult<Value> {
+    let bare = canonical_bare_jid(sess.account_jid());
+    #[cfg(not(target_arch = "wasm32"))]
+    let data_dir_opt = sess
+        .config()
+        .data_dir
+        .as_deref()
+        .map(PathBuf::from)
+        .or(default_data_dir);
+    let fast_pair = if invalidate_fast_token {
+        sess.take_and_clear_fast_token().await.ok().flatten()
+    } else {
+        None
+    };
+    let _ = sess.disconnect().await;
+    let mut invalidated_on_server = false;
+    if let Some((tok, ua_id)) = fast_pair {
+        invalidated_on_server = sess.invalidate_fast_token_best_effort(tok, ua_id).await;
+    }
+    let _ = sess.clear_auth_tokens().await;
+    if purge_data {
+        if !preserve_openpgp_keys {
+            let store = Arc::clone(sess.store());
+            sess.openpgp_mut().delete_identity(store.as_ref()).await?;
+        }
+        sess.store()
+            .purge_account_data(preserve_openpgp_keys)
+            .await?;
+    }
+    // Drop the session (and its SQLite connection handle) BEFORE deleting
+    // on-disk `.db`/`.db-wal`/`.db-shm` files during full account purge.
+    drop(sess);
+    #[cfg(not(target_arch = "wasm32"))]
+    if purge_data && !preserve_openpgp_keys {
+        if let Some(dir) = data_dir_opt {
+            if let Ok(stem) = sanitize_jid_filename(&bare) {
+                let accounts_dir = dir.join("accounts");
+                let _ = tokio::task::spawn_blocking(move || {
+                    for suffix in [".db", ".db-wal", ".db-shm"] {
+                        let path = accounts_dir.join(format!("{stem}{suffix}"));
+                        if path.exists() {
+                            let _ = std::fs::remove_file(&path);
+                        }
+                    }
+                })
+                .await;
+            }
+        }
+    }
+    Ok(json!({
+        "removed": true,
+        "purged": purge_data,
+        "accountJid": bare,
+        "fastTokenInvalidated": invalidated_on_server,
+    }))
+}
+
+/// Purge orphaned on-disk SQLite / IndexedDB account data for an account that is not
+/// currently loaded in memory (offloading synchronous SQLite open and file removal to
+/// `tokio::task::spawn_blocking` on native targets).
+pub async fn purge_orphaned_account_data(
+    bare: &str,
+    #[cfg(not(target_arch = "wasm32"))] default_data_dir: Option<PathBuf>,
+    preserve_openpgp_keys: bool,
+) -> CoreResult<Value> {
+    let bare = canonical_bare_jid(bare);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(dir) = default_data_dir {
+        if let Ok(stem) = sanitize_jid_filename(&bare) {
+            let accounts_dir = dir.join("accounts");
+            let db_path = accounts_dir.join(format!("{stem}.db"));
+            if preserve_openpgp_keys {
+                let bare_clone = bare.clone();
+                let opened = tokio::task::spawn_blocking(move || {
+                    if db_path.exists() {
+                        SqliteAccountStore::open_path(&db_path, &bare_clone).ok()
+                    } else {
+                        None
+                    }
+                })
+                .await
+                .ok()
+                .flatten();
+                if let Some(store) = opened {
+                    let _ = store.purge_account_data(true).await;
+                }
+            } else {
+                let bare_clone = bare.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    if db_path.exists() {
+                        let _ = std::fs::remove_file(&db_path);
+                        let _ = std::fs::remove_file(accounts_dir.join(format!("{stem}.db-wal")));
+                        let _ = std::fs::remove_file(accounts_dir.join(format!("{stem}.db-shm")));
+                    }
+                    let keys_dir = dir.join("keys");
+                    if keys_dir.is_dir() {
+                        let _ =
+                            KeyStorage::with_file_fallback(keys_dir.clone()).forget(&bare_clone);
+                        let _ = std::fs::remove_file(keys_dir.join(format!("{stem}.key")));
+                        let _ =
+                            std::fs::remove_file(keys_dir.join(format!("{stem}.secondary.keys")));
+                        let _ = std::fs::remove_file(keys_dir.join(format!("{stem}.pass")));
+                    }
+                })
+                .await;
+            }
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = IndexedDbAccountStore::purge_existing(&bare, preserve_openpgp_keys).await?;
+    }
+    Ok(json!({ "removed": false, "purged": true, "accountJid": bare }))
+}
+
 pub fn command_account_jid(cmd: &CoreCommand) -> Option<String> {
     match cmd {
         CoreCommand::AddAccount { config } => Some(config.jid.clone()),
@@ -584,6 +700,7 @@ pub fn command_account_jid(cmd: &CoreCommand) -> Option<String> {
         | CoreCommand::SendReaction { account_jid, .. }
         | CoreCommand::SendChatState { account_jid, .. }
         | CoreCommand::MarkDisplayed { account_jid, .. }
+        | CoreCommand::SendRoomReadMarker { account_jid, .. }
         | CoreCommand::LoadMessages { account_jid, .. }
         | CoreCommand::SearchMessages { account_jid, .. }
         | CoreCommand::FetchMam { account_jid, .. }
@@ -748,6 +865,127 @@ mod tests {
         assert!(!db_path.exists(), ".db must be deleted on full account purge");
         assert!(!wal_path.exists(), ".db-wal must be deleted on full account purge");
         assert!(!shm_path.exists(), ".db-shm must be deleted on full account purge");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn full_purge_and_orphan_purge_erase_native_openpgp_key_files() {
+        let dir = std::env::temp_dir().join(format!(
+            "yakyu-runtime-key-purge-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let jid = "key-purge@example.com";
+        let mut rt = YakyuRuntime::new();
+        let mut cfg = AccountConfig::new(jid, None);
+        cfg.data_dir = Some(dir.to_string_lossy().into_owned());
+        rt.add_native_account(cfg, &dir).await.unwrap();
+
+        // Generate a native OpenPGP key so `<data_dir>/keys/<stem>.key` and `.pass` are written.
+        rt.dispatch(CoreCommand::GenerateOrUpgradeKey {
+            account_jid: jid.into(),
+            profile: yakyu_openpgp::KeyProfile::V6Pqc,
+            publish: false,
+            passphrase: None,
+        })
+        .await
+        .unwrap();
+
+        let stem = sanitize_jid_filename(jid).unwrap();
+        let keys_dir = dir.join("keys");
+        let key_file = keys_dir.join(format!("{stem}.key"));
+        assert!(key_file.exists(), "native .key file must exist before purge");
+
+        // Full purge (preserve_openpgp_keys = false) must erase native key material.
+        rt.dispatch(CoreCommand::RemoveAccount {
+            account_jid: jid.into(),
+            purge_data: true,
+            preserve_openpgp_keys: false,
+            invalidate_fast_token: false,
+        })
+        .await
+        .unwrap();
+        assert!(!key_file.exists(), "native .key file must be deleted on full purge");
+
+        // Orphaned account purge must also remove `<data_dir>/keys/<stem>.*`.
+        let orphan_jid = "orphan-keys@example.com";
+        let orphan_stem = sanitize_jid_filename(orphan_jid).unwrap();
+        std::fs::create_dir_all(&keys_dir).unwrap();
+        let orphan_key = keys_dir.join(format!("{orphan_stem}.key"));
+        let orphan_sec = keys_dir.join(format!("{orphan_stem}.secondary.keys"));
+        std::fs::write(&orphan_key, b"orphan-primary").unwrap();
+        std::fs::write(&orphan_sec, b"orphan-secondary").unwrap();
+
+        rt.set_default_data_dir(&dir);
+        rt.dispatch(CoreCommand::RemoveAccount {
+            account_jid: orphan_jid.into(),
+            purge_data: true,
+            preserve_openpgp_keys: false,
+            invalidate_fast_token: false,
+        })
+        .await
+        .unwrap();
+        assert!(!orphan_key.exists(), "orphan .key must be deleted");
+        assert!(!orphan_sec.exists(), "orphan .secondary.keys must be deleted");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn purge_orphaned_account_data_does_not_delete_sibling_prefix_keys() {
+        let dir = std::env::temp_dir().join(format!(
+            "yakyu-runtime-prefix-key-purge-test-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let keys_dir = dir.join("keys");
+        std::fs::create_dir_all(&keys_dir).unwrap();
+
+        let target_jid = "user@jabber.co";
+        let sibling_jid = "user@jabber.co.uk";
+        let target_stem = sanitize_jid_filename(target_jid).unwrap();
+        let sibling_stem = sanitize_jid_filename(sibling_jid).unwrap();
+
+        let target_key = keys_dir.join(format!("{target_stem}.key"));
+        let target_sec = keys_dir.join(format!("{target_stem}.secondary.keys"));
+        let target_pass = keys_dir.join(format!("{target_stem}.pass"));
+        let sibling_key = keys_dir.join(format!("{sibling_stem}.key"));
+        let sibling_sec = keys_dir.join(format!("{sibling_stem}.secondary.keys"));
+        let sibling_pass = keys_dir.join(format!("{sibling_stem}.pass"));
+
+        std::fs::write(&target_key, b"target-primary").unwrap();
+        std::fs::write(&target_sec, b"target-secondary").unwrap();
+        std::fs::write(&target_pass, b"target-pass").unwrap();
+        std::fs::write(&sibling_key, b"sibling-primary").unwrap();
+        std::fs::write(&sibling_sec, b"sibling-secondary").unwrap();
+        std::fs::write(&sibling_pass, b"sibling-pass").unwrap();
+
+        purge_orphaned_account_data(target_jid, Some(dir.clone()), false)
+            .await
+            .unwrap();
+
+        assert!(!target_key.exists(), "target .key must be deleted");
+        assert!(!target_sec.exists(), "target .secondary.keys must be deleted");
+        assert!(!target_pass.exists(), "target .pass must be deleted");
+
+        assert!(
+            sibling_key.exists(),
+            "sibling account sharing dot-delimited JID prefix must keep .key"
+        );
+        assert!(
+            sibling_sec.exists(),
+            "sibling account sharing dot-delimited JID prefix must keep .secondary.keys"
+        );
+        assert!(
+            sibling_pass.exists(),
+            "sibling account sharing dot-delimited JID prefix must keep .pass"
+        );
+        assert_eq!(std::fs::read(&sibling_key).unwrap(), b"sibling-primary");
+        assert_eq!(std::fs::read(&sibling_sec).unwrap(), b"sibling-secondary");
+        assert_eq!(std::fs::read(&sibling_pass).unwrap(), b"sibling-pass");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

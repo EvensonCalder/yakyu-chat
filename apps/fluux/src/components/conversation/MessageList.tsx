@@ -1,13 +1,13 @@
 // @scope.file app.components.conversation.message_list
-// @hash sha256:bfc9a2ca100f039d
+// @hash sha256:ca44b3508be42eeb
 // @ref default app.components.conversation.active_message_list_controller sha256:02fe6850f2c00f9a
-// @ref default app.components.conversation.date_pill_focus sha256:64dd0a2635110a78
+// @ref default app.components.conversation.date_pill_focus sha256:1cef77f8ea978033
 // @ref default app.components.conversation.fab_animation_class sha256:f1470e37373761b2
 // @ref default app.components.conversation.fab_visibility sha256:abeb7fcb9a5df35a
 // @ref default app.components.conversation.gap_marker_positions sha256:f07a390169835d76
 // @ref default app.components.conversation.get_top_visible_date sha256:74d6399f0c34c921
 // @ref default app.components.conversation.message_grouping sha256:4aa81d04946cabfd
-// @ref default app.components.conversation.message_height_cache sha256:fa7d7bd39a8c7c9d
+// @ref default app.components.conversation.message_height_cache sha256:df49f7d9e543c5fe
 // @ref default app.components.conversation.message_list_items sha256:0f1f8b1439f98df9
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.components.conversation.row_growth_signature sha256:cb63fbe681ca4ef6
@@ -16,14 +16,14 @@
 // @ref default app.components.conversation.tanstack_message_virtualizer sha256:c8b0dcd9883f3487
 // @ref default app.components.conversation.use_arrival_jump sha256:138d06d328269677
 // @ref default app.components.conversation.use_message_interaction_hold sha256:f9da5b56e6fedfb6
-// @ref default app.components.conversation.use_message_list_scroll sha256:3b935ce2da19de05
+// @ref default app.components.conversation.use_message_list_scroll sha256:5db7baa0ba155ea5
 // @ref default app.components.conversation.use_row_metrics sha256:a7800c8e9445c3b6
 // @ref default app.components.conversation.use_static_context_landing sha256:91449006149f3d84
 // @ref default app.components.conversation.virtual_row_growth sha256:1be22b56ed29f5c1
 // @ref default app.hooks.use_focused_visible_rows sha256:d6c8b6dc650e7ee8
 // @ref default app.hooks.use_message_copy sha256:7922a1a433960128
 // @ref default app.hooks.use_render_cost_probe sha256:c24c0f9b05b03763
-// @ref default app.hooks.use_viewport_observer sha256:d9777001cbc5c82e
+// @ref default app.hooks.use_viewport_observer sha256:92a78316ff601d48
 // @ref default app.utils.anomaly_metric sha256:c70f81bd27694c89
 // @ref default app.utils.feature_flags sha256:ad75f2235760eece
 // @ref default app.utils.format_unread_count sha256:9035c2d44f9f24da
@@ -419,9 +419,8 @@ export function MessageList<T extends BaseMessage>({
   // tag (a changed real width wipes the map), so everything present is valid to seed.
   // Build once when virtualization first becomes active in this mount.
   // MessageList remounts on conversation changes; an inactive flag may turn on later.
-  const [measurementSeed, setMeasurementSeed] = useState<{ value?: ReadonlyMap<string, number> } | null>(null)
-  let initialMeasurements = measurementSeed?.value
-  if (virtualized && measurementSeed === null) {
+  const measurementSeedRef = useRef<{ conversationId: string; value?: ReadonlyMap<string, number> } | null>(null)
+  if (virtualized && measurementSeedRef.current?.conversationId !== conversationId) {
     // One-shot per page load: fill the module cache from the persisted snapshot so the
     // FIRST mount after a reload seeds real heights (the in-memory cache alone dies with
     // the page, which made every conversation re-open on estimates → the reload blink).
@@ -450,11 +449,9 @@ export function MessageList<T extends BaseMessage>({
       candidates: stored.size,
       rows: virtualItems.length,
     })
-    // The adapter consumes the seed on this pass, before React re-renders
-    // with the saved state. Its measurement cache cannot be seeded afterward.
-    initialMeasurements = result.size ? result : undefined
-    setMeasurementSeed({ value: initialMeasurements })
+    measurementSeedRef.current = { conversationId, value: result.size ? result : undefined }
   }
+  const initialMeasurements = virtualized ? measurementSeedRef.current?.value : undefined
 
   // Write-back: record each row's measured height to the persistent cache. A repeated measurement
   // for the same row also carries the authoritative delta from @tanstack's ResizeObserver. Positive
@@ -653,10 +650,12 @@ export function MessageList<T extends BaseMessage>({
     windowAtLiveEdge,
     isHistoryComplete,
     rowGrowthSignature,
-    // The typing indicator occupies a permanent constant-height reserved band (`h-8`)
+    // The typing indicator occupies a permanent constant-height reserved band (`h-5`)
     // below the scrollport, so toggling it never changes scrollport height or scrollTop.
+    // Omit `typingBandRef` so interaction-hold anchor preservation never mistakes the
+    // constant-height band (>0px) for an active typing-driven viewport shrink.
     hasTypingIndicator: false,
-    typingBandRef,
+    typingBandRef: undefined,
     lastMessageIsOutgoing: lastMessage?.isOutgoing ?? false,
     lastMessageId,
     lastMessageRowKey,

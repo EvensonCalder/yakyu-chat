@@ -47,4 +47,20 @@ describe('ContactList — Requests section', () => {
     fireEvent.click(screen.getByText('common.accept'))
     expect(acceptSubscription).toHaveBeenCalledWith('alice@example.com')
   })
+
+  it('does not blur the search input on Escape during IME composition', () => {
+    render(<ContactList />)
+    const search = screen.getByPlaceholderText('contacts.searchContacts')
+    search.focus()
+    expect(search).toHaveFocus()
+
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true })
+    expect(search).toHaveFocus()
+
+    fireEvent.keyDown(search, { key: 'Escape', keyCode: 229 })
+    expect(search).toHaveFocus()
+
+    fireEvent.keyDown(search, { key: 'Escape' })
+    expect(search).not.toHaveFocus()
+  })
 })

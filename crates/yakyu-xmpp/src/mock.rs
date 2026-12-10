@@ -1,13 +1,13 @@
 // @scope.file yakyu_xmpp.mock
-// @hash sha256:7092f20985d47a50
-// @ref default yakyu_xmpp.client sha256:7e3a64394c35d59f
+// @hash sha256:11f5177f0a026374
+// @ref default yakyu_xmpp.client sha256:240fee25dec75923
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
-// @ref default yakyu_xmpp.sasl sha256:10d56a3685ffc86d
+// @ref default yakyu_xmpp.sasl sha256:8ddf995c0e0688d5
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
-// @ref default yakyu_xmpp.stanza.iq sha256:37fb026283f9a8a7
-// @ref default yakyu_xmpp.stanza.message sha256:3b1a2083f56ddbe1
-// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
+// @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
+// @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
+// @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // Provide an in-memory `MockXmppTransport` and scriptable `MockXmppServer` harness backed by `futures::channel::mpsc` for deterministic offline protocol and integration testing across native and WASM targets.
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
@@ -86,7 +86,7 @@ impl MockXmppServer {
     /// Receive the next decoded frame sent by the client.
     pub async fn next_client_frame(&mut self) -> Result<Option<TransportFrame>> {
         loop {
-            if let Some(frame) = self.framer.next_frame() {
+            if let Some(frame) = self.framer.try_next_frame()? {
                 return Ok(Some(frame));
             }
             match self.from_client.next().await {
@@ -351,7 +351,7 @@ impl XmppTransport for MockXmppTransport {
 
     async fn next_frame(&mut self) -> Result<Option<TransportFrame>> {
         loop {
-            if let Some(frame) = self.framer.next_frame() {
+            if let Some(frame) = self.framer.try_next_frame()? {
                 return Ok(Some(frame));
             }
             match self.from_server.next().await {
@@ -1341,5 +1341,219 @@ mod tests {
             );
             server_task.await.unwrap();
         }
+    }
+
+    #[tokio::test]
+    async fn malformed_interleaved_message_does_not_abort_inflight_iq() {
+        let (transport, mut server) = MockXmppServer::pair();
+        let mut cfg = XmppClientConfig::new("alice@example.com", "pw");
+        cfg.prefer_sasl2 = false;
+        let mut client = XmppClient::new(cfg, Box::new(transport));
+
+        let server_task = tokio::spawn(async move {
+            server
+                .accept_scram_session(
+                    "example.com",
+                    "alice",
+                    "pw",
+                    ScramMechanism::ScramSha256,
+                    "alice@example.com/res1",
+                    "sm-malformed-1",
+                )
+                .await
+                .unwrap();
+
+            let ping = server.expect_client_element().await.unwrap();
+            let ping_id = ping.attr("id").unwrap().to_owned();
+
+            // Inject a malformed message (nested Carbons wrapper rejected by parse_message)
+            // interleaved BEFORE the legitimate IQ result.
+            server
+                .send_raw(&format!(
+                    "<message xmlns='jabber:client' from='alice@example.com' to='alice@example.com/res1' id='bad-1'>\
+                        <received xmlns='{}'>\
+                            <forwarded xmlns='{}'>\
+                                <message xmlns='jabber:client' from='bob@example.com' to='alice@example.com'>\
+                                    <sent xmlns='{}'/>\
+                                </message>\
+                            </forwarded>\
+                        </received>\
+                    </message>",
+                    ns::CARBONS,
+                    ns::FORWARD,
+                    ns::CARBONS
+                ))
+                .unwrap();
+
+            server
+                .send_raw(&format!(
+                    "<iq xmlns='jabber:client' type='result' from='example.com' id='{ping_id}'/>"
+                ))
+                .unwrap();
+        });
+
+        client.connect().await.unwrap();
+        let reply = client
+            .send_iq(build_ping_iq(Some("example.com"), Some("p-survive")))
+            .await
+            .expect("malformed interleaved stanza must be dropped without aborting in-flight IQ");
+        assert_eq!(reply.attr("id"), Some("p-survive"));
+        assert!(client.is_connected());
+        server_task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn transport_surfaces_framer_error_after_over_64_frame_burst() {
+        let (mut transport, mut server) = MockXmppServer::pair();
+        let mut payload = "<r xmlns='urn:xmpp:sm:3'/>".repeat(70);
+        payload.push_str("<!DOCTYPE evil>");
+        server.send_raw(&payload).unwrap();
+        server.close();
+
+        let mut count = 0usize;
+        let err = loop {
+            match transport.next_frame().await {
+                Ok(Some(TransportFrame::Element(el))) if el.is("r", ns::SM) => count += 1,
+                Ok(other) => panic!("expected Xml error after 70 frames, got Ok({other:?})"),
+                Err(e) => break e,
+            }
+        };
+        assert_eq!(count, 70);
+        assert!(matches!(err, XmppError::Xml(_)));
+    }
+
+    #[tokio::test]
+    async fn sm_auto_ack_write_timeout_marks_client_disconnected() {
+        struct FailSmAckWriteTransport {
+            inner: MockXmppTransport,
+            fail_sm_ack: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        }
+
+        #[async_trait::async_trait]
+        impl XmppTransport for FailSmAckWriteTransport {
+            fn mode(&self) -> TransportMode {
+                self.inner.mode()
+            }
+            async fn send_raw(&mut self, xml: &str) -> Result<()> {
+                if self.fail_sm_ack.load(std::sync::atomic::Ordering::SeqCst)
+                    && xml.contains("<a ")
+                    && xml.contains(ns::SM)
+                {
+                    return Err(XmppError::Timeout("TLS write timed out".into()));
+                }
+                self.inner.send_raw(xml).await
+            }
+            async fn next_frame(&mut self) -> Result<Option<TransportFrame>> {
+                self.inner.next_frame().await
+            }
+            async fn close(&mut self) -> Result<()> {
+                self.inner.close().await
+            }
+        }
+
+        let (transport, mut server) = MockXmppServer::pair();
+        let fail_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut client = XmppClient::new(
+            XmppClientConfig::new("alice@example.com", "pw"),
+            Box::new(FailSmAckWriteTransport {
+                inner: transport,
+                fail_sm_ack: fail_flag.clone(),
+            }),
+        );
+
+        let server_task = tokio::spawn(async move {
+            server
+                .accept_scram_session(
+                    "example.com",
+                    "alice",
+                    "pw",
+                    ScramMechanism::ScramSha256,
+                    "alice@example.com/res1",
+                    "sm-ack-timeout",
+                )
+                .await
+                .unwrap();
+            server.send_raw("<r xmlns='urn:xmpp:sm:3'/>").unwrap();
+            server
+        });
+
+        client.connect().await.unwrap();
+        let _server = server_task.await.unwrap();
+        assert!(client.is_connected());
+
+        fail_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        let err = client
+            .next_event()
+            .await
+            .expect_err("SM auto-ack write timeout must surface error");
+        assert!(matches!(err, XmppError::Timeout(_)));
+        assert!(
+            !client.is_connected(),
+            "client must clear connected flag when SM auto-ack <a/> write times out"
+        );
+    }
+
+    #[tokio::test]
+    async fn sasl2_inline_resumed_rejects_mismatched_previd() {
+        let (transport, mut server) = MockXmppServer::pair();
+        let mut cfg = XmppClientConfig::new("alice@example.com", "pw");
+        cfg.prefer_sasl2 = true;
+        cfg.user_agent_id = Some("ua-previd-mismatch".into());
+        cfg.sm_resume_token = Some(crate::sm::SmResumeToken {
+            resume_id: "expected-sm-id".into(),
+            resume_location: None,
+            inbound_h: 4,
+            outbound_h: 2,
+            acked_outbound_h: 2,
+            max_resumption_time: Some(300),
+            unacked_xml: Vec::new(),
+            bound_jid: Some("alice@example.com/old".into()),
+        });
+        let mut client = XmppClient::new(cfg, Box::new(transport));
+
+        let server_task = tokio::spawn(async move {
+            let _open = server.next_client_frame().await.unwrap();
+            server
+                .send_raw("<open xmlns='urn:ietf:params:xml:ns:xmpp-framing' from='example.com' id='s1' version='1.0'/>")
+                .unwrap();
+            server
+                .send_raw(
+                    "<stream:features xmlns:stream='http://etherx.jabber.org/streams'>\
+                       <authentication xmlns='urn:xmpp:sasl:2'>\
+                         <mechanism>PLAIN</mechanism>\
+                         <inline>\
+                           <bind xmlns='urn:xmpp:bind:0'/>\
+                           <sm xmlns='urn:xmpp:sm:3'/>\
+                         </inline>\
+                       </authentication>\
+                     </stream:features>",
+                )
+                .unwrap();
+            let auth = server.expect_client_element().await.unwrap();
+            assert!(auth.is("authenticate", ns::SASL2));
+            assert_eq!(
+                auth.get_child("resume", ns::SM).and_then(|r| r.attr("previd")),
+                Some("expected-sm-id")
+            );
+            server
+                .send_raw(
+                    "<success xmlns='urn:xmpp:sasl:2'>\
+                       <authorization-identifier>alice@example.com/old</authorization-identifier>\
+                       <resumed xmlns='urn:xmpp:sm:3' previd='wrong-id' h='0'/>\
+                     </success>",
+                )
+                .unwrap();
+        });
+
+        let err = client
+            .connect()
+            .await
+            .expect_err("SASL2 inline <resumed previd='wrong-id'/> must be rejected");
+        assert!(
+            matches!(err, XmppError::Protocol(ref msg) if msg.contains("previd mismatch")),
+            "expected Protocol previd mismatch error, got {err:?}"
+        );
+        assert!(!client.is_connected());
+        server_task.await.unwrap();
     }
 }

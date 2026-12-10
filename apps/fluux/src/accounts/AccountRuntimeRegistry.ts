@@ -1,7 +1,7 @@
 // @scope.file app.accounts.registry
 // @hash sha256:831725c41894777d
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref app.accounts.erasure sha256:3a546ce07c4f6a61 : Erase explicit account data after retiring its client.
+// @ref app.accounts.erasure sha256:2ab04a98406d5bf6 : Erase explicit account data after retiring its client.
 // @ref app.startup.reconnect_intent sha256:13d5b75542612959 : Record explicit sign-out before asynchronous cleanup.
 // @ref app.webpush.logout sha256:3ad92ca5ef4b90af : Revoke only the account's server-side Web Push registration.
 // @ref app.accounts.tab_claims sha256:91c16a434674daaf : Coordinate one browser owner per JID, not one account per tab.
@@ -15,9 +15,9 @@
 // @ref default app.hooks.use_native_push sha256:834b6bf1069a0edf
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
 // @ref default app.utils.app_shutdown sha256:bc5764086fe99c50
-// @ref default app.utils.clear_local_data sha256:f39fbe7c5225acfc
+// @ref default app.utils.clear_local_data sha256:bbf8e8e49309b6a9
 // @ref default app.utils.keychain sha256:32bb8e83485a4a1c
-// @ref default app.utils.perform_logout sha256:7ae8e35f190cc2a3
+// @ref default app.utils.perform_logout sha256:1c6c30fe2fb7241c
 // @ref default app.utils.session_storage sha256:151a493be1bd7444
 // @ref default app.utils.sign_in_accepted sha256:40a878958699434f
 // @ref default app.utils.xmpp_resource sha256:69b3967414f3df39
@@ -25,8 +25,8 @@
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
-// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:bed62e11cc7b8855
+// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:a448a4f981125871
 // Bind connection lifetimes to accounts rather than the foreground view.
 
 import {
@@ -91,7 +91,7 @@ type ClientFactory = (account: { jid?: string }, shouldAutoReconnect: () => bool
 // @ref default app.accounts.native_proxy sha256:b6cd169e2ff6318d
 // @ref default app.platform.capabilities sha256:be039ee13749e108
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
-// @ref default fluux.core_bridge.adapter.client sha256:85ebab1e0c85343d
+// @ref default fluux.core_bridge.adapter.client sha256:915221238dcd0611
 // @ref default fluux.core_bridge.runtime_singleton sha256:43b6aaa0a661c65e
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // Wire each account's XMPPClient with its own native proxy owner, chat-state preference, room OpenPGP policy, and E2EE/SM configuration.

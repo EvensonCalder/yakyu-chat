@@ -591,5 +591,27 @@ describe('ScrollStateManager', () => {
       const action = manager.enterConversation('conv1', 10)
       expect(action).toBe('scroll-to-bottom')
     })
+
+    it('clears stale saved scroll state inside enterConversation and returns scroll-to-bottom', () => {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+      manager.enterConversation('conv1', 20)
+      manager.leaveConversation('conv1', 200, 2000, 400)
+      expect(manager.getSavedScrollTop('conv1')).toBe(200)
+
+      // Advance past the 30-minute stale threshold
+      vi.advanceTimersByTime(31 * 60 * 1000)
+
+      expect(manager.enterConversation('conv1', 20)).toBe('scroll-to-bottom')
+      expect(manager.getSavedScrollTop('conv1')).toBeNull()
+    })
+
+    it('bounds tracked conversations via LRU eviction at 200 entries', () => {
+      for (let i = 0; i < 250; i++) {
+        manager.enterConversation(`conv-${i}`, 1)
+      }
+      expect(manager.getDebugInfo().trackedConversations).toBeLessThanOrEqual(200)
+      expect(manager.getDebugInfo().conversations).not.toHaveProperty('conv-0')
+      expect(manager.getDebugInfo().conversations).toHaveProperty('conv-249')
+    })
   })
 })

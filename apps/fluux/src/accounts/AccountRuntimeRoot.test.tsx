@@ -8,6 +8,12 @@ import { useDesktopNotifications } from '@/hooks/useDesktopNotifications'
 import { roomNotificationFixture } from '@/hooks/notification.testHelpers'
 import { useArrivalJumpStore } from '@/stores/arrivalJumpStore'
 import { useEncryptionSettingsStore } from '@/stores/encryptionSettingsStore'
+import { useMessageRequestPreviewStore } from '@/stores/messageRequestPreviewStore'
+import { useContactSecurityRequestStore } from '@/stores/contactSecurityRequestStore'
+import { useRoomUiStore } from '@/stores/roomUiStore'
+import { useReactionMentionStore } from '@/stores/reactionMentionStore'
+import { useEasterEggMentionStore } from '@/stores/easterEggMentionStore'
+import { useSavedScopeStore, useSavedSelectionStore } from '@/stores/savedScopeStore'
 import { getOpenPGPTrustView, setOpenPGPTrustView, type OpenPGPTrustView } from '@/e2ee/openpgpTrustView'
 import { getSecurityAccount } from './securityAccount'
 import { AccountRuntimeRoot } from './AccountRuntimeRoot'
@@ -299,5 +305,40 @@ describe('multi-account OpenPGP foreground reconciliation', () => {
     expect(useEncryptionSettingsStore.getState().openpgpEnabled).toBe(true)
     expect(useEncryptionSettingsStore.getState().pluginRegisteredAt).toBeGreaterThan(0)
     expect(useEncryptionSettingsStore.getState().registrationError).toBeNull()
+  })
+
+  it('resets ephemeral UI stores when switching foreground accounts', () => {
+    const { registry } = mountRegistry()
+    useMessageRequestPreviewStore.getState().setPreviewJid('stranger@example.test')
+    useContactSecurityRequestStore.getState().requestContactSecurity('peer@example.test')
+    useRoomUiStore.getState().openConfig()
+    useRoomUiStore.getState().openInvite()
+    useReactionMentionStore.getState().addMention({
+      id: 'm1',
+      conversationId: 'peer@example.test',
+      messageId: 'msg-1',
+      reactorName: 'Peer',
+      emoji: '👍',
+      preview: 'Hi',
+    })
+    useEasterEggMentionStore.getState().add({
+      id: 'e1',
+      conversationId: 'peer@example.test',
+      animation: 'confetti',
+      senderName: 'Peer',
+    })
+    useSavedScopeStore.getState().setScope('peer@example.test')
+    useSavedSelectionStore.getState().select('saved-1')
+
+    act(() => { expect(registry.select(BOB)).toBe(true) })
+
+    expect(useMessageRequestPreviewStore.getState().previewJid).toBeNull()
+    expect(useContactSecurityRequestStore.getState().jid).toBeNull()
+    expect(useRoomUiStore.getState().configModalOpen).toBe(false)
+    expect(useRoomUiStore.getState().inviteModalOpen).toBe(false)
+    expect(useReactionMentionStore.getState().mentions.size).toBe(0)
+    expect(useEasterEggMentionStore.getState().mentions.size).toBe(0)
+    expect(useSavedScopeStore.getState().conversationJid).toBeNull()
+    expect(useSavedSelectionStore.getState().selectedId).toBeNull()
   })
 })

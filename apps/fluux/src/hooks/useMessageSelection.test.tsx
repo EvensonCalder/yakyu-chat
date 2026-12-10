@@ -872,5 +872,67 @@ describe('useMessageSelection', () => {
       // preventDefault should not be called when messages are empty
       expect(preventDefault).not.toHaveBeenCalled()
     })
+
+    it('ignores defaultPrevented, IME-composing, editable inputs, FindOnPageBar, and em-emoji-picker events', () => {
+      const onEnterPressed = vi.fn()
+      const messages = [
+        { id: 'm1', from: 'alice@example.com' },
+        { id: 'm2', from: 'bob@example.com' },
+      ]
+      const { result } = renderHook(() =>
+        useMessageSelection(messages, mockScrollRef, { onEnterPressed })
+      )
+
+      // Select m2 first so Enter would otherwise fire onEnterPressed
+      act(() => result.current.setSelectedMessageId('m2'))
+      expect(result.current.selectedMessageId).toBe('m2')
+
+      // 1. defaultPrevented Enter
+      const prevented = { key: 'Enter', defaultPrevented: true, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+      act(() => result.current.handleKeyDown(prevented as unknown as React.KeyboardEvent))
+      expect(onEnterPressed).not.toHaveBeenCalled()
+
+      // 2. IME-composing Enter & ArrowUp
+      const imeEnter = { key: 'Enter', nativeEvent: { isComposing: true }, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+      act(() => result.current.handleKeyDown(imeEnter as unknown as React.KeyboardEvent))
+      expect(onEnterPressed).not.toHaveBeenCalled()
+
+      const imeArrow = { key: 'ArrowUp', keyCode: 229, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+      act(() => result.current.handleKeyDown(imeArrow as unknown as React.KeyboardEvent))
+      expect(result.current.selectedMessageId).toBe('m2')
+
+      // 3. Events originating inside FindOnPageBar or an <input>
+      const findBar = document.createElement('div')
+      findBar.setAttribute('data-find-on-page-bar', '')
+      const input = document.createElement('input')
+      findBar.appendChild(input)
+      document.body.appendChild(findBar)
+      try {
+        const barArrow = { key: 'ArrowUp', target: input, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+        act(() => result.current.handleKeyDown(barArrow as unknown as React.KeyboardEvent))
+        expect(result.current.selectedMessageId).toBe('m2')
+        expect(barArrow.preventDefault).not.toHaveBeenCalled()
+
+        const barEnter = { key: 'Enter', target: input, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+        act(() => result.current.handleKeyDown(barEnter as unknown as React.KeyboardEvent))
+        expect(onEnterPressed).not.toHaveBeenCalled()
+      } finally {
+        findBar.remove()
+      }
+
+      // 4. Events originating inside em-emoji-picker
+      const picker = document.createElement('em-emoji-picker')
+      const pickerChild = document.createElement('div')
+      picker.appendChild(pickerChild)
+      document.body.appendChild(picker)
+      try {
+        const pickerArrow = { key: 'ArrowDown', target: pickerChild, preventDefault: vi.fn(), stopPropagation: vi.fn() }
+        act(() => result.current.handleKeyDown(pickerArrow as unknown as React.KeyboardEvent))
+        expect(result.current.selectedMessageId).toBe('m2')
+        expect(pickerArrow.preventDefault).not.toHaveBeenCalled()
+      } finally {
+        picker.remove()
+      }
+    })
   })
 })

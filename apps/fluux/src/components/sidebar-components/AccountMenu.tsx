@@ -1,7 +1,7 @@
 // @scope.file app.components.sidebar_components.account_menu
-// @hash sha256:40afca18d3ef65fb
+// @hash sha256:1a9bf78172383ac8
 // @ref default app.components.connection_step sha256:7ba65ad214762d48
-// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.utils.tooltip_bus sha256:604dfaced236b0bb
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
@@ -62,16 +62,19 @@ const presenceOptions: { value: Exclude<PresenceStatus, 'offline'>; labelKey: st
 const EDGE_GAP = 4
 /** Minimum horizontal gap between the main menu and its flyout (matches sidebar footer `px-2`). */
 const FLYOUT_GAP = 8
+/** Minimum desktop help flyout width (matches w-64 = 256px). */
+const MIN_FLYOUT_WIDTH = 256
 
 /**
- * The side of the desktop menu where a help flyout of the menu's own width fits inside the
+ * The side of the desktop menu where a help flyout of the given width fits inside the
  * window, preferring the side the script reads towards; null when neither side has room.
  * Measured, never assumed: the menu's width follows the text size. The one decision behind
  * both the choice of layout and the flyout's placement.
  */
-function flyoutSide(menu: DOMRect, rtl: boolean): 'left' | 'right' | null {
-  const right = menu.right + FLYOUT_GAP + menu.width <= window.innerWidth - EDGE_GAP
-  const left = menu.left - FLYOUT_GAP - menu.width >= EDGE_GAP
+function flyoutSide(menu: DOMRect, rtl: boolean, flyoutWidth = Math.max(menu.width, MIN_FLYOUT_WIDTH)): 'left' | 'right' | null {
+  const width = Math.max(flyoutWidth, MIN_FLYOUT_WIDTH)
+  const right = menu.right + FLYOUT_GAP + width <= window.innerWidth - EDGE_GAP
+  const left = menu.left - FLYOUT_GAP - width >= EDGE_GAP
   if (rtl) return left ? 'left' : right ? 'right' : null
   return right ? 'right' : left ? 'left' : null
 }
@@ -333,15 +336,16 @@ export function AccountMenu({ onLogout, onOpenProfile, zoneRef, accountSwitcher,
     const flyout = helpMenuRef.current
     if (!menuRect || !flyout) return
     const { width: measuredFlyoutWidth, height } = flyout.getBoundingClientRect()
-    const flyoutWidth = measuredFlyoutWidth || menuRect.width
-    const side = flyoutSide(menuRect, isRtl())
+    const flyoutWidth = Math.max(measuredFlyoutWidth || menuRect.width, MIN_FLYOUT_WIDTH)
+    const side = flyoutSide(menuRect, isRtl(), flyoutWidth)
     const sidebarRect = wrapperRef.current?.closest('.chrome-sidebar')?.getBoundingClientRect()
-    const left =
+    const rawLeft =
       side === 'left'
         ? (sidebarRect ? sidebarRect.left + 1 : menuRect.left - FLYOUT_GAP) - flyoutWidth
         : sidebarRect
           ? sidebarRect.right - 1
           : menuRect.right + FLYOUT_GAP
+    const left = Math.max(EDGE_GAP, Math.min(rawLeft, window.innerWidth - flyoutWidth - EDGE_GAP))
     setHelpPos({
       left,
       top: Math.max(EDGE_GAP, Math.min(menuRect.top, window.innerHeight - height - EDGE_GAP)),

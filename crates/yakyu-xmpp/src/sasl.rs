@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.sasl
-// @hash sha256:10d56a3685ffc86d
+// @hash sha256:8ddf995c0e0688d5
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // Implement Sans-I/O RFC 5802 / 7677 SCRAM (SHA-512, SHA-256, SHA-1), PLAIN, XEP-0388 SASL2, and XEP-0484 FAST HT-SHA-256-NONE authentication state machines and stanza codecs.
@@ -325,6 +325,7 @@ pub enum Sasl2Reply {
         fast_token: Option<FastToken>,
         bound: bool,
         resumed_h: Option<u32>,
+        resumed_previd: Option<String>,
     },
     Failure {
         condition: String,
@@ -369,16 +370,22 @@ pub fn parse_sasl2_reply(el: &Element) -> Result<Sasl2Reply> {
                 Some(FastToken { token, expiry })
             });
             let bound = el.get_child("bound", ns::BIND2).is_some();
-            let resumed_h = el
-                .get_child("resumed", ns::SM)
+            let resumed_el = el.get_child("resumed", ns::SM);
+            let resumed_h = resumed_el
                 .and_then(|r| r.attr("h"))
                 .and_then(|h| h.parse::<u32>().ok());
+            let resumed_previd = resumed_el
+                .and_then(|r| r.attr("previd"))
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
             Ok(Sasl2Reply::Success {
                 authorization_identifier: authzid,
                 additional_data,
                 fast_token,
                 bound,
                 resumed_h,
+                resumed_previd,
             })
         }
         "failure" => {
@@ -432,6 +439,35 @@ fn generate_nonce() -> String {
     B64.encode(raw)
 }
 
+fn zeroize_bytes(bytes: &mut [u8]) {
+    for b in bytes.iter_mut() {
+        // SAFETY: `b` is a valid mutable reference to an owned byte.
+        unsafe {
+            std::ptr::write_volatile(b, 0);
+        }
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+fn zeroize_vec(vec: &mut Vec<u8>) {
+    zeroize_bytes(vec.as_mut_slice());
+    for slot in vec.spare_capacity_mut() {
+        // SAFETY: `slot` points to owned spare allocation inside `vec`.
+        unsafe {
+            std::ptr::write_volatile(slot.as_mut_ptr(), 0);
+        }
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    vec.clear();
+}
+
+fn zeroize_string(s: &mut String) {
+    // SAFETY: We own the String's underlying Vec<u8> and immediately clear it after wiping.
+    unsafe {
+        zeroize_vec(s.as_mut_vec());
+    }
+}
+
 fn compute_scram_crypto(
     mechanism: ScramMechanism,
     password: &[u8],
@@ -446,22 +482,28 @@ fn compute_scram_crypto(
 
             let mut ck_mac = Hmac::<Sha1>::new_from_slice(&salted).expect("hmac");
             ck_mac.update(b"Client Key");
-            let client_key = ck_mac.finalize().into_bytes();
+            let mut client_key = ck_mac.finalize().into_bytes();
 
-            let stored_key = Sha1::digest(client_key);
+            let mut stored_key = Sha1::digest(client_key);
 
             let mut cs_mac = Hmac::<Sha1>::new_from_slice(&stored_key).expect("hmac");
             cs_mac.update(auth_message);
-            let client_signature = cs_mac.finalize().into_bytes();
+            let mut client_signature = cs_mac.finalize().into_bytes();
             let client_proof = xor_bytes(&client_key, &client_signature);
 
             let mut sk_mac = Hmac::<Sha1>::new_from_slice(&salted).expect("hmac");
             sk_mac.update(b"Server Key");
-            let server_key = sk_mac.finalize().into_bytes();
+            let mut server_key = sk_mac.finalize().into_bytes();
 
             let mut ss_mac = Hmac::<Sha1>::new_from_slice(&server_key).expect("hmac");
             ss_mac.update(auth_message);
             let server_signature = ss_mac.finalize().into_bytes().to_vec();
+
+            zeroize_bytes(&mut salted);
+            zeroize_bytes(&mut client_key);
+            zeroize_bytes(&mut stored_key);
+            zeroize_bytes(&mut client_signature);
+            zeroize_bytes(&mut server_key);
 
             (client_proof, server_signature)
         }
@@ -471,22 +513,28 @@ fn compute_scram_crypto(
 
             let mut ck_mac = Hmac::<Sha256>::new_from_slice(&salted).expect("hmac");
             ck_mac.update(b"Client Key");
-            let client_key = ck_mac.finalize().into_bytes();
+            let mut client_key = ck_mac.finalize().into_bytes();
 
-            let stored_key = Sha256::digest(client_key);
+            let mut stored_key = Sha256::digest(client_key);
 
             let mut cs_mac = Hmac::<Sha256>::new_from_slice(&stored_key).expect("hmac");
             cs_mac.update(auth_message);
-            let client_signature = cs_mac.finalize().into_bytes();
+            let mut client_signature = cs_mac.finalize().into_bytes();
             let client_proof = xor_bytes(&client_key, &client_signature);
 
             let mut sk_mac = Hmac::<Sha256>::new_from_slice(&salted).expect("hmac");
             sk_mac.update(b"Server Key");
-            let server_key = sk_mac.finalize().into_bytes();
+            let mut server_key = sk_mac.finalize().into_bytes();
 
             let mut ss_mac = Hmac::<Sha256>::new_from_slice(&server_key).expect("hmac");
             ss_mac.update(auth_message);
             let server_signature = ss_mac.finalize().into_bytes().to_vec();
+
+            zeroize_bytes(&mut salted);
+            zeroize_bytes(&mut client_key);
+            zeroize_bytes(&mut stored_key);
+            zeroize_bytes(&mut client_signature);
+            zeroize_bytes(&mut server_key);
 
             (client_proof, server_signature)
         }
@@ -496,22 +544,28 @@ fn compute_scram_crypto(
 
             let mut ck_mac = Hmac::<Sha512>::new_from_slice(&salted).expect("hmac");
             ck_mac.update(b"Client Key");
-            let client_key = ck_mac.finalize().into_bytes();
+            let mut client_key = ck_mac.finalize().into_bytes();
 
-            let stored_key = Sha512::digest(client_key);
+            let mut stored_key = Sha512::digest(client_key);
 
             let mut cs_mac = Hmac::<Sha512>::new_from_slice(&stored_key).expect("hmac");
             cs_mac.update(auth_message);
-            let client_signature = cs_mac.finalize().into_bytes();
+            let mut client_signature = cs_mac.finalize().into_bytes();
             let client_proof = xor_bytes(&client_key, &client_signature);
 
             let mut sk_mac = Hmac::<Sha512>::new_from_slice(&salted).expect("hmac");
             sk_mac.update(b"Server Key");
-            let server_key = sk_mac.finalize().into_bytes();
+            let mut server_key = sk_mac.finalize().into_bytes();
 
             let mut ss_mac = Hmac::<Sha512>::new_from_slice(&server_key).expect("hmac");
             ss_mac.update(auth_message);
             let server_signature = ss_mac.finalize().into_bytes().to_vec();
+
+            zeroize_bytes(&mut salted);
+            zeroize_bytes(&mut client_key);
+            zeroize_bytes(&mut stored_key);
+            zeroize_bytes(&mut client_signature);
+            zeroize_bytes(&mut server_key);
 
             (client_proof, server_signature)
         }
@@ -527,6 +581,15 @@ pub struct ScramClient {
     client_nonce: String,
     client_first_bare: String,
     expected_server_signature: Option<Vec<u8>>,
+}
+
+impl Drop for ScramClient {
+    fn drop(&mut self) {
+        zeroize_string(&mut self.password);
+        if let Some(ref mut sig) = self.expected_server_signature {
+            zeroize_vec(sig);
+        }
+    }
 }
 
 impl std::fmt::Debug for ScramClient {
@@ -592,6 +655,11 @@ impl ScramClient {
         let mut iter_str: Option<&str> = None;
 
         for part in server_first.split(',') {
+            if part.starts_with("m=") {
+                return Err(XmppError::Auth(
+                    "SCRAM server-first contains unsupported mandatory extension (m=)".into(),
+                ));
+            }
             if let Some(v) = part.strip_prefix("r=") {
                 combined_nonce = Some(v);
             } else if let Some(v) = part.strip_prefix("s=") {
@@ -911,6 +979,25 @@ mod tests {
                 }),
                 bound: true,
                 resumed_h: None,
+                resumed_previd: None,
+            }
+        );
+
+        let resumed_xml = format!(
+            "<success xmlns='{}'><authorization-identifier>bob@example.com/yakyu.1</authorization-identifier><resumed xmlns='{}' previd='sm-prev-42' h='7'/></success>",
+            ns::SASL2,
+            ns::SM
+        );
+        let resumed_parsed = parse_sasl2_reply(&Element::from_str(&resumed_xml).unwrap()).unwrap();
+        assert_eq!(
+            resumed_parsed,
+            Sasl2Reply::Success {
+                authorization_identifier: "bob@example.com/yakyu.1".into(),
+                additional_data: None,
+                fast_token: None,
+                bound: false,
+                resumed_h: Some(7),
+                resumed_previd: Some("sm-prev-42".into()),
             }
         );
     }
@@ -971,5 +1058,21 @@ mod tests {
                 bad_len.len()
             );
         }
+    }
+
+    #[test]
+    fn scram_rejects_mandatory_extension_m_attribute() {
+        let mut client = ScramClient::with_nonce(
+            ScramMechanism::ScramSha256,
+            "user",
+            "pencil",
+            "rOprNGfwEbeRWgbNEkqO",
+        );
+        let server_first_with_m =
+            "m=future-ext,r=rOprNGfwEbeRWgbNEkqOserver,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096";
+        let err = client
+            .process_server_first(server_first_with_m)
+            .expect_err("RFC 5802 §5.1 mandatory m= extension must be rejected");
+        assert!(matches!(err, XmppError::Auth(ref msg) if msg.contains("m=")));
     }
 }

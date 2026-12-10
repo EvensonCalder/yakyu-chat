@@ -1,5 +1,5 @@
 // @scope.file app.components.verify_peer_dialog
-// @hash sha256:4da0cf50f2d0c317
+// @hash sha256:6d3413df19ec8626
 // @ref default sdk.core.e2ee.sas sha256:da384b1359a3569f
 // Peer OpenPGP key verification modal upgrading BTBV trusted keys to verified via lexicographically split 4-digit SAS codes (deriveSas/splitSas) or a collapsible full-fingerprint fallback for cross-client interoperability, plus optional revocation. Binds verification strictly to the presented fingerprint and cancels stale async SAS derivations on peer change.
 import { useEffect, useMemo, useState } from 'react'
@@ -81,10 +81,14 @@ export function VerifyPeerDialog({
       return
     }
     let cancelled = false
-    void deriveSas(peerFingerprint, ownFingerprint).then((full) => {
-      if (cancelled) return
-      setSas(splitSas(ownJid, peerJid, full))
-    })
+    void deriveSas(peerFingerprint, ownFingerprint)
+      .then((full) => {
+        if (cancelled) return
+        setSas(splitSas(ownJid, peerJid, full))
+      })
+      .catch(() => {
+        if (!cancelled) setSas(null)
+      })
     return () => {
       cancelled = true
     }

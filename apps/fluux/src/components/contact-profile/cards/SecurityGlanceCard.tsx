@@ -1,6 +1,6 @@
 // @scope.file app.components.contact_profile.cards.security_glance_card
 // @hash sha256:471d3b0188f593ac
-// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
+// @ref default app.encryption.conversation_state sha256:2a84b325a76f8c64
 // Summarize a conversation's encryption and trust state as a single clickable profile card (`SecurityGlanceCard`) backed by the pure `getGlance` mapper. Never labels conversations waiting on trust decisions or pending trust data as "not encrypted", and self-nulls when encryption is disabled.
 import { useTranslation } from 'react-i18next'
 import {

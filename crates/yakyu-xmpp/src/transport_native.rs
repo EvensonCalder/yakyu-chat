@@ -1,14 +1,15 @@
 // @scope.file yakyu_xmpp.transport_native
-// @hash sha256:c35e3a5a3705dd91
+// @hash sha256:092acd6f8828b303
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
-// @ref default yakyu_xmpp.transport sha256:ed0b9148ec504d36
+// @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // Implement native Tokio + rustls XMPP TCP transport with RFC 6120 / XEP-0368 DNS SRV discovery (`_xmpps-client._tcp` Direct TLS and `_xmpp-client._tcp` STARTTLS), system + webpki root certs, and XEP-0363 HTTP PUT upload helper.
 // Compiled exclusively on non-wasm32 targets so core protocol crates remain 100% portable to browsers.
 
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::net::SocketAddr;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use hickory_resolver::config::{ResolverConfig, ResolverOpts};
@@ -175,20 +176,93 @@ fn classify_tls_connection(
     (classification, report)
 }
 
+fn build_dns_resolver() -> TokioAsyncResolver {
+    match TokioAsyncResolver::tokio_from_system_conf() {
+        Ok(resolver) => resolver,
+        Err(err) => {
+            tracing::warn!(
+                "failed to load system DNS resolver config ({err}); falling back to default resolver"
+            );
+            TokioAsyncResolver::tokio(ResolverConfig::default(), ResolverOpts::default())
+        }
+    }
+}
+
+fn direct_fallback_endpoints(
+    domain: &str,
+    xmpps_refused: bool,
+    xmpp_refused: bool,
+) -> Vec<SrvEndpoint> {
+    let mut endpoints = Vec::new();
+    if !(xmpps_refused && xmpp_refused) {
+        if !xmpp_refused {
+            endpoints.push(SrvEndpoint {
+                host: domain.to_owned(),
+                port: 5222,
+                direct_tls: false,
+                priority: 0,
+                weight: 0,
+            });
+        }
+        if !xmpps_refused {
+            endpoints.push(SrvEndpoint {
+                host: domain.to_owned(),
+                port: 5223,
+                direct_tls: true,
+                priority: 1,
+                weight: 0,
+            });
+        }
+    }
+    endpoints
+}
+
 /// Resolve XMPP endpoints for `domain` using XEP-0368 (`_xmpps-client._tcp`) and RFC 6120 (`_xmpp-client._tcp`) SRV records,
-/// falling back to `(domain, 5222)` STARTTLS when SRV records are absent or DNS lookup fails.
+/// falling back to `(domain, 5222)` STARTTLS / `(domain, 5223)` Direct TLS when SRV records are absent or DNS lookup fails.
 pub async fn resolve_xmpp_endpoints(domain: &str) -> Vec<SrvEndpoint> {
+    resolve_xmpp_endpoints_with_timeout(domain, Duration::from_secs(15)).await
+}
+
+/// Like [`resolve_xmpp_endpoints`], bounding the SRV DNS lookups by `timeout` and falling back
+/// directly to `(domain, 5222/5223)` on timeout or resolver unavailability.
+pub async fn resolve_xmpp_endpoints_with_timeout(
+    domain: &str,
+    timeout: Duration,
+) -> Vec<SrvEndpoint> {
     let domain = domain.trim().trim_end_matches('.');
-    let resolver = TokioAsyncResolver::tokio_from_system_conf()
-        .unwrap_or_else(|_| TokioAsyncResolver::tokio(ResolverConfig::default(), ResolverOpts::default()));
+    // Construct a fresh resolver per connect/reconnect so `/etc/resolv.conf` / OS DNS
+    // changes (Wi-Fi/VPN/cellular switches) take effect immediately and no resolver pool
+    // stays pinned to a shut-down Tokio runtime.
+    let resolver = build_dns_resolver();
 
     let mut endpoints = Vec::new();
     let mut xmpps_refused = false;
     let mut xmpp_refused = false;
 
-    // Prefer Direct TLS (XEP-0368) endpoints first.
+    // Query Direct TLS (XEP-0368) and STARTTLS (RFC 6120) SRV records concurrently (1 DNS RTT),
+    // bounded by `timeout` so a stalled DNS server cannot hang connection setup indefinitely.
     let xmpps_query = format!("_xmpps-client._tcp.{domain}.");
-    if let Ok(lookup) = resolver.srv_lookup(xmpps_query).await {
+    let xmpp_query = format!("_xmpp-client._tcp.{domain}.");
+    let (xmpps_res, xmpp_res) = match tokio::time::timeout(timeout, async {
+        tokio::join!(
+            resolver.srv_lookup(xmpps_query),
+            resolver.srv_lookup(xmpp_query),
+        )
+    })
+    .await
+    {
+        Ok(results) => results,
+        Err(_) => {
+            tracing::warn!(
+                "DNS SRV lookup for '{domain}' timed out after {:?}; falling back to direct endpoints",
+                timeout
+            );
+            return direct_fallback_endpoints(domain, false, false);
+        }
+    };
+
+    // Prefer Direct TLS (XEP-0368) endpoints first.
+    if let Ok(lookup) = xmpps_res {
         let raw_items: Vec<_> = lookup.iter().collect();
         // RFC 2782: a single SRV record with target "." explicitly refuses this service.
         if raw_items.len() == 1
@@ -219,8 +293,7 @@ pub async fn resolve_xmpp_endpoints(domain: &str) -> Vec<SrvEndpoint> {
     }
 
     // Then STARTTLS (RFC 6120) endpoints.
-    let xmpp_query = format!("_xmpp-client._tcp.{domain}.");
-    if let Ok(lookup) = resolver.srv_lookup(xmpp_query).await {
+    if let Ok(lookup) = xmpp_res {
         let raw_items: Vec<_> = lookup.iter().collect();
         if raw_items.len() == 1
             && raw_items[0].target().to_utf8().trim_end_matches('.').is_empty()
@@ -249,25 +322,8 @@ pub async fn resolve_xmpp_endpoints(domain: &str) -> Vec<SrvEndpoint> {
         }
     }
 
-    if endpoints.is_empty() && !(xmpps_refused && xmpp_refused) {
-        if !xmpp_refused {
-            endpoints.push(SrvEndpoint {
-                host: domain.to_owned(),
-                port: 5222,
-                direct_tls: false,
-                priority: 0,
-                weight: 0,
-            });
-        }
-        if !xmpps_refused {
-            endpoints.push(SrvEndpoint {
-                host: domain.to_owned(),
-                port: 5223,
-                direct_tls: true,
-                priority: 1,
-                weight: 0,
-            });
-        }
+    if endpoints.is_empty() {
+        return direct_fallback_endpoints(domain, xmpps_refused, xmpp_refused);
     }
 
     endpoints
@@ -311,6 +367,138 @@ impl ServerCertVerifier for InsecureServerCertVerifier {
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
         self.algs.supported_schemes()
     }
+}
+
+static DEFAULT_ROOT_CERTS: OnceLock<Arc<rustls::RootCertStore>> = OnceLock::new();
+
+fn default_root_certs() -> &'static Arc<rustls::RootCertStore> {
+    DEFAULT_ROOT_CERTS.get_or_init(|| {
+        let mut roots = rustls::RootCertStore::empty();
+        let native = rustls_native_certs::load_native_certs();
+        if !native.errors.is_empty() {
+            tracing::warn!(
+                "encountered {} error(s) loading OS native root certificates: {:?}",
+                native.errors.len(),
+                native.errors
+            );
+        }
+        for cert in native.certs {
+            let _ = roots.add(cert);
+        }
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        Arc::new(roots)
+    })
+}
+
+/// Pre-load OS native root certificates + bundled Mozilla roots once per process (intended to be
+/// called on a background blocking thread at app startup so the first TLS connect pays 0ms).
+pub fn prewarm_native_root_certs() {
+    let _ = default_root_certs();
+}
+
+/// Interleave IPv6 and IPv4 socket addresses per RFC 8305 §5 (Happy Eyeballs v2) and start the next
+/// address immediately when EITHER the 250ms stagger timer expires OR an active attempt fails,
+/// so an unreachable IPv6 route (`ENETUNREACH`) starts IPv4 in <1ms.
+async fn connect_tcp_happy_eyeballs(
+    host: &str,
+    port: u16,
+    connect_timeout: Duration,
+) -> std::io::Result<TcpStream> {
+    let resolved: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await?.collect();
+    if resolved.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AddrNotAvailable,
+            format!("no addresses resolved for {host}:{port}"),
+        ));
+    }
+    if resolved.len() == 1 {
+        return TcpStream::connect(resolved[0]).await;
+    }
+
+    let mut v6 = Vec::new();
+    let mut v4 = Vec::new();
+    for addr in resolved {
+        if addr.is_ipv6() {
+            v6.push(addr);
+        } else {
+            v4.push(addr);
+        }
+    }
+    let mut ordered = Vec::with_capacity(v6.len() + v4.len());
+    let max_len = v6.len().max(v4.len());
+    for idx in 0..max_len {
+        if let Some(&a) = v6.get(idx) {
+            ordered.push(a);
+        }
+        if let Some(&a) = v4.get(idx) {
+            ordered.push(a);
+        }
+    }
+
+    const STAGGER: Duration = Duration::from_millis(250);
+    let stagger = STAGGER.min(connect_timeout / 2);
+    let mut pending = ordered.into_iter();
+    let mut join_set = tokio::task::JoinSet::new();
+    let mut last_err: Option<std::io::Error> = None;
+
+    if let Some(first) = pending.next() {
+        join_set.spawn(async move { TcpStream::connect(first).await });
+    }
+
+    while pending.len() > 0 {
+        if join_set.is_empty() {
+            if let Some(addr) = pending.next() {
+                join_set.spawn(async move { TcpStream::connect(addr).await });
+            }
+            continue;
+        }
+        tokio::select! {
+            res = join_set.join_next() => {
+                match res {
+                    Some(Ok(Ok(stream))) => {
+                        join_set.abort_all();
+                        return Ok(stream);
+                    }
+                    Some(Ok(Err(err))) => {
+                        last_err = Some(err);
+                        if let Some(addr) = pending.next() {
+                            join_set.spawn(async move { TcpStream::connect(addr).await });
+                        }
+                    }
+                    Some(Err(_)) => {
+                        if let Some(addr) = pending.next() {
+                            join_set.spawn(async move { TcpStream::connect(addr).await });
+                        }
+                    }
+                    None => {}
+                }
+            }
+            _ = tokio::time::sleep(stagger) => {
+                if let Some(addr) = pending.next() {
+                    join_set.spawn(async move { TcpStream::connect(addr).await });
+                }
+            }
+        }
+    }
+
+    while let Some(res) = join_set.join_next().await {
+        match res {
+            Ok(Ok(stream)) => {
+                join_set.abort_all();
+                return Ok(stream);
+            }
+            Ok(Err(err)) => {
+                last_err = Some(err);
+            }
+            Err(_) => {}
+        }
+    }
+    Err(last_err.unwrap_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::ConnectionRefused,
+            format!("all addresses failed for {host}:{port}"),
+        )
+    }))
 }
 
 /// Build a `rustls::ClientConfig` trusting OS native root certs, bundled Mozilla `webpki-roots`, and optional custom DER roots.
@@ -408,17 +596,17 @@ pub fn build_tls_config_with_policy(
         return Ok(Arc::new(config));
     }
 
-    let mut roots = rustls::RootCertStore::empty();
-    let native = rustls_native_certs::load_native_certs();
-    for cert in native.certs {
-        let _ = roots.add(cert);
-    }
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    for der in extra_root_certs_der {
-        roots
-            .add(CertificateDer::from(der.clone()))
-            .map_err(|e| XmppError::Tls(format!("invalid custom root certificate: {e}")))?;
-    }
+    let roots: Arc<rustls::RootCertStore> = if extra_root_certs_der.is_empty() {
+        Arc::clone(default_root_certs())
+    } else {
+        let mut custom = (**default_root_certs()).clone();
+        for der in extra_root_certs_der {
+            custom
+                .add(CertificateDer::from(der.clone()))
+                .map_err(|e| XmppError::Tls(format!("invalid custom root certificate: {e}")))?;
+        }
+        Arc::new(custom)
+    };
 
     let config = builder.with_root_certificates(roots).with_no_client_auth();
     Ok(Arc::new(config))
@@ -465,7 +653,8 @@ impl NativeTcpTransport {
                 weight: 0,
             }]
         } else {
-            let mut eps = resolve_xmpp_endpoints(&config.domain).await;
+            let mut eps =
+                resolve_xmpp_endpoints_with_timeout(&config.domain, config.connect_timeout).await;
             if let Some(force_direct) = config.direct_tls {
                 eps.retain(|ep| ep.direct_tls == force_direct);
                 if eps.is_empty() {
@@ -488,12 +677,13 @@ impl NativeTcpTransport {
             eps
         };
 
+        let mut policy_err: Option<XmppError> = None;
         let mut last_err: Option<XmppError> = None;
         for ep in endpoints {
             let addr_display = format!("{}:{}", ep.host, ep.port);
             let tcp = match tokio::time::timeout(
                 config.connect_timeout,
-                TcpStream::connect((ep.host.as_str(), ep.port)),
+                connect_tcp_happy_eyeballs(ep.host.as_str(), ep.port, config.connect_timeout),
             )
             .await
             {
@@ -532,9 +722,10 @@ impl NativeTcpTransport {
                             config.tls_insecure,
                         );
                         if minimum != Minimum::None && !minimum.accepts(classification.status) {
-                            last_err = Some(XmppError::ConnectionPolicy(
+                            let err = XmppError::ConnectionPolicy(
                                 "Connection refused before sign-in: minimum connection level was not met (tls-error: minimum-level)".into(),
-                            ));
+                            );
+                            policy_err = Some(err);
                             continue;
                         }
                         return Ok(Self {
@@ -550,7 +741,7 @@ impl NativeTcpTransport {
                     }
                     Ok(Err(e)) => {
                         if is_minimum_level_handshake_error(&e, minimum) {
-                            last_err = Some(XmppError::ConnectionPolicy(format!(
+                            policy_err = Some(XmppError::ConnectionPolicy(format!(
                                 "Direct TLS handshake {addr_display} failed minimum connection level (tls-error: minimum-level): {e}"
                             )));
                         } else {
@@ -581,7 +772,9 @@ impl NativeTcpTransport {
             }
         }
 
-        Err(last_err.unwrap_or_else(|| XmppError::Transport("no XMPP endpoints reachable".into())))
+        Err(policy_err
+            .or(last_err)
+            .unwrap_or_else(|| XmppError::Transport("no XMPP endpoints reachable".into())))
     }
 
     /// Wrap an already-connected plaintext `TcpStream` (useful for tests or custom dialers).
@@ -632,10 +825,14 @@ impl XmppTransport for NativeTcpTransport {
             NativeStream::Closed => return Err(XmppError::Disconnected("transport closed".into())),
         };
         match outcome {
-            Ok(res) => res,
-            Err(timeout_err) => {
-                // Drop the stalled/half-open stream so a partial write can never corrupt
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(io_err)) => {
+                // Drop the broken/half-written stream so a partial write can never corrupt
                 // subsequent XML/TLS framing.
+                self.stream = NativeStream::Closed;
+                Err(io_err)
+            }
+            Err(timeout_err) => {
                 self.stream = NativeStream::Closed;
                 Err(timeout_err)
             }
@@ -644,7 +841,7 @@ impl XmppTransport for NativeTcpTransport {
 
     async fn next_frame(&mut self) -> Result<Option<TransportFrame>> {
         loop {
-            if let Some(frame) = self.framer.next_frame() {
+            if let Some(frame) = self.framer.try_next_frame()? {
                 return Ok(Some(frame));
             }
             let n = match &mut self.stream {
@@ -857,11 +1054,12 @@ pub fn validate_upload_put_url(put_url: &str, allow_loopback: bool) -> Result<re
 }
 
 /// Validate an HTTP(S) URL, resolve its DNS addresses via `tokio::net::lookup_host`, verify
-/// EVERY resolved IP against SSRF rules (preventing DNS rebinding), and return `(url, host, pinned_addr)`.
-pub async fn resolve_and_validate_http_url(
+/// EVERY resolved IP against SSRF rules (preventing DNS rebinding), and return
+/// `(url, host, validated_addrs)`.
+pub async fn resolve_and_validate_http_url_addrs(
     url_str: &str,
     allow_loopback: bool,
-) -> Result<(reqwest::Url, String, std::net::SocketAddr)> {
+) -> Result<(reqwest::Url, String, Vec<std::net::SocketAddr>)> {
     let parsed_url = validate_upload_put_url(url_str, allow_loopback)?;
     let raw_host = parsed_url
         .host_str()
@@ -887,6 +1085,17 @@ pub async fn resolve_and_validate_http_url(
             )));
         }
     }
+    Ok((parsed_url, host, addrs))
+}
+
+/// Validate an HTTP(S) URL, resolve its DNS addresses via `tokio::net::lookup_host`, verify
+/// EVERY resolved IP against SSRF rules (preventing DNS rebinding), and return `(url, host, pinned_addr)`.
+pub async fn resolve_and_validate_http_url(
+    url_str: &str,
+    allow_loopback: bool,
+) -> Result<(reqwest::Url, String, std::net::SocketAddr)> {
+    let (parsed_url, host, addrs) =
+        resolve_and_validate_http_url_addrs(url_str, allow_loopback).await?;
     Ok((parsed_url, host, addrs[0]))
 }
 
@@ -909,16 +1118,20 @@ pub async fn upload_bytes_put_with_options(
     extra_headers: &HashMap<String, String>,
     allow_loopback: bool,
 ) -> Result<()> {
-    let (parsed_url, host, pinned_addr) =
-        resolve_and_validate_http_url(put_url, allow_loopback).await?;
+    let (parsed_url, host, pinned_addrs) =
+        resolve_and_validate_http_url_addrs(put_url, allow_loopback).await?;
 
     let mut builder = reqwest::Client::builder()
         .timeout(Duration::from_secs(120))
         .redirect(reqwest::redirect::Policy::none())
-        .resolve(&host, pinned_addr);
+        .resolve_to_addrs(&host, &pinned_addrs);
 
     if let Some(cert_file) = std::env::var_os("SSL_CERT_FILE").filter(|v| !v.is_empty()) {
-        if let Ok(pem_text) = std::fs::read_to_string(&cert_file) {
+        let pem_res = tokio::task::spawn_blocking(move || std::fs::read_to_string(&cert_file))
+            .await
+            .ok()
+            .and_then(|r| r.ok());
+        if let Some(pem_text) = pem_res {
             const END_MARKER: &str = "-----END CERTIFICATE-----";
             let mut cursor = pem_text.as_str();
             while let Some(end_idx) = cursor.find(END_MARKER) {
@@ -1022,6 +1235,27 @@ mod upload_url_tests {
         assert!(resolve_and_validate_http_url("https://169.254.169.254/put", true)
             .await
             .is_err());
+    }
+
+    #[test]
+    fn resolve_xmpp_endpoints_uses_fresh_resolver_across_independent_runtimes() {
+        for _ in 0..2 {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let endpoints = rt.block_on(super::resolve_xmpp_endpoints_with_timeout(
+                "example.invalid",
+                std::time::Duration::from_millis(50),
+            ));
+            assert_eq!(endpoints.len(), 2);
+            assert_eq!(endpoints[0].host, "example.invalid");
+            assert_eq!(endpoints[0].port, 5222);
+            assert!(!endpoints[0].direct_tls);
+            assert_eq!(endpoints[1].host, "example.invalid");
+            assert_eq!(endpoints[1].port, 5223);
+            assert!(endpoints[1].direct_tls);
+        }
     }
 }
 

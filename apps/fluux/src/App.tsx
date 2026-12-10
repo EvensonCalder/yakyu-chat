@@ -25,7 +25,7 @@
 // @ref default app.startup.reconnect_intent sha256:13d5b75542612959
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
 // @ref default app.utils.avatar_recovery sha256:5bfdb2a2af2804fd
-// @ref default app.utils.clear_local_data sha256:f39fbe7c5225acfc
+// @ref default app.utils.clear_local_data sha256:bbf8e8e49309b6a9
 // @ref default app.utils.memory_probe sha256:66748419c6f2b169
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.session_storage sha256:151a493be1bd7444

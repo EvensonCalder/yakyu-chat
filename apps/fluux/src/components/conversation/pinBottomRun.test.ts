@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   createPinRunTracker,
+  defaultPinRepaintMode,
   shouldForceRepaint,
   readPinRepaintMode,
 } from './pinBottomRun'
@@ -93,5 +94,14 @@ describe('readPinRepaintMode — localStorage override parsing', () => {
         },
       })
     ).toBe('on-write')
+  })
+
+  it('respects platform defaultMode when storage has no override and skips forced repaint on macOS/Windows desktop', () => {
+    expect(defaultPinRepaintMode('linux', 'desktop')).toBe('on-write')
+    expect(defaultPinRepaintMode('macos', 'desktop')).toBe('off')
+    expect(defaultPinRepaintMode('windows', 'desktop')).toBe('off')
+    expect(defaultPinRepaintMode('linux', 'web')).toBe('on-write')
+    expect(readPinRepaintMode(storageWith(null), 'off')).toBe('off')
+    expect(readPinRepaintMode(storageWith('on-write'), 'off')).toBe('on-write')
   })
 })

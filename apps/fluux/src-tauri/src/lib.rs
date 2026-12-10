@@ -1,11 +1,11 @@
 // @scope.file tauri.lib
-// @hash sha256:e6a471a39ae5808f
-// @ref default tauri.core_host sha256:2c2ae782b9102bb5
+// @hash sha256:8842f0234fb04d7c
+// @ref default tauri.core_host sha256:84775050f47e373a
 // @ref default tauri.android.keyboard_insets sha256:f9c1f7e8fa825215
 // @ref default tauri.native_storage sha256:25787ad873c49d8f
-// @ref default tauri.openpgp sha256:78b3f22157ad2c6f
+// @ref default tauri.openpgp sha256:da3984a371b8a1c2
 // @ref default tauri.tls sha256:151429214fd011fd
-// @ref default tauri.xmpp_proxy.mod sha256:658677ffc60d0a9f
+// @ref default tauri.xmpp_proxy.mod sha256:c3ee9a39f4a24a06
 // Mobile Tauri entry point for iOS and Android, wiring the shared native XMPP proxy, TLS provider, Sequoia-PGP OpenPGP backend, and mobile-safe plugins. On iOS it also initializes keychain-backed storage and prewarms the remembered account's key at launch; on Android it registers the native keyboard-insets plugin and app-sandboxed OpenPGP storage.
 
 //! Mobile host with the shared native XMPP proxy and mobile-safe plugins.
@@ -85,18 +85,7 @@ fn setup_openpgp(app: &mut tauri::App) {
         }
     };
     let state = Arc::new(openpgp::OpenpgpState::new(data_dir));
-    app.manage(Arc::clone(&state));
-
-    #[cfg(target_os = "ios")]
-    tauri::async_runtime::spawn_blocking(move || {
-        use credentials::SecretStore;
-        if let Ok(Some(jid)) = ios_keychain::IosKeychain.get("last_user") {
-            // The XEP-0373 trust-anchor UID, as `accountUserId` builds it in
-            // `packages/openpgp-plugin/src/openpgpUserId.ts`.
-            let user_id = format!("xmpp:{jid}");
-            state.prewarm_if_persisted(jid, user_id);
-        }
-    });
+    app.manage(state);
 }
 
 /// Keeps the localStorage keys the webview may lose in the app data
@@ -133,7 +122,19 @@ fn setup_core_host(app: &mut tauri::App) {
     let core_data_dir = app_data_dir.join("yakyu-core");
     let host = Arc::new(core_host::YakyuCoreHost::new(core_data_dir, app_data_dir));
     host.start_background_tasks(app.handle().clone());
-    app.manage(host);
+    app.manage(Arc::clone(&host));
+
+    // Boot-time prewarm on iOS: warm OS TLS root certificates AND unlock
+    // `YakyuCoreHost`'s `TauriKeyVaultBackend` once in the background (matching desktop `main.rs`).
+    #[cfg(target_os = "ios")]
+    {
+        let prewarm_host = Arc::clone(&host);
+        tauri::async_runtime::spawn_blocking(move || {
+            use credentials::SecretStore;
+            let jid = ios_keychain::IosKeychain.get("last_user").ok().flatten();
+            prewarm_host.prewarm_startup_caches(jid.as_deref());
+        });
+    }
 }
 
 #[tauri::mobile_entry_point]

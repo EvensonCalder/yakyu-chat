@@ -918,5 +918,73 @@ describe('BrowseRoomsModal', () => {
       // Old rooms should be gone
       expect(screen.queryByText('General Chat')).not.toBeInTheDocument()
     })
+
+    it('discards a stale browsePublicRooms response after switching MUC services', async () => {
+      let resolveFirst!: (val: { rooms: typeof sampleRooms; pagination: Record<string, never> }) => void
+      mockBrowsePublicRooms
+        .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve }))
+        .mockResolvedValueOnce({
+          rooms: [{ jid: 'fresh@muc.xmpp.org', name: 'Fresh Room' }],
+          pagination: {},
+        })
+
+      render(<BrowseRoomsModal onClose={mockOnClose} />)
+
+      const select = screen.getByRole('combobox')
+      fireEvent.change(select, { target: { value: 'muc.xmpp.org' } })
+
+      await waitFor(() => {
+        expect(screen.getByText('Fresh Room')).toBeInTheDocument()
+      })
+
+      // Resolve the stale first request from the previous service — must be ignored.
+      await act(async () => {
+        resolveFirst({ rooms: sampleRooms, pagination: {} })
+      })
+
+      expect(screen.getByText('Fresh Room')).toBeInTheDocument()
+      expect(screen.queryByText('General Chat')).not.toBeInTheDocument()
+    })
+
+    it('disconnects IntersectionObserver on unmount', async () => {
+      const disconnect = vi.fn()
+      const originalIO = globalThis.IntersectionObserver
+      vi.stubGlobal('IntersectionObserver', class {
+        observe = vi.fn()
+        disconnect = disconnect
+        unobserve = vi.fn()
+      })
+      try {
+        const { unmount } = render(<BrowseRoomsModal onClose={mockOnClose} />)
+        await waitFor(() => {
+          expect(screen.getByText('General Chat')).toBeInTheDocument()
+        })
+        unmount()
+        expect(disconnect).toHaveBeenCalled()
+      } finally {
+        vi.stubGlobal('IntersectionObserver', originalIO)
+      }
+    })
+
+    it('does not submit custom MUC service on Enter during IME composition', async () => {
+      render(<BrowseRoomsModal onClose={mockOnClose} />)
+      await act(async () => {})
+      mockBrowsePublicRooms.mockClear()
+
+      const select = screen.getByRole('combobox')
+      fireEvent.change(select, { target: { value: '__custom__' } })
+
+      const customInput = screen.getByPlaceholderText('rooms.customMucPlaceholder')
+      fireEvent.change(customInput, { target: { value: 'custom.server.com' } })
+
+      fireEvent.keyDown(customInput, { key: 'Enter', isComposing: true })
+      fireEvent.keyDown(customInput, { key: 'Enter', keyCode: 229 })
+      expect(mockBrowsePublicRooms).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(customInput, { key: 'Enter' })
+      await waitFor(() => {
+        expect(mockBrowsePublicRooms).toHaveBeenCalledWith('custom.server.com', { max: 50 })
+      })
+    })
   })
 })

@@ -226,6 +226,7 @@ async fn p0_2_ox_strips_outer_cleartext_and_drops_forged_inner_elements() {
                 primary_algorithm: alice_key.primary_algorithm.clone(),
                 encryption_algorithms: alice_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -562,6 +563,7 @@ async fn import_legacy_trust_state_and_load_from_store_hydrates_peer_certs() {
                 primary_algorithm: bob_key.primary_algorithm.clone(),
                 encryption_algorithms: bob_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -685,6 +687,7 @@ async fn redecrypt_pending_messages_applies_encrypted_edit_and_deletes_placehold
                 primary_algorithm: alice_key.primary_algorithm.clone(),
                 encryption_algorithms: alice_key.encryption_algorithms.clone(),
                 fetched_at_ms: 60_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -1157,6 +1160,7 @@ async fn unverified_or_untrusted_ox_mutations_rejected_live_and_on_redecrypt() {
                 primary_algorithm: alice_key.primary_algorithm.clone(),
                 encryption_algorithms: alice_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -1684,6 +1688,7 @@ async fn muc_message_id_collision_cannot_overwrite_other_participants_rejected_o
                 primary_algorithm: mallory_key.primary_algorithm.clone(),
                 encryption_algorithms: mallory_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -2743,6 +2748,7 @@ async fn own_sibling_key_honors_tofu_verified_and_distrusted_and_blocks_distrust
                 primary_algorithm: sibling.primary_algorithm.clone(),
                 encryption_algorithms: sibling.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -2852,6 +2858,7 @@ async fn redecrypt_pending_messages_never_resurrects_retracted_message() {
                 primary_algorithm: bob.primary_algorithm.clone(),
                 encryption_algorithms: bob.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -2978,6 +2985,7 @@ async fn ox_edit_with_outer_replace_updates_in_place_without_duplicate() {
                 primary_algorithm: bob_key.primary_algorithm.clone(),
                 encryption_algorithms: bob_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -3703,6 +3711,7 @@ async fn r24_preview_redacts_aesgcm_on_redecrypt_and_updates_on_edit_retract_mod
                 primary_algorithm: bob_key.primary_algorithm.clone(),
                 encryption_algorithms: bob_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -3789,6 +3798,7 @@ async fn r25_pqc_pin_blocks_cleartext_downgrade_and_redecrypt_repairs_dangling_l
                 primary_algorithm: bob_key.primary_algorithm.clone(),
                 encryption_algorithms: bob_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -4014,6 +4024,7 @@ async fn r26_discover_peer_keys_fails_closed_on_per_key_failure_and_emits_pqc_pi
                 primary_algorithm: carol_key.primary_algorithm.clone(),
                 encryption_algorithms: carol_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -4134,6 +4145,7 @@ async fn r27_peer_key_rotation_fetch_failure_preserves_old_active_key_and_bookma
                 primary_algorithm: old_key.primary_algorithm.clone(),
                 encryption_algorithms: old_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -4237,6 +4249,7 @@ async fn r28_encrypted_reactions_and_retractions_never_leak_plaintext_and_reject
                 primary_algorithm: bob_key.primary_algorithm.clone(),
                 encryption_algorithms: bob_key.encryption_algorithms.clone(),
                 fetched_at_ms: 1_000,
+                inactive_at: None,
             }],
         )
         .await
@@ -4873,6 +4886,7 @@ async fn r31_muc_whisper_recipient_cannot_spoof_own_whisper_and_redecrypt_enforc
         primary_algorithm: k.primary_algorithm.clone(),
         encryption_algorithms: k.encryption_algorithms.clone(),
         fetched_at_ms: Utc::now().timestamp_millis(),
+        inactive_at: None,
     })
     .collect();
     alice_store
@@ -5333,6 +5347,7 @@ async fn r32_cross_archive_muc_mam_injection_muc_echo_hijack_and_forged_delay_li
                 primary_algorithm: bob_key.primary_algorithm.clone(),
                 encryption_algorithms: bob_key.encryption_algorithms.clone(),
                 fetched_at_ms: Utc::now().timestamp_millis(),
+                inactive_at: None,
             }],
         )
         .await
@@ -5710,6 +5725,7 @@ async fn r34_held_or_distrusted_pqc_key_never_poisons_pqc_pin() {
                     primary_algorithm: bob_v4.primary_algorithm.clone(),
                     encryption_algorithms: bob_v4.encryption_algorithms.clone(),
                     fetched_at_ms: Utc::now().timestamp_millis(),
+                    inactive_at: None,
                 },
                 PeerCertCacheRecord {
                     peer_jid: "bob@example.com".into(),
@@ -5722,6 +5738,7 @@ async fn r34_held_or_distrusted_pqc_key_never_poisons_pqc_pin() {
                     primary_algorithm: rogue_pqc.primary_algorithm.clone(),
                     encryption_algorithms: rogue_pqc.encryption_algorithms.clone(),
                     fetched_at_ms: Utc::now().timestamp_millis(),
+                    inactive_at: None,
                 },
             ],
         )
@@ -5861,6 +5878,7 @@ async fn r35_peer_subkey_rotation_refreshes_cached_cert_and_invalid_update_deact
                 primary_algorithm: bob_v1.primary_algorithm.clone(),
                 encryption_algorithms: bob_v1.encryption_algorithms.clone(),
                 fetched_at_ms: old_fetch_ms,
+                inactive_at: None,
             }],
         )
         .await
@@ -6048,6 +6066,7 @@ async fn r36_muc_openpgp_encrypts_to_offline_affiliated_members_and_rejects_anon
                 primary_algorithm: carol_key.primary_algorithm.clone(),
                 encryption_algorithms: carol_key.encryption_algorithms.clone(),
                 fetched_at_ms: Utc::now().timestamp_millis(),
+                inactive_at: None,
             }],
         )
         .await
@@ -7752,6 +7771,7 @@ async fn r43_blocks_unsolicited_muc_hijack_held_own_sibling_and_encrypted_poll_p
         primary_algorithm: "MlDsa65Ed25519".into(),
         encryption_algorithms: vec!["MlKem768X25519".into()],
         fetched_at_ms: 1_000,
+        inactive_at: None,
     };
     p2_store
         .replace_peer_certs("bob@example.com", &[bob_cert])
@@ -7773,6 +7793,7 @@ async fn r43_blocks_unsolicited_muc_hijack_held_own_sibling_and_encrypted_poll_p
                     primary_algorithm: "MlDsa65Ed25519".into(),
                     encryption_algorithms: vec!["MlKem768X25519".into()],
                     fetched_at_ms: 1_000,
+                    inactive_at: None,
                 },
                 PeerCertCacheRecord {
                     peer_jid: "alice@example.com".into(),
@@ -7785,6 +7806,7 @@ async fn r43_blocks_unsolicited_muc_hijack_held_own_sibling_and_encrypted_poll_p
                     primary_algorithm: "Ed25519".into(),
                     encryption_algorithms: vec!["Cv25519".into()],
                     fetched_at_ms: 1_000,
+                    inactive_at: None,
                 },
             ],
         )
@@ -8354,7 +8376,7 @@ async fn r46_whisper_link_preview_privacy_and_incoming_xep0422_and_poll_closed_a
             "<message xmlns='jabber:client' type='groupchat' id='bob-poll-1' from='{room}/bob' to='alice@example.com/test-res'>\
                <occupant-id xmlns='urn:xmpp:occupant-id:0' id='occ-bob'/>\
                <stanza-id xmlns='urn:xmpp:sid:0' id='sid-bob-poll-1' by='{room}'/>\
-               <poll xmlns='urn:fluux:poll:0'><title>Dinner?</title><option emoji='🍕'>Pizza</option></poll>\
+               <poll xmlns='urn:fluux:poll:0'><title>Dinner?</title><option emoji='🍕'>Pizza</option><option emoji='🍔'>Burger</option></poll>\
              </message>"
         ))
         .unwrap();

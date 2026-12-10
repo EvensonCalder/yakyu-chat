@@ -1,8 +1,8 @@
 // @scope.file yakyu_store.sqlite
-// @hash sha256:3c30c1c38a51f2a8
+// @hash sha256:c3b7281a091b80b5
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_store.traits sha256:fa499829691f5920
+// @ref default yakyu_store.models sha256:51c023e139129147
+// @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
 // Native SQLite WAL + FTS5 implementation of `AccountStore` with per-account database isolation, Unix 0o600 permissions, schema migrations, and non-blocking Tokio execution.
 
 use std::collections::BTreeMap;
@@ -22,19 +22,251 @@ use crate::models::{
 };
 use crate::traits::{AccountStore, KV_NS_OPENPGP_KEYS};
 
-const CURRENT_SCHEMA_VERSION: i64 = 4;
+const CURRENT_SCHEMA_VERSION: i64 = 5;
 
-const MESSAGE_SELECT_COLS: &str = "\
-    id, account_jid, conversation_jid, stanza_id, origin_id, \
-    sender_jid, sender_nick, occupant_id, outgoing, body, \
-    timestamp_ms, edited_at_ms, retracted, reply_to_id, reply_to_sender, \
-    attachments_json, reactions_json, security_json, delivery_state, raw_xml, metadata_json";
+macro_rules! msg_cols {
+    () => {
+        "id, account_jid, conversation_jid, stanza_id, origin_id, \
+         sender_jid, sender_nick, occupant_id, outgoing, body, \
+         timestamp_ms, edited_at_ms, retracted, reply_to_id, reply_to_sender, \
+         attachments_json, reactions_json, security_json, delivery_state, raw_xml, metadata_json"
+    };
+}
 
-const MESSAGE_SELECT_COLS_ALIASED: &str = "\
-    m.id, m.account_jid, m.conversation_jid, m.stanza_id, m.origin_id, \
-    m.sender_jid, m.sender_nick, m.occupant_id, m.outgoing, m.body, \
-    m.timestamp_ms, m.edited_at_ms, m.retracted, m.reply_to_id, m.reply_to_sender, \
-    m.attachments_json, m.reactions_json, m.security_json, m.delivery_state, m.raw_xml, m.metadata_json";
+macro_rules! msg_cols_aliased {
+    () => {
+        "m.id, m.account_jid, m.conversation_jid, m.stanza_id, m.origin_id, \
+         m.sender_jid, m.sender_nick, m.occupant_id, m.outgoing, m.body, \
+         m.timestamp_ms, m.edited_at_ms, m.retracted, m.reply_to_id, m.reply_to_sender, \
+         m.attachments_json, m.reactions_json, m.security_json, m.delivery_state, m.raw_xml, m.metadata_json"
+    };
+}
+
+const SQL_DELETE_MSG_BY_STANZA: &str =
+    "DELETE FROM messages WHERE conversation_jid = ?1 AND stanza_id = ?2 AND id != ?3";
+
+const SQL_UPSERT_MESSAGE: &str = "\
+    INSERT INTO messages ( \
+        id, account_jid, conversation_jid, stanza_id, origin_id, \
+        sender_jid, sender_nick, occupant_id, outgoing, body, \
+        timestamp_ms, edited_at_ms, retracted, reply_to_id, reply_to_sender, \
+        attachments_json, reactions_json, security_json, delivery_state, raw_xml, metadata_json \
+    ) VALUES ( \
+        ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, \
+        ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21 \
+    ) ON CONFLICT(conversation_jid, id) DO UPDATE SET \
+        account_jid = excluded.account_jid, \
+        stanza_id = excluded.stanza_id, \
+        origin_id = excluded.origin_id, \
+        sender_jid = excluded.sender_jid, \
+        sender_nick = excluded.sender_nick, \
+        occupant_id = excluded.occupant_id, \
+        outgoing = excluded.outgoing, \
+        body = excluded.body, \
+        timestamp_ms = excluded.timestamp_ms, \
+        edited_at_ms = excluded.edited_at_ms, \
+        retracted = excluded.retracted, \
+        reply_to_id = excluded.reply_to_id, \
+        reply_to_sender = excluded.reply_to_sender, \
+        attachments_json = excluded.attachments_json, \
+        reactions_json = excluded.reactions_json, \
+        security_json = excluded.security_json, \
+        delivery_state = excluded.delivery_state, \
+        raw_xml = excluded.raw_xml, \
+        metadata_json = excluded.metadata_json";
+
+const SQL_GET_MSG_BY_ID: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages WHERE id = ?1 ORDER BY timestamp_ms DESC LIMIT 1"
+);
+
+const SQL_GET_MSG_IN_CONV: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages WHERE conversation_jid = ?1 AND id = ?2"
+);
+
+const SQL_GET_MSG_BY_STANZA: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages WHERE conversation_jid = ?1 AND stanza_id = ?2"
+);
+
+const SQL_GET_MSG_BY_ORIGIN: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages WHERE conversation_jid = ?1 AND origin_id = ?2 \
+     ORDER BY timestamp_ms DESC, id DESC LIMIT 1"
+);
+
+const SQL_LIST_MSGS_BEFORE_TS_ID: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages \
+     WHERE conversation_jid = ?1 \
+       AND (timestamp_ms < ?2 OR (timestamp_ms = ?2 AND id < ?3)) \
+     ORDER BY timestamp_ms DESC, id DESC LIMIT ?4"
+);
+
+const SQL_LIST_MSGS_BEFORE_TS: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages \
+     WHERE conversation_jid = ?1 AND timestamp_ms < ?2 \
+     ORDER BY timestamp_ms DESC, id DESC LIMIT ?3"
+);
+
+const SQL_LIST_MSGS_LATEST: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages \
+     WHERE conversation_jid = ?1 \
+     ORDER BY timestamp_ms DESC, id DESC LIMIT ?2"
+);
+
+const SQL_SEARCH_FTS_CONV_LIMIT: &str = concat!(
+    "SELECT ",
+    msg_cols_aliased!(),
+    " FROM messages m \
+     INNER JOIN messages_fts ON messages_fts.rowid = m.seq \
+     WHERE messages_fts MATCH ?1 \
+       AND m.retracted = 0 \
+       AND m.conversation_jid = ?2 \
+     ORDER BY m.timestamp_ms DESC, m.id DESC \
+     LIMIT ?3"
+);
+
+const SQL_SEARCH_FTS_ALL_LIMIT: &str = concat!(
+    "SELECT ",
+    msg_cols_aliased!(),
+    " FROM messages m \
+     INNER JOIN messages_fts ON messages_fts.rowid = m.seq \
+     WHERE messages_fts MATCH ?1 \
+       AND m.retracted = 0 \
+     ORDER BY m.timestamp_ms DESC, m.id DESC \
+     LIMIT ?2"
+);
+
+const SQL_SEARCH_FTS_CONV_UNBOUNDED: &str = concat!(
+    "SELECT ",
+    msg_cols_aliased!(),
+    " FROM messages m \
+     INNER JOIN messages_fts ON messages_fts.rowid = m.seq \
+     WHERE messages_fts MATCH ?1 \
+       AND m.retracted = 0 \
+       AND m.conversation_jid = ?2 \
+     ORDER BY m.timestamp_ms DESC, m.id DESC"
+);
+
+const SQL_SEARCH_FTS_ALL_UNBOUNDED: &str = concat!(
+    "SELECT ",
+    msg_cols_aliased!(),
+    " FROM messages m \
+     INNER JOIN messages_fts ON messages_fts.rowid = m.seq \
+     WHERE messages_fts MATCH ?1 \
+       AND m.retracted = 0 \
+     ORDER BY m.timestamp_ms DESC, m.id DESC"
+);
+
+const SQL_SEARCH_SCAN_CONV: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages \
+     WHERE retracted = 0 AND conversation_jid = ?1 \
+     ORDER BY timestamp_ms DESC, id DESC"
+);
+
+const SQL_SEARCH_SCAN_ALL: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages \
+     WHERE retracted = 0 \
+     ORDER BY timestamp_ms DESC, id DESC"
+);
+
+const SQL_LIST_PENDING_OX_CONV: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages \
+     WHERE retracted = 0 \
+       AND security_json IS NOT NULL \
+       AND instr(security_json, '\"openpgp\"') > 0 \
+       AND ( \
+           instr(security_json, '\"rejected\"') > 0 \
+           OR (instr(security_json, '\"untrusted\"') > 0 AND instr(security_json, '\"fingerprint\":null') > 0) \
+       ) \
+       AND ( \
+           instr(security_json, '\"trust\":\"rejected\"') > 0 \
+           OR (instr(security_json, '\"trust\":\"untrusted\"') > 0 AND instr(security_json, '\"fingerprint\":null') > 0) \
+       ) \
+       AND conversation_jid = ?1 \
+     ORDER BY timestamp_ms ASC, id ASC"
+);
+
+const SQL_LIST_PENDING_OX_ALL: &str = concat!(
+    "SELECT ",
+    msg_cols!(),
+    " FROM messages \
+     WHERE retracted = 0 \
+       AND security_json IS NOT NULL \
+       AND instr(security_json, '\"openpgp\"') > 0 \
+       AND ( \
+           instr(security_json, '\"rejected\"') > 0 \
+           OR (instr(security_json, '\"untrusted\"') > 0 AND instr(security_json, '\"fingerprint\":null') > 0) \
+       ) \
+       AND ( \
+           instr(security_json, '\"trust\":\"rejected\"') > 0 \
+           OR (instr(security_json, '\"trust\":\"untrusted\"') > 0 AND instr(security_json, '\"fingerprint\":null') > 0) \
+       ) \
+     ORDER BY timestamp_ms ASC, id ASC"
+);
+
+const SQL_UPSERT_CONVERSATION: &str = "\
+    INSERT INTO conversations ( \
+        account_jid, jid, kind, name, avatar_hash, last_message_id, \
+        last_message_preview, last_message_at, unread_count, mention_count, \
+        pinned, muted, archived, room_require_openpgp, draft_text \
+    ) VALUES ( \
+        ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15 \
+    ) ON CONFLICT(jid) DO UPDATE SET \
+        account_jid = excluded.account_jid, \
+        kind = excluded.kind, \
+        name = excluded.name, \
+        avatar_hash = excluded.avatar_hash, \
+        last_message_id = excluded.last_message_id, \
+        last_message_preview = excluded.last_message_preview, \
+        last_message_at = excluded.last_message_at, \
+        unread_count = excluded.unread_count, \
+        mention_count = excluded.mention_count, \
+        pinned = excluded.pinned, \
+        muted = excluded.muted, \
+        archived = excluded.archived, \
+        room_require_openpgp = excluded.room_require_openpgp, \
+        draft_text = excluded.draft_text";
+
+const SQL_GET_CONVERSATION: &str = "\
+    SELECT account_jid, jid, kind, name, avatar_hash, last_message_id, \
+           last_message_preview, last_message_at, unread_count, mention_count, \
+           pinned, muted, archived, room_require_openpgp, draft_text \
+    FROM conversations WHERE jid = ?1";
+
+const SQL_GET_KV: &str = "SELECT value FROM kv_store WHERE namespace = ?1 AND key = ?2";
+
+const SQL_PUT_KV: &str = "\
+    INSERT INTO kv_store (namespace, key, value) VALUES (?1, ?2, ?3) \
+    ON CONFLICT(namespace, key) DO UPDATE SET value = excluded.value";
+
+const SQL_PUT_SM_RESUME: &str = "\
+    INSERT INTO sm_resume (id, account_jid, resume_id, location, inbound_h, outbound_h, updated_at_ms) \
+    VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6) \
+    ON CONFLICT(id) DO UPDATE SET \
+        account_jid = excluded.account_jid, \
+        resume_id = excluded.resume_id, \
+        location = excluded.location, \
+        inbound_h = excluded.inbound_h, \
+        outbound_h = excluded.outbound_h, \
+        updated_at_ms = excluded.updated_at_ms";
 
 const SCHEMA_V1_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS account_meta (
@@ -169,6 +401,7 @@ CREATE TABLE IF NOT EXISTS peer_certs (
     public_armored TEXT NOT NULL,
     created_at TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
+    inactive_at INTEGER,
     is_post_quantum INTEGER NOT NULL DEFAULT 0,
     version INTEGER NOT NULL DEFAULT 4,
     primary_algorithm TEXT NOT NULL,
@@ -317,6 +550,10 @@ const MIGRATE_V3_TO_V4_SQL: &str = r#"
 ALTER TABLE messages ADD COLUMN metadata_json TEXT;
 "#;
 
+const MIGRATE_V4_TO_V5_SQL: &str = r#"
+ALTER TABLE peer_certs ADD COLUMN inactive_at INTEGER;
+"#;
+
 /// Convert a bare JID into a collision-free, filesystem-safe filename stem (without `.db`).
 ///
 /// Preserves readable ASCII JID characters (`[a-z0-9@._-]`) while percent-encoding `%`,
@@ -405,28 +642,84 @@ fn ensure_private_file(_path: &Path) -> StoreResult<()> {
     Ok(())
 }
 
+fn is_unsegmented_script_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0E00..=0x0EFF
+            | 0x1000..=0x109F
+            | 0x1780..=0x17FF
+            | 0x3040..=0x30FF
+            | 0x31F0..=0x31FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xAC00..=0xD7AF
+            | 0xF900..=0xFAFF
+            | 0x20000..=0x3FFFF
+    )
+}
+
+fn token_is_fts5_safe(token: &str) -> bool {
+    !token.is_empty()
+        && token
+            .chars()
+            .all(|c| c.is_alphanumeric() && !is_unsegmented_script_char(c))
+}
+
+fn is_pending_openpgp_record(m: &MessageRecord) -> bool {
+    !m.retracted
+        && m.security.as_ref().is_some_and(|sec| {
+            sec.protocol_id == "openpgp"
+                && (sec.trust == crate::models::MessageTrust::Rejected
+                    || (sec.trust == crate::models::MessageTrust::Untrusted
+                        && sec.fingerprint.is_none()))
+        })
+}
+
 /// Build a safe FTS5 `MATCH` expression from arbitrary user search text.
 ///
-/// Quotes each term containing alphanumeric characters and appends prefix `*` so FTS5
-/// operators (`-`, `:`, `"`, `OR`, `NEAR`, parentheses) in user queries never raise syntax
-/// errors. Returns `None` when the query contains only non-alphanumeric symbols (e.g. emoji),
-/// letting the caller fall back to a case-insensitive substring scan.
-fn build_fts5_query(raw: &str) -> Option<String> {
+/// Quotes each FTS5-safe alphanumeric term (excluding CJK / unsegmented scripts and
+/// punctuation/emoji tokens that FTS5 `unicode61` does not segment or index) and appends
+/// prefix `*` so FTS5 operators never raise syntax errors. Returns `(fts_query, all_tokens_fts_safe)`.
+fn build_fts5_query(raw: &str) -> (Option<String>, bool) {
     let mut terms = Vec::new();
+    let mut all_safe = true;
     for part in raw.split_whitespace() {
         let cleaned: String = part
             .chars()
             .filter(|&c| c != '"' && !c.is_control())
             .collect();
-        if cleaned.chars().any(char::is_alphanumeric) {
+        if cleaned.is_empty() {
+            continue;
+        }
+        if token_is_fts5_safe(&cleaned) {
             terms.push(format!("\"{cleaned}\"*"));
+        } else {
+            all_safe = false;
         }
     }
     if terms.is_empty() {
-        None
+        (None, false)
     } else {
-        Some(terms.join(" "))
+        (Some(terms.join(" ")), all_safe)
     }
+}
+
+/// Compute the tight exclusive upper bound for all valid UTF-8 strings starting with `prefix`
+/// under SQLite `BINARY` (UTF-8 byte-order) collation.
+///
+/// Returns `None` when `prefix` is empty or consists solely of `\u{10FFFF}` characters.
+fn utf8_prefix_upper_bound(prefix: &str) -> Option<String> {
+    let mut chars: Vec<char> = prefix.chars().collect();
+    while let Some(c) = chars.pop() {
+        let next = match c {
+            '\u{10FFFF}' => continue,
+            '\u{D7FF}' => '\u{E000}',
+            _ => char::from_u32(c as u32 + 1)?,
+        };
+        chars.push(next);
+        return Some(chars.into_iter().collect());
+    }
+    None
 }
 
 fn initialize_connection(conn: &mut Connection) -> StoreResult<()> {
@@ -435,7 +728,9 @@ fn initialize_connection(conn: &mut Connection) -> StoreResult<()> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
-         PRAGMA foreign_keys = ON;",
+         PRAGMA foreign_keys = ON;
+         PRAGMA temp_store = MEMORY;
+         PRAGMA cache_size = -16000;",
     )?;
 
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
@@ -494,6 +789,22 @@ fn initialize_connection(conn: &mut Connection) -> StoreResult<()> {
             tx.execute(
                 "INSERT INTO schema_migrations (version, applied_at_ms) VALUES (?1, ?2)",
                 params![4i64, now_ms],
+            )?;
+        }
+        if current_version < 5 {
+            let has_inactive_at_col: bool = tx
+                .query_row(
+                    "SELECT COUNT(*) > 0 FROM pragma_table_info('peer_certs') WHERE name = 'inactive_at'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap_or(false);
+            if !has_inactive_at_col {
+                tx.execute_batch(MIGRATE_V4_TO_V5_SQL)?;
+            }
+            tx.execute(
+                "INSERT INTO schema_migrations (version, applied_at_ms) VALUES (?1, ?2)",
+                params![5i64, now_ms],
             )?;
         }
     }
@@ -612,10 +923,10 @@ fn row_to_roster(row: &Row<'_>) -> rusqlite::Result<RosterEntry> {
 }
 
 fn row_to_peer_cert(row: &Row<'_>) -> rusqlite::Result<PeerCertCacheRecord> {
-    let version_raw: i64 = row.get(6)?;
-    let enc_raw: String = row.get(8)?;
+    let version_raw: i64 = row.get(7)?;
+    let enc_raw: String = row.get(9)?;
     let encryption_algorithms: Vec<String> =
-        serde_json::from_str(&enc_raw).map_err(|e| json_err(8, e))?;
+        serde_json::from_str(&enc_raw).map_err(|e| json_err(9, e))?;
 
     Ok(PeerCertCacheRecord {
         peer_jid: row.get(0)?,
@@ -623,11 +934,12 @@ fn row_to_peer_cert(row: &Row<'_>) -> rusqlite::Result<PeerCertCacheRecord> {
         public_armored: row.get(2)?,
         created_at: row.get(3)?,
         is_active: row.get::<_, i64>(4)? != 0,
-        is_post_quantum: row.get::<_, i64>(5)? != 0,
+        inactive_at: row.get(5)?,
+        is_post_quantum: row.get::<_, i64>(6)? != 0,
         version: u8::try_from(version_raw.clamp(0, i64::from(u8::MAX))).unwrap_or(4),
-        primary_algorithm: row.get(7)?,
+        primary_algorithm: row.get(8)?,
         encryption_algorithms,
-        fetched_at_ms: row.get(9)?,
+        fetched_at_ms: row.get(10)?,
     })
 }
 
@@ -825,41 +1137,12 @@ impl AccountStore for SqliteAccountStore {
         self.with_conn(move |conn| {
             let tx = conn.transaction()?;
             if let Some(ref sid) = msg.stanza_id {
-                tx.execute(
-                    "DELETE FROM messages WHERE conversation_jid = ?1 AND stanza_id = ?2 AND id != ?3",
-                    params![msg.conversation_jid, sid, msg.id],
-                )?;
+                let mut del_stmt = tx.prepare_cached(SQL_DELETE_MSG_BY_STANZA)?;
+                del_stmt.execute(params![msg.conversation_jid, sid, msg.id])?;
             }
-            tx.execute(
-                "INSERT INTO messages ( \
-                     id, account_jid, conversation_jid, stanza_id, origin_id, \
-                     sender_jid, sender_nick, occupant_id, outgoing, body, \
-                     timestamp_ms, edited_at_ms, retracted, reply_to_id, reply_to_sender, \
-                     attachments_json, reactions_json, security_json, delivery_state, raw_xml, metadata_json \
-                 ) VALUES ( \
-                     ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, \
-                     ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21 \
-                 ) ON CONFLICT(conversation_jid, id) DO UPDATE SET \
-                     account_jid = excluded.account_jid, \
-                     stanza_id = excluded.stanza_id, \
-                     origin_id = excluded.origin_id, \
-                     sender_jid = excluded.sender_jid, \
-                     sender_nick = excluded.sender_nick, \
-                     occupant_id = excluded.occupant_id, \
-                     outgoing = excluded.outgoing, \
-                     body = excluded.body, \
-                     timestamp_ms = excluded.timestamp_ms, \
-                     edited_at_ms = excluded.edited_at_ms, \
-                     retracted = excluded.retracted, \
-                     reply_to_id = excluded.reply_to_id, \
-                     reply_to_sender = excluded.reply_to_sender, \
-                     attachments_json = excluded.attachments_json, \
-                     reactions_json = excluded.reactions_json, \
-                     security_json = excluded.security_json, \
-                     delivery_state = excluded.delivery_state, \
-                     raw_xml = excluded.raw_xml, \
-                     metadata_json = excluded.metadata_json",
-                params![
+            {
+                let mut ins_stmt = tx.prepare_cached(SQL_UPSERT_MESSAGE)?;
+                ins_stmt.execute(params![
                     msg.id,
                     msg.account_jid,
                     msg.conversation_jid,
@@ -881,10 +1164,150 @@ impl AccountStore for SqliteAccountStore {
                     msg.delivery_state.as_str(),
                     msg.raw_xml,
                     metadata_json,
-                ],
-            )?;
+                ])?;
+            }
             tx.commit()?;
             Ok(())
+        })
+        .await
+    }
+
+    async fn upsert_messages_batch(&self, messages: &[MessageRecord]) -> StoreResult<()> {
+        if messages.is_empty() {
+            return Ok(());
+        }
+        let mut prepared = Vec::with_capacity(messages.len());
+        for msg in messages {
+            let attachments_json = serde_json::to_string(&msg.attachments)?;
+            let reactions_json = serde_json::to_string(&msg.reactions)?;
+            let security_json = match &msg.security {
+                Some(sec) => Some(serde_json::to_string(sec)?),
+                None => None,
+            };
+            let metadata_json = match &msg.extras {
+                Some(ex) => Some(serde_json::to_string(ex)?),
+                None => None,
+            };
+            prepared.push((
+                msg.clone(),
+                attachments_json,
+                reactions_json,
+                security_json,
+                metadata_json,
+            ));
+        }
+
+        self.with_conn(move |conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut del_stmt = tx.prepare_cached(SQL_DELETE_MSG_BY_STANZA)?;
+                let mut ins_stmt = tx.prepare_cached(SQL_UPSERT_MESSAGE)?;
+                for (msg, attachments_json, reactions_json, security_json, metadata_json) in
+                    prepared
+                {
+                    if let Some(ref sid) = msg.stanza_id {
+                        del_stmt.execute(params![msg.conversation_jid, sid, msg.id])?;
+                    }
+                    ins_stmt.execute(params![
+                        msg.id,
+                        msg.account_jid,
+                        msg.conversation_jid,
+                        msg.stanza_id,
+                        msg.origin_id,
+                        msg.sender_jid,
+                        msg.sender_nick,
+                        msg.occupant_id,
+                        i64::from(msg.outgoing),
+                        msg.body,
+                        msg.timestamp_ms,
+                        msg.edited_at_ms,
+                        i64::from(msg.retracted),
+                        msg.reply_to_id,
+                        msg.reply_to_sender,
+                        attachments_json,
+                        reactions_json,
+                        security_json,
+                        msg.delivery_state.as_str(),
+                        msg.raw_xml,
+                        metadata_json,
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn find_existing_message(
+        &self,
+        conversation_jid: &str,
+        stanza_id: Option<&str>,
+        origin_id: Option<&str>,
+        id: Option<&str>,
+    ) -> StoreResult<Option<MessageRecord>> {
+        let conversation_jid = conversation_jid.to_string();
+        let stanza_id = stanza_id
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let origin_id = origin_id
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+        let id = id.filter(|s| !s.is_empty()).map(ToString::to_string);
+
+        self.with_conn(move |conn| {
+            if let Some(ref sid) = stanza_id {
+                let mut stmt = conn.prepare_cached(SQL_GET_MSG_BY_STANZA)?;
+                if let Some(msg) = stmt
+                    .query_row(params![conversation_jid, sid], row_to_message)
+                    .optional()?
+                {
+                    return Ok(Some(msg));
+                }
+            }
+            if let Some(ref oid) = origin_id {
+                {
+                    let mut stmt = conn.prepare_cached(SQL_GET_MSG_BY_ORIGIN)?;
+                    if let Some(msg) = stmt
+                        .query_row(params![conversation_jid, oid], row_to_message)
+                        .optional()?
+                    {
+                        return Ok(Some(msg));
+                    }
+                }
+                {
+                    let mut stmt = conn.prepare_cached(SQL_GET_MSG_IN_CONV)?;
+                    if let Some(msg) = stmt
+                        .query_row(params![conversation_jid, oid], row_to_message)
+                        .optional()?
+                    {
+                        return Ok(Some(msg));
+                    }
+                }
+            }
+            if let Some(ref mid) = id {
+                if origin_id.as_deref() != Some(mid.as_str()) {
+                    {
+                        let mut stmt = conn.prepare_cached(SQL_GET_MSG_IN_CONV)?;
+                        if let Some(msg) = stmt
+                            .query_row(params![conversation_jid, mid], row_to_message)
+                            .optional()?
+                        {
+                            return Ok(Some(msg));
+                        }
+                    }
+                    {
+                        let mut stmt = conn.prepare_cached(SQL_GET_MSG_BY_ORIGIN)?;
+                        if let Some(msg) = stmt
+                            .query_row(params![conversation_jid, mid], row_to_message)
+                            .optional()?
+                        {
+                            return Ok(Some(msg));
+                        }
+                    }
+                }
+            }
+            Ok(None)
         })
         .await
     }
@@ -892,10 +1315,8 @@ impl AccountStore for SqliteAccountStore {
     async fn get_message(&self, id: &str) -> StoreResult<Option<MessageRecord>> {
         let id = id.to_string();
         self.with_conn(move |conn| {
-            let sql = format!(
-                "SELECT {MESSAGE_SELECT_COLS} FROM messages WHERE id = ?1 ORDER BY timestamp_ms DESC LIMIT 1"
-            );
-            let msg = conn.query_row(&sql, params![id], row_to_message).optional()?;
+            let mut stmt = conn.prepare_cached(SQL_GET_MSG_BY_ID)?;
+            let msg = stmt.query_row(params![id], row_to_message).optional()?;
             Ok(msg)
         })
         .await
@@ -909,11 +1330,9 @@ impl AccountStore for SqliteAccountStore {
         let conversation_jid = conversation_jid.to_string();
         let id = id.to_string();
         self.with_conn(move |conn| {
-            let sql = format!(
-                "SELECT {MESSAGE_SELECT_COLS} FROM messages WHERE conversation_jid = ?1 AND id = ?2"
-            );
-            let msg = conn
-                .query_row(&sql, params![conversation_jid, id], row_to_message)
+            let mut stmt = conn.prepare_cached(SQL_GET_MSG_IN_CONV)?;
+            let msg = stmt
+                .query_row(params![conversation_jid, id], row_to_message)
                 .optional()?;
             Ok(msg)
         })
@@ -928,12 +1347,9 @@ impl AccountStore for SqliteAccountStore {
         let conversation_jid = conversation_jid.to_string();
         let stanza_id = stanza_id.to_string();
         self.with_conn(move |conn| {
-            let sql = format!(
-                "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                 WHERE conversation_jid = ?1 AND stanza_id = ?2"
-            );
-            let msg = conn
-                .query_row(&sql, params![conversation_jid, stanza_id], row_to_message)
+            let mut stmt = conn.prepare_cached(SQL_GET_MSG_BY_STANZA)?;
+            let msg = stmt
+                .query_row(params![conversation_jid, stanza_id], row_to_message)
                 .optional()?;
             Ok(msg)
         })
@@ -948,13 +1364,9 @@ impl AccountStore for SqliteAccountStore {
         let conversation_jid = conversation_jid.to_string();
         let origin_id = origin_id.to_string();
         self.with_conn(move |conn| {
-            let sql = format!(
-                "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                 WHERE conversation_jid = ?1 AND origin_id = ?2 \
-                 ORDER BY timestamp_ms DESC, id DESC LIMIT 1"
-            );
-            let msg = conn
-                .query_row(&sql, params![conversation_jid, origin_id], row_to_message)
+            let mut stmt = conn.prepare_cached(SQL_GET_MSG_BY_ORIGIN)?;
+            let msg = stmt
+                .query_row(params![conversation_jid, origin_id], row_to_message)
                 .optional()?;
             Ok(msg)
         })
@@ -974,13 +1386,7 @@ impl AccountStore for SqliteAccountStore {
             let mut results = Vec::new();
             match (before_timestamp_ms, before_id) {
                 (Some(before), Some(bid)) => {
-                    let sql = format!(
-                        "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                         WHERE conversation_jid = ?1 \
-                           AND (timestamp_ms < ?2 OR (timestamp_ms = ?2 AND id < ?3)) \
-                         ORDER BY timestamp_ms DESC, id DESC LIMIT ?4"
-                    );
-                    let mut stmt = conn.prepare(&sql)?;
+                    let mut stmt = conn.prepare_cached(SQL_LIST_MSGS_BEFORE_TS_ID)?;
                     let rows = stmt.query_map(
                         params![conversation_jid, before, bid, limit],
                         row_to_message,
@@ -990,12 +1396,7 @@ impl AccountStore for SqliteAccountStore {
                     }
                 }
                 (Some(before), None) => {
-                    let sql = format!(
-                        "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                         WHERE conversation_jid = ?1 AND timestamp_ms < ?2 \
-                         ORDER BY timestamp_ms DESC, id DESC LIMIT ?3"
-                    );
-                    let mut stmt = conn.prepare(&sql)?;
+                    let mut stmt = conn.prepare_cached(SQL_LIST_MSGS_BEFORE_TS)?;
                     let rows = stmt.query_map(
                         params![conversation_jid, before, limit],
                         row_to_message,
@@ -1005,12 +1406,7 @@ impl AccountStore for SqliteAccountStore {
                     }
                 }
                 (None, _) => {
-                    let sql = format!(
-                        "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                         WHERE conversation_jid = ?1 \
-                         ORDER BY timestamp_ms DESC, id DESC LIMIT ?2"
-                    );
-                    let mut stmt = conn.prepare(&sql)?;
+                    let mut stmt = conn.prepare_cached(SQL_LIST_MSGS_LATEST)?;
                     let rows = stmt.query_map(params![conversation_jid, limit], row_to_message)?;
                     for row in rows {
                         results.push(row?);
@@ -1032,24 +1428,43 @@ impl AccountStore for SqliteAccountStore {
         }
         let limit = i64::try_from(limit_per_conv).unwrap_or(i64::MAX);
         self.with_conn(move |conn| {
-            let sql = format!(
-                "SELECT {MESSAGE_SELECT_COLS} FROM ( \
-                     SELECT {MESSAGE_SELECT_COLS}, \
-                            ROW_NUMBER() OVER (PARTITION BY conversation_jid ORDER BY timestamp_ms DESC, id DESC) AS rn \
-                     FROM messages \
-                 ) WHERE rn <= ?1 \
-                 ORDER BY conversation_jid ASC, timestamp_ms ASC, id ASC"
-            );
-            let mut stmt = conn.prepare(&sql)?;
-            let rows = stmt.query_map(params![limit], row_to_message)?;
+            let tx = conn.transaction()?;
+            let conv_jids: Vec<String> = {
+                // Loose index scan over `idx_messages_conv_ts` (O(C log M) instead of scanning every message row).
+                let mut stmt = tx.prepare_cached(
+                    "WITH RECURSIVE convs(jid) AS ( \
+                         SELECT MIN(conversation_jid) FROM messages \
+                         UNION ALL \
+                         SELECT (SELECT MIN(conversation_jid) FROM messages WHERE conversation_jid > convs.jid) \
+                         FROM convs \
+                         WHERE convs.jid IS NOT NULL \
+                     ) \
+                     SELECT jid FROM convs WHERE jid IS NOT NULL ORDER BY jid ASC",
+                )?;
+                let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+                let mut out = Vec::new();
+                for row in rows {
+                    out.push(row?);
+                }
+                out
+            };
+
             let mut grouped: BTreeMap<String, Vec<MessageRecord>> = BTreeMap::new();
-            for row in rows {
-                let msg = row?;
-                grouped
-                    .entry(msg.conversation_jid.clone())
-                    .or_default()
-                    .push(msg);
+            {
+                let mut msg_stmt = tx.prepare_cached(SQL_LIST_MSGS_LATEST)?;
+                for conv_jid in conv_jids {
+                    let rows = msg_stmt.query_map(params![&conv_jid, limit], row_to_message)?;
+                    let mut msgs = Vec::with_capacity(limit_per_conv.min(64));
+                    for row in rows {
+                        msgs.push(row?);
+                    }
+                    if !msgs.is_empty() {
+                        msgs.reverse();
+                        grouped.insert(conv_jid, msgs);
+                    }
+                }
             }
+            tx.commit()?;
             Ok(grouped)
         })
         .await
@@ -1066,74 +1481,90 @@ impl AccountStore for SqliteAccountStore {
             return Ok(Vec::new());
         }
 
-        let fts_query = build_fts5_query(trimmed);
-        let raw_lower = trimmed.to_lowercase();
+        let tokens: Vec<String> = trimmed
+            .split_whitespace()
+            .map(|t| t.to_lowercase())
+            .filter(|t| !t.is_empty())
+            .collect();
+        if tokens.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let (fts_query, all_tokens_fts_safe) = build_fts5_query(trimmed);
         let conversation_jid = conversation_jid.map(ToString::to_string);
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
 
         self.with_conn(move |conn| {
             let mut results = Vec::new();
-            match (fts_query, conversation_jid) {
-                (Some(fts_q), Some(conv)) => {
-                    let sql = format!(
-                        "SELECT {MESSAGE_SELECT_COLS_ALIASED} \
-                         FROM messages m \
-                         INNER JOIN messages_fts ON messages_fts.rowid = m.seq \
-                         WHERE messages_fts MATCH ?1 \
-                           AND m.retracted = 0 \
-                           AND m.conversation_jid = ?2 \
-                         ORDER BY m.timestamp_ms DESC, m.id DESC \
-                         LIMIT ?3"
-                    );
-                    let mut stmt = conn.prepare(&sql)?;
-                    let rows = stmt.query_map(params![fts_q, conv, limit], row_to_message)?;
+            match (fts_query, all_tokens_fts_safe, conversation_jid) {
+                (Some(fts_q), true, Some(conv)) => {
+                    let mut stmt = conn.prepare_cached(SQL_SEARCH_FTS_CONV_LIMIT)?;
+                    let rows = stmt.query_map(params![fts_q, conv, limit_i64], row_to_message)?;
                     for row in rows {
                         results.push(row?);
                     }
                 }
-                (Some(fts_q), None) => {
-                    let sql = format!(
-                        "SELECT {MESSAGE_SELECT_COLS_ALIASED} \
-                         FROM messages m \
-                         INNER JOIN messages_fts ON messages_fts.rowid = m.seq \
-                         WHERE messages_fts MATCH ?1 \
-                           AND m.retracted = 0 \
-                         ORDER BY m.timestamp_ms DESC, m.id DESC \
-                         LIMIT ?2"
-                    );
-                    let mut stmt = conn.prepare(&sql)?;
-                    let rows = stmt.query_map(params![fts_q, limit], row_to_message)?;
+                (Some(fts_q), true, None) => {
+                    let mut stmt = conn.prepare_cached(SQL_SEARCH_FTS_ALL_LIMIT)?;
+                    let rows = stmt.query_map(params![fts_q, limit_i64], row_to_message)?;
                     for row in rows {
                         results.push(row?);
                     }
                 }
-                (None, Some(conv)) => {
-                    let sql = format!(
-                        "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                         WHERE retracted = 0 \
-                           AND conversation_jid = ?1 \
-                           AND instr(lower(body), ?2) > 0 \
-                         ORDER BY timestamp_ms DESC, id DESC \
-                         LIMIT ?3"
-                    );
-                    let mut stmt = conn.prepare(&sql)?;
-                    let rows = stmt.query_map(params![conv, raw_lower, limit], row_to_message)?;
+                (Some(fts_q), false, Some(conv)) => {
+                    let mut stmt = conn.prepare_cached(SQL_SEARCH_FTS_CONV_UNBOUNDED)?;
+                    let rows = stmt.query_map(params![fts_q, conv], row_to_message)?;
                     for row in rows {
-                        results.push(row?);
+                        let msg = row?;
+                        let lower = msg.body.to_lowercase();
+                        if tokens.iter().all(|tok| lower.contains(tok)) {
+                            results.push(msg);
+                            if results.len() >= limit {
+                                break;
+                            }
+                        }
                     }
                 }
-                (None, None) => {
-                    let sql = format!(
-                        "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                         WHERE retracted = 0 \
-                           AND instr(lower(body), ?1) > 0 \
-                         ORDER BY timestamp_ms DESC, id DESC \
-                         LIMIT ?2"
-                    );
-                    let mut stmt = conn.prepare(&sql)?;
-                    let rows = stmt.query_map(params![raw_lower, limit], row_to_message)?;
+                (Some(fts_q), false, None) => {
+                    let mut stmt = conn.prepare_cached(SQL_SEARCH_FTS_ALL_UNBOUNDED)?;
+                    let rows = stmt.query_map(params![fts_q], row_to_message)?;
                     for row in rows {
-                        results.push(row?);
+                        let msg = row?;
+                        let lower = msg.body.to_lowercase();
+                        if tokens.iter().all(|tok| lower.contains(tok)) {
+                            results.push(msg);
+                            if results.len() >= limit {
+                                break;
+                            }
+                        }
+                    }
+                }
+                (None, _, Some(conv)) => {
+                    let mut stmt = conn.prepare_cached(SQL_SEARCH_SCAN_CONV)?;
+                    let rows = stmt.query_map(params![conv], row_to_message)?;
+                    for row in rows {
+                        let msg = row?;
+                        let lower = msg.body.to_lowercase();
+                        if tokens.iter().all(|tok| lower.contains(tok)) {
+                            results.push(msg);
+                            if results.len() >= limit {
+                                break;
+                            }
+                        }
+                    }
+                }
+                (None, _, None) => {
+                    let mut stmt = conn.prepare_cached(SQL_SEARCH_SCAN_ALL)?;
+                    let rows = stmt.query_map([], row_to_message)?;
+                    for row in rows {
+                        let msg = row?;
+                        let lower = msg.body.to_lowercase();
+                        if tokens.iter().all(|tok| lower.contains(tok)) {
+                            results.push(msg);
+                            if results.len() >= limit {
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -1246,39 +1677,22 @@ impl AccountStore for SqliteAccountStore {
         self.with_conn(move |conn| {
             let mut out = Vec::new();
             if let Some(conv_jid) = conv {
-                let sql = format!(
-                    "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                     WHERE retracted = 0 \
-                       AND security_json IS NOT NULL \
-                       AND instr(security_json, '\"openpgp\"') > 0 \
-                       AND ( \
-                           instr(security_json, '\"rejected\"') > 0 \
-                           OR (instr(security_json, '\"untrusted\"') > 0 AND instr(security_json, '\"fingerprint\":null') > 0) \
-                       ) \
-                       AND conversation_jid = ?1 \
-                     ORDER BY timestamp_ms ASC, id ASC"
-                );
-                let mut stmt = conn.prepare(&sql)?;
+                let mut stmt = conn.prepare_cached(SQL_LIST_PENDING_OX_CONV)?;
                 let rows = stmt.query_map(params![conv_jid], row_to_message)?;
                 for r in rows {
-                    out.push(r?);
+                    let msg = r?;
+                    if is_pending_openpgp_record(&msg) {
+                        out.push(msg);
+                    }
                 }
             } else {
-                let sql = format!(
-                    "SELECT {MESSAGE_SELECT_COLS} FROM messages \
-                     WHERE retracted = 0 \
-                       AND security_json IS NOT NULL \
-                       AND instr(security_json, '\"openpgp\"') > 0 \
-                       AND ( \
-                           instr(security_json, '\"rejected\"') > 0 \
-                           OR (instr(security_json, '\"untrusted\"') > 0 AND instr(security_json, '\"fingerprint\":null') > 0) \
-                       ) \
-                     ORDER BY timestamp_ms ASC, id ASC"
-                );
-                let mut stmt = conn.prepare(&sql)?;
+                let mut stmt = conn.prepare_cached(SQL_LIST_PENDING_OX_ALL)?;
                 let rows = stmt.query_map([], row_to_message)?;
                 for r in rows {
-                    out.push(r?);
+                    let msg = r?;
+                    if is_pending_openpgp_record(&msg) {
+                        out.push(msg);
+                    }
                 }
             }
             Ok(out)
@@ -1289,46 +1703,24 @@ impl AccountStore for SqliteAccountStore {
     async fn upsert_conversation(&self, conv: &ConversationRecord) -> StoreResult<()> {
         let conv = conv.clone();
         self.with_conn(move |conn| {
-            conn.execute(
-                "INSERT INTO conversations ( \
-                     account_jid, jid, kind, name, avatar_hash, last_message_id, \
-                     last_message_preview, last_message_at, unread_count, mention_count, \
-                     pinned, muted, archived, room_require_openpgp, draft_text \
-                 ) VALUES ( \
-                     ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15 \
-                 ) ON CONFLICT(jid) DO UPDATE SET \
-                     account_jid = excluded.account_jid, \
-                     kind = excluded.kind, \
-                     name = excluded.name, \
-                     avatar_hash = excluded.avatar_hash, \
-                     last_message_id = excluded.last_message_id, \
-                     last_message_preview = excluded.last_message_preview, \
-                     last_message_at = excluded.last_message_at, \
-                     unread_count = excluded.unread_count, \
-                     mention_count = excluded.mention_count, \
-                     pinned = excluded.pinned, \
-                     muted = excluded.muted, \
-                     archived = excluded.archived, \
-                     room_require_openpgp = excluded.room_require_openpgp, \
-                     draft_text = excluded.draft_text",
-                params![
-                    conv.account_jid,
-                    conv.jid,
-                    conv.kind.as_str(),
-                    conv.name,
-                    conv.avatar_hash,
-                    conv.last_message_id,
-                    conv.last_message_preview,
-                    conv.last_message_at,
-                    i64::from(conv.unread_count),
-                    i64::from(conv.mention_count),
-                    i64::from(conv.pinned),
-                    i64::from(conv.muted),
-                    i64::from(conv.archived),
-                    i64::from(conv.room_require_openpgp),
-                    conv.draft_text,
-                ],
-            )?;
+            let mut stmt = conn.prepare_cached(SQL_UPSERT_CONVERSATION)?;
+            stmt.execute(params![
+                conv.account_jid,
+                conv.jid,
+                conv.kind.as_str(),
+                conv.name,
+                conv.avatar_hash,
+                conv.last_message_id,
+                conv.last_message_preview,
+                conv.last_message_at,
+                i64::from(conv.unread_count),
+                i64::from(conv.mention_count),
+                i64::from(conv.pinned),
+                i64::from(conv.muted),
+                i64::from(conv.archived),
+                i64::from(conv.room_require_openpgp),
+                conv.draft_text,
+            ])?;
             Ok(())
         })
         .await
@@ -1337,15 +1729,9 @@ impl AccountStore for SqliteAccountStore {
     async fn get_conversation(&self, jid: &str) -> StoreResult<Option<ConversationRecord>> {
         let jid = jid.to_string();
         self.with_conn(move |conn| {
-            let conv = conn
-                .query_row(
-                    "SELECT account_jid, jid, kind, name, avatar_hash, last_message_id, \
-                     last_message_preview, last_message_at, unread_count, mention_count, \
-                     pinned, muted, archived, room_require_openpgp, draft_text \
-                     FROM conversations WHERE jid = ?1",
-                    params![jid],
-                    row_to_conversation,
-                )
+            let mut stmt = conn.prepare_cached(SQL_GET_CONVERSATION)?;
+            let conv = stmt
+                .query_row(params![jid], row_to_conversation)
                 .optional()?;
             Ok(conv)
         })
@@ -1359,7 +1745,7 @@ impl AccountStore for SqliteAccountStore {
                  last_message_preview, last_message_at, unread_count, mention_count, \
                  pinned, muted, archived, room_require_openpgp, draft_text \
                  FROM conversations \
-                 ORDER BY pinned DESC, (last_message_at IS NULL) ASC, last_message_at DESC, jid ASC",
+                 ORDER BY pinned DESC, last_message_at DESC, jid ASC",
             )?;
             let rows = stmt.query_map([], row_to_conversation)?;
             let mut out = Vec::new();
@@ -1629,13 +2015,14 @@ impl AccountStore for SqliteAccountStore {
                 let mut stmt = tx.prepare(
                     "INSERT INTO peer_certs ( \
                          peer_jid, fingerprint, public_armored, created_at, is_active, \
-                         is_post_quantum, version, primary_algorithm, encryption_algorithms_json, \
-                         fetched_at_ms \
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) \
+                         inactive_at, is_post_quantum, version, primary_algorithm, \
+                         encryption_algorithms_json, fetched_at_ms \
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) \
                      ON CONFLICT(peer_jid, fingerprint) DO UPDATE SET \
                          public_armored = excluded.public_armored, \
                          created_at = excluded.created_at, \
                          is_active = excluded.is_active, \
+                         inactive_at = excluded.inactive_at, \
                          is_post_quantum = excluded.is_post_quantum, \
                          version = excluded.version, \
                          primary_algorithm = excluded.primary_algorithm, \
@@ -1649,6 +2036,7 @@ impl AccountStore for SqliteAccountStore {
                         cert.public_armored,
                         cert.created_at,
                         i64::from(cert.is_active),
+                        cert.inactive_at,
                         i64::from(cert.is_post_quantum),
                         i64::from(cert.version),
                         cert.primary_algorithm,
@@ -1666,10 +2054,10 @@ impl AccountStore for SqliteAccountStore {
     async fn get_peer_certs(&self, peer_jid: &str) -> StoreResult<Vec<PeerCertCacheRecord>> {
         let peer_jid = peer_jid.to_string();
         self.with_conn(move |conn| {
-            let mut stmt = conn.prepare(
+            let mut stmt = conn.prepare_cached(
                 "SELECT peer_jid, fingerprint, public_armored, created_at, is_active, \
-                 is_post_quantum, version, primary_algorithm, encryption_algorithms_json, \
-                 fetched_at_ms \
+                 inactive_at, is_post_quantum, version, primary_algorithm, \
+                 encryption_algorithms_json, fetched_at_ms \
                  FROM peer_certs WHERE peer_jid = ?1 \
                  ORDER BY is_active DESC, fingerprint ASC",
             )?;
@@ -1685,10 +2073,10 @@ impl AccountStore for SqliteAccountStore {
 
     async fn list_all_peer_certs(&self) -> StoreResult<Vec<PeerCertCacheRecord>> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare(
+            let mut stmt = conn.prepare_cached(
                 "SELECT peer_jid, fingerprint, public_armored, created_at, is_active, \
-                 is_post_quantum, version, primary_algorithm, encryption_algorithms_json, \
-                 fetched_at_ms \
+                 inactive_at, is_post_quantum, version, primary_algorithm, \
+                 encryption_algorithms_json, fetched_at_ms \
                  FROM peer_certs \
                  ORDER BY peer_jid ASC, is_active DESC, fingerprint ASC",
             )?;
@@ -1706,14 +2094,59 @@ impl AccountStore for SqliteAccountStore {
         let namespace = namespace.to_string();
         let key = key.to_string();
         self.with_conn(move |conn| {
-            let value = conn
-                .query_row(
-                    "SELECT value FROM kv_store WHERE namespace = ?1 AND key = ?2",
-                    params![namespace, key],
-                    |row| row.get::<_, Vec<u8>>(0),
-                )
+            let mut stmt = conn.prepare_cached(SQL_GET_KV)?;
+            let value = stmt
+                .query_row(params![namespace, key], |row| row.get::<_, Vec<u8>>(0))
                 .optional()?;
             Ok(value)
+        })
+        .await
+    }
+
+    async fn get_kv_many(
+        &self,
+        namespace: &str,
+        keys: &[String],
+    ) -> StoreResult<Vec<(String, Vec<u8>)>> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let namespace = namespace.to_string();
+        let unique_keys: Vec<String> = keys
+            .iter()
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        self.with_conn(move |conn| {
+            let mut out = Vec::with_capacity(unique_keys.len());
+            for chunk in unique_keys.chunks(500) {
+                let mut placeholders = String::with_capacity(chunk.len() * 4);
+                for idx in 0..chunk.len() {
+                    if idx > 0 {
+                        placeholders.push_str(", ");
+                    }
+                    placeholders.push('?');
+                    placeholders.push_str(&(idx + 2).to_string());
+                }
+                let sql = format!(
+                    "SELECT key, value FROM kv_store \
+                     WHERE namespace = ?1 AND key IN ({placeholders}) \
+                     ORDER BY key ASC"
+                );
+                let mut stmt = conn.prepare(&sql)?;
+                let rows = stmt.query_map(
+                    rusqlite::params_from_iter(
+                        std::iter::once(namespace.as_str())
+                            .chain(chunk.iter().map(String::as_str)),
+                    ),
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?)),
+                )?;
+                for row in rows {
+                    out.push(row?);
+                }
+            }
+            Ok(out)
         })
         .await
     }
@@ -1723,11 +2156,8 @@ impl AccountStore for SqliteAccountStore {
         let key = key.to_string();
         let value = value.to_vec();
         self.with_conn(move |conn| {
-            conn.execute(
-                "INSERT INTO kv_store (namespace, key, value) VALUES (?1, ?2, ?3) \
-                 ON CONFLICT(namespace, key) DO UPDATE SET value = excluded.value",
-                params![namespace, key, value],
-            )?;
+            let mut stmt = conn.prepare_cached(SQL_PUT_KV)?;
+            stmt.execute(params![namespace, key, value])?;
             Ok(())
         })
         .await
@@ -1754,17 +2184,43 @@ impl AccountStore for SqliteAccountStore {
         let namespace = namespace.to_string();
         let prefix = prefix.to_string();
         self.with_conn(move |conn| {
-            let mut stmt = conn.prepare(
-                "SELECT key, value FROM kv_store \
-                 WHERE namespace = ?1 AND substr(key, 1, length(?2)) = ?2 \
-                 ORDER BY key ASC",
-            )?;
-            let rows = stmt.query_map(params![namespace, prefix], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
-            })?;
             let mut out = Vec::new();
-            for row in rows {
-                out.push(row?);
+            if prefix.is_empty() {
+                let mut stmt = conn.prepare_cached(
+                    "SELECT key, value FROM kv_store \
+                     WHERE namespace = ?1 \
+                     ORDER BY key ASC",
+                )?;
+                let rows = stmt.query_map(params![namespace], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+                })?;
+                for row in rows {
+                    out.push(row?);
+                }
+            } else if let Some(upper) = utf8_prefix_upper_bound(&prefix) {
+                let mut stmt = conn.prepare_cached(
+                    "SELECT key, value FROM kv_store \
+                     WHERE namespace = ?1 AND key >= ?2 AND key < ?3 \
+                     ORDER BY key ASC",
+                )?;
+                let rows = stmt.query_map(params![namespace, prefix, upper], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+                })?;
+                for row in rows {
+                    out.push(row?);
+                }
+            } else {
+                let mut stmt = conn.prepare_cached(
+                    "SELECT key, value FROM kv_store \
+                     WHERE namespace = ?1 AND key >= ?2 \
+                     ORDER BY key ASC",
+                )?;
+                let rows = stmt.query_map(params![namespace, prefix], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+                })?;
+                for row in rows {
+                    out.push(row?);
+                }
             }
             Ok(out)
         })
@@ -1800,25 +2256,15 @@ impl AccountStore for SqliteAccountStore {
     async fn put_sm_resume(&self, record: &SmResumeRecord) -> StoreResult<()> {
         let record = record.clone();
         self.with_conn(move |conn| {
-            conn.execute(
-                "INSERT INTO sm_resume (id, account_jid, resume_id, location, inbound_h, outbound_h, updated_at_ms) \
-                 VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6) \
-                 ON CONFLICT(id) DO UPDATE SET \
-                     account_jid = excluded.account_jid, \
-                     resume_id = excluded.resume_id, \
-                     location = excluded.location, \
-                     inbound_h = excluded.inbound_h, \
-                     outbound_h = excluded.outbound_h, \
-                     updated_at_ms = excluded.updated_at_ms",
-                params![
-                    record.account_jid,
-                    record.resume_id,
-                    record.location,
-                    i64::from(record.inbound_h),
-                    i64::from(record.outbound_h),
-                    record.updated_at_ms,
-                ],
-            )?;
+            let mut stmt = conn.prepare_cached(SQL_PUT_SM_RESUME)?;
+            stmt.execute(params![
+                record.account_jid,
+                record.resume_id,
+                record.location,
+                i64::from(record.inbound_h),
+                i64::from(record.outbound_h),
+                record.updated_at_ms,
+            ])?;
             Ok(())
         })
         .await
@@ -1959,30 +2405,34 @@ impl AccountStore for SqliteAccountStore {
             // Enable secure_delete before wiping rows so SQLite zeroes freed page contents
             // rather than leaving plaintext messages recoverable in freelist pages.
             conn.execute_batch("PRAGMA secure_delete = ON;")?;
-            let tx = conn.transaction()?;
-            tx.execute("DELETE FROM account_meta", [])?;
-            tx.execute("DELETE FROM conversations", [])?;
-            tx.execute("DELETE FROM messages", [])?;
-            tx.execute("DELETE FROM roster", [])?;
-            tx.execute("DELETE FROM bookmarks", [])?;
-            tx.execute("DELETE FROM blocked_jids", [])?;
-            tx.execute("DELETE FROM peer_certs", [])?;
-            tx.execute("DELETE FROM sm_resume", [])?;
-            tx.execute("DELETE FROM mam_cursors", [])?;
-            tx.execute("DELETE FROM read_markers", [])?;
-            if preserve_openpgp_keys {
-                tx.execute(
-                    "DELETE FROM kv_store WHERE namespace != ?1",
-                    params![KV_NS_OPENPGP_KEYS],
-                )?;
-            } else {
-                tx.execute("DELETE FROM kv_store", [])?;
-            }
-            tx.commit()?;
-            // Rebuild the database file and truncate the WAL so deleted plaintext cannot
-            // survive in freelist pages or uncheckpointed `.db-wal` frames.
-            conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
-            Ok(())
+            let purge_res: StoreResult<()> = (|| {
+                let tx = conn.transaction()?;
+                tx.execute("DELETE FROM account_meta", [])?;
+                tx.execute("DELETE FROM conversations", [])?;
+                tx.execute("DELETE FROM messages", [])?;
+                tx.execute("DELETE FROM roster", [])?;
+                tx.execute("DELETE FROM bookmarks", [])?;
+                tx.execute("DELETE FROM blocked_jids", [])?;
+                tx.execute("DELETE FROM peer_certs", [])?;
+                tx.execute("DELETE FROM sm_resume", [])?;
+                tx.execute("DELETE FROM mam_cursors", [])?;
+                tx.execute("DELETE FROM read_markers", [])?;
+                if preserve_openpgp_keys {
+                    tx.execute(
+                        "DELETE FROM kv_store WHERE namespace != ?1",
+                        params![KV_NS_OPENPGP_KEYS],
+                    )?;
+                } else {
+                    tx.execute("DELETE FROM kv_store", [])?;
+                }
+                tx.commit()?;
+                // Rebuild the database file and truncate the WAL so deleted plaintext cannot
+                // survive in freelist pages or uncheckpointed `.db-wal` frames.
+                conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+                Ok(())
+            })();
+            let _ = conn.execute_batch("PRAGMA secure_delete = OFF;");
+            purge_res
         })
         .await
     }
@@ -2119,5 +2569,121 @@ mod tests {
             .unwrap()
             .expect("v4 message with extras must persist");
         assert_eq!(reloaded.extras, Some(extras));
+    }
+
+    #[tokio::test]
+    async fn search_messages_handles_emoji_cjk_and_mixed_unicode_queries() {
+        let store = SqliteAccountStore::open_in_memory("alice@example.com").unwrap();
+        let mk = |id: &str, ts: i64, body: &str| MessageRecord {
+            id: id.into(),
+            account_jid: "alice@example.com".into(),
+            conversation_jid: "bob@example.com".into(),
+            stanza_id: None,
+            origin_id: None,
+            sender_jid: "bob@example.com".into(),
+            sender_nick: None,
+            occupant_id: None,
+            outgoing: false,
+            body: body.into(),
+            timestamp_ms: ts,
+            edited_at_ms: None,
+            retracted: false,
+            reply_to_id: None,
+            reply_to_sender: None,
+            attachments: vec![],
+            reactions: vec![],
+            security: None,
+            delivery_state: DeliveryState::Delivered,
+            raw_xml: None,
+            extras: None,
+        };
+
+        store
+            .upsert_messages_batch(&[
+                mk("m1", 100, "Hello world"),
+                mk("m2", 200, "Hello 🔥 launch"),
+                mk("m3", 300, "今日は日本語を勉強します"),
+                mk("m4", 400, "🔥 only fire"),
+            ])
+            .await
+            .unwrap();
+
+        let hello_fire = store.search_messages("hello 🔥", None, 10).await.unwrap();
+        assert_eq!(
+            hello_fire.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec!["m2"]
+        );
+
+        let cjk = store.search_messages("日本語", None, 10).await.unwrap();
+        assert_eq!(
+            cjk.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec!["m3"]
+        );
+
+        let emoji_only = store.search_messages("🔥", Some("bob@example.com"), 10).await.unwrap();
+        assert_eq!(
+            emoji_only.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec!["m4", "m2"]
+        );
+    }
+
+    #[tokio::test]
+    async fn pending_openpgp_filter_excludes_verified_notes_and_purge_resets_secure_delete() {
+        let store = SqliteAccountStore::open_in_memory("alice@example.com").unwrap();
+        let mut verified_with_note = MessageRecord {
+            id: "m-ver".into(),
+            account_jid: "alice@example.com".into(),
+            conversation_jid: "bob@example.com".into(),
+            stanza_id: None,
+            origin_id: None,
+            sender_jid: "bob@example.com".into(),
+            sender_nick: None,
+            occupant_id: None,
+            outgoing: false,
+            body: "verified message".into(),
+            timestamp_ms: 100,
+            edited_at_ms: None,
+            retracted: false,
+            reply_to_id: None,
+            reply_to_sender: None,
+            attachments: vec![],
+            reactions: vec![],
+            security: Some(crate::models::MessageSecurity {
+                protocol_id: "openpgp".into(),
+                trust: crate::models::MessageTrust::Verified,
+                fingerprint: Some("ABCD".into()),
+                notes: vec!["previous attempt was \"rejected\" before retry".into()],
+                decrypted_with_pqc: true,
+            }),
+            delivery_state: DeliveryState::Delivered,
+            raw_xml: None,
+            extras: None,
+        };
+        store.upsert_message(&verified_with_note).await.unwrap();
+        verified_with_note.id = "m-rej".into();
+        verified_with_note.security = Some(crate::models::MessageSecurity {
+            protocol_id: "openpgp".into(),
+            trust: crate::models::MessageTrust::Rejected,
+            fingerprint: None,
+            notes: vec!["decrypt failed".into()],
+            decrypted_with_pqc: false,
+        });
+        store.upsert_message(&verified_with_note).await.unwrap();
+
+        let pending = store.list_pending_openpgp_messages(None).await.unwrap();
+        assert_eq!(
+            pending.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            vec!["m-rej"]
+        );
+
+        store.purge_account_data(false).await.unwrap();
+        let secure_delete: i64 = store
+            .with_conn(|conn| {
+                conn.query_row("PRAGMA secure_delete", [], |r| r.get(0))
+                    .map_err(StoreError::from)
+            })
+            .await
+            .unwrap();
+        assert_eq!(secure_delete, 0, "PRAGMA secure_delete must be restored to OFF after purge");
     }
 }

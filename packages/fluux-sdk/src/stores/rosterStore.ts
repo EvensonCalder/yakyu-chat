@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.roster_store
-// @hash sha256:00d8f739bb12b968
+// @hash sha256:58ec42640e3236c0
 // @ref default sdk.core.consistent_color sha256:fd3e9a6a5fad08e5
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.stores.shared.contain_subscriber_errors sha256:53db3bbd32761ccc
@@ -247,6 +247,15 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
     const cleanJid = getBareJid(jid)
     const existing = get().contacts.get(cleanJid)
     if (existing) {
+      const nextAvatar = avatar ?? undefined
+      const nextHash = avatarHash ?? (avatar === null ? undefined : existing.avatarHash)
+      if (
+        existing.avatar === nextAvatar &&
+        existing.avatarHash === nextHash &&
+        !get().nonRosterAvatars.has(cleanJid)
+      ) {
+        return
+      }
       const contacts = new Map(get().contacts)
       contacts.set(cleanJid, withAvatar(existing, avatar, avatarHash))
       if (get().nonRosterAvatars.has(cleanJid)) {
@@ -349,11 +358,10 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
     updateContact: (jid, update) => {
       flushPresence()
       set((state) => {
+        const existing = state.contacts.get(jid)
+        if (!existing) return state
         const newContacts = new Map(state.contacts)
-        const existing = newContacts.get(jid)
-        if (existing) {
-          newContacts.set(jid, { ...existing, ...update })
-        }
+        newContacts.set(jid, { ...existing, ...update })
         return { contacts: newContacts }
       })
     },
@@ -385,19 +393,18 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
     setPresenceError: (jid, error) => {
       flushPresence()
       set((state) => {
+        const existing = state.contacts.get(jid)
+        if (!existing) return state
         const newContacts = new Map(state.contacts)
-        const existing = newContacts.get(jid)
-        if (existing) {
-          // Clear resources when setting error - stale resource data should not
-          // override the error state when removePresence recalculates
-          newContacts.set(jid, {
-            ...existing,
-            presence: 'offline',
-            presenceError: error,
-            resources: undefined,
-            statusMessage: undefined,
-          })
-        }
+        // Clear resources when setting error - stale resource data should not
+        // override the error state when removePresence recalculates
+        newContacts.set(jid, {
+          ...existing,
+          presence: 'offline',
+          presenceError: error,
+          resources: undefined,
+          statusMessage: undefined,
+        })
         return { contacts: newContacts }
       })
     },
@@ -408,14 +415,22 @@ export const createRosterStore = () => createStore<RosterState>()(containSubscri
     },
 
     queueAvatar: (jid, avatar, avatarHash) => {
-      const queued = pending.get(jid)
-      if (queued) pending.set(jid, withAvatar(queued, avatar, avatarHash))
-      else writeAvatar(jid, avatar, avatarHash)
+      const cleanJid = getBareJid(jid)
+      const queued = pending.get(cleanJid)
+      if (queued) {
+        const nextAvatar = avatar ?? undefined
+        const nextHash = avatarHash ?? (avatar === null ? undefined : queued.avatarHash)
+        if (queued.avatar === nextAvatar && queued.avatarHash === nextHash) return
+        pending.set(cleanJid, withAvatar(queued, avatar, avatarHash))
+      } else {
+        writeAvatar(cleanJid, avatar, avatarHash)
+      }
     },
 
     removeContact: (jid) => {
       flushPresence()
       set((state) => {
+        if (!state.contacts.has(jid)) return state
         const newContacts = new Map(state.contacts)
         newContacts.delete(jid)
         return { contacts: newContacts }

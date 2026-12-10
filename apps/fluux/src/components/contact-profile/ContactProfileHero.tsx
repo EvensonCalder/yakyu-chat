@@ -1,5 +1,6 @@
 // @scope.file app.components.contact_profile.contact_profile_hero
-// @hash sha256:308e9971660661c5
+// @hash sha256:aa5afd8757c9035d
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.presence sha256:1118c128667d40b4
 // Display a contact's identity header with enlargable avatar lightbox, presence indicator, inline roster-name editing, and primary start-conversation CTA. Inline rename commits on Enter or blur, cancels on Escape, and is restricted to contacts already in the roster.
 import { useEffect, useRef, useState } from 'react'
@@ -11,6 +12,7 @@ import { AvatarLightbox } from '../AvatarLightbox'
 import { Tooltip } from '../Tooltip'
 import { TextInput } from '../ui/TextInput'
 import { getObservableContactPresence } from '@/utils/presence'
+import { isImeComposingKey } from '@/utils/ime'
 
 interface ContactProfileHeroProps {
   contact: Contact
@@ -63,6 +65,7 @@ export function ContactProfileHero({
   }, [isEditing])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (isImeComposingKey(e)) return
     if (e.key === 'Enter') {
       e.preventDefault()
       void onSaveEdit()

@@ -1,9 +1,9 @@
 // @scope.file yakyu_store.indexeddb
-// @hash sha256:bf8e003ccdb6ce5a
+// @hash sha256:a14a73dba692f748
 // @ref default yakyu_store.error sha256:45c5a5a61607aa94
-// @ref default yakyu_store.message_index sha256:f32fd978e0bc73bb
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
-// @ref default yakyu_store.traits sha256:fa499829691f5920
+// @ref default yakyu_store.message_index sha256:310a9e5f4d4471ce
+// @ref default yakyu_store.models sha256:51c023e139129147
+// @ref default yakyu_store.traits sha256:fb7da10b35e61d2c
 // Browser/Web-Worker IndexedDB implementation of `AccountStore` scoped to `yakyu-core:<jid>` so it never collides with legacy `fluux-e2ee-*` private-key databases while offering read-only legacy slot inspection.
 
 use std::cell::{Cell, RefCell};
@@ -115,21 +115,21 @@ fn indexed_db_factory() -> StoreResult<IdbFactory> {
     ))
 }
 
-struct RequestHandlerGuard<'a> {
-    request: &'a IdbRequest,
+struct RequestHandlerGuard {
+    request: IdbRequest,
     _on_ok: Closure<dyn FnMut(JsValue)>,
     _on_err: Closure<dyn FnMut(JsValue)>,
 }
 
-impl Drop for RequestHandlerGuard<'_> {
+impl Drop for RequestHandlerGuard {
     fn drop(&mut self) {
         self.request.set_onsuccess(None);
         self.request.set_onerror(None);
     }
 }
 
-fn request_promise(request: &IdbRequest) -> (Promise, RequestHandlerGuard<'_>) {
-    let mut guard: Option<RequestHandlerGuard<'_>> = None;
+fn request_promise(request: &IdbRequest) -> (Promise, RequestHandlerGuard) {
+    let mut guard: Option<RequestHandlerGuard> = None;
 
     let promise = Promise::new(&mut |resolve, reject| {
         let req_ok = request.clone();
@@ -152,7 +152,7 @@ fn request_promise(request: &IdbRequest) -> (Promise, RequestHandlerGuard<'_>) {
         request.set_onsuccess(Some(on_ok.as_ref().unchecked_ref::<Function>()));
         request.set_onerror(Some(on_err.as_ref().unchecked_ref::<Function>()));
         guard = Some(RequestHandlerGuard {
-            request,
+            request: request.clone(),
             _on_ok: on_ok,
             _on_err: on_err,
         });
@@ -629,19 +629,59 @@ impl IndexedDbAccountStore {
     }
 
     async fn delete_key(&self, store_name: &str, key: &str) -> StoreResult<bool> {
-        let existed = self.key_exists(store_name, key).await?;
-        if !existed {
-            return Ok(false);
-        }
         let tx = self.tx_single(store_name, IdbTransactionMode::Readwrite)?;
         let store = tx
             .object_store(store_name)
             .map_err(|e| StoreError::Database(format_js_value(&e)))?;
-        store
-            .delete(&JsValue::from_str(key))
+        let req = store
+            .get(&JsValue::from_str(key))
             .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+
+        let existed = Rc::new(Cell::new(false));
+        let op_err: Rc<RefCell<Option<StoreError>>> = Rc::new(RefCell::new(None));
+
+        let store_for_ok = store.clone();
+        let req_for_ok = req.clone();
+        let key_owned = key.to_owned();
+        let existed_ok = Rc::clone(&existed);
+        let err_ok = Rc::clone(&op_err);
+        let on_ok = Closure::<dyn FnMut(JsValue)>::new(move |_ev: JsValue| {
+            let result = match req_for_ok.result() {
+                Ok(v) => v,
+                Err(e) => {
+                    *err_ok.borrow_mut() = Some(StoreError::Database(format_js_value(&e)));
+                    return;
+                }
+            };
+            if result.is_null() || result.is_undefined() {
+                return;
+            }
+            existed_ok.set(true);
+            if let Err(e) = store_for_ok.delete(&JsValue::from_str(&key_owned)) {
+                *err_ok.borrow_mut() = Some(StoreError::Database(format_js_value(&e)));
+            }
+        });
+
+        let req_for_err = req.clone();
+        let err_fail = Rc::clone(&op_err);
+        let on_err = Closure::<dyn FnMut(JsValue)>::new(move |_ev: JsValue| {
+            let err_val = js_error_from_object(req_for_err.as_ref());
+            *err_fail.borrow_mut() = Some(StoreError::Database(format_js_value(&err_val)));
+        });
+
+        req.set_onsuccess(Some(on_ok.as_ref().unchecked_ref()));
+        req.set_onerror(Some(on_err.as_ref().unchecked_ref()));
+        let _guard = RequestHandlerGuard {
+            request: req.clone(),
+            _on_ok: on_ok,
+            _on_err: on_err,
+        };
+
         await_transaction(&tx).await?;
-        Ok(true)
+        if let Some(err) = op_err.borrow_mut().take() {
+            return Err(err);
+        }
+        Ok(existed.get())
     }
 
     async fn key_exists(&self, store_name: &str, key: &str) -> StoreResult<bool> {
@@ -717,6 +757,9 @@ impl IndexedDbAccountStore {
             };
             if let Some(text) = vals_arr.get(idx).as_string() {
                 out.push((raw_key, serde_json::from_str(&text)?));
+            }
+            if idx > 0 && idx % 250 == 0 {
+                let _ = JsFuture::from(Promise::resolve(&JsValue::UNDEFINED)).await;
             }
         }
         Ok(out)
@@ -861,7 +904,7 @@ impl IndexedDbAccountStore {
         req.set_onsuccess(Some(on_ok.as_ref().unchecked_ref()));
         req.set_onerror(Some(on_err.as_ref().unchecked_ref()));
         let _guard = RequestHandlerGuard {
-            request: &req,
+            request: req.clone(),
             _on_ok: on_ok,
             _on_err: on_err,
         };
@@ -911,6 +954,84 @@ impl AccountStore for IndexedDbAccountStore {
             .index
             .apply_upsert(msg.clone());
         Ok(())
+    }
+
+    async fn upsert_messages_batch(&self, messages: &[MessageRecord]) -> StoreResult<()> {
+        if messages.is_empty() {
+            return Ok(());
+        }
+        self.ensure_messages_loaded().await?;
+        let (keys_to_delete, encoded) = {
+            let cache = self.message_cache.borrow();
+            let (deletes, winners) = cache.index.plan_upsert_batch(messages);
+            let mut puts = Vec::with_capacity(winners.len());
+            for (composite_key, msg) in winners {
+                puts.push((composite_key, serde_json::to_string(msg)?));
+            }
+            (deletes, puts)
+        };
+
+        let tx = self.tx_single(STORE_MESSAGES, IdbTransactionMode::Readwrite)?;
+        let store = tx
+            .object_store(STORE_MESSAGES)
+            .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+        for old_key in keys_to_delete {
+            store
+                .delete(&JsValue::from_str(&old_key))
+                .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+        }
+        for (composite_key, json) in encoded {
+            store
+                .put_with_key(
+                    &JsValue::from_str(&json),
+                    &JsValue::from_str(&composite_key),
+                )
+                .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+        }
+        await_transaction(&tx).await?;
+        {
+            let mut cache = self.message_cache.borrow_mut();
+            for msg in messages {
+                cache.index.apply_upsert(msg.clone());
+            }
+        }
+        Ok(())
+    }
+
+    async fn find_existing_message(
+        &self,
+        conversation_jid: &str,
+        stanza_id: Option<&str>,
+        origin_id: Option<&str>,
+        id: Option<&str>,
+    ) -> StoreResult<Option<MessageRecord>> {
+        self.ensure_messages_loaded().await?;
+        let cache = self.message_cache.borrow();
+        if let Some(sid) = stanza_id.filter(|s| !s.is_empty()) {
+            if let Some(m) = cache.index.get_message_by_stanza_id(conversation_jid, sid) {
+                return Ok(Some(m));
+            }
+        }
+        let oid_opt = origin_id.filter(|s| !s.is_empty());
+        if let Some(oid) = oid_opt {
+            if let Some(m) = cache.index.get_message_by_origin_id(conversation_jid, oid) {
+                return Ok(Some(m));
+            }
+            if let Some(m) = cache.index.get_message_in_conversation(conversation_jid, oid) {
+                return Ok(Some(m));
+            }
+        }
+        if let Some(mid) = id.filter(|s| !s.is_empty()) {
+            if oid_opt != Some(mid) {
+                if let Some(m) = cache.index.get_message_in_conversation(conversation_jid, mid) {
+                    return Ok(Some(m));
+                }
+                if let Some(m) = cache.index.get_message_by_origin_id(conversation_jid, mid) {
+                    return Ok(Some(m));
+                }
+            }
+        }
+        Ok(None)
     }
 
     async fn get_message(&self, id: &str) -> StoreResult<Option<MessageRecord>> {
@@ -1328,6 +1449,55 @@ impl AccountStore for IndexedDbAccountStore {
         Ok(Some(arr.to_vec()))
     }
 
+    async fn get_kv_many(
+        &self,
+        namespace: &str,
+        keys: &[String],
+    ) -> StoreResult<Vec<(String, Vec<u8>)>> {
+        if keys.is_empty() {
+            return Ok(Vec::new());
+        }
+        let unique_keys: Vec<String> = keys
+            .iter()
+            .cloned()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let tx = self.tx_single(STORE_KV, IdbTransactionMode::Readonly)?;
+        let store = tx
+            .object_store(STORE_KV)
+            .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+        let mut reqs: Vec<(String, IdbRequest)> = Vec::with_capacity(unique_keys.len());
+        for key in unique_keys {
+            let encoded = encode_kv_key(namespace, &key);
+            let req = store
+                .get(&JsValue::from_str(&encoded))
+                .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+            reqs.push((key, req));
+        }
+        let pending: Vec<(&str, Promise, RequestHandlerGuard)> = reqs
+            .iter()
+            .map(|(k, req)| {
+                let (promise, guard) = request_promise(req);
+                (k.as_str(), promise, guard)
+            })
+            .collect();
+        let mut out = Vec::new();
+        for (key, promise, _guard) in pending {
+            let val = JsFuture::from(promise)
+                .await
+                .map_err(|e| StoreError::Database(format_js_value(&e)))?;
+            if val.is_null() || val.is_undefined() {
+                continue;
+            }
+            let arr = val
+                .dyn_into::<Uint8Array>()
+                .map_err(|_| StoreError::Database("KV record is not a Uint8Array".to_string()))?;
+            out.push((key.to_owned(), arr.to_vec()));
+        }
+        Ok(out)
+    }
+
     async fn put_kv(&self, namespace: &str, key: &str, value: &[u8]) -> StoreResult<()> {
         let encoded = encode_kv_key(namespace, key);
         let bytes = Uint8Array::from(value);
@@ -1456,9 +1626,7 @@ impl AccountStore for IndexedDbAccountStore {
         let tx = self.tx_multi(ALL_STORES, IdbTransactionMode::Readwrite)?;
         let op_err: Rc<std::cell::RefCell<Option<StoreError>>> =
             Rc::new(std::cell::RefCell::new(None));
-        let mut _kv_req_holder: Option<web_sys::IdbRequest> = None;
-        let mut _kv_on_ok: Option<Closure<dyn FnMut(JsValue)>> = None;
-        let mut _kv_on_err: Option<Closure<dyn FnMut(JsValue)>> = None;
+        let mut _kv_guard: Option<RequestHandlerGuard> = None;
 
         for &store_name in ALL_STORES {
             if store_name == STORE_KV {
@@ -1511,9 +1679,11 @@ impl AccountStore for IndexedDbAccountStore {
                     });
                     req.set_onsuccess(Some(on_ok.as_ref().unchecked_ref()));
                     req.set_onerror(Some(on_err.as_ref().unchecked_ref()));
-                    _kv_req_holder = Some(req);
-                    _kv_on_ok = Some(on_ok);
-                    _kv_on_err = Some(on_err);
+                    _kv_guard = Some(RequestHandlerGuard {
+                        request: req,
+                        _on_ok: on_ok,
+                        _on_err: on_err,
+                    });
                 } else {
                     kv_store
                         .clear()
@@ -1530,12 +1700,7 @@ impl AccountStore for IndexedDbAccountStore {
         }
 
         let tx_res = await_transaction(&tx).await;
-        if let Some(ref req) = _kv_req_holder {
-            req.set_onsuccess(None);
-            req.set_onerror(None);
-        }
-        drop(_kv_on_ok);
-        drop(_kv_on_err);
+        drop(_kv_guard);
         tx_res?;
         if let Some(err) = op_err.borrow_mut().take() {
             return Err(err);

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { deriveSas } from '@fluux/sdk'
 import { VerifyPeerDialog } from './VerifyPeerDialog'
 
 // Stub the SDK SAS helpers so we can drive the input/match logic
@@ -136,5 +137,14 @@ describe('VerifyPeerDialog', () => {
     const panel = container.querySelector('.fluux-glass') as HTMLElement
     expect(panel.className).toContain('max-md:h-[100dvh]')
     expect(panel.className).toContain('max-md:rounded-none')
+  })
+
+  it('handles deriveSas rejection gracefully and shows the unavailable fallback', async () => {
+    vi.mocked(deriveSas).mockRejectedValueOnce(new Error('WebCrypto unavailable'))
+    render(<VerifyPeerDialog {...baseProps} />)
+    await waitFor(() => {
+      expect(screen.getByText('chat.verifyPeer.codeUnavailable')).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 })

@@ -1,12 +1,12 @@
 // @scope.file yakyu_openpgp.lib
-// @hash sha256:dd93aa5482ce897c
+// @hash sha256:1928cdde3cda95a4
 // @implements spec.yakyu_openpgp sha256:1a380f54acece266
-// @ref default yakyu_openpgp.crypto sha256:f153c2e29e9a381e
+// @ref default yakyu_openpgp.crypto sha256:369aae0fe31def72
 // @ref default yakyu_openpgp.backup sha256:5d88354d9842a4bc
-// @ref default yakyu_openpgp.signcrypt sha256:a7be50abd83ce93a
-// @ref default yakyu_openpgp.media sha256:392698f391659f30
-// @ref default yakyu_openpgp.trust sha256:8e75554f8817aafa
-// @ref default yakyu_openpgp.storage sha256:4418d79895443dee
+// @ref default yakyu_openpgp.signcrypt sha256:22afc51d402008d0
+// @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
+// @ref default yakyu_openpgp.trust sha256:1393532151b88382
+// @ref default yakyu_openpgp.storage sha256:bf583c644f8679cc
 // Crate root for `yakyu-openpgp`, re-exporting the unified Native + WebAssembly Sequoia-PGP engine (RFC 4880 / 9580 / 9980 PQC), XEP-0373 signcrypt & passphrase backup codecs, XEP-0454 AES-256-GCM media crypto, trust-state seal/sync codecs, and native 0600 key storage.
 
 pub mod backup;
@@ -26,14 +26,14 @@ pub use backup::{
 };
 pub use crypto::{
     algo_label, base64_decode_openpgp_block, base64_encode_openpgp_block, bundle_from_cert,
-    decrypt_and_verify, decrypt_and_verify_with_limit, encrypt_and_sign, encrypt_and_sign_at,
-    encrypt_unsigned, ensure_uid_and_clear_expiry, fingerprints_equal, generate_key,
-    inspect_key_fingerprint, is_pqc_algorithm, lock_secret_key, normalize_fingerprint,
-    now_system_time, rotate_encryption_subkey, to_xep0373_fingerprint, unlock_secret_key,
-    validate_cert, verify_exclusive_tsk_uid, CertValidation, DecryptOutput, KeyBundle, KeyProfile,
-    OpenPgpBlockKind, PublicKeyInfo, SecondaryKeyInfo, SignatureStatus, ZeroizingBytes,
-    ZeroizingString,
-    MAX_MESSAGE_PLAINTEXT_BYTES, SIGNATURE_CLOCK_SKEW_TOLERANCE_SECS,
+    clear_cert_cache, decrypt_and_verify, decrypt_and_verify_with_limit, encrypt_and_sign,
+    encrypt_and_sign_at, encrypt_unsigned, ensure_uid_and_clear_expiry, fingerprints_equal,
+    generate_key, inspect_key_fingerprint, is_pqc_algorithm, lock_secret_key,
+    normalize_fingerprint, now_system_time, rotate_encryption_subkey, to_xep0373_fingerprint,
+    unlock_secret_key, validate_cert, verify_exclusive_tsk_uid, CertValidation, DecryptOutput,
+    KeyBundle, KeyProfile, OpenPgpBlockKind, PublicKeyInfo, SecondaryKeyInfo, SignatureStatus,
+    ZeroizingBytes, ZeroizingString, MAX_MESSAGE_PLAINTEXT_BYTES,
+    SIGNATURE_CLOCK_SKEW_TOLERANCE_SECS,
 };
 pub use media::{
     decrypt_media_bytes, encrypt_media_bytes, format_aesgcm_url, is_aesgcm_uri, parse_aesgcm_url,

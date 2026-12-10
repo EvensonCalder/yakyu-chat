@@ -1,5 +1,5 @@
 // @scope.file app.encryption.conversation_state
-// @hash sha256:780a73fdc8358506
+// @hash sha256:2a84b325a76f8c64
 // @implements spec.stanza_encryption sha256:675e698ae3feca9f
 // @ref app.encryption.room_preference sha256:46469b66efc54c12 : Observe per-account room OpenPGP requirements to compute room encryption state and toggle eligibility.
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae : Read live conversation security, peer identities, and change subscriptions from the account E2EE manager.
@@ -440,18 +440,20 @@ export function useConversationEncryptionState(
     !room.isIrcGateway,
   )
 
+  const affiliatedMembers = room?.affiliatedMembers
+  const occupants = room?.occupants
   const participants = useMemo(() => {
-    if (!isGroup || !room) return [] as string[]
+    if (conversationType !== 'groupchat' || (!affiliatedMembers && !occupants)) return [] as string[]
     const set = new Set<string>()
-    for (const member of room.affiliatedMembers ?? []) {
+    for (const member of affiliatedMembers ?? []) {
       if (member.jid) set.add(getBareJid(member.jid))
     }
-    for (const occ of room.occupants?.values() ?? []) {
+    for (const occ of occupants?.values() ?? []) {
       if (occ.jid) set.add(getBareJid(occ.jid))
     }
     if (account) set.delete(account)
     return [...set].sort()
-  }, [isGroup, room, account])
+  }, [conversationType, affiliatedMembers, occupants, account])
 
   const participantsKey = participants.join('\u0000')
 

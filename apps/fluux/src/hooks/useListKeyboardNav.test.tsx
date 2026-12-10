@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest'
-import { renderHook, act } from '@testing-library/react'
+import { renderHook, act, fireEvent } from '@testing-library/react'
 import { useListKeyboardNav } from './useListKeyboardNav'
 import React, { useRef } from 'react'
 
@@ -1325,6 +1325,23 @@ describe('useListKeyboardNav', () => {
       expect(optCmdDown.defaultPrevented).toBe(false)
       expect(ctrlDown.defaultPrevented).toBe(false)
       expect(result.current.selectedIndex).toBe(-1)
+      expect(mockOnSelect).not.toHaveBeenCalled()
+    })
+
+    it('ignores Arrow and Enter keys while IME composition is active', () => {
+      const { result } = renderHook(createWrapper(mockItems, mockOnSelect))
+      act(() => {
+        result.current.setSelectedIndex(0)
+      })
+
+      act(() => {
+        fireEvent.keyDown(window, { key: 'ArrowDown', isComposing: true })
+        fireEvent.keyDown(window, { key: 'ArrowDown', keyCode: 229 })
+        fireEvent.keyDown(window, { key: 'Enter', isComposing: true })
+        fireEvent.keyDown(window, { key: 'Enter', keyCode: 229 })
+      })
+
+      expect(result.current.selectedIndex).toBe(0)
       expect(mockOnSelect).not.toHaveBeenCalled()
     })
   })

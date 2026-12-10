@@ -1,5 +1,5 @@
 // @scope.file sdk.stores.search_store
-// @hash sha256:b7ab984a588930e7
+// @hash sha256:60261ba2ee299414
 // @ref default sdk.messages.identity sha256:73f8b6573882476f
 // @ref default sdk.messages.room_authority sha256:24f2bb357b1444bb
 // @ref default sdk.stores.shared.pending_retractions sha256:39e1126f8a35ff42
@@ -641,8 +641,11 @@ async function fetchResultContexts(
   const localResults = results.filter(r => r.source === 'local')
   const contextMap = new Map<string, SearchResultContext>()
 
-  await Promise.all(
-    localResults.map(async (result) => {
+  const MAX_CONCURRENCY = 6
+  let nextIndex = 0
+  const worker = async (): Promise<void> => {
+    while (nextIndex < localResults.length) {
+      const result = localResults[nextIndex++]
       try {
         const ts = new Date(result.timestamp)
 
@@ -683,7 +686,11 @@ async function fetchResultContexts(
       } catch {
         // Skip context for this result on error
       }
-    })
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CONCURRENCY, localResults.length) }, () => worker())
   )
 
   return contextMap
@@ -742,6 +749,7 @@ interface SearchRuntime {
   getClient: () => SearchStoreOptions['client'] | null
   disposed: boolean
   debounceTimer: ReturnType<typeof setTimeout> | null
+  localSearchGeneration: number
   mamGeneration: number
   mamCursor?: string
   pagingController: AbortController | null
@@ -793,11 +801,13 @@ async function loadResultContexts(
  */
 async function executeSearch(runtime: SearchRuntime, rawQuery: string): Promise<void> {
   if (runtime.disposed) return
+  const localGen = ++runtime.localSearchGeneration
   const { get, set, stores } = runtime
   // The field may end with a space (a completed suggestion adds one); the store keeps it as typed
   const query = rawQuery.trim()
   const state = get()
-  const { scopeArgs, isCurrent } = searchSnapshot(runtime)
+  const { scopeArgs, isCurrent: isSnapshotCurrent } = searchSnapshot(runtime)
+  const isCurrent = () => localGen === runtime.localSearchGeneration && isSnapshotCurrent()
   if (!isCurrent()) return
   const scope = state.searchScope
   const filter = state.searchFilter
@@ -833,6 +843,7 @@ async function executeSearch(runtime: SearchRuntime, rawQuery: string): Promise<
 
     if (!isCurrent()) return
     const retracted = await classifyRetractedCandidates(stores, indexResults.map(indexResultToCandidate), ...scopeArgs)
+    if (!isCurrent()) return
     const projected = indexResults.map((r, index): SearchResult | null => {
       if (retracted[index]) return null
       return {
@@ -1067,6 +1078,7 @@ const createSearchState = (runtime: SearchRuntime, { set, get } = runtime): Sear
   filtersIncomplete: false,
   filtersUnavailable: null,
   setPickedFilters: (pickedFilters) => {
+    ++runtime.localSearchGeneration
     set({ pickedFilters })
     get().search(get().query)
   },
@@ -1107,6 +1119,7 @@ const createSearchState = (runtime: SearchRuntime, { set, get } = runtime): Sear
     if (runtime.disposed) return
     const account = runtime.captureScope()
     if (runtime.owned && (!account.jid || !account.isCurrent())) return
+    ++runtime.localSearchGeneration
     supersedeArchiveSearch(runtime)
     cancelDebounce(runtime)
 
@@ -1166,6 +1179,7 @@ const createSearchState = (runtime: SearchRuntime, { set, get } = runtime): Sear
   },
 
   clearSearch: () => {
+    ++runtime.localSearchGeneration
     supersedeArchiveSearch(runtime)
     cancelDebounce(runtime)
     runtime.mamCursor = undefined
@@ -1204,7 +1218,9 @@ const createSearchState = (runtime: SearchRuntime, { set, get } = runtime): Sear
   },
 
   setSearchScope: (conversationId: string | null) => {
+    ++runtime.localSearchGeneration
     supersedeArchiveSearch(runtime)
+    cancelDebounce(runtime)
     const state = get()
     set({
       searchScope: conversationId,
@@ -1224,7 +1240,9 @@ const createSearchState = (runtime: SearchRuntime, { set, get } = runtime): Sear
   },
 
   setSearchFilter: (filter: SearchFilterType) => {
+    ++runtime.localSearchGeneration
     supersedeArchiveSearch(runtime)
+    cancelDebounce(runtime)
     const state = get()
     set({
       searchFilter: filter,
@@ -1244,7 +1262,9 @@ const createSearchState = (runtime: SearchRuntime, { set, get } = runtime): Sear
   },
 
   selectInPrefixSuggestion: (suggestion: InPrefixSuggestion) => {
+    ++runtime.localSearchGeneration
     supersedeArchiveSearch(runtime)
+    cancelDebounce(runtime)
     const state = get()
     const inParsed = parseInPrefix(state.query.trim())
     const restQuery = inParsed?.rest || ''
@@ -1282,6 +1302,7 @@ function buildSearchStore(options?: SearchStoreOptions): AccountSearchStore {
     getClient: options ? () => options.client : getSearchClient,
     disposed: false,
     debounceTimer: null,
+    localSearchGeneration: 0,
     mamGeneration: 0,
     pagingController: null,
   }

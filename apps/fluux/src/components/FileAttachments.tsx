@@ -1,9 +1,9 @@
 // @scope.file ui.file_attachments
-// @hash sha256:c8fe65bbfcab5e06
+// @hash sha256:14f7a354ea0e19cc
 // @implements spec.media_attachments sha256:9f279dacaf3b5697
 // @ref default ui.reduced_motion sha256:9bd89b3cd55d5c8a
-// @ref default ui.static_image_frame sha256:834e11c52f1c82ad
-// @ref default ui.video_first_frame sha256:9eedce42b05a8df5
+// @ref default ui.static_image_frame sha256:702ab599a55d08df
+// @ref default ui.video_first_frame sha256:2671930bbda2c040
 // @ref default ui.media_display_size sha256:cf2d4d283f716f4d
 // @ref default ui.deferred_media_placeholder sha256:99e9274264c30c4e
 // @ref default ui.unplayable_media_card sha256:457f3cd618d6a0a7
@@ -11,6 +11,7 @@
 // @ref default app.hooks.use_deferred_media sha256:0260da26e67b8f02
 // @ref default app.hooks.use_inline_gif_activity sha256:f234b3ee13bdae7b
 // @ref default app.utils.download sha256:d88b71355bcb55ad
+// @ref default app.utils.media_failure_cache sha256:f8f6835f3bc2a987
 // @ref default app.utils.media_support sha256:7f82314839e23829
 // @ref default app.utils.save_action sha256:7a4e114e3afdee5a
 // @ref default app.utils.thumbnail sha256:44ad91d90d829a9a
@@ -34,6 +35,13 @@ import { isLocalMediaUrl, useIsBlankPoster, useVideoFirstFrame } from '@/utils/v
 import { computeMediaDisplayBox, IMAGE_DISPLAY_BOUNDS, VIDEO_DISPLAY_BOUNDS } from '@/utils/mediaDisplaySize'
 import { isPdfMimeType, isDocumentMimeType, isArchiveMimeType, isEbookMimeType, getFileTypeLabel, isRenderableImageMime } from '@/utils/thumbnail'
 import { downloadAttachment } from '@/utils/download'
+import {
+  getMediaLoadFailure,
+  hasFailedImageUrl,
+  markFailedImageUrl,
+  setMediaLoadFailure,
+  type MediaLoadFailure,
+} from '@/utils/mediaFailureCache'
 import { isUnsupportedMediaType } from '@/utils/mediaSupport'
 import type { FileAttachment } from '@fluux/sdk'
 import { saveActionLabelKey, SaveActionIcon } from '@/utils/saveAction'
@@ -42,16 +50,6 @@ import { saveActionLabelKey, SaveActionIcon } from '@/utils/saveAction'
  * Shared file attachment components used by both ChatView and RoomView
  */
 
-/**
- * Cache of URLs that failed to load. Prevents repeated retry attempts
- * when components are unmounted/remounted (e.g., during scrolling).
- * Uses a Set for O(1) lookup.
- */
-const failedUrlCache = new Set<string>()
-
-type MediaLoadFailure = 'unsupported' | 'unavailable'
-
-const mediaFailureCache = new Map<string, MediaLoadFailure>()
 const unsupportedMediaErrorCodes = new Set([3, 4])
 
 function classifyMediaLoadFailure(error: MediaError | null): MediaLoadFailure {
@@ -142,7 +140,7 @@ function ImageAttachmentPreview({
   // Track failed source URL so switching between animated GIF and static
   // thumbnail on live reduced-motion toggles never carries a stale error.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  const loadError = failedSrc === originalImageSrc || failedUrlCache.has(originalImageSrc)
+  const loadError = failedSrc === originalImageSrc || hasFailedImageUrl(originalImageSrc)
   // An unsized image has no box until it decodes; decodedMeta records its
   // decoded source + natural dimensions so tiny or oversized unsized images
   // map into IMAGE_DISPLAY_BOUNDS cleanly once decoded.
@@ -366,7 +364,7 @@ function ImageAttachmentPreview({
               onLoad?.()
             }}
             onError={() => {
-              failedUrlCache.add(originalImageSrc)
+              markFailedImageUrl(originalImageSrc)
               setFailedSrc(originalImageSrc)
             }}
           /> : <ImageIcon className="size-6 text-fluux-muted" aria-hidden="true" />}
@@ -413,7 +411,7 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
   const isVideo = attachment.mediaType?.startsWith('video/') ?? false
 
   const [loadFailure, setLoadFailure] = useState<MediaLoadFailure | null>(
-    () => mediaFailureCache.get(attachment.url) ?? null,
+    () => getMediaLoadFailure(attachment.url) ?? null,
   )
   const hasPlayedRef = useRef(false)
 
@@ -633,7 +631,7 @@ export const VideoAttachment = memo(function VideoAttachment({ attachment, isOwn
             }}
             onError={(event) => {
               const failure = classifyMediaLoadFailure(event.currentTarget.error)
-              mediaFailureCache.set(attachment.url, failure)
+              setMediaLoadFailure(attachment.url, failure)
               setLoadFailure(failure)
             }}
           />
@@ -670,7 +668,7 @@ export function AudioAttachment({ attachment, isOwnMessage }: AttachmentProps) {
   const isAudio = (attachment.mediaType?.startsWith('audio/') ?? false) && !attachment.thumbnail
 
   const [loadFailure, setLoadFailure] = useState<MediaLoadFailure | null>(
-    () => mediaFailureCache.get(attachment.url) ?? null,
+    () => getMediaLoadFailure(attachment.url) ?? null,
   )
 
   // Media-autoload gating: defer fetch unless policy allows or user tapped
@@ -767,7 +765,7 @@ export function AudioAttachment({ attachment, isOwnMessage }: AttachmentProps) {
           tabIndex={-1}
           onError={(event) => {
             const failure = classifyMediaLoadFailure(event.currentTarget.error)
-            mediaFailureCache.set(attachment.url, failure)
+            setMediaLoadFailure(attachment.url, failure)
             setLoadFailure(failure)
           }}
         />

@@ -194,4 +194,40 @@ describe('ContactProfileView', () => {
     expect(screen.getByText('Fluux Mobile')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /actionsMenu|More actions/i })).not.toBeInTheDocument()
   })
+
+  it('keeps the Security detail panel open when contact.name updates without changing contact.jid', () => {
+    const { rerender } = render(<ContactProfileView {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Verified and encrypted' }))
+    expect(screen.getByRole('button', { name: /removeVerification|Remove verification/ })).toBeInTheDocument()
+
+    // Name changes for the SAME contact JID must NOT tear down the Security detail overlay.
+    rerender(<ContactProfileView {...props} contact={{ ...contact, name: 'Sofia Updated' }} />)
+    expect(screen.getByRole('button', { name: /removeVerification|Remove verification/ })).toBeInTheDocument()
+  })
+
+  it('discards stale openVerify fingerprint resolution if contact.jid changes before it settles', async () => {
+    let resolveFingerprint!: (fp: string) => void
+    e2ee.getOwnFingerprint.mockImplementationOnce(
+      () => new Promise<string>((resolve) => { resolveFingerprint = resolve }),
+    )
+    encState.current = {
+      kind: 'encrypted', protocolId: 'openpgp', displayName: 'OpenPGP', fingerprint: 'ABCD1234', trust: 'tofu',
+      identityId: 'ABCD1234', canClearVerification: false,
+      groups: [{
+        protocolId: 'openpgp', displayName: 'OpenPGP', inUse: true,
+        identities: [{ id: 'ABCD1234', fingerprint: 'ABCD1234', trust: 'tofu', usedForEncryption: true, allowedDecisions: ['verified'] }],
+      }],
+    }
+    useContactSecurityRequestStore.getState().requestContactSecurity(contact.jid)
+    const { rerender } = render(<ContactProfileView {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: /verify|Verify/i }))
+
+    // Switch to another contact before getOwnFingerprint resolves.
+    rerender(<ContactProfileView {...props} contact={{ ...contact, jid: 'other@process-one.net', name: 'Other' }} />)
+    resolveFingerprint('OWN9999')
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(screen.queryByRole('button', { name: /showFullFingerprints|Show full fingerprints/i })).not.toBeInTheDocument()
+  })
 })

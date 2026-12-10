@@ -1,6 +1,6 @@
 // @scope.file yakyu_store.message_index
-// @hash sha256:f32fd978e0bc73bb
-// @ref default yakyu_store.models sha256:648a6c07a2cb5abd
+// @hash sha256:310a9e5f4d4471ce
+// @ref default yakyu_store.models sha256:51c023e139129147
 // Pure-Rust in-memory message index cache and UTF-16 IDB key-range helpers backing `IndexedDbAccountStore` to eliminate O(M) full-store scans while preserving 100% on-disk v1 schema compatibility.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -141,6 +141,71 @@ impl MessageIndex {
             keys_to_delete.push(legacy_key.clone());
         }
         keys_to_delete
+    }
+
+    /// Deduplicate an incoming `upsert_messages_batch` slice into `(keys_to_delete, winning_puts)`
+    /// preserving sequential batch-order semantics (later items win on `(conversation_jid, id)`
+    /// or `(conversation_jid, stanza_id)` collisions) so IndexedDB NEVER puts a superseded key
+    /// after deleting it.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub(crate) fn plan_upsert_batch<'a>(
+        &self,
+        messages: &'a [MessageRecord],
+    ) -> (Vec<String>, Vec<(String, &'a MessageRecord)>) {
+        let mut winning_by_key: HashMap<String, usize> = HashMap::with_capacity(messages.len());
+        let mut winning_by_stanza: HashMap<(String, String), usize> = HashMap::new();
+        let mut superseded = vec![false; messages.len()];
+
+        for (idx, msg) in messages.iter().enumerate() {
+            let ckey = encode_msg_key(&msg.conversation_jid, &msg.id);
+            if let Some(prev_idx) = winning_by_key.insert(ckey, idx) {
+                superseded[prev_idx] = true;
+                if let Some(ref prev_sid) = messages[prev_idx].stanza_id {
+                    let prev_sk = (messages[prev_idx].conversation_jid.clone(), prev_sid.clone());
+                    if winning_by_stanza.get(&prev_sk) == Some(&prev_idx) {
+                        winning_by_stanza.remove(&prev_sk);
+                    }
+                }
+            }
+            if let Some(ref sid) = msg.stanza_id {
+                let sk = (msg.conversation_jid.clone(), sid.clone());
+                if let Some(prev_idx) = winning_by_stanza.insert(sk, idx) {
+                    if prev_idx != idx {
+                        superseded[prev_idx] = true;
+                        let prev_ckey = encode_msg_key(
+                            &messages[prev_idx].conversation_jid,
+                            &messages[prev_idx].id,
+                        );
+                        if winning_by_key.get(&prev_ckey) == Some(&prev_idx) {
+                            winning_by_key.remove(&prev_ckey);
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut winners: Vec<(String, &'a MessageRecord)> = Vec::with_capacity(messages.len());
+        let mut winner_keys: HashSet<String> = HashSet::with_capacity(messages.len());
+        for (idx, msg) in messages.iter().enumerate() {
+            if !superseded[idx] {
+                let ckey = encode_msg_key(&msg.conversation_jid, &msg.id);
+                winner_keys.insert(ckey.clone());
+                winners.push((ckey, msg));
+            }
+        }
+
+        let mut delete_set: BTreeSet<String> = BTreeSet::new();
+        for (idx, msg) in messages.iter().enumerate() {
+            for k in self.plan_upsert_deletes(msg) {
+                delete_set.insert(k);
+            }
+            if superseded[idx] {
+                delete_set.insert(encode_msg_key(&msg.conversation_jid, &msg.id));
+            }
+        }
+        delete_set.retain(|k| !winner_keys.contains(k));
+
+        (delete_set.into_iter().collect(), winners)
     }
 
     /// Apply a committed `upsert_message` write to the in-memory indexes.
@@ -773,5 +838,56 @@ mod tests {
         assert_eq!(utf16_prefix_upper_bound("a\u{FFFF}"), Some("b".into()));
         assert_eq!(utf16_prefix_upper_bound("\u{FFFF}"), None);
         assert_eq!(utf16_prefix_upper_bound(""), None);
+    }
+
+    #[test]
+    fn plan_upsert_batch_deduplicates_stanza_id_and_id_collisions_in_order() {
+        let mut idx = MessageIndex::default();
+        // Pre-existing row in DB with id="existing-1" (no stanza_id yet) and id="existing-2" (stanza_id="s-old")
+        let mut pre1 = make_msg("room@conf.example", "existing-1", 10, "pre1");
+        pre1.stanza_id = None;
+        idx.apply_upsert(pre1);
+        let mut pre2 = make_msg("room@conf.example", "existing-2", 20, "pre2");
+        pre2.stanza_id = Some("s-old".into());
+        idx.apply_upsert(pre2);
+
+        // Batch:
+        // 0: id="existing-1", stanza_id="s1" -> will be superseded by #1 (same stanza_id="s1")
+        // 1: id="winner-1",   stanza_id="s1" -> wins for s1
+        // 2: id="dup-id",     stanza_id="s-old" -> supersedes existing-2, then superseded by #3 (same id)
+        // 3: id="dup-id",     stanza_id="s2" -> wins for dup-id
+        let mut m0 = make_msg("room@conf.example", "existing-1", 100, "v0");
+        m0.stanza_id = Some("s1".into());
+        let mut m1 = make_msg("room@conf.example", "winner-1", 101, "v1");
+        m1.stanza_id = Some("s1".into());
+        let mut m2 = make_msg("room@conf.example", "dup-id", 102, "v2");
+        m2.stanza_id = Some("s-old".into());
+        let mut m3 = make_msg("room@conf.example", "dup-id", 103, "v3");
+        m3.stanza_id = Some("s2".into());
+
+        let batch = vec![m0, m1, m2, m3];
+        let (deletes, winners) = idx.plan_upsert_batch(&batch);
+
+        let delete_set: BTreeSet<String> = deletes.into_iter().collect();
+        let winner_keys: Vec<String> = winners.iter().map(|(k, _)| k.clone()).collect();
+
+        // Winning puts MUST only contain winner-1 and dup-id (v3), never superseded keys!
+        assert_eq!(
+            winner_keys,
+            vec![
+                encode_msg_key("room@conf.example", "winner-1"),
+                encode_msg_key("room@conf.example", "dup-id"),
+            ]
+        );
+        assert_eq!(winners[0].1.body, "v1");
+        assert_eq!(winners[1].1.body, "v3");
+
+        // Deletes MUST include both superseded existing-1 and pre-existing existing-2,
+        // and MUST NOT overlap with winner_keys!
+        assert!(delete_set.contains(&encode_msg_key("room@conf.example", "existing-1")));
+        assert!(delete_set.contains(&encode_msg_key("room@conf.example", "existing-2")));
+        for wk in &winner_keys {
+            assert!(!delete_set.contains(wk));
+        }
     }
 }

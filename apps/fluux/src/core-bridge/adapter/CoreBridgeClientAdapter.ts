@@ -1,11 +1,11 @@
 // @scope.file fluux.core_bridge.adapter.client
-// @hash sha256:85ebab1e0c85343d
+// @hash sha256:915221238dcd0611
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.connection sha256:695901b5840f8b1c
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref default fluux.core_bridge.types sha256:e17110b358732e8e
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:bed62e11cc7b8855
-// @ref default fluux.core_bridge.adapter.e2ee sha256:651c372e9ee9b3d4
+// @ref default fluux.core_bridge.types sha256:5868f52e910d134f
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:a448a4f981125871
+// @ref default fluux.core_bridge.adapter.e2ee sha256:a02f059ac4a3c64f
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
 // @ref default sdk.core.user_agent sha256:438d8be9614c6b25
@@ -17,7 +17,7 @@
 // @ref default sdk.core.presence_machine sha256:4a0c1985d7899ca4
 // @ref default app.encryption.room_preference sha256:46469b66efc54c12
 // @ref default app.stores.encryption_settings_store sha256:5116cba3961c7570
-// @ref default fluux.core_bridge.adapter.admin_xml sha256:25a4b4e3df586807
+// @ref default fluux.core_bridge.adapter.admin_xml sha256:88e0ba2f39cf2f2b
 // @ref default sdk.core.e2ee.errors sha256:a61985abf09cb7c7
 // @ref default sdk.e2ee.manager sha256:15de94aa550e19ae
 // @ref default sdk.core.errors sha256:fa6dccf614da9ba0
@@ -111,6 +111,7 @@ import {
   areProjectedMessageListsEquivalent,
   classifyCoreConnectionError,
   clearPendingMucOccupants,
+  getLiveMucJoinSeq,
   mapChatMessageRecord,
   mapCoreConnectionStatus,
   mapRoomMessageRecordWithOwnNick,
@@ -119,6 +120,7 @@ import {
   mergeRoomMessagesNonTruncating,
   persistMessagesToIndexedDbCache,
   projectSnapshotToSdkStores,
+  type ProjectSnapshotOptions,
   type SDKStores,
 } from './projectToSdkStores'
 import { CoreBridgeE2EEAdapter } from './CoreBridgeE2EEAdapter'
@@ -172,6 +174,9 @@ import type {
 } from '../types'
 
 const NS_MAM_2 = 'urn:xmpp:mam:2'
+const NS_MDS = 'urn:xmpp:mds:displayed:0'
+const NS_FULLTEXT = 'urn:xmpp:fulltext:0'
+const MAM_FULLTEXT_FIELD = `{${NS_FULLTEXT}}fulltext`
 const NS_PEP_PREFIX = 'http://jabber.org/protocol/pubsub'
 const NS_OX = 'urn:xmpp:openpgp:0'
 const NS_CHAT_MARKERS = 'urn:xmpp:chat-markers:0'
@@ -181,6 +186,9 @@ const NS_MUC_USER = 'http://jabber.org/protocol/muc#user'
 const ROOM_READ_PREFERENCE_NS = 'urn:fluux:room-preferences:0'
 const ROOM_READ_PREFERENCE_SETTING = 'read-position'
 const ROOM_MARKER_OCCUPANT_LIMIT = 20
+const MAX_SIGNAL_ONLY_BACKWARD_PAGES = 5
+const MAX_PREVIEW_MAM_PAGES = 5
+const LIVE_REACTION_MAX_AGE_MS = 5 * 60 * 1000
 const OX_PUBLIC_KEYS_NODE = 'urn:xmpp:openpgp:0:public-keys'
 const OX_SECRET_KEY_NODE = 'urn:xmpp:openpgp:0:secret-key'
 const QUERY_PEP_NODE_SYMBOL = Symbol.for('@fluux/sdk/query-pep-node')
@@ -191,9 +199,28 @@ const ROOM_SHARING_ENABLED = Object.freeze({ enabled: true, saving: false })
 const ADMIN_MAX_USERS = 10000
 const ADMIN_USER_PAGE_SIZE = 1500
 const DRAFT_DEBOUNCE_MS = 350
+const PRIVATE_MDS_DEBOUNCE_MS = 350
+const DEFAULT_AVATAR_REFRESH_INTERVAL_MS = 300_000
+const ROOM_READ_CONSENT_TTL_MS = 60_000
 const MAX_CONCURRENT_AVATAR_FETCHES = 2
 const AVATAR_NETWORK_BATCH_SIZE = 6
+
+function areRoomReadersEqual(a: readonly RoomReader[], b: readonly RoomReader[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (
+      a[i].occupantId !== b[i].occupantId ||
+      a[i].nick !== b[i].nick ||
+      a[i].avatar !== b[i].avatar
+    ) {
+      return false
+    }
+  }
+  return true
+}
 const ROOM_READ_CONSENT_PREFIX = 'yakyu-room-read-consent:'
+const ROOM_READ_SUPPRESSED_OFF_PREFIX = 'yakyu-room-read-suppressed-off:'
 const WS_URL_CACHE_PREFIX = 'yakyu-xep0156-ws-url:'
 const WS_URL_CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const ADMIN_STATS_PRIMARY_TIMEOUT_MS = 4_000
@@ -344,6 +371,48 @@ function isUnsupportedCommandError(err: unknown): boolean {
   }
   const msg = (err as { message?: unknown }).message
   if (typeof msg === 'string' && /unsupported|unknown variant/i.test(msg)) {
+    return true
+  }
+  return false
+}
+
+function isWorkerCrashedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const code = (err as { code?: unknown }).code
+  if (typeof code === 'string' && code.toLowerCase() === 'worker_crashed') {
+    return true
+  }
+  const msg = (err as { message?: unknown }).message
+  return typeof msg === 'string' && /\bworker_crashed\b/i.test(msg)
+}
+
+function isMamItemNotFoundError(err: unknown): boolean {
+  if (!err) return false
+  if (typeof err === 'string') return /item-not-found/i.test(err)
+  if (typeof err === 'object') {
+    const rec = err as { condition?: unknown; message?: unknown; code?: unknown }
+    if (typeof rec.condition === 'string' && rec.condition.toLowerCase() === 'item-not-found') {
+      return true
+    }
+    if (typeof rec.message === 'string' && /item-not-found/i.test(rec.message)) {
+      return true
+    }
+  }
+  return false
+}
+
+function isDefinitiveSavedRefusal(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const rec = err as { name?: unknown; code?: unknown; condition?: unknown; message?: unknown }
+  if (rec.name === 'StanzaError') return true
+  if (rec.code === 'stanza_error' || rec.code === 'iq_error') return true
+  if (typeof rec.condition === 'string' && rec.condition.length > 0) return true
+  if (
+    typeof rec.message === 'string' &&
+    /\b(forbidden|not-allowed|not-authorized|bad-request|item-not-found|not-acceptable|conflict|feature-not-implemented|policy-violation|resource-constraint)\b/i.test(
+      rec.message,
+    )
+  ) {
     return true
   }
   return false
@@ -995,6 +1064,9 @@ export class CoreBridgeClientAdapter {
   private mucServiceJid: string | null = null
   private connected = false
   private destroyed = false
+  private connectGeneration = 0
+  private connectInFlight = false
+  private awaitingBridgeInitInConnect = false
   private coreProjectionDepth = 0
   private suppressingPresenceSync = false
   private authenticatedEmittedForSession = false
@@ -1012,6 +1084,7 @@ export class CoreBridgeClientAdapter {
   private chatStoreUnsubscribe: (() => void) | null = null
   private roomStoreUnsubscribe: (() => void) | null = null
   private savedStoreUnsubscribe: (() => void) | null = null
+  private connectionStoreUnsubscribe: (() => void) | null = null
   private encryptionSettingsUnsubscribe: (() => void) | null = null
   private roomOpenPgpPrefUnsubscribe: (() => void) | null = null
   private consoleStoreUnsubscribe: (() => void) | null = null
@@ -1019,6 +1092,10 @@ export class CoreBridgeClientAdapter {
   private rawStanzaCaptureEnabled = false
   private trackedActiveChatId: string | null = null
   private trackedActiveRoomJid: string | null = null
+  private lastServerSupportsMam = false
+  private readonly activeConversationMamQueried = new Set<string>()
+  private readonly activeConversationMamInFlight = new Set<string>()
+  private readonly trackedRoomSupportsMam = new Map<string, boolean>()
   private readonly activeHydrationGeneration = new Map<string, number>()
   private readonly trackedRoomRequireOpenPgp = new Map<string, boolean>()
   private lastOpenpgpEnabled: boolean | null = null
@@ -1043,6 +1120,15 @@ export class CoreBridgeClientAdapter {
     string,
     { timer: ReturnType<typeof setTimeout>; text: string | null }
   >()
+  private readonly privateMdsTimers = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; stanzaId: string }
+  >()
+  private readonly lastPublishedPrivateMds = new Map<string, string>()
+  private readonly previewRoomMessageInFlight = new Map<
+    string,
+    Promise<{ kind: 'found'; message: SdkRoomMessage } | { kind: 'absent' } | { kind: 'unknown' }>
+  >()
   private readonly inFlightDraftCounts = new Map<string, number>()
   private lastChatConversationsRef: unknown = null
   private lastChatMetaRef: unknown = null
@@ -1056,6 +1142,8 @@ export class CoreBridgeClientAdapter {
   private readonly checkedEncryptedMessageKeys = new Set<string>()
   private readonly roomReadListeners = new Set<() => void>()
   private readonly roomReadEnabledRooms = new Set<string>()
+  private readonly roomReadSuppressedOff = new Set<string>()
+  private readonly roomReadSentWatermarks = new Map<string, { archiveId: string; timestampMs: number }>()
   private readonly roomReadSaving = new Set<string>()
   private readonly roomReadErrors = new Map<string, 'remote' | 'local' | 'upgrade'>()
   private readonly roomReadSharingCache = new Map<
@@ -1064,10 +1152,13 @@ export class CoreBridgeClientAdapter {
   >()
   private readonly roomReadPeerPositions = new Map<
     string,
-    Map<string, { archiveId: string; nick: string }>
+    Map<string, { archiveId: string; nick: string; timestampMs?: number }>
   >()
   private readonly roomReadBadges = new Map<string, Map<string, readonly RoomReader[]>>()
   private readonly roomReadBadgeRooms = new Set<string>()
+  private readonly roomReadConsentInFlight = new Map<string, Promise<void>>()
+  private readonly roomReadConsentLastFetchedAt = new Map<string, number>()
+  private roomReadForegroundRefreshInFlight: Promise<void> | null = null
   private roomReadConsentAccount: string | null = null
   private roomReadConsentCache: RoomReadConsent | null = null
   private discoveredAdminNodes: Set<string> | null = null
@@ -1075,6 +1166,8 @@ export class CoreBridgeClientAdapter {
   private adminRequestGeneration = 0
   private readonly avatarQueue: Array<() => Promise<void>> = []
   private readonly avatarInFlight = new Set<string>()
+  private readonly avatarNetworkInFlight = new Set<string>()
+  private readonly avatarLastRefreshAt = new Map<string, number>()
   private readonly avatarHydratedHashes = new Map<string, string>()
   private readonly avatarCachedMisses = new Set<string>()
   private readonly avatarNetworkFetchedJids = new Set<string>()
@@ -1414,7 +1507,7 @@ export class CoreBridgeClientAdapter {
   }
 
   /** Instantly hydrate per-account `SDKStores` + E2EE view from a resident `AccountSnapshot`. */
-  hydrateFromSnapshot(snapshot: AccountSnapshot): void {
+  hydrateFromSnapshot(snapshot: AccountSnapshot, options?: ProjectSnapshotOptions): void {
     if (this.destroyed) return
     if (this.lastHydratedSnapshotRef === snapshot) return
     this.lastHydratedSnapshotRef = snapshot
@@ -1430,8 +1523,14 @@ export class CoreBridgeClientAdapter {
     this.connected = snapshot.status.state === 'connected'
     this.e2ee.applyAccountSnapshot(snapshot)
     this.runCoreProjection(() => {
-      projectSnapshotToSdkStores(snapshot, this.sdkStores, jid => this.hasPendingOrInFlightDraft(jid))
+      projectSnapshotToSdkStores(
+        snapshot,
+        this.sdkStores,
+        jid => this.hasPendingOrInFlightDraft(jid),
+        options,
+      )
     })
+    this.lastServerSupportsMam = this.supportsMAM()
     this.syncSavedSealState()
     this.loadRoomReadConsentForAccount(this.accountJid)
 
@@ -1526,7 +1625,10 @@ export class CoreBridgeClientAdapter {
                 features,
               }
               this.sdkStores.connection.getState().setServerInfo(serverInfo)
-              if (features.some(f => f.includes('mam') && f.includes('fulltext'))) {
+              if (
+                features.includes(NS_FULLTEXT) ||
+                features.some(f => f.includes('mam') && f.includes('fulltext'))
+              ) {
                 this.sdkStores.connection.getState().setMAMFulltextSearch(true)
               }
             }
@@ -1542,7 +1644,7 @@ export class CoreBridgeClientAdapter {
     if (currentConn.webPushEnabled && features.includes('p1:push:webpush')) {
       await this.push.queryServices().catch(() => [])
     }
-    if (this.bridge.kind === 'tauri') {
+    if (platform().usesNativePush) {
       await this.push.checkSupport().catch(() => false)
     }
   }
@@ -1616,209 +1718,272 @@ export class CoreBridgeClientAdapter {
 
   async connect(options: ConnectOptions & { deferConnectingStatus?: boolean }): Promise<void> {
     if (this.destroyed) return
-    const jid = canonicalBareJid(options.jid)
-    const previousAccountJid = this.accountJid
-    const switchedAccount = previousAccountJid !== '' && previousAccountJid !== jid
-    if (switchedAccount) {
-      // Flush Account A's pending debounced drafts BEFORE switching `this.accountJid` to Account B
-      // so drafts are never written into Account B's store!
-      this.flushPendingDrafts(previousAccountJid)
-    }
-    this.accountJid = jid
-    this.boundJid = options.resource ? `${jid}/${options.resource}` : jid
-    this.bindAccountScope(jid)
-    this.e2ee.setAccountJid(jid)
-    this.syncE2EEPluginRegistrationState(jid)
-    this.lastAuthMethod = options.password ? 'password' : 'fast-token'
-    this.lastConnectOptions = { ...options, jid }
-    this.rememberSession = options.rememberSession === true || hasFastToken(jid)
-    this.authenticatedEmittedForSession = false
-    this.e2eeReadyEmittedForSession = false
-    this.adminDiscoveryStartedForSession = false
-    this.capabilitiesAndPushDiscoveredForSession = false
-    this.savedHydratedForJid = null
-    this.savedHydrationInFlight = null
-    this.lastHydratedSnapshotRef = null
-
-    if (switchedAccount) {
-      this.adminRequestGeneration += 1
-      this.discoveredAdminNodes = null
-      this.inFlightServerStats = null
-      this.avatarHydratedHashes.clear()
-      this.avatarCachedMisses.clear()
-      this.avatarNetworkFetchedJids.clear()
-      this.avatarRetryTargets.clear()
-      this.rejectAllPendingRoomJoins('Account switched')
-      if (this.avatarHydrationTimer !== null) {
-        clearTimeout(this.avatarHydrationTimer)
-        this.avatarHydrationTimer = null
+    const gen = ++this.connectGeneration
+    this.connectInFlight = true
+    this.awaitingBridgeInitInConnect = false
+    try {
+      const jid = canonicalBareJid(options.jid)
+      const previousAccountJid = this.accountJid
+      const switchedAccount = previousAccountJid !== '' && previousAccountJid !== jid
+      if (switchedAccount) {
+        // Flush Account A's pending debounced drafts and private MDS markers BEFORE switching
+        // `this.accountJid` to Account B so neither leaks into Account B's account context!
+        this.flushPendingDrafts(previousAccountJid)
+        void this.flushPendingPrivateMdsDisplayed()
       }
-      if (this.savedSyncTimer !== null) {
-        clearTimeout(this.savedSyncTimer)
-        this.savedSyncTimer = null
-      }
-      if (this.adminDiscoveryTimer !== null) {
-        clearTimeout(this.adminDiscoveryTimer)
-        this.adminDiscoveryTimer = null
-      }
-      this.clearAllDraftTimers()
-      clearPendingMucOccupants(this.sdkStores)
-      this.trackedActiveChatId = null
-      this.trackedActiveRoomJid = null
-      this.activeHydrationGeneration.clear()
-      this.runCoreProjection(() => {
-        this.sdkStores.roster.getState().switchAccount(jid)
-        this.sdkStores.chat.getState().switchAccount(jid)
-        this.sdkStores.room.getState().switchAccount(jid)
-        this.sdkStores.admin.getState().reset()
-        this.sdkStores.events.getState().reset()
-        this.sdkStores.blocking.getState().reset()
-        this.sdkStores.ignore.getState().reset()
-        this.sdkStores.saved.getState().reset()
-        this.sdkStores.search.getState().clearSearch()
-        this.sdkStores.console.getState().reset()
-      })
-    }
-    this.loadRoomReadConsentForAccount(jid)
-    this.cancelStartupReconnect()
+      this.accountJid = jid
+      this.boundJid = options.resource ? `${jid}/${options.resource}` : jid
+      this.bindAccountScope(jid)
+      this.e2ee.setAccountJid(jid)
+      this.syncE2EEPluginRegistrationState(jid)
+      this.lastAuthMethod = options.password ? 'password' : 'fast-token'
+      this.lastConnectOptions = { ...options, jid }
+      this.rememberSession = options.rememberSession === true || hasFastToken(jid)
+      this.authenticatedEmittedForSession = false
+      this.e2eeReadyEmittedForSession = false
+      this.adminDiscoveryStartedForSession = false
+      this.capabilitiesAndPushDiscoveredForSession = false
+      this.savedHydratedForJid = null
+      this.savedHydrationInFlight = null
+      this.lastHydratedSnapshotRef = null
+      this.activeConversationMamQueried.clear()
+      this.activeConversationMamInFlight.clear()
 
-    if (!options.deferConnectingStatus) {
-      this.sdkStores.connection.getState().setStatus('connecting')
-    }
-    this.sdkStores.connection.getState().setError(null)
-    this.sdkStores.connection.getState().setJid(this.boundJid)
-
-    const readMin =
-      this.getMinimumConnectionLevelFn ??
-      (platform().shell === 'desktop' ? readConnectionMinimum : undefined)
-    let minSecurityLevel: number | null = null
-    if (readMin) {
-      try {
-        const level = readMin(jid)
-        if (!Number.isInteger(level) || level < 0 || level > 3) {
-          throw new ConnectionError(
-            'Minimum connection level is invalid; choose a supported minimum explicitly',
-            'connection-policy',
-          )
+      if (switchedAccount) {
+        this.connected = false
+        this.mucServiceJid = null
+        this.adminRequestGeneration += 1
+        this.discoveredAdminNodes = null
+        this.inFlightServerStats = null
+        this.avatarQueue.length = 0
+        this.avatarInFlight.clear()
+        this.avatarHydratedHashes.clear()
+        this.avatarCachedMisses.clear()
+        this.avatarNetworkFetchedJids.clear()
+        this.avatarNetworkInFlight.clear()
+        this.avatarLastRefreshAt.clear()
+        this.avatarRetryTargets.clear()
+        this.previewRoomMessageInFlight.clear()
+        this.trackedRoomSupportsMam.clear()
+        this.trackedRoomRequireOpenPgp.clear()
+        this.checkedEncryptedMessageKeys.clear()
+        this.inflightSavedOps.clear()
+        this.roomReadSentWatermarks.clear()
+        this.roomReadConsentInFlight.clear()
+        this.roomReadConsentLastFetchedAt.clear()
+        this.roomReadForegroundRefreshInFlight = null
+        this.clearAllPrivateMdsTimers()
+        this.lastPublishedPrivateMds.clear()
+        this.rejectAllPendingRoomJoins('Account switched')
+        if (this.avatarHydrationTimer !== null) {
+          clearTimeout(this.avatarHydrationTimer)
+          this.avatarHydrationTimer = null
         }
-        minSecurityLevel = level > 0 ? level : null
+        if (this.savedSyncTimer !== null) {
+          clearTimeout(this.savedSyncTimer)
+          this.savedSyncTimer = null
+        }
+        if (this.adminDiscoveryTimer !== null) {
+          clearTimeout(this.adminDiscoveryTimer)
+          this.adminDiscoveryTimer = null
+        }
+        if (this.capsPushTimer !== null) {
+          clearTimeout(this.capsPushTimer)
+          this.capsPushTimer = null
+        }
+        this.clearAllDraftTimers()
+        clearPendingMucOccupants(this.sdkStores)
+        this.trackedActiveChatId = null
+        this.trackedActiveRoomJid = null
+        this.activeHydrationGeneration.clear()
+        this.runCoreProjection(() => {
+          const prevWindowVisible = this.sdkStores.connection.getState().windowVisible
+          this.sdkStores.connection.getState().reset()
+          this.sdkStores.connection.getState().setWindowVisible(prevWindowVisible)
+          this.sdkStores.connection.getState().loadWebPushPreference()
+          this.sdkStores.roster.getState().switchAccount(jid)
+          this.sdkStores.chat.getState().switchAccount(jid)
+          this.sdkStores.room.getState().switchAccount(jid)
+          this.sdkStores.admin.getState().reset()
+          this.sdkStores.events.getState().reset()
+          this.sdkStores.blocking.getState().reset()
+          this.sdkStores.ignore.getState().rehydrate()
+          this.sdkStores.saved.getState().reset()
+          this.sdkStores.search.getState().clearSearch()
+          this.sdkStores.console.getState().reset()
+        })
+      }
+      this.loadRoomReadConsentForAccount(jid)
+      this.cancelStartupReconnect()
+
+      if (!options.deferConnectingStatus) {
+        this.sdkStores.connection.getState().setStatus('connecting')
+      }
+      this.sdkStores.connection.getState().setError(null)
+      this.sdkStores.connection.getState().setJid(this.boundJid)
+
+      const readMin =
+        this.getMinimumConnectionLevelFn ??
+        (platform().shell === 'desktop' ? readConnectionMinimum : undefined)
+      let minSecurityLevel: number | null = null
+      if (readMin) {
+        try {
+          const level = readMin(jid)
+          if (!Number.isInteger(level) || level < 0 || level > 3) {
+            throw new ConnectionError(
+              'Minimum connection level is invalid; choose a supported minimum explicitly',
+              'connection-policy',
+            )
+          }
+          minSecurityLevel = level > 0 ? level : null
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          const classified = classifyCoreConnectionError(err)
+          const errorKind = classified === 'unknown' ? 'connection-policy' : classified
+          const conn = this.sdkStores.connection.getState()
+          conn.setConnectionSecurity({ status: 'disconnected' })
+          conn.setError(msg, errorKind)
+          conn.setStatus('error')
+          throw err
+        }
+      }
+
+      this.awaitingBridgeInitInConnect = true
+      try {
+        await this.bridge.init()
+      } finally {
+        if (gen === this.connectGeneration) {
+          this.awaitingBridgeInitInConnect = false
+        }
+      }
+      if (this.destroyed || gen !== this.connectGeneration) return
+      const config = await buildAccountConfig(
+        options,
+        this.bridge.kind,
+        this.discoverWebSocketFn,
+        minSecurityLevel,
+      )
+      if (this.destroyed || gen !== this.connectGeneration) return
+      await this.bridge.dispatch({ type: 'addAccount', config })
+      if (this.destroyed || gen !== this.connectGeneration) return
+      this.rawStanzaCaptureEnabled = false
+      this.syncRawStanzaCapture()
+
+      // Run legacy desktop trust-state migration non-blocking in parallel so it never stalls
+      // Frame 1 local snapshot hydration or XMPP connection establishment.
+      const migrationPromise =
+        this.bridge.kind === 'tauri'
+          ? this.e2ee.migrateLegacyDesktopTrustState().catch((err) => {
+              console.warn('[CoreBridge] Legacy desktop trust-state migration failed:', err)
+            })
+          : null
+
+      // Immediately hydrate local SQLite/IndexedDB snapshot BEFORE TCP/TLS/WS connects so
+      // Frame 1 renders cached chats, rooms, roster, and cached avatars within milliseconds.
+      let hydratedLocalSnapshot = false
+      try {
+        const preConnectJoinSeq = getLiveMucJoinSeq(this.sdkStores)
+        const localSnap = await this.bridge.getSnapshot(jid)
+        if (this.destroyed || gen !== this.connectGeneration) return
+        const localAccSnap = localSnap.accounts.find(a => canonicalBareJid(a.accountJid) === jid)
+        if (localAccSnap) {
+          const preConnectSnap: AccountSnapshot = {
+            ...localAccSnap,
+            status: { state: 'connecting' },
+          }
+          this.hydrateFromSnapshot(preConnectSnap, { snapshotStartedJoinSeq: preConnectJoinSeq })
+          hydratedLocalSnapshot = true
+        }
+      } catch {
+        if (this.destroyed || gen !== this.connectGeneration) return
+        // Best-effort local pre-hydration; connection proceeds regardless.
+      }
+      if (this.destroyed || gen !== this.connectGeneration) return
+      if (!hydratedLocalSnapshot && options.deferConnectingStatus) {
+        this.sdkStores.connection.getState().setStatus('connecting')
+      }
+      for (const listener of [...this.localSnapshotHydratedListeners]) {
+        try {
+          listener()
+        } catch {
+          // Isolate listener errors.
+        }
+      }
+
+      try {
+        await this.bridge.dispatch({ type: 'connect', account_jid: jid })
       } catch (err) {
+        if (this.destroyed || gen !== this.connectGeneration) return
         const msg = err instanceof Error ? err.message : String(err)
-        const classified = classifyCoreConnectionError(err)
-        const errorKind = classified === 'unknown' ? 'connection-policy' : classified
+        const errorKind = classifyCoreConnectionError(err)
+        const isTerminalAuthOrPolicy =
+          errorKind === 'auth' ||
+          errorKind === 'connection-policy' ||
+          errorKind === 'tls-certificate' ||
+          /not-authorized|auth.*refused|invalid.*credentials|fast.*proof|minimum.*connection.*level/i.test(
+            msg,
+          )
+        if (!options.password && /not-authorized|auth.*refused|invalid.*credentials|fast.*proof/i.test(msg)) {
+          deleteFastToken(jid)
+        }
+        if (
+          options.deferConnectingStatus &&
+          !isTerminalAuthOrPolicy &&
+          !this.destroyed &&
+          gen === this.connectGeneration &&
+          this.autoReconnectCheck?.() !== false
+        ) {
+          const conn = this.sdkStores.connection.getState()
+          conn.setConnectionSecurity({ status: 'disconnected' })
+          conn.setError(null)
+          conn.setStatus('reconnecting')
+          this.scheduleStartupReconnect(jid, options, migrationPromise)
+          return
+        }
         const conn = this.sdkStores.connection.getState()
         conn.setConnectionSecurity({ status: 'disconnected' })
         conn.setError(msg, errorKind)
         conn.setStatus('error')
         throw err
       }
-    }
-
-    await this.bridge.init()
-    const config = await buildAccountConfig(
-      options,
-      this.bridge.kind,
-      this.discoverWebSocketFn,
-      minSecurityLevel,
-    )
-    await this.bridge.dispatch({ type: 'addAccount', config })
-    this.rawStanzaCaptureEnabled = false
-    this.syncRawStanzaCapture()
-
-    // Run legacy desktop trust-state migration non-blocking in parallel so it never stalls
-    // Frame 1 local snapshot hydration or XMPP connection establishment.
-    const migrationPromise =
-      this.bridge.kind === 'tauri'
-        ? this.e2ee.migrateLegacyDesktopTrustState().catch((err) => {
-            console.warn('[CoreBridge] Legacy desktop trust-state migration failed:', err)
-          })
-        : null
-
-    // Immediately hydrate local SQLite/IndexedDB snapshot BEFORE TCP/TLS/WS connects so
-    // Frame 1 renders cached chats, rooms, roster, and cached avatars within milliseconds.
-    let hydratedLocalSnapshot = false
-    try {
-      const localSnap = await this.bridge.getSnapshot(jid)
-      const localAccSnap = localSnap.accounts.find(a => canonicalBareJid(a.accountJid) === jid)
-      if (localAccSnap) {
-        const preConnectSnap: AccountSnapshot = {
-          ...localAccSnap,
-          status: { state: 'connecting' },
-        }
-        this.hydrateFromSnapshot(preConnectSnap)
-        hydratedLocalSnapshot = true
-      }
-    } catch {
-      // Best-effort local pre-hydration; connection proceeds regardless.
-    }
-    if (!hydratedLocalSnapshot && options.deferConnectingStatus) {
-      this.sdkStores.connection.getState().setStatus('connecting')
-    }
-    for (const listener of [...this.localSnapshotHydratedListeners]) {
-      try {
-        listener()
-      } catch {
-        // Isolate listener errors.
+      if (this.destroyed || gen !== this.connectGeneration) return
+      await this.finishConnectedSession(jid, migrationPromise, gen)
+    } finally {
+      if (gen === this.connectGeneration) {
+        this.connectInFlight = false
       }
     }
-
-    try {
-      await this.bridge.dispatch({ type: 'connect', account_jid: jid })
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      const errorKind = classifyCoreConnectionError(err)
-      const isTerminalAuthOrPolicy =
-        errorKind === 'auth' ||
-        errorKind === 'connection-policy' ||
-        errorKind === 'tls-certificate' ||
-        /not-authorized|auth.*refused|invalid.*credentials|fast.*proof|minimum.*connection.*level/i.test(
-          msg,
-        )
-      if (!options.password && /not-authorized|auth.*refused|invalid.*credentials|fast.*proof/i.test(msg)) {
-        deleteFastToken(jid)
-      }
-      if (
-        options.deferConnectingStatus &&
-        !isTerminalAuthOrPolicy &&
-        !this.destroyed &&
-        this.autoReconnectCheck?.() !== false
-      ) {
-        const conn = this.sdkStores.connection.getState()
-        conn.setConnectionSecurity({ status: 'disconnected' })
-        conn.setError(null)
-        conn.setStatus('reconnecting')
-        this.scheduleStartupReconnect(jid, options, migrationPromise)
-        return
-      }
-      const conn = this.sdkStores.connection.getState()
-      conn.setConnectionSecurity({ status: 'disconnected' })
-      conn.setError(msg, errorKind)
-      conn.setStatus('error')
-      throw err
-    }
-    await this.finishConnectedSession(jid, migrationPromise)
   }
 
   private async finishConnectedSession(
     jid: string,
     migrationPromise: Promise<unknown> | null,
+    expectedConnectGen?: number,
   ): Promise<void> {
+    const isStale = () =>
+      this.destroyed ||
+      this.accountJid !== jid ||
+      (expectedConnectGen !== undefined && expectedConnectGen !== this.connectGeneration)
     if (migrationPromise) {
       await migrationPromise
+      if (isStale()) return
     }
 
     // Hydrate the freshly connected account snapshot so stores reflect server state immediately.
     try {
+      const snapshotStartedJoinSeq = getLiveMucJoinSeq(this.sdkStores)
       const snap = await this.bridge.getSnapshot(jid)
+      if (isStale()) return
       const accSnap = snap.accounts.find(a => canonicalBareJid(a.accountJid) === jid)
       if (accSnap) {
-        this.hydrateFromSnapshot(accSnap)
+        this.hydrateFromSnapshot(accSnap, { snapshotStartedJoinSeq })
       }
-    } catch {
+    } catch (err) {
+      if (isStale() || isWorkerCrashedError(err)) return
       // Snapshot fetch is best-effort; incremental events will still keep stores current.
     }
 
-    if (this.destroyed || this.accountJid !== jid) return
+    if (isStale()) return
     if (!this.connected) {
       this.connected = true
       this.sdkStores.connection.getState().setStatus('online')
@@ -1892,13 +2057,14 @@ export class CoreBridgeClientAdapter {
     }
     this.startupReconnectInFlight = true
     this.startupReconnectAttempt += 1
+    const connectGen = this.connectGeneration
     try {
       await this.bridge.dispatch({ type: 'connect', account_jid: ctx.jid })
       if (this.destroyed || this.startupReconnectGeneration !== gen || this.accountJid !== ctx.jid) {
         return
       }
       this.cancelStartupReconnect()
-      await this.finishConnectedSession(ctx.jid, ctx.migrationPromise)
+      await this.finishConnectedSession(ctx.jid, ctx.migrationPromise, connectGen)
     } catch (err) {
       if (this.destroyed || this.startupReconnectGeneration !== gen || this.accountJid !== ctx.jid) {
         return
@@ -1932,7 +2098,16 @@ export class CoreBridgeClientAdapter {
   }
 
   async disconnect(options?: { invalidateFastToken?: boolean; purgeData?: boolean }): Promise<void> {
+    this.connectGeneration += 1
+    this.connectInFlight = false
+    this.awaitingBridgeInitInConnect = false
     const jid = this.accountJid
+    const mdsFlushPromise = this.flushPendingPrivateMdsDisplayed()
+    this.clearAllPrivateMdsTimers()
+    this.lastPublishedPrivateMds.clear()
+    this.roomReadConsentInFlight.clear()
+    this.roomReadConsentLastFetchedAt.clear()
+    this.roomReadForegroundRefreshInFlight = null
     this.cancelStartupReconnect()
     this.connected = false
     this.lastPresenceKey = null
@@ -1948,6 +2123,10 @@ export class CoreBridgeClientAdapter {
     this.rawStanzaCaptureEnabled = false
     this.trackedActiveChatId = null
     this.trackedActiveRoomJid = null
+    this.activeConversationMamQueried.clear()
+    this.activeConversationMamInFlight.clear()
+    this.trackedRoomSupportsMam.clear()
+    this.roomReadSentWatermarks.clear()
     this.activeHydrationGeneration.clear()
     this.rejectAllPendingRoomJoins('Disconnected')
     this.presenceActor.send({ type: 'DISCONNECT' })
@@ -1955,6 +2134,16 @@ export class CoreBridgeClientAdapter {
     this.sdkStores.connection.getState().setConnectionSecurity({ status: 'disconnected' })
 
     if (!jid) return
+    if (mdsFlushPromise) {
+      let mdsFlushTimer: ReturnType<typeof setTimeout> | null = null
+      await Promise.race([
+        mdsFlushPromise,
+        new Promise<void>(resolve => {
+          mdsFlushTimer = setTimeout(resolve, 500)
+        }),
+      ])
+      if (mdsFlushTimer !== null) clearTimeout(mdsFlushTimer)
+    }
     const invalidateFastToken = Boolean(options?.invalidateFastToken)
     if (options?.purgeData || invalidateFastToken) {
       this.lastConnectOptions = null
@@ -2090,9 +2279,12 @@ export class CoreBridgeClientAdapter {
 
   async retryPendingDecrypts(): Promise<void> {
     if (!this.accountJid) return
-    const snap = await this.bridge.getSnapshot(this.accountJid).catch(() => null)
-    const acc = snap?.accounts.find(a => canonicalBareJid(a.accountJid) === this.accountJid)
-    if (acc) this.hydrateFromSnapshot(acc)
+    const targetAccount = this.accountJid
+    const snapshotStartedJoinSeq = getLiveMucJoinSeq(this.sdkStores)
+    const snap = await this.bridge.getSnapshot(targetAccount).catch(() => null)
+    if (this.destroyed || this.accountJid !== targetAccount) return
+    const acc = snap?.accounts.find(a => canonicalBareJid(a.accountJid) === targetAccount)
+    if (acc) this.hydrateFromSnapshot(acc, { snapshotStartedJoinSeq })
   }
 
   /**
@@ -2204,12 +2396,18 @@ export class CoreBridgeClientAdapter {
 
   destroy(): void {
     if (this.destroyed) return
+    this.connectGeneration += 1
+    this.connectInFlight = false
+    this.awaitingBridgeInitInConnect = false
     this.cancelStartupReconnect()
     this.flushPendingDrafts()
+    void this.flushPendingPrivateMdsDisplayed()
     this.destroyed = true
     this.lastConnectOptions = null
     this.adminRequestGeneration += 1
     this.clearAllDraftTimers()
+    this.clearAllPrivateMdsTimers()
+    this.lastPublishedPrivateMds.clear()
     if (this.avatarHydrationTimer !== null) {
       clearTimeout(this.avatarHydrationTimer)
       this.avatarHydrationTimer = null
@@ -2228,13 +2426,21 @@ export class CoreBridgeClientAdapter {
     }
     this.avatarQueue.length = 0
     this.avatarInFlight.clear()
+    this.avatarNetworkInFlight.clear()
+    this.avatarLastRefreshAt.clear()
     this.avatarHydratedHashes.clear()
     this.avatarCachedMisses.clear()
     this.avatarNetworkFetchedJids.clear()
     this.avatarRetryTargets.clear()
+    this.previewRoomMessageInFlight.clear()
+    this.roomReadConsentInFlight.clear()
+    this.roomReadConsentLastFetchedAt.clear()
+    this.roomReadForegroundRefreshInFlight = null
     this.localSnapshotHydratedListeners.clear()
     this.rejectAllPendingRoomJoins('Client destroyed')
     this.roomReadListeners.clear()
+    this.roomReadSuppressedOff.clear()
+    this.roomReadSentWatermarks.clear()
     this.roomReadSaving.clear()
     this.roomReadErrors.clear()
     this.roomReadSharingCache.clear()
@@ -2251,6 +2457,8 @@ export class CoreBridgeClientAdapter {
     this.roomStoreUnsubscribe = null
     this.savedStoreUnsubscribe?.()
     this.savedStoreUnsubscribe = null
+    this.connectionStoreUnsubscribe?.()
+    this.connectionStoreUnsubscribe = null
     this.encryptionSettingsUnsubscribe?.()
     this.encryptionSettingsUnsubscribe = null
     this.roomOpenPgpPrefUnsubscribe?.()
@@ -2262,6 +2470,9 @@ export class CoreBridgeClientAdapter {
     clearPendingMucOccupants(this.sdkStores)
     this.trackedActiveChatId = null
     this.trackedActiveRoomJid = null
+    this.activeConversationMamQueried.clear()
+    this.activeConversationMamInFlight.clear()
+    this.trackedRoomSupportsMam.clear()
     this.activeHydrationGeneration.clear()
     this.trackedRoomRequireOpenPgp.clear()
     this.checkedEncryptedMessageKeys.clear()
@@ -2747,19 +2958,20 @@ export class CoreBridgeClientAdapter {
       max?: number
       maxAutoPages?: number
     } = {}) => {
+      const targetAccount = this.accountJid
       const targetJid = options.with ? canonicalBareJid(options.with) : null
       const max = options.max ?? 50
-      const startIso = options.start instanceof Date ? options.start.toISOString() : (options.start ?? null)
-      const endIso = options.end instanceof Date ? options.end.toISOString() : (options.end ?? null)
+      let startIso = options.start instanceof Date ? options.start.toISOString() : (options.start ?? null)
+      let endIso = options.end instanceof Date ? options.end.toISOString() : (options.end ?? null)
       // Match XEP-0313 / SDK MAM.ts default: when no cursor (`before`/`after`) or `start` is given,
       // send `before: ''` (<before/>) so the server returns the NEWEST page instead of oldest!
-      const effectiveBefore =
+      let effectiveBefore: string | null =
         options.before !== undefined
           ? options.before
           : options.after === undefined && options.start === undefined
             ? ''
             : null
-      const isForwardWalk = options.after !== undefined || (options.start !== undefined && effectiveBefore === null)
+      let isForwardWalk = options.after !== undefined || (options.start !== undefined && effectiveBefore === null)
       const maxAutoPages =
         isForwardWalk && typeof options.maxAutoPages === 'number' && options.maxAutoPages > 1
           ? Math.floor(options.maxAutoPages)
@@ -2773,147 +2985,238 @@ export class CoreBridgeClientAdapter {
         rsm?: { first?: string | null; last?: string | null; count?: number | null }
       }
 
-      let currentAfter: string | null = options.after ?? null
-      let pagesFetched = 0
-      let res: MamFetchResp | undefined
-      let firstPageFirst: string | undefined
-      let lastPageLast: string | undefined
-      let collectedInlineMessages: MessageRecord[] | null = null
+      if (targetJid) {
+        this.sdkStores.chat.getState().setMAMError(targetJid, null)
+        this.sdkStores.chat.getState().setMAMLoading(targetJid, true)
+      }
 
-      do {
-        res = await this.bridge.dispatch<MamFetchResp>({
-          type: 'fetchMam',
-          account_jid: this.accountJid,
-          with: targetJid,
-          start: startIso,
-          end: endIso,
-          before: effectiveBefore,
-          after: currentAfter,
-          max,
-        })
-        pagesFetched += 1
-        const pageFirst = res?.rsm?.first ?? res?.first ?? undefined
-        const pageLast = res?.rsm?.last ?? res?.last ?? undefined
-        if (firstPageFirst === undefined && pageFirst !== undefined) {
-          firstPageFirst = pageFirst
-        }
-        if (pageLast !== undefined) {
-          lastPageLast = pageLast
-        }
-        if (Array.isArray(res?.messages)) {
-          if (collectedInlineMessages === null) {
-            collectedInlineMessages = [...res.messages]
-          } else {
-            collectedInlineMessages.push(...res.messages)
-          }
-        }
-        if (
-          !isForwardWalk ||
-          res?.complete !== false ||
-          pagesFetched >= maxAutoPages ||
-          !pageLast ||
-          pageLast === currentAfter
-        ) {
-          break
-        }
-        currentAfter = pageLast
-      } while (pagesFetched < maxAutoPages)
+      try {
+        let currentAfter: string | null = options.after ?? null
+        let currentBefore: string | null = effectiveBefore
+        let degradedToFetchLatest = false
+        let pagesFetched = 0
+        let backwardSignalPages = 0
+        let res: MamFetchResp | undefined
+        let firstPageFirst: string | undefined
+        let lastPageLast: string | undefined
+        let collectedInlineMessages: MessageRecord[] | null = null
 
-      let rows: SdkMessage[]
-      if (collectedInlineMessages !== null) {
-        rows = collectedInlineMessages.map(mapChatMessageRecord)
-      } else if (targetJid) {
-        const startMs = parseTimestampMs(options.start)
-        const endMs = parseTimestampMs(options.end)
-        const existing = this.sdkStores.chat.getState().messages.get(targetJid) ?? []
-        if (options.after) {
-          const anchor = existing.find(
-            m => m.stanzaId === options.after || m.id === options.after,
-          )
-          const anchorTsMs = anchor ? anchor.timestamp.getTime() : null
-          const fetchLimit = Math.max(max * pagesFetched + 50, 200)
-          const loaded = await this.messages
-            .loadMessages(targetJid, endMs !== null ? endMs + 1 : null, fetchLimit)
-            .catch(() => [] as MessageRecord[])
-          const sortedLoaded = loaded
-            .slice()
-            .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
-          let afterSlice = sortedLoaded
-          const anchorIdx = sortedLoaded.findIndex(
-            r => r.stanza_id === options.after || r.id === options.after,
-          )
-          if (anchorIdx >= 0) {
-            afterSlice = sortedLoaded.slice(anchorIdx + 1)
-          } else if (anchor && anchorTsMs !== null) {
-            afterSlice = sortedLoaded.filter(
-              r =>
-                r.id !== anchor.id &&
-                r.stanza_id !== options.after &&
-                (r.timestamp_ms > anchorTsMs ||
-                  (r.timestamp_ms === anchorTsMs && r.id.localeCompare(anchor.id) > 0)),
-            )
-          }
-          rows = afterSlice
-            .filter(r => {
-              if (startMs !== null && r.timestamp_ms < startMs) return false
-              if (endMs !== null && r.timestamp_ms > endMs) return false
-              return true
+        while (true) {
+          try {
+            res = await this.bridge.dispatch<MamFetchResp>({
+              type: 'fetchMam',
+              account_jid: targetAccount,
+              with: targetJid,
+              start: startIso,
+              end: endIso,
+              before: currentBefore,
+              after: currentAfter,
+              max,
             })
-            .map(mapChatMessageRecord)
-        } else {
-          let beforeTsMs: number | null = endMs !== null ? endMs + 1 : null
-          let beforeId: string | null = null
-          if (beforeTsMs === null && options.before) {
-            const anchor = existing.find(
-              m => m.stanzaId === options.before || m.id === options.before,
-            )
-            if (anchor) {
-              beforeTsMs = anchor.timestamp.getTime()
-              beforeId = anchor.id
-            } else if (existing.length > 0) {
-              beforeTsMs = existing[0].timestamp.getTime()
-              beforeId = existing[0].id
+            if (this.destroyed || this.accountJid !== targetAccount) {
+              return { messages: [], complete: true, page: {} }
+            }
+          } catch (err) {
+            if (this.destroyed || this.accountJid !== targetAccount) {
+              return { messages: [], complete: true, page: {} }
+            }
+            const hasPurgeableAnchor =
+              pagesFetched === 0 &&
+              !degradedToFetchLatest &&
+              Boolean(currentAfter || (currentBefore !== null && currentBefore !== ''))
+            if (targetJid && hasPurgeableAnchor && isMamItemNotFoundError(err)) {
+              if (currentAfter) {
+                this.emitSDK('chat:history-anchor-purged', {
+                  conversationId: targetJid,
+                  after: currentAfter,
+                })
+              } else if (currentBefore) {
+                this.emitSDK('chat:history-coverage-purged', {
+                  conversationId: targetJid,
+                  before: currentBefore,
+                })
+              }
+              degradedToFetchLatest = true
+              currentBefore = ''
+              effectiveBefore = ''
+              currentAfter = null
+              startIso = null
+              endIso = null
+              isForwardWalk = false
+              continue
+            }
+            if (targetJid) {
+              this.sdkStores.chat
+                .getState()
+                .setMAMError(targetJid, err instanceof Error ? err.message : String(err))
+            }
+            throw err
+          }
+
+          pagesFetched += 1
+          const pageFirst = res?.rsm?.first ?? res?.first ?? undefined
+          const pageLast = res?.rsm?.last ?? res?.last ?? undefined
+          if (isForwardWalk) {
+            if (firstPageFirst === undefined && pageFirst !== undefined) {
+              firstPageFirst = pageFirst
+            }
+            if (pageLast !== undefined) {
+              lastPageLast = pageLast
+            }
+          } else {
+            if (pageFirst !== undefined) {
+              firstPageFirst = pageFirst
+            }
+            if (lastPageLast === undefined && pageLast !== undefined) {
+              lastPageLast = pageLast
             }
           }
-          const loaded = await this.messages
-            .loadMessages(targetJid, beforeTsMs, Math.max(max * pagesFetched, 100), beforeId)
-            .catch(() => [] as MessageRecord[])
-          rows = loaded
-            .filter(r => {
-              if (startMs !== null && r.timestamp_ms < startMs) return false
-              if (endMs !== null && r.timestamp_ms > endMs) return false
-              return true
-            })
-            .map(mapChatMessageRecord)
+          if (Array.isArray(res?.messages)) {
+            if (collectedInlineMessages === null) {
+              collectedInlineMessages = [...res.messages]
+            } else {
+              collectedInlineMessages.push(...res.messages)
+            }
+          }
+
+          if (isForwardWalk) {
+            if (
+              res?.complete !== false ||
+              pagesFetched >= maxAutoPages ||
+              !pageLast ||
+              pageLast === currentAfter
+            ) {
+              break
+            }
+            currentAfter = pageLast
+          } else {
+            const isSignalOnlyPage =
+              Array.isArray(res?.messages) &&
+              res.messages.length === 0 &&
+              res.complete === false &&
+              Boolean(pageFirst) &&
+              pageFirst !== currentBefore
+            if (!isSignalOnlyPage || backwardSignalPages >= MAX_SIGNAL_ONLY_BACKWARD_PAGES) {
+              break
+            }
+            backwardSignalPages += 1
+            currentBefore = pageFirst!
+          }
         }
-      } else {
-        rows = []
-      }
-      const complete = res?.complete ?? true
-      const page = {
-        first: firstPageFirst,
-        last: lastPageLast,
-      }
-      if (targetJid) {
-        const isFetchLatest =
-          effectiveBefore === '' && !options.after && !options.start && !options.end
-        const direction =
-          effectiveBefore !== null || (options.end !== undefined && !options.start && !options.after)
-            ? 'backward'
-            : 'forward'
-        this.sdkStores.chat.getState().mergeMAMMessages(
-          targetJid,
-          rows,
-          page,
+
+        let rows: SdkMessage[]
+        if (collectedInlineMessages !== null) {
+          rows = collectedInlineMessages.map(mapChatMessageRecord)
+        } else if (targetJid) {
+          const startMs = degradedToFetchLatest ? null : parseTimestampMs(options.start)
+          const endMs = degradedToFetchLatest ? null : parseTimestampMs(options.end)
+          const existing = this.sdkStores.chat.getState().messages.get(targetJid) ?? []
+          if (!degradedToFetchLatest && options.after) {
+            const anchor = existing.find(
+              m => m.stanzaId === options.after || m.id === options.after,
+            )
+            const anchorTsMs = anchor ? anchor.timestamp.getTime() : null
+            const fetchLimit = Math.max(max * pagesFetched + 50, 200)
+            const loaded = await this.messages
+              .loadMessages(targetJid, endMs !== null ? endMs + 1 : null, fetchLimit)
+              .catch(() => [] as MessageRecord[])
+            if (this.destroyed || this.accountJid !== targetAccount) {
+              return { messages: [], complete: true, page: {} }
+            }
+            const sortedLoaded = loaded
+              .slice()
+              .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
+            let afterSlice = sortedLoaded
+            const anchorIdx = sortedLoaded.findIndex(
+              r => r.stanza_id === options.after || r.id === options.after,
+            )
+            if (anchorIdx >= 0) {
+              afterSlice = sortedLoaded.slice(anchorIdx + 1)
+            } else if (anchor && anchorTsMs !== null) {
+              afterSlice = sortedLoaded.filter(
+                r =>
+                  r.id !== anchor.id &&
+                  r.stanza_id !== options.after &&
+                  (r.timestamp_ms > anchorTsMs ||
+                    (r.timestamp_ms === anchorTsMs && r.id.localeCompare(anchor.id) > 0)),
+              )
+            }
+            rows = afterSlice
+              .filter(r => {
+                if (startMs !== null && r.timestamp_ms < startMs) return false
+                if (endMs !== null && r.timestamp_ms > endMs) return false
+                return true
+              })
+              .map(mapChatMessageRecord)
+          } else {
+            let beforeTsMs: number | null = endMs !== null ? endMs + 1 : null
+            let beforeId: string | null = null
+            if (!degradedToFetchLatest && beforeTsMs === null && options.before) {
+              const anchor = existing.find(
+                m => m.stanzaId === options.before || m.id === options.before,
+              )
+              if (anchor) {
+                beforeTsMs = anchor.timestamp.getTime()
+                beforeId = anchor.id
+              } else if (existing.length > 0) {
+                beforeTsMs = existing[0].timestamp.getTime()
+                beforeId = existing[0].id
+              }
+            }
+            const loaded = await this.messages
+              .loadMessages(targetJid, beforeTsMs, Math.max(max * pagesFetched, 100), beforeId)
+              .catch(() => [] as MessageRecord[])
+            if (this.destroyed || this.accountJid !== targetAccount) {
+              return { messages: [], complete: true, page: {} }
+            }
+            rows = loaded
+              .filter(r => {
+                if (startMs !== null && r.timestamp_ms < startMs) return false
+                if (endMs !== null && r.timestamp_ms > endMs) return false
+                return true
+              })
+              .map(mapChatMessageRecord)
+          }
+        } else {
+          rows = []
+        }
+        if (this.destroyed || this.accountJid !== targetAccount) {
+          return { messages: [], complete: true, page: {} }
+        }
+        const complete = res?.complete ?? true
+        const page = {
+          first: firstPageFirst,
+          last: lastPageLast,
+        }
+        if (targetJid) {
+          const isFetchLatest =
+            degradedToFetchLatest ||
+            (effectiveBefore === '' && !options.after && !options.start && !options.end)
+          const direction =
+            degradedToFetchLatest ||
+            effectiveBefore !== null ||
+            (options.end !== undefined && !options.start && !options.after)
+              ? 'backward'
+              : 'forward'
+          this.sdkStores.chat.getState().mergeMAMMessages(
+            targetJid,
+            rows,
+            page,
+            complete,
+            direction,
+            { isFetchLatest },
+          )
+        }
+        return {
+          messages: rows,
           complete,
-          direction,
-          { isFetchLatest },
-        )
-      }
-      return {
-        messages: rows,
-        complete,
-        page,
+          page,
+          ...(degradedToFetchLatest ? { degradedToFetchLatest: true } : {}),
+        }
+      } finally {
+        if (targetJid && !this.destroyed && this.accountJid === targetAccount) {
+          this.sdkStores.chat.getState().setMAMLoading(targetJid, false)
+        }
       }
     },
 
@@ -2938,21 +3241,22 @@ export class CoreBridgeClientAdapter {
         maxAutoPages?: number
       },
     ) => {
+      const targetAccount = this.accountJid
       const roomJid =
         typeof roomJidOrOptions === 'string' ? roomJidOrOptions : roomJidOrOptions.roomJid
       const options =
         typeof roomJidOrOptions === 'string' ? (maybeOptions ?? {}) : roomJidOrOptions
       const cleanRoom = canonicalBareJid(roomJid)
       const max = typeof options.max === 'number' ? options.max : 50
-      const startIso = options.start instanceof Date ? options.start.toISOString() : (options.start ?? null)
-      const endIso = options.end instanceof Date ? options.end.toISOString() : (options.end ?? null)
-      const effectiveBefore =
+      let startIso = options.start instanceof Date ? options.start.toISOString() : (options.start ?? null)
+      let endIso = options.end instanceof Date ? options.end.toISOString() : (options.end ?? null)
+      let effectiveBefore: string | null =
         options.before !== undefined
           ? options.before
           : options.after === undefined && options.start === undefined
             ? ''
             : null
-      const isForwardWalk = options.after !== undefined || (options.start !== undefined && effectiveBefore === null)
+      let isForwardWalk = options.after !== undefined || (options.start !== undefined && effectiveBefore === null)
       const maxAutoPages =
         isForwardWalk && typeof options.maxAutoPages === 'number' && options.maxAutoPages > 1
           ? Math.floor(options.maxAutoPages)
@@ -2966,146 +3270,233 @@ export class CoreBridgeClientAdapter {
         rsm?: { first?: string | null; last?: string | null; count?: number | null }
       }
 
-      let currentAfter: string | null = options.after ?? null
-      let pagesFetched = 0
-      let res: MamFetchResp | undefined
-      let firstPageFirst: string | undefined
-      let lastPageLast: string | undefined
-      let collectedInlineMessages: MessageRecord[] | null = null
+      this.sdkStores.room.getState().setRoomMAMError(cleanRoom, null)
+      this.sdkStores.room.getState().setRoomMAMLoading(cleanRoom, true)
 
-      do {
-        res = await this.bridge.dispatch<MamFetchResp>({
-          type: 'fetchMam',
-          account_jid: this.accountJid,
-          archive_jid: cleanRoom,
-          start: startIso,
-          end: endIso,
-          before: effectiveBefore,
-          after: currentAfter,
-          max,
-        })
-        pagesFetched += 1
-        const pageFirst = res?.rsm?.first ?? res?.first ?? undefined
-        const pageLast = res?.rsm?.last ?? res?.last ?? undefined
-        if (firstPageFirst === undefined && pageFirst !== undefined) {
-          firstPageFirst = pageFirst
-        }
-        if (pageLast !== undefined) {
-          lastPageLast = pageLast
-        }
-        if (Array.isArray(res?.messages)) {
-          if (collectedInlineMessages === null) {
-            collectedInlineMessages = [...res.messages]
-          } else {
-            collectedInlineMessages.push(...res.messages)
-          }
-        }
-        if (
-          !isForwardWalk ||
-          res?.complete !== false ||
-          pagesFetched >= maxAutoPages ||
-          !pageLast ||
-          pageLast === currentAfter
-        ) {
-          break
-        }
-        currentAfter = pageLast
-      } while (pagesFetched < maxAutoPages)
+      try {
+        let currentAfter: string | null = options.after ?? null
+        let currentBefore: string | null = effectiveBefore
+        let degradedToFetchLatest = false
+        let pagesFetched = 0
+        let backwardSignalPages = 0
+        let res: MamFetchResp | undefined
+        let firstPageFirst: string | undefined
+        let lastPageLast: string | undefined
+        let collectedInlineMessages: MessageRecord[] | null = null
 
-      const existingRoom = this.sdkStores.room.getState().getRoom(cleanRoom)
-      const mapRoomMsg = (r: MessageRecord) =>
-        mapRoomMessageRecordWithOwnNick(r, existingRoom?.nickname, existingRoom?.occupantIdToNick)
-      let rows: SdkRoomMessage[]
-      if (collectedInlineMessages !== null) {
-        rows = collectedInlineMessages.map(mapRoomMsg)
-      } else {
-        const startMs = parseTimestampMs(options.start)
-        const endMs = parseTimestampMs(options.end)
-        const existing = this.sdkStores.room.getState().messages.get(cleanRoom) ?? []
-        if (options.after) {
-          const anchor = existing.find(
-            m => m.stanzaId === options.after || m.id === options.after,
-          )
-          const anchorTsMs = anchor ? anchor.timestamp.getTime() : null
-          const fetchLimit = Math.max(max * pagesFetched + 50, 200)
-          const loaded = await this.messages
-            .loadMessages(cleanRoom, endMs !== null ? endMs + 1 : null, fetchLimit)
-            .catch(() => [] as MessageRecord[])
-          const sortedLoaded = loaded
-            .slice()
-            .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
-          let afterSlice = sortedLoaded
-          const anchorIdx = sortedLoaded.findIndex(
-            r => r.stanza_id === options.after || r.id === options.after,
-          )
-          if (anchorIdx >= 0) {
-            afterSlice = sortedLoaded.slice(anchorIdx + 1)
-          } else if (anchor && anchorTsMs !== null) {
-            afterSlice = sortedLoaded.filter(
-              r =>
-                r.id !== anchor.id &&
-                r.stanza_id !== options.after &&
-                (r.timestamp_ms > anchorTsMs ||
-                  (r.timestamp_ms === anchorTsMs && r.id.localeCompare(anchor.id) > 0)),
-            )
-          }
-          rows = afterSlice
-            .filter(r => {
-              if (startMs !== null && r.timestamp_ms < startMs) return false
-              if (endMs !== null && r.timestamp_ms > endMs) return false
-              return true
+        while (true) {
+          try {
+            res = await this.bridge.dispatch<MamFetchResp>({
+              type: 'fetchMam',
+              account_jid: targetAccount,
+              archive_jid: cleanRoom,
+              start: startIso,
+              end: endIso,
+              before: currentBefore,
+              after: currentAfter,
+              max,
             })
-            .map(mapRoomMsg)
-        } else {
-          let beforeTsMs: number | null = endMs !== null ? endMs + 1 : null
-          let beforeId: string | null = null
-          if (beforeTsMs === null && options.before) {
-            const anchor = existing.find(
-              m => m.stanzaId === options.before || m.id === options.before,
-            )
-            if (anchor) {
-              beforeTsMs = anchor.timestamp.getTime()
-              beforeId = anchor.id
-            } else if (existing.length > 0) {
-              beforeTsMs = existing[0].timestamp.getTime()
-              beforeId = existing[0].id
+            if (this.destroyed || this.accountJid !== targetAccount) {
+              return { messages: [], complete: true, page: {} }
+            }
+          } catch (err) {
+            if (this.destroyed || this.accountJid !== targetAccount) {
+              return { messages: [], complete: true, page: {} }
+            }
+            const hasPurgeableAnchor =
+              pagesFetched === 0 &&
+              !degradedToFetchLatest &&
+              Boolean(currentAfter || (currentBefore !== null && currentBefore !== ''))
+            if (hasPurgeableAnchor && isMamItemNotFoundError(err)) {
+              if (currentAfter) {
+                this.emitSDK('room:history-anchor-purged', {
+                  roomJid: cleanRoom,
+                  after: currentAfter,
+                })
+              } else if (currentBefore) {
+                this.emitSDK('room:history-coverage-purged', {
+                  roomJid: cleanRoom,
+                  before: currentBefore,
+                })
+              }
+              degradedToFetchLatest = true
+              currentBefore = ''
+              effectiveBefore = ''
+              currentAfter = null
+              startIso = null
+              endIso = null
+              isForwardWalk = false
+              continue
+            }
+            this.sdkStores.room
+              .getState()
+              .setRoomMAMError(cleanRoom, err instanceof Error ? err.message : String(err))
+            throw err
+          }
+
+          pagesFetched += 1
+          const pageFirst = res?.rsm?.first ?? res?.first ?? undefined
+          const pageLast = res?.rsm?.last ?? res?.last ?? undefined
+          if (isForwardWalk) {
+            if (firstPageFirst === undefined && pageFirst !== undefined) {
+              firstPageFirst = pageFirst
+            }
+            if (pageLast !== undefined) {
+              lastPageLast = pageLast
+            }
+          } else {
+            if (pageFirst !== undefined) {
+              firstPageFirst = pageFirst
+            }
+            if (lastPageLast === undefined && pageLast !== undefined) {
+              lastPageLast = pageLast
             }
           }
-          const loaded = await this.messages
-            .loadMessages(cleanRoom, beforeTsMs, Math.max(max * pagesFetched, 100), beforeId)
-            .catch(() => [] as MessageRecord[])
-          rows = loaded
-            .filter(r => {
-              if (startMs !== null && r.timestamp_ms < startMs) return false
-              if (endMs !== null && r.timestamp_ms > endMs) return false
-              return true
-            })
-            .map(mapRoomMsg)
+          if (Array.isArray(res?.messages)) {
+            if (collectedInlineMessages === null) {
+              collectedInlineMessages = [...res.messages]
+            } else {
+              collectedInlineMessages.push(...res.messages)
+            }
+          }
+
+          if (isForwardWalk) {
+            if (
+              res?.complete !== false ||
+              pagesFetched >= maxAutoPages ||
+              !pageLast ||
+              pageLast === currentAfter
+            ) {
+              break
+            }
+            currentAfter = pageLast
+          } else {
+            const isSignalOnlyPage =
+              Array.isArray(res?.messages) &&
+              res.messages.length === 0 &&
+              res.complete === false &&
+              Boolean(pageFirst) &&
+              pageFirst !== currentBefore
+            if (!isSignalOnlyPage || backwardSignalPages >= MAX_SIGNAL_ONLY_BACKWARD_PAGES) {
+              break
+            }
+            backwardSignalPages += 1
+            currentBefore = pageFirst!
+          }
         }
-      }
-      const complete = res?.complete ?? true
-      const page = {
-        first: firstPageFirst,
-        last: lastPageLast,
-      }
-      const isFetchLatest =
-        effectiveBefore === '' && !options.after && !options.start && !options.end
-      const direction =
-        effectiveBefore !== null || (options.end !== undefined && !options.start && !options.after)
-          ? 'backward'
-          : 'forward'
-      this.sdkStores.room.getState().mergeRoomMAMMessages(
-        cleanRoom,
-        rows,
-        page,
-        complete,
-        direction,
-        { isFetchLatest },
-      )
-      return {
-        messages: rows,
-        complete,
-        page,
+
+        const existingRoom = this.sdkStores.room.getState().getRoom(cleanRoom)
+        const mapRoomMsg = (r: MessageRecord) =>
+          mapRoomMessageRecordWithOwnNick(r, existingRoom?.nickname, existingRoom?.occupantIdToNick)
+        let rows: SdkRoomMessage[]
+        if (collectedInlineMessages !== null) {
+          rows = collectedInlineMessages.map(mapRoomMsg)
+        } else {
+          const startMs = degradedToFetchLatest ? null : parseTimestampMs(options.start)
+          const endMs = degradedToFetchLatest ? null : parseTimestampMs(options.end)
+          const existing = this.sdkStores.room.getState().messages.get(cleanRoom) ?? []
+          if (!degradedToFetchLatest && options.after) {
+            const anchor = existing.find(
+              m => m.stanzaId === options.after || m.id === options.after,
+            )
+            const anchorTsMs = anchor ? anchor.timestamp.getTime() : null
+            const fetchLimit = Math.max(max * pagesFetched + 50, 200)
+            const loaded = await this.messages
+              .loadMessages(cleanRoom, endMs !== null ? endMs + 1 : null, fetchLimit)
+              .catch(() => [] as MessageRecord[])
+            if (this.destroyed || this.accountJid !== targetAccount) {
+              return { messages: [], complete: true, page: {} }
+            }
+            const sortedLoaded = loaded
+              .slice()
+              .sort((a, b) => a.timestamp_ms - b.timestamp_ms || a.id.localeCompare(b.id))
+            let afterSlice = sortedLoaded
+            const anchorIdx = sortedLoaded.findIndex(
+              r => r.stanza_id === options.after || r.id === options.after,
+            )
+            if (anchorIdx >= 0) {
+              afterSlice = sortedLoaded.slice(anchorIdx + 1)
+            } else if (anchor && anchorTsMs !== null) {
+              afterSlice = sortedLoaded.filter(
+                r =>
+                  r.id !== anchor.id &&
+                  r.stanza_id !== options.after &&
+                  (r.timestamp_ms > anchorTsMs ||
+                    (r.timestamp_ms === anchorTsMs && r.id.localeCompare(anchor.id) > 0)),
+              )
+            }
+            rows = afterSlice
+              .filter(r => {
+                if (startMs !== null && r.timestamp_ms < startMs) return false
+                if (endMs !== null && r.timestamp_ms > endMs) return false
+                return true
+              })
+              .map(mapRoomMsg)
+          } else {
+            let beforeTsMs: number | null = endMs !== null ? endMs + 1 : null
+            let beforeId: string | null = null
+            if (!degradedToFetchLatest && beforeTsMs === null && options.before) {
+              const anchor = existing.find(
+                m => m.stanzaId === options.before || m.id === options.before,
+              )
+              if (anchor) {
+                beforeTsMs = anchor.timestamp.getTime()
+                beforeId = anchor.id
+              } else if (existing.length > 0) {
+                beforeTsMs = existing[0].timestamp.getTime()
+                beforeId = existing[0].id
+              }
+            }
+            const loaded = await this.messages
+              .loadMessages(cleanRoom, beforeTsMs, Math.max(max * pagesFetched, 100), beforeId)
+              .catch(() => [] as MessageRecord[])
+            if (this.destroyed || this.accountJid !== targetAccount) {
+              return { messages: [], complete: true, page: {} }
+            }
+            rows = loaded
+              .filter(r => {
+                if (startMs !== null && r.timestamp_ms < startMs) return false
+                if (endMs !== null && r.timestamp_ms > endMs) return false
+                return true
+              })
+              .map(mapRoomMsg)
+          }
+        }
+        if (this.destroyed || this.accountJid !== targetAccount) {
+          return { messages: [], complete: true, page: {} }
+        }
+        const complete = res?.complete ?? true
+        const page = {
+          first: firstPageFirst,
+          last: lastPageLast,
+        }
+        const isFetchLatest =
+          degradedToFetchLatest ||
+          (effectiveBefore === '' && !options.after && !options.start && !options.end)
+        const direction =
+          degradedToFetchLatest ||
+          effectiveBefore !== null ||
+          (options.end !== undefined && !options.start && !options.after)
+            ? 'backward'
+            : 'forward'
+        this.sdkStores.room.getState().mergeRoomMAMMessages(
+          cleanRoom,
+          rows,
+          page,
+          complete,
+          direction,
+          { isFetchLatest },
+        )
+        return {
+          messages: rows,
+          complete,
+          page,
+          ...(degradedToFetchLatest ? { degradedToFetchLatest: true } : {}),
+        }
+      } finally {
+        if (!this.destroyed && this.accountJid === targetAccount) {
+          this.sdkStores.room.getState().setRoomMAMLoading(cleanRoom, false)
+        }
       }
     },
 
@@ -3180,7 +3571,7 @@ export class CoreBridgeClientAdapter {
       }
 
       const opts = queryOrOptions
-      const res = await this.bridge.dispatch<MessageRecord[]>({
+      const localRes = await this.bridge.dispatch<MessageRecord[]>({
         type: 'searchMessages',
         account_jid: this.accountJid,
         query: opts.query,
@@ -3190,7 +3581,7 @@ export class CoreBridgeClientAdapter {
       const startMs = opts.start ? Date.parse(opts.start) : Number.NaN
       const endMs = opts.end ? Date.parse(opts.end) : Number.NaN
       const knownRooms = this.sdkStores.room.getState().rooms
-      const rows = (Array.isArray(res) ? res : [])
+      const localRows = (Array.isArray(localRes) ? localRes : [])
         .filter(r => {
           if (
             knownRooms.has(canonicalBareJid(r.conversation_jid)) ||
@@ -3204,12 +3595,46 @@ export class CoreBridgeClientAdapter {
           return true
         })
         .map(mapChatMessageRecord)
+
+      if (this.connected && this.accountJid && opts.query && this.supportsMamFulltextSearch()) {
+        try {
+          const remote = await this.executeMamFulltextQuery({
+            query: opts.query,
+            withJid: opts.with ? canonicalBareJid(opts.with) : undefined,
+            start: opts.start,
+            end: opts.end,
+            before: opts.before,
+            max: opts.max ?? 50,
+          })
+          const merged = new Map<string, SdkMessage>()
+          for (const m of remote.chatMessages) {
+            merged.set(m.stanzaId ?? m.id, m)
+          }
+          if (!opts.before) {
+            for (const m of localRows) {
+              const key = m.stanzaId ?? m.id
+              if (!merged.has(key)) merged.set(key, m)
+            }
+          }
+          const rows = [...merged.values()].sort(
+            (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+          )
+          return {
+            messages: rows,
+            complete: remote.complete,
+            page: remote.page,
+          }
+        } catch {
+          // Fall back to local search when server rejects fulltext IQ.
+        }
+      }
+
       return {
-        messages: rows,
+        messages: localRows,
         complete: true,
         page: {
-          first: rows[0]?.stanzaId ?? rows[0]?.id,
-          last: rows[rows.length - 1]?.stanzaId ?? rows[rows.length - 1]?.id,
+          first: localRows[0]?.stanzaId ?? localRows[0]?.id,
+          last: localRows[localRows.length - 1]?.stanzaId ?? localRows[localRows.length - 1]?.id,
         },
       }
     },
@@ -3222,7 +3647,7 @@ export class CoreBridgeClientAdapter {
       page: { first?: string; last?: string }
     }> => {
       const cleanRoom = canonicalBareJid(options.roomJid)
-      const res = await this.bridge.dispatch<MessageRecord[]>({
+      const localRes = await this.bridge.dispatch<MessageRecord[]>({
         type: 'searchMessages',
         account_jid: this.accountJid,
         query: options.query,
@@ -3232,7 +3657,7 @@ export class CoreBridgeClientAdapter {
       const startMs = options.start ? Date.parse(options.start) : Number.NaN
       const endMs = options.end ? Date.parse(options.end) : Number.NaN
       const existingRoom = this.sdkStores.room.getState().getRoom(cleanRoom)
-      const rows = (Array.isArray(res) ? res : [])
+      const localRows = (Array.isArray(localRes) ? localRes : [])
         .filter(r => {
           if (Number.isFinite(startMs) && r.timestamp_ms < startMs) return false
           if (Number.isFinite(endMs) && r.timestamp_ms > endMs) return false
@@ -3241,12 +3666,47 @@ export class CoreBridgeClientAdapter {
         .map(r =>
           mapRoomMessageRecordWithOwnNick(r, existingRoom?.nickname, existingRoom?.occupantIdToNick),
         )
+
+      if (this.connected && this.accountJid && options.query && this.supportsMamFulltextSearch()) {
+        try {
+          const remote = await this.executeMamFulltextQuery({
+            query: options.query,
+            archiveJid: cleanRoom,
+            start: options.start,
+            end: options.end,
+            before: options.before,
+            max: options.max ?? 50,
+            ownNick: existingRoom?.nickname,
+          })
+          const merged = new Map<string, SdkRoomMessage>()
+          for (const m of remote.roomMessages) {
+            merged.set(m.stanzaId ?? m.id, m)
+          }
+          if (!options.before) {
+            for (const m of localRows) {
+              const key = m.stanzaId ?? m.id
+              if (!merged.has(key)) merged.set(key, m)
+            }
+          }
+          const rows = [...merged.values()].sort(
+            (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+          )
+          return {
+            messages: rows,
+            complete: remote.complete,
+            page: remote.page,
+          }
+        } catch {
+          // Fall back to local search when room archive rejects fulltext IQ.
+        }
+      }
+
       return {
-        messages: rows,
+        messages: localRows,
         complete: true,
         page: {
-          first: rows[0]?.stanzaId ?? rows[0]?.id,
-          last: rows[rows.length - 1]?.stanzaId ?? rows[rows.length - 1]?.id,
+          first: localRows[0]?.stanzaId ?? localRows[0]?.id,
+          last: localRows[localRows.length - 1]?.stanzaId ?? localRows[localRows.length - 1]?.id,
         },
       }
     },
@@ -3520,22 +3980,26 @@ export class CoreBridgeClientAdapter {
     },
 
     setDraft: async (conversationJid: string, draftText: string | null): Promise<void> => {
+      if (this.destroyed) return
+      const targetAccount = this.accountJid
       const convJid = canonicalBareJid(conversationJid)
       this.inFlightDraftCounts.set(convJid, (this.inFlightDraftCounts.get(convJid) ?? 0) + 1)
       try {
         await this.bridge.dispatch({
           type: 'setDraft',
-          account_jid: this.accountJid,
+          account_jid: targetAccount,
           conversation_jid: convJid,
           draft_text: draftText,
           is_groupchat: this.resolveIsGroupchat(convJid),
         })
       } finally {
-        const cur = this.inFlightDraftCounts.get(convJid) ?? 0
-        if (cur <= 1) {
-          this.inFlightDraftCounts.delete(convJid)
-        } else {
-          this.inFlightDraftCounts.set(convJid, cur - 1)
+        if (!this.destroyed && this.accountJid === targetAccount) {
+          const cur = this.inFlightDraftCounts.get(convJid) ?? 0
+          if (cur <= 1) {
+            this.inFlightDraftCounts.delete(convJid)
+          } else {
+            this.inFlightDraftCounts.set(convJid, cur - 1)
+          }
         }
       }
     },
@@ -3599,6 +4063,13 @@ export class CoreBridgeClientAdapter {
         typeof isGroupchat === 'boolean'
           ? isGroupchat
           : this.sdkStores.room.getState().rooms.has(target)
+      // Never leak a cleartext <easter-egg/> stanza when the conversation is OpenPGP-encrypted.
+      if (isRoom && this.isOpenPgpRequiredRoom(target)) {
+        throw new E2EEEncryptionRequiredError({ kind: 'muc', room: target, participants: [] })
+      }
+      if (!isRoom && (await this.shouldEncryptConversation(target, false))) {
+        throw new E2EEEncryptionRequiredError({ kind: 'direct', peer: target })
+      }
       const msgType = isRoom ? 'groupchat' : 'chat'
       const stanzaId = `egg-${Date.now()}-${generateRandomSlug(6)}`
       await this.server.sendRawXml(
@@ -3696,6 +4167,7 @@ export class CoreBridgeClientAdapter {
       | { kind: 'absent' }
       | { kind: 'unknown' }
     > => {
+      const targetAccount = this.accountJid
       const convJid = canonicalBareJid(conversationId)
       const expectedFrom = ref.from ? canonicalBareJid(ref.from) : null
       const matches = (m: SdkMessage): boolean => {
@@ -3707,7 +4179,7 @@ export class CoreBridgeClientAdapter {
         return false
       }
       const projectChatContext = (items: SdkMessage[]) => {
-        if (items.length === 0) return
+        if (items.length === 0 || this.destroyed || this.accountJid !== targetAccount) return
         this.runCoreProjection(() => {
           const chatState = this.sdkStores.chat.getState()
           for (const msg of items) {
@@ -3728,6 +4200,7 @@ export class CoreBridgeClientAdapter {
         const cached = (await this.messages.loadMessages(convJid, beforeMs, 100)).map(
           mapChatMessageRecord,
         )
+        if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
         const cacheHit = cached.find(matches)
         if (cacheHit) {
           if (cacheHit.isRetracted) return { kind: 'absent' }
@@ -3735,6 +4208,7 @@ export class CoreBridgeClientAdapter {
           return { kind: 'found', message: cacheHit, source: 'cache' }
         }
       } catch {
+        if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
         // Fall through to MAM query.
       }
 
@@ -3743,6 +4217,7 @@ export class CoreBridgeClientAdapter {
           typeof ref.sentAt === 'number' ? new Date(ref.sentAt + 60_000).toISOString() : undefined
         const pageSize = 50
         const archive = await this.messages.queryMAM({ with: convJid, end: endIso, before: '', max: pageSize })
+        if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
         const archiveHit = archive.messages.find(matches)
         if (archiveHit) {
           if (archiveHit.isRetracted) return { kind: 'absent' }
@@ -3765,6 +4240,7 @@ export class CoreBridgeClientAdapter {
       | { kind: 'absent' }
       | { kind: 'unknown' }
     > => {
+      const targetAccount = this.accountJid
       const cleanRoom = canonicalBareJid(roomJid)
       const room = this.sdkStores.room.getState().rooms.get(cleanRoom)
       if (!room || !room.joined) {
@@ -3776,7 +4252,7 @@ export class CoreBridgeClientAdapter {
         return m.stanzaId === stanzaId || m.originId === stanzaId || m.id === stanzaId
       }
       const projectRoomContext = (items: SdkRoomMessage[]) => {
-        if (items.length === 0) return
+        if (items.length === 0 || this.destroyed || this.accountJid !== targetAccount) return
         this.runCoreProjection(() => {
           const roomState = this.sdkStores.room.getState()
           for (const msg of items) {
@@ -3799,6 +4275,7 @@ export class CoreBridgeClientAdapter {
         const cached = (await this.messages.loadMessages(cleanRoom, null, 100)).map(r =>
           mapRoomMessageRecordWithOwnNick(r, existingRoom?.nickname, existingRoom?.occupantIdToNick),
         )
+        if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
         const cacheHit = cached.find(matches)
         if (cacheHit) {
           if (cacheHit.isRetracted) return { kind: 'absent' }
@@ -3806,12 +4283,14 @@ export class CoreBridgeClientAdapter {
           return { kind: 'found', message: cacheHit, source: 'cache' }
         }
       } catch {
+        if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
         // Fall through to MAM query.
       }
 
       try {
         const pageSize = 50
         const archive = await this.messages.queryRoomMAM({ roomJid: cleanRoom, max: pageSize })
+        if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
         const archiveHit = archive.messages.find(matches)
         if (archiveHit) {
           if (archiveHit.isRetracted) return { kind: 'absent' }
@@ -3832,12 +4311,120 @@ export class CoreBridgeClientAdapter {
       signal?: AbortSignal,
     ): Promise<{ kind: 'found'; message: SdkRoomMessage } | { kind: 'absent' } | { kind: 'unknown' }> => {
       if (signal?.aborted) return { kind: 'unknown' }
-      const located = await this.messages.locateRoomMessage(roomJid, stanzaId)
-      if (signal?.aborted) return { kind: 'unknown' }
-      if (located.kind === 'found') {
-        return { kind: 'found', message: located.message }
+      const cleanRoom = canonicalBareJid(roomJid)
+      const room = this.sdkStores.room.getState().rooms.get(cleanRoom)
+      if (!room || !room.joined) {
+        return { kind: 'unknown' }
       }
-      return { kind: located.kind }
+      const matches = (m: SdkRoomMessage): boolean => {
+        if (m.isPrivate) return false
+        if (m.stanzaId && m.stanzaId !== stanzaId) return false
+        return m.stanzaId === stanzaId || m.originId === stanzaId || m.id === stanzaId
+      }
+
+      // 1. Resident read-only lookup
+      const resident = (this.sdkStores.room.getState().messages.get(cleanRoom) ?? []).find(matches)
+      if (resident) {
+        if (resident.isRetracted) return { kind: 'absent' }
+        return { kind: 'found', message: resident }
+      }
+
+      // Deduplicate concurrent preview lookups for the same (room, stanzaId) so
+      // multiple quote/link previews share a single SQLite/MAM IPC chain.
+      const targetAccount = this.accountJid
+      const dedupeKey = `${targetAccount}::${cleanRoom}::${stanzaId}`
+      const existingInFlight = this.previewRoomMessageInFlight.get(dedupeKey)
+      const inFlight =
+        existingInFlight ??
+        (() => {
+          const run = (async (): Promise<
+            { kind: 'found'; message: SdkRoomMessage } | { kind: 'absent' } | { kind: 'unknown' }
+          > => {
+            // 2. Local SQLite/IndexedDB read-only lookup (NEVER mutates roomStore.messages)
+            const mapRow = (r: MessageRecord) =>
+              mapRoomMessageRecordWithOwnNick(r, room.nickname, room.occupantIdToNick)
+            try {
+              const cached = (await this.messages.loadMessages(cleanRoom, null, 100)).map(mapRow)
+              if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
+              const cacheHit = cached.find(matches)
+              if (cacheHit) {
+                if (cacheHit.isRetracted) return { kind: 'absent' }
+                return { kind: 'found', message: cacheHit }
+              }
+            } catch {
+              // Fall through to bounded MAM preview lookup.
+            }
+
+            // 3. Bounded backward MAM lookup directly via `fetchMam` WITHOUT mutating `roomStore.messages`
+            type MamFetchResp = {
+              messages?: MessageRecord[]
+              complete?: boolean
+              first?: string
+              last?: string
+              rsm?: { first?: string | null; last?: string | null; count?: number | null }
+            }
+            const pageSize = 50
+            let currentBefore = ''
+            try {
+              for (let pageIdx = 0; pageIdx < MAX_PREVIEW_MAM_PAGES; pageIdx += 1) {
+                if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
+                const res = await this.bridge.dispatch<MamFetchResp>({
+                  type: 'fetchMam',
+                  account_jid: targetAccount,
+                  archive_jid: cleanRoom,
+                  before: currentBefore,
+                  max: pageSize,
+                })
+                if (this.destroyed || this.accountJid !== targetAccount) return { kind: 'unknown' }
+                const mapped = Array.isArray(res?.messages) ? res.messages.map(mapRow) : []
+                const hit = mapped.find(matches)
+                if (hit) {
+                  if (hit.isRetracted) return { kind: 'absent' }
+                  return { kind: 'found', message: hit }
+                }
+                if (res?.complete === true) {
+                  return { kind: 'absent' }
+                }
+                const nextBefore =
+                  res?.rsm?.first ??
+                  res?.first ??
+                  (Array.isArray(res?.messages) && res.messages.length > 0
+                    ? (res.messages[0].stanza_id ?? undefined)
+                    : undefined)
+                if (!nextBefore || nextBefore === currentBefore) {
+                  break
+                }
+                currentBefore = nextBefore
+              }
+              return { kind: 'unknown' }
+            } catch {
+              return { kind: 'unknown' }
+            }
+          })().finally(() => {
+            if (this.previewRoomMessageInFlight.get(dedupeKey) === run) {
+              this.previewRoomMessageInFlight.delete(dedupeKey)
+            }
+          })
+          this.previewRoomMessageInFlight.set(dedupeKey, run)
+          return run
+        })()
+
+      if (!signal) return inFlight
+      if (signal.aborted) return { kind: 'unknown' }
+      return new Promise(resolve => {
+        const onAbort = () => resolve({ kind: 'unknown' })
+        signal.addEventListener('abort', onAbort, { once: true })
+        inFlight.then(
+          result => {
+            signal.removeEventListener('abort', onAbort)
+            resolve(signal.aborted ? { kind: 'unknown' } : result)
+          },
+          () => {
+            signal.removeEventListener('abort', onAbort)
+            resolve({ kind: 'unknown' })
+          },
+        )
+      })
     },
 
     resolveRoomMessagePreviewTarget: async (
@@ -3951,9 +4538,12 @@ export class CoreBridgeClientAdapter {
                 err instanceof Error ? err.message : String(err),
                 { passwordSent: entry.passwordSent },
               )
-        if (this.pendingRoomJoins.get(cleanRoom) === entry && !entry.settled) {
-          entry.settled = true
-          entry.reject(joinErr)
+        if (this.pendingRoomJoins.get(cleanRoom) === entry) {
+          this.pendingRoomJoins.delete(cleanRoom)
+          if (!entry.settled) {
+            entry.settled = true
+            entry.reject(joinErr)
+          }
         }
         throw err
       }
@@ -3969,10 +4559,12 @@ export class CoreBridgeClientAdapter {
     },
 
     leaveRoom: async (roomJid: string, status?: string): Promise<void> => {
+      const cleanRoom = canonicalBareJid(roomJid)
+      this.flushPendingPrivateMdsDisplayed(cleanRoom)
       await this.bridge.dispatch({
         type: 'leaveMuc',
         account_jid: this.accountJid,
-        room_jid: canonicalBareJid(roomJid),
+        room_jid: cleanRoom,
         status: status ?? null,
       })
     },
@@ -4735,8 +5327,10 @@ export class CoreBridgeClientAdapter {
     },
 
     refreshLastActivity: async (targetJid: string): Promise<LastActivityResponse | null> => {
+      const targetAccount = this.accountJid
       const cleanJid = canonicalBareJid(targetJid)
       const res = await this.contacts.queryLastActivity(cleanJid)
+      if (this.destroyed || this.accountJid !== targetAccount) return null
       if (res && typeof res.seconds === 'number' && Number.isFinite(res.seconds)) {
         const lastSeen = new Date(Date.now() - res.seconds * 1000)
         this.sdkStores.roster.getState().updateContact(cleanJid, { lastSeen })
@@ -4747,7 +5341,8 @@ export class CoreBridgeClientAdapter {
 
   readonly blocking = {
     fetchBlocklist: async (): Promise<string[]> => {
-      if (!this.accountJid || !this.connected) {
+      const targetAccount = this.accountJid
+      if (!targetAccount || !this.connected) {
         return this.sdkStores.blocking.getState().getBlockedJids()
       }
       try {
@@ -4755,6 +5350,7 @@ export class CoreBridgeClientAdapter {
         const replyXml = await this.server.sendRawIq(
           `<iq type="get" id="${iqId}"><blocklist xmlns="urn:xmpp:blocking"/></iq>`,
         )
+        if (this.destroyed || this.accountJid !== targetAccount) return []
         const root = parseXmlElement(replyXml)
         const listEl = firstDirectChild(root, 'blocklist', 'urn:xmpp:blocking') ?? firstDirectChild(root, 'blocklist')
         if (listEl) {
@@ -4765,6 +5361,7 @@ export class CoreBridgeClientAdapter {
           return jids
         }
       } catch {
+        if (this.destroyed || this.accountJid !== targetAccount) return []
         // Fall back to cached store when server does not support XEP-0191.
       }
       return this.sdkStores.blocking.getState().getBlockedJids()
@@ -4812,15 +5409,17 @@ export class CoreBridgeClientAdapter {
     },
 
     fetchOwnAvatar: async (options?: { force?: boolean }): Promise<string | null> => {
-      if (!this.accountJid) return null
+      const targetAccount = this.accountJid
+      if (!targetAccount) return null
       const res = await this.bridge
         .dispatch({
           type: 'fetchAvatar',
-          account_jid: this.accountJid,
-          jid: this.accountJid,
+          account_jid: targetAccount,
+          jid: targetAccount,
           force: Boolean(options?.force),
         })
         .catch(() => null)
+      if (this.destroyed || this.accountJid !== targetAccount) return null
       const { dataUrl, hash } = normalizeAvatarResponse(res)
       if (dataUrl) {
         this.sdkStores.connection.getState().setOwnAvatar(dataUrl, hash)
@@ -4832,23 +5431,52 @@ export class CoreBridgeClientAdapter {
       jid: string,
       options?: { force?: boolean; minIntervalMs?: number },
     ): Promise<string | null> => {
+      const targetAccount = this.accountJid
       const clean = canonicalBareJid(jid)
-      if (!clean || !this.accountJid) return null
+      if (!clean || !targetAccount) return null
+      const force = Boolean(options?.force)
+      if (!force) {
+        if (this.avatarCachedMisses.has(clean)) {
+          return null
+        }
+        const minIntervalMs = options?.minIntervalMs ?? DEFAULT_AVATAR_REFRESH_INTERVAL_MS
+        const lastRefresh = this.avatarLastRefreshAt.get(clean)
+        if (lastRefresh !== undefined && Date.now() - lastRefresh < minIntervalMs) {
+          if (clean === targetAccount) {
+            return this.sdkStores.connection.getState().ownAvatar ?? null
+          }
+          return (
+            this.sdkStores.roster.getState().getContact(clean)?.avatar ??
+            this.sdkStores.room.getState().rooms.get(clean)?.avatar ??
+            null
+          )
+        }
+      } else {
+        this.avatarCachedMisses.delete(clean)
+      }
+      let fetchFailed = false
       const res = await this.bridge
         .dispatch({
           type: 'fetchAvatar',
-          account_jid: this.accountJid,
+          account_jid: targetAccount,
           jid: clean,
-          force: Boolean(options?.force),
+          force,
         })
         .catch(() => {
-          this.avatarRetryTargets.add(clean)
+          fetchFailed = true
+          if (!this.destroyed && this.accountJid === targetAccount) {
+            this.avatarRetryTargets.add(clean)
+          }
           return null
         })
+      if (this.destroyed || this.accountJid !== targetAccount) return null
+      if (!fetchFailed) {
+        this.avatarLastRefreshAt.set(clean, Date.now())
+      }
       const { dataUrl, hash } = normalizeAvatarResponse(res)
       if (dataUrl) {
         this.avatarRetryTargets.delete(clean)
-        if (clean === this.accountJid) {
+        if (clean === targetAccount) {
           this.sdkStores.connection.getState().setOwnAvatar(dataUrl, hash)
         }
         if (this.sdkStores.room.getState().rooms.has(clean)) {
@@ -4876,26 +5504,29 @@ export class CoreBridgeClientAdapter {
       realJid?: string,
       occupantId?: string,
     ): Promise<void> => {
-      if (!this.accountJid) return
+      const targetAccount = this.accountJid
+      if (!targetAccount) return
       const cleanRoom = canonicalBareJid(roomJid)
       const primaryTarget = realJid ? canonicalBareJid(realJid) : `${cleanRoom}/${nick}`
       let res = await this.bridge
         .dispatch({
           type: 'fetchAvatar',
-          account_jid: this.accountJid,
+          account_jid: targetAccount,
           jid: primaryTarget,
         })
         .catch(() => null)
+      if (this.destroyed || this.accountJid !== targetAccount) return
       let parsed = normalizeAvatarResponse(res)
       let resolvedFromRealJid = Boolean(realJid && parsed.dataUrl)
       if (!parsed.dataUrl && realJid) {
         res = await this.bridge
           .dispatch({
             type: 'fetchAvatar',
-            account_jid: this.accountJid,
+            account_jid: targetAccount,
             jid: `${cleanRoom}/${nick}`,
           })
           .catch(() => null)
+        if (this.destroyed || this.accountJid !== targetAccount) return
         parsed = normalizeAvatarResponse(res)
         resolvedFromRealJid = false
       }
@@ -4924,7 +5555,8 @@ export class CoreBridgeClientAdapter {
     },
 
     fetchOwnProfile: async (): Promise<void> => {
-      if (!this.accountJid) return
+      const targetAccount = this.accountJid
+      if (!targetAccount) return
       const res = await this.bridge
         .dispatch<{
           fullName?: string
@@ -4935,10 +5567,11 @@ export class CoreBridgeClientAdapter {
           country?: string
         } | null>({
           type: 'fetchVcard',
-          account_jid: this.accountJid,
-          jid: this.accountJid,
+          account_jid: targetAccount,
+          jid: targetAccount,
         })
         .catch(() => null)
+      if (this.destroyed || this.accountJid !== targetAccount) return
       if (!res) return
       const details: ProfileDetails = {
         fullName: res.fullName ?? res.full_name,
@@ -5077,15 +5710,17 @@ export class CoreBridgeClientAdapter {
     },
 
     restoreOwnAvatarFromCache: async (_avatarHash?: string): Promise<boolean> => {
-      if (!this.accountJid) return false
+      if (this.destroyed || !this.accountJid) return false
+      const targetAccount = this.accountJid
       const res = await this.bridge
         .dispatch({
           type: 'fetchAvatar',
-          account_jid: this.accountJid,
-          jid: this.accountJid,
+          account_jid: targetAccount,
+          jid: targetAccount,
           cache_only: true,
         })
         .catch(() => null)
+      if (this.destroyed || this.accountJid !== targetAccount) return false
       const { dataUrl, hash } = normalizeAvatarResponse(res)
       if (!dataUrl) return false
       this.sdkStores.connection.getState().setOwnAvatar(dataUrl, hash)
@@ -5094,15 +5729,17 @@ export class CoreBridgeClientAdapter {
 
     restoreContactAvatarFromCache: async (jid: string, _avatarHash?: string): Promise<boolean> => {
       const clean = canonicalBareJid(jid)
-      if (!clean || !this.accountJid) return false
+      if (this.destroyed || !clean || !this.accountJid) return false
+      const targetAccount = this.accountJid
       const res = await this.bridge
         .dispatch({
           type: 'fetchAvatar',
-          account_jid: this.accountJid,
+          account_jid: targetAccount,
           jid: clean,
           cache_only: true,
         })
         .catch(() => null)
+      if (this.destroyed || this.accountJid !== targetAccount) return false
       const { dataUrl, hash } = normalizeAvatarResponse(res)
       if (!dataUrl) return false
       this.sdkStores.roster.getState().updateAvatar(clean, dataUrl, hash ?? undefined)
@@ -5111,15 +5748,17 @@ export class CoreBridgeClientAdapter {
 
     restoreRoomAvatarFromCache: async (roomJid: string, _avatarHash?: string): Promise<boolean> => {
       const clean = canonicalBareJid(roomJid)
-      if (!clean || !this.accountJid) return false
+      if (this.destroyed || !clean || !this.accountJid) return false
+      const targetAccount = this.accountJid
       const res = await this.bridge
         .dispatch({
           type: 'fetchAvatar',
-          account_jid: this.accountJid,
+          account_jid: targetAccount,
           jid: clean,
           cache_only: true,
         })
         .catch(() => null)
+      if (this.destroyed || this.accountJid !== targetAccount) return false
       const { dataUrl, hash } = normalizeAvatarResponse(res)
       if (!dataUrl) return false
       this.runCoreProjection(() => {
@@ -5142,6 +5781,7 @@ export class CoreBridgeClientAdapter {
       for (const target of pending) {
         this.avatarNetworkFetchedJids.delete(target)
         this.avatarCachedMisses.delete(target)
+        this.avatarLastRefreshAt.delete(target)
       }
       void this.runTwoPhaseAvatarHydration(this.accountJid, pending)
     },
@@ -5181,7 +5821,7 @@ export class CoreBridgeClientAdapter {
         const replyXml = await this.server.sendRawIq(
           `<iq type="get" id="${iqId}">` +
             `<pubsub xmlns="http://jabber.org/protocol/pubsub">` +
-            `<items node="urn:xmpp:fluux:appearance:0" max_items="1"><item id="current"/></items>` +
+            `<items node="urn:xmpp:fluux:appearance:0"><item id="current"/></items>` +
             `</pubsub></iq>`,
         )
         const root = parseXmlElement(replyXml)
@@ -5555,12 +6195,14 @@ export class CoreBridgeClientAdapter {
 
   readonly push = {
     queryServices: async (): Promise<WebPushService[]> => {
-      if (!this.accountJid) return []
+      const targetAccount = this.accountJid
+      if (!targetAccount) return []
       const iqId = `webpush_svc_${Date.now()}_${generateRandomSlug(6)}`
       try {
         const replyXml = await this.server.sendRawIq(
           `<iq type="get" id="${iqId}"><services xmlns="p1:push:webpush"/></iq>`,
         )
+        if (this.destroyed || this.accountJid !== targetAccount) return []
         const root = parseXmlElement(replyXml)
         const servicesEl =
           firstDirectChild(root, 'services', 'p1:push:webpush') ??
@@ -5579,6 +6221,7 @@ export class CoreBridgeClientAdapter {
         this.emitSDK('connection:webpush-services', { services })
         return services
       } catch {
+        if (this.destroyed || this.accountJid !== targetAccount) return []
         this.sdkStores.connection.getState().setWebPushServicesAndStatus([], 'unavailable')
         this.emitSDK('connection:webpush-services', { services: [] })
         return []
@@ -5632,23 +6275,27 @@ export class CoreBridgeClientAdapter {
     },
 
     checkSupport: async (): Promise<boolean> => {
-      if (!this.accountJid) return false
+      const targetAccount = this.accountJid
+      if (!targetAccount) return false
       const iqId = `push_disco_${Date.now()}_${generateRandomSlug(6)}`
       let supported = false
       try {
         const replyXml = await this.server.sendRawIq(
-          `<iq type="get" to="${escapeXmlAttr(this.accountJid)}" id="${iqId}">` +
+          `<iq type="get" to="${escapeXmlAttr(targetAccount)}" id="${iqId}">` +
             `<query xmlns="${NS_DISCO_INFO}"/>` +
             `</iq>`,
         )
+        if (this.destroyed || this.accountJid !== targetAccount) return false
         const root = parseXmlElement(replyXml)
         const query = firstDirectChild(root, 'query', NS_DISCO_INFO) ?? firstDirectChild(root, 'query')
         supported = directChildrenByName(query, 'feature').some(
           el => el.getAttribute('var') === 'urn:xmpp:push:0',
         )
       } catch {
+        if (this.destroyed || this.accountJid !== targetAccount) return false
         supported = false
       }
+      if (this.destroyed || this.accountJid !== targetAccount) return false
       const status = supported ? 'available' : 'unsupported'
       this.sdkStores.connection.getState().setPushStatus(status)
       this.emitSDK('connection:push-status', { status })
@@ -5880,13 +6527,21 @@ export class CoreBridgeClientAdapter {
         if (ok || !enabled) {
           if (enabled) {
             this.roomReadEnabledRooms.add(cleanRoom)
+            this.roomReadSuppressedOff.delete(cleanRoom)
           } else {
             this.roomReadEnabledRooms.delete(cleanRoom)
+            if (!ok) {
+              // Remote Off save failed: durably suppress Off until server confirms Off/absent.
+              this.roomReadSuppressedOff.add(cleanRoom)
+            } else {
+              this.roomReadSuppressedOff.delete(cleanRoom)
+            }
           }
           this.persistRoomReadConsent()
         }
       } finally {
         this.roomReadSaving.delete(cleanRoom)
+        this.roomReadConsentLastFetchedAt.delete(cleanRoom)
         this.roomReadMarkers.roomChanged(cleanRoom)
         this.notifyRoomReadListeners()
       }
@@ -5899,13 +6554,29 @@ export class CoreBridgeClientAdapter {
         this.persistRoomReadConsent()
         for (const r of prevRooms) {
           this.roomReadErrors.delete(r)
+          this.roomReadConsentLastFetchedAt.delete(r)
           this.roomReadMarkers.roomChanged(r)
         }
         this.notifyRoomReadListeners()
         if (this.accountJid && this.connected && prevRooms.length > 0) {
-          await Promise.allSettled(
-            prevRooms.map(room => this.publishRoomReadPreference(room, false)),
+          const results = await Promise.all(
+            prevRooms.map(async room => ({
+              room,
+              published: await this.publishRoomReadPreference(room, false).catch(() => false),
+            })),
           )
+          let suppressionChanged = false
+          for (const { room, published } of results) {
+            if (!published) {
+              this.roomReadSuppressedOff.add(room)
+              suppressionChanged = true
+            } else if (this.roomReadSuppressedOff.delete(room)) {
+              suppressionChanged = true
+            }
+          }
+          if (suppressionChanged) {
+            this.persistRoomReadConsent()
+          }
         }
         return true
       }
@@ -5969,7 +6640,42 @@ export class CoreBridgeClientAdapter {
       }
       const stanzaId = row.stanzaId
       if (!stanzaId) return
-      await this.messages.markDisplayed(cleanRoom, stanzaId, true).catch(() => {})
+      const candidateTs =
+        row.timestamp instanceof Date ? row.timestamp.getTime() : Number(row.timestamp) || 0
+      const prevSent = this.roomReadSentWatermarks.get(cleanRoom)
+      if (prevSent) {
+        if (prevSent.archiveId === stanzaId) return
+        const cmp = this.compareRoomMessageOrder(
+          cleanRoom,
+          stanzaId,
+          prevSent.archiveId,
+          candidateTs,
+          prevSent.timestampMs,
+        )
+        if (cmp <= 0) return
+      }
+      this.roomReadSentWatermarks.set(cleanRoom, {
+        archiveId: stanzaId,
+        timestampMs: candidateTs,
+      })
+      try {
+        await this.bridge.dispatch({
+          type: 'sendRoomReadMarker',
+          account_jid: this.accountJid,
+          room_jid: cleanRoom,
+          stanza_id: stanzaId,
+        })
+      } catch {
+        // Restore previous watermark only if no newer watermark superseded it.
+        const current = this.roomReadSentWatermarks.get(cleanRoom)
+        if (current?.archiveId === stanzaId) {
+          if (prevSent) {
+            this.roomReadSentWatermarks.set(cleanRoom, prevSent)
+          } else {
+            this.roomReadSentWatermarks.delete(cleanRoom)
+          }
+        }
+      }
     },
     mayQualify: (roomJid: string): boolean => {
       const cleanRoom = canonicalBareJid(roomJid)
@@ -6018,26 +6724,60 @@ export class CoreBridgeClientAdapter {
       this.roomReadMarkers.roomChanged(cleanRoom)
       return this.roomReadMarkers.eligible(cleanRoom)
     },
-    refreshConsent: async (roomJid: string): Promise<void> => {
+    refreshConsent: async (roomJid: string, options?: { force?: boolean }): Promise<void> => {
       const cleanRoom = canonicalBareJid(roomJid)
       if (!cleanRoom || !this.accountJid || !this.connected || this.roomReadSaving.has(cleanRoom)) {
         return
       }
-      const result = await this.readRoomReadPreference(cleanRoom)
-      if (result.status === 'unavailable') return
-      const nextEnabled = result.status === 'confirmed' ? result.enabled : false
-      const wasEnabled = this.roomReadEnabledRooms.has(cleanRoom)
-      const hadError = this.roomReadErrors.delete(cleanRoom)
-      if (nextEnabled) {
-        this.roomReadEnabledRooms.add(cleanRoom)
-      } else {
-        this.roomReadEnabledRooms.delete(cleanRoom)
+      const force = Boolean(options?.force)
+      if (!force) {
+        const existing = this.roomReadConsentInFlight.get(cleanRoom)
+        if (existing) return existing
+        const lastFetched = this.roomReadConsentLastFetchedAt.get(cleanRoom)
+        if (lastFetched !== undefined && Date.now() - lastFetched < ROOM_READ_CONSENT_TTL_MS) {
+          return
+        }
       }
-      if (nextEnabled !== wasEnabled || hadError) {
-        this.persistRoomReadConsent()
-        this.roomReadMarkers.roomChanged(cleanRoom)
-        this.notifyRoomReadListeners()
-      }
+      const targetAccount = this.accountJid
+      const run = (async () => {
+        const result = await this.readRoomReadPreference(cleanRoom)
+        if (this.destroyed || this.accountJid !== targetAccount) return
+        if (result.status === 'unavailable') return
+        this.roomReadConsentLastFetchedAt.set(cleanRoom, Date.now())
+        const remoteEnabled = result.status === 'confirmed' ? result.enabled : false
+        if (this.roomReadSuppressedOff.has(cleanRoom)) {
+          if (remoteEnabled) {
+            // Server still holds stale "on" after a failed Off save: keep Off durably suppressed.
+            return
+          }
+          this.roomReadSuppressedOff.delete(cleanRoom)
+          this.roomReadEnabledRooms.delete(cleanRoom)
+          this.roomReadErrors.delete(cleanRoom)
+          this.persistRoomReadConsent()
+          this.roomReadMarkers.roomChanged(cleanRoom)
+          this.notifyRoomReadListeners()
+          return
+        }
+        const nextEnabled = remoteEnabled
+        const wasEnabled = this.roomReadEnabledRooms.has(cleanRoom)
+        const hadError = this.roomReadErrors.delete(cleanRoom)
+        if (nextEnabled) {
+          this.roomReadEnabledRooms.add(cleanRoom)
+        } else {
+          this.roomReadEnabledRooms.delete(cleanRoom)
+        }
+        if (nextEnabled !== wasEnabled || hadError) {
+          this.persistRoomReadConsent()
+          this.roomReadMarkers.roomChanged(cleanRoom)
+          this.notifyRoomReadListeners()
+        }
+      })().finally(() => {
+        if (this.roomReadConsentInFlight.get(cleanRoom) === run) {
+          this.roomReadConsentInFlight.delete(cleanRoom)
+        }
+      })
+      this.roomReadConsentInFlight.set(cleanRoom, run)
+      return run
     },
     roomChanged: (roomJid: string): void => {
       const cleanRoom = canonicalBareJid(roomJid)
@@ -6095,7 +6835,7 @@ export class CoreBridgeClientAdapter {
       const next = new Map<string, readonly RoomReader[]>()
       for (const [key, readers] of after.entries()) {
         const held = before.get(key)
-        if (held && JSON.stringify(held) === JSON.stringify(readers)) {
+        if (held && areRoomReadersEqual(held, readers)) {
           next.set(key, held)
         } else {
           next.set(key, Object.freeze(readers))
@@ -6108,86 +6848,128 @@ export class CoreBridgeClientAdapter {
       }
     },
     reload: async (): Promise<void> => {
+      this.roomReadConsentLastFetchedAt.clear()
+      this.roomReadConsentInFlight.clear()
+      this.roomReadForegroundRefreshInFlight = null
       if (this.accountJid) {
         this.roomReadConsentAccount = null
         this.loadRoomReadConsentForAccount(this.accountJid)
         this.notifyRoomReadListeners()
       }
     },
-    refreshForegroundConsent: async (): Promise<void> => {
+    refreshForegroundConsent: async (options?: { force?: boolean }): Promise<void> => {
       if (!this.accountJid || !this.connected) return
+      const force = Boolean(options?.force)
+      if (!force && this.roomReadForegroundRefreshInFlight) {
+        return this.roomReadForegroundRefreshInFlight
+      }
+      const now = Date.now()
       const rooms = [...this.sdkStores.room.getState().rooms.keys()]
         .map(canonicalBareJid)
-        .filter(r => Boolean(r) && !this.roomReadSaving.has(r))
+        .filter(r => {
+          if (!r || this.roomReadSaving.has(r)) return false
+          if (force) return true
+          if (this.roomReadConsentInFlight.has(r)) return false
+          const lastFetched = this.roomReadConsentLastFetchedAt.get(r)
+          return lastFetched === undefined || now - lastFetched >= ROOM_READ_CONSENT_TTL_MS
+        })
       if (rooms.length === 0) return
       if (rooms.length === 1) {
-        await this.roomReadMarkers.refreshConsent(rooms[0]).catch(() => {})
+        await this.roomReadMarkers.refreshConsent(rooms[0], { force }).catch(() => {})
         return
       }
       const targetAccount = this.accountJid
-      const entries: Array<{ room: string; iqXml: string }> = []
-      for (let i = 0; i < rooms.length; i += 1) {
-        const cleanRoom = rooms[i]
-        const node = await roomReadPreferenceNodeName(cleanRoom)
-        if (!node) continue
-        const itemId = roomReadPreferenceItemId(cleanRoom)
-        const iqId = `room-pref-get-${Date.now()}-${i}-${generateRandomSlug(6)}`
-        entries.push({
-          room: cleanRoom,
-          iqXml:
-            `<iq type="get" to="${escapeXmlAttr(targetAccount)}" id="${iqId}">` +
-            `<pubsub xmlns="${NS_PEP_PREFIX}">` +
-            `<items node="${escapeXmlAttr(node)}"><item id="${escapeXmlAttr(itemId)}"/></items>` +
-            `</pubsub></iq>`,
-        })
-      }
-      if (entries.length === 0 || this.destroyed || this.accountJid !== targetAccount || !this.connected) {
-        return
-      }
-      let outcomes: Array<{ id: string; ok: boolean; xml?: string; error?: string }> = []
-      try {
-        outcomes = await this.server.sendRawIqs(
-          entries.map(e => e.iqXml),
-          ADMIN_STATS_PRIMARY_TIMEOUT_MS,
-        )
-      } catch {
-        return
-      }
-      if (this.destroyed || this.accountJid !== targetAccount) return
-      let anyChanged = false
-      for (let i = 0; i < entries.length; i += 1) {
-        const cleanRoom = entries[i].room
-        if (this.roomReadSaving.has(cleanRoom)) continue
-        const outcome = outcomes[i]
-        const result = this.parseRoomReadPreferenceOutcome(cleanRoom, outcome)
-        if (result.status === 'unavailable') continue
-        const nextEnabled = result.status === 'confirmed' ? result.enabled : false
-        const wasEnabled = this.roomReadEnabledRooms.has(cleanRoom)
-        const hadError = this.roomReadErrors.delete(cleanRoom)
-        if (nextEnabled) {
-          this.roomReadEnabledRooms.add(cleanRoom)
-        } else {
-          this.roomReadEnabledRooms.delete(cleanRoom)
+      const run = (async () => {
+        const entries: Array<{ room: string; iqXml: string }> = []
+        for (let i = 0; i < rooms.length; i += 1) {
+          const cleanRoom = rooms[i]
+          const node = await roomReadPreferenceNodeName(cleanRoom)
+          if (!node) continue
+          const itemId = roomReadPreferenceItemId(cleanRoom)
+          const iqId = `room-pref-get-${Date.now()}-${i}-${generateRandomSlug(6)}`
+          entries.push({
+            room: cleanRoom,
+            iqXml:
+              `<iq type="get" to="${escapeXmlAttr(targetAccount)}" id="${iqId}">` +
+              `<pubsub xmlns="${NS_PEP_PREFIX}">` +
+              `<items node="${escapeXmlAttr(node)}"><item id="${escapeXmlAttr(itemId)}"/></items>` +
+              `</pubsub></iq>`,
+          })
         }
-        if (nextEnabled !== wasEnabled || hadError) {
-          anyChanged = true
-          this.roomReadMarkers.roomChanged(cleanRoom)
+        if (entries.length === 0 || this.destroyed || this.accountJid !== targetAccount || !this.connected) {
+          return
         }
-      }
-      if (anyChanged) {
-        this.persistRoomReadConsent()
-        this.notifyRoomReadListeners()
-      }
+        let outcomes: Array<{ id: string; ok: boolean; xml?: string; error?: string }> = []
+        try {
+          outcomes = await this.server.sendRawIqs(
+            entries.map(e => e.iqXml),
+            ADMIN_STATS_PRIMARY_TIMEOUT_MS,
+          )
+        } catch {
+          return
+        }
+        if (this.destroyed || this.accountJid !== targetAccount) return
+        const fetchedAt = Date.now()
+        let anyChanged = false
+        for (let i = 0; i < entries.length; i += 1) {
+          const cleanRoom = entries[i].room
+          if (this.roomReadSaving.has(cleanRoom)) continue
+          const outcome = outcomes[i]
+          const result = this.parseRoomReadPreferenceOutcome(cleanRoom, outcome)
+          if (result.status === 'unavailable') continue
+          this.roomReadConsentLastFetchedAt.set(cleanRoom, fetchedAt)
+          const remoteEnabled = result.status === 'confirmed' ? result.enabled : false
+          if (this.roomReadSuppressedOff.has(cleanRoom)) {
+            if (remoteEnabled) {
+              continue
+            }
+            this.roomReadSuppressedOff.delete(cleanRoom)
+            this.roomReadEnabledRooms.delete(cleanRoom)
+            this.roomReadErrors.delete(cleanRoom)
+            anyChanged = true
+            this.roomReadMarkers.roomChanged(cleanRoom)
+            continue
+          }
+          const nextEnabled = remoteEnabled
+          const wasEnabled = this.roomReadEnabledRooms.has(cleanRoom)
+          const hadError = this.roomReadErrors.delete(cleanRoom)
+          if (nextEnabled) {
+            this.roomReadEnabledRooms.add(cleanRoom)
+          } else {
+            this.roomReadEnabledRooms.delete(cleanRoom)
+          }
+          if (nextEnabled !== wasEnabled || hadError) {
+            anyChanged = true
+            this.roomReadMarkers.roomChanged(cleanRoom)
+          }
+        }
+        if (anyChanged) {
+          this.persistRoomReadConsent()
+          this.notifyRoomReadListeners()
+        }
+      })().finally(() => {
+        if (this.roomReadForegroundRefreshInFlight === run) {
+          this.roomReadForegroundRefreshInFlight = null
+        }
+      })
+      this.roomReadForegroundRefreshInFlight = run
+      return run
     },
     suspendViewing: async (): Promise<void> => {},
     invalidateSession: async (clearSuppression = false): Promise<void> => {
       this.roomReadSaving.clear()
       this.roomReadErrors.clear()
       this.roomReadSharingCache.clear()
+      this.roomReadConsentInFlight.clear()
+      this.roomReadConsentLastFetchedAt.clear()
+      this.roomReadForegroundRefreshInFlight = null
       if (clearSuppression) {
+        this.roomReadSuppressedOff.clear()
+        this.roomReadSentWatermarks.clear()
         this.roomReadPeerPositions.clear()
         this.roomReadBadges.clear()
         this.roomReadBadgeRooms.clear()
+        this.persistRoomReadConsent()
       }
       this.notifyRoomReadListeners()
     },
@@ -6303,6 +7085,9 @@ export class CoreBridgeClientAdapter {
     },
 
     discoverMucService: async (): Promise<string | null> => {
+      if (this.destroyed) return null
+      const targetAccount = this.accountJid
+      const gen = this.adminRequestGeneration
       const existing = this.sdkStores.admin.getState().getMucServiceJid() ?? this.mucServiceJid
       if (existing) {
         this.sdkStores.admin.getState().setMucServiceJid(existing)
@@ -6319,6 +7104,9 @@ export class CoreBridgeClientAdapter {
           ],
           ADMIN_STATS_PRIMARY_TIMEOUT_MS,
         )
+        if (this.destroyed || gen !== this.adminRequestGeneration || this.accountJid !== targetAccount) {
+          return null
+        }
         const replyXml = itemsOutcome?.ok ? (itemsOutcome.xml ?? '') : ''
         const root = parseXmlElement(replyXml)
         const query = firstDirectChild(root, 'query', NS_DISCO_ITEMS) ?? firstDirectChild(root, 'query')
@@ -6337,6 +7125,9 @@ export class CoreBridgeClientAdapter {
             `<query xmlns="${NS_DISCO_INFO}"/></iq>`,
         )
         const outcomes = await this.server.sendRawIqs(infoIqs, ADMIN_STATS_PRIMARY_TIMEOUT_MS)
+        if (this.destroyed || gen !== this.adminRequestGeneration || this.accountJid !== targetAccount) {
+          return null
+        }
         for (let i = 0; i < candidateJids.length; i += 1) {
           const outcome = outcomes[i]
           if (!outcome?.ok || !outcome.xml) continue
@@ -6754,11 +7545,13 @@ export class CoreBridgeClientAdapter {
         })
         .catch(() => {})
         .finally(() => {
-          const cur = this.inFlightDraftCounts.get(cleanConv) ?? 0
-          if (cur <= 1) {
-            this.inFlightDraftCounts.delete(cleanConv)
-          } else {
-            this.inFlightDraftCounts.set(cleanConv, cur - 1)
+          if (!this.destroyed && this.accountJid === targetAccount) {
+            const cur = this.inFlightDraftCounts.get(cleanConv) ?? 0
+            if (cur <= 1) {
+              this.inFlightDraftCounts.delete(cleanConv)
+            } else {
+              this.inFlightDraftCounts.set(cleanConv, cur - 1)
+            }
           }
         })
     }
@@ -6782,6 +7575,7 @@ export class CoreBridgeClientAdapter {
     if (!bare || this.roomReadConsentAccount === bare) return
     this.roomReadConsentAccount = bare
     this.roomReadEnabledRooms.clear()
+    this.roomReadSuppressedOff.clear()
     this.roomReadSaving.clear()
     this.roomReadErrors.clear()
     this.roomReadSharingCache.clear()
@@ -6791,13 +7585,27 @@ export class CoreBridgeClientAdapter {
     this.roomReadConsentCache = null
     if (typeof localStorage !== 'undefined') {
       try {
+        const rawSuppressed = localStorage.getItem(`${ROOM_READ_SUPPRESSED_OFF_PREFIX}${bare}`)
+        if (rawSuppressed) {
+          const parsedSuppressed = JSON.parse(rawSuppressed) as unknown
+          if (Array.isArray(parsedSuppressed)) {
+            for (const room of parsedSuppressed) {
+              if (typeof room === 'string' && room) {
+                this.roomReadSuppressedOff.add(canonicalBareJid(room))
+              }
+            }
+          }
+        }
         const raw = localStorage.getItem(`${ROOM_READ_CONSENT_PREFIX}${bare}`)
         if (raw) {
           const parsed = JSON.parse(raw) as unknown
           if (Array.isArray(parsed)) {
             for (const room of parsed) {
               if (typeof room === 'string' && room) {
-                this.roomReadEnabledRooms.add(canonicalBareJid(room))
+                const clean = canonicalBareJid(room)
+                if (!this.roomReadSuppressedOff.has(clean)) {
+                  this.roomReadEnabledRooms.add(clean)
+                }
               }
             }
           }
@@ -6832,13 +7640,28 @@ export class CoreBridgeClientAdapter {
     if (!itemEl) return { status: 'absent' }
     const settingEl =
       firstDirectChild(itemEl, 'setting', ROOM_READ_PREFERENCE_NS) ??
-      firstDirectChild(itemEl, 'setting')
+      firstDirectChild(itemEl, 'setting') ??
+      firstDirectChild(itemEl, 'preference', ROOM_READ_PREFERENCE_NS) ??
+      firstDirectChild(itemEl, 'preference')
     if (!settingEl) return { status: 'unavailable' }
-    const roomAttr = settingEl.getAttribute('room')
-    const keyAttr = settingEl.getAttribute('key')
+    let roomAttr = settingEl.getAttribute('room')
+    if (!roomAttr) {
+      const rawItemId = itemEl.getAttribute('id')
+      if (rawItemId) {
+        try {
+          const parsedId = JSON.parse(rawItemId) as unknown
+          if (Array.isArray(parsedId) && typeof parsedId[0] === 'string') {
+            roomAttr = canonicalBareJid(parsedId[0])
+          }
+        } catch {
+          // ignore malformed item id
+        }
+      }
+    }
+    const keyAttr = settingEl.getAttribute('key') ?? settingEl.getAttribute('setting')
     const valAttr = settingEl.getAttribute('value')
     if (
-      roomAttr !== cleanRoom ||
+      (roomAttr && canonicalBareJid(roomAttr) !== cleanRoom) ||
       keyAttr !== ROOM_READ_PREFERENCE_SETTING ||
       (valAttr !== 'on' && valAttr !== 'off')
     ) {
@@ -6898,6 +7721,268 @@ export class CoreBridgeClientAdapter {
     }
   }
 
+  private compareRoomMessageOrder(
+    roomJid: string,
+    candidateArchiveId: string,
+    existingArchiveId: string,
+    candidateTsMs?: number,
+    existingTsMs?: number,
+  ): number {
+    if (candidateArchiveId === existingArchiveId) return 0
+    const msgs = this.sdkStores.room.getState().messages.get(roomJid) ?? []
+    const candIdx = msgs.findIndex(
+      m => m.stanzaId === candidateArchiveId || m.id === candidateArchiveId,
+    )
+    const existIdx = msgs.findIndex(
+      m => m.stanzaId === existingArchiveId || m.id === existingArchiveId,
+    )
+    if (candIdx >= 0 && existIdx >= 0) {
+      const cTs = msgs[candIdx].timestamp.getTime()
+      const eTs = msgs[existIdx].timestamp.getTime()
+      if (Number.isFinite(cTs) && Number.isFinite(eTs) && cTs !== eTs) {
+        return cTs - eTs
+      }
+      return candIdx - existIdx
+    }
+    const resolvedCandTs =
+      candIdx >= 0 ? msgs[candIdx].timestamp.getTime() : candidateTsMs
+    const resolvedExistTs =
+      existIdx >= 0 ? msgs[existIdx].timestamp.getTime() : existingTsMs
+    if (
+      typeof resolvedCandTs === 'number' &&
+      Number.isFinite(resolvedCandTs) &&
+      resolvedCandTs > 0 &&
+      typeof resolvedExistTs === 'number' &&
+      Number.isFinite(resolvedExistTs) &&
+      resolvedExistTs > 0 &&
+      resolvedCandTs !== resolvedExistTs
+    ) {
+      return resolvedCandTs - resolvedExistTs
+    }
+    return 1
+  }
+
+  private schedulePrivateMdsDisplayed(conversationJid: string, stanzaId: string): void {
+    const cleanConv = canonicalBareJid(conversationJid)
+    if (!cleanConv || !stanzaId || !this.accountJid || !this.connected || this.destroyed) return
+    const existing = this.privateMdsTimers.get(cleanConv)
+    if (!existing && this.lastPublishedPrivateMds.get(cleanConv) === stanzaId) return
+    if (existing) {
+      clearTimeout(existing.timer)
+    }
+    const timer = setTimeout(() => {
+      const current = this.privateMdsTimers.get(cleanConv)
+      if (!current || current.timer !== timer) return
+      this.privateMdsTimers.delete(cleanConv)
+      void this.publishPrivateMdsDisplayed(cleanConv, current.stanzaId)
+    }, PRIVATE_MDS_DEBOUNCE_MS)
+    this.privateMdsTimers.set(cleanConv, { timer, stanzaId })
+  }
+
+  private flushPendingPrivateMdsDisplayed(conversationJid?: string): Promise<void> | null {
+    if (conversationJid !== undefined) {
+      const cleanConv = canonicalBareJid(conversationJid)
+      const entry = this.privateMdsTimers.get(cleanConv)
+      if (!entry) return null
+      clearTimeout(entry.timer)
+      this.privateMdsTimers.delete(cleanConv)
+      return this.publishPrivateMdsDisplayed(cleanConv, entry.stanzaId)
+    }
+    if (this.privateMdsTimers.size === 0) return null
+    const pending = [...this.privateMdsTimers.entries()]
+    this.privateMdsTimers.clear()
+    const promises: Promise<void>[] = []
+    for (const [cleanConv, entry] of pending) {
+      clearTimeout(entry.timer)
+      promises.push(this.publishPrivateMdsDisplayed(cleanConv, entry.stanzaId))
+    }
+    return Promise.allSettled(promises).then(() => undefined)
+  }
+
+  private clearAllPrivateMdsTimers(): void {
+    for (const entry of this.privateMdsTimers.values()) {
+      clearTimeout(entry.timer)
+    }
+    this.privateMdsTimers.clear()
+  }
+
+  private async publishPrivateMdsDisplayed(conversationJid: string, stanzaId: string): Promise<void> {
+    const cleanConv = canonicalBareJid(conversationJid)
+    if (!cleanConv || !stanzaId || !this.accountJid || !this.connected || this.destroyed) return
+    const targetAccount = this.accountJid
+    const pending = this.privateMdsTimers.get(cleanConv)
+    if (pending) {
+      clearTimeout(pending.timer)
+      this.privateMdsTimers.delete(cleanConv)
+    }
+    if (this.lastPublishedPrivateMds.get(cleanConv) === stanzaId) return
+    const prevPublished = this.lastPublishedPrivateMds.get(cleanConv)
+    this.lastPublishedPrivateMds.set(cleanConv, stanzaId)
+    const iqId = `mds-pub-${Date.now()}-${generateRandomSlug(6)}`
+    const publishOptionsXml = buildDataFormSubmitXml({
+      FORM_TYPE: `${NS_PEP_PREFIX}#publish-options`,
+      'pubsub#persist_items': 'true',
+      'pubsub#max_items': 'max',
+      'pubsub#access_model': 'whitelist',
+      'pubsub#send_last_published_item': 'never',
+    })
+    const iqXml =
+      `<iq type="set" id="${iqId}">` +
+      `<pubsub xmlns="${NS_PEP_PREFIX}">` +
+      `<publish node="${NS_MDS}">` +
+      `<item id="${escapeXmlAttr(cleanConv)}">` +
+      `<displayed xmlns="${NS_MDS}">` +
+      `<stanza-id xmlns="urn:xmpp:sid:0" id="${escapeXmlAttr(stanzaId)}" by="${escapeXmlAttr(cleanConv)}"/>` +
+      `</displayed>` +
+      `</item>` +
+      `</publish>` +
+      `<publish-options>${publishOptionsXml}</publish-options>` +
+      `</pubsub></iq>`
+    try {
+      await this.server.sendRawIq(iqXml)
+    } catch {
+      if (this.destroyed || this.accountJid !== targetAccount) return
+      if (this.lastPublishedPrivateMds.get(cleanConv) === stanzaId) {
+        if (prevPublished !== undefined) {
+          this.lastPublishedPrivateMds.set(cleanConv, prevPublished)
+        } else {
+          this.lastPublishedPrivateMds.delete(cleanConv)
+        }
+      }
+    }
+  }
+
+  private supportsMamFulltextSearch(): boolean {
+    const conn = this.sdkStores.connection.getState()
+    if (conn.mamFulltextSearch) return true
+    const features = conn.serverInfo?.features ?? []
+    return features.includes(NS_FULLTEXT) || features.includes(`${NS_MAM_2}#extended`)
+  }
+
+  private async executeMamFulltextQuery(params: {
+    query: string
+    withJid?: string
+    archiveJid?: string
+    start?: string
+    end?: string
+    before?: string
+    max: number
+    ownNick?: string
+  }): Promise<{
+    chatMessages: SdkMessage[]
+    roomMessages: SdkRoomMessage[]
+    complete: boolean
+    page: { first?: string; last?: string }
+  }> {
+    const queryId = `mam_ft_${Date.now()}_${generateRandomSlug(6)}`
+    const iqId = `iq_${queryId}`
+    const fields: string[] = [
+      `<field var="FORM_TYPE" type="hidden"><value>${NS_MAM_2}</value></field>`,
+      `<field var="${escapeXmlAttr(MAM_FULLTEXT_FIELD)}"><value>${escapeXmlText(params.query)}</value></field>`,
+    ]
+    if (params.withJid) {
+      fields.push(`<field var="with"><value>${escapeXmlText(params.withJid)}</value></field>`)
+    }
+    if (params.start) {
+      fields.push(`<field var="start"><value>${escapeXmlText(params.start)}</value></field>`)
+    }
+    if (params.end) {
+      fields.push(`<field var="end"><value>${escapeXmlText(params.end)}</value></field>`)
+    }
+    const beforeXml = params.before ? `<before>${escapeXmlText(params.before)}</before>` : '<before/>'
+    const toAttr = params.archiveJid ? ` to="${escapeXmlAttr(params.archiveJid)}"` : ''
+    const iqXml =
+      `<iq type="set"${toAttr} id="${escapeXmlAttr(iqId)}">` +
+      `<query xmlns="${NS_MAM_2}" queryid="${escapeXmlAttr(queryId)}">` +
+      `<x xmlns="${NS_DATA_FORMS}" type="submit">${fields.join('')}</x>` +
+      `<set xmlns="${NS_RSM}"><max>${Math.max(1, Math.floor(params.max))}</max>${beforeXml}</set>` +
+      `</query></iq>`
+
+    const chatMessages: SdkMessage[] = []
+    const roomMessages: SdkRoomMessage[] = []
+    const isRoom = Boolean(params.archiveJid)
+    const collector = (dir: 'incoming' | 'outgoing', xml: string) => {
+      if (dir !== 'incoming' || !xml.includes(queryId) || !xml.includes(NS_MAM_2)) return
+      const root = parseXmlElement(xml)
+      if (!root || root.localName !== 'message') return
+      const resultEl =
+        firstDirectChild(root, 'result', NS_MAM_2) ?? firstDirectChild(root, 'result')
+      if (!resultEl || resultEl.getAttribute('queryid') !== queryId) return
+      const archiveId = resultEl.getAttribute('id') ?? undefined
+      const forwardedEl = firstDirectChild(resultEl, 'forwarded')
+      if (!forwardedEl) return
+      const delayEl = firstDirectChild(forwardedEl, 'delay')
+      const stamp = delayEl?.getAttribute('stamp')
+      const ts = stamp && Number.isFinite(Date.parse(stamp)) ? new Date(stamp) : new Date()
+      const innerMsg = firstDirectChild(forwardedEl, 'message')
+      if (!innerMsg) return
+      const body = firstDirectChild(innerMsg, 'body')?.textContent ?? ''
+      if (!body) return
+      const from = innerMsg.getAttribute('from') ?? ''
+      const to = innerMsg.getAttribute('to') ?? ''
+      const originIdEl = firstDirectChild(innerMsg, 'origin-id')
+      const originId = originIdEl?.getAttribute('id') ?? undefined
+      const id = innerMsg.getAttribute('id') || originId || archiveId || `ft-${generateRandomSlug(8)}`
+      if (isRoom && params.archiveJid) {
+        const slash = from.indexOf('/')
+        const nick = slash >= 0 ? from.slice(slash + 1) : from
+        const occupantIdEl = firstDirectChild(innerMsg, 'occupant-id')
+        const occupantId = occupantIdEl?.getAttribute('id') ?? undefined
+        roomMessages.push({
+          type: 'groupchat',
+          id,
+          stanzaId: archiveId,
+          originId: originId ?? id,
+          occupantId,
+          roomJid: params.archiveJid,
+          from,
+          nick,
+          body,
+          timestamp: ts,
+          isOutgoing: Boolean(params.ownNick && nick === params.ownNick),
+        })
+      } else {
+        const fromBare = canonicalBareJid(from)
+        const toBare = canonicalBareJid(to)
+        const isOutgoing = fromBare === this.accountJid
+        const convId = isOutgoing ? toBare : fromBare
+        chatMessages.push({
+          type: 'chat',
+          id,
+          stanzaId: archiveId,
+          originId: originId ?? id,
+          conversationId: convId,
+          from: fromBare,
+          ...(toBare ? { to: toBare } : {}),
+          body,
+          timestamp: ts,
+          isOutgoing,
+        })
+      }
+    }
+
+    const unsubStanza = this.onStanza(collector)
+    try {
+      const replyXml = await this.server.sendRawIq(iqXml)
+      const root = parseXmlElement(replyXml)
+      const finEl = firstDirectChild(root, 'fin', NS_MAM_2) ?? firstDirectChild(root, 'fin')
+      const complete = finEl?.getAttribute('complete') === 'true'
+      const setEl = firstDirectChild(finEl, 'set', NS_RSM) ?? firstDirectChild(finEl, 'set')
+      const rsm = parseRsmElement(setEl)
+      return {
+        chatMessages,
+        roomMessages,
+        complete,
+        page: {
+          ...(rsm.first ? { first: rsm.first } : {}),
+          ...(rsm.last ? { last: rsm.last } : {}),
+        },
+      }
+    } finally {
+      unsubStanza()
+    }
+  }
+
   private observeIncomingRoomReadMarker(stanzaXml: string): void {
     const root = parseXmlElement(stanzaXml)
     if (!root || root.localName !== 'message') return
@@ -6928,7 +8013,26 @@ export class CoreBridgeClientAdapter {
       roomMap = new Map()
       this.roomReadPeerPositions.set(roomJid, roomMap)
     }
-    roomMap.set(occupantId, { archiveId, nick })
+    const msgs = this.sdkStores.room.getState().messages.get(roomJid) ?? []
+    const matchedCand = msgs.find(m => m.stanzaId === archiveId || m.id === archiveId)
+    const candTs = matchedCand ? matchedCand.timestamp.getTime() : undefined
+    const prev = roomMap.get(occupantId)
+    if (prev) {
+      if (prev.archiveId === archiveId) return
+      const cmp = this.compareRoomMessageOrder(
+        roomJid,
+        archiveId,
+        prev.archiveId,
+        candTs,
+        prev.timestampMs,
+      )
+      if (cmp <= 0) return
+    }
+    roomMap.set(occupantId, {
+      archiveId,
+      nick,
+      ...(candTs !== undefined ? { timestampMs: candTs } : {}),
+    })
     this.roomReadMarkers.roomChanged(roomJid)
   }
 
@@ -6980,6 +8084,15 @@ export class CoreBridgeClientAdapter {
         `${ROOM_READ_CONSENT_PREFIX}${account}`,
         JSON.stringify([...this.roomReadEnabledRooms].sort()),
       )
+      const suppressed = [...this.roomReadSuppressedOff].sort()
+      if (suppressed.length > 0) {
+        localStorage.setItem(
+          `${ROOM_READ_SUPPRESSED_OFF_PREFIX}${account}`,
+          JSON.stringify(suppressed),
+        )
+      } else {
+        localStorage.removeItem(`${ROOM_READ_SUPPRESSED_OFF_PREFIX}${account}`)
+      }
     } catch {
       // Best-effort persistence.
     }
@@ -7559,6 +8672,7 @@ export class CoreBridgeClientAdapter {
         this.avatarHydratedHashes.delete(clean)
         this.avatarCachedMisses.delete(clean)
         this.avatarNetworkFetchedJids.delete(clean)
+        this.avatarLastRefreshAt.delete(clean)
       }
       if (!hasRenderedAvatar || !this.isAvatarHydrated(clean, hash || null)) {
         if (!targetHashes.get(clean)) {
@@ -7668,83 +8782,99 @@ export class CoreBridgeClientAdapter {
         !resolvedInCache.has(jid) &&
         !this.isAvatarHydrated(jid, expectedHashes?.get(jid) ?? null) &&
         !this.avatarCachedMisses.has(jid) &&
-        !this.avatarNetworkFetchedJids.has(jid),
+        !this.avatarNetworkFetchedJids.has(jid) &&
+        !this.avatarNetworkInFlight.has(jid),
     )
     if (networkNeeded.length === 0) return
 
-    for (let i = 0; i < networkNeeded.length; i += AVATAR_NETWORK_BATCH_SIZE) {
-      if (this.destroyed || this.accountJid !== targetAccount) return
-      if (!this.connected) {
-        for (const remaining of networkNeeded.slice(i)) {
-          this.avatarRetryTargets.add(remaining)
-        }
-        return
-      }
-      const chunk = networkNeeded.slice(i, i + AVATAR_NETWORK_BATCH_SIZE)
-      let unsupportedBatch = false
-      const forceChunk = chunk.some(jid => {
-        const expected = expectedHashes?.get(jid) ?? ''
-        const cachedHash = this.avatarHydratedHashes.get(jid) ?? ''
-        return Boolean(expected && cachedHash && cachedHash !== expected)
-      })
-      try {
-        const batchRes = await this.bridge.dispatch<unknown>({
-          type: 'fetchAvatarsBatch',
-          account_jid: targetAccount,
-          jids: chunk,
-          force: forceChunk,
-        })
+    for (const jid of networkNeeded) {
+      this.avatarNetworkInFlight.add(jid)
+    }
+    try {
+      for (let i = 0; i < networkNeeded.length; i += AVATAR_NETWORK_BATCH_SIZE) {
         if (this.destroyed || this.accountJid !== targetAccount) return
-        const parsed = this.parseBatchAvatarResponse(batchRes)
-        if (parsed) {
+        if (!this.connected) {
+          for (const remaining of networkNeeded.slice(i)) {
+            this.avatarRetryTargets.add(remaining)
+          }
+          return
+        }
+        const chunk = networkNeeded.slice(i, i + AVATAR_NETWORK_BATCH_SIZE)
+        let unsupportedBatch = false
+        const forceChunk = chunk.some(jid => {
+          const expected = expectedHashes?.get(jid) ?? ''
+          const cachedHash = this.avatarHydratedHashes.get(jid) ?? ''
+          return Boolean(expected && cachedHash && cachedHash !== expected)
+        })
+        try {
+          const batchRes = await this.bridge.dispatch<unknown>({
+            type: 'fetchAvatarsBatch',
+            account_jid: targetAccount,
+            jids: chunk,
+            force: forceChunk,
+          })
+          if (this.destroyed || this.accountJid !== targetAccount) return
+          const parsed = this.parseBatchAvatarResponse(batchRes)
+          if (parsed) {
+            for (const jid of chunk) {
+              this.avatarNetworkFetchedJids.add(jid)
+            }
+            for (const miss of parsed.cachedMisses) {
+              this.avatarCachedMisses.add(miss)
+            }
+            this.applyAvatarBatchToStores(parsed.entries)
+          } else {
+            // Legacy mock bridge returned null/undefined for unknown command type.
+            unsupportedBatch = true
+          }
+        } catch (err) {
+          if (this.destroyed || this.accountJid !== targetAccount) return
+          if (isUnsupportedCommandError(err)) {
+            unsupportedBatch = true
+          } else {
+            // Transient transport/network/disconnect failure: queue chunk for retry on reconnect
+            // without falling back to N individual `fetchAvatar` calls or marking fetched.
+            for (const jid of chunk) {
+              this.avatarRetryTargets.add(jid)
+            }
+            continue
+          }
+        }
+
+        if (unsupportedBatch) {
+          // Fallback ONLY for legacy mock bridges that do not support `fetchAvatarsBatch`.
           for (const jid of chunk) {
             this.avatarNetworkFetchedJids.add(jid)
+            const key = `net:${jid}`
+            this.enqueueAvatarFetch(key, async () => {
+              if (this.destroyed || this.accountJid !== targetAccount) return
+              if (jid === targetAccount) {
+                const fetched = await this.profile.fetchOwnAvatar()
+                if (this.destroyed || this.accountJid !== targetAccount) return
+                if (fetched) {
+                  this.avatarHydratedHashes.set(jid, this.sdkStores.connection.getState().ownAvatarHash ?? '')
+                }
+              } else {
+                const fetched = await this.profile.refreshContactAvatar(jid)
+                if (this.destroyed || this.accountJid !== targetAccount) return
+                const inRoster = this.sdkStores.roster.getState().hasContact(jid)
+                const inRoom = this.sdkStores.room.getState().rooms.has(jid)
+                if (fetched && (inRoster || inRoom) && !this.avatarRetryTargets.has(jid)) {
+                  const hash =
+                    this.sdkStores.roster.getState().getContact(jid)?.avatarHash ??
+                    this.sdkStores.room.getState().rooms.get(jid)?.avatarHash ??
+                    ''
+                  this.avatarHydratedHashes.set(jid, hash)
+                }
+              }
+            })
           }
-          for (const miss of parsed.cachedMisses) {
-            this.avatarCachedMisses.add(miss)
-          }
-          this.applyAvatarBatchToStores(parsed.entries)
-        } else {
-          // Legacy mock bridge returned null/undefined for unknown command type.
-          unsupportedBatch = true
-        }
-      } catch (err) {
-        if (isUnsupportedCommandError(err)) {
-          unsupportedBatch = true
-        } else {
-          // Transient transport/network/disconnect failure: queue chunk for retry on reconnect
-          // without falling back to N individual `fetchAvatar` calls or marking fetched.
-          for (const jid of chunk) {
-            this.avatarRetryTargets.add(jid)
-          }
-          continue
         }
       }
-
-      if (unsupportedBatch) {
-        // Fallback ONLY for legacy mock bridges that do not support `fetchAvatarsBatch`.
-        for (const jid of chunk) {
-          this.avatarNetworkFetchedJids.add(jid)
-          const key = `net:${jid}`
-          this.enqueueAvatarFetch(key, async () => {
-            if (jid === targetAccount) {
-              const fetched = await this.profile.fetchOwnAvatar()
-              if (fetched) {
-                this.avatarHydratedHashes.set(jid, this.sdkStores.connection.getState().ownAvatarHash ?? '')
-              }
-            } else {
-              const fetched = await this.profile.refreshContactAvatar(jid)
-              const inRoster = this.sdkStores.roster.getState().hasContact(jid)
-              const inRoom = this.sdkStores.room.getState().rooms.has(jid)
-              if (fetched && (inRoster || inRoom) && !this.avatarRetryTargets.has(jid)) {
-                const hash =
-                  this.sdkStores.roster.getState().getContact(jid)?.avatarHash ??
-                  this.sdkStores.room.getState().rooms.get(jid)?.avatarHash ??
-                  ''
-                this.avatarHydratedHashes.set(jid, hash)
-              }
-            }
-          })
+    } finally {
+      if (!this.destroyed && this.accountJid === targetAccount) {
+        for (const jid of networkNeeded) {
+          this.avatarNetworkInFlight.delete(jid)
         }
       }
     }
@@ -7824,6 +8954,7 @@ export class CoreBridgeClientAdapter {
     this.trackedRoomUnread.clear()
     this.trackedRoomReadPtr.clear()
     this.trackedRoomMuted.clear()
+    this.trackedRoomSupportsMam.clear()
     for (const [id, room] of roomState.rooms) {
       const rid = canonicalBareJid(id)
       const meta = roomState.roomMeta.get(id)
@@ -7832,6 +8963,7 @@ export class CoreBridgeClientAdapter {
       this.trackedRoomUnread.set(rid, room.unreadCount ?? 0)
       this.trackedRoomReadPtr.set(rid, readPointerId(ptr))
       this.trackedRoomMuted.set(rid, Boolean(room.muted))
+      this.trackedRoomSupportsMam.set(rid, room.supportsMAM === true)
     }
   }
 
@@ -7911,11 +9043,13 @@ export class CoreBridgeClientAdapter {
       this.trackedRoomUnread.set(rid, room.unreadCount ?? 0)
       this.trackedRoomReadPtr.set(rid, readPointerId(ptr))
       this.trackedRoomMuted.set(rid, Boolean(room.muted))
+      this.trackedRoomSupportsMam.set(rid, room.supportsMAM === true)
     } else {
       this.trackedRoomIds.delete(rid)
       this.trackedRoomUnread.delete(rid)
       this.trackedRoomReadPtr.delete(rid)
       this.trackedRoomMuted.delete(rid)
+      this.trackedRoomSupportsMam.delete(rid)
     }
 
     const draft = roomState.drafts.get(rid)
@@ -7923,6 +9057,63 @@ export class CoreBridgeClientAdapter {
       this.trackedRoomDrafts.set(rid, draft)
     } else {
       this.trackedRoomDrafts.delete(rid)
+    }
+  }
+
+  private maybeAutoFetchActiveMam(kind: 'chat' | 'room', rawTargetJid: string): void {
+    if (this.destroyed || !this.accountJid || !this.connected) return
+    const targetJid = canonicalBareJid(rawTargetJid)
+    if (!targetJid) return
+    const key = `${kind}:${targetJid}`
+    if (this.activeConversationMamQueried.has(key) || this.activeConversationMamInFlight.has(key)) {
+      return
+    }
+    const accountJid = this.accountJid
+    if (kind === 'chat') {
+      if (!this.supportsMAM()) return
+      const chatState = this.sdkStores.chat.getState()
+      const activeNow = chatState.activeConversationId
+      if (!activeNow || canonicalBareJid(activeNow) !== targetJid) return
+      const mamState = chatState.getMAMQueryState(targetJid)
+      if (mamState.isCaughtUpToLive || mamState.isLoading) return
+      const resident = chatState.messages.get(targetJid) ?? []
+      if (resident.length > 0) return
+
+      this.activeConversationMamInFlight.add(key)
+      void this.messages
+        .queryMAM({ with: targetJid, max: 50 })
+        .then(() => {
+          if (!this.destroyed && this.accountJid === accountJid) {
+            this.activeConversationMamQueried.add(key)
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.activeConversationMamInFlight.delete(key)
+        })
+    } else {
+      const roomState = this.sdkStores.room.getState()
+      const activeNow = roomState.activeRoomJid
+      if (!activeNow || canonicalBareJid(activeNow) !== targetJid) return
+      const room = roomState.getRoom(targetJid)
+      if (!room || !room.joined || room.isQuickChat || room.supportsMAM !== true) return
+      const mamState = roomState.getRoomMAMQueryState(targetJid)
+      if (mamState.isCaughtUpToLive || mamState.isLoading) return
+      const resident = roomState.messages.get(targetJid) ?? []
+      if (resident.length > 0) return
+
+      this.activeConversationMamInFlight.add(key)
+      void this.messages
+        .queryRoomMAM(targetJid, { max: 50 })
+        .then(() => {
+          if (!this.destroyed && this.accountJid === accountJid) {
+            this.activeConversationMamQueried.add(key)
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          this.activeConversationMamInFlight.delete(key)
+        })
     }
   }
 
@@ -7941,9 +9132,12 @@ export class CoreBridgeClientAdapter {
         if (
           this.destroyed ||
           this.accountJid !== accountJid ||
-          this.activeHydrationGeneration.get(key) !== gen ||
-          records.length === 0
+          this.activeHydrationGeneration.get(key) !== gen
         ) {
+          return
+        }
+        if (records.length === 0) {
+          this.maybeAutoFetchActiveMam(kind, targetJid)
           return
         }
         const sorted = records
@@ -8034,8 +9228,39 @@ export class CoreBridgeClientAdapter {
     this.syncSavedBaseline()
   }
 
+  private redactSavedEntriesForRetractedMessage(
+    convJid: string,
+    ref: { id?: string; stanzaId?: string; originId?: string },
+  ): void {
+    if (this.destroyed || !convJid) return
+    const savedStore = this.sdkStores.saved.getState()
+    const matchingIds: string[] = []
+    for (const entry of Object.values(savedStore.entries)) {
+      if (entry.deleted) continue
+      if (canonicalBareJid(entry.conversationJid) !== convJid) continue
+      const matches =
+        (ref.stanzaId &&
+          (entry.stanzaId === ref.stanzaId || entry.messageId === ref.stanzaId)) ||
+        (ref.originId &&
+          (entry.originId === ref.originId || entry.messageId === ref.originId)) ||
+        (ref.id &&
+          (entry.messageId === ref.id ||
+            entry.stanzaId === ref.id ||
+            entry.originId === ref.id))
+      if (matches) {
+        matchingIds.push(entry.id)
+      }
+    }
+    for (const entryId of matchingIds) {
+      // Call outside `runCoreProjection` so `savedStore.subscribe` triggers `handleSavedStoreMutation()`
+      // to republish the stripped (`deleted: true, text: ''`) tombstone to PEP immediately.
+      this.sdkStores.saved.getState().markDeleted(entryId)
+    }
+  }
+
   private handleSavedStoreMutation(): void {
     if (this.coreProjectionDepth > 0 || this.destroyed || !this.accountJid || !this.connected) return
+    const targetAccount = this.accountJid
     const state = this.sdkStores.saved.getState()
     const currentEntries = state.entries
 
@@ -8080,11 +9305,13 @@ export class CoreBridgeClientAdapter {
             sourceEncrypted: Boolean(entry.encrypted),
           })
           .then(saved => {
-            if (this.destroyed) return
+            if (this.destroyed || this.accountJid !== targetAccount) return
             this.runCoreProjection(() => {
               const savedStore = this.sdkStores.saved.getState()
               let finalId = id
-              if (saved?.itemId && saved.itemId !== id) {
+              const expectedMsgId = entry.messageId ?? entry.stanzaId ?? entry.id
+              const savedMatchesEntry = !saved?.messageId || saved.messageId === expectedMsgId
+              if (saved?.itemId && saved.itemId !== id && savedMatchesEntry) {
                 savedStore.reid(id, saved.itemId)
                 const afterReid = this.sdkStores.saved.getState()
                 if (!afterReid.entries[id] && afterReid.entries[saved.itemId]) {
@@ -8096,9 +9323,16 @@ export class CoreBridgeClientAdapter {
               currentStore.settle(finalId, 'publish', finalId === id ? rev : undefined)
             })
           })
-          .catch(() => {})
+          .catch(err => {
+            if (this.destroyed || this.accountJid !== targetAccount) return
+            if (isDefinitiveSavedRefusal(err)) {
+              this.runCoreProjection(() => {
+                this.sdkStores.saved.getState().refuse(id, 'publish', rev)
+              })
+            }
+          })
           .finally(() => {
-            if (this.inflightSavedOps.get(id) === opKey) {
+            if (this.accountJid === targetAccount && this.inflightSavedOps.get(id) === opKey) {
               this.inflightSavedOps.delete(id)
             }
           })
@@ -8106,16 +9340,29 @@ export class CoreBridgeClientAdapter {
         void this.messages
           .removeSavedMessage(id)
           .then(() => {
-            if (this.destroyed) return
+            if (this.destroyed || this.accountJid !== targetAccount) return
             this.runCoreProjection(() => {
               const savedStore = this.sdkStores.saved.getState()
               savedStore.confirm(id, 'retract')
               savedStore.settle(id, 'retract', rev)
             })
           })
-          .catch(() => {})
+          .catch(err => {
+            if (this.destroyed || this.accountJid !== targetAccount) return
+            if (isMamItemNotFoundError(err)) {
+              this.runCoreProjection(() => {
+                const savedStore = this.sdkStores.saved.getState()
+                savedStore.confirm(id, 'retract')
+                savedStore.settle(id, 'retract', rev)
+              })
+            } else if (isDefinitiveSavedRefusal(err)) {
+              this.runCoreProjection(() => {
+                this.sdkStores.saved.getState().refuse(id, 'retract', rev)
+              })
+            }
+          })
           .finally(() => {
-            if (this.inflightSavedOps.get(id) === opKey) {
+            if (this.accountJid === targetAccount && this.inflightSavedOps.get(id) === opKey) {
               this.inflightSavedOps.delete(id)
             }
           })
@@ -8369,17 +9616,30 @@ export class CoreBridgeClientAdapter {
 
         if (prevUnread > 0 && nextUnread === 0) {
           void this.messages.markConversationRead(roomJid).catch(() => {})
-          if (this.roomReadMarkers.isEnabledFor(roomJid)) {
-            const msgs = state.messages.get(rawId) ?? []
-            const latest = msgs.length > 0 ? msgs[msgs.length - 1] : room.lastMessage
-            // ONLY publish a server-assigned XEP-0359 stanzaId; never fabricate MDS with a client-local msg.id.
-            const stanzaId = nextArchiveId ?? latest?.stanzaId ?? null
-            if (stanzaId) {
+          const msgs = state.messages.get(rawId) ?? []
+          const latest = msgs.length > 0 ? msgs[msgs.length - 1] : room.lastMessage
+          // ONLY publish a server-assigned XEP-0359 stanzaId; never fabricate MDS with a client-local msg.id.
+          const stanzaId = nextArchiveId ?? latest?.stanzaId ?? null
+          if (stanzaId) {
+            if (this.roomReadMarkers.isEnabledFor(roomJid)) {
               void this.messages.markDisplayed(roomJid, stanzaId, true).catch(() => {})
+            } else {
+              // Private XEP-0490 MDS sync MUST remain decoupled from public room read markers.
+              void this.publishPrivateMdsDisplayed(roomJid, stanzaId)
             }
           }
-        } else if (nextArchiveId && nextPtr !== prevPtr && this.roomReadMarkers.isEnabledFor(roomJid)) {
-          void this.messages.markDisplayed(roomJid, nextArchiveId, true).catch(() => {})
+        } else if (nextArchiveId && nextPtr !== prevPtr) {
+          if (this.roomReadMarkers.isEnabledFor(roomJid)) {
+            void this.messages.markDisplayed(roomJid, nextArchiveId, true).catch(() => {})
+          } else {
+            this.schedulePrivateMdsDisplayed(roomJid, nextArchiveId)
+          }
+        }
+
+        const prevSupportsMam = this.trackedRoomSupportsMam.get(roomJid) === true
+        const nextSupportsMam = room.supportsMAM === true
+        if (!prevSupportsMam && nextSupportsMam && nextActiveRoomJid === roomJid) {
+          this.maybeAutoFetchActiveMam('room', roomJid)
         }
 
         const prevMuted = this.trackedRoomMuted.get(roomJid)
@@ -8436,6 +9696,19 @@ export class CoreBridgeClientAdapter {
     this.savedStoreUnsubscribe = this.sdkStores.saved.subscribe(() => {
       this.handleSavedStoreMutation()
     })
+    this.lastServerSupportsMam = this.supportsMAM()
+    this.connectionStoreUnsubscribe = this.sdkStores.connection.subscribe(() => {
+      if (this.destroyed || !this.accountJid) return
+      const nextSupportsMam = this.supportsMAM()
+      const flippedTrue = !this.lastServerSupportsMam && nextSupportsMam
+      this.lastServerSupportsMam = nextSupportsMam
+      if (flippedTrue && this.connected) {
+        const activeChat = this.sdkStores.chat.getState().activeConversationId
+        if (activeChat) {
+          this.maybeAutoFetchActiveMam('chat', activeChat)
+        }
+      }
+    })
     this.consoleStoreUnsubscribe = this.sdkStores.console.subscribe(() => {
       this.syncRawStanzaCapture()
     })
@@ -8491,7 +9764,39 @@ export class CoreBridgeClientAdapter {
     if (event.type === 'snapshotReady') {
       const match = event.snapshot.accounts.find(a => canonicalBareJid(a.accountJid) === this.accountJid)
       if (match) {
-        this.hydrateFromSnapshot(match)
+        this.hydrateFromSnapshot(match, { snapshotGeneratedAtMs: event.snapshot.generatedAtMs })
+      }
+      return
+    }
+
+    if (event.type === 'workerRestarted') {
+      this.rejectAllPendingRoomJoins('Worker restarted')
+      if (this.awaitingBridgeInitInConnect) {
+        return
+      }
+      const connStatus = this.sdkStores.connection.getState().status
+      const wasConnectedOrConnecting =
+        this.connected ||
+        this.connectInFlight ||
+        connStatus === 'online' ||
+        connStatus === 'connecting' ||
+        connStatus === 'reconnecting' ||
+        this.startupReconnectContext !== null
+      this.connected = false
+      const targetJid = this.accountJid
+      if (wasConnectedOrConnecting) {
+        void this.connect({
+          ...(this.lastConnectOptions ?? { jid: targetJid, server: '', password: '' }),
+          deferConnectingStatus: true,
+        }).catch(() => {})
+      } else {
+        const fallbackConfig: AccountConfig = {
+          jid: targetJid,
+          autoConnect: false,
+        }
+        void this.bridge
+          .dispatch({ type: 'addAccount', config: fallbackConfig })
+          .catch(() => {})
       }
       return
     }
@@ -8508,14 +9813,17 @@ export class CoreBridgeClientAdapter {
       }, Boolean(mucErr))
       if (mucErr) {
         const pending = this.pendingRoomJoins.get(mucErr.roomJid)
-        if (pending && !pending.settled) {
-          pending.settled = true
-          pending.reject(
-            new RoomJoinError(mucErr.roomJid, mucErr.condition, undefined, event.message, {
-              passwordSent: pending.passwordSent,
-            }),
-          )
-        } else if (!pending) {
+        if (pending) {
+          this.pendingRoomJoins.delete(mucErr.roomJid)
+          if (!pending.settled) {
+            pending.settled = true
+            pending.reject(
+              new RoomJoinError(mucErr.roomJid, mucErr.condition, undefined, event.message, {
+                passwordSent: pending.passwordSent,
+              }),
+            )
+          }
+        } else {
           const room = this.sdkStores.room.getState().getRoom(mucErr.roomJid)
           const joinErr = new RoomJoinError(
             mucErr.roomJid,
@@ -8543,6 +9851,7 @@ export class CoreBridgeClientAdapter {
     // Snapshot previous reactions before store projection so `messageUpdated` can emit
     // live `chat:reactions` / `room:reactions` notifications when a peer adds new emojis.
     let prevUpdatedReactions: Record<string, string[]> | undefined
+    let prevUpdatedMsgResident = false
     if (event.type === 'messageUpdated') {
       const convJid = canonicalBareJid(event.message.conversation_jid)
       const isRoomBefore =
@@ -8552,6 +9861,7 @@ export class CoreBridgeClientAdapter {
       const prevMsg = isRoomBefore
         ? this.sdkStores.room.getState().getMessage(convJid, event.message.id)
         : this.sdkStores.chat.getState().getMessage(convJid, event.message.id)
+      prevUpdatedMsgResident = prevMsg !== undefined
       prevUpdatedReactions = prevMsg?.reactions
     }
 
@@ -8629,6 +9939,11 @@ export class CoreBridgeClientAdapter {
         if (this.trackedChatIds.has(roomJid)) this.syncTrackedChatBaseline(roomJid)
         break
       }
+      case 'mucOccupantUpdated': {
+        const roomJid = canonicalBareJid(event.occupant.roomJid)
+        if (this.trackedChatIds.has(roomJid)) this.syncTrackedChatBaseline(roomJid)
+        break
+      }
       case 'bookmarksUpdated': {
         this.syncRoomMetaBaseline()
         this.syncChatConversationsBaseline()
@@ -8675,13 +9990,14 @@ export class CoreBridgeClientAdapter {
               (this.sdkStores.chat.getState().conversations.get(convJid)?.unreadCount ?? 0) === 0
           if (isActiveRead) {
             void this.messages.markConversationRead(convJid).catch(() => {})
-            if (
-              event.message.stanza_id &&
-              (!isRoom || this.roomReadMarkers.isEnabledFor(convJid))
-            ) {
-              void this.messages
-                .markDisplayed(convJid, event.message.stanza_id, isRoom)
-                .catch(() => {})
+            if (event.message.stanza_id) {
+              if (!isRoom || this.roomReadMarkers.isEnabledFor(convJid)) {
+                void this.messages
+                  .markDisplayed(convJid, event.message.stanza_id, isRoom)
+                  .catch(() => {})
+              } else {
+                this.schedulePrivateMdsDisplayed(convJid, event.message.stanza_id)
+              }
             }
           }
         }
@@ -8695,13 +10011,18 @@ export class CoreBridgeClientAdapter {
           event.message.sender_nick !== null ||
           event.message.occupant_id !== null
         const existingRoom = isRoom ? this.sdkStores.room.getState().getRoom(convJid) : undefined
-        const mappedMsg = isRoom
-          ? mapRoomMessageRecordWithOwnNick(
-              event.message,
-              existingRoom?.nickname,
-              existingRoom?.occupantIdToNick,
-            )
-          : mapChatMessageRecord(event.message)
+        const projectedMsg = isRoom
+          ? this.sdkStores.room.getState().getMessage(convJid, event.message.id)
+          : this.sdkStores.chat.getState().getMessage(convJid, event.message.id)
+        const mappedMsg =
+          projectedMsg ??
+          (isRoom
+            ? mapRoomMessageRecordWithOwnNick(
+                event.message,
+                existingRoom?.nickname,
+                existingRoom?.occupantIdToNick,
+              )
+            : mapChatMessageRecord(event.message))
         if (isRoom) {
           this.emitSDK('room:message-updated', {
             roomJid: convJid,
@@ -8709,8 +10030,17 @@ export class CoreBridgeClientAdapter {
             updates: mappedMsg as SdkRoomMessage,
           })
         }
+        if (event.message.retracted) {
+          this.redactSavedEntriesForRetractedMessage(convJid, {
+            id: event.message.id,
+            stanzaId: event.message.stanza_id ?? undefined,
+            originId: event.message.origin_id ?? undefined,
+          })
+        }
         const nextReactions = mappedMsg.reactions
-        if (nextReactions) {
+        if (prevUpdatedMsgResident && nextReactions) {
+          const isFromArchive = event.from_archive === true
+          const rawReactions = event.message.reactions ?? []
           const prevByReactor = new Map<string, Set<string>>()
           if (prevUpdatedReactions) {
             for (const [emoji, reactors] of Object.entries(prevUpdatedReactions)) {
@@ -8732,12 +10062,29 @@ export class CoreBridgeClientAdapter {
               nextByReactor.set(r, list)
             }
           }
+          const nowMs = Date.now()
           for (const [reactor, allEmojis] of nextByReactor.entries()) {
             const prevSet = prevByReactor.get(reactor)
             const added = allEmojis.filter(e => !prevSet?.has(e))
             if (added.length === 0) continue
             const kept = allEmojis.filter(e => prevSet?.has(e))
             const orderedEmojis = [...added, ...kept]
+            const addedSet = new Set(added)
+            let latestReactionTs = 0
+            for (const rec of rawReactions) {
+              if (!addedSet.has(rec.emoji)) continue
+              const matchesReactor = isRoom
+                ? rec.sender === reactor ||
+                  (existingRoom?.occupantIdToNick?.get(rec.sender) === reactor)
+                : canonicalBareJid(rec.sender) === canonicalBareJid(reactor)
+              if (matchesReactor && typeof rec.timestamp === 'number' && rec.timestamp > latestReactionTs) {
+                latestReactionTs = rec.timestamp
+              }
+            }
+            const isRecent =
+              latestReactionTs <= 0 || nowMs - latestReactionTs <= LIVE_REACTION_MAX_AGE_MS
+            const isLive = !isFromArchive && isRecent
+            const eventTs = latestReactionTs > 0 ? new Date(latestReactionTs) : new Date()
             if (isRoom) {
               if (existingRoom && reactor === existingRoom.nickname) continue
               this.emitSDK('room:reactions', {
@@ -8745,8 +10092,8 @@ export class CoreBridgeClientAdapter {
                 messageId: event.message.id,
                 reactorNick: reactor,
                 emojis: orderedEmojis,
-                isLive: true,
-                timestamp: new Date(),
+                isLive,
+                timestamp: eventTs,
               })
             } else {
               if (canonicalBareJid(reactor) === this.accountJid) continue
@@ -8755,12 +10102,21 @@ export class CoreBridgeClientAdapter {
                 messageId: event.message.id,
                 reactorJid: reactor,
                 emojis: orderedEmojis,
-                isLive: true,
-                timestamp: new Date(),
+                isLive,
+                timestamp: eventTs,
               })
             }
           }
         }
+        break
+      }
+
+      case 'mucModerated': {
+        const roomJid = canonicalBareJid(event.room_jid)
+        this.redactSavedEntriesForRetractedMessage(roomJid, {
+          id: event.target_id,
+          stanzaId: event.target_id,
+        })
         break
       }
 
@@ -8775,6 +10131,9 @@ export class CoreBridgeClientAdapter {
           }
         }
         this.roomReadMarkers.roomChanged(roomJid)
+        if (this.sdkStores.room.getState().activeRoomJid === roomJid) {
+          this.maybeAutoFetchActiveMam('room', roomJid)
+        }
         break
       }
 
@@ -8787,9 +10146,12 @@ export class CoreBridgeClientAdapter {
       case 'mucLeft': {
         const roomJid = canonicalBareJid(event.room_jid)
         const pending = this.pendingRoomJoins.get(roomJid)
-        if (pending && !pending.settled) {
-          pending.settled = true
-          pending.reject(new RoomJoinError(roomJid, 'cancel', 'cancel', 'Left room while joining'))
+        if (pending) {
+          this.pendingRoomJoins.delete(roomJid)
+          if (!pending.settled) {
+            pending.settled = true
+            pending.reject(new RoomJoinError(roomJid, 'cancel', 'cancel', 'Left room while joining'))
+          }
         }
         this.roomReadMarkers.roomChanged(roomJid)
         break
@@ -8800,6 +10162,26 @@ export class CoreBridgeClientAdapter {
         if (event.bound_jid) this.boundJid = event.bound_jid
         const wasConnected = this.connected
         this.connected = event.status.state === 'connected'
+        if (
+          this.connected &&
+          this.bridge.kind === 'wasm-worker' &&
+          this.accountJid &&
+          event.fast_token?.token &&
+          (this.rememberSession || hasFastToken(this.accountJid))
+        ) {
+          try {
+            saveFastToken(this.accountJid, {
+              mechanism: event.fast_token.mechanism || 'HT-SHA-256-NONE',
+              token: event.fast_token.token,
+              ...(event.fast_token.expiry ? { expiry: event.fast_token.expiry } : {}),
+            })
+            if (event.fast_token.userAgentId && typeof localStorage !== 'undefined') {
+              localStorage.setItem('fluux:user-agent-id', event.fast_token.userAgentId)
+            }
+          } catch {
+            // Ignore storage quota errors.
+          }
+        }
         if (this.connected && !wasConnected) {
           this.syncE2EEPluginRegistrationState(this.accountJid)
           this.syncPresenceActorConnectWithoutDispatch()
@@ -8809,33 +10191,24 @@ export class CoreBridgeClientAdapter {
           this.deferServerCapabilitiesAndPushDiscovery()
           this.profile.resumeAvatarRetries()
           this.deferBackgroundAvatarHydration()
-          if (
-            this.bridge.kind === 'wasm-worker' &&
-            this.accountJid &&
-            event.fast_token?.token &&
-            (this.rememberSession || hasFastToken(this.accountJid))
-          ) {
-            try {
-              saveFastToken(this.accountJid, {
-                mechanism: event.fast_token.mechanism || 'HT-SHA-256-NONE',
-                token: event.fast_token.token,
-                ...(event.fast_token.expiry ? { expiry: event.fast_token.expiry } : {}),
-              })
-              if (event.fast_token.userAgentId && typeof localStorage !== 'undefined') {
-                localStorage.setItem('fluux:user-agent-id', event.fast_token.userAgentId)
-              }
-            } catch {
-              // Ignore storage quota errors.
-            }
-          }
           void this.hydrateSavedMessages()
           this.handleSavedStoreMutation()
+          const activeChat = this.sdkStores.chat.getState().activeConversationId
+          if (activeChat) {
+            this.maybeAutoFetchActiveMam('chat', activeChat)
+          }
+          const activeRoom = this.sdkStores.room.getState().activeRoomJid
+          if (activeRoom) {
+            this.maybeAutoFetchActiveMam('room', activeRoom)
+          }
         } else if (!this.connected && wasConnected) {
           this.e2eeReadyEmittedForSession = false
           this.adminDiscoveryStartedForSession = false
           this.capabilitiesAndPushDiscoveredForSession = false
           if (event.status.state === 'disconnected') {
             this.authenticatedEmittedForSession = false
+            this.activeConversationMamQueried.clear()
+            this.activeConversationMamInFlight.clear()
             this.rejectAllPendingRoomJoins('Disconnected')
             this.presenceActor.send({ type: 'DISCONNECT' })
           }

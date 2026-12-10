@@ -600,8 +600,14 @@ echo "  PASS: Encrypted edit/react/retract & post-restore automatic re-decryptio
 # -----------------------------------------------------------------------------
 log "Test 11: >55-Message Cold-Start MAM Fetches Newest 50 + Offline FTS5 Search"
 
+# First verify PQC pinning blocks accidental plaintext downgrade without `--allow-pqc-downgrade`.
+if "${YAKYU}" --data-dir "${ALICE_DIR}" --json send "${BOB_JID}" "SHOULD-BLOCK-PQC-DOWNGRADE" --plain >/dev/null 2>&1; then
+  echo "Test 11 FAILED: plaintext send to PQC-pinned peer succeeded without --allow-pqc-downgrade!"
+  exit 1
+fi
+
 for i in $(seq -w 1 56); do
-  "${YAKYU}" --data-dir "${ALICE_DIR}" --json send "${BOB_JID}" "MAM-BULK-${i}" --plain >/dev/null
+  "${YAKYU}" --data-dir "${ALICE_DIR}" --json send "${BOB_JID}" "MAM-BULK-${i}" --plain --allow-pqc-downgrade >/dev/null
 done
 
 # Brand-new Device 5 syncs from empty SQLite DB; cold-start MAM (`before=""`, max=50) MUST fetch newest 50 including MAM-BULK-056!

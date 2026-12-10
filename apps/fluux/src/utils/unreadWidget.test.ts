@@ -82,12 +82,14 @@ describe('unreadWidgetList', () => {
 describe('shareUnreadWidgetList', () => {
   beforeEach(() => { mockInvoke.mockReset(); mockInvoke.mockResolvedValue(undefined); resetSharedUnreadWidgetList() })
 
-  it('checks native shared state on every call, leaving content deduplication to its writer', async () => {
+  it('deduplicates unchanged snapshots on iOS unless renewed, and writes nulls', async () => {
     const list = unreadWidgetList('me@example.com', chats, rooms([]), 0, 1)
     await shareUnreadWidgetList(list)
     await shareUnreadWidgetList({ ...list, updated: 2 })
-    expect(mockInvoke).toHaveBeenCalledTimes(2)
+    expect(mockInvoke).toHaveBeenCalledTimes(1)
     expect(mockInvoke).toHaveBeenCalledWith('plugin:widgets|set_unread_list', { list })
+    await shareUnreadWidgetList({ ...list, updated: 3 }, true)
+    expect(mockInvoke).toHaveBeenCalledTimes(2)
     await shareUnreadWidgetList(null)
     expect(mockInvoke).toHaveBeenLastCalledWith('plugin:widgets|set_unread_list', { list: null })
   })
@@ -198,7 +200,7 @@ describe('startUnreadWidgetPublisher', () => {
     expect(widgetCalls()).toHaveLength(1)
   })
 
-  it('does not send widget state after a failed badge membership write', async () => {
+  it('does not send widget state after a failed badge membership write and applies error backoff', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     mockInvoke.mockRejectedValueOnce(new Error('shared state unavailable'))
     startUnreadWidgetPublisher(() => 0)
@@ -206,6 +208,8 @@ describe('startUnreadWidgetPublisher', () => {
     expect(widgetCalls()).toHaveLength(0)
     asStore(chatStore).set({ conversations: new Map() })
     await vi.advanceTimersByTimeAsync(600)
+    expect(widgetCalls()).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(2000)
     expect(widgetCalls()).toHaveLength(1)
   })
 
@@ -259,5 +263,63 @@ describe('startUnreadWidgetPublisher', () => {
     asStore(connectionStore).set({ jid: 'other@example.com/phone', status: 'online', isCatchingUp: false })
     await vi.advanceTimersByTimeAsync(600)
     expect(mockInvoke.mock.lastCall?.[1].list).toMatchObject({ account: 'other@example.com' })
+  })
+
+  it('does not deduplicate PushBadgeState-only changes (e.g. notifyAllRooms) on iOS', async () => {
+    const stop = startUnreadWidgetPublisher(() => 0)
+    try {
+      await vi.advanceTimersByTimeAsync(600)
+      expect(widgetCalls()).toHaveLength(1)
+      mockInvoke.mockClear()
+
+      // Toggle notifyAll on a joined room with 0 unreads: UnreadWidgetList is identical,
+      // but PushBadgeState.notifyAllRooms changes and MUST still publish.
+      asStore(roomStore).set(rooms([{ jid: 'ops@muc.example.com', name: 'Ops', unreadCount: 0, notifyAll: true }]))
+      await vi.advanceTimersByTimeAsync(600)
+      expect(mockInvoke).toHaveBeenCalledWith(
+        'plugin:push|set_badge',
+        expect.objectContaining({
+          badge: expect.objectContaining({ notifyAllRooms: ['ops@muc.example.com'] }),
+        }),
+      )
+      expect(widgetCalls()).toHaveLength(1)
+    } finally {
+      stop()
+    }
+  })
+
+  it('preserves foreground-wake refresh across connecting/verifying/replaying gates until ready', async () => {
+    const stop = startUnreadWidgetPublisher(() => 0)
+    try {
+      await vi.advanceTimersByTimeAsync(600)
+      expect(widgetCalls()).toHaveLength(1)
+      mockInvoke.mockClear()
+
+      // App wakes while reconnecting / verifying: readiness gate blocks immediate publish,
+      // but pendingRefresh must NOT be dropped.
+      asStore(connectionStore).set({
+        jid: 'me@example.com/phone',
+        status: 'connecting',
+        isVerifying: true,
+        replayOwners: 1,
+        windowVisible: true,
+      })
+      await vi.advanceTimersByTimeAsync(600)
+      expect(widgetCalls()).toHaveLength(0)
+
+      // Once online, verified, and replay ends, the preserved refresh publishes even with unchanged data.
+      asStore(connectionStore).set({
+        jid: 'me@example.com/phone',
+        status: 'online',
+        isVerifying: false,
+        replayOwners: 0,
+        windowVisible: true,
+      })
+      await vi.advanceTimersByTimeAsync(600)
+      expect(widgetCalls()).toHaveLength(1)
+      expect(widgetCalls()[0][1]).toMatchObject({ heartbeat: true })
+    } finally {
+      stop()
+    }
   })
 })

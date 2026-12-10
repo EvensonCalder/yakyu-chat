@@ -1,7 +1,7 @@
 // @scope.file app.hooks.use_context_menu
 // @hash sha256:6d1d328bbb8519e6
 // @ref default app.hooks.use_click_outside sha256:008da1a393a2df14
-// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.hooks.use_menu_scroll_dismiss sha256:eea7e6b797a11ec8
 // @ref default app.hooks.use_menu_viewport_clamp sha256:9079c6be5b15cb24
 // @ref default app.platform.ios.haptics sha256:bc1e7c7ac1d52018

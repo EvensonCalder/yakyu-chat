@@ -299,7 +299,7 @@ export class SessionLifecycleEngine {
     // @implements spec.avatar sha256:fd553c19dd13d6db
     // @ref default sdk.avatar.refresh sha256:911ef890aed68170
     // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
-    // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+    // @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
     // After an extended interruption, recover local pointers and reconcile the account's avatar with PEP.
     if (!isShortDisconnect) {
       bumpAvatarResumeCount() // diagnostic: count refresh-triggering resumes (memory probe)

@@ -1,5 +1,5 @@
 // @scope.file ui.message_composer
-// @hash sha256:86e6babe007eef71
+// @hash sha256:6afbfa4c38b8fe62
 // @implements spec.mobile_composer sha256:187c1f99c7c6a77c
 // @implements spec.emoji_picker sha256:fb1faf7dcce6bf16
 // @ref default app.ui.emoji_picker_preload sha256:5d714fa7f7b7eed5
@@ -9,10 +9,12 @@
 // @ref default app.e2ee.encryption_label sha256:a278ac7354e100b8
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.hooks.use_emoji_autocomplete sha256:7c614ea28bc6b441
 // @ref default app.hooks.use_floating_layer_bounds sha256:18ed7c9cde8f72f5
 // @ref default app.hooks.use_pending_attachment sha256:9102873fcf7ba80a
 // @ref default app.platform.index sha256:89e1a64e265e0a8e
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default app.utils.merge_failed_draft sha256:1adf2e1e1aad7a63
 // @ref default app.utils.native_clipboard sha256:c43b6895c819318e
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
@@ -23,6 +25,8 @@ import { useTranslation } from 'react-i18next'
 import { detectRenderLoop, notifyUserInput } from '@/utils/renderLoopDetector'
 import { Send, Smile, Paperclip, Reply, X, Pencil, Image, FileText, Trash2, BarChart3, Plus, Lock, Shield, ShieldCheck, ShieldAlert, Terminal } from 'lucide-react'
 import { useClickOutside, useEmojiAutocomplete } from '@/hooks'
+import { useCloseOnEscape } from '@/hooks/useCloseOnEscape'
+import { isImeComposingKey } from '@/utils/ime'
 import {
   containsClosedShortcodeCandidate,
   loadEmojiAutocompleteData,
@@ -394,6 +398,7 @@ export function MessageComposer({
     </button>
   ) : null
   const sendDisabled = sendGated || photoBlocked
+  const canSubmit = Boolean(text.trim() || pendingAttachment || editingMessage) && !sending && !disabled && !sendDisabled
   const [showEmojiPicker, setShowEmojiPicker] = useState(false)
   const [editAttachmentRemoved, setEditAttachmentRemoved] = useState(false)
   // A caret offset only means something for the text it was measured against.
@@ -481,7 +486,7 @@ export function MessageComposer({
   // Track which message we've already populated for editing
   const lastEditedRowIdRef = useRef<string | null>(null)
 
-  // Expose imperative handle
+  // Expose imperative handle (reads textRef.current so identity stays stable across keystrokes)
   useImperativeHandle(ref, () => ({
     focus: () => inputRef.current?.focus(),
     getText: () => textRef.current,
@@ -490,11 +495,12 @@ export function MessageComposer({
       updateCaret(t, position)
       restoreTextareaCursor(inputRef, t, position)
     },
-  }), [text, setText, updateCaret])
+  }), [setText, updateCaret])
 
-  // Close menus when clicking outside
+  // Close menus when clicking outside or pressing Escape
   const closeAttachMenu = () => setShowAttachMenu(false)
   useClickOutside(attachMenuRef, closeAttachMenu, showAttachMenu)
+  useCloseOnEscape(() => setShowAttachMenu(false), showAttachMenu)
   const isEmojiSearchFocused = () => {
     const active = document.activeElement
     return active instanceof HTMLInputElement && active.type === 'search' && emojiPickerRef.current?.contains(active)
@@ -782,6 +788,7 @@ export function MessageComposer({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (disabled || sendDisabled || sending) return
 
     const trimmed = text.trim()
 
@@ -907,12 +914,15 @@ export function MessageComposer({
   // A modal's focus trap listens on its panel and sees Tab before React's bubble handlers.
   // Accepting the suggestion in the capture phase marks the key as used before the trap runs.
   const handleKeyDownCapture = (e: React.KeyboardEvent<ComposerInputElement>) => {
+    if (isImeComposingKey(e)) return
     if (e.key !== 'Tab' || !isEmojiAutocompleteActive) return
     e.preventDefault()
     selectEmoji(emojiAutocomplete.state.selectedIndex)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<ComposerInputElement>) => {
+    // Never intercept IME composition keys (e.g. CJK Enter/Escape confirming or cancelling composition).
+    if (isImeComposingKey(e)) return
     // The capture handler above already accepted the suggestion for this key.
     if (e.key === 'Tab' && e.defaultPrevented) return
     const enterSends = e.key === 'Enter' && !e.shiftKey && !usesMobileEnterKey()
@@ -946,6 +956,16 @@ export function MessageComposer({
       if (disabled || sendDisabled) return
       void handleSubmit(e)
     } else if (e.key === 'Escape') {
+      if (showAttachMenu) {
+        e.preventDefault()
+        setShowAttachMenu(false)
+        return
+      }
+      if (showEmojiPicker) {
+        e.preventDefault()
+        dismissEmojiPicker()
+        return
+      }
       // Cancel edit mode on Escape
       if (editingMessage && onCancelEdit) {
         e.preventDefault()
@@ -1500,12 +1520,12 @@ export function MessageComposer({
             if (e.animationName === 'send-press') setLaunching(false)
           }}
         >
-          {(!((!text.trim() && !pendingAttachment) || sending || disabled || sendDisabled) || launching) && (
+          {(canSubmit || launching) && (
             <span className="send-aurora-glow" aria-hidden="true" />
           )}
           <button
             type="submit"
-            disabled={(!text.trim() && !pendingAttachment) || sending || disabled || sendDisabled}
+            disabled={!canSubmit}
             aria-label={t('chat.send')}
             title={
               inputClass === 'command'

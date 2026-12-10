@@ -1,6 +1,7 @@
 // @scope.file app.components.settings_components.profile.profile_details_section
-// @hash sha256:2804933d3acdf001
+// @hash sha256:4f922c2fd632c3ef
 // @ref default app.hooks.use_click_outside sha256:008da1a393a2df14
+// @ref default app.utils.ime sha256:f8b1486f2497ca11
 // @ref default sdk.hooks.use_connection sha256:f9afb00ac154c943
 // Manage the user's own vCard/profile metadata fields (full name, organization, email, country) with inline editing, field deletion, and an add-field popover for unset keys. Fetches profile details upon connection and hides itself entirely while disconnected.
 import React, { useEffect, useRef, useState } from 'react'
@@ -8,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { Building2, Mail, MapPin, Pencil, Plus, Trash2, User, type LucideIcon } from 'lucide-react'
 import { type ProfileDetails, useConnection } from '@fluux/sdk'
 import { useClickOutside } from '@/hooks/useClickOutside'
+import { isImeComposingKey } from '@/utils/ime'
 import { TextInput } from '../../ui/TextInput'
 
 type ProfileDetailsKey = 'fullName' | 'org' | 'email' | 'country'
@@ -99,6 +101,7 @@ export function ProfileDetailsSection() {
   }
 
   const handleKeyDown = (e: React.KeyboardEvent, key: ProfileDetailsKey) => {
+    if (isImeComposingKey(e)) return
     if (e.key === 'Enter') {
       e.preventDefault()
       void handleSave(key, editValue)

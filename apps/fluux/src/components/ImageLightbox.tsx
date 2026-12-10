@@ -1,7 +1,7 @@
 // @scope.file app.components.image_lightbox
 // @hash sha256:8745ad8bfe70f5bf
 // @ref default app.hooks.use_cached_media_url sha256:57710eca6d89eeae
-// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.hooks.use_context_menu sha256:6d1d328bbb8519e6
 // @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // @ref default app.utils.download sha256:d88b71355bcb55ad

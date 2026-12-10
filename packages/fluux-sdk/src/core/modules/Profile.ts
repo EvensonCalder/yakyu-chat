@@ -5,7 +5,7 @@
 // @ref default sdk.avatar.retry sha256:cc7eb621e9f652f7
 // @ref default sdk.core.jid sha256:c00739073e04c890
 // @ref default sdk.core.modules.pep_node sha256:d5cf519f33973d46
-// @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+// @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
 // @ref default sdk.utils.image_type sha256:5f6ab632f44f3f5e
 // @ref default sdk.utils.unanswered_lookups sha256:4446376b64d6fce2
 // @ref default sdk.utils.uuid sha256:b50b6d8792ea2067
@@ -1421,7 +1421,7 @@ export class Profile extends BaseModule {
   // @implements spec.avatar sha256:fd553c19dd13d6db
   // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
   // @ref default sdk.core.jid sha256:c00739073e04c890
-  // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+  // @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
   // Rebuild the signed-in account's blob URL from durable cache only while its snapshot remains current.
   async restoreOwnAvatarFromCache(avatarHash?: string): Promise<boolean> {
     const currentJid = this.deps.getCurrentJid()
@@ -1545,7 +1545,7 @@ export class Profile extends BaseModule {
   // @ref default sdk.avatar.entity_state sha256:fd82181f5c418205
   // @ref default sdk.core.jid sha256:c00739073e04c890
   // @ref default sdk.core.modules.profile sha256:df7b5006c222ee0b
-  // @ref default sdk.utils.avatar_cache sha256:c4db9566663615e8
+  // @ref default sdk.utils.avatar_cache sha256:5cb3af3ed1bcba78
   // Repair avatar blob URLs lost during sleep and repoint this client's avatar stores while preserving readable URLs in the shared pool for peer accounts.
   async refreshAllAvatarBlobUrls(): Promise<void> {
     const snapshot = this.avatarState.snapshot()

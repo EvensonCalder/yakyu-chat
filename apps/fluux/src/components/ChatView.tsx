@@ -1,12 +1,12 @@
 // @scope.file app.components.chat_view
-// @hash sha256:7b46e8ce51962e02
+// @hash sha256:104cdcbe58f67138
 // @ref default app.commands.registry sha256:eaf0a3ecf8a523ea
 // @ref default app.components.conversation.message_action_capabilities sha256:d0b9cdf27ed71398
 // @ref default app.components.conversation.message_multi_select_context sha256:021339ff885c4869
 // @ref default app.components.conversation.multi_select_action_bar sha256:e5b15e9cb0fa5cd9
 // @ref default app.components.conversation.message_row_identity sha256:92b97ff24ddfe858
 // @ref default app.e2ee.encryption_send_error sha256:9519589c7f0fbd3e
-// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
+// @ref default app.encryption.conversation_state sha256:2a84b325a76f8c64
 // @ref default app.hooks.use_conversation_thread sha256:4eaf3a03b99eb175
 // @ref default app.hooks.use_draft_resume_target sha256:33d1063977d615ae
 // @ref default app.hooks.use_slash_commands sha256:ae7a5468575547c4
@@ -15,7 +15,7 @@
 // @ref default app.utils.copy_message_body sha256:989c9103a617269f
 // @ref default app.utils.date_format sha256:1542069d6453934c
 // @ref default app.utils.forward_message sha256:3994a709bdfa4668
-// @ref default app.utils.media_autoload sha256:4e081bbdc65336e9
+// @ref default app.utils.media_autoload sha256:254bbefd46b34346
 // @ref default app.utils.pending_sends sha256:459b313f8369146a
 // @ref default app.utils.render_loop_detector sha256:dc25e0331103611e
 // @ref default app.utils.reply_encryption sha256:eb7a9fd4ed9182e5
@@ -202,12 +202,19 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
     | {
         open: true
         peerJid: string
+        peerName: string
         peerFingerprint: string
         ownFingerprint: string | null
         protocolId: string
         identityId: string | null
+        alreadyVerified: boolean
       }
   >({ open: false })
+  const activeConversationIdRef = useRef<string | null>(activeConversation?.id ?? null)
+  activeConversationIdRef.current = activeConversation?.id ?? null
+  useEffect(() => {
+    setVerifyDialogState({ open: false })
+  }, [activeConversation?.id])
   // The verify dialog is offered only when the protocol accepts a decision for this contact.
   const canDecideTrust =
     encryptionState.kind === 'encrypted' && (encryptionState.canVerify === true || encryptionState.canClearVerification === true)
@@ -215,15 +222,20 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
     if (activeConversation?.type !== 'chat' || !activeConversation?.id) return
     // The dialog shows the key in use; the decision is recorded through the SDK.
     if (encryptionState.kind !== 'encrypted' || !encryptionState.fingerprint) return
-    const { protocolId, fingerprint, identityId } = encryptionState
+    const targetPeerJid = activeConversation.id
+    const targetPeerName = activeConversation.name
+    const { protocolId, fingerprint, identityId, trust } = encryptionState
     const ownFingerprint = (await client.e2ee?.getOwnFingerprint(protocolId)) ?? null
+    if (activeConversationIdRef.current !== targetPeerJid) return
     setVerifyDialogState({
       open: true,
-      peerJid: activeConversation.id,
+      peerJid: targetPeerJid,
+      peerName: targetPeerName,
       peerFingerprint: fingerprint,
       ownFingerprint,
       protocolId,
       identityId: identityId ?? null,
+      alreadyVerified: trust === 'verified',
     })
   }, [client, activeConversation, encryptionState])
   const handleEncryptionClick = useCallback(() => void handleOpenVerify(), [handleOpenVerify])
@@ -411,14 +423,14 @@ export function ChatView({ onBack, onSwitchToMessages, onSearchInConversation, o
           )}
 
           {/* Verify-peer dialog — opened from the encryption icon in the header */}
-          {verifyDialogState.open && jid && (
+          {verifyDialogState.open && jid && verifyDialogState.peerJid === activeConversation.id && (
             <VerifyPeerDialog
-              peerName={activeConversation.name}
+              peerName={verifyDialogState.peerName}
               peerJid={verifyDialogState.peerJid}
               peerFingerprint={verifyDialogState.peerFingerprint}
               ownJid={jid}
               ownFingerprint={verifyDialogState.ownFingerprint}
-              alreadyVerified={encryptionState.kind === 'encrypted' && encryptionState.trust === 'verified'}
+              alreadyVerified={verifyDialogState.alreadyVerified}
               onConfirm={() => void handleVerifyConfirm()}
               onCancel={() => setVerifyDialogState({ open: false })}
               onRevoke={() => void decideTrust('tofu', 'contacts.encryption.removeVerificationSuccess')}

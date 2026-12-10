@@ -1,5 +1,5 @@
 // @scope.file tauri.upload
-// @hash sha256:823293e5352f42ad
+// @hash sha256:61e723bc886bee2e
 // @ref default tauri.invoke_headers sha256:8cfec4fa9e19549b
 // @ref default tauri.tls sha256:151429214fd011fd
 // Perform native XEP-0363 HTTP PUT uploads with optional XEP-0454 AES-256-GCM encryption and throttled progress events. Accepts raw Tauri IPC bodies or streams directly from disk paths to avoid JS number-array serialization freezes on large attachments.
@@ -38,7 +38,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::future::Future;
 use std::io::Read;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 use std::time::Duration;
 use tauri::http::HeaderMap;
 use tauri::ipc::InvokeBody;
@@ -160,6 +160,18 @@ async fn stalled(mut activity: watch::Receiver<()>, idle: Duration) {
     }
 }
 
+fn shared_upload_client() -> Result<&'static reqwest::Client, String> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    let client = reqwest::Client::builder()
+        .build()
+        .map_err(|e| format!("upload_file: failed to build HTTP client: {e}"))?;
+    let _ = CLIENT.set(client);
+    Ok(CLIENT.get().expect("upload HTTP client initialized"))
+}
+
 async fn put_stream<S>(
     args: &UploadArgs,
     total: u64,
@@ -170,9 +182,7 @@ async fn put_stream<S>(
 where
     S: futures_util::Stream<Item = Result<Vec<u8>, std::io::Error>> + Send + 'static,
 {
-    let client = reqwest::Client::builder()
-        .build()
-        .map_err(|e| format!("upload_file: failed to build HTTP client: {e}"))?;
+    let client = shared_upload_client()?;
 
     let mut request = client
         .put(&args.put_url)

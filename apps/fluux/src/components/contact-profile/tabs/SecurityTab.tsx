@@ -1,7 +1,7 @@
 // @scope.file app.components.contact_profile.tabs.security_tab
 // @hash sha256:584fcd021987444e
 // @ref default app.e2ee.trust_visual sha256:ff46fbc5a9db4fe7
-// @ref default app.encryption.conversation_state sha256:780a73fdc8358506
+// @ref default app.encryption.conversation_state sha256:2a84b325a76f8c64
 // Render the full per-contact E2EE security inspector across all conversation encryption states, protocol identity groups, key fingerprints (`formatFingerprint`), rejection details, and per-key trust decisions. Distinguishes keys awaiting trust data from keys requiring user decisions and surfaces only SDK-permitted `allowedDecisions` actions.
 import { useTranslation } from 'react-i18next'
 import { Loader2, Shield, ShieldAlert, ShieldCheck, ShieldOff, ShieldX } from 'lucide-react'

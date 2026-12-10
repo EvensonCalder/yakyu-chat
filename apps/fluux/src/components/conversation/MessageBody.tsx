@@ -1,5 +1,5 @@
 // @scope.file app.components.conversation.message_body
-// @hash sha256:8b13f5ae2f9f1f62
+// @hash sha256:70ecf01169f66efa
 // @ref default app.utils.message_styles sha256:838bbef76bacc96c
 // @ref default app.utils.sender_color sha256:e92ba6e7aee04035
 // @ref default app.components.emoji.emoji_glyph sha256:d6df51dffabf2f91
@@ -95,9 +95,17 @@ export const MessageBody = memo(function MessageBody({
   wrapIdentity,
 }: MessageBodyProps) {
   const { t } = useTranslation()
-  const mentionColor = mentionColors ? (nick: string) => mentionColors.get(nick)
-    ?? [...mentionColors].find(([candidate]) => candidate.toLowerCase() === nick.toLowerCase())?.[1]
-    ?? auroraSenderColor(nick, isDarkMode ?? true) : resolveMentionColor
+  const mentionColor = mentionColors
+    ? (nick: string) => {
+        const exact = mentionColors.get(nick)
+        if (exact !== undefined) return exact
+        const lower = nick.toLowerCase()
+        for (const [candidate, color] of mentionColors) {
+          if (candidate.toLowerCase() === lower) return color
+        }
+        return auroraSenderColor(nick, isDarkMode ?? true)
+      }
+    : resolveMentionColor
 
   // Retracted message
   if (isRetracted) {

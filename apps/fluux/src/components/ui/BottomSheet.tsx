@@ -1,6 +1,6 @@
 // @scope.file app.components.ui.bottom_sheet
 // @hash sha256:b1ac176c9e1c26f8
-// @ref default app.hooks.use_close_on_escape sha256:a3beedd8fd1e0843
+// @ref default app.hooks.use_close_on_escape sha256:fdccc287c583b14f
 // @ref default app.hooks.use_focus_trap sha256:20cf13a2449dc084
 // Render a mobile-first, safe-area-aware bottom sheet dialog portaled to document.body to escape message-row paint containment, enforcing focus trapping, sibling backdrop frost, and Escape/data-modal keyboard isolation.
 

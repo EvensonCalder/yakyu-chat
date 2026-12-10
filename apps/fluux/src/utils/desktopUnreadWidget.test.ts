@@ -164,4 +164,63 @@ describe('native macOS unread widget publication', () => {
     await vi.advanceTimersByTimeAsync(1000)
     expect(invoke).not.toHaveBeenCalled()
   })
+
+  it.each(['publisher', 'mirror'] as const)(
+    'latches supported: false on "Widget storage unavailable" from %s and stops both producers after 1 failure',
+    async (first) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      invoke.mockRejectedValue(new Error('Widget storage unavailable'))
+      rosterStore.setState({ accountJid: 'me@example.com', isLoaded: true, contacts: new Map([
+        ['alice@example.com', { jid: 'alice@example.com', name: 'Alice Martin', subscription: 'both', groups: [], presence: 'online' }],
+      ]) })
+      chatStore.getState().addConversation({ id: 'alice@example.com', name: 'Alice Martin', type: 'chat', unreadCount: 1 })
+
+      if (first === 'publisher') stop = startUnreadWidgetPublisher(() => 0, DESKTOP_WIDGET_HEARTBEAT_MS)
+      else stop = startAppleConversationMirror()
+
+      await vi.advanceTimersByTimeAsync(1500)
+      expect(invoke).toHaveBeenCalledTimes(1)
+
+      // Subsequent store churn and starting the sibling producer must issue ZERO additional IPCs.
+      const stopOther = first === 'publisher'
+        ? startAppleConversationMirror()
+        : startUnreadWidgetPublisher(() => 0, DESKTOP_WIDGET_HEARTBEAT_MS)
+      chatStore.getState().addConversation({ id: 'bob@example.com', name: 'Bob', type: 'chat', unreadCount: 2 })
+      rosterStore.setState({ accountJid: 'me@example.com', isLoaded: true, contacts: new Map() })
+      await vi.advanceTimersByTimeAsync(2 * DESKTOP_WIDGET_HEARTBEAT_MS)
+      expect(invoke).toHaveBeenCalledTimes(1)
+      stopOther()
+      warn.mockRestore()
+    },
+  )
+
+  it('backs off on transient desktop widget errors and latches unsupported after 3 consecutive failures', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    invoke.mockRejectedValue(new Error('temporary io error'))
+    chatStore.getState().addConversation({ id: 'alice@example.com', name: 'Alice Martin', type: 'chat', unreadCount: 1 })
+
+    stop = startUnreadWidgetPublisher(() => 0, DESKTOP_WIDGET_HEARTBEAT_MS)
+    // Error #1 at 500ms -> backoff 2s
+    await vi.advanceTimersByTimeAsync(500)
+    expect(invoke).toHaveBeenCalledTimes(1)
+
+    // Store change 600ms later must wait for backoff instead of retrying at 500ms
+    chatStore.getState().addConversation({ id: 'bob@example.com', name: 'Bob', type: 'chat', unreadCount: 1 })
+    await vi.advanceTimersByTimeAsync(600)
+    expect(invoke).toHaveBeenCalledTimes(1)
+
+    // After 2s backoff completes -> error #2 -> backoff 4s
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(invoke).toHaveBeenCalledTimes(2)
+
+    chatStore.getState().addConversation({ id: 'carol@example.com', name: 'Carol', type: 'chat', unreadCount: 1 })
+    await vi.advanceTimersByTimeAsync(4100)
+    expect(invoke).toHaveBeenCalledTimes(3)
+
+    // 3rd consecutive error latches supported=false: further updates and heartbeats stop completely
+    chatStore.getState().addConversation({ id: 'dave@example.com', name: 'Dave', type: 'chat', unreadCount: 1 })
+    await vi.advanceTimersByTimeAsync(2 * DESKTOP_WIDGET_HEARTBEAT_MS)
+    expect(invoke).toHaveBeenCalledTimes(3)
+    warn.mockRestore()
+  })
 })

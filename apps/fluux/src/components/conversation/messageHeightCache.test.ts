@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   heightCacheKey,
   getCachedHeights,
@@ -7,6 +7,8 @@ import {
   getConversationWidthBucket,
   getCachedHeight,
   persistHeightSnapshot,
+  schedulePersistHeightSnapshot,
+  clearHeightCache,
   hydrateHeightCache,
   HEIGHT_CACHE_STORAGE_KEY,
   __clearHeightCache,
@@ -250,5 +252,25 @@ describe('messageHeightCache persistence across reloads', () => {
     // …and a second hydrate call must NOT re-apply the stale persisted value.
     hydrateHeightCache({ storage, version: '1.0.0' })
     expect(getCachedHeights('conv1').get('m1@100')).toBe(99)
+  })
+
+  it('cancels scheduled deferred snapshot writes and removes persisted storage on clearHeightCache()', () => {
+    vi.useFakeTimers()
+    try {
+      const storage = memoryStorage()
+      persistHeightSnapshot('conv1', entries({ 'm1@100': 84 }), 880, { storage, version: '1.0.0' })
+      expect(storage.getItem(HEIGHT_CACHE_STORAGE_KEY)).not.toBeNull()
+
+      schedulePersistHeightSnapshot('conv2', entries({ 'm2@100': 96 }), 880, { storage, version: '1.0.0' })
+      clearHeightCache({ storage })
+
+      // Pending deferred write must be cancelled so logout never resurrects storage
+      vi.runAllTimers()
+      expect(storage.getItem(HEIGHT_CACHE_STORAGE_KEY)).toBeNull()
+      expect(getCachedHeights('conv1').size).toBe(0)
+      expect(getCachedHeights('conv2').size).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
