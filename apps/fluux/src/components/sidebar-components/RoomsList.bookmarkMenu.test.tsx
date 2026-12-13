@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   room: null as Room | null,
   setBookmark: vi.fn(),
   removeBookmark: vi.fn(),
+  changeNick: vi.fn(),
 }))
 
 vi.mock('@fluux/sdk', async (importOriginal) => {
@@ -39,6 +40,7 @@ vi.mock('@fluux/sdk', async (importOriginal) => {
       leaveRoom: vi.fn(),
       setBookmark: h.setBookmark,
       removeBookmark: h.removeBookmark,
+      changeNick: h.changeNick,
       setActiveRoom: vi.fn(),
     }),
   }
@@ -78,6 +80,7 @@ vi.mock('@/hooks', () => ({
     getContainerProps: () => ({}),
   }),
   useRouteSync: () => ({ navigateToRooms: vi.fn() }),
+  useModalInput: () => ({ current: null }),
 }))
 
 vi.mock('@/stores/settingsStore', () => ({
@@ -173,5 +176,27 @@ describe('RoomsList sidebar bookmark menu', () => {
     await h.setBookmark.mock.results[0].value
 
     expect(useToastStore.getState().toasts).toEqual([])
+  })
+
+  it('calls changeNick in addition to setBookmark when editing nickname of a joined room', async () => {
+    h.room = { ...makeRoom(), joined: true, nickname: 'me', bookmarkNick: 'me' }
+    h.setBookmark.mockResolvedValue(undefined)
+    h.changeNick.mockResolvedValue(undefined)
+
+    render(<RoomsList />)
+    fireEvent.click(screen.getByText('rooms.editBookmark'))
+
+    const input = await screen.findByDisplayValue('me')
+    fireEvent.change(input, { target: { value: 'new-me' } })
+    fireEvent.click(screen.getByText('common.save'))
+
+    await waitFor(() => {
+      expect(h.setBookmark).toHaveBeenCalledWith(ROOM_JID, {
+        name: 'Team',
+        nick: 'new-me',
+        autojoin: true,
+      })
+      expect(h.changeNick).toHaveBeenCalledWith(ROOM_JID, 'new-me')
+    })
   })
 })

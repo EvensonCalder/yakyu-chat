@@ -1,12 +1,12 @@
 // @scope.file yakyu_cli.tui
-// @hash sha256:6fe35e5926785ed6
+// @hash sha256:af9e7c519d9cfaa5
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_cli.cli sha256:9861d38b7dcec17b
 // @ref default yakyu_cli.config sha256:afb86021d15dd616
 // @ref default yakyu_cli.media sha256:94b1fec2e15e3eb9
 // @ref default yakyu_cli.secret_input sha256:e067e6f242713d3f
-// @ref default yakyu_cli.tui_actor sha256:5805bd2f08e4555a
-// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
+// @ref default yakyu_cli.tui_actor sha256:8533dbd2a9298d7a
+// @ref default yakyu_core.protocol sha256:698fd670fd629421
 // @ref default yakyu_core.export sha256:9c9643b8acbe27c0
 // @ref default yakyu_core.lib sha256:c36a23c847977692
 // @ref default yakyu_openpgp.trust sha256:1393532151b88382
@@ -11545,6 +11545,7 @@ mod tests {
             from: "bob@example.com".into(),
             reason: None,
             password: None,
+            is_quick_chat: false,
         });
         acc.pending_subscriptions.push("dave@example.com".into());
         acc.roster.push(RosterEntry {
@@ -12805,6 +12806,7 @@ mod tests {
             from: "bob@example.com".into(),
             reason: None,
             password: None,
+            is_quick_chat: false,
         });
         let mut state = TuiState::new(
             PathBuf::from("/tmp"),

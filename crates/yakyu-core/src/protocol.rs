@@ -1,11 +1,11 @@
 // @scope.file yakyu_core.protocol
-// @hash sha256:e19e8a0a3f19168e
+// @hash sha256:698fd670fd629421
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @ref default yakyu_openpgp.lib sha256:1928cdde3cda95a4
 // @ref default yakyu_store.models sha256:51c023e139129147
 // @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
 // @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
-// @ref default yakyu_xmpp.stanza.muc sha256:219b2a2c0e802dae
+// @ref default yakyu_xmpp.stanza.muc sha256:3e589319cf9021b9
 // Canonical serde-serializable bridge protocol (`CoreCommand`, `CoreEvent`, `UiSnapshot`, `AccountConfig`) shared identically across yakyu-cli, yakyu-core-wasm, and Tauri desktop/mobile frontends.
 
 use std::collections::BTreeMap;
@@ -306,6 +306,8 @@ pub struct MucInvitationRecord {
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    #[serde(default)]
+    pub is_quick_chat: bool,
 }
 
 /// Enriched conversation metadata combining persisted store state with live E2EE/MUC indicators.
@@ -1158,6 +1160,10 @@ pub enum CoreCommand {
         members_only: bool,
         #[serde(default = "default_true")]
         persistent: bool,
+        #[serde(default)]
+        is_public: Option<bool>,
+        #[serde(default)]
+        allow_invites: bool,
     },
     DestroyRoom {
         account_jid: String,
@@ -1182,6 +1188,8 @@ pub enum CoreCommand {
         reason: Option<String>,
         #[serde(default)]
         password: Option<String>,
+        #[serde(default)]
+        is_quick_chat: bool,
     },
     ChangeMucNick {
         account_jid: String,
@@ -1317,6 +1325,7 @@ impl std::fmt::Debug for CoreCommand {
                 invitee_jid,
                 reason,
                 password,
+                is_quick_chat,
             } => f
                 .debug_struct("InviteToRoom")
                 .field("account_jid", account_jid)
@@ -1324,6 +1333,7 @@ impl std::fmt::Debug for CoreCommand {
                 .field("invitee_jid", invitee_jid)
                 .field("reason", reason)
                 .field("password", &password.as_ref().map(|_| "[REDACTED]"))
+                .field("is_quick_chat", is_quick_chat)
                 .finish(),
             Self::GenerateOrUpgradeKey {
                 account_jid,

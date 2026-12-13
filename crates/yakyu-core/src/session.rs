@@ -1,9 +1,9 @@
 // @scope.file yakyu_core.session
-// @hash sha256:2951fa4485c81c59
+// @hash sha256:35e442692f07d00c
 // @implements spec.yakyu_core sha256:e199bb86b9114170
 // @implements spec.connection sha256:695901b5840f8b1c
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
-// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
+// @ref default yakyu_core.protocol sha256:698fd670fd629421
 // @ref default yakyu_core.e2ee sha256:33d599a9f519f583
 // @ref default yakyu_store.memory sha256:23afb688f629281a
 // @ref default yakyu_xmpp.mock sha256:11f5177f0a026374
@@ -15,7 +15,7 @@
 // @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
 // @ref default yakyu_xmpp.stanza.mam sha256:b710b2a06cfdcec6
 // @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
-// @ref default yakyu_xmpp.stanza.muc sha256:219b2a2c0e802dae
+// @ref default yakyu_xmpp.stanza.muc sha256:3e589319cf9021b9
 // @ref default yakyu_xmpp.stanza.pep sha256:24c00b5fbe1c6174
 // @ref default yakyu_openpgp.media sha256:bc6ba9eab0a336af
 // @ref default yakyu_xmpp.sm sha256:3b10852f7f41893c
@@ -86,10 +86,11 @@ use yakyu_xmpp::stanza::muc::{
     build_bookmark_conference, build_moderate_iq, build_muc_affiliation_get_iq,
     build_muc_affiliation_set_iq, build_muc_config_get_iq, build_muc_config_set_iq,
     build_muc_destroy_iq, build_muc_join_presence, build_muc_leave_presence,
-    build_muc_mediated_invite_message, build_muc_nick_change_presence, build_muc_role_set_iq,
-    build_muc_subject_message, parse_bookmark_item, parse_moderation_signal,
-    parse_moderation_tombstone, parse_muc_admin_items, parse_muc_invitation,
-    parse_muc_voice_request, Bookmark, MucAffiliation, MucJoinOptions, MucRole,
+    build_muc_mediated_invite_message_with_quick_chat, build_muc_nick_change_presence,
+    build_muc_role_set_iq, build_muc_subject_message, is_quick_chat_jid, parse_bookmark_item,
+    parse_moderation_signal, parse_moderation_tombstone, parse_muc_admin_items,
+    parse_muc_invitation, parse_muc_voice_request, Bookmark, MucAffiliation, MucJoinOptions,
+    MucRole,
 };
 use yakyu_xmpp::stanza::pep::{
     build_avatar_data, build_avatar_metadata, build_ignored_users_element, build_mds_displayed,
@@ -948,6 +949,13 @@ impl AccountSession {
     ///    MAM catchup, Missing Peer Key Discovery) for cooperative execution by hosts via
     ///    [`Self::run_next_background_bootstrap_step`] or [`Self::flush_background_bootstrap`].
     pub async fn bootstrap_session(&mut self) -> CoreResult<()> {
+        self.bootstrap_session_with_rejoin(Vec::new()).await
+    }
+
+    async fn bootstrap_session_with_rejoin(
+        &mut self,
+        previously_joined_rooms: Vec<(String, String, Option<String>)>,
+    ) -> CoreResult<()> {
         // 1. Pipeline Carbons + Roster + Bookmarks + Blocklist in ONE round-trip (1 RTT vs 4).
         let batch = vec![
             build_carbons_enable_iq(None),
@@ -1047,9 +1055,13 @@ impl AccountSession {
             .await;
 
         let mut autojoined_rooms: Vec<String> = Vec::new();
+        let mut bm_by_room: BTreeMap<String, &MucBookmarkRecord> = BTreeMap::new();
         for bm in &bookmarks {
+            let room = canonical_bare_jid(&bm.room_jid);
+            if !room.is_empty() {
+                bm_by_room.insert(room.clone(), bm);
+            }
             if bm.autojoin {
-                let room = canonical_bare_jid(&bm.room_jid);
                 if room.is_empty() {
                     continue;
                 }
@@ -1084,6 +1096,47 @@ impl AccountSession {
                 } else {
                     autojoined_rooms.push(room);
                 }
+            }
+        }
+
+        // 3b. On an in-process reconnect where XEP-0198 SM expired (`!resumed`), also rejoin
+        //     any non-quickchat rooms the user was actively joined in before the drop so an open
+        //     room never flips back to "Join to participate" after a transient network outage.
+        for (room, prev_nick, prev_pw) in previously_joined_rooms {
+            if room.is_empty()
+                || is_quick_chat_jid(&room)
+                || autojoined_rooms.iter().any(|r| r == &room)
+                || self.joined_mucs.contains(&room)
+                || self.joining_mucs.contains(&room)
+            {
+                continue;
+            }
+            let bm = bm_by_room.get(&room).copied();
+            let nick = if !prev_nick.trim().is_empty() {
+                prev_nick
+            } else {
+                bm.and_then(|b| b.nick.clone())
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| self.own_nickname.clone())
+                    .unwrap_or_else(|| self.default_nick())
+            };
+            let password = prev_pw.or_else(|| bm.and_then(|b| b.password.clone()));
+            let room_supports_mam = self
+                .muc_room_features
+                .get(&room)
+                .is_some_and(|feats| feats.iter().any(|f| f == ns::MAM));
+            let join_max_stanzas = if room_supports_mam { Some(0) } else { Some(50) };
+            if let Err(err) = self
+                .send_muc_join_internal(&room, &nick, password, join_max_stanzas)
+                .await
+            {
+                if !self.is_connected() {
+                    self.drop_dead_connection_preserving_sm().await;
+                    return Err(err);
+                }
+                tracing::warn!("reconnect rejoin MUC '{room}' failed: {err}");
+            } else {
+                autojoined_rooms.push(room);
             }
         }
 
@@ -1138,6 +1191,28 @@ impl AccountSession {
             .map(|c| c.sm_state().is_resumed())
             .unwrap_or(false);
         if !resumed {
+            // Preserve actively joined non-quickchat rooms from this running process before
+            // clearing stale session maps so an SM-expired network drop rejoins them cleanly
+            // without forcing the user to click "Join" again.
+            let previously_joined_rooms: Vec<(String, String, Option<String>)> =
+                if self.has_bootstrapped_in_process {
+                    self.joined_mucs
+                        .union(&self.joining_mucs)
+                        .filter(|room| !is_quick_chat_jid(room))
+                        .map(|room| {
+                            let nick = self
+                                .muc_nicks
+                                .get(room)
+                                .cloned()
+                                .or_else(|| self.own_nickname.clone())
+                                .unwrap_or_else(|| self.default_nick());
+                            let pw = self.muc_join_passwords.get(room).cloned();
+                            (room.clone(), nick, pw)
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
             self.joined_mucs.clear();
             self.joining_mucs.clear();
             self.joining_mucs_started_at_ms.clear();
@@ -1158,7 +1233,7 @@ impl AccountSession {
                 }
             }
             let _ = self.clear_sm_session_state().await;
-            Box::pin(self.bootstrap_session()).await?;
+            Box::pin(self.bootstrap_session_with_rejoin(previously_joined_rooms)).await?;
         } else {
             let persisted_sm = self
                 .load_persisted_sm_session_state()
@@ -1983,6 +2058,7 @@ impl AccountSession {
                         from: canonical_bare_jid(&inv.from),
                         reason: inv.reason,
                         password: inv.password,
+                        is_quick_chat: inv.is_quick_chat,
                     };
                     let from_domain = jid_domain(&rec.from).to_ascii_lowercase();
                     let blocked_jids = self.store.list_blocked_jids().await.unwrap_or_default();
@@ -2010,6 +2086,9 @@ impl AccountSession {
                             invitation: rec,
                         });
                     }
+                    // XEP-0045 §7.8.2 mediated invitations carry a human-readable fallback `<body>`
+                    // for legacy clients; NEVER fall through to 1:1 message storage!
+                    return Ok(());
                 }
                 Box::pin(self.handle_incoming_message(message, raw, false, None, None, None))
                     .await?;
@@ -2208,6 +2287,11 @@ impl AccountSession {
                             self.bound_jid()
                                 .is_some_and(|bj| rj.trim().eq_ignore_ascii_case(bj.trim()))
                         });
+                        let is_other_resource_by_real_jid =
+                            muc_p.real_jid.as_deref().is_some_and(|rj| {
+                                self.bound_jid()
+                                    .is_some_and(|bj| !rj.trim().eq_ignore_ascii_case(bj.trim()))
+                            });
                         let is_self_by_resumed_nick = self.joining_mucs.contains(&room_bare)
                             && self.sm_resumed_mucs.contains(&room_bare)
                             && self.muc_nicks.get(&room_bare).map(String::as_str)
@@ -2221,20 +2305,26 @@ impl AccountSession {
                             .status_codes
                             .iter()
                             .any(|c| matches!(c, 301 | 307 | 321 | 322 | 332));
+                        // XEP-0045 §7.14: a self-leave MUST carry `<status code='110'/>`, match
+                        // our own bound full JID, indicate room/service shutdown (`332`), or be a
+                        // forced removal (`301`/`307`/`321`/`322`) not attributed to another
+                        // resource. Never treat a sibling device disconnecting with the same nick
+                        // (no `110`, different resource) as our own leave!
                         let is_self_leave = muc_p.unavailable
                             && !is_nick_change
-                            && if self.joined_mucs.contains(&room_bare) {
-                                is_self
-                                    || self.muc_nicks.get(&room_bare).map(String::as_str)
-                                        == Some(muc_p.nick.as_str())
-                            } else {
-                                muc_p.status_codes.contains(&110)
-                                    || is_self_by_real_jid
-                                    || muc_p.status_codes.contains(&332)
-                                    || (is_forced_removal
-                                        && self.muc_nicks.get(&room_bare).map(String::as_str)
-                                            == Some(muc_p.nick.as_str()))
-                            };
+                            && (muc_p.status_codes.contains(&110)
+                                || is_self_by_real_jid
+                                || muc_p.status_codes.contains(&332)
+                                || (is_forced_removal
+                                    && !is_other_resource_by_real_jid
+                                    && self.muc_nicks.get(&room_bare).map(String::as_str)
+                                        == Some(muc_p.nick.as_str())));
+                        let is_sibling_same_nick_leave = muc_p.unavailable
+                            && !is_self_leave
+                            && !is_nick_change
+                            && self.joined_mucs.contains(&room_bare)
+                            && self.muc_nicks.get(&room_bare).map(String::as_str)
+                                == Some(muc_p.nick.as_str());
                         let occupant = MucOccupant {
                             room_jid: room_bare.clone(),
                             nick: muc_p.nick.clone(),
@@ -2248,19 +2338,21 @@ impl AccountSession {
                             status: presence.status.clone(),
                             avatar_hash: presence.vcard_photo_hash.clone(),
                         };
-                        let room_map = self
-                            .muc_occupants
-                            .entry(room_bare.clone())
-                            .or_default();
-                        if muc_p.unavailable {
-                            room_map.remove(&muc_p.nick);
-                        } else {
-                            room_map.insert(muc_p.nick.clone(), occupant.clone());
+                        if !is_sibling_same_nick_leave {
+                            let room_map = self
+                                .muc_occupants
+                                .entry(room_bare.clone())
+                                .or_default();
+                            if muc_p.unavailable {
+                                room_map.remove(&muc_p.nick);
+                            } else {
+                                room_map.insert(muc_p.nick.clone(), occupant.clone());
+                            }
+                            self.events.emit(CoreEvent::MucOccupantUpdated {
+                                account_jid: self.account_jid.clone(),
+                                occupant,
+                            });
                         }
-                        self.events.emit(CoreEvent::MucOccupantUpdated {
-                            account_jid: self.account_jid.clone(),
-                            occupant,
-                        });
                         if is_self_join {
                             let was_already_joined = self.joined_mucs.contains(&room_bare);
                             self.joining_mucs.remove(&room_bare);
@@ -2298,10 +2390,16 @@ impl AccountSession {
                             }
                             self.events.emit(CoreEvent::MucJoined {
                                 account_jid: self.account_jid.clone(),
-                                room_jid: room_bare,
+                                room_jid: room_bare.clone(),
                                 nick: muc_p.nick,
                             });
                             self.sm_session_dirty = true;
+                            if !was_already_joined
+                                && !is_quick_chat_jid(&room_bare)
+                                && self.persist_sm_session_state().await.is_ok()
+                            {
+                                self.sm_session_dirty = false;
+                            }
                         } else if is_nick_change && is_self {
                             if let Some(ref next_nick) = muc_p.new_nick {
                                 self.muc_nicks.insert(room_bare.clone(), next_nick.clone());
@@ -3912,8 +4010,7 @@ impl AccountSession {
                 let _ = self.store.put_kv(KV_NS_CONV_PREFS, &ack_key, b"1").await;
                 self.send_muc_join_internal(&room, &nick, password, max_stanzas)
                     .await?;
-                self.ensure_conversation_exists(&room, ConversationKind::Groupchat)
-                    .await?;
+                self.ensure_groupchat_conversation_exists(&room).await?;
                 Ok(json!({ "roomJid": room, "nick": nick }))
             }
             CoreCommand::LeaveMuc {
@@ -6367,6 +6464,8 @@ impl AccountSession {
                 name,
                 members_only,
                 persistent,
+                is_public,
+                allow_invites,
                 ..
             } => {
                 let room = canonical_bare_jid(&room_jid);
@@ -6375,12 +6474,18 @@ impl AccountSession {
                 // empty instant-room `<x type='submit'/>`.
                 self.muc_configured_rooms.insert(room.clone());
                 self.known_muc_jids.insert(room.clone());
+                let ack_key = format!("{KV_CONV_NONANON_ACK_PREFIX}{room}");
+                let _ = self.store.put_kv(KV_NS_CONV_PREFS, &ack_key, b"1").await;
                 let presence = build_muc_join_presence(&room, &nick, &MucJoinOptions::default());
                 if let Err(err) = self.require_client_mut()?.send_stanza(presence).await {
                     self.muc_configured_rooms.remove(&room);
                     return Err(CoreError::Xmpp(err));
                 }
+                self.joining_mucs.insert(room.clone());
+                self.joining_mucs_started_at_ms
+                    .insert(room.clone(), now_ms());
                 self.muc_nicks.insert(room.clone(), nick.clone());
+                self.muc_base_nicks.insert(room.clone(), nick.clone());
                 let config_reply = self
                     .require_client_mut()?
                     .send_iq(build_muc_config_get_iq(&room, None))
@@ -6433,6 +6538,32 @@ impl AccountSession {
                     if persistent { "1" } else { "0" },
                     false,
                 );
+                if let Some(public_flag) = is_public {
+                    upsert_field(
+                        &mut fields,
+                        "muc#roomconfig_publicroom",
+                        if public_flag { "1" } else { "0" },
+                        false,
+                    );
+                }
+                if allow_invites {
+                    for field in &mut fields {
+                        let local = field
+                            .var
+                            .rsplit_once('}')
+                            .map(|(_, rest)| rest)
+                            .unwrap_or(&field.var)
+                            .to_ascii_lowercase();
+                        if local == "muc#roomconfig_allowinvites"
+                            || local == "allowinvites"
+                            || local == "allow_invites"
+                            || local == "allow_member_invites"
+                            || local == "muc#roomconfig_allowmemberinvites"
+                        {
+                            field.values = vec!["1".to_owned()];
+                        }
+                    }
+                }
                 if let Some(ref room_name) = name {
                     upsert_field(&mut fields, "muc#roomconfig_roomname", room_name, false);
                 }
@@ -6443,21 +6574,28 @@ impl AccountSession {
                     .await
                 {
                     self.muc_configured_rooms.remove(&room);
+                    self.joining_mucs.remove(&room);
+                    self.joining_mucs_started_at_ms.remove(&room);
                     return Err(CoreError::Xmpp(err));
                 }
-                self.joined_mucs.insert(room.clone());
-                self.joining_mucs.remove(&room);
-                self.joining_mucs_started_at_ms.remove(&room);
-                self.muc_nicks.insert(room.clone(), nick.clone());
-                self.muc_base_nicks.insert(room.clone(), nick.clone());
                 self.drain_buffered_events().await?;
+                if !self.joined_mucs.contains(&room) {
+                    self.joined_mucs.insert(room.clone());
+                    self.joining_mucs.remove(&room);
+                    self.joining_mucs_started_at_ms.remove(&room);
+                    self.muc_nicks.insert(room.clone(), nick.clone());
+                    self.muc_base_nicks.insert(room.clone(), nick.clone());
+                    self.events.emit(CoreEvent::MucJoined {
+                        account_jid: self.account_jid.clone(),
+                        room_jid: room.clone(),
+                        nick: nick.clone(),
+                    });
+                }
                 self.sm_session_dirty = true;
                 if self.persist_sm_session_state().await.is_ok() {
                     self.sm_session_dirty = false;
                 }
-                let mut conv = self
-                    .ensure_conversation_exists(&room, ConversationKind::Groupchat)
-                    .await?;
+                let mut conv = self.ensure_groupchat_conversation_exists(&room).await?;
                 if name.is_some() {
                     conv.name = name;
                     self.store.upsert_conversation(&conv).await?;
@@ -6541,15 +6679,18 @@ impl AccountSession {
                 invitee_jid,
                 reason,
                 password,
+                is_quick_chat,
                 ..
             } => {
                 let room = canonical_bare_jid(&room_jid);
                 let invitee = canonical_bare_jid(&invitee_jid);
-                let stanza = build_muc_mediated_invite_message(
+                let quick_chat = is_quick_chat || is_quick_chat_jid(&room);
+                let stanza = build_muc_mediated_invite_message_with_quick_chat(
                     &room,
                     &invitee,
                     reason.as_deref(),
                     password.as_deref(),
+                    quick_chat,
                 );
                 self.require_client_mut()?.send_stanza(stanza).await?;
                 Ok(json!({ "ok": true, "roomJid": room, "inviteeJid": invitee }))
@@ -6937,6 +7078,7 @@ impl AccountSession {
             joined_mucs: self
                 .joined_mucs
                 .union(&self.joining_mucs)
+                .filter(|r| !is_quick_chat_jid(r))
                 .cloned()
                 .collect(),
             muc_nicks: self.muc_nicks.clone(),
@@ -8317,6 +8459,20 @@ impl AccountSession {
         Ok(rec)
     }
 
+    async fn ensure_groupchat_conversation_exists(
+        &self,
+        jid: &str,
+    ) -> CoreResult<ConversationRecord> {
+        let mut conv = self
+            .ensure_conversation_exists(jid, ConversationKind::Groupchat)
+            .await?;
+        if conv.kind != ConversationKind::Groupchat {
+            conv.kind = ConversationKind::Groupchat;
+            self.store.upsert_conversation(&conv).await?;
+        }
+        Ok(conv)
+    }
+
     async fn refresh_roster_internal(&mut self) -> CoreResult<Vec<RosterEntry>> {
         let reply = self
             .require_client_mut()?
@@ -8569,7 +8725,8 @@ impl AccountSession {
         };
         let is_non_anonymous = features.iter().any(|f| f == "muc_nonanonymous");
         let is_members_only = features.iter().any(|f| f == "muc_membersonly");
-        is_non_anonymous && !is_members_only
+        let is_hidden = features.iter().any(|f| f == "muc_hidden");
+        is_non_anonymous && !is_members_only && !is_hidden
     }
 
     async fn sync_account_pep_metadata_internal(&mut self) -> CoreResult<()> {
@@ -11357,6 +11514,13 @@ impl AccountSession {
                     return Ok(());
                 }
             }
+        }
+
+        // 0c. Never store XEP-0045 mediated or XEP-0249 direct MUC invitations as 1:1 chat
+        //     messages (servers like Prosody attach a legacy fallback `<body>... invited you to
+        //     the room ...</body>` and archive mediated invites in personal MAM).
+        if parse_muc_invitation(&raw).is_some() {
+            return Ok(());
         }
 
         let is_groupchat = msg.msg_type == MessageType::Groupchat;

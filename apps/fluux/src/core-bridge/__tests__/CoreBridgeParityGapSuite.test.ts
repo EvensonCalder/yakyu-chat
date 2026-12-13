@@ -2484,4 +2484,208 @@ describe('11. CoreBridge IPC deduplication, throttling, MDS coalescing, and proj
     expect(resB).toEqual({ recovered: true })
     expect(promotedB).toEqual([fp2])
   })
+
+  it('maps OMEMO / OMEMO 2 / unsupported EME records and previews to unsupportedEncryption without decryption-failure fallback', () => {
+    const bridge = new MockCoreBridge('wasm-worker')
+    const adapter = new CoreBridgeClientAdapter({ bridge })
+    cleanupFns.push(() => adapter.destroy())
+
+    const omemoRec: MessageRecord = {
+      id: 'omemo-1',
+      account_jid: ALICE,
+      conversation_jid: BOB,
+      stanza_id: 's-omemo-1',
+      origin_id: 'omemo-1',
+      sender_jid: `${BOB}/phone`,
+      sender_nick: null,
+      occupant_id: null,
+      outgoing: false,
+      body: '[Encrypted with unsupported protocol (OMEMO)]',
+      timestamp_ms: Date.now(),
+      edited_at_ms: null,
+      retracted: false,
+      reply_to_id: null,
+      reply_to_sender: null,
+      attachments: [],
+      reactions: [],
+      security: {
+        protocol_id: 'omemo',
+        trust: 'rejected',
+        fingerprint: null,
+        notes: ['Unsupported encryption namespace: eu.siacs.conversations.axolotl'],
+        decrypted_with_pqc: false,
+      },
+      delivery_state: 'delivered',
+      raw_xml: null,
+    }
+
+    adapter.hydrateFromSnapshot(
+      makeAccountSnapshot(ALICE, {
+        conversations: [
+          {
+            account_jid: ALICE,
+            jid: BOB,
+            kind: 'chat',
+            name: 'Bob',
+            avatar_hash: null,
+            last_message_id: 'omemo-1',
+            last_message_preview: '[Encrypted with unsupported protocol (OMEMO)]',
+            last_message_at: omemoRec.timestamp_ms,
+            unread_count: 1,
+            mention_count: 0,
+            pinned: false,
+            muted: false,
+            archived: false,
+            room_require_openpgp: false,
+            draft_text: null,
+            isPqcPinned: false,
+            peerHasPqc: false,
+            occupantCount: 0,
+          },
+        ],
+        recentMessages: { [BOB]: [omemoRec] },
+      }),
+    )
+
+    const mapped = adapter.sdkStores.chat.getState().messages.get(BOB)?.[0]
+    expect(mapped?.unsupportedEncryption).toEqual({
+      namespace: 'eu.siacs.conversations.axolotl',
+      name: 'OMEMO',
+    })
+    expect(mapped?.securityContext).toBeUndefined()
+    expect(mapped?.contentAvailability).toBeUndefined()
+    expect(mapped?.encryptedPayload).toBeUndefined()
+    expect(mapped?.body).toBe('')
+  })
+
+  it('propagates isQuickChat on MUC invitations, suppresses stale quickchat-* 1:1 chats, and creates opaque non-members-only Quick Chats', async () => {
+    const bridge = new MockCoreBridge('wasm-worker')
+    const adapter = new CoreBridgeClientAdapter({ bridge })
+    cleanupFns.push(() => adapter.destroy())
+
+    bridge.onCommand('createRoom', () => ({ created: true }))
+    bridge.onCommand('inviteToRoom', () => ({ ok: true }))
+    bridge.onCommand('saveBookmark', () => ({}))
+
+    const staleQuickChat = 'quickchat-bob-legacy123@muc.example.com'
+    adapter.hydrateFromSnapshot(
+      makeAccountSnapshot(ALICE, {
+        mucServiceJid: 'muc.example.com',
+        conversations: [
+          {
+            account_jid: ALICE,
+            jid: staleQuickChat,
+            kind: 'chat',
+            name: null,
+            avatar_hash: null,
+            last_message_id: 'inv-1',
+            last_message_preview: 'invited you to the room',
+            last_message_at: Date.now(),
+            unread_count: 1,
+            mention_count: 0,
+            pinned: false,
+            muted: false,
+            archived: false,
+            room_require_openpgp: false,
+            draft_text: null,
+            isPqcPinned: false,
+            peerHasPqc: false,
+            occupantCount: 0,
+          },
+        ],
+        pendingInvitations: [
+          {
+            roomJid: staleQuickChat,
+            from: BOB,
+            reason: 'Join quick chat: Test',
+            isQuickChat: true,
+          },
+        ],
+      }),
+    )
+
+    // Stale polluted 1:1 quickchat-* conversation must NOT appear in chatStore.
+    expect(adapter.sdkStores.chat.getState().hasConversation(staleQuickChat)).toBe(false)
+    // Pending Quick Chat invitation MUST have isQuickChat: true in eventsStore.
+    const inv = adapter.sdkStores.events.getState().mucInvitations.find(i => i.roomJid === staleQuickChat)
+    expect(inv?.isQuickChat).toBe(true)
+
+    // createQuickChat generates opaque room JID (no creator username) with members_only: false, is_public: false, allow_invites: true
+    const createdQc = await adapter.rooms.createQuickChat('Alice', undefined, [BOB])
+    expect(createdQc).toMatch(/^quickchat-[a-z0-9]+@muc\.example\.com$/)
+    expect(createdQc).not.toContain('alice')
+    const createCmd = bridge.dispatched.find(c => c.type === 'createRoom')
+    expect(createCmd).toMatchObject({
+      type: 'createRoom',
+      room_jid: createdQc,
+      members_only: false,
+      persistent: false,
+      is_public: false,
+      allow_invites: true,
+    })
+    const inviteCmd = bridge.dispatched.find(c => c.type === 'inviteToRoom')
+    expect(inviteCmd).toMatchObject({
+      type: 'inviteToRoom',
+      room_jid: createdQc,
+      invitee_jid: BOB,
+      is_quick_chat: true,
+    })
+  })
+
+  it('auto-bookmarks normal rooms with autojoin: true on createRoom and on explicit joinRoom -> mucJoined (but never Quick Chats)', async () => {
+    const bridge = new MockCoreBridge('wasm-worker')
+    const adapter = new CoreBridgeClientAdapter({ bridge })
+    cleanupFns.push(() => adapter.destroy())
+
+    bridge.onCommand('createRoom', () => ({ created: true }))
+    bridge.onCommand('joinMuc', () => ({ roomJid: 'normal@muc.example.com', nick: 'alice' }))
+    bridge.onCommand('saveBookmark', () => ({}))
+
+    adapter.hydrateFromSnapshot(makeAccountSnapshot(ALICE, { status: { state: 'connected' } }))
+
+    // 1. createRoom auto-bookmarks with autojoin: true
+    await adapter.rooms.createRoom('created@muc.example.com', 'alice', {
+      name: 'Created Room',
+      persistent: true,
+    })
+    const createdBm = bridge.dispatched.find(
+      c => c.type === 'saveBookmark' && c.bookmark.room_jid === 'created@muc.example.com',
+    )
+    expect(createdBm).toMatchObject({
+      type: 'saveBookmark',
+      bookmark: { room_jid: 'created@muc.example.com', nick: 'alice', autojoin: true },
+    })
+
+    // 2. Explicit joinRoom -> mucJoined on unbookmarked normal room auto-bookmarks with autojoin: true
+    await adapter.rooms.joinRoom('normal@muc.example.com', 'alice', { password: 'pw1' })
+    bridge.emit({
+      type: 'mucJoined',
+      account_jid: ALICE,
+      room_jid: 'normal@muc.example.com',
+      nick: 'alice',
+    })
+    await Promise.resolve()
+    const joinedBm = bridge.dispatched.find(
+      c => c.type === 'saveBookmark' && c.bookmark.room_jid === 'normal@muc.example.com',
+    )
+    expect(joinedBm).toMatchObject({
+      type: 'saveBookmark',
+      bookmark: { room_jid: 'normal@muc.example.com', nick: 'alice', autojoin: true, password: 'pw1' },
+    })
+
+    // 3. Explicit joinRoom -> mucJoined on Quick Chat MUST NOT save a bookmark
+    await adapter.rooms.joinRoom('quickchat-abc123@muc.example.com', 'alice', { isQuickChat: true })
+    bridge.emit({
+      type: 'mucJoined',
+      account_jid: ALICE,
+      room_jid: 'quickchat-abc123@muc.example.com',
+      nick: 'alice',
+    })
+    await Promise.resolve()
+    expect(
+      bridge.dispatched.some(
+        c => c.type === 'saveBookmark' && c.bookmark.room_jid === 'quickchat-abc123@muc.example.com',
+      ),
+    ).toBe(false)
+  })
 })

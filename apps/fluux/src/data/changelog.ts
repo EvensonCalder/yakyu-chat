@@ -1,5 +1,5 @@
 // @scope.file app.data.changelog
-// @hash sha256:0dc4f23dc0d31463
+// @hash sha256:95f671472d12ad10
 // Structured in-app release changelog catalog ordered newest-first for rendering version notes.
 // Defines the `ChangelogEntry` schema with typed `added`, `changed`, `fixed`, and `removed` sections.
 
@@ -18,6 +18,27 @@ export interface ChangelogEntry {
 }
 
 export const changelog: ChangelogEntry[] = [
+  {
+    version: '0.19.1-yakyu.4',
+    date: '2026-12-13',
+    sections: [
+      {
+        type: 'changed',
+        items: [
+          'Room preferences & Quick Chat defaults: rename "Edit bookmark" to "Room preferences" across all 33 locales, and use opaque random room JIDs (`quickchat-<random>`) and invitee-based or timestamped default names for Quick Chats instead of exposing the creator username.',
+        ],
+      },
+      {
+        type: 'fixed',
+        items: [
+          'Quick Chat creation, invitations & messaging: stop XEP-0045 mediated MUC invitations (including server fallback `<body>` text) from creating bogus 1:1 direct chats during live delivery or MAM replay, configure Quick Chats as unlisted open-invite ephemeral rooms, propagate Quick Chat invitation markers, and suppress legacy polluted `quickchat-*` 1:1 entries.',
+          'Repeated join prompts for normal group chats: enforce XEP-0045 §7.14 self-leave checks so same-nick sibling device disconnects do not drop the active session from rooms, rejoin active normal rooms after stream-resumption expiry, auto-bookmark newly created or explicitly joined normal rooms with `autojoin: true`, and align hidden/non-anonymous room autojoin checks.',
+          'Room preferences nickname updates: apply edited nicknames immediately to joined rooms via live nick change alongside saving the bookmark, and initialize the dialog from the active nickname when joined.',
+          'Localization & unsupported encryption notices: map OMEMO / OMEMO 2 / unknown EME stanzas to localized unsupported-encryption notices instead of generic decrypt failures, add the missing `saved.limitReached` key, and complete native translations across all 33 locales.',
+        ],
+      },
+    ],
+  },
   {
     version: '0.19.1-yakyu.3',
     date: '2026-12-10',

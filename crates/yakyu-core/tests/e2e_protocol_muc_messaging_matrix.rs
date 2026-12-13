@@ -2221,6 +2221,190 @@ async fn sm_resume_failed_clears_sm_state_and_re_bootstraps_cleanly() {
     assert_eq!(snap.roster[0].jid, "bob@example.com");
 }
 
+#[tokio::test]
+async fn in_process_sm_expired_reconnect_rejoins_non_autojoin_normal_room_and_skips_quickchat() {
+    let jid = "alice@example.com";
+    let normal_room = "team@conf.example.com";
+    let quick_room = "quickchat-abc123def456@conf.example.com";
+    let store = Arc::new(InMemoryAccountStore::new(jid));
+    let mut session = AccountSession::new(
+        AccountConfig::new(jid, Some("pw".into())),
+        store.clone(),
+        EventBus::new(),
+    );
+
+    // 1. Initial connect + bootstrap (`has_bootstrapped_in_process = true`), with bookmark `autojoin="false"`.
+    let (t1, mut s1) = MockXmppServer::pair();
+    let srv1 = tokio::spawn(async move {
+        let _ = s1.next_client_frame().await.unwrap();
+        s1.send_raw(&stream_open_xml("example.com", "s-rec-1")).unwrap();
+        s1.send_raw(&format!(
+            "<stream:features xmlns:stream='{}'><mechanisms xmlns='{}'><mechanism>PLAIN</mechanism></mechanisms></stream:features>",
+            ns::STREAM,
+            ns::SASL
+        ))
+        .unwrap();
+        let _ = s1.expect_client_element().await.unwrap();
+        s1.send_raw(&format!("<success xmlns='{}'/>", ns::SASL)).unwrap();
+        let _ = s1.next_client_frame().await.unwrap();
+        s1.send_raw(&stream_open_xml("example.com", "s-rec-2")).unwrap();
+        s1.send_raw(&format!(
+            "<stream:features xmlns:stream='{}'><bind xmlns='{}'/><sm xmlns='{}'/></stream:features>",
+            ns::STREAM,
+            ns::BIND,
+            ns::SM
+        ))
+        .unwrap();
+        let bind_iq = s1.expect_client_element().await.unwrap();
+        let bind_id = bind_iq.attr("id").unwrap();
+        s1.send_raw(&format!(
+            "<iq xmlns='jabber:client' type='result' id='{bind_id}'><bind xmlns='{}'><jid>{jid}/res1</jid></bind></iq>",
+            ns::BIND
+        ))
+        .unwrap();
+        let en = s1.expect_client_element().await.unwrap();
+        assert!(en.is("enable", ns::SM));
+        s1.send_raw(&format!("<enabled xmlns='{}' id='sm-expired-1' resume='true'/>", ns::SM))
+            .unwrap();
+        handle_phase_a_bootstrap(
+            &mut s1,
+            "",
+            &format!("<item id='{normal_room}'><conference xmlns='urn:xmpp:bookmarks:1' name='Team' autojoin='false'><nick>alice</nick></conference></item>"),
+            "",
+        )
+        .await;
+        // Join normal_room + quick_room (expect_stanza skips XEP-0198 <r/> requests).
+        let p1 = expect_stanza(&mut s1).await;
+        assert_eq!(p1.attr("to"), Some("team@conf.example.com/alice"));
+        s1.send_raw(&format!(
+            "<presence xmlns='jabber:client' from='{normal_room}/alice' to='{jid}/res1'>\
+               <x xmlns='http://jabber.org/protocol/muc#user'><item affiliation='member' role='participant'/><status code='110'/></x>\
+             </presence>"
+        ))
+        .unwrap();
+        let p2 = expect_stanza(&mut s1).await;
+        assert_eq!(p2.attr("to"), Some("quickchat-abc123def456@conf.example.com/alice"));
+        s1.send_raw(&format!(
+            "<presence xmlns='jabber:client' from='{quick_room}/alice' to='{jid}/res1'>\
+               <x xmlns='http://jabber.org/protocol/muc#user'><item affiliation='member' role='participant'/><status code='110'/></x>\
+             </presence>"
+        ))
+        .unwrap();
+    });
+    session.connect_and_bootstrap(Box::new(t1)).await.unwrap();
+    session
+        .execute_command(CoreCommand::JoinMuc {
+            account_jid: jid.into(),
+            room_jid: normal_room.into(),
+            nick: "alice".into(),
+            password: None,
+            max_stanzas: Some(0),
+        })
+        .await
+        .unwrap();
+    session.pump_once().await.unwrap();
+    session
+        .execute_command(CoreCommand::JoinMuc {
+            account_jid: jid.into(),
+            room_jid: quick_room.into(),
+            nick: "alice".into(),
+            password: None,
+            max_stanzas: Some(0),
+        })
+        .await
+        .unwrap();
+    session.pump_once().await.unwrap();
+    srv1.await.unwrap();
+    let pre_snap = session.build_snapshot(10).await.unwrap();
+    assert!(pre_snap.joined_mucs.contains_key(normal_room));
+    assert!(pre_snap.joined_mucs.contains_key(quick_room));
+
+    // 2. Network drops; SM resume fails (`item-not-found`), triggering fresh connect in the same process!
+    session.drop_dead_connection_preserving_sm().await;
+    let (t2, mut s2) = MockXmppServer::pair();
+    let srv2 = tokio::spawn(async move {
+        let _ = s2.next_client_frame().await.unwrap();
+        s2.send_raw(&stream_open_xml("example.com", "s-rec-3")).unwrap();
+        s2.send_raw(&format!(
+            "<stream:features xmlns:stream='{}'><mechanisms xmlns='{}'><mechanism>PLAIN</mechanism></mechanisms></stream:features>",
+            ns::STREAM,
+            ns::SASL
+        ))
+        .unwrap();
+        let _ = s2.expect_client_element().await.unwrap();
+        s2.send_raw(&format!("<success xmlns='{}'/>", ns::SASL)).unwrap();
+        let _ = s2.next_client_frame().await.unwrap();
+        s2.send_raw(&stream_open_xml("example.com", "s-rec-4")).unwrap();
+        s2.send_raw(&format!(
+            "<stream:features xmlns:stream='{}'><bind xmlns='{}'/><sm xmlns='{}'/></stream:features>",
+            ns::STREAM,
+            ns::BIND,
+            ns::SM
+        ))
+        .unwrap();
+        let resume = s2.expect_client_element().await.unwrap();
+        assert!(resume.is("resume", ns::SM));
+        s2.send_raw(&format!(
+            "<failed xmlns='{}'><item-not-found xmlns='{}'/></failed>",
+            ns::SM,
+            ns::XMPP_STANZAS
+        ))
+        .unwrap();
+        let bind_iq = s2.expect_client_element().await.unwrap();
+        let bind_id = bind_iq.attr("id").unwrap();
+        s2.send_raw(&format!(
+            "<iq xmlns='jabber:client' type='result' id='{bind_id}'><bind xmlns='{}'><jid>{jid}/res2</jid></bind></iq>",
+            ns::BIND
+        ))
+        .unwrap();
+        let en = s2.expect_client_element().await.unwrap();
+        assert!(en.is("enable", ns::SM));
+        s2.send_raw(&format!("<enabled xmlns='{}' id='sm-fresh-2' resume='true'/>", ns::SM))
+            .unwrap();
+        handle_phase_a_bootstrap(
+            &mut s2,
+            "",
+            &format!("<item id='{normal_room}'><conference xmlns='urn:xmpp:bookmarks:1' name='Team' autojoin='false'><nick>alice</nick></conference></item>"),
+            "",
+        )
+        .await;
+        // Client MUST automatically rejoin `normal_room` (even though bookmark has autojoin='false')
+        // and MUST NOT send a join presence for transient `quick_room`!
+        let rejoin_pres = expect_stanza(&mut s2).await;
+        assert_eq!(rejoin_pres.name(), "presence");
+        assert_eq!(
+            rejoin_pres.attr("to"),
+            Some("team@conf.example.com/alice"),
+            "in-process SM-expired reconnect must rejoin previously joined normal room"
+        );
+        s2.send_raw(&format!(
+            "<presence xmlns='jabber:client' from='{normal_room}/alice' to='{jid}/res2'>\
+               <x xmlns='http://jabber.org/protocol/muc#user'><item affiliation='member' role='participant'/><status code='110'/></x>\
+             </presence>"
+        ))
+        .unwrap();
+        let extra = tokio::time::timeout(Duration::from_millis(80), expect_stanza(&mut s2)).await;
+        assert!(
+            extra.is_err(),
+            "in-process SM-expired reconnect must NOT attempt to rejoin transient Quick Chat room"
+        );
+    });
+    session.connect_and_bootstrap(Box::new(t2)).await.unwrap();
+    session.pump_once().await.unwrap();
+    srv2.await.unwrap();
+
+    let post_snap = session.build_snapshot(10).await.unwrap();
+    assert_eq!(
+        post_snap.joined_mucs.get(normal_room).map(String::as_str),
+        Some("alice"),
+        "previously joined normal room must be joined again after SM-expired reconnect"
+    );
+    assert!(
+        !post_snap.joined_mucs.contains_key(quick_room),
+        "transient Quick Chat room must not remain joined after SM-expired reconnect"
+    );
+}
+
 async fn seed_cold_sm_state_sqlite(
     store: &SqliteAccountStore,
     state_json: serde_json::Value,
@@ -3827,6 +4011,8 @@ async fn muc_create_room_configured_submits_form_and_suppresses_instant_201_unlo
             name: Some("Core Team".into()),
             members_only: true,
             persistent: true,
+            is_public: None,
+            allow_invites: false,
         })
         .await
         .unwrap();
@@ -5081,6 +5267,7 @@ async fn muc_invite_outbound_and_decline_removes_pending_invitation() {
             invitee_jid: "bob@example.com".into(),
             reason: Some("Welcome".into()),
             password: Some("s3cr3t".into()),
+            is_quick_chat: false,
         })
         .await
         .unwrap();

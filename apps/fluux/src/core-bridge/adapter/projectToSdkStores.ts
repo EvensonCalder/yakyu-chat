@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.adapter.project_to_sdk_stores
-// @hash sha256:6eead037e790b11c
+// @hash sha256:ea62cd7677a26267
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
+// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
 // @ref default fluux.core_bridge.hydrate sha256:ca7c9966ecfc0df8
 // @ref default sdk.stores.sdk_stores sha256:85d7e607ae7f8e65
 // @ref default sdk.stores.ignore_store sha256:8f4c4896b2649d74
@@ -847,6 +847,55 @@ export function mapMessageSecurity(security: MessageSecurity | null): MessageSec
 }
 
 /** Map `yakyu-core` `MessageSecurity` to SDK `contentAvailability` so saved messages & previews reflect decrypted/failed status. */
+const UNSUPPORTED_PROTOCOL_BODY_RE = /^\[Encrypted with unsupported protocol \((.+)\)\]$/
+const UNSUPPORTED_NS_NOTE_PREFIX = 'Unsupported encryption namespace:'
+
+/**
+ * Derive `@fluux/sdk` `unsupportedEncryption` metadata when Rust Core persisted an
+ * OMEMO / OMEMO 2 / unknown EME stanza so UI bubbles render the localized
+ * `<UnsupportedEncryptionNotice>` instead of hardcoded English or an OpenPGP decrypt failure.
+ */
+export function mapUnsupportedEncryption(
+  security: MessageSecurity | null,
+  body?: string | null,
+): SdkMessage['unsupportedEncryption'] {
+  if (security) {
+    const pid = security.protocol_id
+    const nsNote = security.notes.find(n => n.startsWith(UNSUPPORTED_NS_NOTE_PREFIX))
+    const noteNs = nsNote ? nsNote.slice(UNSUPPORTED_NS_NOTE_PREFIX.length).trim() : ''
+    const isUnsupportedProtocol =
+      pid === 'omemo' || pid === 'omemo2' || pid.startsWith('unsupported:') || noteNs.length > 0
+    if (isUnsupportedProtocol) {
+      const namespace =
+        noteNs ||
+        (pid === 'omemo'
+          ? 'eu.siacs.conversations.axolotl'
+          : pid === 'omemo2'
+            ? 'urn:xmpp:omemo:2'
+            : pid.startsWith('unsupported:')
+              ? pid.slice('unsupported:'.length)
+              : 'unknown')
+      const bodyMatch = body ? UNSUPPORTED_PROTOCOL_BODY_RE.exec(body.trim()) : null
+      const name =
+        bodyMatch?.[1]?.trim() ||
+        (pid === 'omemo' ? 'OMEMO' : pid === 'omemo2' ? 'OMEMO 2' : namespace)
+      return { namespace, name }
+    }
+  }
+  const bodyMatch = body ? UNSUPPORTED_PROTOCOL_BODY_RE.exec(body.trim()) : null
+  if (bodyMatch) {
+    const name = bodyMatch[1].trim() || 'Unknown'
+    const namespace =
+      name === 'OMEMO'
+        ? 'eu.siacs.conversations.axolotl'
+        : name === 'OMEMO 2'
+          ? 'urn:xmpp:omemo:2'
+          : 'unknown'
+    return { namespace, name }
+  }
+  return undefined
+}
+
 export function mapContentAvailability(
   security: MessageSecurity | null,
 ): SdkMessage['contentAvailability'] {
@@ -1097,9 +1146,10 @@ export function mapReactionRecords(
 
 /** Map a persisted `MessageRecord` into an SDK 1:1 `Message`. */
 export function mapChatMessageRecord(record: MessageRecord): SdkMessage {
-  const securityContext = mapMessageSecurity(record.security)
-  const contentAvailability = mapContentAvailability(record.security)
-  const encryptedPayload = deriveEncryptedPayload(record, contentAvailability)
+  const unsupportedEncryption = mapUnsupportedEncryption(record.security, record.body)
+  const securityContext = unsupportedEncryption ? undefined : mapMessageSecurity(record.security)
+  const contentAvailability = unsupportedEncryption ? undefined : mapContentAvailability(record.security)
+  const encryptedPayload = unsupportedEncryption ? undefined : deriveEncryptedPayload(record, contentAvailability)
   const reactions = mapReactionRecords(record.reactions)
   const attachment = record.attachments.map(mapAttachmentRecord).find((a): a is FileAttachment => a !== undefined)
   const extras = record.extras ?? undefined
@@ -1117,7 +1167,7 @@ export function mapChatMessageRecord(record: MessageRecord): SdkMessage {
         }
       : {}),
     from: record.sender_jid,
-    body: record.body,
+    body: unsupportedEncryption ? '' : record.body,
     timestamp: new Date(record.timestamp_ms),
     isOutgoing: record.outgoing,
     ...(record.edited_at_ms !== null ? { isEdited: true } : {}),
@@ -1134,6 +1184,7 @@ export function mapChatMessageRecord(record: MessageRecord): SdkMessage {
     ...mappedExtras,
     ...(attachment ? { attachment } : {}),
     ...(reactions ? { reactions } : {}),
+    ...(unsupportedEncryption ? { unsupportedEncryption } : {}),
     ...(securityContext ? { securityContext } : {}),
     ...(contentAvailability ? { contentAvailability } : {}),
     ...(encryptedPayload ? { encryptedPayload } : {}),
@@ -1332,9 +1383,10 @@ export function mapRoomMessageRecordWithOwnNick(
   ownNick?: string,
   occupantIdToNick?: ReadonlyMap<string, string>,
 ): SdkRoomMessage {
-  const securityContext = mapMessageSecurity(record.security)
-  const contentAvailability = mapContentAvailability(record.security)
-  const encryptedPayload = deriveEncryptedPayload(record, contentAvailability)
+  const unsupportedEncryption = mapUnsupportedEncryption(record.security, record.body)
+  const securityContext = unsupportedEncryption ? undefined : mapMessageSecurity(record.security)
+  const contentAvailability = unsupportedEncryption ? undefined : mapContentAvailability(record.security)
+  const encryptedPayload = unsupportedEncryption ? undefined : deriveEncryptedPayload(record, contentAvailability)
   const reactions = mapReactionRecords(record.reactions, occupantIdToNick)
   const attachment = record.attachments.map(mapAttachmentRecord).find((a): a is FileAttachment => a !== undefined)
   const slashIdx = record.sender_jid.indexOf('/')
@@ -1374,7 +1426,7 @@ export function mapRoomMessageRecordWithOwnNick(
         }
       : {}),
     from: record.sender_jid,
-    body: record.body,
+    body: unsupportedEncryption ? '' : record.body,
     timestamp: new Date(record.timestamp_ms),
     isOutgoing: record.outgoing,
     ...(isPrivate
@@ -1403,6 +1455,7 @@ export function mapRoomMessageRecordWithOwnNick(
     ...mappedExtras,
     ...(attachment ? { attachment } : {}),
     ...(reactions ? { reactions } : {}),
+    ...(unsupportedEncryption ? { unsupportedEncryption } : {}),
     ...(securityContext ? { securityContext } : {}),
     ...(contentAvailability ? { contentAvailability } : {}),
     ...(encryptedPayload ? { encryptedPayload } : {}),
@@ -1627,6 +1680,7 @@ export function mergeRoomMessagesNonTruncating(
 function buildSynthesizedChatPreview(conv: ConversationSummary, latestMsg?: SdkMessage): SdkMessage | undefined {
   if (latestMsg) return latestMsg
   if (!conv.last_message_preview && !conv.last_message_at) return undefined
+  const unsupportedEncryption = mapUnsupportedEncryption(null, conv.last_message_preview)
   return {
     type: 'chat',
     id: conv.last_message_id ?? `preview-${conv.jid}`,
@@ -1634,15 +1688,17 @@ function buildSynthesizedChatPreview(conv: ConversationSummary, latestMsg?: SdkM
     stanzaId: undefined,
     originId: undefined,
     from: bareJid(conv.jid),
-    body: conv.last_message_preview ?? '',
+    body: unsupportedEncryption ? '' : (conv.last_message_preview ?? ''),
     timestamp: new Date(conv.last_message_at ?? Date.now()),
     isOutgoing: false,
+    ...(unsupportedEncryption ? { unsupportedEncryption } : {}),
   }
 }
 
 function buildSynthesizedRoomPreview(conv: ConversationSummary, latestMsg?: SdkRoomMessage): SdkRoomMessage | undefined {
   if (latestMsg) return latestMsg
   if (!conv.last_message_preview && !conv.last_message_at) return undefined
+  const unsupportedEncryption = mapUnsupportedEncryption(null, conv.last_message_preview)
   return {
     type: 'groupchat',
     id: conv.last_message_id ?? `preview-${conv.jid}`,
@@ -1652,9 +1708,10 @@ function buildSynthesizedRoomPreview(conv: ConversationSummary, latestMsg?: SdkR
     stanzaId: undefined,
     originId: undefined,
     from: bareJid(conv.jid),
-    body: conv.last_message_preview ?? '',
+    body: unsupportedEncryption ? '' : (conv.last_message_preview ?? ''),
     timestamp: new Date(conv.last_message_at ?? Date.now()),
     isOutgoing: false,
+    ...(unsupportedEncryption ? { unsupportedEncryption } : {}),
   }
 }
 
@@ -2036,6 +2093,13 @@ export function projectSnapshotToSdkStores(
 
   const chatSummaries: ConversationSummary[] = []
   const roomSummaries = new Map<string, ConversationSummary>()
+  const discoveredMucService = (
+    snapshot.mucServiceJid ??
+    stores.admin.getState().mucServiceJid ??
+    ''
+  )
+    .trim()
+    .toLowerCase()
   for (const conv of snapshot.conversations) {
     const convJid = bareJid(conv.jid)
     if (
@@ -2045,6 +2109,13 @@ export function projectSnapshotToSdkStores(
       joiningMucsSet.has(convJid)
     ) {
       roomSummaries.set(convJid, conv)
+    } else if (
+      convJid.startsWith('quickchat-') &&
+      (!discoveredMucService || jidDomain(convJid) === discoveredMucService)
+    ) {
+      // Suppress legacy polluted 1:1 conversations created before MUC invitations stopped
+      // falling through into 1:1 message storage.
+      evictRoomFromChatStore(stores, convJid)
     } else {
       chatSummaries.push(conv)
     }
@@ -2476,12 +2547,14 @@ export function projectSnapshotToSdkStores(
     eventsState.addSubscriptionRequest(bareJid(from))
   }
   for (const inv of snapshot.pendingInvitations ?? []) {
+    const roomJid = bareJid(inv.roomJid)
     eventsState.addMucInvitation(
-      bareJid(inv.roomJid),
+      roomJid,
       bareJid(inv.from),
       inv.reason,
       inv.password,
       false,
+      Boolean(inv.isQuickChat || roomJid.startsWith('quickchat-')),
     )
   }
 
@@ -3322,12 +3395,14 @@ export function applyEventToSdkStores(
 
     case 'mucInvitationReceived': {
       const inv = event.invitation
+      const roomJid = bareJid(inv.roomJid)
       stores.events.getState().addMucInvitation(
-        bareJid(inv.roomJid),
+        roomJid,
         bareJid(inv.from),
         inv.reason,
         inv.password,
         false,
+        Boolean(inv.isQuickChat || roomJid.startsWith('quickchat-')),
       )
       break
     }

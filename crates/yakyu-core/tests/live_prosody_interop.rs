@@ -2256,6 +2256,8 @@ async fn live_verified_tls_and_direct_tls_and_create_room_and_poll_and_blocking_
             name: Some("T7 Private HQ".into()),
             members_only: true,
             persistent: true,
+            is_public: None,
+            allow_invites: false,
         })
         .await
         .expect("CreateRoom must succeed on Prosody");
@@ -2679,6 +2681,140 @@ async fn live_verified_tls_and_direct_tls_and_create_room_and_poll_and_blocking_
         alice_caps.server_features.iter().any(|f| f == "urn:xmpp:mam:2"),
         "XEP-0313 §3: AccountSnapshot.server_features on real Prosody MUST include urn:xmpp:mam:2 from bare-JID disco#info; got {:?}",
         alice_caps.server_features
+    );
+
+    // Quick Chat mediated invitation live Prosody 13.0 regression:
+    // Bob creates a non-persistent, members_only=false, is_public=false, allow_invites=true
+    // Quick Chat room and sends a mediated invite to Alice. Alice MUST receive
+    // `CoreEvent::MucInvitationReceived { is_quick_chat: true }` WITHOUT creating a bogus 1:1
+    // chat from Prosody's XEP-0045 §7.8.2 fallback `<body>`, and joining + sending groupchat
+    // messages MUST succeed bidirectionally.
+    let qc_room = unique_room("quickchat-interop");
+    let mut alice_ev_rx = alice_rt.subscribe();
+    let qc_created = bob_rt
+        .dispatch(CoreCommand::CreateRoom {
+            account_jid: BOB_JID.into(),
+            room_jid: qc_room.clone(),
+            nick: "bob".into(),
+            name: Some("Live Quick Chat".into()),
+            members_only: false,
+            persistent: false,
+            is_public: Some(false),
+            allow_invites: true,
+        })
+        .await
+        .expect("Bob CreateRoom for Quick Chat must succeed on Prosody");
+    assert_eq!(qc_created["created"], true);
+    bob_rt
+        .dispatch(CoreCommand::InviteToRoom {
+            account_jid: BOB_JID.into(),
+            room_jid: qc_room.clone(),
+            invitee_jid: ALICE_JID.into(),
+            reason: Some("Join quick chat: Live Quick Chat".into()),
+            password: None,
+            is_quick_chat: true,
+        })
+        .await
+        .expect("Bob mediated Quick Chat invite must succeed on Prosody");
+
+    let mut alice_got_qc_invite = false;
+    for _ in 0..20 {
+        pump_once_short(&mut alice_rt, ALICE_JID, Duration::from_millis(200)).await;
+        while let Ok(ev) = alice_ev_rx.try_recv() {
+            if let CoreEvent::MucInvitationReceived { invitation, .. } = ev {
+                if invitation.room_jid == qc_room {
+                    assert!(
+                        invitation.is_quick_chat,
+                        "live Prosody Quick Chat invite must set is_quick_chat=true"
+                    );
+                    alice_got_qc_invite = true;
+                }
+            }
+        }
+        if alice_got_qc_invite {
+            break;
+        }
+    }
+    assert!(
+        alice_got_qc_invite,
+        "Alice must receive MucInvitationReceived for {qc_room} on live Prosody"
+    );
+    assert!(
+        alice_rt
+            .account(ALICE_JID)
+            .unwrap()
+            .store()
+            .get_conversation(&qc_room)
+            .await
+            .unwrap()
+            .is_none(),
+        "Prosody mediated Quick Chat invite fallback <body> MUST NOT leak into a 1:1 conversation!"
+    );
+
+    // Alice joins the Quick Chat and sends a message; Bob must receive it in the room!
+    alice_rt
+        .dispatch(CoreCommand::JoinMuc {
+            account_jid: ALICE_JID.into(),
+            room_jid: qc_room.clone(),
+            nick: "alice".into(),
+            password: None,
+            max_stanzas: Some(0),
+        })
+        .await
+        .expect("Alice JoinMuc for Quick Chat must succeed on Prosody");
+    pump_pair_for(
+        &mut alice_rt,
+        ALICE_JID,
+        &mut bob_rt,
+        BOB_JID,
+        Duration::from_millis(600),
+    )
+    .await;
+    let qc_body = format!("quickchat-live-ok-{}", chrono::Utc::now().timestamp_millis());
+    alice_rt
+        .dispatch(CoreCommand::SendMessage {
+            account_jid: ALICE_JID.into(),
+            to: qc_room.clone(),
+            body: qc_body.clone(),
+            is_groupchat: true,
+            encrypt: false,
+            reply_to: None,
+            reply_fallback_author: None,
+            reply_fallback_body: None,
+            reply_from_encrypted: false,
+            attachments: Vec::new(),
+            forwarded: None,
+            references: Vec::new(),
+            mention_all: false,
+            thread: None,
+            allow_pqc_downgrade: false,
+            existing_id: None,
+        })
+        .await
+        .expect("Alice must be able to send groupchat message in Quick Chat on Prosody");
+    let mut bob_got_qc_msg = false;
+    for _ in 0..20 {
+        pump_once_short(&mut bob_rt, BOB_JID, Duration::from_millis(200)).await;
+        let msgs = bob_rt
+            .account(BOB_JID)
+            .unwrap()
+            .store()
+            .list_messages(&MessagePageQuery {
+                conversation_jid: qc_room.clone(),
+                before_timestamp_ms: None,
+                before_id: None,
+                limit: 20,
+            })
+            .await
+            .unwrap();
+        if msgs.iter().any(|m| m.body == qc_body) {
+            bob_got_qc_msg = true;
+            break;
+        }
+    }
+    assert!(
+        bob_got_qc_msg,
+        "Bob must receive Alice's Quick Chat message on live Prosody"
     );
 
     clean_disconnect(&mut alice_rt, ALICE_JID).await;

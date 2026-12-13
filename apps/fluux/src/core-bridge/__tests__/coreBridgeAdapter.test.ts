@@ -1466,9 +1466,10 @@ describe('CoreBridge P0/P1/P2 parity regressions', () => {
     expect(actorSnap.value).toBe('connected')
     expect(actorSnap.context.smResumeViable).toBe(true)
 
-    // 10. rooms.createQuickChat returns generated room JID and invites peers
+    // 10. rooms.createQuickChat returns generated room JID (without creator username) and invites peers
     const quickRoom = await adapter.rooms.createQuickChat('Alice', 'Deploy Sync', [bob])
-    expect(quickRoom).toMatch(/^quickchat-alice-[a-z0-9]+@conference\.example\.com$/)
+    expect(quickRoom).toMatch(/^quickchat-[a-z0-9]+@conference\.example\.com$/)
+    expect(quickRoom).not.toContain('alice')
     expect(bridge.dispatched).toContainEqual(
       expect.objectContaining({ type: 'createRoom', room_jid: quickRoom, persistent: false }),
     )

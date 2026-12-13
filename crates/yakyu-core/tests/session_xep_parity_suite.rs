@@ -2963,6 +2963,10 @@ async fn roster_ghost_cleanup_blocking_push_and_self_notes_dedup_and_poll_guards
         .await
         .unwrap();
 
+    // Ensure distinct millisecond timestamp so chronological ordering between note1 and note2
+    // does not tie-break on random UUIDs on fast CPUs.
+    tokio::time::sleep(Duration::from_millis(5)).await;
+
     // 4) Distinct second self-note send
     let _note2 = rt
         .dispatch(CoreCommand::SendMessage {
@@ -3318,5 +3322,249 @@ async fn prosody_model_bare_jid_disco_discovers_mam_and_fetch_mam_reports_receiv
         msg_fin["receivedCount"].as_u64(),
         Some(1),
         "displayable MAM page must report receivedCount=1, got {msg_fin}"
+    );
+}
+
+#[tokio::test]
+async fn mediated_muc_invite_with_fallback_body_does_not_create_direct_chat_live_or_mam() {
+    let alice_jid = "alice@example.com";
+    let bob_jid = "bob@example.com";
+    let qc_room = "quickchat-a1b2c3d4e5f6@muc.example.com";
+    let store = Arc::new(InMemoryAccountStore::new(alice_jid));
+    let (mut rt, mut rx, server) = connect_strict_account(
+        alice_jid,
+        store.clone(),
+        MockServerState {
+            auto_ack_muc_joins: false,
+            ..MockServerState::default()
+        },
+    )
+    .await;
+    while rx.try_recv().is_ok() {}
+
+    // 1. Live Prosody-style mediated MUC invitation with legacy fallback <body> and <quickchat/>.
+    let invite_xml = format!(
+        "<message xmlns='jabber:client' from='{qc_room}' to='{alice_jid}/test-res' id='inv-live-1'>\
+           <x xmlns='http://jabber.org/protocol/muc#user'>\
+             <invite from='{bob_jid}/phone'>\
+               <reason>Join quick chat: Sprint</reason>\
+               <quickchat xmlns='urn:xmpp:fluux:0'/>\
+             </invite>\
+           </x>\
+           <body>{qc_room}/bob invited you to the room {qc_room} (Join quick chat: Sprint)</body>\
+         </message>"
+    );
+    server.send_raw(&invite_xml);
+    rt.pump_account(alice_jid).await.unwrap();
+
+    let mut saw_invite = None;
+    while let Ok(ev) = rx.try_recv() {
+        if let CoreEvent::MucInvitationReceived { invitation, .. } = ev {
+            saw_invite = Some(invitation);
+        }
+    }
+    let inv = saw_invite.expect("live mediated Quick Chat invite MUST emit MucInvitationReceived");
+    assert_eq!(inv.room_jid, qc_room);
+    assert_eq!(inv.from, bob_jid);
+    assert!(inv.is_quick_chat, "Quick Chat invite MUST set is_quick_chat=true");
+
+    // Must NOT leak a 1:1 conversation or store Prosody's fallback <body>!
+    assert!(
+        store.get_conversation(qc_room).await.unwrap().is_none(),
+        "mediated MUC invite MUST NOT create a 1:1 chat conversation for the room JID"
+    );
+    assert!(
+        store
+            .list_messages(&MessagePageQuery {
+                conversation_jid: qc_room.into(),
+                before_timestamp_ms: None,
+                before_id: None,
+                limit: 20,
+            })
+            .await
+            .unwrap()
+            .is_empty(),
+        "mediated MUC invite MUST NOT store legacy fallback <body> as a chat message"
+    );
+
+    // 2. MAM replay of the same archived mediated MUC invitation MUST also be ignored.
+    server.with_state(|st| {
+        st.mam_archive.insert(
+            alice_jid.into(),
+            vec![MamEntrySpec {
+                archive_id: "mam-inv-1".into(),
+                delay_stamp: "2026-06-03T11:00:00Z".into(),
+                inner_message: parse_xml(&invite_xml).unwrap(),
+            }],
+        );
+    });
+    let mam_res = rt
+        .dispatch(CoreCommand::FetchMam {
+            account_jid: alice_jid.into(),
+            archive_jid: None,
+            with: None,
+            start: None,
+            end: None,
+            before: Some(String::new()),
+            after: None,
+            max: Some(20),
+        })
+        .await
+        .unwrap();
+    assert_eq!(mam_res["receivedCount"].as_u64(), Some(0));
+    assert!(
+        store.get_conversation(qc_room).await.unwrap().is_none(),
+        "MAM replay of mediated MUC invite MUST NOT create a 1:1 chat conversation"
+    );
+}
+
+#[tokio::test]
+async fn sibling_device_same_nick_unavailable_without_110_does_not_emit_muc_left() {
+    let alice_jid = "alice@example.com";
+    let room_jid = "team@muc.example.com";
+    let store = Arc::new(InMemoryAccountStore::new(alice_jid));
+    let (mut rt, mut rx, server) = connect_strict_account(
+        alice_jid,
+        store.clone(),
+        MockServerState {
+            auto_ack_muc_joins: false,
+            ..MockServerState::default()
+        },
+    )
+    .await;
+    while rx.try_recv().is_ok() {}
+
+    // Join room on desktop (`alice@example.com/test-res`).
+    rt.dispatch(CoreCommand::JoinMuc {
+        account_jid: alice_jid.into(),
+        room_jid: room_jid.into(),
+        nick: "alice".into(),
+        password: None,
+        max_stanzas: Some(0),
+    })
+    .await
+    .unwrap();
+    server.send_raw(&format!(
+        "<presence xmlns='jabber:client' from='{room_jid}/alice' to='{alice_jid}/test-res'>\
+           <x xmlns='http://jabber.org/protocol/muc#user'>\
+             <item jid='{alice_jid}/test-res' affiliation='owner' role='moderator'/>\
+             <status code='110'/>\
+           </x>\
+         </presence>"
+    ));
+    rt.pump_account(alice_jid).await.unwrap();
+    while rx.try_recv().is_ok() {}
+
+    // 1. Sibling web resource (`alice@example.com/web`) disconnects with the SAME nick (no 110!).
+    server.send_raw(&format!(
+        "<presence xmlns='jabber:client' type='unavailable' from='{room_jid}/alice' to='{alice_jid}/test-res'>\
+           <x xmlns='http://jabber.org/protocol/muc#user'>\
+             <item jid='{alice_jid}/web' affiliation='owner' role='none'/>\
+           </x>\
+         </presence>"
+    ));
+    rt.pump_account(alice_jid).await.unwrap();
+
+    // 2. Semi-anonymous sibling unavailable (no jid, no 110, no forced-removal status) with SAME nick.
+    server.send_raw(&format!(
+        "<presence xmlns='jabber:client' type='unavailable' from='{room_jid}/alice' to='{alice_jid}/test-res'>\
+           <x xmlns='http://jabber.org/protocol/muc#user'>\
+             <item affiliation='owner' role='none'/>\
+           </x>\
+         </presence>"
+    ));
+    rt.pump_account(alice_jid).await.unwrap();
+
+    let mut saw_left = false;
+    while let Ok(ev) = rx.try_recv() {
+        if matches!(ev, CoreEvent::MucLeft { ref room_jid, .. } if room_jid == "team@muc.example.com") {
+            saw_left = true;
+        }
+    }
+    assert!(
+        !saw_left,
+        "sibling device same-nick unavailable without status 110 MUST NOT emit MucLeft"
+    );
+    let snap = rt.snapshot(Some(alice_jid), 10).await.unwrap();
+    assert_eq!(
+        snap.accounts[0].joined_mucs.get(room_jid).map(String::as_str),
+        Some("alice"),
+        "desktop session must remain joined in room"
+    );
+    assert!(
+        snap.accounts[0]
+            .occupants_by_room
+            .get(room_jid)
+            .is_some_and(|occs| occs.iter().any(|o| o.nick == "alice")),
+        "own occupant entry must stay intact after sibling device leaves"
+    );
+
+    // 3. Genuine self-leave WITH status 110 DOES emit MucLeft and clears joined_mucs.
+    server.send_raw(&format!(
+        "<presence xmlns='jabber:client' type='unavailable' from='{room_jid}/alice' to='{alice_jid}/test-res'>\
+           <x xmlns='http://jabber.org/protocol/muc#user'>\
+             <item jid='{alice_jid}/test-res' affiliation='owner' role='none'/>\
+             <status code='110'/>\
+           </x>\
+         </presence>"
+    ));
+    rt.pump_account(alice_jid).await.unwrap();
+    let mut saw_genuine_left = false;
+    while let Ok(ev) = rx.try_recv() {
+        if matches!(ev, CoreEvent::MucLeft { ref room_jid, .. } if room_jid == "team@muc.example.com") {
+            saw_genuine_left = true;
+        }
+    }
+    assert!(saw_genuine_left, "genuine status 110 self-leave MUST emit MucLeft");
+    let after_snap = rt.snapshot(Some(alice_jid), 10).await.unwrap();
+    assert!(!after_snap.accounts[0].joined_mucs.contains_key(room_jid));
+}
+
+#[tokio::test]
+async fn create_room_quick_chat_sets_publicroom_allowinvites_emits_muc_joined_and_writes_nonanon_ack() {
+    let alice_jid = "alice@example.com";
+    let qc_room = "quickchat-opaque123456@muc.example.com";
+    let store = Arc::new(InMemoryAccountStore::new(alice_jid));
+    let (mut rt, mut rx, _server) =
+        connect_strict_account(alice_jid, store.clone(), MockServerState::default()).await;
+    while rx.try_recv().is_ok() {}
+
+    let res = rt
+        .dispatch(CoreCommand::CreateRoom {
+            account_jid: alice_jid.into(),
+            room_jid: qc_room.into(),
+            nick: "alice".into(),
+            name: Some("Quick Sync".into()),
+            members_only: false,
+            persistent: false,
+            is_public: Some(false),
+            allow_invites: true,
+        })
+        .await
+        .unwrap();
+    assert_eq!(res["created"], true);
+
+    let mut saw_joined = false;
+    while let Ok(ev) = rx.try_recv() {
+        if matches!(ev, CoreEvent::MucJoined { ref room_jid, ref nick, .. } if room_jid == qc_room && nick == "alice") {
+            saw_joined = true;
+        }
+    }
+    assert!(
+        saw_joined,
+        "CreateRoom MUST ensure CoreEvent::MucJoined is emitted so AccountSnapshotMeta.joined_mucs stays synchronized"
+    );
+    assert!(
+        store
+            .get_kv("conversation-prefs", &format!("nonanon-ack:{qc_room}"))
+            .await
+            .unwrap()
+            .is_some(),
+        "CreateRoom MUST record nonanon-ack KV so created rooms are never skipped on autojoin"
+    );
+    let snap = rt.snapshot(Some(alice_jid), 10).await.unwrap();
+    assert_eq!(
+        snap.accounts[0].joined_mucs.get(qc_room).map(String::as_str),
+        Some("alice")
     );
 }

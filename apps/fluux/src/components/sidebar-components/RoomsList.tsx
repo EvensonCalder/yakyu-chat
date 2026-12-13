@@ -1,5 +1,5 @@
 // @scope.file app.components.sidebar_components.rooms_list
-// @hash sha256:3035d1a50205c716
+// @hash sha256:1a0b2225ce097dd6
 // @ref default app.components.sidebar_components.types sha256:d7a76f1a67339076
 // @ref default app.hooks.use_day_change sha256:939fd353ac9b6e80
 // @ref default app.hooks.use_room_password_prompt sha256:966908b683492f43
@@ -89,7 +89,7 @@ export function RoomsList() {
   // a message to one room re-renders just that row. drafts/typing are likewise per-row.
   const sidebarEntries = useRoomStore(useShallow((s) => s.roomSidebarJids()))
   const activeRoomJid = useRoomStore((s) => s.activeRoomJid)
-  const { leaveRoom, setBookmark, removeBookmark, setActiveRoom } = useRoomActions()
+  const { leaveRoom, setBookmark, removeBookmark, setActiveRoom, changeNick } = useRoomActions()
   const { joinRoomWithPassword, passwordDialog } = useRoomPasswordPrompt()
   const setActiveConversation = useChatStore((s) => s.setActiveConversation)
   const addToast = useToastStore((s) => s.addToast)
@@ -294,6 +294,13 @@ export function RoomsList() {
           room={editingRoom}
           onSave={async (options) => {
             await setBookmark(editingRoom.jid, options)
+            if (
+              editingRoom.joined &&
+              options.nick &&
+              options.nick !== editingRoom.nickname
+            ) {
+              await changeNick(editingRoom.jid, options.nick)
+            }
             setEditingRoomJid(null)
           }}
           onClose={() => setEditingRoomJid(null)}

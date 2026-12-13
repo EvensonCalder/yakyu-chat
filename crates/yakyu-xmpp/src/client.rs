@@ -8,7 +8,7 @@
 // @ref default yakyu_xmpp.stanza.iq sha256:b501f0e2eb86c04d
 // @ref default yakyu_xmpp.stanza.mam sha256:b710b2a06cfdcec6
 // @ref default yakyu_xmpp.stanza.message sha256:094a1e946b4b13e3
-// @ref default yakyu_xmpp.stanza.muc sha256:219b2a2c0e802dae
+// @ref default yakyu_xmpp.stanza.muc sha256:3e589319cf9021b9
 // @ref default yakyu_xmpp.stanza.pep sha256:24c00b5fbe1c6174
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // Drive an asynchronous XMPP client session over any `XmppTransport`: stream negotiation, STARTTLS upgrade, SASL2/FAST and legacy SCRAM/PLAIN authentication, Resource Bind, XEP-0198 Stream Management enable/resume with unacked replay, correlated IQ round-trips, and automatic `<r/>` ack and XEP-0199 ping replies.

@@ -1,5 +1,5 @@
 // @scope.file app.components.edit_bookmark_modal
-// @hash sha256:355608710479fa40
+// @hash sha256:ce47265704cde65e
 // Render the modal for editing an existing MUC room bookmark's nickname and auto-join flag while keeping the room identity read-only.
 
 import { useState } from 'react'
@@ -21,7 +21,9 @@ export function EditBookmarkModal({
   onClose
 }: EditBookmarkModalProps) {
   const { t } = useTranslation()
-  const [nickname, setNickname] = useState(room.nickname)
+  const [nickname, setNickname] = useState(
+    room.joined ? room.nickname : (room.bookmarkNick || room.nickname),
+  )
   const [autojoin, setAutojoin] = useState(room.autojoin)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)

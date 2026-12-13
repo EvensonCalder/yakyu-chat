@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.index
 // @hash sha256:1439f9524931c2cd
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
+// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
 // @ref default fluux.core_bridge.tauri_bridge sha256:eb414c099b201734
 // @ref default fluux.core_bridge.wasm_worker_bridge sha256:196b8036b0c7404e
 // @ref default fluux.core_bridge.hydrate sha256:ca7c9966ecfc0df8

@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.hydrate
 // @hash sha256:ca7c9966ecfc0df8
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
+// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
 // Pure, framework-agnostic state adapter and Zustand store factory translating `UiSnapshot` hydration payloads and incremental `CoreEvent`s into normalized multi-account view models so React UI stays 100% identical across Tauri and Web/PWA WASM runtimes.
 
 import { create, type StoreApi, type UseBoundStore } from 'zustand'

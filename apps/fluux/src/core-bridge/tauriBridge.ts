@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.tauri_bridge
 // @hash sha256:eb414c099b201734
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
+// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
 // @ref default tauri.core_host sha256:f7651cd063d0ed03
 // Tauri desktop/mobile `CoreBridge` implementation over IPC commands (`yakyu_core_dispatch`, `yakyu_core_snapshot`, `yakyu_core_webview_ready`, `yakyu_core_idle_status`) and `yakyu-core://event` streaming. Handles seamless rehydration after 30-second idle WebView destruction.
 

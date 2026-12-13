@@ -1,10 +1,10 @@
 // @scope.file fluux.core_bridge.adapter.client
-// @hash sha256:6e83dceef5b87453
+// @hash sha256:b540df130d43e9cb
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @implements spec.connection sha256:695901b5840f8b1c
 // @implements spec.account_runtime sha256:e1dcaf1748eefa02
-// @ref default fluux.core_bridge.types sha256:a992fe7517f10ba2
-// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:6eead037e790b11c
+// @ref default fluux.core_bridge.types sha256:07824e938d7281c3
+// @ref default fluux.core_bridge.adapter.project_to_sdk_stores sha256:ea62cd7677a26267
 // @ref default fluux.core_bridge.adapter.e2ee sha256:861fb2650429bac9
 // @ref default sdk.core.xmppclient sha256:8d39640eb7d3e6ab
 // @ref default sdk.core.fast_token_storage sha256:7ec5d990f613e97c
@@ -1182,6 +1182,8 @@ export class CoreBridgeClientAdapter {
       resolve: () => void
       reject: (err: Error) => void
       passwordSent: boolean
+      password?: string
+      isQuickChat?: boolean
       settled: boolean
     }
   >()
@@ -4508,15 +4510,20 @@ export class CoreBridgeClientAdapter {
     joinRoom: async (
       roomJid: string,
       nick: string,
-      options?: { password?: string; maxHistory?: number },
+      options?: { password?: string; maxHistory?: number; isQuickChat?: boolean },
     ): Promise<void> => {
       const cleanRoom = canonicalBareJid(roomJid)
+      const isQuickChat = options?.isQuickChat ?? (cleanRoom.startsWith('quickchat-') ? true : undefined)
       // Immediately reflect joining phase on roomStore before network round-trip.
       this.runCoreProjection(() => {
         const roomState = this.sdkStores.room.getState()
         const existing = roomState.getRoom(cleanRoom)
         if (existing) {
-          roomState.updateRoom(cleanRoom, { isJoining: true, nickname: nick })
+          roomState.updateRoom(cleanRoom, {
+            isJoining: true,
+            nickname: nick,
+            ...(isQuickChat !== undefined ? { isQuickChat } : {}),
+          })
         } else {
           roomState.addRoom({
             jid: cleanRoom,
@@ -4525,6 +4532,7 @@ export class CoreBridgeClientAdapter {
             joined: false,
             isJoining: true,
             isBookmarked: false,
+            ...(isQuickChat !== undefined ? { isQuickChat } : {}),
             occupants: new Map(),
             unreadCount: 0,
             mentionsCount: 0,
@@ -4547,6 +4555,8 @@ export class CoreBridgeClientAdapter {
         resolve: resolveJoin,
         reject: rejectJoin,
         passwordSent: Boolean(options?.password),
+        password: options?.password,
+        isQuickChat,
         settled: false,
       }
       if (prevPending && !prevPending.settled) {
@@ -4780,6 +4790,7 @@ export class CoreBridgeClientAdapter {
       options?: { invitees?: string[] },
     ): Promise<void> => {
       const cleanRoom = canonicalBareJid(roomJid)
+      const persistent = config?.persistent ?? true
       await this.bridge.dispatch({
         type: 'createRoom',
         account_jid: this.accountJid,
@@ -4787,8 +4798,19 @@ export class CoreBridgeClientAdapter {
         nick,
         name: config?.name ?? null,
         members_only: config?.membersOnly ?? false,
-        persistent: config?.persistent ?? true,
+        persistent,
+        is_public: config?.isPublic ?? null,
+        allow_invites: false,
       })
+      if (persistent && !cleanRoom.startsWith('quickchat-')) {
+        await this.rooms
+          .setBookmark(cleanRoom, {
+            name: config?.name || cleanRoom,
+            nick,
+            autojoin: true,
+          })
+          .catch(() => {})
+      }
       if (options?.invitees && options.invitees.length > 0) {
         await this.rooms.sendMediatedInvitations(cleanRoom, options.invitees)
       }
@@ -4798,7 +4820,7 @@ export class CoreBridgeClientAdapter {
       nickname: string,
       topic?: string,
       invitees?: string[],
-      _locale?: string,
+      locale?: string,
     ): Promise<string> => {
       if (!this.accountJid) {
         throw new Error('Not connected')
@@ -4808,14 +4830,19 @@ export class CoreBridgeClientAdapter {
       if (!mucService) {
         throw new Error('MUC service not available')
       }
-      const localPart = (this.accountJid.split('@')[0] || 'user').replace(/[^a-z0-9_-]/gi, '')
-      const roomJid = canonicalBareJid(`quickchat-${localPart}-${generateRandomSlug(8)}@${mucService}`)
+      const roomJid = canonicalBareJid(`quickchat-${generateRandomSlug(12)}@${mucService}`)
       const cleanTopic = topic?.trim()
+      const inviteeNames = (invitees ?? [])
+        .map(j => canonicalBareJid(j).split('@')[0])
+        .filter(Boolean)
+      const now = new Date()
+      const dateStr = now.toLocaleDateString(locale || undefined, { month: 'short', day: 'numeric' })
+      const timeStr = now.toLocaleTimeString(locale || undefined, { hour: 'numeric', minute: '2-digit' })
       const roomName =
         cleanTopic ||
-        [nickname, ...(invitees ?? []).map(j => canonicalBareJid(j).split('@')[0])]
-          .filter(Boolean)
-          .join(', ')
+        (inviteeNames.length > 0
+          ? `${inviteeNames.slice(0, 3).join(', ')}${inviteeNames.length > 3 ? ` +${inviteeNames.length - 3}` : ''} - ${dateStr}`
+          : `Quick Chat - ${dateStr}, ${timeStr}`)
 
       await this.bridge.dispatch({
         type: 'createRoom',
@@ -4823,8 +4850,10 @@ export class CoreBridgeClientAdapter {
         room_jid: roomJid,
         nick: nickname,
         name: roomName || null,
-        members_only: true,
+        members_only: false,
         persistent: false,
+        is_public: false,
+        allow_invites: true,
       })
 
       this.runCoreProjection(() => {
@@ -4852,6 +4881,8 @@ export class CoreBridgeClientAdapter {
           roomJid,
           invitees,
           cleanTopic ? `Join quick chat: ${cleanTopic}` : undefined,
+          undefined,
+          true,
         )
       }
 
@@ -4923,6 +4954,7 @@ export class CoreBridgeClientAdapter {
       inviteeJid: string,
       reason?: string,
       password?: string,
+      isQuickChat?: boolean,
     ): Promise<void> => {
       const cleanRoom = canonicalBareJid(roomJid)
       try {
@@ -4933,6 +4965,7 @@ export class CoreBridgeClientAdapter {
           invitee_jid: canonicalBareJid(inviteeJid),
           reason: reason ?? null,
           password: password ?? null,
+          is_quick_chat: Boolean(isQuickChat || cleanRoom.startsWith('quickchat-')),
         })
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
@@ -4961,8 +4994,9 @@ export class CoreBridgeClientAdapter {
       inviteeJid: string,
       reason?: string,
       password?: string,
+      isQuickChat?: boolean,
     ): Promise<void> => {
-      await this.rooms.inviteToRoom(roomJid, inviteeJid, reason, password)
+      await this.rooms.inviteToRoom(roomJid, inviteeJid, reason, password, isQuickChat)
     },
 
     sendMediatedInvitations: async (
@@ -4970,9 +5004,10 @@ export class CoreBridgeClientAdapter {
       invitees: string[],
       reason?: string,
       password?: string,
+      isQuickChat?: boolean,
     ): Promise<void> => {
       await Promise.all(
-        invitees.map(jid => this.rooms.inviteToRoom(roomJid, jid, reason, password)),
+        invitees.map(jid => this.rooms.inviteToRoom(roomJid, jid, reason, password, isQuickChat)),
       )
     },
 
@@ -10187,6 +10222,34 @@ export class CoreBridgeClientAdapter {
           if (!pending.settled) {
             pending.settled = true
             pending.resolve()
+          }
+          // Auto-bookmark unbookmarked normal rooms with `autojoin: true` upon explicit user join
+          // (and persist newly learned room passwords on existing bookmarks) so joined rooms stay
+          // joined across refreshes and restarts without prompting "Join to participate" again.
+          const joinedRoom = this.sdkStores.room.getState().getRoom(roomJid)
+          const isQuickChat = Boolean(
+            pending.isQuickChat || joinedRoom?.isQuickChat || roomJid.startsWith('quickchat-'),
+          )
+          if (this.connected && !isQuickChat && joinedRoom) {
+            const acceptedPassword = pending.password
+            const passwordIsNew = Boolean(acceptedPassword && acceptedPassword !== joinedRoom.password)
+            if (!joinedRoom.isBookmarked) {
+              void this.rooms
+                .setBookmark(roomJid, {
+                  name: joinedRoom.name || roomJid,
+                  nick: event.nick,
+                  autojoin: true,
+                  ...(acceptedPassword ? { password: acceptedPassword } : {}),
+                })
+                .catch(() => {})
+            } else if (passwordIsNew) {
+              void this.rooms
+                .setBookmark(roomJid, {
+                  nick: event.nick,
+                  password: acceptedPassword,
+                })
+                .catch(() => {})
+            }
           }
         }
         this.roomReadMarkers.roomChanged(roomJid)

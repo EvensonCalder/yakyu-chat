@@ -1,7 +1,7 @@
 // @scope.file fluux.core_bridge.types
-// @hash sha256:a992fe7517f10ba2
+// @hash sha256:07824e938d7281c3
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
-// @ref default yakyu_core.protocol sha256:e19e8a0a3f19168e
+// @ref default yakyu_core.protocol sha256:698fd670fd629421
 // Canonical TypeScript types mirroring `crates/yakyu-core/src/protocol.rs` (exact serde JSON wire format), unified `CoreBridge` interface, structured error normalization, and Web Worker RPC envelopes shared identically by Tauri desktop/mobile and Web/PWA builds. Intentionally excludes CLI-only plaintext history export.
 
 import type { ConnectionSecurity } from '@fluux/sdk'
@@ -186,6 +186,7 @@ export interface MucInvitationRecord {
   from: string
   reason?: string
   password?: string
+  isQuickChat?: boolean
 }
 
 export type ConversationKind = 'chat' | 'groupchat'
@@ -1099,6 +1100,8 @@ export type CoreCommand =
       name?: string | null
       members_only?: boolean
       persistent?: boolean
+      is_public?: boolean | null
+      allow_invites?: boolean
     }
   | {
       type: 'destroyRoom'
@@ -1123,6 +1126,7 @@ export type CoreCommand =
       invitee_jid: string
       reason?: string | null
       password?: string | null
+      is_quick_chat?: boolean
     }
   | {
       type: 'changeMucNick'

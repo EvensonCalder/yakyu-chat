@@ -8761,6 +8761,8 @@ async fn z2_create_room_preserves_server_defaults_and_suppresses_status_201_unlo
             name: Some("Secret HQ".into()),
             members_only: true,
             persistent: true,
+            is_public: None,
+            allow_invites: false,
         })
         .await
         .unwrap();

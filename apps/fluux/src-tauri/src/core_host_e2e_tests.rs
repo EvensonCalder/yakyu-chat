@@ -7309,6 +7309,7 @@ async fn fast_handles_sync_muc_joined_moves_from_joining_clears_invitation_and_r
                 from: "bob@example.com".into(),
                 reason: None,
                 password: None,
+                is_quick_chat: false,
             },
         },
     );
@@ -7568,6 +7569,7 @@ async fn fast_handles_sync_muc_invitation_received_deduplicates_and_rejects_stal
         from: "bob@example.com".into(),
         reason: Some("join us".into()),
         password: None,
+        is_quick_chat: false,
     };
 
     host.apply_event_to_fast_handles(

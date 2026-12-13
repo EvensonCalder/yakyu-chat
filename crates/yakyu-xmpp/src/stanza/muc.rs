@@ -1,5 +1,5 @@
 // @scope.file yakyu_xmpp.stanza.muc
-// @hash sha256:219b2a2c0e802dae
+// @hash sha256:3e589319cf9021b9
 // @ref default yakyu_xmpp.error sha256:7ec7e93d2ecd27e8
 // @ref default yakyu_xmpp.ns sha256:29b911cf9737d855
 // @ref default yakyu_xmpp.stanza sha256:540f8a56edc11de5
@@ -629,6 +629,13 @@ pub fn build_muc_nick_change_presence(room_jid: &str, new_nick: &str) -> Element
         .build()
 }
 
+/// Return `true` when `room_jid` follows the Fluux/Yakyu transient Quick Chat naming pattern
+/// (`quickchat-*@<muc-service>`).
+pub fn is_quick_chat_jid(room_jid: &str) -> bool {
+    crate::stanza::jid_localpart(room_jid)
+        .is_some_and(|local| local.to_ascii_lowercase().starts_with("quickchat-"))
+}
+
 /// Parsed incoming XEP-0045 mediated or XEP-0249 direct MUC invitation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MucInvitation {
@@ -636,6 +643,8 @@ pub struct MucInvitation {
     pub from: String,
     pub reason: Option<String>,
     pub password: Option<String>,
+    #[serde(default)]
+    pub is_quick_chat: bool,
 }
 
 /// Build an XEP-0045 §7.8.2 mediated MUC invitation `<message to='{room}'><x xmlns='...#user'><invite to='...'/>`.
@@ -645,9 +654,25 @@ pub fn build_muc_mediated_invite_message(
     reason: Option<&str>,
     password: Option<&str>,
 ) -> Element {
+    build_muc_mediated_invite_message_with_quick_chat(room_jid, invitee_jid, reason, password, false)
+}
+
+/// Build an XEP-0045 §7.8.2 mediated MUC invitation, optionally embedding the Fluux Quick Chat
+/// marker (`<quickchat xmlns='urn:xmpp:fluux:0'/>`) inside `<invite>` so the MUC server forwards
+/// it to the invitee.
+pub fn build_muc_mediated_invite_message_with_quick_chat(
+    room_jid: &str,
+    invitee_jid: &str,
+    reason: Option<&str>,
+    password: Option<&str>,
+    is_quick_chat: bool,
+) -> Element {
     let mut invite = Element::builder("invite", ns::MUC_USER).attr(crate::nc("to"), invitee_jid);
     if let Some(r) = reason.filter(|s| !s.is_empty()) {
         invite = invite.append(Element::builder("reason", ns::MUC_USER).append(r).build());
+    }
+    if is_quick_chat {
+        invite = invite.append(Element::builder("quickchat", ns::FLUUX).build());
     }
     let mut x = Element::builder("x", ns::MUC_USER).append(invite.build());
     if let Some(pw) = password.filter(|s| !s.is_empty()) {
@@ -714,11 +739,14 @@ pub fn parse_muc_invitation(message: &Element) -> Option<MucInvitation> {
                 .get_child("password", ns::MUC_USER)
                 .map(|p| p.text())
                 .filter(|s| !s.is_empty());
+            let is_quick_chat =
+                invite.get_child("quickchat", ns::FLUUX).is_some() || is_quick_chat_jid(&room_jid);
             return Some(MucInvitation {
                 room_jid,
                 from,
                 reason,
                 password,
+                is_quick_chat,
             });
         }
     }
@@ -737,11 +765,14 @@ pub fn parse_muc_invitation(message: &Element) -> Option<MucInvitation> {
             .attr("password")
             .filter(|s| !s.is_empty())
             .map(str::to_owned);
+        let is_quick_chat =
+            message.get_child("quickchat", ns::FLUUX).is_some() || is_quick_chat_jid(&room_jid);
         return Some(MucInvitation {
             room_jid,
             from,
             reason,
             password,
+            is_quick_chat,
         });
     }
     None

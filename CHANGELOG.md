@@ -5,6 +5,19 @@ All notable changes to Yakyu Chat are documented in this file. Entries for 0.19.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.19.1-yakyu.4] - 2026-12-13
+
+### Changed
+
+- **Room preferences & Quick Chat defaults**: Rename the room bookmark context menu and dialog from "Edit bookmark" to "Room preferences" across all 33 locales, and use opaque random room JIDs (`quickchat-<random>@<muc-service>`) and invitee-based or timestamped default names for Quick Chats instead of exposing the creator's username.
+
+### Fixed
+
+- **Quick Chat creation, invitations & messaging**: Stop XEP-0045 mediated MUC invitations (including Prosody's legacy fallback `<body>`) from falling through into 1:1 direct-chat storage during live delivery or MAM replay (which previously turned Quick Chat invites into broken 1:1 chats that rejected sends), configure Quick Chats as unlisted, open-invite ephemeral rooms (`members_only: false`, `is_public: false`, `allow_invites: true`), propagate `<quickchat/>` flags on invitations, and hide legacy polluted `quickchat-*` 1:1 entries from the chat list.
+- **Repeated join prompts for normal group chats**: Strictly follow XEP-0045 §7.14 self-leave detection so a sibling device disconnecting with the same nickname no longer kicks the active session out of the room; rejoin active normal rooms after in-process stream-resumption expiry; persist normal joined rooms immediately and auto-bookmark newly created or explicitly joined normal rooms with `autojoin: true` (while keeping Quick Chats ephemeral); emit `MucJoined` and record non-anonymous acknowledgement on room creation; and align cached hidden-room autojoin checks with the UI.
+- **Room preferences nickname updates**: Apply edited nicknames immediately to already-joined rooms via live nick change in addition to updating the saved bookmark, and pre-fill the room preferences dialog with the live nickname when joined (or the saved bookmark nickname when not joined).
+- **Localization & unsupported encryption notices**: Render localized unsupported-encryption notices (e.g. OMEMO / OMEMO 2) instead of generic decrypt-failure placeholders, add the missing `saved.limitReached` translation, and complete native translations across all 33 supported locales for previously English-only room encryption, multi-select, and encryption-tooltip strings.
+
 ## [0.19.1-yakyu.3] - 2026-12-10
 
 ### Fixed

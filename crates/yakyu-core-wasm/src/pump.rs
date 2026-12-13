@@ -2,7 +2,7 @@
 // @hash sha256:f1c7204218ef198d
 // @implements spec.yakyu_bridge sha256:8dadc3ea30434117
 // @ref default yakyu_core.runtime sha256:e7166ace747cd86c
-// @ref default yakyu_core.session sha256:2951fa4485c81c59
+// @ref default yakyu_core.session sha256:35e442692f07d00c
 // @ref default yakyu_xmpp.transport sha256:769ab05a20f104f6
 // @ref default yakyu_xmpp.transport_wasm sha256:324bd24e9d570ce0
 // @ref default yakyu_core.error sha256:528cb4d47c1937b6
